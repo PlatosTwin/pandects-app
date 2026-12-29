@@ -321,7 +321,7 @@ NAICS subsector reference (three-digit codes).
 
 ## Analytics summaries
 
-Pre-aggregated statistics that power the public data/analytics pages. Everything here is derivable from the core tables; these exist so the app can serve charts without heavy queries.
+These tables supply the charts and statistics on Pandects. Use the published summaries for page counts and processing status. The source tables for those fields are outside the public download.
 
 ### `summary_data`
 

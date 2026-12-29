@@ -12,7 +12,6 @@ from backend.auth.mcp_runtime import (
     McpAuthError,
     authenticate_mcp_request,
     mcp_protected_resource_metadata,
-    mcp_protocol_version,
     mcp_server_name,
     mcp_server_version,
 )
@@ -31,6 +30,7 @@ from backend.mcp.routes.helpers import (
     _issue_session_id,
     _json_rpc_error,
     _json_rpc_result,
+    _negotiated_version,
     _prompt_definitions,
     _read_resource,
     _render_prompt,
@@ -145,10 +145,7 @@ def register_mcp_routes(target_app: Flask, *, deps: McpDeps) -> Blueprint:
         if method == "ping":
             return _json_rpc_result(request_id=request_id, result={})
         if method == "initialize":
-            client_version = params_obj.get("protocolVersion")
-            negotiated_version = mcp_protocol_version()
-            if isinstance(client_version, str) and client_version in ("2025-03-26", "2025-06-18"):
-                negotiated_version = client_version
+            negotiated_version = _negotiated_version(params_obj.get("protocolVersion"))
             return _json_rpc_result(
                 request_id=request_id,
                 result={

@@ -1135,6 +1135,18 @@ class McpTests(McpFixtureCase):
                 )
                 self.assertEqual(res.headers["MCP-Protocol-Version"], "2025-03-26")
                 self.assertIn("2025-03-26", res.get_data(as_text=True))
+                for method in ("ping", "tools/list"):
+                    followup = client.post(
+                        "/mcp",
+                        headers={
+                            "Authorization": self._bearer(), "Accept": accept,
+                            "Mcp-Session-Id": res.headers["Mcp-Session-Id"],
+                            "MCP-Protocol-Version": res.headers["MCP-Protocol-Version"],
+                        },
+                        json={"jsonrpc": "2.0", "id": 2, "method": method},
+                    )
+                    self.assertEqual(followup.status_code, 200)
+                    self.assertEqual(followup.headers["MCP-Protocol-Version"], "2025-03-26")
 
     def test_unknown_or_malformed_protocol_versions_use_the_server_version(self):
         client = self.app.test_client()
@@ -3083,6 +3095,8 @@ class McpTests(McpFixtureCase):
             ("CAD $4,500, 125.5 thousand dollars", ["CAD $4,500", "125.5 thousand dollars"]),
             ("$2, 000, 150 million dollars", ["$2, 000", "150 million dollars"]),
             ("Pay $1, 250 million dollars.", ["$1, 250 million"]),
+            ("Pay $500,000, 100,000 $0.01 par value shares and warrants.", ["$500,000", "$0.01"]),
+            ("Pay $1,\n500,000 together with accrued interest.", ["$1,\n500,000"]),
         ):
             with self.subTest(source=text_value):
                 self.assertEqual(amounts(text_value), (expected, False))
@@ -3122,6 +3136,7 @@ class McpTests(McpFixtureCase):
                 "within ten business days", "directly to Parent", "into an escrow account",
                 "no later than April 1", "pursuant to Section 9.1", "during any fiscal year",
                 "prior to Closing", "after Closing", "before the Effective Time", "promptly upon receipt",
+                "subject to adjustment", "without interest", "net of expenses", "of the consideration",
             ):
                 with self.subTest(cash=cash, continuation=continuation):
                     self.assertEqual(amounts(f"Pay {cash} {continuation}."), ([cash], False))

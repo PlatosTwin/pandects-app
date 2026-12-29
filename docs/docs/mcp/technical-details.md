@@ -155,7 +155,7 @@ The text blocks include a summary and a JSON copy of the data. If the JSON excee
 
 The server honors the quality weights in `Accept` for JSON and server-sent events (SSE). When the weights match, the first supported type wins. A wildcard alone selects JSON. Authenticated `GET /mcp` returns an SSE retry probe. Authenticated `DELETE /mcp` returns `204`.
 
-The `initialize` response reports the same protocol version in its body and `MCP-Protocol-Version` header. For an unrecognized version the server offers its configured version, which defaults to `2025-06-18`.
+The `initialize` response reports the same protocol version in its body and `MCP-Protocol-Version` header. For an unrecognized version the server offers its configured version, which defaults to `2025-06-18`. Send the negotiated version in the same header on later requests. The server echoes supported versions in its responses.
 
 ### Progress notifications
 

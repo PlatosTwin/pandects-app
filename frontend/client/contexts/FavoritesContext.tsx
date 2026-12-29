@@ -206,10 +206,13 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       requests.pending.set(itemType, batch);
       queueMicrotask(async () => {
         requests.pending.delete(itemType);
-        if (activeRequests.current !== requests) return;
+        // An interrupted lookup cannot populate the cache. Release its IDs
+        // so the star effects can request them when this account resumes.
+        const release = () => batch.forEach((uuid) => requested.delete(uuid));
+        if (activeRequests.current !== requests) return release();
         try {
           const map = await favoritesExists(itemType, batch);
-          if (activeRequests.current !== requests) return;
+          if (activeRequests.current !== requests) return release();
           // A newer edit or deletion takes precedence over a pending read.
           const found = Object.fromEntries(batch.map((uuid) => [uuid, map[uuid] ?? null]));
           setByType((prev) => ({
@@ -217,7 +220,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
             [itemType]: { ...found, ...prev[itemType] },
           }));
         } catch {
-          batch.forEach((uuid) => requested.delete(uuid));
+          release();
         }
       });
     },
@@ -413,7 +416,8 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   // --- Per-favorite tags ---
   const updateFavoriteTags = useCallback(
     async (favoriteId: string, tagIds: string[], action: "add" | "remove") => {
-      if (activeRequests.current !== requests) return [];
+      // An empty list means the edit succeeded and no tags remain.
+      if (activeRequests.current !== requests) throw new Error("Session changed");
       const { tags_by_favorite } = await bulkUpdateFavoriteTags([favoriteId], tagIds, action);
       const fresh = tags_by_favorite[favoriteId];
       setFavoriteTagsCache(favoriteId, fresh);

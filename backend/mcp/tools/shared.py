@@ -669,12 +669,15 @@ _HYPHEN = r"[-‐‑‒–]"
 _SCALE_SUFFIX = rf"(?:\s*{_AMOUNT_SCALE}|{_HYPHEN}(?i:thousand|million|billion|trillion)\b)"
 _DOLLAR_UNIT = r"(?:U\.?S\.?\s+)?dollars?"
 _DOLLAR_SUFFIX = rf"\s+(?i:(?:billion|million|trillion|thousand)\s+{_DOLLAR_UNIT})\b"
-# A deadline or destination can follow the amount directly or after an
-# adverb. Keep option modifiers such as "at the money" out of both cases.
+# Payment terms can follow the amount directly or after an adverb.
+# Keep option modifiers such as "at the money" out of both cases.
 _PAYMENT_CLAUSE = rf"""
     (?: (?:in|at|within)(?!\s+the\s+money\b)
         | (?:after|before)(?!\s+tax\b) | during | following | upon | on | by
-        | (?:directly\s+)?(?:to|into) | (?:prior|pursuant|subsequent)\s+to
+        | (?:directly\s+)?(?:to|into) | (?:prior|pursuant|subsequent|subject|equal)\s+to
+        | (?:net|inclusive|exclusive|free|in\s+respect|in\s+lieu)\s+of
+        | (?:together|along)\s+with | without | including | excluding
+        | of\s+(?:the\s+)?(?:total\s+|aggregate\s+)?(?:consideration|price|amount|payment|proceeds)
         | (?:no|not)\s+later\s+than
     ) \b (?!{_HYPHEN})
 """
@@ -707,7 +710,10 @@ _POSSIBLE_QUANTITY = r"[1-9]\d{2}(?:,\d{3}|[,\s]+0\d{2})*+(?:\.\d+)?+"
 _OTHER_QUANTITY = rf"""
     {_POSSIBLE_QUANTITY} {_SCALE_SUFFIX}?+
     # A quoted class or a hyphenated modifier starts a separate quantity.
-    (?:\s*% | {_HYPHEN}[^\W\d_] | \s+(?:\([^()]{{1,160}}\)\s+)?(?!{_MONEY_CONTINUATION})["'“‘]?[^\W\d_])
+    (?:\s*% | {_HYPHEN}[^\W\d_]
+        # A per-unit price follows the number of securities.
+        | \s+\$\s*[\d.]+\s+(?i:par\s+value|shares?|units?|notes?|warrants?)\b
+        | \s+(?:\([^()]{{1,160}}\)\s+)?(?!{_MONEY_CONTINUATION})["'“‘]?[^\W\d_])
 """
 _MONEY_GROUP = rf"""
     (?: ,\d{{3}}

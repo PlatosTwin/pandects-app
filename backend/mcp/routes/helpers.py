@@ -152,9 +152,16 @@ def _client_prefers_sse() -> bool:
     return next(name for name in types if name in (stream, "application/json", "*/*")) == stream
 
 
+def _negotiated_version(requested: object) -> str:
+    if isinstance(requested, str) and requested in ("2025-03-26", "2025-06-18"):
+        return requested
+    return mcp_protocol_version()
+
+
 def _apply_protocol_headers(response: Response) -> Response:
     try:
-        response.headers.setdefault("MCP-Protocol-Version", mcp_protocol_version())
+        version = _negotiated_version(request.headers.get("MCP-Protocol-Version"))
+        response.headers.setdefault("MCP-Protocol-Version", version)
     except Exception:  # pragma: no cover - defensive
         pass
     return response

@@ -295,11 +295,11 @@ the MCP surface. Machine-readable version:
 
 - **MCP:** Distinguish input filters from returned fields in the MCP field inventory.
 
-  The inventory includes tax clause search and batch results. Section tools also preserve amounts split across lines before payment deadlines and separate adjacent dollar amounts in lists of consideration.
+  The inventory includes tax clause search and batch results. Section tools also preserve amounts split across lines before payment terms and distinguish share counts from dollar amounts in consideration lists.
 
 - **MCP:** Separate clause examples from counts in the MCP research prompts.
 
-  Prompts distinguish labeled agreements from keyword examples and explain how to confirm identifiers and count filtered filings. The initialization header matches the negotiated version. Unknown versions get the server default. JSON and event streams respect the quality weights in Accept.
+  Prompts distinguish labeled agreements from keyword examples and explain how to confirm identifiers and count filtered filings. The initialization header matches the negotiated version. Subsequent responses honor supported version headers. Unknown versions get the server default. JSON and event streams respect the quality weights in Accept.
 
 - **Docs:** Clarify when the API returns the release hash.
 
@@ -317,7 +317,7 @@ the MCP surface. Machine-readable version:
 
 - **Docs:** Describe target and acquirer counsel fields as text in the bulk schema.
 
-  The guide previously described these fields as JSON arrays. Use agreement_counsel and counsel for individual firms. The data is unchanged.
+  The guide previously described these fields as JSON arrays. Use agreement_counsel and counsel for individual firms. The guide also identifies summary fields that require unpublished source tables. The data is unchanged.
 
 - **Pipeline:** Release checks reject section labels without a matching section and agreement in the search index.
 
