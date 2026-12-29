@@ -471,6 +471,31 @@ it.each(["error", "load"])("replaces a failed CAPTCHA script after %s and ignore
   expect(button.disabled).toBe(true);
 });
 
+it.each([true, false])("only opens Google for the current form (leave=%s)", async (leave) => {
+  let resolve!: (value: { authorize_url: string }) => void;
+  const pending = new Promise<{ authorize_url: string }>((done) => { resolve = done; });
+  api.startZitadelGoogleWebsiteAuth.mockReturnValueOnce(pending);
+  api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: false });
+  renderPage("/login?next=%2Ffavorites");
+  fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+  expect(api.startZitadelGoogleWebsiteAuth).toHaveBeenCalledWith("/favorites");
+  if (leave) {
+    fireEvent.click(screen.getByRole("link", { name: "Forgot password?" }));
+    await screen.findByRole("heading", { name: /reset/i });
+  }
+  const assign = vi.fn();
+  const authorize_url = "https://example.invalid/authorize";
+  vi.stubGlobal("window", { location: { assign } });
+  try {
+    resolve({ authorize_url });
+    await pending;
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  if (leave) expect(assign).not.toHaveBeenCalled();
+  else expect(assign).toHaveBeenCalledWith(authorize_url);
+});
+
 it("offers Google signup independently of CAPTCHA and rejects off-site return URLs", async () => {
   vi.stubGlobal("turnstile", { render: vi.fn(() => "widget"), reset: vi.fn(), remove: vi.fn() });
   api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: true, site_key: "test" });

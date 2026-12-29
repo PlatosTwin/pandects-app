@@ -12,6 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { type FavoriteTag, type TagColor } from "@/lib/favorites-api";
 import { CatalogStatus } from "./CatalogStatus";
+import { isNameSubmitKey } from "./helpers";
 import { ColorPicker } from "./ColorPicker";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 import { TagPill } from "./TagPill";
@@ -179,7 +180,7 @@ export function TagEditor({
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") {
+                if (isNameSubmitKey(e)) {
                   e.preventDefault();
                   if (!creating) void handleCreate();
                 }

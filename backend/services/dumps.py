@@ -199,6 +199,7 @@ def dump_list_cached(deps: ReferenceDataDeps) -> list[dict[str, object]]:
                 break
 
     dump_list: list[dict[str, object]] = []
+    latest_filename: str | None = None
     for prefix, files in sorted(dumps_map.items(), reverse=True):
         # The publisher uploads these files separately. Check after all pages
         # so a page boundary cannot hide a complete dated download.
@@ -235,8 +236,21 @@ def dump_list_cached(deps: ReferenceDataDeps) -> list[dict[str, object]]:
                 entry["sha256"] = data["sha256"]
             if "changelog_url" in data:
                 entry["changelog_url"] = data["changelog_url"]
+            if prefix == "latest" and isinstance(data.get("filename"), str):
+                latest_filename = str(data["filename"])
 
         dump_list.append(entry)
+
+    # The three rolling files change separately and this listing is cached.
+    # Use the dated release named by latest.json, even if a newer one exists.
+    if latest_filename and latest_filename.startswith("public_"):
+        target = f"{deps.PUBLIC_BULK_BASE_URL}/dumps/{latest_filename}"
+        dated = next((row for row in dump_list if row.get("sql") == target), None)
+        latest = next(row for row in dump_list if row["timestamp"] == "latest")
+        if not dated or not dated.get("sha256") or dated["sha256"] != latest.get("sha256"):
+            dump_list.remove(latest)
+        else:
+            latest.update(dated, timestamp="latest")
 
     return dump_list
 

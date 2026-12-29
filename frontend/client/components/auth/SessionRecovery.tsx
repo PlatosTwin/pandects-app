@@ -53,6 +53,10 @@ export function useFinishSession() {
     if (active.current) navigateToMcpTokenResult(navigate, result);
   }, [navigate]);
 
+  const openProvider = useCallback((url: string) => {
+    if (active.current) window.location.assign(url);
+  }, []);
+
   const recovery = check && (
     <PageShell layout="form" title="Finish signing in">
       <div className="grid gap-4 border-t pt-6">
@@ -74,5 +78,5 @@ export function useFinishSession() {
       </div>
     </PageShell>
   );
-  return { finishSession, finishMcpToken, recovery };
+  return { finishSession, finishMcpToken, openProvider, recovery };
 }

@@ -1124,6 +1124,37 @@ class McpTests(McpFixtureCase):
         self.assertTrue(res.headers["Mcp-Session-Id"].strip())
         self.assertIn("MCP-Protocol-Version", res.headers)
 
+    def test_initialize_version_matches_header_for_json_and_sse(self):
+        client = self.app.test_client()
+        for accept in ("application/json", "text/event-stream"):
+            with self.subTest(accept=accept):
+                res = client.post(
+                    "/mcp", headers={"Authorization": self._bearer(), "Accept": accept},
+                    json={"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                          "params": {"protocolVersion": "2025-03-26"}},
+                )
+                self.assertEqual(res.headers["MCP-Protocol-Version"], "2025-03-26")
+                self.assertIn("2025-03-26", res.get_data(as_text=True))
+
+    def test_accept_quality_and_preference_order(self):
+        client = self.app.test_client()
+        for accept, expected in (
+            ("text/event-stream;q=0, application/json", "application/json"),
+            ("text/event-stream;q=0.3, */*", "application/json"),
+            ("application/json;q=0, text/event-stream", "text/event-stream"),
+            ("text/event-stream;q=0.3, application/json;q=0.8", "application/json"),
+            ("application/json;q=0.1, text/event-stream", "text/event-stream"),
+            ("text/event-stream, application/json", "text/event-stream"),
+            ("application/json, text/event-stream", "application/json"),
+            ("*/*", "application/json"),
+        ):
+            with self.subTest(accept=accept):
+                res = client.post(
+                    "/mcp", headers={"Authorization": self._bearer(), "Accept": accept},
+                    json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
+                )
+                self.assertEqual(res.mimetype, expected)
+
     def test_initialize_without_client_version_uses_default_protocol_version(self):
         client = self.app.test_client()
         with patch.dict(os.environ, {"MCP_PROTOCOL_VERSION": ""}):
@@ -1389,7 +1420,9 @@ class McpTests(McpFixtureCase):
         )
         self.assertEqual(res.status_code, 200)
         prompts = res.get_json()["result"]["prompts"]
-        self.assertTrue(any(prompt["name"] == "compare_agreements" for prompt in prompts))
+        comparison = next(prompt for prompt in prompts if prompt["name"] == "compare_agreements")
+        for argument in comparison["arguments"]:
+            self.assertNotIn("SEC URL", argument["description"])
 
         res = client.post(
             "/mcp",
@@ -1414,6 +1447,46 @@ class McpTests(McpFixtureCase):
         self.assertIn("deal-a", text)
         self.assertIn("deal-b", text)
         self.assertIn("MAE", text)
+
+    def test_research_prompts_follow_tool_contracts(self):
+        def prompt(name: str, **arguments: str) -> str:
+            response = self.client.post(
+                "/mcp",
+                headers={"Authorization": self._bearer()},
+                json={
+                    "jsonrpc": "2.0", "id": 1, "method": "prompts/get",
+                    "params": {"name": name, "arguments": arguments},
+                },
+            )
+            self.assertEqual(response.status_code, 200)
+            return response.get_json()["result"]["messages"][0]["content"]["text"]
+
+        with self.subTest(name="compare_agreements"):
+            comparison = prompt("compare_agreements", agreement_a="a1", agreement_b="Company B")
+            self.assertIn("party name prefix", comparison)
+            self.assertIn("verify the returned `url`", comparison)
+            self.assertIn("`get_agreement` with the confirmed `agreement_uuid`", comparison)
+            self.assertIn("`extraction_status`", comparison)
+
+        with self.subTest(name="clause_family_survey"):
+            survey = prompt("clause_family_survey", concept="disproportionate effects")
+            self.assertIn("every top-level", survey)
+            self.assertIn("examples only", survey)
+            self.assertIn("Exclude these hits from prevalence", survey)
+            self.assertIn("`count_metadata.mode`", survey)
+            self.assertIn("`total_count_is_approximate`", survey)
+            self.assertIn("`total_agreement_count`", survey)
+            self.assertIn("each `agreement_uuid` once per variant", survey)
+            self.assertIn("all pages", survey)
+            self.assertIn("withhold percentages", survey)
+
+        with self.subTest(name="deal_trend_brief"):
+            brief = prompt("deal_trend_brief", slice="2020 mergers")
+            self.assertIn("`search_agreements`", brief)
+            self.assertIn("`total_count`", brief)
+            self.assertIn("`next_cursor`", brief)
+            self.assertIn("sample size", brief)
+            self.assertIn("multiple agreements", brief)
 
     def test_resources_list_and_read(self):
         client = self.app.test_client()
@@ -3026,6 +3099,7 @@ class McpTests(McpFixtureCase):
                 "to be paid at closing", "payable to Buyer", "shall be deposited", "and warrants",
                 "in the aggregate", "paid in cash", "cash payment", "in the escrow account",
                 "termination fee", "reverse break-up fee", "purchase price", "escrow deposit",
+                "aggregate principal amount", "principal amount of outstanding notes",
             ):
                 with self.subTest(cash=cash, continuation=continuation):
                     self.assertEqual(amounts(f"Pay {cash} {continuation}."), ([cash], False))

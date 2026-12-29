@@ -134,6 +134,41 @@ class DumpListingTests(unittest.TestCase):
         self.assertEqual(listing[0]["manifest"], f"{_BASE}/{manifest}")
         self.assertEqual(listing[0]["sha256"], "new")
 
+    def test_cached_latest_pins_all_links_to_the_release_in_the_manifest(self) -> None:
+        keys: list[tuple[str, str | None]] = [
+            ("dumps/latest.sql.gz", None), ("dumps/latest.sql.gz.sha256", None), ("dumps/latest.json", None),
+        ]
+        releases: list[dict[str, object]] = [
+            {"filename": "public_2026-11-18_15-27-29.sql.gz", "sha256": "old", "size_bytes": 3},
+            {"filename": "public_2026-12-26_21-31-56.sql.gz", "sha256": "new", "size_bytes": 8},
+        ]
+        client = _FakeR2(keys, {"dumps/latest.json": releases[0]})
+        for release in releases:
+            key = f"dumps/{release['filename']}"
+            keys.extend((key + suffix, None) for suffix in ("", ".sha256", ".manifest.json"))
+            client.manifests[key + ".manifest.json"] = release
+
+        def latest() -> dict[str, object]:
+            return next(entry for entry in dumps.dump_list_cached(_deps(client)) if entry["timestamp"] == "latest")
+
+        def check_release(entry: dict[str, object], release: dict[str, object]) -> None:
+            url = f"{_BASE}/dumps/{release['filename']}"
+            self.assertEqual(entry["sql"], url)
+            self.assertEqual(entry["sha256_url"], url + ".sha256")
+            self.assertEqual(entry["manifest"], url + ".manifest.json")
+            self.assertEqual(entry["sha256"], release["sha256"])
+            self.assertEqual(entry["size_bytes"], release["size_bytes"])
+
+        # Both sets of files exist before the publisher promotes latest.json.
+        check_release(latest(), releases[0])
+        client.manifests["dumps/latest.json"] = releases[1]
+        check_release(latest(), releases[0])
+        clear_all_ttl_caches()
+        check_release(latest(), releases[1])
+        clear_all_ttl_caches()
+        client.empty.add(f"dumps/{releases[1]['filename']}.sha256")
+        self.assertFalse(any(entry["timestamp"] == "latest" for entry in dumps.dump_list_cached(_deps(client))))
+
     def test_manifest_with_an_etag_is_read_once_until_the_etag_changes(self) -> None:
         key = "dumps/db_dump_2026-01-01.sql.gz.manifest.json"
         client = _FakeR2([(key, '"m1"')], {key: {"size_bytes": 1}})

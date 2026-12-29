@@ -690,7 +690,7 @@ _MONEY_CONTINUATION = rf"""
         # read across a preposition in a separate quantity like "shares as payment".
         | (?:(?!(?:of|as|for|and|or|in|to|by|on|with|from)\b)[^\W\d_]++(?:{_HYPHEN}[^\W\d_]++)*+\s+){{0,3}}
           (?:fees?|price|deposit|premium|deductible|threshold|balance|cap|fine|penalty|budget|limit|
-             consideration|reimbursement|bonus|allowance|installment|loan|payment)
+             consideration|reimbursement|bonus|allowance|installment|loan|payment|principal\s+amount)
         | (?:U\.?S\.?\s+)?dollars? | USD | CAD | AUD
     )\b(?!{_HYPHEN}[^\W\d_])
 """

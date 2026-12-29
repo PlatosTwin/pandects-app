@@ -16,6 +16,9 @@ vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: mocks.toast }) }
 vi.mock("@/lib/favorites-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/favorites-api")>()),
   listFavorites: vi.fn(),
+  createProject: vi.fn(),
+  patchProject: vi.fn(),
+  createTag: vi.fn(),
   bulkMoveFavorites: vi.fn(),
   bulkCopyFavorites: vi.fn(),
   bulkUpdateFavoriteTags: vi.fn(),
@@ -106,6 +109,10 @@ beforeAll(() => {
 beforeEach(() => {
   mocks.userId = "u1";
   api.listFavorites.mockReset();
+  api.createProject.mockReset();
+  api.patchProject.mockReset();
+  api.createTag.mockReset();
+  api.patchTag.mockReset();
   api.bulkMoveFavorites.mockReset();
   api.bulkCopyFavorites.mockReset();
   api.bulkUpdateFavoriteTags.mockReset();
@@ -119,6 +126,42 @@ afterEach(() => {
 });
 
 describe("Favorites page", () => {
+  it.each([
+    { field: "New project name", open: [], write: api.createProject },
+    { field: "Project name for Work", open: ["Edit project Work"], write: api.patchProject },
+    { field: "New tag name", open: ["Add tags"], write: api.createTag },
+    { field: "New bulk tag name", open: ["Apply/remove tags"], write: api.createTag },
+    { field: "Tag name for Review", open: ["Open tag manager", "Edit tag Review"], write: api.patchTag },
+  ])("lets the IME confirm text in $field before Enter saves", async ({ field, open, write }) => {
+    const project = { id: "p1", name: "Work", color: "blue", sort_order: 0, is_default: true, created_at: null } as const;
+    const tag = { id: "t", name: "Review", color: "blue", created_at: null } as const;
+    const newTag = { ...tag, id: "t2", name: "日本" };
+    api.listFavorites.mockResolvedValue([fav({})]);
+    api.listFavoriteProjects.mockResolvedValueOnce([project]);
+    api.listTags.mockResolvedValueOnce([tag]);
+    api.createProject.mockResolvedValue({ ...project, id: "p2", name: "日本", is_default: false });
+    api.patchProject.mockResolvedValue({ ...project, name: "日本" });
+    api.createTag.mockResolvedValue({ tag: newTag, created: true });
+    api.patchTag.mockResolvedValue({ ...tag, name: "日本" });
+    api.bulkUpdateFavoriteTags.mockResolvedValue({
+      action: "add", tag_ids: ["t2"], favorite_ids: ["f"], updated: 1, tags_by_favorite: { f: [newTag] },
+    });
+    await renderPage();
+    if (field === "New bulk tag name") fireEvent.click(screen.getByLabelText("Select all visible favorites"));
+    for (const name of open) fireEvent.click(await screen.findByRole("button", { name }));
+    const input = await screen.findByLabelText(field);
+    fireEvent.compositionStart(input);
+    fireEvent.change(input, { target: { value: "にほん" } });
+    expect(fireEvent.keyDown(input, { key: "Enter", isComposing: true })).toBe(true);
+    fireEvent.compositionEnd(input);
+    fireEvent.change(input, { target: { value: "日本" } });
+    expect(fireEvent.keyDown(input, { key: "Enter", keyCode: 229 })).toBe(true);
+    expect(write).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(write).toHaveBeenCalledOnce());
+    expect(write.mock.calls[0].at(-1)).toMatchObject({ name: "日本" });
+  });
+
   it("returns to the same project, type, filters and row after opening an agreement", async () => {
     const a = { agreement_uuid: "a", year: 2021, acquirer: "Buyer", target: "Acme", transaction_price_total: null };
     vi.mocked(fetchAgreementMetadataBatch).mockResolvedValueOnce({ a });

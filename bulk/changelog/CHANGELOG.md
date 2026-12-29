@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-72 changes: 2 breaking, 38 notable, 32 minor.
+74 changes: 2 breaking, 38 notable, 34 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
 | API | 1 | 15 | 11 | 27 |
-| MCP | 1 | 15 | 13 | 29 |
-| Docs | – | 1 | 4 | 5 |
+| MCP | 1 | 15 | 14 | 30 |
+| Docs | – | 1 | 5 | 6 |
 | Pipeline | – | 6 | 4 | 10 |
 
 ### Breaking (2)
@@ -205,7 +205,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (32)
+### Minor (34)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -245,7 +245,7 @@ the MCP surface. Machine-readable version:
 
 - **API:** List dated public downloads only after all three files are available.
 
-  GET /v1/dumps waits for the SQL archive, checksum, and manifest before listing a new public release. The latest alias and legacy downloads keep their existing behavior.
+  GET /v1/dumps waits for the SQL archive, checksum, and manifest before listing a new public release. The latest entry links to the dated files named by the release manifest. Cached responses keep the same URLs and checksum together even when a new release goes live.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 
@@ -297,6 +297,10 @@ the MCP surface. Machine-readable version:
 
   The inventory includes tax clause search and batch results. Section tools also preserve amounts split across lines before timing words and separate adjacent dollar amounts in lists of consideration.
 
+- **MCP:** Separate clause examples from counts in the MCP research prompts.
+
+  Prompts distinguish labeled agreements from keyword examples and explain how to confirm identifiers and count filtered filings. The initialization header matches the negotiated version. JSON and event streams respect the quality weights in Accept.
+
 - **Docs:** Clarify when the API returns the release hash.
 
   The API can omit X-Pandects-Dump-Hash and dump_version if the release manifest is unavailable. This corrects the documentation. API behavior is unchanged.
@@ -310,6 +314,10 @@ the MCP surface. Machine-readable version:
 - **Docs:** Explain how to match API eligibility and industry grouping when analyzing the bulk tables.
 
   **Tables:** `xml`, `latest_sections_search`, `agreement_index_summary`, `agreement_target_industry_summary`, `agreement_industry_pairing_summary`
+
+- **Docs:** Describe target and acquirer counsel fields as text in the bulk schema.
+
+  The guide previously described these fields as JSON arrays. Use agreement_counsel and counsel for individual firms. The data is unchanged.
 
 - **Pipeline:** Release checks reject section labels without a matching section and agreement in the search index.
 

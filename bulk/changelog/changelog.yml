@@ -537,8 +537,9 @@ unreleased:
   summary: 'List dated public downloads only after all three files are available.'
   details: >
     GET /v1/dumps waits for the SQL archive, checksum, and manifest before
-    listing a new public release. The latest alias and legacy downloads
-    keep their existing behavior.
+    listing a new public release. The latest entry links to the dated
+    files named by the release manifest. Cached responses keep the same
+    URLs and checksum together even when a new release goes live.
 - type: mcp
   severity: minor
   summary: 'Distinguish input filters from returned fields in the MCP field inventory.'
@@ -546,6 +547,20 @@ unreleased:
     The inventory includes tax clause search and batch results. Section
     tools also preserve amounts split across lines before timing words
     and separate adjacent dollar amounts in lists of consideration.
+- type: mcp
+  severity: minor
+  summary: 'Separate clause examples from counts in the MCP research prompts.'
+  details: >
+    Prompts distinguish labeled agreements from keyword examples and explain
+    how to confirm identifiers and count filtered filings. The initialization
+    header matches the negotiated version. JSON and event streams respect
+    the quality weights in Accept.
+- type: docs
+  severity: minor
+  summary: 'Describe target and acquirer counsel fields as text in the bulk schema.'
+  details: >
+    The guide previously described these fields as JSON arrays. Use
+    agreement_counsel and counsel for individual firms. The data is unchanged.
 
 releases:
 - version: '2026-12-26'

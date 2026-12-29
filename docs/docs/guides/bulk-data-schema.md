@@ -289,7 +289,7 @@ Canonical law firms, deduplicated by normalized name.
 
 ### `agreement_counsel`
 
-Law firms advising each side of each agreement, in the order they were listed. Join through `counsel` for canonical firm names.
+Law firms advising each side of each agreement, in the order they were listed. Join through `counsel` for canonical firm names. The original `agreements.target_counsel` and `agreements.acquirer_counsel` fields contain text and can list multiple firms separated by semicolons.
 
 **Primary key**: `agreement_uuid`, `side`, `position`
 

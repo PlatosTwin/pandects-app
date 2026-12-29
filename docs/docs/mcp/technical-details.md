@@ -107,6 +107,14 @@ For a known record, use `get_agreement_tax_clauses` or `get_section_tax_clauses`
 
 For **distinct agreements**, request `count_mode: "exact"` and read `total_agreement_count`. If that separate count times out, the field can be absent even when the section count is exact. In that case, count each `agreement_uuid` once across all matching pages. Adding `page_unique_agreement_count` values can double-count agreements that span pages. Multiple agreements can describe one deal.
 
+## Research prompts
+
+Use `prompts/list` to see the available arguments and `prompts/get` to load a research plan. Your client runs the searches.
+
+- **Compare agreements** with `compare_agreements`. Supply two agreement UUIDs or party names. For a name, check the parties, filing date, and returned `url` before using the UUID. An SEC link can confirm a match. The tools have no URL filter.
+- **Survey clause wording** with `clause_family_survey`. To count agreements with any M&A label, pass every top-level `id` from `get_clause_taxonomy` in the `standard_id` array of `search_agreements`. Use its `total_count` as the denominator. Apply the same agreement filters to `search_sections` with the selected labels. Count each agreement once per variant across all pages. Skip percentages if the denominator is zero or the review is incomplete. A text search without labels can find unlabeled agreements, so use those hits only as examples.
+- **Summarize filings** with `deal_trend_brief`. Use the filtered `search_agreements` count and page through `list_agreements` with the same filters for the consideration mix and counsel. If you review a sample, report its size and limit conclusions to that sample.
+
 ## Identify the release
 
 `search_agreements`, `list_agreements`, and `search_sections` return `dump_version` by default when the server can verify its release. Match `dump_version.hash` to a published SHA-256 checksum. If the field is missing, the release is unknown. Pass `include_dump: false` to omit it.
@@ -143,7 +151,7 @@ Send JSON-RPC requests to `POST https://api.pandects.org/mcp`. Initialize the co
 
 The text blocks include a summary and a JSON copy of the data. If the JSON exceeds 250,000 characters, a notice replaces the copy. If your client only shows text, request a smaller page, select fewer fields, or omit the XML.
 
-The server uses the first supported media type in `Accept` to choose between JSON and server-sent events (SSE). Authenticated `GET /mcp` returns an SSE retry probe. Authenticated `DELETE /mcp` returns `204`.
+The server honors the quality weights in `Accept` for JSON and server-sent events (SSE). When the weights match, the first supported type wins. A wildcard alone selects JSON. The `initialize` response reports the same protocol version in its body and `MCP-Protocol-Version` header. Authenticated `GET /mcp` returns an SSE retry probe. Authenticated `DELETE /mcp` returns `204`.
 
 ### Progress notifications
 

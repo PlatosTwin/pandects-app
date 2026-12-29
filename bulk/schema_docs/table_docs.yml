@@ -61,7 +61,7 @@ groups:
     description: >-
       These tables power section search in the app and API. To count searchable
       sections, join `latest_sections_search` to `agreement_index_summary`
-      on `agreement_uuid`. The index alone can include ineligible agreements.
+      on `agreement_uuid`. The section table alone can include ineligible agreements.
     tables: [latest_sections_search, latest_sections_search_standard_ids]
 
   - name: Counsel
@@ -169,13 +169,13 @@ tables:
       metadata_uncited_fields: >-
         JSON list of extracted metadata fields that lack a supporting citation.
       target_counsel: >-
-        JSON array of law-firm names advising the target, as extracted from
-        the agreement. Normalized form lives in `counsel` /
-        `agreement_counsel`.
+        Raw text naming the target's counsel. Multiple firms can be
+        separated by semicolons. For individual firms, join
+        `agreement_counsel` to `counsel`.
       acquirer_counsel: >-
-        JSON array of law-firm names advising the acquirer, as extracted from
-        the agreement. Normalized form lives in `counsel` /
-        `agreement_counsel`.
+        Raw text naming the acquirer's counsel. Multiple firms can be
+        separated by semicolons. For individual firms, join
+        `agreement_counsel` to `counsel`.
       utils_abandoned: >-
         Internal flag hiding the agreement from the maintainer review UI. No
         public meaning.
@@ -526,7 +526,9 @@ tables:
   agreement_counsel:
     description: >-
       Law firms advising each side of each agreement, in the order they were
-      listed. Join through `counsel` for canonical firm names.
+      listed. Join through `counsel` for canonical firm names. The original
+      `agreements.target_counsel` and `agreements.acquirer_counsel` fields
+      contain text and can list multiple firms separated by semicolons.
     columns:
       agreement_uuid: The agreement (composite PK with `side` and `position`).
       side: Which party the firm advised (target or acquirer).

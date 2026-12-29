@@ -27,6 +27,7 @@ from backend.mcp.metrics import get_mcp_metrics_registry
 from backend.mcp.routes.deps import McpDeps
 from backend.mcp.tools import McpOutputValidationError, McpToolResult, call_tool
 from backend.mcp.tools.shared import AgentVisibleBadRequest, _json_compatible_structure
+from backend.schemas.sections import MAX_TEXT_SEARCH_PAGE
 from backend.services.usage import record_mcp_tool_usage
 
 
@@ -135,28 +136,23 @@ def _tool_http_exception_category(exc: HTTPException) -> str:
 
 
 def _client_prefers_sse() -> bool:
-    accept_header = request.headers.get("Accept", "") or ""
-    if not accept_header:
-        return False
-    tokens = [token.strip().lower() for token in accept_header.split(",") if token.strip()]
-    has_sse = any(token.startswith("text/event-stream") for token in tokens)
-    has_json = any(token.startswith("application/json") or token.startswith("*/*") for token in tokens)
-    if not has_sse:
-        return False
-    if not has_json:
-        return True
-    for token in tokens:
-        media = token.split(";")[0].strip()
-        if media == "text/event-stream":
-            return True
-        if media in ("application/json", "*/*"):
+    # Require an explicit SSE offer. Preserve client order on equal weights.
+    accepted = request.accept_mimetypes
+    json_quality = accepted.quality("application/json")
+    for media, quality in accepted:
+        if quality <= 0:
+            continue
+        name = media.partition(";")[0].strip().lower()
+        if name == "text/event-stream":
+            return quality >= json_quality
+        if name == "application/json":
             return False
     return False
 
 
 def _apply_protocol_headers(response: Response) -> Response:
     try:
-        response.headers["MCP-Protocol-Version"] = mcp_protocol_version()
+        response.headers.setdefault("MCP-Protocol-Version", mcp_protocol_version())
     except Exception:  # pragma: no cover - defensive
         pass
     return response
@@ -495,34 +491,37 @@ _PROMPT_TEMPLATES: tuple[dict[str, object], ...] = (
             "key clauses, and metadata via the MCP tools."
         ),
         "arguments": [
-            {"name": "agreement_a", "description": "Agreement UUID, SEC URL, or target name for deal A.", "required": True},
-            {"name": "agreement_b", "description": "Agreement UUID, SEC URL, or target name for deal B.", "required": True},
+            {"name": "agreement_a", "description": "Agreement UUID or party name for deal A.", "required": True},
+            {"name": "agreement_b", "description": "Agreement UUID or party name for deal B.", "required": True},
             {"name": "focus", "description": "Optional focus area (e.g. 'MAE', 'closing conditions', 'termination fees').", "required": False},
         ],
         "template": (
-            "You are an M&A research analyst with access to the Pandects MCP server. "
-            "Compare the following two agreements and produce a structured comparison.\n\n"
-            "Agreement A: {agreement_a}\nAgreement B: {agreement_b}\n"
+            "Compare two M&A agreements.\n\n"
+            "Agreement A: {agreement_a}\n"
+            "Agreement B: {agreement_b}\n"
             "Focus: {focus}\n\n"
-            "Workflow:\n"
-            "1. Resolve each identifier with `get_agreement` (or `search_agreements` if only a name is given).\n"
-            "   Do not pass include_xml=true: most agreements exceed 200k characters and will exhaust context.\n"
-            "2. Map the focus to taxonomy nodes with `suggest_clause_families`, then call `search_sections`\n"
-            "   with those standard_ids, agreement_uuid, and include_snippet=true. When the focus includes\n"
-            "   literal drafting language, also pass it as text_query to narrow the results and focus snippets\n"
-            "   directly. If a standard_id filter finds nothing, repeat the search with text_query and no\n"
-            "   standard_id: labels cover part of the agreements. Fall back to `list_agreement_sections` +\n"
-            "   `get_section` only for full authoritative text.\n"
-            "3. For tax structure specifically, call `get_agreement_tax_clauses` (`tax.*` ids only).\n"
-            "4. Present a table: Deal A vs Deal B across structure, consideration, conditions, covenants, remedies, and the focus area.\n"
-            "5. Call out material divergences and explain likely negotiating rationale."
+            "1. For a name, pass the party name prefix as `query` to `search_agreements`.\n"
+            "   Check the parties and filing date. If given an SEC link, verify the returned `url` against it.\n"
+            "   The tools have no URL filter. Ask for a UUID or party name if needed.\n"
+            "   Call `get_agreement` with the confirmed `agreement_uuid`.\n"
+            "   Leave out `include_xml` to keep the response small.\n"
+            "2. Use `suggest_clause_families` to identify relevant labels. Check `coverage` and `fit`.\n"
+            "   For each agreement, call `search_sections` with `agreement_uuid`, the selected `standard_id`\n"
+            "   array, and `include_snippet=true`. For literal wording, use `text_query`. If a label misses,\n"
+            "   repeat the text search without `standard_id` and keep the agreement filter.\n"
+            "   Use `list_agreement_sections` to browse headings and `get_section` to verify quotations.\n"
+            "3. For tax structure, call `get_agreement_tax_clauses` with `agreement_uuid`. Check\n"
+            "   `extraction_status` and follow `next_num` while `has_next` is true. If coverage is unknown,\n"
+            "   check the document before drawing conclusions.\n"
+            "4. Compare structure, consideration, conditions, covenants, remedies, and the focus area\n"
+            "   in a table. Cite the relevant sections and distinguish facts from possible explanations."
         ),
     },
     {
         "name": "clause_family_survey",
         "title": "Survey a clause family across a filter",
         "description": (
-            "Run a corpus-level survey of how a clause concept is drafted across "
+            "Survey how an M&A clause is drafted across "
             "a filtered subset of agreements (by year, industry, deal type, etc.)."
         ),
         "arguments": [
@@ -530,40 +529,49 @@ _PROMPT_TEMPLATES: tuple[dict[str, object], ...] = (
             {"name": "filters", "description": "Free-form filter hints (year range, industry, deal type, counsel).", "required": False},
         ],
         "template": (
-            "Task: Survey how '{concept}' is drafted across the filter '{filters}'.\n\n"
-            "1. Call `suggest_clause_families` with the concept to locate canonical taxonomy nodes.\n"
-            "   Check `coverage` before relying on the result, and select nodes by `standard_id`:\n"
-            "   labels repeat across parents, so `label_is_ambiguous` nodes cannot be told apart by name.\n"
-            "2. Call `list_filter_options` to confirm which filter values exist for the hinted dimensions.\n"
-            "3. Call `search_sections` with the taxonomy match plus filters. Add text_query when the concept\n"
-            "   includes literal drafting language, and pass include_snippet=true so the matching text arrives\n"
-            "   with each result. If a standard_id filter finds nothing, repeat the search with text_query and\n"
-            "   no standard_id. Use count_mode=exact when reporting section or agreement prevalence.\n"
-            "4. Cluster the returned snippets by drafting pattern. Only call `get_section` where the excerpt is\n"
-            "   too narrow to classify — a follow-up snippet call for sections you just searched is redundant.\n"
-            "5. Deliver: (a) the taxonomy nodes used, (b) prevalence of each drafting variant, (c) illustrative excerpts with citations.\n"
-            "   State prevalence among labeled agreements only, because labels cover part of the agreements.\n"
-            "   To count them, call `search_agreements` with the filters and every top-level `standard_id`\n"
-            "   of `get_clause_taxonomy`."
+            "Survey how '{concept}' is drafted across the filter '{filters}'.\n\n"
+            "1. Confirm the agreement filters with `list_filter_options`. Use filters shared by both searches.\n"
+            "   Use `suggest_clause_families` to find M&A labels. Check `coverage` and `fit`.\n"
+            "   Select by `standard_id` because labels can repeat. If no label fits, skip to step 5.\n"
+            "2. For the denominator, call `search_agreements` with the agreement filters and a `standard_id`\n"
+            "   array containing every top-level `id` from `get_clause_taxonomy`. Use the agreement search\n"
+            "   `total_count` for agreements with any M&A label. If zero, report no labeled matches and skip to step 5.\n"
+            "3. Call `search_sections` with the same agreement filters, the selected `standard_id` array,\n"
+            "   `include_snippet=true`, and `count_mode=exact`. For literal wording, add `text_query`.\n"
+            "   Check `count_metadata.mode` and `total_count_is_approximate`. The section count can be an\n"
+            "   estimate. The distinct agreement count, `total_agreement_count`, can be missing.\n"
+            "4. Read all pages using `next_num` while `has_next` is true. If a text search has more results\n"
+            f"   after page {MAX_TEXT_SEARCH_PAGE}, split it by filing date. Group snippets by wording and verify with `get_section`.\n"
+            "   Count each `agreement_uuid` once per variant across all pages. Report each count over the\n"
+            "   labeled denominator, with the IDs, filters, and citations. If you cannot review all matches\n"
+            "   or `dump_version.hash` changes, withhold percentages and describe the sample.\n"
+            "5. If no label fits or the label search finds nothing, search with `text_query` and the same\n"
+            "   agreement filters. Omitting `standard_id` can include unlabeled agreements.\n"
+            "   Use this search for examples only. Exclude these hits from prevalence."
         ),
     },
     {
         "name": "deal_trend_brief",
         "title": "Brief on deal trends for a slice",
         "description": (
-            "Produce a quantitative brief on deal activity for a given slice "
+            "Summarize agreement filings for a given slice "
             "(industry, year range, deal type). Combines summary counts, filters, and trend data."
         ),
         "arguments": [
             {"name": "slice", "description": "Describe the slice (e.g. 'US tech M&A 2018-2024').", "required": True},
         ],
         "template": (
-            "Brief the slice: {slice}.\n\n"
-            "1. Start with `get_agreements_summary` and `get_agreement_trends` for corpus-wide counts.\n"
-            "2. Use `list_filter_options` to discover valid values for the slice's dimensions.\n"
-            "3. Use `list_agreements` with the slice filters; paginate for representative sample.\n"
-            "4. Call `search_sections` to spot-check drafting shifts for 2-3 clause families relevant to the slice.\n"
-            "5. Deliver a one-page brief: deal count, consideration mix, notable counsels, clause-level shifts."
+            "Summarize filings for {slice}.\n\n"
+            "1. Use `get_agreements_summary` and `get_agreement_trends` for background. Their totals\n"
+            "   do not isolate this slice. Confirm filter values with `list_filter_options`.\n"
+            "2. Call `search_agreements` with the slice filters. Report `total_count` as the number\n"
+            "   of agreements. One deal can have multiple agreements. Use filing years for time trends.\n"
+            "3. Call `list_agreements` with the same filters. Pass `next_cursor` back as `cursor` while\n"
+            "   `has_next` is true. Count each `agreement_uuid` once. Report consideration mix, missing\n"
+            "   values, and counsel by side. If you review only a sample, state the sample size and limit\n"
+            "   conclusions to it. Restart if the release changes between pages.\n"
+            "4. Use `search_sections` with the applicable filters to check examples across filing years.\n"
+            "   Cite sections and distinguish examples from measured trends. Keep the brief to one page."
         ),
     },
 )

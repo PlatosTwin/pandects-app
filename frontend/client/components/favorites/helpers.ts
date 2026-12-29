@@ -1,9 +1,15 @@
+import type { KeyboardEvent } from "react";
 import { buildAgreementHref, withExcerpt } from "@/lib/agreement-links";
 import type { Favorite } from "@/lib/favorites-api";
 
 import type { AgreementMetadata, FavoriteFilters, Filter } from "./types";
 
 const FILTERS: readonly string[] = ["all", "section", "excerpt", "agreement", "tax_clause"] satisfies Filter[];
+
+export function isNameSubmitKey(event: KeyboardEvent<HTMLInputElement>): boolean {
+  // Safari can clear isComposing before the final IME keydown.
+  return event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229;
+}
 
 export function isFilter(value: string): value is Filter {
   return FILTERS.includes(value);
