@@ -6,6 +6,7 @@ import unicodedata
 import uuid
 from typing import Any, cast
 import xml.etree.ElementTree as ET
+from xml.sax.saxutils import escape
 
 
 _NUM_WORDS: list[str] = [
@@ -194,7 +195,7 @@ def clean_section_title(title: str) -> str:
 def get_inner_xml(elem: ET.Element) -> str:
     parts: list[str] = []
     if elem.text:
-        parts.append(elem.text)
+        parts.append(escape(elem.text))
     for child in elem:
         parts.append(ET.tostring(child, encoding="unicode"))
     return "".join(parts)
@@ -203,18 +204,14 @@ def get_inner_xml(elem: ET.Element) -> str:
 def get_article_level_xml_excluding_sections(article: ET.Element) -> str:
     parts: list[str] = []
     if article.text:
-        parts.append(article.text)
+        parts.append(escape(article.text))
     for child in article:
         if child.tag != "section":
+            # ElementTree includes the tail when it serializes a child.
             parts.append(ET.tostring(child, encoding="unicode"))
-        if child.tail:
-            parts.append(child.tail)
+        elif child.tail:
+            parts.append(escape(child.tail))
     return "".join(parts)
-
-
-def has_meaningful_xml_text(xml_fragment: str) -> bool:
-    wrapped = ET.fromstring(f"<root>{xml_fragment}</root>")
-    return any(text.strip() for text in wrapped.itertext())
 
 
 def _element_text(element: ET.Element) -> str:
@@ -340,7 +337,7 @@ def extract_sections_from_xml(xml_str: str) -> list[dict[str, Any]]:  # pyright:
 
         article_sections = article.findall(".//section")
         article_level_xml = get_article_level_xml_excluding_sections(article)
-        if article_uuid and article_level_xml.strip() and has_meaningful_xml_text(article_level_xml):
+        if article_uuid and article_level_xml.strip() and section_plain_text_from_xml(article_level_xml):
             out.append(
                 {
                     "section_uuid": article_uuid,

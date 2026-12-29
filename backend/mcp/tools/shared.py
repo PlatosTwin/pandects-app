@@ -660,18 +660,27 @@ def _focused_snippet(text_content: str, *, focus_terms: list[str], max_chars: in
     return focused_snippet(text_content, focus_terms=focus_terms, max_chars=max_chars)
 
 
-# XML line breaks become spaces. At a possible list separator, check the
-# unit after the entire next quantity, including any thousands and cents.
-# A zero-padded group cannot start a separate share count.
-_OTHER_QUANTITY = r"""
-    [1-9]\d{2}(?:,\d{3}|[,\s]+0\d{2})*+(?:\.\d+)?\s+
-    (?i:
-        (?:(?:class|series)\s+[\w-]+\s+)?
-        (?:(?:common|ordinary|preferred|restricted|stock|voting|non-?voting)\s+){0,3}
-        (?:shares?|warrants?|units?|options?)
-        | (?:consecutive\s+)?(?:(?:business|calendar)\s+)?(?:days?|months?|years?)
-        | basis\s+points?
-    )\b
+_AMOUNT_SCALE = r"(?i:billion|million|trillion|thousand|bn|mn|tn|mm|bln|mln|trn|[bmtk])\b"
+# A comma and space may separate list items or be a line wrap inside an
+# amount. Check the unit of the entire next quantity before joining digits.
+# A zero-padded group cannot start a separate quantity.
+_OTHER_QUANTITY = rf"""
+    [1-9]\d{{2}}(?:,\d{{3}}|[,\s]+0\d{{2}})*+(?:\.\d+)?
+    (?:\s*{_AMOUNT_SCALE})?
+    (?:
+        \s*%
+        | \s+ (?i:
+            per\s*cent(?:age)? | basis\s+points? | bps
+            | (?:consecutive\s+)?(?:(?:business|calendar)\s+)?(?:hours?|days?|months?|years?)
+            | employees?
+            # Issuer names and share classes can precede the unit. Do not
+            # cross punctuation, numeric groups, or phrases like "in cash and shares".
+            | (?:(?-i:[A-Z][\w'’-]*\.?)\s+){{0,5}}
+              (?:(?:class|series)\s+[\w-]+\s+)?
+              (?:(?:common|ordinary|preferred|restricted|stock|voting|non-?voting)\s+){{0,3}}
+              (?:shares?|warrants?|units?|options?|rsus?|psus?|securities|bonds?)
+        )\b
+    )
 """
 _MONEY_GROUP = rf"(?:,\d{{3}}|(?:\s*,\s+|\s+,?)(?!{_OTHER_QUANTITY})\d{{3}}(?!\d))"
 # A four-digit year cannot start a grouped number. Possessive repeats
@@ -683,7 +692,7 @@ _MONEY_RE = re.compile(
     (?: \b (?: [ARS] | (?: U\.S\. | USD? | C | CAD? | (?:CDN|Cdn)\.?
                            | AUD? | NZD? | HKD? | SGD? | NT | MXN? ) \s* ) )?
     \$ \s* {_MONEY_NUMBER}
-    (?: \s* (?i:billion|million|trillion|thousand|bn|mn|tn|mm|bln|mln|trn|[bmtk]) \b )?
+    (?: \s* {_AMOUNT_SCALE} )?
     (?!\w|[.,]\d)
     |
     # Consume a calendar day before looking for a bare amount. In

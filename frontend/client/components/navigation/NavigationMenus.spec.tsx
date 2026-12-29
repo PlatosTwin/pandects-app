@@ -87,7 +87,7 @@ describe("Navigation menus", () => {
     ]);
   });
 
-  it("puts the same two dividers between links in the header and footer More menu", () => {
+  it("groups data access, reference material, and project updates in both menus", () => {
     for (const groups of [NAV_GROUPS, FOOTER_COLUMNS]) {
       const dividers = groups.flatMap(({ links }) =>
         links.flatMap((link, i) =>
@@ -96,12 +96,14 @@ describe("Navigation menus", () => {
       );
       expect(dividers).toEqual([
         ["Bulk Data", "Data schema"],
+        ["Sources & Methods", "Changelog"],
         ["Taxonomy", "Trends & Analyses"],
       ]);
     }
     const footer = render(createElement(Footer));
-    expect(footer.match(/<hr\b/g)).toHaveLength(2);
+    expect(footer.match(/<hr\b/g)).toHaveLength(3);
     expect(footer).toMatch(/>Bulk Data<\/span><\/a><hr\b/);
+    expect(footer).toMatch(/>Sources &amp; Methods<\/span><\/a><hr\b/);
     expect(footer).toMatch(/>Taxonomy<\/span><\/a><hr\b/);
   });
 

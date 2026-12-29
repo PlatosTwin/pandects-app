@@ -11,15 +11,15 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-61 changes: 2 breaking, 35 notable, 24 minor.
+64 changes: 2 breaking, 36 notable, 26 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
 | API | 1 | 15 | 10 | 26 |
-| MCP | 1 | 14 | 8 | 23 |
+| MCP | 1 | 15 | 9 | 25 |
 | Docs | – | 1 | 4 | 5 |
-| Pipeline | – | 4 | 2 | 6 |
+| Pipeline | – | 4 | 3 | 7 |
 
 ### Breaking (2)
 
@@ -35,7 +35,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (35)
+### Notable (36)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -163,6 +163,10 @@ the MCP surface. Machine-readable version:
 
   The monetary_values field keeps groups of three digits when a line break interrupts an amount. It also recognizes Canadian dollar prefixes such as Cdn.$. Earlier versions could report only the leading digits or omit the currency prefix. Dates and separate share counts no longer become part of the dollar amount.
 
+- **MCP:** Keep percentages and share quantities separate from dollar amounts in MCP results.
+
+  For example, “above $250,000, 100 percent” now yields $250,000. The parser also checks the unit after a scale or issuer name before treating a comma as a thousands separator.
+
 - **Docs:** Distinguish sponsor control of a target from the role of a private equity buyer.
 
   The app, REST API, and MCP descriptions now distinguish the two flags. A sponsor must own a majority of the target or control it for target_pe. For acquirer_pe, the buyer must be a sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name has acquirer_pe set to zero. This clarification leaves the data and filters unchanged.
@@ -189,7 +193,7 @@ the MCP surface. Machine-readable version:
 
   New scans read exhibit types even when descriptions only give a title. They also distinguish company names from adjacent CIKs in fixed-width form indexes. This change does not add filings to earlier releases.
 
-### Minor (24)
+### Minor (26)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -257,6 +261,10 @@ the MCP surface. Machine-readable version:
 
   For example, in “March 30, 150 million dollars” the monetary_values field now returns “150 million dollars.”
 
+- **MCP:** Report database failures to MCP clients that request progress events.
+
+  If the database becomes unavailable after a progress event, the response ends with JSON-RPC error -32004 and the original request ID.
+
 - **Docs:** Clarify when the API returns the release hash.
 
   The API can omit X-Pandects-Dump-Hash and dump_version if the release manifest is unavailable. This corrects the documentation. API behavior is unchanged.
@@ -276,6 +284,12 @@ the MCP surface. Machine-readable version:
 - **Pipeline:** All-time buyer medians include positive prices even if the filing year is missing.
 
   The next summary refresh will use all reported positive prices in each buyer and target group. Annual charts still require a filing year.
+
+- **Pipeline:** Skip article rows that contain only page numbers or page identifiers.
+
+  During section extraction, an article heading at the bottom of a page no longer adds an empty section before the first numbered section.
+
+  **Tables:** `sections`
 
 ## 2026-12-26 — released 2026-12-27
 

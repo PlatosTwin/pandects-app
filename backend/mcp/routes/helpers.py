@@ -17,9 +17,12 @@ from uuid import uuid4
 
 from flask import Response, g, jsonify, make_response, request, stream_with_context
 from marshmallow import ValidationError
+from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.exceptions import BadRequest, HTTPException
 
 from backend.auth.mcp_runtime import McpAuthError, McpPrincipal, mcp_protocol_version
+from backend.core.errors import MCP_DATABASE_ERROR
+from backend.extensions import db
 from backend.mcp.metrics import get_mcp_metrics_registry
 from backend.mcp.routes.deps import McpDeps
 from backend.mcp.tools import McpOutputValidationError, McpToolResult, call_tool
@@ -350,6 +353,12 @@ def _dispatch_tool_call(
 
     try:
         result = invoke()
+    except SQLAlchemyError:
+        # Once the first progress event is sent, Flask cannot replace the response.
+        db.session.rollback()
+        logger.exception("mcp_tool_database_error")
+        _log("error", "database")
+        return ToolCallError(**MCP_DATABASE_ERROR, status_code=503)
     except KeyError:
         _log("error", "unknown_tool")
         return ToolCallError(code=-32601, message=f"Unknown tool: {tool_name}")
@@ -399,6 +408,11 @@ def _dispatch_tool_call(
         _log("error", _tool_http_exception_category(exc))
         error_code, error_message, error_data = _tool_http_exception_response(exc)
         return ToolCallError(code=error_code, message=error_message, data=error_data)
+    except Exception:
+        db.session.rollback()
+        logger.exception("mcp_tool_internal_error")
+        _log("error", "internal_error")
+        return ToolCallError(code=-32603, message="Internal server error.")
     _log("ok")
     # The metrics tool reports the registry as of the end of its own call.
     if tool_name == "get_server_metrics" and isinstance(result.structured_content, dict):

@@ -462,6 +462,26 @@ unreleased:
     New scans read exhibit types even when descriptions only give a title.
     They also distinguish company names from adjacent CIKs in fixed-width
     form indexes. This change does not add filings to earlier releases.
+- type: mcp
+  severity: notable
+  summary: 'Keep percentages and share quantities separate from dollar amounts in MCP results.'
+  details: >
+    For example, “above $250,000, 100 percent” now yields $250,000.
+    The parser also checks the unit after a scale or issuer name before
+    treating a comma as a thousands separator.
+- type: mcp
+  severity: minor
+  summary: 'Report database failures to MCP clients that request progress events.'
+  details: >
+    If the database becomes unavailable after a progress event, the
+    response ends with JSON-RPC error -32004 and the original request ID.
+- type: pipeline
+  severity: minor
+  summary: 'Skip article rows that contain only page numbers or page identifiers.'
+  details: >
+    During section extraction, an article heading at the bottom of a page
+    no longer adds an empty section before the first numbered section.
+  tables: [sections]
 
 releases:
 - version: '2026-12-26'

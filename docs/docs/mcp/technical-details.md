@@ -67,7 +67,7 @@ With `text_query`, page 100 is the last page you can request. For larger searche
 - **Concepts.** Use `suggest_clause_families` to map a description to candidate IDs and `get_clause_taxonomy` to inspect the hierarchy. Check `coverage` and each match’s `fit` before passing a `standard_id` array to a search. Taxonomy filters only find labeled records. Check `interpretation.unrecognized_standard_ids` if an old query stops working. An unrecognized ID stays in the filter. If none of the supplied IDs match, the search returns no rows.
 - **Context.** Browse headings with `list_agreement_sections` or `list_agreement_sections_batch`. Both lists use the same current XML as section retrieval and break ties by section UUID. A `standard_id` filter matches the labels on those sections, even if the search index is still updating. Fetch one complete section with `get_section` or several with `get_sections_batch`. Check `sections_truncated` for outlines and `xml_truncated` for section text.
 - **Excerpts.** For known IDs use `get_section_snippet` or `get_section_snippets_batch`. During search, `include_snippet: true` already returns excerpts.
-- **Amounts.** `monetary_values` lists up to 20 distinct dollar expressions detected in the section. It preserves currency prefixes, scale markers, and leading decimals in expressions such as `C$5 million`, `US$5 million`, `Cdn.$1.25 million`, `$1.25mn`, and `$.50 million`. It keeps groups of three digits together across spaces or line breaks, as in `$15, 000,000`. In “March 30, 150 million dollars” it returns `150 million dollars`. In “$1,000, 100 common shares” it returns `$1,000`. The flag `monetary_values_truncated` tells you whether the list reached its limit and omitted matches. Check each amount against the section, especially when a list mixes cash and shares.
+- **Amounts.** `monetary_values` lists up to 20 distinct dollar expressions detected in the section. It preserves currency prefixes, scale markers, and leading decimals in expressions such as `C$5 million`, `US$5 million`, `Cdn.$1.25 million`, `$1.25mn`, and `$.50 million`. It keeps groups of three digits together across spaces or line breaks, as in `$15, 000,000`. In “March 30, 150 million dollars” it returns `150 million dollars`. In “$1,000, 100 common shares” it returns `$1,000`. In “above $250,000, 100 percent” it returns `$250,000`. The flag `monetary_values_truncated` tells you whether the list reached its limit and omitted matches. Check each amount against the section, especially when a list mixes cash and shares.
 - **Batch requests.** Send up to 10 IDs for full sections or 20 for snippets or agreement outlines. Batch tools count repeated IDs once, in request order. UUIDs and 16-digit hexadecimal section IDs ignore letter case.
 - **Missing records.** Check batch responses for `unresolved_agreement_uuids` or `unresolved_section_uuids` before counting results. An available agreement can have an empty outline. Check `total_agreement_sections` to distinguish it from a filter that matched no headings.
 
@@ -131,6 +131,8 @@ The server uses the first supported media type in `Accept` to choose between JSO
 
 For progress events, put `text/event-stream` before `application/json` in `Accept` and supply `params._meta.progressToken`. A successful tool call emits start and completion notifications followed by the result. A failed call can end with an error instead of a completion event.
 
+Read the final JSON-RPC message even when the stream opens with HTTP 200. If the database becomes unavailable after the first event, the stream ends with error `-32004` and `data.category` set to `database`. The same failure in a JSON response returns HTTP 503.
+
 ### Tool error codes
 
 | JSON-RPC code | Next step |
@@ -140,6 +142,6 @@ For progress events, put `text/event-stream` before `application/json` in `Accep
 | `-32003` | Check the account’s authorization and the tool’s required scopes. |
 | `-32002` | Look up the missing agreement or section ID again. |
 | `-32004` | Retry a temporary server failure when `data.retryable` is true. |
-| `-32603` | The result failed schema validation. Record the tool and error for a bug report. |
+| `-32603` | The tool failed internally or returned a result that failed schema validation. Record the tool and error for a bug report. |
 
 Use `get_server_metrics` for operational counters. Research tools are read-only. Only `submit_feedback` writes data. It sends feedback to the maintainer, so omit credentials and confidential material.

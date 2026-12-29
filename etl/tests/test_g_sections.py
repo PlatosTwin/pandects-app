@@ -1,6 +1,9 @@
 import unittest
+import xml.etree.ElementTree as ET
+from datetime import date
 from typing import cast
 
+from etl.domain.f_xml import convert_to_xml
 from etl.domain.g_sections import (
     build_section_search_text,
     extract_sections_from_xml,
@@ -133,6 +136,40 @@ class PreArticleDefinitionsRowTests(unittest.TestCase):
 
 
 class ExtractSectionsFromXmlTests(unittest.TestCase):
+    def test_page_break_after_article_heading_keeps_only_the_printed_sections(self) -> None:
+        xml = convert_to_xml(
+            """<article>ARTICLE I MERGER</article>
+            <page>1</page><pageUUID>page-1</pageUUID>
+            <section>Section 1.1 Parties</section>Buyer shall pay Seller.
+            <section>Section 1.2 Reserved</section><pageUUID>page-2</pageUUID>""",
+            "agreement-1",
+            date(2025, 1, 1),
+            "https://example.invalid/filing.htm",
+            "html",
+        )
+        rows = extract_sections_from_xml(xml)
+        printed = ET.fromstring(xml).findall("./body/article/section")
+        self.assertEqual([row["section_uuid"] for row in rows], [section.attrib["uuid"] for section in printed])
+        self.assertEqual([row["section_order"] for row in rows], [1, 2])
+        self.assertEqual(
+            [section_plain_text_from_xml(cast(str, row["xml_content"])) for row in rows],
+            ["Buyer shall pay Seller.", ""],
+        )
+
+    def test_article_and_section_mixed_text_is_escaped_and_counted_once(self) -> None:
+        xml = """
+        <document><body><article uuid="article-1">
+          Buyer &amp; Seller <page>2</page> agree that <text>payment</text> is due
+          <section uuid="section-1">Cash &amp; stock</section> if fees &lt; $2.
+        </article></body></document>
+        """
+        rows = extract_sections_from_xml(xml)
+        self.assertEqual([row["section_uuid"] for row in rows], ["article-1", "section-1"])
+        self.assertEqual(
+            [section_plain_text_from_xml(cast(str, row["xml_content"])) for row in rows],
+            ["Buyer & Seller agree that payment is due if fees < $2.", "Cash & stock"],
+        )
+
     def test_section_plain_text_decodes_entities_and_omits_page_metadata(self) -> None:
         fragment = (
             "<text>Buyer &amp; Seller shall use</text>"

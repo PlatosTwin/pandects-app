@@ -429,8 +429,9 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
       <div
         className={cn("@container relative mb-6 scroll-mt-7", isSection ? "mt-6" : "mt-11")}
         {...dataAttributes}
-        data-printed-prefix={showPrefix ? title.slice(0, prefixLength) : undefined}
-        data-compact-prefix={showPrefix ? split.number : undefined}
+        data-printed-prefix={prefixLength ? title.slice(0, prefixLength) : undefined}
+        data-compact-prefix={split.number || undefined}
+        data-prefix-expanded={showPrefix ? "" : undefined}
         data-article-header={isSection ? undefined : "true"}
         data-matched={isCurrentMatch ? "current" : isMatched ? "true" : undefined}
       >

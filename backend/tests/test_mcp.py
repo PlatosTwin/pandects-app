@@ -2956,6 +2956,21 @@ class McpTests(McpFixtureCase):
         self.assertEqual(amounts("Pay $15, 000,000, 100 shares, and $5."), (["$15, 000,000", "$5"], False))
         self.assertEqual(amounts("Pay $1250 and $2, 345,678.90."), (["$1250", "$2, 345,678.90"], False))
 
+    def test_money_groups_end_before_a_percentage_or_an_independent_quantity(self):
+        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
+
+        for other in (
+            "100%", "100.00 %", "100 percent", "100 per cent", "100 percentage points",
+            "150 million shares", "150,000 Parent Shares", "100 XYZ Class A common shares",
+            "150 million Acme Corp. common shares", "120 Company RSUs", "250 shares of Parent",
+            "200 shares", "250 million units", "200 employees", "100 hours",
+        ):
+            with self.subTest(other=other):
+                self.assertEqual(amounts(f"Above $250,000, {other} remain."), (["$250,000"], False))
+        for cash in ("$250,000,100", "$1, 500,000", "$2 500 000", "$1, 250 million"):
+            with self.subTest(cash=cash):
+                self.assertEqual(amounts(f"{cash} in cash and shares."), ([cash], False))
+
     def test_search_sections_inline_snippet_avoids_second_round_trip(self):
         res = self._call_tool(
             "search_sections",

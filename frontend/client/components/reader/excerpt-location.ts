@@ -42,6 +42,7 @@ export function pointSelector({ kind, key }: TextPoint) {
 // printed prefix. In "§5.2Expenses", offset 4 ends the number or starts the
 // caption. In "Section 5.2 Expenses" those are two different positions.
 function sectionOffset(block: Element, offset: number, direction: "save" | "restore", end: boolean) {
+  if (!block.hasAttribute("data-prefix-expanded")) return offset;
   const printed = block.getAttribute("data-printed-prefix");
   const compact = block.getAttribute("data-compact-prefix");
   if (!printed || !compact) return offset;
@@ -49,6 +50,7 @@ function sectionOffset(block: Element, offset: number, direction: "save" | "rest
   if (offset > from.length || (offset === from.length && !end)) return offset + to.length - from.length;
   const number = compact.slice(1);
   const within = offset - from.indexOf(number);
+  if (direction === "save" && end && within > number.length) return compact.length;
   return within >= 0 && within <= number.length ? to.indexOf(number) + within : offset;
 }
 
@@ -119,6 +121,30 @@ function samePassage(text: string, quote: string, spansBlocks: boolean) {
   return spansBlocks && spaces(text.replaceAll("\n", "")) === spaces(quote.replaceAll("\n", ""));
 }
 
+// The printed prefix and the margin number are two renderings of the same
+// heading. Only substitute the selected prefix at its exact stored position.
+function sameHeadingPassage(
+  block: Element, { start, end }: ExcerptLocation, text: string, quote: string, spansBlocks: boolean,
+) {
+  if (start.kind !== "section") return false;
+  const printed = block.getAttribute("data-printed-prefix");
+  const compact = block.getAttribute("data-compact-prefix");
+  if (!printed || !compact || start.offset >= compact.length || (!spansBlocks && end.offset < compact.length)) return false;
+  const number = compact.slice(1);
+  const numberStart = printed.indexOf(number);
+  const printedStart = start.offset === 0 ? 0 : numberStart + start.offset - 1;
+  const numberOnly = !spansBlocks && end.offset === compact.length;
+  const printedPart = printed.slice(printedStart, numberOnly ? numberStart + number.length : undefined);
+  const marginPart = compact.slice(start.offset);
+  const visible = block.hasAttribute("data-prefix-expanded") ? printedPart : marginPart;
+  if (!text.startsWith(visible)) return false;
+  const rest = text.slice(visible.length);
+  // A grid column break may contribute whitespace to Selection.toString().
+  return [printed.slice(printedStart), marginPart, marginPart + " "].some(prefix =>
+    samePassage(prefix + rest, quote, spansBlocks)
+  ) || (numberOnly && samePassage(printedPart, quote, false));
+}
+
 export function excerptRange(root: Element, block: Element, location: ExcerptLocation, quote?: string): Range | null {
   const start = resolvePoint(block, location.start, false);
   if (!start) return null;
@@ -132,7 +158,11 @@ export function excerptRange(root: Element, block: Element, location: ExcerptLoc
   range.setStart(start.node, start.offset);
   if (end) range.setEnd(end.node, end.offset);
   if (range.collapsed) return null;
-  if (quote !== undefined && !samePassage(range.toString(), quote, block !== endBlock)) return null;
+  if (quote !== undefined) {
+    const text = range.toString();
+    const spansBlocks = block !== endBlock;
+    if (!samePassage(text, quote, spansBlocks) && !sameHeadingPassage(block, location, text, quote, spansBlocks)) return null;
+  }
   return range;
 }
 
