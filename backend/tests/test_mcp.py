@@ -2839,6 +2839,24 @@ class McpTests(McpFixtureCase):
         self.assertEqual(_extract_monetary_values("$50mm of debt"), ["$50mm"])
         self.assertEqual(_extract_monetary_values("5 million dollars"), ["5 million dollars"])
 
+    def test_monetary_extraction_keeps_currencies_and_scales_before_deduplication(self):
+        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation
+
+        values, truncated = _extract_monetary_values_with_truncation(
+            "C$5 million or US$5 million, plus C$5 million and a $1.25mn fee. "
+            "HK$5m, A$5M, U.S. $300,000, CAD $10.50 and NZ$1.5bn."
+        )
+        self.assertEqual(values, [
+            "C$5 million", "US$5 million", "$1.25mn", "HK$5m", "A$5M",
+            "U.S. $300,000", "CAD $10.50", "NZ$1.5bn",
+        ])
+        self.assertFalse(truncated)
+        # Never report the bare number or just its integer part for an unknown suffix.
+        self.assertEqual(
+            _extract_monetary_values_with_truncation("Pay us $4,000 or $1,234.56xyz."),
+            (["$4,000"], False),
+        )
+
     def test_search_sections_inline_snippet_avoids_second_round_trip(self):
         res = self._call_tool(
             "search_sections",
@@ -4749,6 +4767,22 @@ class McpTests(McpFixtureCase):
         payload = res.get_json()["result"]["structuredContent"]
         for row in payload["results"]:
             self.assertEqual(set(row.keys()), {"agreement_uuid", "target_counsel"})
+
+    def test_list_agreements_projection_keeps_explicit_xml_with_fulltext_scope(self):
+        args = {"agreement_uuid": "a1", "fields": ["target"], "include_xml": True}
+        denied = self._call_tool("list_agreements", args, scope="agreements:search")
+        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(denied.get_json()["error"]["code"], -32003)
+
+        scope = "agreements:search agreements:read_fulltext"
+        res = self._call_tool("list_agreements", args, scope=scope)
+        row = res.get_json()["result"]["structuredContent"]["results"][0]
+        self.assertEqual(set(row), {"agreement_uuid", "target", "xml"})
+        self.assertIn("<text>HIDE</text>", row["xml"])
+
+        res = self._call_tool("list_agreements", {**args, "include_xml": False}, scope=scope)
+        row = res.get_json()["result"]["structuredContent"]["results"][0]
+        self.assertEqual(set(row), {"agreement_uuid", "target"})
 
     def test_list_agreements_without_fields_keeps_full_row(self):
         res = self._call_tool("list_agreements", {})

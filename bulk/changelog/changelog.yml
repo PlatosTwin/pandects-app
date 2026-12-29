@@ -356,6 +356,14 @@ unreleased:
     The OpenAPI specification for GET /v1/agreements/{agreement_uuid} now
     accepts null for year, target, and acquirer. These fields remain required.
     The API response is unchanged.
+- type: mcp
+  severity: notable
+  summary: 'Agreement lists keep requested XML and section amounts preserve currency and scale.'
+  details: >
+    In list_agreements, selecting metadata fields no longer removes XML
+    requested with include_xml. Full text still requires the same scope.
+    Section tools distinguish amounts such as C$5 million and US$5 million
+    and retain abbreviated units such as mn.
 
 releases:
 - version: '2026-12-26'

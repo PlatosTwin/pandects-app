@@ -660,16 +660,19 @@ def _focused_snippet(text_content: str, *, focus_terms: list[str], max_chars: in
     return focused_snippet(text_content, focus_terms=focus_terms, max_chars=max_chars)
 
 
-# Two guards keep this from capturing sentence text as part of an amount:
-#   - the digit run must end in a digit, so "$1,000,000, but" does not swallow the comma;
-#   - the unit suffix needs a trailing word boundary, so the single letters do not match the
-#     first character of the next word ("$3,000,000 to" -> "$3,000,000 t", "$X by wire" -> "$X b").
-# Both were live defects: they corrupted ~11% of extracted values across the corpus.
+# Keep currency prefixes case-sensitive so "pay us $5" stays "$5". The final
+# guard prevents an unknown suffix from leaving a partial amount, even when
+# the regex backtracks over a decimal point or thousands separator.
 _MONEY_RE = re.compile(
-    r'\$\s*\d(?:[\d,]*\d)?(?:\.\d+)?'
-    r'(?:\s*(?:billion|million|trillion|thousand|bn|mm|[BMTK])\b)?'
-    r'|\d(?:[\d,]*\d)?(?:\.\d+)?\s+(?:billion|million|trillion|thousand)\s+dollars?',
-    re.IGNORECASE,
+    r"""
+    (?: \b (?: [ACRS] | (?: U\.S\. | USD? | CAD? | CDN | AUD? | NZD? | HKD? | SGD? | NT | MXN? ) \s* ) )?
+    \$ \s* \d(?:[\d,]*\d)? (?:\.\d+)?
+    (?: \s* (?i:billion|million|trillion|thousand|bn|mn|tn|mm|bln|mln|trn|[bmtk]) \b )?
+    (?!\w|[.,]\d)
+    |
+    \d(?:[\d,]*\d)? (?:\.\d+)? \s+ (?i:(?:billion|million|trillion|thousand)\s+dollars?) \b
+    """,
+    re.VERBOSE,
 )
 
 

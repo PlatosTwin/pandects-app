@@ -34,7 +34,7 @@ import {
   fetchAgreementMetadataBatch,
   fetchSectionDetailsBatch,
 } from "@/components/favorites/api";
-import { filterFavorites, hasActiveFilters, isFilter } from "@/components/favorites/helpers";
+import { belongsToProject, filterFavorites, hasActiveFilters, isFilter } from "@/components/favorites/helpers";
 import {
   EMPTY_FILTERS,
   type AgreementMetadata,
@@ -395,7 +395,8 @@ function AccountFavorites() {
     const projectId = event.over?.data.current?.projectId;
     if (typeof favoriteId !== "string" || typeof projectId !== "string") return;
     const fav = favorites.find((row) => row.id === favoriteId);
-    if (!fav || fav.project_id === projectId) return;
+    // A move replaces all memberships, even when the destination already has a copy.
+    if (!fav || belongsToProject(fav, projectId)) return;
     void handleProjectAction("move", [favoriteId], projectId);
   };
   const handleProjectCreated = (project: FavoriteProject) => {
@@ -407,7 +408,7 @@ function AccountFavorites() {
   ) => {
     setFavorites((prev) =>
       prev.map((fav) =>
-        fav.project_ids.includes(projectId) || fav.project_id === projectId
+        belongsToProject(fav, projectId)
           ? {
               ...fav,
               project_id:

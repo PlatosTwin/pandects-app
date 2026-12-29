@@ -67,7 +67,7 @@ function fav(overrides: Partial<Favorite>): Favorite {
   };
 }
 
-async function renderPage(withStar = false) {
+function mountPage(withStar = false) {
   const client = new QueryClient();
   render(
     createElement(
@@ -85,9 +85,12 @@ async function renderPage(withStar = false) {
       ),
     ),
   );
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  });
+  return client;
+}
+
+async function renderPage(withStar = false) {
+  const client = mountPage(withStar);
+  await waitFor(() => expect(screen.queryByLabelText("Loading favorites")).toBeNull());
   return client;
 }
 
@@ -109,6 +112,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
   mocks.toast.mockReset();
 });
@@ -126,6 +130,37 @@ describe("Favorites page", () => {
       const button = (await screen.findByText(name)).closest("button");
       expect(button?.textContent).toBe(`${name}1`);
     }
+  });
+
+  it.each([
+    ["Personal", "p1", false],
+    ["Work", "p2", false],
+    ["Archive", "p3", true],
+  ] as const)("moves a copied favorite only when dropped on a new project (%s)", async (name, projectId, move) => {
+    api.listFavorites.mockResolvedValue([fav({ project_ids: ["p1", "p2"] })]);
+    api.listFavoriteProjects.mockResolvedValueOnce(["Personal", "Work", "Archive"].map((name, i) => ({
+      id: `p${i + 1}`, name, color: "blue", sort_order: i, is_default: !i, created_at: null,
+    })));
+    api.bulkMoveFavorites.mockResolvedValue({ favorite_ids: ["f"], project_id: projectId, moved: 1 });
+    const client = await renderPage();
+    const expand = screen.queryByRole("button", { name: "Expand projects" });
+    if (expand) fireEvent.click(expand);
+    fireEvent.click(await screen.findByText("Work"));
+    const handle = screen.getByLabelText("Drag favorite to project");
+    const target = screen.getByText(name).closest("button");
+    // jsdom has no layout. Give the real drag sensor a row and a distinct drop target.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this === target) return new DOMRect(100, 100, 120, 40);
+      return this.contains(handle) ? new DOMRect(300, 100, 120, 40) : new DOMRect();
+    });
+    fireEvent.pointerDown(handle, { isPrimary: true, button: 0, clientX: 310, clientY: 110 });
+    fireEvent.pointerMove(document, { clientX: 295, clientY: 110 });
+    fireEvent.pointerMove(document, { clientX: 110, clientY: 110 });
+    fireEvent.pointerUp(document, { clientX: 110, clientY: 110 });
+    await screen.findByText(new RegExp(`dropped over droppable area project:${projectId}`));
+    expect(api.bulkMoveFavorites.mock.calls).toEqual(move ? [[["f"], projectId]] : []);
+    const rows = client.getQueryData<Favorite[]>(["favorites", "list", "u1"]);
+    expect(rows?.[0].project_ids).toEqual(move ? [projectId] : ["p1", "p2"]);
   });
 
   it("keeps filtered rows while refetching and reports missing metadata before declaring an empty list", async () => {
@@ -197,7 +232,8 @@ describe("Favorites page", () => {
       return { favorite_ids: ids, project_id: "p2", moved: ids.length };
     });
     const { rerender } = render(page(true));
-    fireEvent.click(await screen.findByLabelText("Select all visible favorites"));
+    await screen.findByText("3 of 3 shown");
+    fireEvent.click(screen.getByLabelText("Select all visible favorites"));
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
     fireEvent.keyDown(screen.getByLabelText("Move selected favorites to project"), { key: "ArrowDown" });
     fireEvent.click(await screen.findByRole("option", { name: "Work" }));
@@ -252,8 +288,8 @@ describe("Favorites page", () => {
     api.listFavorites
       .mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve([fav({ tags: [original] })]); }))
       .mockResolvedValueOnce([fav({ tags: [updated] })]);
-    await renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Open tag manager" }));
+    mountPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Open tag manager" }));
     fireEvent.click(await screen.findByRole("button", { name: "Edit tag Review" }));
     const input = screen.getByLabelText("Tag name for Review");
     fireEvent.change(input, { target: { value: updated.name } });

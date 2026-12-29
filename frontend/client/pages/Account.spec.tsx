@@ -270,6 +270,22 @@ describe("Account page", () => {
     expect(mocks.toast).toHaveBeenCalledWith({ title: "API key revoked" });
   });
 
+  it.each([
+    ["Active API keys", "Revoke", "Revoke key"],
+    ["Revoked API keys", "Delete API key permanently", "Delete key"],
+  ])("keeps a long name and the action reachable in the %s confirmation", async (table, open, action) => {
+    const name = "W".repeat(120);
+    keysBody = { keys: KEYS.keys.map((key) => ({ ...key, name })) };
+    await renderAccount(signedIn());
+    fireEvent.click(within(screen.getByRole("table", { name: table })).getByRole("button", { name: open }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText(name)).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: action })).toBeTruthy();
+    expect([...dialog.classList]).toEqual(expect.arrayContaining([
+      "grid-cols-1", "wrap-anywhere", "max-h-[calc(100dvh-2rem)]", "overflow-y-auto",
+    ]));
+  });
+
   it("deletes a revoked key permanently after the confirm step", async () => {
     await renderAccount(signedIn());
     const revoked = screen.getByRole("table", { name: "Revoked API keys" });

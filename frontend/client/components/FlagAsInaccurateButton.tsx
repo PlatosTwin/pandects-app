@@ -149,7 +149,7 @@ export function FlagAsInaccurateButton({
           </TooltipContent>
         </Tooltip>
       )}
-      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto overscroll-contain sm:max-w-xl">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Report an issue</DialogTitle>
           {status === "loading" ? (

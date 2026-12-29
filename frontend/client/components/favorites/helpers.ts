@@ -9,6 +9,10 @@ export function isFilter(value: string): value is Filter {
   return FILTERS.includes(value);
 }
 
+export function belongsToProject(fav: Favorite, projectId: string): boolean {
+  return fav.project_id === projectId || fav.project_ids.includes(projectId);
+}
+
 /**
  * Favorites that pass the project, type, tag and deal filters. Year and size
  * filters need agreement metadata: a favorite without it is left out while
@@ -36,13 +40,7 @@ export function filterFavorites(
   const acquirerQ = filters.acquirer.trim().toLowerCase();
 
   return favorites.filter((fav) => {
-    if (
-      activeProjectId !== null &&
-      !fav.project_ids.includes(activeProjectId) &&
-      fav.project_id !== activeProjectId
-    ) {
-      return false;
-    }
+    if (activeProjectId !== null && !belongsToProject(fav, activeProjectId)) return false;
     if (filter !== "all" && fav.item_type !== filter) return false;
     if (filters.tagIds.length > 0) {
       const ids = new Set(fav.tags.map((t) => t.id));

@@ -251,6 +251,9 @@ def _list_agreements(
     sort_by = cast(str, parsed_args_raw["sort_by"])
     sort_dir = cast(str, parsed_args_raw["sort_dir"])
     requested_fields = cast(list[str], parsed_args_raw.get("fields", []))
+    # XML has its own opt-in and scope check. Only metadata goes in fields.
+    if include_xml and requested_fields:
+        requested_fields = [*requested_fields, "xml"]
     cursor_position = _decode_list_agreements_cursor(
         cast(str | None, parsed_args["cursor"]), sort_by=sort_by, sort_dir=sort_dir
     )

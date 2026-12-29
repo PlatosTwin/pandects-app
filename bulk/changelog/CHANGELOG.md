@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-46 changes: 2 breaking, 26 notable, 18 minor.
+47 changes: 2 breaking, 27 notable, 18 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
 | API | 1 | 13 | 7 | 21 |
-| MCP | 1 | 11 | 6 | 18 |
+| MCP | 1 | 12 | 6 | 19 |
 | Docs | – | – | 3 | 3 |
 | Pipeline | – | 1 | 2 | 3 |
 
@@ -35,7 +35,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (26)
+### Notable (27)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -140,6 +140,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** Agreement tools check taxonomy matches against the current XML.
 
   If a page includes a match from an outdated section index without a matching current section, search_agreements and list_agreements return a retryable error. Retry the page with the same filters.
+
+- **MCP:** Agreement lists keep requested XML and section amounts preserve currency and scale.
+
+  In list_agreements, selecting metadata fields no longer removes XML requested with include_xml. Full text still requires the same scope. Section tools distinguish amounts such as C$5 million and US$5 million and retain abbreviated units such as mn.
 
 - **Pipeline:** Public SQL exports omit database triggers, routines, and events.
 

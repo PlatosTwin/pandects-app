@@ -31,6 +31,8 @@ In `search_agreements`, four digits select a filing year. Other queries match th
 
 For the next page of `search_agreements`, pass `next_num` as `page` while `has_next` is true. The default sort uses the full filing date, newest first, then agreement UUID. Both agreement tools use `sort_dir`. The [REST search endpoints](../guides/request-patterns.md) use `sort_direction`.
 
+In `list_agreements`, use `fields` to select metadata. Each result keeps `agreement_uuid`. To include the document alongside those fields, set `include_xml: true` with the `agreements:read_fulltext` scope. Leave `xml` out of the `fields` list.
+
 In `search_agreements` and `list_agreements`, setting both `section_uuid` and `standard_id` requires the named section to carry a matching label. Searches normalize `standard_id` and `tax_standard_id` to lowercase. Omit unused ID filters or pass `[]` for an empty list. A blank string inside a list returns a validation error.
 
 A taxonomy match must refer to a section in the agreement’s current XML. If the search index still points to an older version on the requested page, both agreement tools return a retryable `-32004` error. Retry that page with the same filters after the index updates.
@@ -61,6 +63,7 @@ With `text_query`, page 100 is the last page you can request. For larger searche
 - **Concepts.** Use `suggest_clause_families` to map a description to candidate IDs and `get_clause_taxonomy` to inspect the hierarchy. Check `coverage` and each match’s `fit` before passing a `standard_id` array to a search. Taxonomy filters only find labeled records. Check `interpretation.unrecognized_standard_ids` if an old query stops working. An unrecognized ID stays in the filter. If none of the supplied IDs match, the search returns no rows.
 - **Context.** Browse headings with `list_agreement_sections` or `list_agreement_sections_batch`. Both lists use the same current XML as section retrieval and break ties by section UUID. A `standard_id` filter matches the labels on those sections, even if the search index is still updating. Fetch one complete section with `get_section` or several with `get_sections_batch`. Check `sections_truncated` for outlines and `xml_truncated` for section text.
 - **Excerpts.** For known IDs use `get_section_snippet` or `get_section_snippets_batch`. During search, `include_snippet: true` already returns excerpts.
+- **Amounts.** `monetary_values` lists up to 20 distinct dollar expressions detected in the section. It keeps currency and scale markers such as `C$5 million`, `US$5 million`, and `$1.25mn`. The flag `monetary_values_truncated` tells you whether the list reached its limit and omitted matches. Check the section for other amounts and the terms that apply to each one.
 - **Batch requests.** Send up to 10 IDs for full sections or 20 for snippets or agreement outlines. Batch tools count repeated IDs once, in request order. UUIDs and 16-digit hexadecimal section IDs ignore letter case.
 - **Missing records.** Check batch responses for `unresolved_agreement_uuids` or `unresolved_section_uuids` before counting results. An available agreement can have an empty outline. Check `total_agreement_sections` to distinguish it from a filter that matched no headings.
 
