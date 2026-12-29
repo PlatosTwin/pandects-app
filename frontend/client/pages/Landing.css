@@ -13,6 +13,11 @@
   padding-block: 10px;
 }
 
+.landing a[href="#example"] {
+  border-color: transparent;
+  &:not(:hover, :focus-visible)::before { opacity: 1; background: hsl(var(--search-highlight)); }
+}
+
 .landing-overview {
   font-variant-numeric: tabular-nums;
 
@@ -299,7 +304,7 @@
 }
 
 /* Holds the footer down until the example loads. */
-.example-loading { min-height: 1360px; }
+.example-loading { min-height: 1470px; }
 .example-failed { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding-top: 40px; }
 
 @media (max-width: 820px) {

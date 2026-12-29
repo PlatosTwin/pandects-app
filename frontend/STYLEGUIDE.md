@@ -17,7 +17,9 @@ warm white.
 Use `SplitIntro` when the page pairs a short introduction with actions or
 figures. Home, About, Bulk Data, Feedback and Support share the same frame.
 The right column sits on one rounded blue-gray panel. Keep its rows
-together and raise only the hovered or focused action. At 820px and below,
+together and raise only the hovered or focused action. On Home, the example row
+rests on the search highlight color, which also marks the quoted words in the
+example below. At 820px and below,
 the panel moves under the introduction. The navy panel shares its outer
 inset. Keep both panels aligned with the navigation inside those edges. Keep the route's loading layout in sync with this
 frame through the `shell` property in `client/lib/routes.tsx`.

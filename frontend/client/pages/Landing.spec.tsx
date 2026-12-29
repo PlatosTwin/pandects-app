@@ -110,7 +110,7 @@ describe("Daylight homepage", () => {
     Element.prototype.scrollIntoView = scrollIntoView;
     // fireEvent returns false when the handler cancels the browser's own jump.
     expect(fireEvent.click(screen.getByRole("link", { name: /^See an example deal/ }))).toBe(false);
-    expect(scrollIntoView).toHaveBeenCalledOnce();
+    expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ behavior: "smooth" });
     expect(document.activeElement?.id).toBe("example");
   });
 
