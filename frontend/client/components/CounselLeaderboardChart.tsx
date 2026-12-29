@@ -40,9 +40,9 @@ type CounselLeaderboardChartProps = {
   className?: string;
   data: CounselLeaderboardChartRow[];
   describedBy: string;
+  firmCount: number;
   metricLabel: string;
   series: CounselLeaderboardChartSeries[];
-  tableId: string;
   valueFormatter: (value: number) => string;
 };
 
@@ -52,9 +52,9 @@ export function CounselLeaderboardChart({
   className,
   data,
   describedBy,
+  firmCount,
   metricLabel,
   series,
-  tableId,
   valueFormatter,
 }: CounselLeaderboardChartProps) {
   const chartConfig = useMemo<ChartConfig>(
@@ -106,7 +106,7 @@ export function CounselLeaderboardChart({
         config={chartConfig}
         role="img"
         aria-label={`100 percent stacked area chart showing ${metricLabel} share by filing year for the top-ranked law firms.`}
-        aria-describedby={`${describedBy} ${tableId}`}
+        aria-describedby={describedBy}
       >
         <AreaChart data={percentData} margin={{ top: 6, right: 24, left: 8, bottom: 0 }}>
           <CartesianGrid vertical={false} stroke={CHART_GRID_STROKE} />
@@ -186,7 +186,7 @@ export function CounselLeaderboardChart({
                         {valueFormatter(rawValue)}
                       </span>
                       <span className="shrink-0 text-right text-xs tabular-nums text-muted-foreground">
-                        {valueNumber.toFixed(1)}% of year
+                        {valueNumber.toFixed(1)}% of top {firmCount}
                       </span>
                     </div>
                   );

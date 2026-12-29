@@ -77,6 +77,24 @@ describe("SearchSidebar", () => {
     expect(screen.queryByRole("button", { name: "Reset Parties filters" })).toBeNull();
   });
 
+  it.each([
+    ["to", "100M - 250M", "$100M", "$500M", ["100M - 250M", "250M - 500M"]],
+    ["from", "100M - 250M", "$250M", "$0", ["0 - 100M", "100M - 250M"]],
+    ["from", "20B+", null, "Min", []],
+  ] as const)("changes the %s bound for %s without widening across a conflict", async (bound, bucket, conflict, choice, expected) => {
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+    onTestFinished(() => { Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"); });
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    const props = renderRail({
+      filters: { ...createEmptySearchFilters(), transaction_price_total: [bucket] },
+    });
+    fireEvent.keyDown(screen.getByRole("combobox", { name: `Total value ${bound}` }), { key: "ArrowDown" });
+    const option = await screen.findByRole("option", { name: choice });
+    if (conflict) expect(screen.queryByRole("option", { name: conflict })).toBeNull();
+    fireEvent.click(option);
+    expect(props.onPatchFilters).toHaveBeenCalledWith({ transaction_price_total: expected });
+  });
+
   it("opens groups that already hold a filter and adds the tax group in Tax mode", () => {
     renderRail({ mode: "tax" });
     expect(screen.getByRole("button", { name: /^Counsel 2 active$/ }).getAttribute("aria-expanded")).toBe("true");

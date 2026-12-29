@@ -10,6 +10,7 @@ import { AVAILABLE_YEARS, TRANSACTION_PRICE_OPTIONS } from "@/lib/constants";
 import type { SearchQueryFilters } from "@shared/search";
 import {
   PRICE_FIELDS,
+  bucketsBetween,
   summarizeBucketRange,
   summarizeYearRange,
   yearsBetween,
@@ -145,17 +146,22 @@ export function ValueRangeFilter({
   const buckets = filters[component] ?? [];
   const range = summarizeBucketRange(buckets);
   const from = range.from ?? ANY;
-  const to = range.to ?? ANY;
+  const last = TRANSACTION_PRICE_OPTIONS[TRANSACTION_PRICE_OPTIONS.length - 1];
+  const to = range.to && range.to !== last ? range.to : ANY;
+  // Both menus use bucket IDs. The same bucket gives two distinct bounds
+  // (e.g. $100M and $250M), so it remains valid in both menus.
+  const lowerOptions = to === ANY ? LOWER_OPTIONS : LOWER_OPTIONS.slice(0, TRANSACTION_PRICE_OPTIONS.indexOf(to) + 1);
+  const upperOptions = from === ANY ? UPPER_OPTIONS : UPPER_OPTIONS.slice(TRANSACTION_PRICE_OPTIONS.indexOf(from));
 
   const apply = (nextFrom: string, nextTo: string) => {
     if (nextFrom === ANY && nextTo === ANY) {
       onChange(component, []);
       return;
     }
-    const a = nextFrom === ANY ? 0 : TRANSACTION_PRICE_OPTIONS.indexOf(nextFrom);
-    const b =
-      nextTo === ANY ? TRANSACTION_PRICE_OPTIONS.length - 1 : TRANSACTION_PRICE_OPTIONS.indexOf(nextTo);
-    onChange(component, TRANSACTION_PRICE_OPTIONS.slice(Math.min(a, b), Math.max(a, b) + 1));
+    onChange(component, bucketsBetween(
+      nextFrom === ANY ? TRANSACTION_PRICE_OPTIONS[0] : nextFrom,
+      nextTo === ANY ? last : nextTo,
+    ));
   };
 
   return (
@@ -185,7 +191,7 @@ export function ValueRangeFilter({
         <RangeSelect
           label={`${COMPONENT_LABELS[component]} value from`}
           value={from}
-          options={LOWER_OPTIONS}
+          options={lowerOptions}
           anyLabel="Min"
           onChange={(value) => apply(value, to)}
         />
@@ -194,8 +200,8 @@ export function ValueRangeFilter({
         </span>
         <RangeSelect
           label={`${COMPONENT_LABELS[component]} value to`}
-          value={to === TRANSACTION_PRICE_OPTIONS[TRANSACTION_PRICE_OPTIONS.length - 1] ? ANY : to}
-          options={UPPER_OPTIONS}
+          value={to}
+          options={upperOptions}
           anyLabel="Max"
           onChange={(value) => apply(from, value)}
         />
