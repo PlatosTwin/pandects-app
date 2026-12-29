@@ -74,22 +74,22 @@ function DataAccess({ size, loading }: { size?: number | null; loading: boolean 
         <ArrowRight aria-hidden="true" />
       </Link>
       <a
-        href="#sample"
+        href="#example"
         className="data-access"
         onClick={(event) => {
-          trackEvent("landing_cta_click", { cta: "Sample agreement", to_path: "/#sample" });
-          const sample = document.getElementById("sample");
-          if (!sample || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          // With #sample in the address, Back from an agreement would return
-          // to the top of the sample instead of where the visitor left it.
+          trackEvent("landing_cta_click", { cta: "Example agreement", to_path: "/#example" });
+          const example = document.getElementById("example");
+          if (!example || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          // With #example in the address, Back from an agreement would return
+          // to the top of the example instead of where the visitor left it.
           event.preventDefault();
-          sample.scrollIntoView();
-          sample.focus({ preventScroll: true });
+          example.scrollIntoView();
+          example.focus({ preventScroll: true });
         }}
       >
         <FileText aria-hidden="true" />
         <span>
-          <strong>See a sample agreement</strong>
+          <strong>See an example deal</strong>
           <small>Cisco’s $28 billion purchase of Splunk</small>
         </span>
         <ArrowRight className="rotate-90" aria-hidden="true" />
@@ -98,25 +98,25 @@ function DataAccess({ size, loading }: { size?: number | null; loading: boolean 
   );
 }
 
-const LazySampleAgreement = lazy(() => import("@/components/landing/SampleAgreement"));
+const LazyExampleAgreement = lazy(() => import("@/components/landing/ExampleAgreement"));
 
 // React drops the prerendered section if the address changes before the
 // section's code arrives, as it does when a visitor skips to the content.
 // Show the same HTML until then, or for good if the code cannot load.
-const prerendered = typeof document === "undefined" ? undefined : document.getElementById("sample")?.outerHTML;
+const prerendered = typeof document === "undefined" ? undefined : document.getElementById("example")?.outerHTML;
 const standIn = prerendered
   ? <div dangerouslySetInnerHTML={{ __html: prerendered }} />
-  : <div className="sample-loading" />;
+  : <div className="example-loading" />;
 
-// Memoized so that a moving year slider does not re-render the sample.
-const SampleSlot = memo(function SampleSlot({ children }: { children: ReactElement }) {
+// Memoized so that a moving year slider does not re-render the example.
+const ExampleSlot = memo(function ExampleSlot({ children }: { children: ReactElement }) {
   return (
     <ErrorBoundary
-      scope="sample"
+      scope="example"
       fallback={(recovery) => (
         <>
-          <div role="alert" className="app-frame sample-failed">
-            <p>The sample agreement’s controls could not load.</p>
+          <div role="alert" className="app-frame example-failed">
+            <p>The example deal’s controls could not load.</p>
             <ErrorRecoveryButton {...recovery} />
           </div>
           {prerendered ? standIn : null}
@@ -128,14 +128,14 @@ const SampleSlot = memo(function SampleSlot({ children }: { children: ReactEleme
   );
 });
 
-const lazySample = <LazySampleAgreement />;
+const lazyExample = <LazyExampleAgreement />;
 
-/** The browser loads the sample's code after the page. The prerenderer passes it in directly. */
+/** The browser loads the example's code after the page. The prerenderer passes it in directly. */
 export default function Landing() {
-  return <LandingPage sample={lazySample} />;
+  return <LandingPage example={lazyExample} />;
 }
 
-export function LandingPage({ sample }: { sample: ReactElement }) {
+export function LandingPage({ example }: { example: ReactElement }) {
   const deals = useAgreementDealTypesSummary();
   const { dumps, isLoading: loadingDumps } = useDumps();
   // Store the filing year across refreshes. A null cutoff follows the newest year.
@@ -214,7 +214,7 @@ export function LandingPage({ sample }: { sample: ReactElement }) {
           <BulkReleases dumps={dumps} />
         </div>
       </div>
-      <SampleSlot>{sample}</SampleSlot>
+      <ExampleSlot>{example}</ExampleSlot>
     </div>
   );
 }

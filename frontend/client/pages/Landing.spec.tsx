@@ -28,12 +28,12 @@ afterEach(() => {
 });
 
 describe("Daylight homepage", () => {
-  it("puts Deals and the sample after the three data links even before data loads", () => {
+  it("puts Deals and the example after the three data links even before data loads", () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     renderPage();
     const nav = screen.getByRole("navigation", { name: "Get the data" });
     expect(within(nav).getAllByRole("link").map((a) => a.getAttribute("href")))
-      .toEqual([DOCS_MCP_SETUP_URL, DOCS_HOME_URL, "/bulk-data", "/search?mode=transactions", "#sample"]);
+      .toEqual([DOCS_MCP_SETUP_URL, DOCS_HOME_URL, "/bulk-data", "/search?mode=transactions", "#example"]);
     const deals = within(nav).getByRole("link", { name: /^Browse deals/ });
     expect(deals.getAttribute("target")).toBeNull();
     expect(screen.queryByRole("searchbox")).toBeNull();
@@ -102,16 +102,16 @@ describe("Daylight homepage", () => {
     expect(annual.getByRole("status").textContent).toBe("274 in 2025");
   });
 
-  it("shows the sample agreement that the hero links to", async () => {
+  it("shows the example agreement that the hero links to", async () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     renderPage();
-    expect(await screen.findByRole("heading", { name: "Sample agreement: Cisco buys Splunk" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Example deal: Cisco buys Splunk" })).toBeTruthy();
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
     // fireEvent returns false when the handler cancels the browser's own jump.
-    expect(fireEvent.click(screen.getByRole("link", { name: /^See a sample agreement/ }))).toBe(false);
+    expect(fireEvent.click(screen.getByRole("link", { name: /^See an example deal/ }))).toBe(false);
     expect(scrollIntoView).toHaveBeenCalledOnce();
-    expect(document.activeElement?.id).toBe("sample");
+    expect(document.activeElement?.id).toBe("example");
   });
 
   it("keeps the selected filing year through gaps and follows new data at the latest position", async () => {

@@ -1,24 +1,24 @@
-import sampleJson from "@/data/sample-agreement.json";
-import countsJson from "@/data/sample-agreement-counts.json";
-import textUrl from "@/data/sample-agreement-text.json?url";
+import exampleJson from "@/data/example-agreement.json";
+import countsJson from "@/data/example-agreement-counts.json";
+import textUrl from "@/data/example-agreement-text.json?url";
 import { buildAgreementHref } from "@/lib/agreement-links";
 import { forPublishedRelease } from "@/lib/published-release";
 
-export interface SampleTopic {
+export interface ExampleTopic {
   id: string;
   label: string;
   /** The words of the section that support the topic. Each sits in one paragraph. */
   quotes: string[];
 }
 
-export interface SampleSection {
+export interface ExampleSection {
   number: string;
   uuid: string;
   title: string;
   article: string;
   /** Topic selected when the section opens. */
   firstTopic: string;
-  topics: SampleTopic[];
+  topics: ExampleTopic[];
 }
 
 /** A section element of the agreement's XML: its attributes and child elements, in order. */
@@ -32,36 +32,36 @@ export interface SectionText extends SectionXml {
   filing: (string | null)[];
 }
 
-interface SampleAgreement {
+interface ExampleAgreement {
   agreementUuid: string;
   /** Section shown first. Its XML ships with the page so it can be prerendered. */
   opening: string;
   openingText: SectionXml;
-  sections: SampleSection[];
-  /** Section ids for the cross-references in the sample text. */
+  sections: ExampleSection[];
+  /** Section ids for the cross-references in the example text. */
   references: Record<string, string>;
 }
 
 // JSON imports widen the attribute and child pairs to string[].
-export const sample = sampleJson as unknown as SampleAgreement;
+export const example = exampleJson as unknown as ExampleAgreement;
 
-export const openingIndex = sample.sections.findIndex((section) => section.number === sample.opening);
+export const openingIndex = example.sections.findIndex((section) => section.number === example.opening);
 
 /** Hidden while they belong to an older release than the site shows. */
-export const sampleCounts: { matches: number; topics: Record<string, number> } | undefined =
+export const exampleCounts: { matches: number; topics: Record<string, number> } | undefined =
   forPublishedRelease(countsJson);
 
 /** The five largest 2023 agreements with a target termination fee. */
-export const sampleMatches = countsJson.largest;
+export const exampleMatches = countsJson.largest;
 
-export function sampleHref(sectionUuid: string, agreementUuid = sample.agreementUuid): string {
-  return buildAgreementHref({ agreementUuid, sectionUuid, from: "/#sample" });
+export function exampleHref(sectionUuid: string, agreementUuid = example.agreementUuid): string {
+  return buildAgreementHref({ agreementUuid, sectionUuid, from: "/#example" });
 }
 
 /** The other sections and the SEC paragraphs, loaded when the viewer is first used. */
-export async function fetchSampleText(signal?: AbortSignal): Promise<Record<string, SectionText>> {
+export async function fetchExampleText(signal?: AbortSignal): Promise<Record<string, SectionText>> {
   const response = await fetch(textUrl, { signal });
-  if (!response.ok) throw new Error(`Sample text returned HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`Example text returned HTTP ${response.status}`);
   return response.json();
 }
 
@@ -102,7 +102,7 @@ export function splitAtRanges(text: string, ranges: readonly Range[], offset = 0
 export interface ReferencePart {
   text: string;
   offset: number;
-  /** Set when the text is a cross-reference to a section of the sample agreement. */
+  /** Set when the text is a cross-reference to a section of the example agreement. */
   sectionUuid?: string;
 }
 
@@ -111,7 +111,7 @@ export function splitReferences(text: string): ReferencePart[] {
   const parts: ReferencePart[] = [];
   let position = 0;
   for (const match of text.matchAll(/Section (\d+\.\d+)(?:\([A-Za-z0-9]+\))*/g)) {
-    const sectionUuid = sample.references[match[1]];
+    const sectionUuid = example.references[match[1]];
     if (!sectionUuid) continue;
     if (match.index > position) parts.push({ text: text.slice(position, match.index), offset: position });
     parts.push({ text: match[0], offset: match.index, sectionUuid });

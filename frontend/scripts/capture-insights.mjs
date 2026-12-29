@@ -4,7 +4,7 @@ import { realpathSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import dumps from "./published-dumps.json" with { type: "json" };
-import { sampleFigures, StaleApiRelease } from "./sample-agreement-counts.mjs";
+import { exampleFigures, StaleApiRelease } from "./example-agreement-counts.mjs";
 
 const { sha256, timestamp } = dumps[0];
 
@@ -151,7 +151,7 @@ export async function capture(request = fetch) {
 
 async function writeFigures() {
   // Fetch everything before writing. A retry needs an unchanged data folder.
-  const files = { ...await capture(), "sample-agreement-counts": await sampleFigures() };
+  const files = { ...await capture(), "example-agreement-counts": await exampleFigures() };
   const dir = new URL("../client/data/", import.meta.url);
   await mkdir(dir, { recursive: true });
   for (const [name, data] of Object.entries(files)) {

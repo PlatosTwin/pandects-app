@@ -6,7 +6,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { trackEvent } from "@/lib/analytics";
 import { formatNumber } from "@/lib/format-utils";
 import { keys } from "@/lib/query-keys";
-import { fetchSampleText, openingIndex, sample, sampleCounts } from "@/lib/sample-agreement";
+import { fetchExampleText, openingIndex, example, exampleCounts } from "@/lib/example-agreement";
 import { cn } from "@/lib/utils";
 import { FilingPage, FilingSource, SectionProse, SectionXmlSource } from "./SectionSheet";
 
@@ -19,10 +19,10 @@ const FORMATS: { value: Format; label: string }[] = [
   { value: "html", label: "SEC HTML" },
 ];
 
-const { sections } = sample;
+const { sections } = example;
 
-/** Steps through sections of the sample agreement and shows each in four formats. */
-export function SampleViewer({ index, onIndex }: { index: number; onIndex: (index: number) => void }) {
+/** Steps through sections of the example agreement and shows each in four formats. */
+export function ExampleViewer({ index, onIndex }: { index: number; onIndex: (index: number) => void }) {
   const [format, setFormat] = useState<Format>("text");
   const [topicIds, setTopicIds] = useState<Record<string, string>>({});
   // The opening section ships with the page. Fetch the rest at the first sign of use.
@@ -32,8 +32,8 @@ export function SampleViewer({ index, onIndex }: { index: number; onIndex: (inde
   const seekQuote = useRef<boolean | null>(null);
 
   const text = useQuery({
-    queryKey: keys.sampleAgreement,
-    queryFn: ({ signal }) => fetchSampleText(signal),
+    queryKey: keys.exampleAgreement,
+    queryFn: ({ signal }) => fetchExampleText(signal),
     enabled: wanted,
     staleTime: Infinity,
   });
@@ -42,23 +42,23 @@ export function SampleViewer({ index, onIndex }: { index: number; onIndex: (inde
   const topicId = topicIds[section.number] ?? section.firstTopic;
   const topic = section.topics.find((item) => item.id === topicId) ?? section.topics[0];
   const loaded = text.data?.[section.number];
-  const xml = loaded ?? (index === openingIndex ? sample.openingText : undefined);
+  const xml = loaded ?? (index === openingIndex ? example.openingText : undefined);
   const ready = format === "text" || format === "xml" ? Boolean(xml) : Boolean(loaded);
-  const count = sampleCounts?.topics[topic.id];
+  const count = exampleCounts?.topics[topic.id];
 
   function step(by: number) {
     const next = (index + by + sections.length) % sections.length;
     seekQuote.current = false;
     setWanted(true);
     onIndex(next);
-    trackEvent("landing_sample_step", { section: sections[next].number });
+    trackEvent("landing_example_step", { section: sections[next].number });
   }
 
   function chooseFormat(next: Format) {
     seekQuote.current = true;
     setWanted(true);
     setFormat(next);
-    trackEvent("landing_sample_format", { format: next });
+    trackEvent("landing_example_format", { format: next });
   }
 
   function chooseTopic(id: string) {
@@ -98,14 +98,14 @@ export function SampleViewer({ index, onIndex }: { index: number; onIndex: (inde
 
   return (
     <div
-      className="sample-viewer"
+      className="example-viewer"
       role="group"
-      aria-label="Sections of the sample agreement"
+      aria-label="Sections of the example deal"
       onPointerEnter={() => setWanted(true)}
       onFocus={() => setWanted(true)}
     >
-      <div className="sample-toolbar">
-        <div className="sample-steps">
+      <div className="example-toolbar">
+        <div className="example-steps">
           <button type="button" aria-label="Previous section" onClick={() => step(-1)} onKeyDown={onArrowKey}>
             <ChevronLeft aria-hidden="true" />
           </button>
@@ -113,23 +113,23 @@ export function SampleViewer({ index, onIndex }: { index: number; onIndex: (inde
             <ChevronRight aria-hidden="true" />
           </button>
         </div>
-        <div className="sample-heading" aria-live="polite">
+        <div className="example-heading" aria-live="polite">
           <h3><span>§{section.number}</span> {section.title}</h3>
-          <p>Article {section.article} · {index + 1} of {sections.length} sample sections</p>
+          <p>Article {section.article} · {index + 1} of {sections.length} example sections</p>
         </div>
         <SegmentedControl<Format>
           value={format}
           onValueChange={chooseFormat}
           options={FORMATS}
           aria-label="Section format"
-          className="sample-formats"
+          className="example-formats"
         />
       </div>
 
-      <div className="sample-body">
-        <div className="sample-topics">
-          <h4 id="sample-topics-title">Topics</h4>
-          <ul aria-labelledby="sample-topics-title">
+      <div className="example-body">
+        <div className="example-topics">
+          <h4 id="example-topics-title">Topics</h4>
+          <ul aria-labelledby="example-topics-title">
             {section.topics.map((item) => (
               <li key={item.id}>
                 <button type="button" aria-pressed={item === topic} onClick={() => chooseTopic(item.id)}>
@@ -148,7 +148,7 @@ export function SampleViewer({ index, onIndex }: { index: number; onIndex: (inde
         {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
         <div
           ref={sheetRef}
-          className={cn("sample-sheet", (format === "xml" || format === "html") && "sample-code font-mono", format === "page" && ready && "sample-page")}
+          className={cn("example-sheet", (format === "xml" || format === "html") && "example-code font-mono", format === "page" && ready && "example-page")}
           role="region"
           aria-label={`Section ${section.number}, ${FORMATS.find((item) => item.value === format)?.label}`}
           aria-busy={!ready && !text.isError}
@@ -160,11 +160,11 @@ export function SampleViewer({ index, onIndex }: { index: number; onIndex: (inde
           {loaded && format === "page" ? <FilingPage filing={loaded.filing} topic={topic} /> : null}
           {loaded && format === "html" ? <FilingSource filing={loaded.filing} /> : null}
           {ready ? null : text.isError ? (
-            <p className="sample-status font-sans" role="alert">
+            <p className="example-status font-sans" role="alert">
               This section could not load. <button type="button" onClick={retry}>Try again</button>
             </p>
           ) : (
-            <p className="sample-status font-sans" role="status">Loading section…</p>
+            <p className="example-status font-sans" role="status">Loading section…</p>
           )}
         </div>
       </div>

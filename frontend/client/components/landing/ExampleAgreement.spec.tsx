@@ -3,35 +3,35 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Link, MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import textJson from "@/data/sample-agreement-text.json";
+import textJson from "@/data/example-agreement-text.json";
 import {
   parseFilingParagraph,
   quoteRanges,
-  sample,
-  sampleMatches,
+  example,
+  exampleMatches,
   type SectionText,
   splitAtRanges,
   splitReferences,
-} from "@/lib/sample-agreement";
-import SampleAgreement from "./SampleAgreement";
+} from "@/lib/example-agreement";
+import ExampleAgreement from "./ExampleAgreement";
 
 const sectionTexts = textJson as unknown as Record<string, SectionText>;
 
-function renderSample() {
+function renderExample() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <SampleAgreement />
-        <Link to="/#sample">Back to the sample</Link>
+        <ExampleAgreement />
+        <Link to="/#example">Back to the example</Link>
       </MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
 const respond = () => vi.fn(async () => new Response(JSON.stringify(sectionTexts)));
-const sheet = () => document.querySelector(".sample-sheet")!.textContent;
-const marks = () => Array.from(document.querySelectorAll(".sample-sheet mark"), (mark) => mark.textContent).join("");
+const sheet = () => document.querySelector(".example-sheet")!.textContent;
+const marks = () => Array.from(document.querySelectorAll(".example-sheet mark"), (mark) => mark.textContent).join("");
 const chooseFormat = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
 
 afterEach(() => {
@@ -39,18 +39,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("sample agreement data", () => {
+describe("example agreement data", () => {
   it("holds every section in both files, with the opening text identical", () => {
-    expect(sample.sections.map((section) => section.number)).toEqual(Object.keys(sectionTexts));
-    const { attributes, children } = sectionTexts[sample.opening];
-    expect(sample.openingText).toEqual({ attributes, children });
-    for (const section of sample.sections) {
+    expect(example.sections.map((section) => section.number)).toEqual(Object.keys(sectionTexts));
+    const { attributes, children } = sectionTexts[example.opening];
+    expect(example.openingText).toEqual({ attributes, children });
+    for (const section of example.sections) {
       expect(Object.fromEntries(sectionTexts[section.number].attributes).uuid).toBe(section.uuid);
       expect(section.topics.some((topic) => topic.id === section.firstTopic)).toBe(true);
     }
   });
 
-  it.each(sample.sections.map((section) => [section.number, section] as const))(
+  it.each(example.sections.map((section) => [section.number, section] as const))(
     "finds every topic quote of section %s in the text and in the filing",
     (number, section) => {
       const { attributes, children, filing } = sectionTexts[number];
@@ -68,7 +68,7 @@ describe("sample agreement data", () => {
   );
 });
 
-describe("sample text helpers", () => {
+describe("example text helpers", () => {
   it("splits text at quotes and keeps offsets across elements", () => {
     const ranges = quoteRanges("one two three", ["two three", "missing"]);
     expect(ranges).toEqual([[4, 13]]);
@@ -97,23 +97,23 @@ describe("sample text helpers", () => {
   });
 });
 
-describe("SampleAgreement", () => {
+describe("ExampleAgreement", () => {
   it("shows the opening section and its quote without a request", () => {
     const fetch = respond();
     vi.stubGlobal("fetch", fetch);
-    renderSample();
+    renderExample();
     expect(screen.getByRole("heading", { level: 3 }).textContent).toBe("§7.3 Expenses and Termination Fees");
     expect(marks()).toContain("$1,000,000,000");
     expect(screen.getByRole("button", { name: "Target Termination Fee", pressed: true })).toBeTruthy();
     const link = screen.getByRole("link", { name: "Open in the reader" }).getAttribute("href");
-    expect(link).toContain(`/agreements/${sample.agreementUuid}?`);
-    expect(new URL(link!, "https://pandects.org").searchParams.get("from")).toBe("/#sample");
+    expect(link).toContain(`/agreements/${example.agreementUuid}?`);
+    expect(new URL(link!, "https://pandects.org").searchParams.get("from")).toBe("/#example");
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it("marks another topic's quote and links to its agreements", () => {
     vi.stubGlobal("fetch", respond());
-    renderSample();
+    renderExample();
     fireEvent.click(screen.getByRole("button", { name: "Reverse Termination Fee" }));
     expect(marks()).toContain("$1,478,000,000");
     expect(marks()).not.toContain("$1,000,000,000");
@@ -123,7 +123,7 @@ describe("SampleAgreement", () => {
 
   it("shows the same quote in the XML and on the SEC page", async () => {
     vi.stubGlobal("fetch", respond());
-    renderSample();
+    renderExample();
     chooseFormat("XML");
     expect(marks()).toContain('"ma.termination.fee.target"');
     expect(marks()).toContain("$1,000,000,000");
@@ -139,7 +139,7 @@ describe("SampleAgreement", () => {
 
   it("steps through the sections in both directions, by button and arrow key", async () => {
     vi.stubGlobal("fetch", respond());
-    renderSample();
+    renderExample();
     const heading = () => screen.getByRole("heading", { level: 3 }).textContent;
     const next = screen.getByRole("button", { name: "Next section" });
     fireEvent.click(next);
@@ -165,7 +165,7 @@ describe("SampleAgreement", () => {
       .mockResolvedValueOnce(new Response("", { status: 503 }))
       .mockResolvedValueOnce(new Response(JSON.stringify(sectionTexts)));
     vi.stubGlobal("fetch", fetch);
-    renderSample();
+    renderExample();
     fireEvent.click(screen.getByRole("button", { name: "Next section" }));
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
     expect(document.activeElement).toBe(screen.getByRole("region", { name: "Section 8.9, Text" }));
@@ -177,24 +177,24 @@ describe("SampleAgreement", () => {
     const scrollIntoView = vi.fn();
     const scrollTop = vi.spyOn(Element.prototype, "scrollTop", "set");
     Element.prototype.scrollIntoView = scrollIntoView;
-    renderSample();
+    renderExample();
     expect(scrollTop).not.toHaveBeenCalled();
     expect(scrollIntoView).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("link", { name: "Back to the sample" }));
+    fireEvent.click(screen.getByRole("link", { name: "Back to the example" }));
     expect(scrollIntoView).toHaveBeenCalledOnce();
-    expect(document.activeElement).toBe(document.getElementById("sample"));
+    expect(document.activeElement).toBe(document.getElementById("example"));
     scrollTop.mockRestore();
   });
 
   it("switches the request and keeps the results in view", () => {
     vi.stubGlobal("fetch", respond());
-    renderSample();
+    renderExample();
     expect(screen.getByRole("tabpanel").textContent).toContain("Use Pandects to find");
     fireEvent.mouseDown(screen.getByRole("tab", { name: /Query the database/ }), { button: 0 });
     expect(screen.getByRole("tabpanel").textContent).toContain("ORDER BY transaction_price_total DESC");
     const table = within(screen.getByRole("table"));
     expect(table.getAllByRole("row")).toHaveLength(6);
-    for (const match of sampleMatches) {
+    for (const match of exampleMatches) {
       expect(table.getByRole("rowheader", { name: match.target })).toBeTruthy();
       expect(table.getByRole("cell", { name: `§${match.section}` })).toBeTruthy();
     }

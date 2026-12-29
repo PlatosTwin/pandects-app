@@ -35,7 +35,7 @@ curl -H "X-API-Key: $PANDECTS_API_KEY" \
   "https://api.pandects.org/v1/sections?page_size=25"
 ```
 
-Check `access.tier` in this response. It should be `api_key`. Anonymous requests for a single agreement receive redacted XML, except for the [sample agreement](https://pandects.org/#sample) on the home page. [Listing agreements](../pandects/list-agreements.api.mdx) with `include_xml=true` requires authentication.
+Check `access.tier` in this response. It should be `api_key`. Anonymous requests for a single agreement receive redacted XML, except for the [example agreement](https://pandects.org/#example) on the home page. [Listing agreements](../pandects/list-agreements.api.mdx) with `include_xml=true` requires authentication.
 
 ## Response conventions
 

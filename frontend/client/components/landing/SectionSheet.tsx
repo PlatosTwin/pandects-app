@@ -3,14 +3,14 @@ import { Link } from "react-router-dom";
 import {
   parseFilingParagraph,
   quoteRanges,
-  sampleHref,
+  exampleHref,
   splitAtRanges,
   splitReferences,
   type FilingRun,
   type Range,
-  type SampleTopic,
+  type ExampleTopic,
   type SectionXml,
-} from "@/lib/sample-agreement";
+} from "@/lib/example-agreement";
 
 function Marked({ text, ranges, offset }: { text: string; ranges: Range[]; offset?: number }) {
   return splitAtRanges(text, ranges, offset).map((part, i) =>
@@ -19,17 +19,17 @@ function Marked({ text, ranges, offset }: { text: string; ranges: Range[]; offse
 }
 
 /** The section as clean paragraphs, with links to the sections it cites. */
-export function SectionProse({ xml, topic }: { xml: SectionXml; topic: SampleTopic }) {
+export function SectionProse({ xml, topic }: { xml: SectionXml; topic: ExampleTopic }) {
   return xml.children
     .filter(([tag]) => tag === "text")
     .map(([, text], i) => {
       const ranges = quoteRanges(text, topic.quotes);
       return (
-        <p key={i} className="sample-prose">
+        <p key={i} className="example-prose">
           {splitReferences(text).map((part) => {
             const words = <Marked key={part.offset} text={part.text} ranges={ranges} offset={part.offset} />;
             return part.sectionUuid ? (
-              <Link key={part.offset} to={sampleHref(part.sectionUuid)}>{words}</Link>
+              <Link key={part.offset} to={exampleHref(part.sectionUuid)}>{words}</Link>
             ) : words;
           })}
         </p>
@@ -37,7 +37,7 @@ export function SectionProse({ xml, topic }: { xml: SectionXml; topic: SampleTop
     });
 }
 
-function XmlRow({ tag, value, topic }: { tag: string; value: string; topic: SampleTopic }) {
+function XmlRow({ tag, value, topic }: { tag: string; value: string; topic: ExampleTopic }) {
   return (
     <div className="xml-row xml-child">
       <span className="xml-tag">{`<${tag}>`}</span>
@@ -48,7 +48,7 @@ function XmlRow({ tag, value, topic }: { tag: string; value: string; topic: Samp
 }
 
 /** The section's XML element as the API and the database hold it. */
-export function SectionXmlSource({ xml, topic }: { xml: SectionXml; topic: SampleTopic }) {
+export function SectionXmlSource({ xml, topic }: { xml: SectionXml; topic: ExampleTopic }) {
   return (
     <>
       <div className="xml-row">
@@ -84,7 +84,7 @@ function Run({ run, ranges }: { run: FilingRun; ranges: Range[] }) {
 }
 
 /** The section as it looks in the SEC filing, page numbers included. */
-export function FilingPage({ filing, topic }: { filing: (string | null)[]; topic: SampleTopic }) {
+export function FilingPage({ filing, topic }: { filing: (string | null)[]; topic: ExampleTopic }) {
   // Choosing a topic only moves the marks, so parse each section once.
   const paragraphs = useMemo(
     () => filing.map((html) => (html === null ? null : parseFilingParagraph(html))),

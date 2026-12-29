@@ -7,7 +7,7 @@ import { CodeBlock } from "@/components/ui/code-block";
 import { CopyButton } from "@/components/ui/copy-button";
 import { ExternalLink } from "@/components/ui/external-link";
 import { trackEvent } from "@/lib/analytics";
-import { sampleCounts, sampleHref, sampleMatches } from "@/lib/sample-agreement";
+import { exampleCounts, exampleHref, exampleMatches } from "@/lib/example-agreement";
 
 const PROMPT =
   "Use Pandects to find the five largest agreements filed in 2023 that have a target termination fee. Give me the parties, the price, and a link to the section.";
@@ -56,7 +56,7 @@ const ways: {
     title: "Ask Claude or ChatGPT",
     description: "In plain English, through MCP",
     request: (
-      <div className="sample-prompt">
+      <div className="example-prompt">
         <p>{PROMPT}</p>
         <CopyButton value={PROMPT} label="Copy prompt" />
       </div>
@@ -82,17 +82,17 @@ const ways: {
 ];
 
 /** One question asked three ways, above the rows that the API and SQL return. */
-export const SampleQueries = memo(function SampleQueries() {
+export const ExampleQueries = memo(function ExampleQueries() {
   return (
     <Tabs.Root
       defaultValue="mcp"
       orientation="vertical"
-      className="sample-queries"
-      onValueChange={(way) => trackEvent("landing_sample_query", { way })}
+      className="example-queries"
+      onValueChange={(way) => trackEvent("landing_example_query", { way })}
     >
       <div>
-        <h2 id="sample-queries-title">Find termination fees in other deals</h2>
-        <Tabs.List aria-labelledby="sample-queries-title">
+        <h2 id="example-queries-title">Find termination fees in other deals</h2>
+        <Tabs.List aria-labelledby="example-queries-title">
           {ways.map(({ id, icon: Icon, title, description }) => (
             <Tabs.Trigger key={id} value={id} className="data-access">
               <Icon aria-hidden="true" />
@@ -105,16 +105,16 @@ export const SampleQueries = memo(function SampleQueries() {
           ))}
         </Tabs.List>
       </div>
-      <div className="sample-answer">
+      <div className="example-answer">
         {ways.map(({ id, request, link }) => (
           <Tabs.Content key={id} value={id}>
-            <div className="sample-request">{request}</div>
-            <p className="sample-setup">{link}</p>
+            <div className="example-request">{request}</div>
+            <p className="example-setup">{link}</p>
           </Tabs.Content>
         ))}
         <table>
           <caption>
-            {sampleCounts ? `5 of ${sampleCounts.matches} matches for 2023` : "Matches for 2023"}
+            {exampleCounts ? `5 of ${exampleCounts.matches} matches for 2023` : "Matches for 2023"}
           </caption>
           <thead>
             <tr>
@@ -125,10 +125,10 @@ export const SampleQueries = memo(function SampleQueries() {
             </tr>
           </thead>
           <tbody>
-            {sampleMatches.map((match) => (
+            {exampleMatches.map((match) => (
               <tr key={match.agreementUuid}>
                 <th scope="row">
-                  <Link to={sampleHref(match.sectionUuid, match.agreementUuid)}>{match.target}</Link>
+                  <Link to={exampleHref(match.sectionUuid, match.agreementUuid)}>{match.target}</Link>
                 </th>
                 <td>{match.acquirer}</td>
                 <td>${(match.price / 1e9).toFixed(1)}B</td>

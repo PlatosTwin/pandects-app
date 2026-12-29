@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import figures from "../client/data/sample-agreement-counts.json" with { type: "json" };
-import sample from "../client/data/sample-agreement.json" with { type: "json" };
+import figures from "../client/data/example-agreement-counts.json" with { type: "json" };
+import example from "../client/data/example-agreement.json" with { type: "json" };
 import dumps from "./published-dumps.json" with { type: "json" };
-import { FEE_TOPIC, sampleFigures } from "./sample-agreement-counts.mjs";
+import { FEE_TOPIC, exampleFigures } from "./example-agreement-counts.mjs";
 
 const row = (price, section_title) => ({
   target: "Target", acquirer: "Acquirer", transaction_price_total: price, agreement_uuid: `a${price}`,
@@ -16,9 +16,9 @@ const reply = body => async () => Response.json({
   dump_version: { hash: dumps[0].sha256 }, total_count: 12, total_count_is_approximate: false, results, ...body,
 });
 
-describe("sample agreement figures", () => {
+describe("example agreement figures", () => {
   it("cover exactly the topics on the page", () => {
-    const ids = sample.sections.flatMap(section => section.topics.map(topic => topic.id));
+    const ids = example.sections.flatMap(section => section.topics.map(topic => topic.id));
     expect(Object.keys(figures.topics).sort()).toEqual([...new Set(ids)].sort());
     expect(figures.largest).toHaveLength(5);
     expect(figures.matches).toBeLessThanOrEqual(figures.topics[FEE_TOPIC]);
@@ -26,7 +26,7 @@ describe("sample agreement figures", () => {
 
   it("take one exact count per topic and the five largest fee agreements", async () => {
     const request = vi.fn(reply({}));
-    const captured = await sampleFigures(request);
+    const captured = await exampleFigures(request);
     expect(captured.sha256).toBe(dumps[0].sha256);
     expect(request).toHaveBeenCalledTimes(Object.keys(captured.topics).length + 1);
     expect(Object.fromEntries(new URL(request.mock.calls.at(-1)[0]).searchParams))
@@ -44,6 +44,6 @@ describe("sample agreement figures", () => {
     ["missing rows", { results: results.slice(1) }, "five largest"],
     ["rows out of order", { results: results.toReversed() }, "five largest"],
   ])("refuse %s", async (_, body, message) => {
-    await expect(sampleFigures(reply(body))).rejects.toThrow(message);
+    await expect(exampleFigures(reply(body))).rejects.toThrow(message);
   });
 });

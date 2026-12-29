@@ -8,9 +8,9 @@ in `client/lib/chart-palette.ts`, badges in `client/components/ui/badge.tsx`.
 
 Pandects leads with its dataset. The home page pairs the processed agreement
 count with three ways to get the data. Keep MCP first, REST API second and
-the database download third. Browse deals and the sample agreement follow.
+the database download third. Browse deals and the example agreement follow.
 Search stays in the navigation. The deep blue band belongs to the yearly chart
-and release history. The sample agreement sits below it on a blue-gray panel.
+and release history. The example agreement sits below it on a blue-gray panel.
 Other pages use quiet dividers, navy links and occasional vermilion figures on
 warm white.
 

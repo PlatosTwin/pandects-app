@@ -1,7 +1,7 @@
-// Figures for the home page's sample agreement. capture-insights.mjs runs this
+// Figures for the home page's example agreement. capture-insights.mjs runs this
 // at each release. Keep it runnable without node_modules.
 import assert from "node:assert/strict";
-import sample from "../client/data/sample-agreement.json" with { type: "json" };
+import example from "../client/data/example-agreement.json" with { type: "json" };
 import dumps from "./published-dumps.json" with { type: "json" };
 
 const { sha256 } = dumps[0];
@@ -25,8 +25,8 @@ async function search(query, request) {
 // "Section 7.3. Expenses and Termination Fees." becomes "7.3 Expenses and Termination Fees".
 const heading = title => title.trim().replace(/^Section\s+/i, "").replace(/^([\d.]*\d)\.\s/, "$1 ").replace(/\.$/, "");
 
-export async function sampleFigures(request = fetch) {
-  const ids = [...new Set(sample.sections.flatMap(section => section.topics.map(topic => topic.id)))].sort();
+export async function exampleFigures(request = fetch) {
+  const ids = [...new Set(example.sections.flatMap(section => section.topics.map(topic => topic.id)))].sort();
   const topics = {};
   // One request at a time: each count reads the production database.
   for (const id of ids) topics[id] = (await search({ standard_id: id }, request)).total_count;
