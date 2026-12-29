@@ -600,7 +600,8 @@ unreleased:
     tax clause, it opens the agreement at that section. The url field is still the SEC
     filing. The two section outline tools return one pandects_url per agreement. Append
     ?focusSectionUuid=<section_uuid> to it to link to a section. In search_agreements and
-    list_agreements, pandects_url is also a value for fields.
+    list_agreements, pandects_url is also a value for fields. If your client reports an
+    unexpected field, reconnect so that it loads the current tool list.
 
 releases:
 - version: '2026-12-26'

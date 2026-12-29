@@ -1507,6 +1507,7 @@ class McpTests(McpFixtureCase):
             self.assertIn("each `agreement_uuid` once per variant", survey)
             self.assertIn("all pages", survey)
             self.assertIn("withhold percentages", survey)
+            self.assertIn("`pandects_url`", survey)
 
         with self.subTest(name="deal_trend_brief"):
             brief = prompt("deal_trend_brief", slice="2020 mergers")
@@ -5226,6 +5227,27 @@ class McpTests(McpFixtureCase):
                     self.assertTrue(rows)
                     for row in rows:
                         self.assertEqual(row["pandects_url"], self._expected_link(row))
+
+    def test_pandects_url_edge_cases(self):
+        from backend.mcp.tools.shared import _pandects_url
+
+        with self.app.app_context(), patch.dict(os.environ, {"PUBLIC_FRONTEND_BASE_URL": self._READER}):
+            self.assertIsNone(_pandects_url(None, self._SECTION_A1))
+            self.assertEqual(_pandects_url("a1", None), f"{self._READER}/agreements/a1")
+            self.assertEqual(
+                _pandects_url("a1", "0123456789abcdef"),
+                f"{self._READER}/agreements/a1?focusSectionUuid=0123456789abcdef",
+            )
+            self.assertEqual(_pandects_url("a/1?x", "s&1"), f"{self._READER}/agreements/a%2F1%3Fx?focusSectionUuid=s%261")
+
+    def test_arguments_that_select_fields_tell_the_two_links_apart(self):
+        from backend.mcp.tools import _tool_spec_map
+
+        for tool in ("search_agreements", "list_agreements"):
+            with self.subTest(tool=tool):
+                properties = cast(dict[str, dict[str, str]], _tool_spec_map()[tool].input_schema["properties"])
+                self.assertIn("pandects_url", properties["fields"]["description"])
+                self.assertIn("url: the SEC filing", properties["fields"]["description"])
 
     def test_section_outlines_carry_one_link_per_agreement(self):
         link = f"{self._READER}/agreements/a1"

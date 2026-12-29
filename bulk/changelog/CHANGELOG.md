@@ -317,7 +317,7 @@ the MCP surface. Machine-readable version:
 
 - **MCP:** MCP results link to the agreement and section on pandects.org.
 
-  The new pandects_url field opens the agreement on pandects.org. For a section or a tax clause, it opens the agreement at that section. The url field is still the SEC filing. The two section outline tools return one pandects_url per agreement. Append ?focusSectionUuid=&lt;section_uuid> to it to link to a section. In search_agreements and list_agreements, pandects_url is also a value for fields.
+  The new pandects_url field opens the agreement on pandects.org. For a section or a tax clause, it opens the agreement at that section. The url field is still the SEC filing. The two section outline tools return one pandects_url per agreement. Append ?focusSectionUuid=&lt;section_uuid> to it to link to a section. In search_agreements and list_agreements, pandects_url is also a value for fields. If your client reports an unexpected field, reconnect so that it loads the current tool list.
 
 - **Docs:** Clarify when the API returns the release hash.
 

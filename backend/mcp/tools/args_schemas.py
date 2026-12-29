@@ -201,7 +201,8 @@ _SEARCH_AGREEMENTS_FIELDS_KWARGS: dict[str, Any] = {
             "included regardless). Omit for the full row. Use for bulk export or "
             "corpus-scale scans to keep responses small, e.g. "
             "fields=[\"agreement_uuid\", \"url\"] to fetch EDGAR URLs for out-of-band "
-            "full-text analysis."
+            "full-text analysis. url is the SEC filing; pandects_url is the page on "
+            "pandects.org to link the user to."
         ),
         "examples": [["agreement_uuid", "url"]],
     },

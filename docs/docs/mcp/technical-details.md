@@ -18,6 +18,8 @@ Request `{"sections":["field_inventory"]}` to look up a field. `accepted_by_tool
 
 Results carry `pandects_url`, a page on pandects.org that you can open or share. The SEC filing is a separate link, `url`.
 
+A person who is not signed in can read the linked section and the ones next to it. They sign in to read the full agreement.
+
 | Result | `pandects_url` opens |
 | --- | --- |
 | An agreement from `search_agreements`, `list_agreements`, `get_agreement`, or `get_agreements_batch` | The agreement |
@@ -31,7 +33,7 @@ To link to a heading in an outline, add its section ID to the agreement’s `pan
 https://pandects.org/agreements/<agreement_uuid>?focusSectionUuid=<section_uuid>
 ```
 
-To keep only the links in a long list, pass `"fields": ["pandects_url", "url"]` to `search_agreements` or `list_agreements`. Section results leave out the SEC link unless you request `"metadata": ["url"]` in `search_sections`.
+For a long list, pass `"fields": ["pandects_url", "url"]` to `search_agreements` or `list_agreements`. Each row then has only the two links and `agreement_uuid`. Section results leave out the SEC link unless you request `"metadata": ["url"]` in `search_sections`.
 
 ## Find agreements
 

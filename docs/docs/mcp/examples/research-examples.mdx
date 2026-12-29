@@ -43,7 +43,7 @@ Pass these arguments to `search_sections`. The year is the SEC filing year. The 
 
 On December 28, 2026 (UTC), the search returned two sections with different `agreement_uuid` values. The response reported `count_metadata.mode` as `exact` and `has_next` as `false`.
 
-For each result, pass its `section_uuid` to `get_section`. Read the whole subsection, including exceptions, and check the exhibit at `metadata.url`.
+For each result, pass its `section_uuid` to `get_section`. Read the whole subsection, including exceptions, and check the exhibit at `metadata.url`. The `pandects_url` on each result opens the agreement on Pandects at that section.
 
 ## Output
 

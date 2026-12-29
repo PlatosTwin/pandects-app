@@ -335,7 +335,7 @@
               "acquirer_counsel"
             ]
           },
-          "description": "Return only these row keys (agreement_uuid is always kept), e.g. [\"agreement_uuid\", \"url\"] for a bulk export.",
+          "description": "Return only these row keys (agreement_uuid is always kept). pandects_url: the page to link the user to. url: the SEC filing.",
           "examples": [
             [
               "agreement_uuid",
@@ -921,7 +921,7 @@
               "url"
             ]
           },
-          "description": "Additional agreement fields.",
+          "description": "Extra fields. url: SEC filing.",
           "example": [
             "deal_type",
             "target_industry"
@@ -2260,7 +2260,7 @@
               "acquirer_counsel"
             ]
           },
-          "description": "Return only these row keys (agreement_uuid is always kept), e.g. [\"agreement_uuid\", \"url\"] for a bulk export.",
+          "description": "Return only these row keys (agreement_uuid is always kept). pandects_url: the page to link the user to. url: the SEC filing.",
           "examples": [
             [
               "agreement_uuid",

@@ -1877,7 +1877,7 @@
                 "acquirer_counsel"
               ]
             },
-            "description": "Restrict each result row to only these keys (agreement_uuid is always included regardless). Omit for the full row. Use for bulk export or corpus-scale scans to keep responses small, e.g. fields=[\"agreement_uuid\", \"url\"] to fetch EDGAR URLs for out-of-band full-text analysis.",
+            "description": "Restrict each result row to only these keys (agreement_uuid is always included regardless). Omit for the full row. Use for bulk export or corpus-scale scans to keep responses small, e.g. fields=[\"agreement_uuid\", \"url\"] to fetch EDGAR URLs for out-of-band full-text analysis. url is the SEC filing; pandects_url is the page on pandects.org to link the user to.",
             "examples": [
               [
                 "agreement_uuid",
@@ -3827,7 +3827,7 @@
                 "acquirer_counsel"
               ]
             },
-            "description": "Restrict each result row to only these keys (agreement_uuid is always included regardless). Omit for the full row. Use for bulk export or corpus-scale scans to keep responses small, e.g. fields=[\"agreement_uuid\", \"url\"] to fetch EDGAR URLs for out-of-band full-text analysis.",
+            "description": "Restrict each result row to only these keys (agreement_uuid is always included regardless). Omit for the full row. Use for bulk export or corpus-scale scans to keep responses small, e.g. fields=[\"agreement_uuid\", \"url\"] to fetch EDGAR URLs for out-of-band full-text analysis. url is the SEC filing; pandects_url is the page on pandects.org to link the user to.",
             "examples": [
               [
                 "agreement_uuid",
