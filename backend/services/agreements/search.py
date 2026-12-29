@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from typing import Any, cast
 
 from marshmallow import ValidationError
-from sqlalchemy import asc, desc, distinct, func, text
+from sqlalchemy import asc, desc, func
 from sqlalchemy.exc import DatabaseError
 
 from backend.core.deps import AccessContextProtocol, AgreementsDeps
@@ -230,65 +230,6 @@ def _agreement_level_query(
     )
 
 
-def _build_agreement_search_match_query(
-    deps: AgreementsDeps,
-    *,
-    parsed_args: SearchArgsPayload,
-) -> Any:
-    """Latest sections that satisfy the section-level and agreement-level filters."""
-    latest = deps.LatestSectionsSearch
-    agreements = deps.Agreements
-    q = _agreement_level_query(
-        deps,
-        columns=[
-            latest.section_uuid.label("section_uuid"),
-            latest.agreement_uuid.label("agreement_uuid"),
-        ],
-        parsed_args=parsed_args,
-    ).join(agreements, agreements.agreement_uuid == latest.agreement_uuid)
-    expanded = _expanded_standard_ids(parsed_args["standard_id"])
-    if expanded:
-        q = q.filter(standard_id_filter_expr(expanded))
-    section_uuid = parsed_args["section_uuid"]
-    if section_uuid and section_uuid.strip():
-        q = q.filter(latest.section_uuid == section_uuid.strip())
-    return q
-
-
-def _taxonomy_aggregated_query(
-    deps: AgreementsDeps, *, parsed_args: SearchArgsPayload
-) -> Any | None:
-    """Count distinct sections from the taxonomy mapping, filtering on agreements.
-
-    Reading the same metadata from latest_sections_search requires a random
-    read per matching section and can exceed the 55s statement limit. Only
-    the previews on the requested page need those rows.
-    """
-    if parsed_args["sort_by"] not in ("year", "value"):
-        return None
-    section_uuid = parsed_args["section_uuid"]
-    if section_uuid and section_uuid.strip():
-        return None
-    expanded = _expanded_standard_ids(parsed_args["standard_id"])
-    if not expanded:
-        return None
-    mapping = deps.LatestSectionsSearchStandardId
-    agreements = deps.Agreements
-    return (
-        _agreement_level_query(
-            deps,
-            columns=[
-                mapping.agreement_uuid.label("agreement_uuid"),
-                func.count(distinct(mapping.section_uuid)).label("match_count"),
-            ],
-            parsed_args=parsed_args,
-        )
-        .join(agreements, agreements.agreement_uuid == mapping.agreement_uuid)
-        .filter(mapping.standard_id.in_(expanded))
-        .group_by(mapping.agreement_uuid)
-    )
-
-
 def _search_agreements_by_clause(
     deps: AgreementsDeps,
     *,
@@ -300,28 +241,43 @@ def _search_agreements_by_clause(
     latest = deps.LatestSectionsSearch
     sections = deps.Sections
     db = deps.db
-    match_query = _build_agreement_search_match_query(deps, parsed_args=parsed_args)
-    sort_by = parsed_args["sort_by"]
-    aggregated_query = _taxonomy_aggregated_query(deps, parsed_args=parsed_args)
-    sort_source = deps.Agreements
-    if aggregated_query is None:
-        if sort_by != "value":
-            sort_source = latest
-        aggregated_query = match_query.with_entities(
-            latest.agreement_uuid.label("agreement_uuid"),
-            func.count().label("match_count"),
-        ).group_by(latest.agreement_uuid)
+    agreements = deps.Agreements
+    expanded = _expanded_standard_ids(parsed_args["standard_id"])
+    source = deps.LatestSectionsSearchStandardId if expanded else latest
+    matches = db.session.query(source.agreement_uuid, source.section_uuid)
+    if expanded:
+        matches = matches.filter(source.standard_id.in_(expanded))
+    section_uuid = parsed_args["section_uuid"]
+    if section_uuid and section_uuid.strip():
+        matches = matches.filter(source.section_uuid == section_uuid.strip())
 
-    aggregated_query = _ordered(
-        aggregated_query,
-        primary=func.min(_agreement_sort_column(sort_source, sort_by)),
-        tiebreak=text("agreement_uuid"),
+    # Only membership matters until we have a page. For broad label sets
+    # MariaDB materializes a full list of matches for an IN/EXISTS query.
+    # A scalar lookup can stop at the first indexed match per agreement.
+    matching_ids = matches.with_entities(source.agreement_uuid)
+    eligible = _agreement_level_query(
+        deps, columns=[agreements.agreement_uuid], parsed_args=parsed_args
+    )
+    if section_uuid and section_uuid.strip():
+        eligible = eligible.filter(agreements.agreement_uuid.in_(matching_ids))
+    else:
+        first_match = (
+            matching_ids.filter(source.agreement_uuid == agreements.agreement_uuid)
+            .correlate(agreements)
+            .limit(1)
+            .scalar_subquery()
+        )
+        eligible = eligible.filter(first_match.is_not(None))
+    ordered = _ordered(
+        eligible,
+        primary=_agreement_sort_column(agreements, parsed_args["sort_by"]),
+        tiebreak=agreements.agreement_uuid,
         parsed_args=parsed_args,
     )
 
     page_rows_raw = cast(
         list[object],
-        aggregated_query.offset((page - 1) * page_size).limit(page_size + 1).all(),
+        ordered.offset((page - 1) * page_size).limit(page_size + 1).all(),
     )
     has_next = len(page_rows_raw) > page_size
     page_rows = page_rows_raw[:page_size]
@@ -331,7 +287,7 @@ def _search_agreements_by_clause(
         if count_mode == "exact"
         else build_search_count_cache_key("agreements_search:clause", parsed_args)
     )
-    total_count = deps._cached_exact_query_count(aggregated_query, cache_key=count_cache_key)
+    total_count = deps._cached_exact_query_count(eligible, cache_key=count_cache_key)
     meta = pagination_metadata(
         total_count=total_count,
         page=page,
@@ -348,44 +304,66 @@ def _search_agreements_by_clause(
         if not isinstance(agreement_id, str):
             continue
         agreement_ids.append(agreement_id)
-        match_count_by_agreement[agreement_id] = to_int(row_map.get("match_count"))
 
     matched_sections_by_agreement: dict[str, list[dict[str, object]]] = defaultdict(list)
     if agreement_ids:
-        preview_rank = func.row_number().over(
-            partition_by=latest.agreement_uuid,
-            order_by=[
-                sections.article_order.asc(),
-                sections.section_order.asc(),
-                latest.section_uuid.asc(),
-            ],
-        ).label("preview_rank")
-        preview_subquery = (
-            match_query.join(sections, sections.section_uuid == latest.section_uuid)
-            .with_entities(
-                latest.agreement_uuid.label("agreement_uuid"),
-                latest.section_uuid.label("section_uuid"),
-                latest.article_title.label("article_title"),
-                latest.section_title.label("section_title"),
-                latest.section_standard_ids.label("section_standard_ids"),
-                sections.xml_content.label("xml_content"),
-                sections.article_order.label("article_order"),
-                sections.section_order.label("section_order"),
-                preview_rank,
+        # A section can match multiple labels. Rank each section once, and
+        # fetch titles and XML only for the first three in document order.
+        page_matches = (
+            matches.filter(source.agreement_uuid.in_(agreement_ids)).distinct().subquery()
+        )
+        matched = page_matches.c
+        # DISTINCT keeps MariaDB from merging this projection into the
+        # join and reading a full XML row for every candidate. The document
+        # order index covers all four columns for the selected agreements.
+        positions = (
+            db.session.query(
+                sections.agreement_uuid,
+                sections.section_uuid,
+                sections.article_order,
+                sections.section_order,
             )
-            .filter(latest.agreement_uuid.in_(agreement_ids))
+            .filter(sections.agreement_uuid.in_(agreement_ids))
+            .distinct()
+            .subquery()
+        )
+        ranked = (
+            db.session.query(
+                matched.agreement_uuid,
+                matched.section_uuid,
+                func.count().over(partition_by=matched.agreement_uuid).label("match_count"),
+                func.row_number().over(
+                    partition_by=matched.agreement_uuid,
+                    order_by=[positions.c.article_order, positions.c.section_order, matched.section_uuid],
+                ).label("preview_rank"),
+            )
+            .outerjoin(
+                positions,
+                (positions.c.agreement_uuid == matched.agreement_uuid)
+                & (positions.c.section_uuid == matched.section_uuid),
+            )
             .subquery()
         )
         preview_rows = cast(
             list[object],
-            db.session.query(preview_subquery)
-            .filter(preview_subquery.c.preview_rank <= MATCHED_SECTION_PREVIEW_LIMIT)
-            .order_by(
-                asc(preview_subquery.c.agreement_uuid),
-                asc(preview_subquery.c.article_order),
-                asc(preview_subquery.c.section_order),
-                asc(preview_subquery.c.section_uuid),
+            db.session.query(
+                ranked.c.agreement_uuid,
+                ranked.c.section_uuid,
+                ranked.c.match_count,
+                latest.article_title,
+                latest.section_title,
+                latest.section_standard_ids,
+                sections.xml_content,
             )
+            .select_from(ranked)
+            .join(
+                latest,
+                (latest.agreement_uuid == ranked.c.agreement_uuid)
+                & (latest.section_uuid == ranked.c.section_uuid),
+            )
+            .join(sections, sections.section_uuid == ranked.c.section_uuid)
+            .filter(ranked.c.preview_rank <= MATCHED_SECTION_PREVIEW_LIMIT)
+            .order_by(ranked.c.agreement_uuid, ranked.c.preview_rank)
             .all(),
         )
         for row in preview_rows:
@@ -393,6 +371,7 @@ def _search_agreements_by_clause(
             agreement_id = row_map.get("agreement_uuid")
             if not isinstance(agreement_id, str):
                 continue
+            match_count_by_agreement[agreement_id] = to_int(row_map.get("match_count"))
             matched_sections_by_agreement[agreement_id].append(
                 {
                     "section_uuid": row_map.get("section_uuid"),

@@ -269,8 +269,8 @@ unreleased:
   severity: minor
   summary: 'Agreement searches with both taxonomy and deal filters avoid a slow section scan.'
   details: >
-    When sorting by filing year or deal value, the search counts matching
-    sections from the taxonomy mapping and loads previews for the requested page.
+    The search finds matching agreements first, then counts matching
+    sections and loads previews only for agreements on the requested page.
 - type: mcp
   severity: minor
   summary: "submit_feedback is now user-initiated: the server asks the agent to send feedback only when the user asks or agrees; the tool's inputs and outputs are unchanged."

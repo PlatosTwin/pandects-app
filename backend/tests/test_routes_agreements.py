@@ -345,6 +345,31 @@ class AgreementRoutesTests(MainRoutesTestCase):
                     [(expected, 1, 1)] if expected else [],
                 )
 
+    def test_clause_previews_count_all_matches_and_show_three_in_document_order(self):
+        rows = [{"id": f"example-{n}", "position": n} for n in (4, 1, 3, 2)]
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text(
+                "INSERT INTO sections (agreement_uuid, section_uuid, xml_version, article_order, "
+                "section_order, xml_content) VALUES ('a1', :id, 2, 1, :position, '<section/>')"
+            ), rows)
+            conn.execute(text(
+                "INSERT INTO latest_sections_search (agreement_uuid, section_uuid, filing_date, target, "
+                "acquirer, verified, url, section_standard_ids) VALUES "
+                "('a1', :id, '2020-01-01', 'T', 'A', 1, 'http://x', '[\"example\"]')"
+            ), rows)
+            conn.execute(text(
+                "INSERT INTO latest_sections_search_standard_ids (agreement_uuid, section_uuid, "
+                "standard_id) VALUES ('a1', :id, 'example')"
+            ), rows)
+        response = self.client.get("/v1/search/agreements?standard_id=example&deal_type=merger")
+        self.assertEqual(response.status_code, 200)
+        result, = response.get_json()["results"]
+        self.assertEqual(result["match_count"], 4)
+        self.assertEqual(
+            [row["section_uuid"] for row in result["matched_sections"]],
+            ["example-1", "example-2", "example-3"],
+        )
+
     def test_search_agreements_section_uuid_filter(self):
         client = self.app.test_client()
         res = client.get(
