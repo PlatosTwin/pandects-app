@@ -113,7 +113,6 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
         setConfirmed(items => [row, ...items]);
         void client.invalidateQueries({ queryKey, exact: true });
       }
-      void client.invalidateQueries({ queryKey: allExcerpts, exact: true });
       setDraft(null);
       toast({ title: "Excerpt saved", description: savedLink, className: "max-sm:fixed max-sm:inset-x-4 max-sm:bottom-4 max-sm:w-auto" });
     } catch (err) {

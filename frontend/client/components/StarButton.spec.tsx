@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { FavoritesProvider } from "@/contexts/FavoritesContext";
 import * as favoritesApi from "@/lib/favorites-api";
+import { keys } from "@/lib/query-keys";
 import { SectionActions } from "./reader/SectionActions";
 import { StarButton } from "./StarButton";
 import { DOUBLE_CLICK_MS } from "./use-star-gestures";
@@ -63,13 +64,15 @@ beforeEach(() => {
 afterEach(cleanup);
 
 function show(element = <StarButton itemType="section" itemUuid="s" />) {
+  const client = new QueryClient();
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <MemoryRouter>
         <FavoritesProvider>{element}</FavoritesProvider>
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 function editStar() {
@@ -261,15 +264,19 @@ it("keeps notes and tags when a browser double-click outlasts the single-click d
 });
 
 it("requires explicit confirmation to remove a saved favorite", async () => {
-  show();
+  const client = show();
+  const list = keys.favorites.list("u1");
+  client.setQueryData(list, [existing]);
   fireEvent.click(await screen.findByRole("button", { pressed: true }));
   fireEvent.click(await screen.findByRole("button", { name: "Remove favorite" }));
   expect(api.deleteFavorite).not.toHaveBeenCalled();
+  expect(client.getQueryData(list)).toEqual([existing]);
   fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
   expect(screen.getByRole("textbox", { name: "Favorite note" })).toHaveProperty("value", existing.note);
   fireEvent.click(screen.getByRole("button", { name: "Remove favorite" }));
   fireEvent.click(screen.getByRole("button", { name: "Remove from favorites" }));
   await waitFor(() => expect(api.deleteFavorite).toHaveBeenCalledWith("f"));
   await screen.findByRole("button", { pressed: false });
+  await waitFor(() => expect(client.getQueryData(list)).toEqual([]));
   expect(screen.queryByRole("alertdialog")).toBeNull();
 });

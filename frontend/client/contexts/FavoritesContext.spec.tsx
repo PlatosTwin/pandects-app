@@ -5,7 +5,7 @@
  * sign-out reset.
  */
 import { createElement, type ReactNode } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -90,6 +90,29 @@ beforeEach(() => {
 });
 
 describe("FavoritesContext star flow", () => {
+  it.each(["list", "excerpts"] as const)("shows a new excerpt after navigation to %s during save", async (view) => {
+    const client = new QueryClient();
+    const { result } = renderHook(() => useFavorites(), { wrapper: createWrapper(client) });
+    const favorite = makeFavorite({ item_type: "excerpt", agreement_uuid: "a1" });
+    api.upsertFavorite.mockResolvedValue({ favorite, created: true });
+    const queryKey = keys.favorites[view]("user-1");
+    let finish!: (rows: Favorite[]) => void;
+    const first = new Promise<Favorite[]>((resolve) => { finish = resolve; });
+    const queryFn = vi.fn().mockReturnValueOnce(first).mockResolvedValue([favorite]);
+    const observer = new QueryObserver(client, { queryKey, queryFn });
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+      expect(queryFn).toHaveBeenCalledOnce();
+      await act(async () => {
+        await result.current.upsertFavorite({ item_type: "excerpt", item_uuid: favorite.item_uuid });
+        finish([]);
+      });
+      await waitFor(() => expect(client.getQueryData(queryKey)).toEqual([favorite]));
+    } finally {
+      unsubscribe();
+    }
+  });
+
   it("upsertFavorite marks the item starred and caches its tags", async () => {
     const favorite = makeFavorite({ tags: [makeTag()], note: "Keep this note" });
     api.upsertFavorite.mockResolvedValue({ favorite, created: true });

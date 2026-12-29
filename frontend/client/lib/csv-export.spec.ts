@@ -7,6 +7,7 @@ vi.mock("@/hooks/use-toast", () => ({ toast: vi.fn(() => ({ dismiss: vi.fn() }))
 const { toast } = await import("@/hooks/use-toast");
 const {
   CSV_EXPORT_MAX_PAGES,
+  csvEscape,
   downloadBlob,
   exportAllPagesForCsv,
   fetchAllPagesForCsv,
@@ -37,6 +38,27 @@ function page(
     }),
   };
 }
+
+describe("csvEscape", () => {
+  it.each(["=1+1", "+2", "-1+2", "@name", "＝1", "＋2", "－3", "＠name", " \t\r\n\u0000\u200b=1"])(
+    "marks a possible spreadsheet formula as text (%j)",
+    (value) => {
+      expect(csvEscape(value)).toBe(`"'${value}"`);
+    },
+  );
+
+  it("keeps CSV quoting and embedded quotes intact when marking text", () => {
+    expect(csvEscape('= "One, Two"')).toBe(`"'= ""One, Two"""`);
+  });
+
+  it("preserves numeric values, ordinary text, multiline XML and empty cells", () => {
+    expect(csvEscape(-42.5)).toBe('"-42.5"');
+    expect(csvEscape(0)).toBe('"0"');
+    expect(csvEscape(" A+B Inc.")).toBe('" A+B Inc."');
+    expect(csvEscape('<text id="a">\n=1</text>')).toBe('"<text id=""a"">\n=1</text>"');
+    expect([null, undefined, ""].map(csvEscape)).toEqual(["", "", ""]);
+  });
+});
 
 describe("fetchAllPagesForCsv", () => {
   afterEach(() => {

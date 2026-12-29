@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchAgreementMetadataBatch, fetchSectionDetailsBatch } from "@/components/favorites/api";
 import { FavoritesProvider } from "@/contexts/FavoritesContext";
+import { useSavedExcerpts } from "@/hooks/use-saved-excerpts";
 import * as api from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
 import SavedExcerpts from "./SavedExcerpts";
@@ -294,6 +295,54 @@ describe("Saved excerpts", () => {
     }
     await act(async () => finish([excerpt]));
     expect(client.getQueryData(keys.favorites.excerpts("reader"))).toEqual(action === "edit" ? [updated] : []);
+  });
+
+  it.each(["edit", "delete"])("keeps a confirmed %s when the reader opens during the write", async (action) => {
+    const client = new QueryClient();
+    const updated = { ...excerpt, note: "Reviewed" };
+    let confirm!: () => void;
+    const writing = new Promise<void>(resolve => { confirm = resolve; });
+    vi.mocked(api.patchFavorite).mockImplementationOnce(async () => {
+      await writing;
+      return { favorite: updated };
+    });
+    vi.mocked(api.deleteFavorite).mockReturnValueOnce(writing);
+    function Reader() {
+      const list = useSavedExcerpts("reader", "a1");
+      useSavedExcerpts("reader", "unrelated");
+      return <span>{list.data ? list.data[0]?.note ?? "Empty" : "Loading"}</span>;
+    }
+    const page = (reader: boolean) => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter><FavoritesProvider>{reader ? <Reader /> : <SavedExcerpts />}</FavoritesProvider></MemoryRouter>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(page(false));
+    if (action === "edit") {
+      fireEvent.click(await screen.findByRole("button", { name: "Edit note" }));
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: updated.note } });
+      fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+      await waitFor(() => expect(api.patchFavorite).toHaveBeenCalledOnce());
+    } else {
+      fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+      fireEvent.click(screen.getByRole("button", { name: "Remove excerpt" }));
+      await waitFor(() => expect(api.deleteFavorite).toHaveBeenCalledOnce());
+    }
+    let finishRead!: () => void;
+    const reading = new Promise<void>(resolve => { finishRead = resolve; });
+    vi.mocked(api.listFavorites).mockImplementation(async () => {
+      await reading;
+      return [excerpt];
+    });
+    rerender(page(true));
+    await waitFor(() => expect(api.listFavorites).toHaveBeenCalledTimes(3));
+    vi.mocked(api.listFavorites).mockResolvedValue(action === "edit" ? [updated] : []);
+    await act(async () => confirm());
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    await act(async () => finishRead());
+    expect(await screen.findByText(action === "edit" ? "Reviewed" : "Empty")).toBeTruthy();
+    expect(api.listFavorites).toHaveBeenCalledTimes(4);
+    expect(api.listFavorites).toHaveBeenLastCalledWith("excerpt", "a1");
   });
 
   it("keeps a late save from changing another account's note or draft", async () => {

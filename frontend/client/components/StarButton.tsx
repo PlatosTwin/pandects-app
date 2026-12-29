@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { useStarGestures } from "@/components/use-star-gestures";
 import { listFavorites, type Favorite, type FavoriteItemType } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
+import { updateFavoriteList } from "@/lib/update-favorite-list";
 
 type FavoriteDetails = Pick<Favorite, "id" | "note" | "tags" | "project_id">;
 
@@ -268,10 +269,13 @@ function StarControl({
   ]);
 
   async function removeFavorite() {
-    if (!original || removing || savingNote) return;
+    if (!userId || !original || removing || savingNote) return;
     setRemoving(true);
     try {
       await deleteFavorite(itemType, itemUuid, original.id);
+      updateFavoriteList<Favorite>(client, keys.favorites.list(userId), items =>
+        items.filter(item => item.id !== original.id),
+      );
       closeEditor();
     } catch {
       toast({ title: "Couldn't remove favorite", variant: "destructive" });

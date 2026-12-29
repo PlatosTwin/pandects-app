@@ -234,12 +234,6 @@ function AccountFavorites() {
     return <AccountShell title="Favorites">{loadError}</AccountShell>;
   }
 
-  const handleRemoved = (id: string) =>
-    setFavorites((prev) => prev.filter((f) => f.id !== id));
-  const handleTagsChanged = (id: string, tags: FavoriteTag[]) => {
-    setFavoriteTagsCache(id, tags);
-    setFavorites((prev) => prev.map((f) => (f.id === id ? { ...f, tags } : f)));
-  };
   const handleTagUpdated = (tag: FavoriteTag) => {
     setFavorites((prev) =>
       prev.map((f) => ({
@@ -308,8 +302,9 @@ function AccountFavorites() {
       while (completed < ids.length) {
         const batch = ids.slice(completed, completed + FAVORITES_BATCH_LIMIT);
         const result = await send(batch);
-        if (!mounted.current) return false;
+        // The same account may have reopened Favorites during this batch.
         apply(result);
+        if (!mounted.current) return false;
         completed += batch.length;
       }
       return true;
@@ -705,8 +700,7 @@ function AccountFavorites() {
                       }
                       selected={selectedIds.has(fav.id)}
                       onSelectChange={handleSelectFavorite}
-                      onRemoved={handleRemoved}
-                      onTagsChanged={handleTagsChanged}
+                      onTagsChanged={setFavoriteTagsCache}
                       onTagDeleted={handleTagDeleted}
                     />
                   ))}

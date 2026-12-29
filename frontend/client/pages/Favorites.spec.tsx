@@ -179,6 +179,39 @@ describe("Favorites page", () => {
     expect(rows?.map(f => f.project_ids)).toEqual(Array(3).fill(move ? ["p2"] : ["p1", "p2"]));
   });
 
+  it("updates a reopened list with the completed batch without starting the next one", async () => {
+    const client = new QueryClient();
+    const page = (open: boolean) => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter><FavoritesProvider>{open && <FavoritesPage />}</FavoritesProvider></MemoryRouter>
+      </QueryClientProvider>
+    );
+    const original = ["a", "b", "c"].map(id => fav({ id, item_uuid: id }));
+    api.listFavorites.mockResolvedValue(original);
+    api.listFavoriteProjects.mockResolvedValueOnce([
+      { id: "p2", name: "Work", color: "blue", sort_order: 0, is_default: false, created_at: null },
+    ]);
+    let confirm!: () => void;
+    api.bulkMoveFavorites.mockImplementationOnce(async ids => {
+      await new Promise<void>(resolve => { confirm = resolve; });
+      return { favorite_ids: ids, project_id: "p2", moved: ids.length };
+    });
+    const { rerender } = render(page(true));
+    fireEvent.click(await screen.findByLabelText("Select all visible favorites"));
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+    fireEvent.keyDown(screen.getByLabelText("Move selected favorites to project"), { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name: "Work" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move" }));
+    await waitFor(() => expect(api.bulkMoveFavorites).toHaveBeenCalledOnce());
+    rerender(page(false));
+    rerender(page(true));
+    await screen.findByText("3 of 3 shown");
+    await act(async () => confirm());
+    const rows = client.getQueryData<Favorite[]>(["favorites", "list", "u1"]);
+    expect(rows?.map(row => row.project_id)).toEqual(["p2", "p2", "p1"]);
+    expect(api.bulkMoveFavorites).toHaveBeenCalledExactlyOnceWith(["a", "b"], "p2");
+  });
+
   it("keeps successful tag batches and retries only the remaining selection", async () => {
     const tag = { id: "t", name: "Review", color: "amber" } as const;
     api.listTags.mockResolvedValueOnce([tag]);

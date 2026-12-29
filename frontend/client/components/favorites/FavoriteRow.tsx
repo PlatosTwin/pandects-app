@@ -12,7 +12,7 @@ import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import { useNoteDraft } from "@/components/favorites/use-note-draft";
 import { TagEditor } from "@/components/favorites/TagEditor";
 import { ConfirmFavoriteRemoval } from "./ConfirmDeleteDialog";
-import { cancelFavoriteRefreshes } from "./cancel-favorite-refreshes";
+import { updateFavoriteInLists } from "@/lib/update-favorite-list";
 import { TagPill } from "@/components/favorites/TagPill";
 import { useTaxonomy } from "@/hooks/use-taxonomy";
 import { useToast } from "@/hooks/use-toast";
@@ -72,7 +72,6 @@ export function FavoriteRow({
   sectionDetails,
   selected,
   onSelectChange,
-  onRemoved,
   onTagsChanged,
   onTagDeleted,
 }: {
@@ -83,14 +82,13 @@ export function FavoriteRow({
   sectionDetails: SectionDetails | null | undefined;
   selected: boolean;
   onSelectChange: (id: string, selected: boolean) => void;
-  onRemoved: (id: string) => void;
   onTagsChanged: (id: string, tags: FavoriteTag[]) => void;
   onTagDeleted: (tagId: string) => void;
 }) {
   const { toast } = useToast();
   const client = useQueryClient();
   const { deleteFavorite } = useFavorites();
-  const note = useNoteDraft(userId, fav.id);
+  const note = useNoteDraft(userId, fav);
   const [confirming, setConfirming] = useState(false);
   const [rowBusy, setRowBusy] = useState(false);
   const [pendingTags, setPendingTags] = useState<TagEdit[]>([]);
@@ -104,14 +102,13 @@ export function FavoriteRow({
     setRowBusy(true);
     try {
       await deleteFavorite(fav.item_type, fav.item_uuid, fav.id);
-      await cancelFavoriteRefreshes(client, userId, fav.id);
-      onRemoved(fav.id);
+      updateFavoriteInLists(client, userId, fav, null);
     } catch {
       toast({ title: "Couldn't remove favorite", variant: "destructive" });
     } finally {
       setRowBusy(false);
     }
-  }, [client, userId, deleteFavorite, fav.id, fav.item_type, fav.item_uuid, onRemoved, toast]);
+  }, [client, userId, deleteFavorite, fav, toast]);
 
   // Apply individual edits in click order. Replacing the whole list from
   // fav.tags would lose earlier changes while their requests are pending.
@@ -121,9 +118,10 @@ export function FavoriteRow({
     scope: { id: `favorite-tags:${fav.id}` },
     mutationFn: ({ tag, selected }: TagEdit) =>
       bulkUpdateFavoriteTags([fav.id], [tag.id], selected ? "add" : "remove"),
-    onSuccess: async ({ tags_by_favorite }) => {
-      await cancelFavoriteRefreshes(client, userId, fav.id);
-      onTagsChanged(fav.id, tags_by_favorite[fav.id]);
+    onSuccess: ({ tags_by_favorite }) => {
+      const tags = tags_by_favorite[fav.id];
+      updateFavoriteInLists(client, userId, fav, { tags });
+      onTagsChanged(fav.id, tags);
     },
     onError: () => { toast({ title: "Couldn't update tags", variant: "destructive" }); },
     onSettled: (_data, _error, edit) => {

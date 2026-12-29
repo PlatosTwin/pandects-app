@@ -8,9 +8,8 @@ import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import { useNoteDraft } from "@/components/favorites/use-note-draft";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import type { Favorite } from "@/lib/favorites-api";
-import { keys } from "@/lib/query-keys";
+import { updateFavoriteInLists } from "@/lib/update-favorite-list";
 import { cn } from "@/lib/utils";
-import { cancelFavoriteRefreshes } from "./cancel-favorite-refreshes";
 
 export function ExcerptActions({ fav, userId, source, quote, reader = false, pinAction, openAction, onDeleted }: {
   fav: Favorite;
@@ -25,17 +24,14 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
   const client = useQueryClient();
   const { deleteFavorite } = useFavorites();
   const [confirming, setConfirming] = useState(false);
-  const note = useNoteDraft(userId, fav.id);
+  const note = useNoteDraft(userId, fav);
   const remove = useMutation({
     gcTime: 0,
     // Fail offline so the dialog can close instead of queuing a delete.
     networkMode: "always",
     mutationFn: () => deleteFavorite("excerpt", fav.item_uuid, fav.id),
-    onSuccess: async () => {
-      await cancelFavoriteRefreshes(client, userId, fav.id);
-      client.setQueriesData<Favorite[]>({ queryKey: keys.favorites.list(userId) }, items =>
-        items?.filter(item => item.id !== fav.id),
-      );
+    onSuccess: () => {
+      updateFavoriteInLists(client, userId, fav, null);
       setConfirming(false);
       onDeleted?.();
     },

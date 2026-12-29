@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { isApiError } from "@/lib/api/client";
 import { IS_SERVER_RENDER } from "@/lib/query-client";
@@ -250,13 +250,23 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   );
 
   // --- Favorite mutations ---
+  // The minimal save response cannot populate a full list. If the user
+  // opened a list during the write, replace its pre-save request.
+  const refreshList = useCallback((queryKey: QueryKey = favoriteKeys.list(userId)) => {
+    const list = { queryKey, exact: true, type: "active" as const };
+    void queryClient.cancelQueries(list);
+    void queryClient.refetchQueries(list);
+  }, [queryClient, userId]);
+
   const upsertFavorite = useCallback(
     async (input: FavoriteCreateInput) => {
       const { favorite, created } = await apiUpsertFavorite(input);
       cacheFavorite(favorite);
+      refreshList();
+      if (input.item_type === "excerpt") refreshList(favoriteKeys.excerpts(userId));
       return { ...favorite, created };
     },
-    [cacheFavorite],
+    [cacheFavorite, refreshList, userId],
   );
 
   const deleteFavorite = useCallback(
@@ -306,8 +316,9 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       patch: { note?: string | null; project_id?: string | null },
     ) => {
       await apiPatchFavorite(favoriteId, patch);
+      refreshList();
     },
-    [],
+    [refreshList],
   );
 
   // --- Projects ---
@@ -447,9 +458,10 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     async (favoriteId: string, tagIds: string[]) => {
       const fresh = await apiSetFavoriteTags(favoriteId, tagIds);
       setFavoriteTagsCache(favoriteId, fresh);
+      refreshList();
       return fresh;
     },
-    [setFavoriteTagsCache],
+    [setFavoriteTagsCache, refreshList],
   );
 
   const value = useMemo<FavoritesContextValue>(

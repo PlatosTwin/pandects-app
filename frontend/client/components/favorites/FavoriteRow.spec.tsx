@@ -60,7 +60,7 @@ function show(initial: FavoriteTag[] = []) {
           agreement_uuid: null, tags, note: null, context: null, created_at: null, updated_at: null,
         }}
         agreement={null} sectionDetails={null} selected={false}
-        onSelectChange={vi.fn()} onRemoved={vi.fn()} onTagDeleted={vi.fn()}
+        onSelectChange={vi.fn()} onTagDeleted={vi.fn()}
         onTagsChanged={(_, saved) => setTags(saved)}
       />
     );
@@ -162,6 +162,7 @@ it("cancels stale tag refreshes without interrupting first loads or another acco
   finish();
   await Promise.all(reads);
   expect(canceled).toHaveBeenCalledExactlyOnceWith(list);
+  expect(client.getQueryData(list)).toEqual([{ id: "f", tags: [] }]);
   expect(client.getQueryData(initial)).toEqual(rows);
   expect(screen.queryByLabelText("Remove tag Review")).toBeNull();
 });

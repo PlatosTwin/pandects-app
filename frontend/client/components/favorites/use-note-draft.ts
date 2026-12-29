@@ -2,13 +2,13 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useSyncExternalStore } from "react";
 import { useFavorites, type NoteDraft } from "@/contexts/FavoritesContext";
 import { patchFavorite, type Favorite } from "@/lib/favorites-api";
-import { keys } from "@/lib/query-keys";
-import { cancelFavoriteRefreshes } from "./cancel-favorite-refreshes";
+import { updateFavoriteInLists } from "@/lib/update-favorite-list";
 
 // A passage can have several editors (a pin, a bookmark and each clause group).
 // Keep one draft per favorite until save, cancel or an account change. Only
 // the editors for this item need to render on each keystroke.
-export function useNoteDraft(userId: string, favoriteId: string) {
+export function useNoteDraft(userId: string, fav: Favorite) {
+  const favoriteId = fav.id;
   const client = useQueryClient();
   const { noteDrafts } = useFavorites();
   const editor = useId();
@@ -27,14 +27,8 @@ export function useNoteDraft(userId: string, favoriteId: string) {
     gcTime: 0,
     networkMode: "always",
     mutationFn: (text: string) => patchFavorite(favoriteId, { note: text.trim() || null }),
-    onSuccess: async ({ favorite }) => {
-      await cancelFavoriteRefreshes(client, userId, favoriteId);
-      // Update this user's lists without undoing concurrent tag or project changes.
-      client.setQueriesData<Favorite[]>({ queryKey: keys.favorites.list(userId) }, items =>
-        items?.map(item => item.id === favoriteId
-          ? { ...item, note: favorite.note, updated_at: favorite.updated_at }
-          : item),
-      );
+    onSuccess: ({ favorite }) => {
+      updateFavoriteInLists(client, userId, fav, { note: favorite.note, updated_at: favorite.updated_at });
       update();
     },
     onError: (_error, text) => update({ text, editor, status: "failed" }),
