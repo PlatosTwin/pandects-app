@@ -37,23 +37,22 @@ export function PipelineSection({
     >
       <SectionHeader id="data-pipeline-architecture-heading" title="Pipeline Architecture" />
       <p className="prose-copy">
-        Our pipeline takes raw EDGAR filings and produces clean XML,
-        structured sections, and taxonomy labels. We use three ML models
-        plus targeted LLM calls where they are the better tool. We use{" "}
+        We use{" "}
         <ExternalLink
           href="https://dagster.io/"
           className="text-primary underline underline-offset-2 hover:underline"
         >
           Dagster
         </ExternalLink>{" "}
-        to orchestrate the pipeline, which is defined in full on{" "}
+        to stage new filings. Processing steps and reviews turn the exhibits
+        into searchable sections, XML, and deal records. The{" "}
         <ExternalLink
-          href={`${GITHUB_URL}/tree/main/etl/`}
+          href={`${GITHUB_URL}/blob/main/etl/AGENT_RUNBOOK.md`}
           className="text-primary underline underline-offset-2 hover:underline"
         >
-          GitHub
-        </ExternalLink>
-        .
+          ingestion guide
+        </ExternalLink>{" "}
+        describes the current workflow.
       </p>
       <div ref={pipelineRef} className="relative">
         <div
@@ -92,8 +91,9 @@ export function PipelineSection({
                 </a>
               </div>
               <p className="text-sm prose-copy">
-                Identifies new definitive agreements and stages links to
-                the raw content on EDGAR for processing.
+                We score candidate exhibits and record their EDGAR links.
+                We check eligibility and possible duplicates before
+                processing the text.
               </p>
             </div>
           </li>
@@ -110,15 +110,9 @@ export function PipelineSection({
                   label="Why we split and classify pages"
                   content={
                     <>
-                      Why split agreements into pages? Because our NER
-                      model has a limited context window, meaning we'd
-                      have to chunk agreement text regardless, and page
-                      markers are built-in split points. Why categorize
-                      pages into classes? Primarily to identify body
-                      pages, which form the core of agreements, and to
-                      increase the accuracy of our Tagging Model, which
-                      likely would struggle with the structural variety of
-                      appendices and exhibit sections.
+                      Page breaks give us natural boundaries for the tagging
+                      model. Page labels help keep headings in the table of
+                      contents or an attached form out of the body text.
                     </>
                   }
                   tooltipProps={{
@@ -142,8 +136,8 @@ export function PipelineSection({
                 </a>
               </div>
               <p className="text-sm prose-copy">
-                Splits agreements into pages, sanitizes HTML, and
-                classifies each as{" "}
+                We split the exhibit into pages, remove HTML markup, and
+                classify each page as{" "}
                 <span className="font-mono text-xs text-foreground">
                   front_matter
                 </span>
@@ -265,7 +259,7 @@ export function PipelineSection({
                 </a>
               </div>
               <p className="text-sm prose-copy">
-                Applies the tagging model to{" "}
+                We apply the tagging model to{" "}
                 <span className="font-mono text-xs text-foreground">
                   body
                 </span>{" "}
@@ -344,11 +338,10 @@ export function PipelineSection({
                 XML Generation
               </div>
               <p className="text-sm prose-copy">
-                Converts tagged body pages into agreement XML, applying a
-                small set of rule-checked repairs for common tagging slips
-                (such as a stray number tagged as a heading or the same
-                heading tagged twice), and upserts section records into
-                the sections table.
+                We build the agreement XML from the tagged body and keep
+                other material, such as signatures and appendices, in
+                separate elements. We check the document structure before
+                extracting sections.
               </p>
             </div>
           </li>
@@ -359,16 +352,13 @@ export function PipelineSection({
             <div className="min-w-0 space-y-3 wrap-anywhere">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-sm font-semibold text-foreground">
-                  XML Repair Loop
+                  Review and Section Extraction
                 </span>
-                <Badge variant="chip">LLM</Badge>
               </div>
               <p className="text-sm prose-copy">
-                When XML validation fails, we send the affected pages to
-                an LLM for repair, reconcile the fixes back into the
-                tagged text, regenerate XML, and repeat until the
-                agreement either validates or is exhausted by the repair
-                pass budget.
+                Failed checks trigger a review. We extract sections from
+                the body of the latest verified XML and build the search
+                and reader indexes.
               </p>
             </div>
           </li>
@@ -384,9 +374,10 @@ export function PipelineSection({
                 <Badge variant="chip">LLM</Badge>
               </div>
               <p className="text-sm prose-copy">
-                An LLM reads the text of each section and assigns
-                section-level taxonomy labels for cross-agreement analysis.
-                The labels cover part of the agreements.
+                Claude agents read sections and assign labels with supporting
+                quotations. A section can cover several topics, such as
+                governing law and forum selection. For tax labels, we also
+                identify the paragraph containing the quoted text.
               </p>
             </div>
           </li>
@@ -405,8 +396,10 @@ export function PipelineSection({
                 <Badge variant="chip">LLM</Badge>
               </div>
               <p className="text-sm prose-copy">
-                Adds transaction metadata, including total consideration,
-                consideration types, and target and acquirer industries.
+                We extract party names and counsel from the agreement.
+                Research agents check deal terms, dates, and industries
+                against the agreement, SEC filings, company releases, and
+                news reports. This work can proceed before labeling is complete.
               </p>
             </div>
           </li>

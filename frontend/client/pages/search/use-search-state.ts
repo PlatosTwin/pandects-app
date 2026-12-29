@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useSearch, type SortDirection, type SearchSnapshot } from "@/hooks/use-search";
@@ -97,6 +97,8 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
   const currentSort: SortField = sortBy ?? "year";
 
   const [editingQuery, setEditingQuery] = useState(false);
+  // Navigation and Clear all replace an unsent draft even when both searches have no keyword.
+  const [draftRevision, resetDraft] = useReducer((revision: number) => revision + 1, 0);
   const [savedRecentSearches, setRecentSearches] = useState<RecentSearch[] | null>(null);
   const storedRecentSearches = useMemo(() => (hydrated ? loadRecentSearches() : []), [hydrated]);
   const recentSearches = savedRecentSearches ?? storedRecentSearches;
@@ -186,6 +188,7 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
     setSortDirection(sort.sortDirection);
     activateMode(nextMode);
     setEditingQuery(false);
+    resetDraft();
 
     const shouldSearch =
       nextMode === "transactions" || searchParams.has("page") || hasAnySearchFilter(nextFilters, nextMode);
@@ -296,6 +299,7 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
 
   const clearAll = () => {
     trackEvent("sections_filters_cleared", { filter_count: Object.values(filters).flat().length });
+    resetDraft();
     hydrateFilters({ ...blankFilters(), page_size: filters.page_size });
   };
 
@@ -355,7 +359,7 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
 
   return {
     active, mode, sectionSearch, dealSearch, taxSearch, filters, currentSort, sortDirection, beyondGuestLimit,
-    editingQuery, setEditingQuery, recentSearches, taxTree, clauseTree, clauseTypeLabelById,
+    editingQuery, setEditingQuery, draftRevision, recentSearches, taxTree, clauseTree, clauseTypeLabelById,
     isLoadingTaxonomy, taxTaxonomy, runSearch, patchFilters, onToggleFilterValue, clearAll, onModeChange,
     onKeywordSubmit, goToPage, changePageSize, sortResults, toggleSortDirection, onTableSort,
   };

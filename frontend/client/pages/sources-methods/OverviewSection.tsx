@@ -1,54 +1,7 @@
+import { Link } from "react-router-dom";
+import { DOCS_CHANGELOG_URL } from "@/components/navigation-links";
 import { SectionHeader } from "@/components/SectionHeader";
-
-
-// Status quo vs. Pandects comparison, rendered as a two-column table.
-const COMPARISON_ROWS: ReadonlyArray<{
-  problem: string;
-  problemDetail: string;
-  solution: string;
-  solutionDetail: string;
-}> = [
-  {
-    problem: "No Scalable Filtering",
-    problemDetail:
-      "Finding definitive M&A agreements in EDGAR is like finding a needle in a haystack.",
-    solution: "Automated Identification",
-    solutionDetail:
-      "We parse through Exhibit 2 and Exhibit 10 filings at scale and use machine learning to identify those that represent definitive merger agreements.",
-  },
-  {
-    problem: "Messy HTML",
-    problemDetail:
-      "Existing datasets provide only links to raw SEC filings, forcing researchers to build their own parsers to extract text and identify articles and sections.",
-    solution: "Clean, Normalized XML",
-    solutionDetail:
-      "We use machine learning to normalize every agreement into standardized XML, stripping away the HTML mess so researchers don't have to invent their own parsing logic.",
-  },
-  {
-    problem: "A Sea of Sections",
-    problemDetail:
-      "Whether working with raw or structured text, it's challenging to classify sections at scale, and existing datasets don't offer taxonomies.",
-    solution: "Rigorous Taxonomy",
-    solutionDetail:
-      "We use machine learning to classify sections into a specific section taxonomy, making it effortless to query specific section types across thousands of deals.",
-  },
-  {
-    problem: "Missing Deal Context",
-    problemDetail:
-      "Structured text is of limited use without metadata on deal value, industry codes, and buyer types, and existing datasets don't provide this metadata.",
-    solution: "LLM-Enriched Data",
-    solutionDetail:
-      "We use LLMs to extract and incorporate deal-specific context—including consideration amounts, NAICS codes, and PE involvement—directly into the dataset.",
-  },
-  {
-    problem: "Static Snapshots",
-    problemDetail:
-      "Traditional legal corpora are frozen in time, losing relevance within a few years of publication.",
-    solution: "Monthly Updates",
-    solutionDetail:
-      "Our pipeline runs every month, ensuring the Pandects dataset remains in sync with the latest market activity.",
-  },
-];
+import { ExternalLink } from "@/components/ui/external-link";
 
 export function OverviewSection() {
   return (
@@ -59,44 +12,51 @@ export function OverviewSection() {
     >
       <SectionHeader id="overview-heading" title="Overview" />
       <p className="prose-copy">
-        Pandects sources agreements from the SEC's EDGAR database, then
-        runs each agreement through a purpose-built pipeline that turns
-        text and messy HTML into clean, taxonomized XML. Conceptually, our
-        pipeline solves several distinct problems.
+        Pandects covers definitive merger and acquisition agreements filed
+        with the SEC. We publish searchable text once we have verified the
+        agreement’s XML. A filing can describe a deal that never closed.
+        Deals without a public agreement fall outside this sample.
       </p>
-      <div className="border-y border-border">
-        <div
-          aria-hidden="true"
-          className="hidden gap-6 border-b border-border py-3 text-sm font-medium md:grid md:grid-cols-2"
-        >
-          <span className="text-muted-foreground">The Status Quo</span>
-          <span className="text-primary">The Pandects Standard</span>
+      <dl className="divide-y divide-border border-y border-border">
+        <div className="grid gap-2 py-4 sm:grid-cols-[9rem_1fr] sm:gap-6">
+          <dt className="font-medium tabular-nums">2000–2020</dt>
+          <dd className="prose-copy">
+            We started with the{" "}
+            <ExternalLink
+              href="https://onlinelibrary.wiley.com/doi/10.1111/jels.12410"
+              className="text-primary underline underline-offset-2"
+            >
+              DMA Corpus
+            </ExternalLink>
+            . Its authors used a $100 million deal value threshold when
+            selecting agreements filed on EDGAR.
+          </dd>
         </div>
-        <ol
-          role="list"
-          className="divide-y divide-border"
-          aria-label="Status quo versus Pandects standard comparisons"
-        >
-          {COMPARISON_ROWS.map((row) => (
-            <li key={row.problem} className="grid gap-3 py-5 text-sm md:grid-cols-2 md:gap-6">
-              <div>
-                <div className="mb-1 text-xs text-muted-foreground md:sr-only">
-                  The Status Quo
-                </div>
-                <div className="text-base font-[550] tracking-tight">{row.problem}</div>
-                <p className="mt-1 leading-relaxed text-muted-foreground">{row.problemDetail}</p>
-              </div>
-              <div>
-                <div className="mb-1 text-xs text-primary md:sr-only">
-                  The Pandects Standard
-                </div>
-                <div className="text-base font-[550] tracking-tight text-primary">{row.solution}</div>
-                <p className="mt-1 leading-relaxed prose-copy">{row.solutionDetail}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
-      </div>
+        <div className="grid gap-2 py-4 sm:grid-cols-[9rem_1fr] sm:gap-6">
+          <dt className="font-medium tabular-nums">2021 onward</dt>
+          <dd className="prose-copy">
+            We screen Exhibits 2 and 10 in selected EDGAR filings directly,
+            with no minimum deal value. This can capture smaller deals and
+            miss agreements filed under other exhibit numbers.
+          </dd>
+        </div>
+      </dl>
+      <p className="prose-copy">
+        Changes in deal counts and prices around 2021 can reflect the change
+        in selection. For an exact breakdown, use <code>agreements.source</code>{" "}
+        in the <Link to="/bulk-data" className="text-primary underline underline-offset-2">bulk data</Link>{" "}
+        to distinguish <code>dma</code> from <code>edgar</code>.
+      </p>
+      <p className="prose-copy">
+        The <Link to="/agreement-index" className="text-primary underline underline-offset-2">Agreement Index</Link>{" "}
+        shows coverage by filing year and processing status. Record the
+        release version you use. Later releases can add older filings,
+        correct metadata, or change labels. See the{" "}
+        <ExternalLink href={DOCS_CHANGELOG_URL} className="text-primary underline underline-offset-2">
+          dataset changelog
+        </ExternalLink>{" "}
+        for changes between releases.
+      </p>
     </section>
   );
 }

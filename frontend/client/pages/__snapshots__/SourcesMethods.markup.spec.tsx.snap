@@ -19,7 +19,13 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <a href="#overview" aria-current="location" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-3 border-primary font-medium text-foreground">Overview</a>
 </li>
 <li>
-<a href="#data-pipeline-architecture" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-3 border-transparent text-muted-foreground hover:border-border hover:text-foreground">Data Pipeline Architecture</a>
+<a href="#gaps-and-callouts" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-3 border-transparent text-muted-foreground hover:border-border hover:text-foreground">Coverage and limitations</a>
+</li>
+<li>
+<a href="#data-pipeline-architecture" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-3 border-transparent text-muted-foreground hover:border-border hover:text-foreground">Pipeline Architecture</a>
+</li>
+<li>
+<a href="#validations" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-3 border-transparent text-muted-foreground hover:border-border hover:text-foreground">Validations</a>
 </li>
 <li>
 <a href="#ml-models" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-3 border-transparent text-muted-foreground hover:border-border hover:text-foreground">ML Models</a>
@@ -32,12 +38,6 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </li>
 <li>
 <a href="#tagging-model" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-6 border-transparent text-muted-foreground hover:border-border hover:text-foreground">Tagging Model</a>
-</li>
-<li>
-<a href="#gaps-and-callouts" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-3 border-transparent text-muted-foreground hover:border-border hover:text-foreground">Gaps and Other Call Outs</a>
-</li>
-<li>
-<a href="#validations" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-3 border-transparent text-muted-foreground hover:border-border hover:text-foreground">Validations</a>
 </li>
 </ul>
 </div>
@@ -59,75 +59,63 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <h2 id="overview-heading" class="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground">Overview</h2>
 </div>
 </div>
-<p class="prose-copy">Pandects sources agreements from the SEC&#x27;s EDGAR database, then runs each agreement through a purpose-built pipeline that turns text and messy HTML into clean, taxonomized XML. Conceptually, our pipeline solves several distinct problems.</p>
-<div class="border-y border-border">
-<div aria-hidden="true" class="hidden gap-6 border-b border-border py-3 text-sm font-medium md:grid md:grid-cols-2">
-<span class="text-muted-foreground">The Status Quo</span>
-<span class="text-primary">The Pandects Standard</span>
+<p class="prose-copy">Pandects covers definitive merger and acquisition agreements filed with the SEC. We publish searchable text once we have verified the agreement’s XML. A filing can describe a deal that never closed. Deals without a public agreement fall outside this sample.</p>
+<dl class="divide-y divide-border border-y border-border">
+<div class="grid gap-2 py-4 sm:grid-cols-[9rem_1fr] sm:gap-6">
+<dt class="font-medium tabular-nums">2000–2020</dt>
+<dd class="prose-copy">We started with the <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="https://onlinelibrary.wiley.com/doi/10.1111/jels.12410">DMA Corpus<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a>. Its authors used a $100 million deal value threshold when selecting agreements filed on EDGAR.</dd>
 </div>
-<ol role="list" class="divide-y divide-border" aria-label="Status quo versus Pandects standard comparisons">
-<li class="grid gap-3 py-5 text-sm md:grid-cols-2 md:gap-6">
-<div>
-<div class="mb-1 text-xs text-muted-foreground md:sr-only">The Status Quo</div>
-<div class="text-base font-[550] tracking-tight">No Scalable Filtering</div>
-<p class="mt-1 leading-relaxed text-muted-foreground">Finding definitive M&amp;A agreements in EDGAR is like finding a needle in a haystack.</p>
+<div class="grid gap-2 py-4 sm:grid-cols-[9rem_1fr] sm:gap-6">
+<dt class="font-medium tabular-nums">2021 onward</dt>
+<dd class="prose-copy">We screen Exhibits 2 and 10 in selected EDGAR filings directly, with no minimum deal value. This can capture smaller deals and miss agreements filed under other exhibit numbers.</dd>
 </div>
-<div>
-<div class="mb-1 text-xs text-primary md:sr-only">The Pandects Standard</div>
-<div class="text-base font-[550] tracking-tight text-primary">Automated Identification</div>
-<p class="mt-1 leading-relaxed prose-copy">We parse through Exhibit 2 and Exhibit 10 filings at scale and use machine learning to identify those that represent definitive merger agreements.</p>
+</dl>
+<p class="prose-copy">Changes in deal counts and prices around 2021 can reflect the change in selection. For an exact breakdown, use <code>agreements.source</code> in the <a class="text-primary underline underline-offset-2" href="/bulk-data" data-discover="true">bulk data</a> to distinguish <code>dma</code> from <code>edgar</code>.</p>
+<p class="prose-copy">The <a class="text-primary underline underline-offset-2" href="/agreement-index" data-discover="true">Agreement Index</a> shows coverage by filing year and processing status. Record the release version you use. Later releases can add older filings, correct metadata, or change labels. See the <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="http://localhost:3001/docs/guides/changelog">dataset changelog<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> for changes between releases.</p>
+</section>
+<section id="gaps-and-callouts" class="scroll-mt-32 space-y-4" aria-labelledby="gaps-and-callouts-heading">
+<div class="flex items-center gap-3">
+<div class="min-w-0">
+<h2 id="gaps-and-callouts-heading" class="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground">Coverage and limitations</h2>
 </div>
-</li>
-<li class="grid gap-3 py-5 text-sm md:grid-cols-2 md:gap-6">
-<div>
-<div class="mb-1 text-xs text-muted-foreground md:sr-only">The Status Quo</div>
-<div class="text-base font-[550] tracking-tight">Messy HTML</div>
-<p class="mt-1 leading-relaxed text-muted-foreground">Existing datasets provide only links to raw SEC filings, forcing researchers to build their own parsers to extract text and identify articles and sections.</p>
 </div>
+<dl class="space-y-4 prose-copy">
 <div>
-<div class="mb-1 text-xs text-primary md:sr-only">The Pandects Standard</div>
-<div class="text-base font-[550] tracking-tight text-primary">Clean, Normalized XML</div>
-<p class="mt-1 leading-relaxed prose-copy">We use machine learning to normalize every agreement into standardized XML, stripping away the HTML mess so researchers don&#x27;t have to invent their own parsing logic.</p>
-</div>
-</li>
-<li class="grid gap-3 py-5 text-sm md:grid-cols-2 md:gap-6">
-<div>
-<div class="mb-1 text-xs text-muted-foreground md:sr-only">The Status Quo</div>
-<div class="text-base font-[550] tracking-tight">A Sea of Sections</div>
-<p class="mt-1 leading-relaxed text-muted-foreground">Whether working with raw or structured text, it&#x27;s challenging to classify sections at scale, and existing datasets don&#x27;t offer taxonomies.</p>
-</div>
-<div>
-<div class="mb-1 text-xs text-primary md:sr-only">The Pandects Standard</div>
-<div class="text-base font-[550] tracking-tight text-primary">Rigorous Taxonomy</div>
-<p class="mt-1 leading-relaxed prose-copy">We use machine learning to classify sections into a specific section taxonomy, making it effortless to query specific section types across thousands of deals.</p>
-</div>
-</li>
-<li class="grid gap-3 py-5 text-sm md:grid-cols-2 md:gap-6">
-<div>
-<div class="mb-1 text-xs text-muted-foreground md:sr-only">The Status Quo</div>
-<div class="text-base font-[550] tracking-tight">Missing Deal Context</div>
-<p class="mt-1 leading-relaxed text-muted-foreground">Structured text is of limited use without metadata on deal value, industry codes, and buyer types, and existing datasets don&#x27;t provide this metadata.</p>
+<dt class="font-medium text-foreground">Agreement text</dt>
+<dd>We hold back filings that do not split into usable pages. The current process excludes documents that split into ten or fewer pages or have a page with more than 2,000 words containing at least one letter from A to Z. Section search covers the agreement body. Definitions in an appendix may appear in the XML but be missing from section results.</dd>
 </div>
 <div>
-<div class="mb-1 text-xs text-primary md:sr-only">The Pandects Standard</div>
-<div class="text-base font-[550] tracking-tight text-primary">LLM-Enriched Data</div>
-<p class="mt-1 leading-relaxed prose-copy">We use LLMs to extract and incorporate deal-specific context—including consideration amounts, NAICS codes, and PE involvement—directly into the dataset.</p>
-</div>
-</li>
-<li class="grid gap-3 py-5 text-sm md:grid-cols-2 md:gap-6">
-<div>
-<div class="mb-1 text-xs text-muted-foreground md:sr-only">The Status Quo</div>
-<div class="text-base font-[550] tracking-tight">Static Snapshots</div>
-<p class="mt-1 leading-relaxed text-muted-foreground">Traditional legal corpora are frozen in time, losing relevance within a few years of publication.</p>
+<dt class="font-medium text-foreground">Clause coverage</dt>
+<dd>We assign <a class="text-primary underline underline-offset-2" href="/taxonomy" data-discover="true">taxonomy labels</a> to U.S. agreements, and coverage is still partial. A section can have several labels or none. A search by label can miss a provision even when the words appear in the agreement. For a prevalence study, use <code>taxonomy_labeled_agreements</code> to identify the agreements reviewed in your release. Count distinct agreements or sections, since several quotations can support the same label.</dd>
 </div>
 <div>
-<div class="mb-1 text-xs text-primary md:sr-only">The Pandects Standard</div>
-<div class="text-base font-[550] tracking-tight text-primary">Monthly Updates</div>
-<p class="mt-1 leading-relaxed prose-copy">Our pipeline runs every month, ensuring the Pandects dataset remains in sync with the latest market activity.</p>
+<dt class="font-medium text-foreground">Deal value</dt>
+<dd>
+<code>transaction_price_total</code> can include debt or rolled equity. An announced maximum can also include earnouts or contingent value rights. The total can differ from the sum of the components, and the difference alone cannot tell you how much debt the buyer assumed. Check <code>metadata_sources</code> before comparing values across deals.</dd>
 </div>
-</li>
-</ol>
+<div>
+<dt class="font-medium text-foreground">Dates and missing values</dt>
+<dd>The filing date is when the agreement reached the SEC. The announcement date can be the agreement date when we have no separate announcement date. A missing price can mean that the parties did not disclose it. Treat missing values as unknown unless the source explains them.</dd>
 </div>
+<div>
+<dt class="font-medium text-foreground">Legal advisers</dt>
+<dd>We identify law firms from the notices section. A deal may involve other advisers, and some agreements name no firm there. This limits what the <a class="text-primary underline underline-offset-2" href="/leaderboards" data-discover="true">law firm rankings</a> can tell you about a firm’s work.</dd>
+</div>
+</dl>
 </section>
 <section id="data-pipeline-architecture" class="scroll-mt-32 space-y-4" aria-labelledby="data-pipeline-architecture-heading">
 <div class="flex items-center gap-3">
@@ -135,21 +123,21 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <h2 id="data-pipeline-architecture-heading" class="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground">Pipeline Architecture</h2>
 </div>
 </div>
-<p class="prose-copy">Our pipeline takes raw EDGAR filings and produces clean XML, structured sections, and taxonomy labels. We use three ML models plus targeted LLM calls where they are the better tool. We use <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2 hover:underline" href="https://dagster.io/">Dagster<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<p class="prose-copy">We use <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2 hover:underline" href="https://dagster.io/">Dagster<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
 <path d="M7 17 17 7">
 </path>
 </svg>
 <span class="sr-only"> (opens in a new tab)</span>
-</a> to orchestrate the pipeline, which is defined in full on <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2 hover:underline" href="https://github.com/PlatosTwin/pandects-app/tree/main/etl/">GitHub<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+</a> to stage new filings. Processing steps and reviews turn the exhibits into searchable sections, XML, and deal records. The <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2 hover:underline" href="https://github.com/PlatosTwin/pandects-app/blob/main/etl/AGENT_RUNBOOK.md">ingestion guide<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
 <path d="M7 17 17 7">
 </path>
 </svg>
 <span class="sr-only"> (opens in a new tab)</span>
-</a>.</p>
+</a> describes the current workflow.</p>
 <div class="relative">
 <div aria-hidden="true" class="pointer-events-none absolute left-4 -translate-x-1/2 w-[2px]" style="top:0;height:0">
 <div class="absolute left-0 top-0 h-full w-full bg-border">
@@ -165,7 +153,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <span class="font-mono text-sm font-semibold text-foreground">Ingestion</span>
 <a href="#exhibit-model" class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground hover:border-primary/40">Exhibit Model</a>
 </div>
-<p class="text-sm prose-copy">Identifies new definitive agreements and stages links to the raw content on EDGAR for processing.</p>
+<p class="text-sm prose-copy">We score candidate exhibits and record their EDGAR links. We check eligibility and possible duplicates before processing the text.</p>
 </div>
 </li>
 <li class="relative flex gap-3 sm:gap-4">
@@ -175,11 +163,11 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <span class="font-mono text-sm font-semibold text-foreground">Normalization</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay&quot;}" data-delay="300">
 <button type="button" aria-label="Why we split and classify pages" class="tooltip-help-trigger-compact">?</button>
-<span data-mock="tooltip-content">Why split agreements into pages? Because our NER model has a limited context window, meaning we&#x27;d have to chunk agreement text regardless, and page markers are built-in split points. Why categorize pages into classes? Primarily to identify body pages, which form the core of agreements, and to increase the accuracy of our Tagging Model, which likely would struggle with the structural variety of appendices and exhibit sections.</span>
+<span data-mock="tooltip-content">Page breaks give us natural boundaries for the tagging model. Page labels help keep headings in the table of contents or an attached form out of the body text.</span>
 </span>
 <a href="#page-classifier-model" class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground hover:border-primary/40">Page Classifier Model</a>
 </div>
-<p class="text-sm prose-copy">Splits agreements into pages, sanitizes HTML, and classifies each as <span class="font-mono text-xs text-foreground">front_matter</span>, <span class="font-mono text-xs text-foreground">toc</span>, <span class="font-mono text-xs text-foreground">body</span>, <span class="font-mono text-xs text-foreground">sig</span>, or <span class="font-mono text-xs text-foreground">back_matter</span>.</p>
+<p class="text-sm prose-copy">We split the exhibit into pages, remove HTML markup, and classify each page as <span class="font-mono text-xs text-foreground">front_matter</span>, <span class="font-mono text-xs text-foreground">toc</span>, <span class="font-mono text-xs text-foreground">body</span>, <span class="font-mono text-xs text-foreground">sig</span>, or <span class="font-mono text-xs text-foreground">back_matter</span>.</p>
 <div class="rounded-lg bg-muted p-4">
 <div class="grid gap-4 md:grid-cols-2">
 <div>
@@ -212,7 +200,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <span class="font-mono text-sm font-semibold text-foreground">Tagging</span>
 <a href="#tagging-model" class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground hover:border-primary/40">Tagging Model</a>
 </div>
-<p class="text-sm prose-copy">Applies the tagging model to <span class="font-mono text-xs text-foreground">body</span> pages, marking articles, sections, and page numbers.</p>
+<p class="text-sm prose-copy">We apply the tagging model to <span class="font-mono text-xs text-foreground">body</span> pages, marking articles, sections, and page numbers.</p>
 <div class="rounded-lg bg-muted p-4">
 <div class="grid gap-4 md:grid-cols-2">
 <div>
@@ -243,17 +231,16 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <div class="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-sm font-medium text-primary">4</div>
 <div class="min-w-0 space-y-3 wrap-anywhere">
 <div class="font-mono text-sm font-semibold text-foreground">XML Generation</div>
-<p class="text-sm prose-copy">Converts tagged body pages into agreement XML, applying a small set of rule-checked repairs for common tagging slips (such as a stray number tagged as a heading or the same heading tagged twice), and upserts section records into the sections table.</p>
+<p class="text-sm prose-copy">We build the agreement XML from the tagged body and keep other material, such as signatures and appendices, in separate elements. We check the document structure before extracting sections.</p>
 </div>
 </li>
 <li class="relative flex gap-3 sm:gap-4">
 <div class="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-sm font-medium text-primary">5</div>
 <div class="min-w-0 space-y-3 wrap-anywhere">
 <div class="flex flex-wrap items-center gap-2">
-<span class="font-mono text-sm font-semibold text-foreground">XML Repair Loop</span>
-<span class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground">LLM</span>
+<span class="font-mono text-sm font-semibold text-foreground">Review and Section Extraction</span>
 </div>
-<p class="text-sm prose-copy">When XML validation fails, we send the affected pages to an LLM for repair, reconcile the fixes back into the tagged text, regenerate XML, and repeat until the agreement either validates or is exhausted by the repair pass budget.</p>
+<p class="text-sm prose-copy">Failed checks trigger a review. We extract sections from the body of the latest verified XML and build the search and reader indexes.</p>
 </div>
 </li>
 <li class="relative flex gap-3 sm:gap-4">
@@ -263,7 +250,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <span class="font-mono text-sm font-semibold text-foreground">Taxonomy</span>
 <span class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground">LLM</span>
 </div>
-<p class="text-sm prose-copy">An LLM reads the text of each section and assigns section-level taxonomy labels for cross-agreement analysis. The labels cover part of the agreements.</p>
+<p class="text-sm prose-copy">Claude agents read sections and assign labels with supporting quotations. A section can cover several topics, such as governing law and forum selection. For tax labels, we also identify the paragraph containing the quoted text.</p>
 </div>
 </li>
 <li class="relative flex gap-3 sm:gap-4">
@@ -273,11 +260,31 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <span class="font-mono text-sm font-semibold text-foreground">Metadata</span>
 <span class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground">LLM</span>
 </div>
-<p class="text-sm prose-copy">Adds transaction metadata, including total consideration, consideration types, and target and acquirer industries.</p>
+<p class="text-sm prose-copy">We extract party names and counsel from the agreement. Research agents check deal terms, dates, and industries against the agreement, SEC filings, company releases, and news reports. This work can proceed before labeling is complete.</p>
 </div>
 </li>
 </ol>
 </div>
+</section>
+<section id="validations" class="scroll-mt-32 space-y-4" aria-labelledby="validations-heading">
+<div class="flex items-center gap-3">
+<div class="min-w-0">
+<h2 id="validations-heading" class="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground">Validations</h2>
+</div>
+</div>
+<p class="prose-copy">These checks describe how we process new filings today. Earlier releases used different review procedures.</p>
+<ol class="list-decimal ml-6 space-y-4 prose-copy">
+<li>
+<strong>Exhibit review.</strong> After the exhibit passes the model screen, it can pass the eligibility check automatically if it has at least 15 pages and its first 500 characters contain “agreement and plan of merger,” “business combination,” or “membership interest purchase.” The same passage must contain neither “amend” nor “restate,” including within a longer word. The check ignores capitalization.</li>
+<li>
+<strong>Eligibility and duplicates.</strong> For other candidates, AI agents check for an executed, arm’s-length agreement to acquire a company or operating business. The review excludes drafts, standalone amendments, minority investments, and sales of isolated assets. Uncertain decisions go to a second reviewer. We use text similarity and details such as party names and dates to flag possible duplicates for review.</li>
+<li>
+<strong>Page labels.</strong> A separate model flags agreements with uncertain page classifications or unusual sequences of labels. Reviewers check the page labels before tagging proceeds.</li>
+<li>
+<strong>XML structure.</strong> We check that the XML parses and that the body, article order, and section numbering follow structural rules. Reviewers can correct page labels or heading tags and rerun the checks, accept an unusual structure that faithfully reflects the filing, or leave a document out of search. Substantial repairs need a second review. We also scan verified documents for missed headings and final sections.</li>
+<li>
+<strong>Deal metadata.</strong> We require sources and confidence ratings for newly researched values and reasons for missing ones. We check dates, industry codes, and consideration types against the supporting fields. A completed deal needs a closing date. A pending deal must have none. Only a private target may have a closing date before the announcement date.</li>
+</ol>
 </section>
 <section id="ml-models" class="scroll-mt-32 space-y-4" aria-labelledby="ml-models-heading">
 <div class="flex items-center gap-3">
@@ -285,39 +292,30 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <h2 id="ml-models-heading" class="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground">ML Models</h2>
 </div>
 </div>
-<div class="prose-copy">While we&#x27;d prefer to outsource all inference tasks to an LLM, Pandects is a small-scale operation run on a shoestring budget, meaning we don&#x27;t have the resources to send hundreds of thousands of pages of agreements to proprietary LLMs—and as of October 2025, <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay&quot;}" data-delay="300">
-<button type="button" class="cursor-help appearance-none rounded-sm bg-transparent p-0 text-inherit underline decoration-dotted underline-offset-4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">open-source models</button>
-<span data-mock="tooltip-content">We tried DeepSeek R1 on NYU&#x27;s HPC clusters, and the results were less than reliable.</span>
-</span> still made too many mistakes for us to be comfortable using them at scale. Our solution: use the latest and greatest LLMs to generate high-quality training data from a limited sample of agreements and then train up more routine machine learning models to do the work we&#x27;d otherwise outsource to LLMs.</div>
-<p class="prose-copy">This section describes the three ML models at the heart of our data processing pipeline. The full training code for each model is available on <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2 hover:underline" href="https://github.com/PlatosTwin/pandects-app/blob/main/etl/src/etl/models/">GitHub<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<p class="prose-copy">We evaluate exhibit selection, page classification, and tagging separately. Each score describes one step. Overall coverage also depends on which filings we screen and which documents we can process. The <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="https://github.com/PlatosTwin/pandects-app/tree/main/etl/src/etl/models/">model code<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
 <path d="M7 17 17 7">
 </path>
 </svg>
 <span class="sr-only"> (opens in a new tab)</span>
-</a>.</p>
+</a> is on GitHub.</p>
 <div id="exhibit-model" class="scroll-mt-32 pt-2 space-y-4">
 <h3 class="text-lg font-[550] tracking-tight text-foreground">Exhibit Model</h3>
-<div class="prose-copy">The Exhibit Model takes as inputs filings from the SEC&#x27;s EDGAR database, and for each filing outputs the probability that that filing represents a definitive merger agreement. To identify filings, we scan the <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2 hover:underline" href="https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data#:~:text=Using%20the%20EDGAR%20index%20files">SEC&#x27;s daily index files<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<div class="prose-copy">We start with the <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data">SEC’s daily indexes<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
 <path d="M7 17 17 7">
 </path>
 </svg>
 <span class="sr-only"> (opens in a new tab)</span>
-</a>, identify all filings that match target form types (all forms except for S-8 and ABS-EE), filter filings by scanning for keywords indicating &quot;Material Definitive Agreement&quot; entries, scrape each filing&#x27;s index page to extract Exhibit 10.* and 2.* links, fetch and render the exhibit content as text, and use the Exhibit Model to classify candidates.</div>
+</a>. We screen 14 form types, including 8-K, 10-K, 10-Q, and S-4. A filing passes the initial screen if it reports entry into a material definitive agreement or has an exhibit description matching Exhibit 2 or 10. The model then scores individual exhibits, including numbered variants such as Exhibit 2.1.</div>
 <ul class="list-disc ml-6 space-y-4 prose-copy">
-<li class="space-y-2">
-<div>
-<strong>Architecture:</strong> The Exhibit Model is a tuned logistic-regression classifier over three feature blocks: (1) <em>document-level features</em> such as opening title phrases, hard-negative phrase counts, document length, and M&amp;A keyword density; (2) <em>hashed word- and character-level TF-IDF features</em>; and (3) <em>similarity features</em> capturing max, mean, and median cosine similarity to the training agreement corpus. We also apply a minimum-length hard-negative rule and use a tuned decision threshold of <span class="font-mono text-sm text-foreground">0.96</span>.</div>
-</li>
-<li class="space-y-2">
-<div>
-<strong>Training corpus:</strong> We begin with <strong>8,889</strong> labeled exhibits: <strong>7,919</strong> positives and <strong>970</strong> negatives. After dropping <strong>23</strong> short positive exhibits to align the training set with the model&#x27;s minimum-length hard-negative rule, we split the remaining <strong>8,866</strong> exhibits with a stable manifest into <strong>6,206</strong> training exhibits, <strong>886</strong> validation exhibits, and <strong>1,774</strong> holdout test exhibits.</div>
-</li>
+<li>
+<strong>Architecture.</strong> A logistic regression combines document features such as the opening title and length, word and character TF-IDF features, and similarity to training agreements. An exhibit needs at least 20,000 characters of rendered text and a score of at least 0.96 to pass.</li>
+<li>
+<strong>Evaluation.</strong> Of 8,889 labeled exhibits, 23 positive examples fell below the length cutoff. We split the remaining 8,866 into 6,206 training, 886 validation, and 1,774 test exhibits. Precision, recall, and F1 in the summary refer to the M&amp;A class. Recall excludes the 23 short agreements. Precision can be lower in practice because agreements make up a smaller share of the exhibits we screen.</li>
 </ul>
-<div class="prose-copy">Note that the class distributions in training and evaluation are not representative of the class distribution in practice, where the Exhibit Model sees primarily irrelevant filings—one reason we tune for higher precision. Also, the metrics below are for the Exhibit Model itself, not for the end-to-end staging pipeline, which uses deterministic rules to pre-screen filings before they reach the Exhibit Model. That said, in a random sample of <strong>699</strong> non-Exhibit 99 agreements from the DMA Corpus from 2015 onwards, <strong>694</strong> agreements (99.3%) made it through pre-screening, so it is the Exhibit Model—not the earlier deterministic filtering—that does the important selection work.</div>
 <div class="rounded-lg border text-card-foreground shadow-raised transition-shadow duration-200 border-border bg-card p-6 min-h-[820px] sm:min-h-[380px]">
 <div class="space-y-4">
 <div class="animate-pulse rounded-md bg-muted h-6 w-48 max-w-full">
@@ -335,29 +333,21 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </div>
 <div id="page-classifier-model" class="scroll-mt-32 pt-2 space-y-4">
 <h3 class="text-lg font-[550] tracking-tight text-foreground">Page Classifier Model</h3>
-<div class="prose-copy">The Page Classifier takes as inputs pages from filings identified as definitive merger agreements and outputs for each page the probability that that page belongs to each one of five classes, along with the actual predicted class. We retain the probabilities for the classes to enable validation of low-confidence pages.</div>
+<div class="prose-copy">A conditional random field (CRF) predicts a sequence of page labels for each agreement. It uses page position, headings, signature lines, and other text features, together with judgments from the Jev model by <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="https://typesafe.ai/">TypeSafe<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a>. Jev sees each page and context from adjacent pages.</div>
 <ul class="list-disc ml-6 space-y-4 prose-copy">
-<li class="space-y-2">
-<div>
-<strong>Architecture:</strong> The Page Classifier Model is a document-level monotonic CRF that combines its own page features with page-level judgments from <a href="https://typesafe.ai/" target="_blank" rel="noopener noreferrer" class="text-primary underline underline-offset-2 hover:underline">TypeSafe</a>&#x27;s Jev model:<ol class="list-decimal space-y-1 pl-5">
-<li>Each page is featurized with positional, structural, and lexical signals, including relative page position, heading patterns, TOC dots, signature and witness markers, annex and appendix anchors, and compact TF-IDF word features.</li>
-<li>Jev reads each page together with its position in the document and the end of the previous page and start of the next, and returns probabilities that the page belongs to each of the five classes, that it is the agreement&#x27;s main signature page, and that an attachment (an exhibit, annex, or schedule) starts on it. These probabilities are added to the page&#x27;s CRF features.</li>
-<li>A constrained CRF predicts the full page sequence in one pass while enforcing monotonic transitions through <span class="font-mono text-sm text-foreground">front_matter</span>, <span class="font-mono text-sm text-foreground">toc</span>, <span class="font-mono text-sm text-foreground">body</span>, <span class="font-mono text-sm text-foreground">sig</span>, and <span class="font-mono text-sm text-foreground">back_matter</span>.</li>
-<li>Two guards then check the predicted sequence against Jev&#x27;s judgments. Back matter may begin only where Jev sees an attachment start or right after a signature page, and body may not run on into an attachment that Jev sees starting right after the main signature block, which catches exhibits that are themselves full agreements. When a check fails, the sequence is decoded again with the offending labels blocked.</li>
-</ol>
-</div>
-</li>
-<li class="space-y-2">
-<div>
-<strong>Training corpus:</strong> We train the page CRF on the full set of <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay&quot;}" data-delay="300">
-<button type="button" class="cursor-help appearance-none rounded-sm bg-transparent p-0 text-inherit underline decoration-dotted underline-offset-4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
-<strong>61,825</strong>
-</button>
-<span data-mock="tooltip-content">Did we really label 61,825 pages by hand? Yes—but it wasn&#x27;t that bad. We had GPT build us a custom labeling interface that allowed us to select all body pages in a single go, so adding agreements was much faster than labeling every page one by one.</span>
-</span> manually labeled pages across 606 agreements, grouped by agreement and split with a stable manifest stratified by announcement year and agreement type. We audit these labels wherever a model disagrees with them; the October 2026 audit corrected 113 pages in 7 agreements.</div>
-</li>
+<li>
+<strong>Page order.</strong> The model progresses from front matter (FM) through the table of contents (TOC), body (BDY), signatures (SIG), and back matter (BM). It can skip classes. Additional checks use Jev’s signals for signatures and the start of attachments to keep attached forms out of the body.</li>
+<li>
+<strong>Evaluation.</strong> The labeled corpus contains 61,825 pages from 606 agreements. We kept each agreement in one split. The validation run used the training split alone. For the final test, we trained on 492 agreements across the training and validation splits and held out 114 agreements.</li>
 </ul>
-<p class="prose-copy">Below are model performance metrics for the validation run (fit on the train split) and the final holdout test run (fit on train and validation), both with Jev features and guards. The model reaches a macro F1 of <strong>97.18%</strong> on validation and <strong>99.04%</strong> on the final test split, against 98.45% for the same CRF trained on the same pages without Jev, with most remaining errors at the body/back-matter boundary.</p>
+<p class="prose-copy">We give each page class equal weight in the summary precision, recall, and F1 scores. Macro F1 was <strong>97.18%</strong> on validation and <strong>99.04%</strong> on the final test. Most remaining errors confused body pages with back matter.</p>
 <div class="rounded-lg border text-card-foreground shadow-raised transition-shadow duration-200 border-border bg-card p-6 min-h-[1040px] sm:min-h-[560px]">
 <div class="space-y-4">
 <div class="animate-pulse rounded-md bg-muted h-6 w-48 max-w-full">
@@ -377,28 +367,19 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </div>
 <div id="tagging-model" class="scroll-mt-32 pt-2 space-y-4">
 <h3 class="text-lg font-[550] tracking-tight text-foreground">Tagging Model</h3>
-<div class="prose-copy">The Tagging Model is the heart of our pipeline. It takes as inputs plain-text body pages—as identified via the Page Classifier model—and outputs text with Article, Section, and Page entities tagged. We then concatenate all pages and use the tags to create XML. We also persist low-confidence token spans for downstream review and AI-assisted reconciliation.</div>
-<ul class="list-disc ml-6 space-y-4 prose-copy">
-<li class="space-y-2">
-<div>
-<strong>Architecture:</strong> The Tagging Model fine-tunes <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2 hover:underline" href="https://huggingface.co/blog/modernbert">
-<span class="font-mono text-sm text-foreground">ModernBERT-base</span>
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<div class="prose-copy">We fine-tuned <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="https://huggingface.co/blog/modernbert">ModernBERT-base<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
 <path d="M7 17 17 7">
 </path>
 </svg>
 <span class="sr-only"> (opens in a new tab)</span>
-</a> for token-level labeling of Article, Section, and Page entities. The current production recipe uses an independent decoder, a lightweight auxiliary boundary head for Article and Section start/end detection, focal token loss, preserved input casing, and boundary-mix sampling over fixed-length token windows. At inference time, overlapping windows are stitched by averaging logits, decoded on the first sub-word token of each word (as in training), and lightly repaired into legal BIO-style sequences before tags are rendered back into the page text. Every entity start opens a new tag, so two adjacent headings of the same kind stay separate. We use BIOE tags for Articles and Sections, plus BIOES-style tags for Pages.</div>
-</li>
-<li class="space-y-2">
-<div>
-<strong>Training corpus:</strong> We used <span class="font-mono text-sm text-foreground">gpt-5.1</span> to create a page-level structural tagging corpus of <strong>11,022</strong> agreement pages (<span class="font-mono text-sm text-foreground">body</span> pages only) drawn from <strong>311</strong> agreements. Of those, <strong>6,909</strong> pages contain at least one structural tag and <strong>4,113</strong> are clean negatives. We further augmented the corpus with <strong>35,038</strong> pages from <strong>443</strong> agreements that an earlier version of the Tagging Model labeled and that passed the same XML validator, for a total corpus of <strong>46,060</strong> pages from <strong>754</strong> agreements; the full corpus contains <strong>7,061</strong> pages with Article tags and <strong>30,235</strong> pages with Section tags. We also designated <strong>2,865</strong> pages to <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay&quot;}" data-delay="300">
-<button type="button" class="cursor-help appearance-none rounded-sm bg-transparent p-0 text-inherit underline decoration-dotted underline-offset-4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">upsample Article entities</button>
-<span data-mock="tooltip-content">Article spans are structurally rarer and more brittle at the exact end boundary than Section spans. We therefore marked 2,865 Article-heavy pages for targeted sampling in training so the model saw more of those heading patterns.</span>
-</span>. We split the corpus by <strong>agreement</strong>, not by page, so that pages from the same agreement never land in both train and holdout sets. The fixed manifests contain <strong>39,416</strong> train pages across <strong>664</strong> agreements, <strong>3,335</strong> validation pages across <strong>45</strong> agreements, and <strong>3,309</strong> test pages across <strong>45</strong> agreements; the test split is reserved for final evaluation only. All 2,865 Article-oversampled pages remain train-only so model comparisons run on the same agreement-level partitions without leakage.</div>
-</li>
+</a> to identify article headings, section headings, and page numbers on body pages. The tagger has a separate limit of 4,096 words per page, including numbers. The evaluated model lowercased ASCII letters for input. The tags go back into the original text.</div>
+<ul class="list-disc ml-6 space-y-4 prose-copy">
+<li>
+<strong>Training data.</strong> GPT-5.1 labeled 11,022 pages from 311 agreements. An earlier tagger supplied another 35,038 pages from 443 agreements that passed XML validation. We split the 46,060 pages by agreement. The training set had 39,416 pages from 664 agreements. The validation and test sets had 3,335 and 3,309 pages, respectively, from 45 agreements each.</li>
+<li>
+<strong>Evaluation.</strong> The April 2026 results below predate an October 2026 change to how the tagger decodes words split into multiple tokens. Strict scoring requires the exact boundaries and entity type. Lenient scoring allows overlapping spans of the same type, with each prediction matched at most once.</li>
 </ul>
 <div class="rounded-lg border text-card-foreground shadow-raised transition-shadow duration-200 border-border bg-card p-6 min-h-[1270px] sm:min-h-[900px]">
 <div class="space-y-4">
@@ -417,51 +398,6 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </div>
 </div>
 </div>
-</section>
-<section id="gaps-and-callouts" class="scroll-mt-32 space-y-4" aria-labelledby="gaps-and-callouts-heading">
-<div class="flex items-center gap-3">
-<div class="min-w-0">
-<h2 id="gaps-and-callouts-heading" class="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground">Gaps and Other Call Outs</h2>
-</div>
-</div>
-<ul class="list-disc space-y-2 pl-6 prose-copy">
-<li>We force each agreement into our five-class structure—<span class="font-mono text-sm text-foreground">front_matter</span>, <span class="font-mono text-sm text-foreground">toc</span>, <span class="font-mono text-sm text-foreground">body</span>, <span class="font-mono text-sm text-foreground">sig</span>, <span class="font-mono text-sm text-foreground">back_matter</span>—but this structure is not the best fit for some agreements. For instance, some agreements place definition sections into appendices.</li>
-<li>At the moment, we do not process agreements that are not paginated.</li>
-<li>The creators of the DMA Corpus started with merger data from FactSet and then filtered down SEC filings to the FactSet deals. We take a different approach: instead of identifying deals and matching them to filings, our Exhibit Model simply identifies filings that are sufficiently similar to bona fide filings, assumes they are from legitimate M&amp;A deals, and then fills in deal metadata after the fact. This means that we might pull in some filings that are not properly M&amp;A agreements. This also means that the deal universe from 2000 through 2020 may not be comparable to the deal universe from 2021 onwards.</li>
-<li>We source deal metadata via OpenAI enabled with the web-search tool, and use LLM research agents to fill missing fields and to correct errors that audits turn up; in October 2026, an audit of 250 deals led to corrections on about 1,300 agreements. Deal price is the equity value at signing, excluding earnouts and contingent value rights. While we&#x27;ve built in some validations, we have no way of validating metadata at scale, meaning that consideration types and totals, industry values, and other derived metadata may contain errors.</li>
-<li>We apply our taxonomy at the <em>section</em> level, meaning that some sections may belong to multiple taxonomic categories. For instance, sections that cover governing law and forum selection in one pass will belong to both <span class="font-mono text-sm text-foreground">Governing Law</span> and <span class="font-mono text-sm text-foreground">Forum Selection; Submission to Jurisdiction</span>. We also classify individual tax clauses and plan to extend clause classification beyond tax provisions.</li>
-<li>Claude agents assign the taxonomy labels. They read the body text of each section and give it every label that applies. The labels cover part of the agreements, so a search by taxonomy label returns only labeled agreements, and a missing result does not mean that the clause is absent.</li>
-</ul>
-</section>
-<section id="validations" class="scroll-mt-32 space-y-4" aria-labelledby="validations-heading">
-<div class="flex items-center gap-3">
-<div class="min-w-0">
-<h2 id="validations-heading" class="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground">Validations</h2>
-</div>
-</div>
-<p class="prose-copy">Validation happens at several points in the pipeline rather than in a single end-of-run review step. In practice, we use five checks:</p>
-<ol class="list-decimal ml-6 space-y-4 prose-copy">
-<li class="space-y-2">
-<div>
-<strong>Exhibit review:</strong> Before we treat an agreement as confirmed, we review every agreement surfaced by the Exhibit Model against a written rubric, except that non-amended agreements titled &quot;Agreement and Plan of Merger&quot;, &quot;Business Combination Agreement&quot;, or &quot;Membership Interest Purchase Agreement&quot; are assumed valid by default. The rubric admits executed, arm&#x27;s-length, definitive agreements in which a buyer acquires a company or an operating business. It excludes sales of bare assets (real estate, single facilities, mineral or royalty interests, product or IP rights), minority stakes and joint ventures, affiliate reorganizations, financings, drafts and forms, standalone amendments, and duplicates. LLMs run the review: a first pass over each filing&#x27;s opening text, then a second, independent read of every filing the first pass admits. Duplicates are found by full-text similarity, and an amended and restated agreement replaces the version it restates.</div>
-</li>
-<li class="space-y-2">
-<div>
-<strong>Page classification review:</strong> During pre-processing, a dedicated agreement-level review model uses page-classification uncertainty and sequence-risk signals to flag agreements whose page labels should be reviewed before they move downstream.</div>
-</li>
-<li class="space-y-2">
-<div>
-<strong>XML verification:</strong> Fresh XML first goes through strict structural validation with hard rules around parseability, body structure, article ordering, and section numbering. XML that survives those rule checks is then sent to an LLM verifier, which marks the document as verified, invalid, or unresolved.</div>
-</li>
-<li class="space-y-2">
-<div>
-<strong>AI repair for failed XML:</strong> When XML fails validation, we route the agreement into the repair cycle and send the specific pages tied to the XML failure reasons to an LLM for full-page repair. Those repairs are reconciled back into the tagged text, XML is rebuilt, and the rebuilt XML is verified again.</div>
-</li>
-<li class="space-y-2">
-<div>
-<strong>Deal metadata:</strong> We require deal metadata to pass certain baseline checks—response JSON must contain the expected fields; enum, boolean, date, price, and NAICS values must use the expected formats; consideration type must be internally consistent with the cash, stock, and asset components; close dates cannot precede announcement dates unless the target-public-company exception applies; completed deals must have close dates and pending deals must not; each non-null core output field must have a valid citation; and non-USD price notes require all purchase-price fields to be null. Note, however, that these are basic validations that are designed to catch internal inconsistencies and impossibilities, rather than to ensure complete metadata accuracy.</div>
-</li>
-</ol>
 </section>
 </article>
 </div>

@@ -140,7 +140,7 @@ export default function Search() {
   const sectionTree = filterOptions.clause_types;
   const {
     active, mode, sectionSearch, dealSearch, taxSearch, filters, currentSort, sortDirection,
-    editingQuery, setEditingQuery, recentSearches, taxTree, clauseTree, clauseTypeLabelById,
+    editingQuery, setEditingQuery, draftRevision, recentSearches, taxTree, clauseTree, clauseTypeLabelById,
     isLoadingTaxonomy, taxTaxonomy, runSearch, patchFilters, onToggleFilterValue, clearAll, onModeChange,
     onKeywordSubmit, goToPage, changePageSize, sortResults, toggleSortDirection, onTableSort, beyondGuestLimit,
   } = useSearchState(sectionTree, filterOptions.isLoading);
@@ -424,6 +424,7 @@ export default function Search() {
         onClearClauseTypes={() => patchFilters({ clauseType: [] })}
         isLoadingTaxonomy={isLoadingTaxonomy}
         keyword={filters.text_query ?? ""}
+        draftRevision={draftRevision}
         matchMode={filters.text_match_mode ?? "phrase"}
         keywordSupported={KEYWORD_SEARCH_SUPPORT[mode]}
         onSubmit={onKeywordSubmit}

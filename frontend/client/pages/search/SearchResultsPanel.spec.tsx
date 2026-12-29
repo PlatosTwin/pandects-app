@@ -63,6 +63,21 @@ it.each(["transactions", "sections", "tax"] as const)("offers sign-in instead of
   expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe(signInHref);
 });
 
+it("keeps full-result CSV export available on phones even with a row selected", async () => {
+  const onDownloadAll = vi.fn();
+  const onDownloadSelected = vi.fn();
+  renderPanel([], LABELS, false, {
+    totalCount: 73, resultsLength: 25, selectedSize: 1, onDownloadAll, onDownloadSelected,
+  });
+  const trigger = screen.getByRole("button", { name: "More result actions" });
+  // jsdom does not apply Tailwind's responsive utilities.
+  expect(trigger.closest(".hidden, .max-sm\\:hidden, .max-md\\:hidden")).toBeNull();
+  fireEvent.keyDown(trigger, { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Download CSV (all results)" }));
+  expect(onDownloadAll).toHaveBeenCalledOnce();
+  expect(onDownloadSelected).not.toHaveBeenCalled();
+});
+
 it.each([
   [true, 200, false, "all results"],
   [true, 201, false, "up to 200 results"],

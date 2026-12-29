@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { SectionHeader } from "@/components/SectionHeader";
 
 export function GapsSection() {
@@ -7,74 +8,64 @@ export function GapsSection() {
       className="scroll-mt-32 space-y-4"
       aria-labelledby="gaps-and-callouts-heading"
     >
-      <SectionHeader id="gaps-and-callouts-heading" title="Gaps and Other Call Outs" />
-      <ul className="list-disc space-y-2 pl-6 prose-copy">
-        <li>
-          We force each agreement into our five-class structure—
-          <span className="font-mono text-sm text-foreground">
-            front_matter
-          </span>
-          , <span className="font-mono text-sm text-foreground">toc</span>
-          ,{" "}
-          <span className="font-mono text-sm text-foreground">body</span>,{" "}
-          <span className="font-mono text-sm text-foreground">sig</span>,{" "}
-          <span className="font-mono text-sm text-foreground">
-            back_matter
-          </span>
-          —but this structure is not the best fit for some agreements. For
-          instance, some agreements place definition sections into
-          appendices.
-        </li>
-        <li>
-          At the moment, we do not process agreements that are not
-          paginated.
-        </li>
-        <li>
-          The creators of the DMA Corpus started with merger data from
-          FactSet and then filtered down SEC filings to the FactSet deals.
-          We take a different approach: instead of identifying deals and
-          matching them to filings, our Exhibit Model simply identifies
-          filings that are sufficiently similar to bona fide filings,
-          assumes they are from legitimate M&A deals, and then fills in
-          deal metadata after the fact. This means that we might pull in
-          some filings that are not properly M&A agreements. This also
-          means that the deal universe from 2000 through 2020 may not be
-          comparable to the deal universe from 2021 onwards.
-        </li>
-        <li>
-          We source deal metadata via OpenAI enabled with the web-search
-          tool, and use LLM research agents to fill missing fields and to
-          correct errors that audits turn up; in October 2026, an audit of
-          250 deals led to corrections on about 1,300 agreements. Deal
-          price is the equity value at signing, excluding earnouts and
-          contingent value rights. While we've built in some validations,
-          we have no way of validating metadata at scale, meaning that
-          consideration types and totals, industry values, and other
-          derived metadata may contain errors.
-        </li>
-        <li>
-          We apply our taxonomy at the <em>section</em> level, meaning
-          that some sections may belong to multiple taxonomic categories.
-          For instance, sections that cover governing law and forum
-          selection in one pass will belong to both{" "}
-          <span className="font-mono text-sm text-foreground">
-            Governing Law
-          </span>{" "}
-          and{" "}
-          <span className="font-mono text-sm text-foreground">
-            Forum Selection; Submission to Jurisdiction
-          </span>
-          . We also classify individual tax clauses and plan to extend
-          clause classification beyond tax provisions.
-        </li>
-        <li>
-          Claude agents assign the taxonomy labels. They read the body text
-          of each section and give it every label that applies. The labels
-          cover part of the agreements, so a search by taxonomy label returns
-          only labeled agreements, and a missing result does not mean that
-          the clause is absent.
-        </li>
-      </ul>
+      <SectionHeader id="gaps-and-callouts-heading" title="Coverage and limitations" />
+      <dl className="space-y-4 prose-copy">
+        <div>
+          <dt className="font-medium text-foreground">Agreement text</dt>
+          <dd>
+            We hold back filings that do not split into usable pages. The
+            current process excludes documents that split into ten or fewer
+            pages or have a page with more than 2,000 words containing
+            at least one letter from A to Z.
+            Section search covers the agreement body. Definitions in an
+            appendix may appear in the XML but be missing from section results.
+          </dd>
+        </div>
+        <div>
+          <dt className="font-medium text-foreground">Clause coverage</dt>
+          <dd>
+            We assign{" "}
+            <Link to="/taxonomy" className="text-primary underline underline-offset-2">taxonomy labels</Link>{" "}
+            to U.S. agreements, and coverage is still partial. A section
+            can have several labels or none. A search by label can miss a
+            provision even when the words appear in the agreement. For a
+            prevalence study, use <code>taxonomy_labeled_agreements</code>{" "}
+            to identify the agreements reviewed in your release. Count
+            distinct agreements or sections, since several quotations can
+            support the same label.
+          </dd>
+        </div>
+        <div>
+          <dt className="font-medium text-foreground">Deal value</dt>
+          <dd>
+            <code>transaction_price_total</code> can include debt or rolled
+            equity. An announced maximum can also include earnouts or
+            contingent value rights. The total can differ from the sum of
+            the components, and the difference alone cannot tell you how
+            much debt the buyer assumed. Check <code>metadata_sources</code>{" "}
+            before comparing values across deals.
+          </dd>
+        </div>
+        <div>
+          <dt className="font-medium text-foreground">Dates and missing values</dt>
+          <dd>
+            The filing date is when the agreement reached the SEC.
+            The announcement date can be the agreement date when we have
+            no separate announcement date. A missing price can mean that
+            the parties did not disclose it. Treat missing values as
+            unknown unless the source explains them.
+          </dd>
+        </div>
+        <div>
+          <dt className="font-medium text-foreground">Legal advisers</dt>
+          <dd>
+            We identify law firms from the notices section. A deal may
+            involve other advisers, and some agreements name no firm there.
+            This limits what the <Link to="/leaderboards" className="text-primary underline underline-offset-2">law firm rankings</Link>{" "}
+            can tell you about a firm’s work.
+          </dd>
+        </div>
+      </dl>
     </section>
   );
 }
