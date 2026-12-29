@@ -16,6 +16,7 @@ type Footfall = Point & {
 export type Track = {
   bars: Point[];
   floor: number;
+  entryFloor?: number;
   center: number;
 };
 
@@ -54,7 +55,7 @@ function entrance(first: Point, floor: number) {
   return approach;
 }
 
-export function plan({ bars, floor, center }: Track) {
+export function plan({ bars, floor, entryFloor = floor, center }: Track) {
   const last = bars.length - 1;
   // Reserve two landings after the peak, even in a new record year.
   const peak = bars.slice(0, -2).reduce((best, bar, i) => (bar.y < bars[best].y ? i : best), 0);
@@ -63,7 +64,7 @@ export function plan({ bars, floor, center }: Track) {
     const index = Math.round(peak * fraction);
     return stop(bars[index], index, plant, height, reach, brake);
   };
-  const approach = entrance(bars[0], floor);
+  const approach = entrance(bars[0], entryFloor);
   const entry = approach.at(-1)!;
   const runUp = stride(0.86, 0.298, 17, 0);
   const high = stride(1, 0.146, 1.2, 0);

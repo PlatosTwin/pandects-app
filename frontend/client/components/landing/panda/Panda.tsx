@@ -3,9 +3,9 @@ import { pandaAnimator } from "./draw";
 import { plan, type Route } from "./route";
 
 function play(svg: SVGSVGElement, onFinish: () => void) {
-  const chart = svg.parentElement!;
-  const band = chart.closest(".landing-inventory");
-  if (!band || !window.IntersectionObserver || !window.ResizeObserver) return;
+  const chart = svg.parentElement?.querySelector(".filing-bars");
+  const band = svg.closest(".landing-inventory");
+  if (!chart || !band || !window.IntersectionObserver || !window.ResizeObserver) return;
   const drawing = svg.querySelector("g")!;
   const draw = pandaAnimator(svg);
   let route: Route | null = null;
@@ -16,15 +16,21 @@ function play(svg: SVGSVGElement, onFinish: () => void) {
   let visible = false;
   let size = 0;
 
-  function tick(now: number) {
+  const tick = (now: number) => {
     if (closed) return;
-    const bounds = band!.getBoundingClientRect();
+    const bounds = band.getBoundingClientRect();
     if (!route) {
       const bars = Array.from(chart.querySelectorAll(":scope > span"), (bar) => {
         const { left, width, top } = bar.getBoundingClientRect();
         return { x: left + width / 2, y: top - bounds.top };
       });
-      route = plan({ bars, floor: bounds.height, center: bounds.left + bounds.width / 2 });
+      // On a short screen, leave the first bounds visible at the bottom edge.
+      route = plan({
+        bars,
+        floor: bounds.height,
+        entryFloor: Math.min(bounds.height, window.innerHeight - bounds.top),
+        center: bounds.left + bounds.width / 2,
+      });
       size = 0.428 * Math.min(1, chart.clientWidth / 485);
     }
     if (previous !== null) elapsed += Math.min(70, now - previous) / 1000;
@@ -38,7 +44,7 @@ function play(svg: SVGSVGElement, onFinish: () => void) {
     draw(elapsed, route, size);
     svg.classList.remove("hidden");
     frame = requestAnimationFrame(tick);
-  }
+  };
 
   function schedule() {
     cancelAnimationFrame(frame);

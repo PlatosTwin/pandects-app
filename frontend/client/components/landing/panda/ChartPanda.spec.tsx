@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { StrictMode } from "react";
+import { MemoryRouter } from "react-router-dom";
 import { renderToString } from "react-dom/server";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +8,7 @@ import { ChartPanda } from "./ChartPanda";
 import { plan } from "./route";
 import { pandaAnimator } from "./draw";
 import { Panda } from "./Panda";
+import { AgreementsByYear } from "../AgreementsByYear";
 
 const key = "pandects.home.panda";
 
@@ -28,7 +30,7 @@ async function advance() {
 
 const page = () => (
   <StrictMode>
-    <ChartPanda />
+    <ChartPanda ready />
   </StrictMode>
 );
 
@@ -80,6 +82,31 @@ describe("Homepage panda", () => {
     render(page());
     await advance();
     expect(localStorage.getItem(key)).toBeNull();
+  });
+
+  it("counts a homepage once across initial load, failure and retry", async () => {
+    const chart = (ready: boolean, loading: boolean) => (
+      <MemoryRouter>
+        <AgreementsByYear
+          years={ready ? [{ year: 2026, processed: 42 }] : []}
+          index={0}
+          total={42}
+          onSelect={vi.fn()}
+          loading={loading}
+          retry={vi.fn()}
+        />
+      </MemoryRouter>
+    );
+    const view = render(chart(false, true));
+    await advance();
+    expect(localStorage.getItem(key)).toBeNull();
+    view.rerender(chart(true, false));
+    await advance();
+    view.rerender(chart(false, false));
+    await advance();
+    view.rerender(chart(true, false));
+    await advance();
+    expect(localStorage.getItem(key)).toBe("1");
   });
 
   it("does not restart after a switch to reduced motion and back", async () => {

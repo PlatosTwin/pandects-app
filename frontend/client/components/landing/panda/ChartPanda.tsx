@@ -17,8 +17,8 @@ function recordVisit() {
   return first ? Math.random() < 1 / 7 : next === 15;
 }
 
-export function ChartPanda() {
-  const eligible = useMediaQuery(desktop);
+export function ChartPanda({ ready }: { ready: boolean }) {
+  const eligible = useMediaQuery(desktop) && ready;
   const counted = useRef(false);
   const [panda, setPanda] = useState<ReactNode>(null);
 

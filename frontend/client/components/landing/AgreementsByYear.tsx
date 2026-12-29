@@ -32,6 +32,7 @@ export function AgreementsByYear({ years, index, total, onSelect, loading, retry
           </output>
         ) : loading && <span aria-hidden="true" className="landing-placeholder year-count" />}
       </figcaption>
+      <ChartPanda ready={Boolean(selected)} />
       {loading && !selected ? (
         <>
           <div className="filing-bars" aria-hidden="true">
@@ -47,7 +48,6 @@ export function AgreementsByYear({ years, index, total, onSelect, loading, retry
       ) : selected ? (
         <>
           <div className="filing-bars">
-            <ChartPanda />
             {years.map(({ year, processed }, i) => (
               <span
                 key={year}
