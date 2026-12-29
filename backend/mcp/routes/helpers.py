@@ -19,6 +19,7 @@ from flask import Response, g, jsonify, make_response, request, stream_with_cont
 from marshmallow import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.exceptions import BadRequest, HTTPException
+from werkzeug.http import parse_list_header
 
 from backend.auth.mcp_runtime import McpAuthError, McpPrincipal, mcp_protocol_version
 from backend.core.errors import MCP_DATABASE_ERROR
@@ -136,18 +137,19 @@ def _tool_http_exception_category(exc: HTTPException) -> str:
 
 
 def _client_prefers_sse() -> bool:
-    # Require an explicit SSE offer. Preserve client order on equal weights.
+    # A wildcard alone requests JSON. Werkzeug sorts by specificity, so
+    # consult the original order only to break ties between equal weights.
+    offers = parse_list_header(request.headers.get("Accept", ""))
+    types = [item.partition(";")[0].strip().lower() for item in offers]
+    stream = "text/event-stream"
+    if stream not in types:
+        return False
     accepted = request.accept_mimetypes
+    event_quality = accepted.quality(stream)
     json_quality = accepted.quality("application/json")
-    for media, quality in accepted:
-        if quality <= 0:
-            continue
-        name = media.partition(";")[0].strip().lower()
-        if name == "text/event-stream":
-            return quality >= json_quality
-        if name == "application/json":
-            return False
-    return False
+    if not event_quality or event_quality != json_quality:
+        return event_quality > json_quality
+    return next(name for name in types if name in (stream, "application/json", "*/*")) == stream
 
 
 def _apply_protocol_headers(response: Response) -> Response:

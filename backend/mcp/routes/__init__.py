@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 import os
-import re
 from typing import cast
 from urllib.parse import urlparse
 
@@ -147,11 +146,9 @@ def register_mcp_routes(target_app: Flask, *, deps: McpDeps) -> Blueprint:
             return _json_rpc_result(request_id=request_id, result={})
         if method == "initialize":
             client_version = params_obj.get("protocolVersion")
-            negotiated_version = (
-                client_version
-                if isinstance(client_version, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", client_version)
-                else mcp_protocol_version()
-            )
+            negotiated_version = mcp_protocol_version()
+            if isinstance(client_version, str) and client_version in ("2025-03-26", "2025-06-18"):
+                negotiated_version = client_version
             return _json_rpc_result(
                 request_id=request_id,
                 result={

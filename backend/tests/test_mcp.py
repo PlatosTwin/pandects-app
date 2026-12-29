@@ -1136,11 +1136,26 @@ class McpTests(McpFixtureCase):
                 self.assertEqual(res.headers["MCP-Protocol-Version"], "2025-03-26")
                 self.assertIn("2025-03-26", res.get_data(as_text=True))
 
+    def test_unknown_or_malformed_protocol_versions_use_the_server_version(self):
+        client = self.app.test_client()
+        with patch.dict(os.environ, {"MCP_PROTOCOL_VERSION": "2025-06-18"}):
+            for version in ("2099-01-01", "unknown", ["2025-03-26"]):
+                with self.subTest(version=version):
+                    res = client.post(
+                        "/mcp", headers={"Authorization": self._bearer()},
+                        json={"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                              "params": {"protocolVersion": version}},
+                    )
+                    self.assertEqual(res.get_json()["result"]["protocolVersion"], "2025-06-18")
+                    self.assertEqual(res.headers["MCP-Protocol-Version"], "2025-06-18")
+
     def test_accept_quality_and_preference_order(self):
         client = self.app.test_client()
         for accept, expected in (
             ("text/event-stream;q=0, application/json", "application/json"),
             ("text/event-stream;q=0.3, */*", "application/json"),
+            ("*/*, text/event-stream", "application/json"),
+            ("*/*, application/json;q=0, text/event-stream", "text/event-stream"),
             ("application/json;q=0, text/event-stream", "text/event-stream"),
             ("text/event-stream;q=0.3, application/json;q=0.8", "application/json"),
             ("application/json;q=0.1, text/event-stream", "text/event-stream"),

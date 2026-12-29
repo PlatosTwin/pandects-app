@@ -299,7 +299,7 @@ the MCP surface. Machine-readable version:
 
 - **MCP:** Separate clause examples from counts in the MCP research prompts.
 
-  Prompts distinguish labeled agreements from keyword examples and explain how to confirm identifiers and count filtered filings. The initialization header matches the negotiated version. JSON and event streams respect the quality weights in Accept.
+  Prompts distinguish labeled agreements from keyword examples and explain how to confirm identifiers and count filtered filings. The initialization header matches the negotiated version. Unknown versions get the server default. JSON and event streams respect the quality weights in Accept.
 
 - **Docs:** Clarify when the API returns the release hash.
 
