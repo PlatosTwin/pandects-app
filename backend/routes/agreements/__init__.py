@@ -236,7 +236,7 @@ def register_agreements_routes(
             operationId="getAgreementReaderIndex",
             summary="Retrieve the reader index for an agreement",
             description=(
-                "Returns the outline, defined terms (declarations and uses) and cross-references "
+                "Returns the outline, defined terms (declarations and uses), and cross-references "
                 "of the XML version `/v1/agreements/{agreement_uuid}` serves, as stand-off "
                 "anchors into that XML; no agreement text is included. For anonymous callers, "
                 "items inside redacted text are dropped and declarations there are masked, "

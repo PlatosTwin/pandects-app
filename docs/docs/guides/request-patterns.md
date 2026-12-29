@@ -63,7 +63,9 @@ Both endpoints ignore case. Choose a `text_match_mode` for the words in `text_qu
 - `all_terms` requires every word in the same section, in any order.
 - `any_terms` requires at least one word. It accepts up to eight terms.
 
-The last two modes reject words shorter than three characters and common words such as “of.” For a prefix, type at least three characters before the final `*`, as in `sandbag*`.
+In the last two modes, each word needs an indexed part of at least three characters. Common words such as “the” are excluded from the index. For a prefix, type at least three characters before the final `*`, as in `sandbag*`.
+
+An internal apostrophe is part of the spelling. For example, `borrower's` requires a straight apostrophe. Use `borrower’s` for the curly form. A contraction such as `it's` has no indexed part, so search for it in a phrase such as `it's due`.
 
 For a company, use the exact name in `target` or `acquirer`. The [MCP tool](../mcp/technical-details.md#find-agreements) `search_agreements` also accepts a name prefix in `query`. On these REST endpoints, `query` or `sort_dir` returns HTTP 422. Use `sort_direction=asc` or `sort_direction=desc` to control the order.
 

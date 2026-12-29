@@ -1113,10 +1113,13 @@ class AgreementRoutesTests(MainRoutesTestCase):
 
         from sqlalchemy import and_, event, or_
 
-        def fake_candidate(column, *, text_query: str, match_mode: str):
-            terms = [term for term in re.split(r"\W+", text_query.lower()) if term]
-            likes = [column.like(f"%{term}%") for term in terms]
-            return or_(*likes) if match_mode == "any_terms" else and_(*likes)
+        def fake_match(column, *, against: str, in_boolean_mode: bool):
+            # InnoDB splits a possessive and drops its short suffix. Keep
+            # the service's literal checks in place after this broad scan.
+            self.assertTrue(in_boolean_mode)
+            words = re.findall(r"\w{3,}", against)
+            likes = [column.like(f"%{word}%") for word in words]
+            return and_(*likes) if against.startswith("+") else or_(*likes)
 
         def regexp(pattern: str, value: str | None) -> bool:
             if value is None:
@@ -1139,10 +1142,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
                 event.listen(engine, "connect", on_connect)
                 engine.dispose()
             try:
-                with (
-                    patch("backend.services.agreements.search.build_section_text_candidate_expression", fake_candidate),
-                    patch("backend.services.sections_service.build_section_text_candidate_expression", fake_candidate),
-                ):
+                with patch("backend.services.text_search_plans.mysql_match", fake_match):
                     yield
             finally:
                 with self.app.app_context():
@@ -1152,6 +1152,55 @@ class AgreementRoutesTests(MainRoutesTestCase):
                 reset_text_plan_cache()
 
         return active()
+
+    def test_search_requires_the_literal_apostrophe_before_pagination_and_counts(self):
+        self._seed_text_search_rows()
+        self.addCleanup(self._clear_text_search_rows)
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            for agreement, clause in (
+                ("a1", "The Borrower, with consent, may defer."),
+                ("a2", "The Borrower’s consent requires O'Neil's signature."),
+            ):
+                conn.execute(
+                    text("UPDATE section_text_search SET normalized_text = :words WHERE agreement_uuid = :id"),
+                    {"words": clause.casefold(), "id": agreement},
+                )
+                conn.execute(
+                    text("UPDATE sections SET xml_content = :xml WHERE agreement_uuid = :id"),
+                    {"xml": f"<section><text>{clause}</text></section>", "id": agreement},
+                )
+
+        with self._sqlite_text_search():
+            for endpoint in ("sections", "search/agreements"):
+                for mode, query, expected in (
+                    ("all_terms", "borrower’s consent", ["a2"]),
+                    ("all_terms", "borrower's consent", []),
+                    ("all_terms", "borrower’s O'Nei*", ["a2"]),
+                    ("all_terms", "borrower’s O'Neil’s", []),
+                    ("any_terms", "borrower’s", ["a2"]),
+                    ("any_terms", "borrower's def*", ["a1"]),
+                    ("any_terms", "borrower’s defer", ["a2", "a1"]),
+                    ("phrase", "borrower’s consent", ["a2"]),
+                ):
+                    with self.subTest(endpoint=endpoint, mode=mode, query=query):
+                        params = {"text_query": query, "text_match_mode": mode, "count_mode": "exact"}
+                        response = self.client.get(f"/v1/{endpoint}", query_string=params)
+                        body = response.get_json()
+                        self.assertEqual(response.status_code, 200, body)
+                        self.assertEqual([row["agreement_uuid"] for row in body["results"]], expected)
+                        self.assertEqual(body["total_count"], len(expected))
+                        if endpoint == "search/agreements" and query == "borrower’s consent" and mode == "all_terms":
+                            preview = body["results"][0]["matched_sections"][0]
+                            self.assertEqual(preview["matched_terms"], ["Borrower’s", "consent"])
+
+                # An empty page forces both endpoints to count the full matching set.
+                params = {"text_query": "borrower’s", "text_match_mode": "all_terms", "count_mode": "exact"}
+                page = self.client.get(f"/v1/{endpoint}", query_string={**params, "page": 2}).get_json()
+                self.assertEqual(page["total_count"], 1)
+                self.assertFalse(page["total_count_is_approximate"])
+            scoped = self.client.get("/v1/sections", query_string={**params, "standard_id": "s1"}).get_json()
+            self.assertEqual(scoped["total_count"], 1)
+            self.assertEqual(scoped["total_agreement_count"], 1)
 
     def test_filtered_terms_count_the_whole_set_once_and_release_slot_before_xml(self):
         from contextlib import contextmanager

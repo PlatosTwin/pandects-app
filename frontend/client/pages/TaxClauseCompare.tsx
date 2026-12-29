@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Filter, X } from "lucide-react";
 import { MetaLine, Parties } from "@/pages/search/ResultBits";
 import { PageShell } from "@/components/PageShell";
@@ -17,7 +17,7 @@ import { buildAgreementHref } from "@/lib/agreement-links";
 import { cn } from "@/lib/utils";
 import type { TaxClauseSearchResult } from "@shared/tax-clauses";
 import {
-  clearCompareClauses,
+  buildCompareHref,
   compareOriginSearch,
   loadCompareClauses,
   stashCompareClauses,
@@ -28,9 +28,14 @@ import { extractNgrams, highlightPhrase } from "@/lib/ngram-analysis";
 
 export default function TaxClauseCompare() {
   const location = useLocation();
+  const navigate = useNavigate();
   // The originating search travels as `from`, so Back restores its filters.
   const backHref = compareOriginSearch(new URLSearchParams(location.search).get("from"));
-  const [clauses, setClauses] = useState<TaxClauseSearchResult[]>(loadCompareClauses);
+  // A reader link borrows the earlier entry's selection via its origin fragment.
+  // The first edit after returning must leave that earlier entry intact.
+  const entryComparison: string | undefined = location.state?.taxComparison;
+  const taxComparison = entryComparison ?? location.hash.slice(1);
+  const clauses = useMemo(() => loadCompareClauses(taxComparison), [taxComparison]);
   const [selectedPhrase, setSelectedPhrase] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [minN, setMinN] = useState<number>(3);
@@ -79,10 +84,16 @@ export default function TaxClauseCompare() {
     (removeRefs.current[index] ?? backRef.current)?.focus();
   }, [filteredClauses]);
 
+  const replaceClauses = (next: TaxClauseSearchResult[]) => {
+    navigate(buildCompareHref(backHref), {
+      replace: true,
+      state: { taxComparison: stashCompareClauses(next, entryComparison) },
+    });
+  };
+
   const clearAll = () => {
     removedIndex.current = 0;
-    clearCompareClauses();
-    setClauses([]);
+    replaceClauses([]);
   };
 
   const removeClause = (id: string, index: number) => {
@@ -92,15 +103,14 @@ export default function TaxClauseCompare() {
     if (typeFilter !== "all" && !next.some((clause) => clause.tax_standard_ids.includes(typeFilter))) {
       setTypeFilter("all");
     }
-    setClauses(next);
-    stashCompareClauses(next);
+    replaceClauses(next);
   };
 
   const readerHref = (r: TaxClauseSearchResult) =>
     buildAgreementHref({
       agreementUuid: r.agreement_uuid,
       sectionUuid: r.section_uuid,
-      from: location,
+      from: { ...location, hash: `#${taxComparison}` },
     });
 
   const backLink = (

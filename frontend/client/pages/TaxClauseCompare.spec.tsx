@@ -1,14 +1,33 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider, useLocation } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
-import { clearCompareClauses, loadCompareClauses, stashCompareClauses } from "@/lib/tax-compare-handoff";
+import { loadCompareClauses, stashCompareClauses } from "@/lib/tax-compare-handoff";
 import type { TaxClauseSearchResult } from "@shared/tax-clauses";
+import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
+import { parseAgreementOrigin } from "@/lib/agreement-links";
+import { createQueryClient } from "@/lib/query-client";
+import Search from "./Search";
 import TaxClauseCompare from "./TaxClauseCompare";
+
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ status: "anonymous" }) }));
+vi.mock("@/components/StarButton", () => ({ StarButton: () => null }));
+vi.mock("@/lib/auth-fetch", () => ({
+  authFetch: async (input: string) => {
+    const url = new URL(input, "https://example.test");
+    if (!url.pathname.endsWith("/v1/tax-clauses")) return Response.json({});
+    const year = Number(url.searchParams.get("year"));
+    const results = ["A", "B"].map(id => ({ ...clause(id + year, "transfer"), year }));
+    return Response.json({ page: 1, total_count: 2, results, access: { tier: "anonymous" } });
+  },
+}));
 
 afterEach(() => {
   cleanup();
-  clearCompareClauses();
+  vi.unstubAllGlobals();
+  window.sessionStorage.clear();
   Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
 });
 
@@ -24,11 +43,24 @@ function clause(id: string, type: string): TaxClauseSearchResult {
   };
 }
 
+function ReaderLink() {
+  const { search } = useLocation();
+  return <ReaderBackLink origin={parseAgreementOrigin(new URLSearchParams(search).get("from"))} compact={false} />;
+}
+
+function showComparison(clauses: TaxClauseSearchResult[]) {
+  const router = createMemoryRouter([
+    { path: "/compare/tax", element: <TaxClauseCompare /> },
+    { path: "/agreements/:id", Component: ReaderLink },
+  ], { initialEntries: [{ pathname: "/compare/tax", state: { taxComparison: stashCompareClauses(clauses) } }] });
+  render(<RouterProvider router={router} />);
+  return router;
+}
+
 it("keeps both sources in order and highlights a shared phrase in each column", () => {
   const first = { ...clause("A", "transfer"), anchor_label: "4.2" };
   const second = { ...clause("B", "transfer"), target: "Company with a longer name", clause_text: "Here, seller pays transfer taxes." };
-  stashCompareClauses([first, second, clause("C", "returns")]);
-  render(<MemoryRouter initialEntries={["/compare/tax?from=%2Fsearch%3Fmode%3Dtax"]}><TaxClauseCompare /></MemoryRouter>);
+  const router = showComparison([first, second, clause("C", "returns")]);
   const region = within(screen.getByRole("region", { name: "Clauses" }));
   const columns = region.getAllByRole("listitem");
   expect(columns).toHaveLength(3);
@@ -42,11 +74,11 @@ it("keeps both sources in order and highlights a shared phrase in each column", 
   fireEvent.click(screen.getByRole("button", { name: "Clear highlight" }));
   expect(columns.every(column => !column.querySelector("mark"))).toBe(true);
   fireEvent.click(within(columns[1]).getByRole("button", { name: "Remove from compare" }));
-  expect(loadCompareClauses().map(item => item.id)).toEqual(["A", "C"]);
+  expect(loadCompareClauses(router.state.location.state.taxComparison).map(item => item.id)).toEqual(["A", "C"]);
   expect(document.activeElement).toBe(within(columns[2]).getByRole("button", { name: "Remove from compare" }));
   expect(region.getAllByRole("listitem")).toHaveLength(2);
   fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
-  expect(loadCompareClauses()).toEqual([]);
+  expect(loadCompareClauses(router.state.location.state.taxComparison)).toEqual([]);
   expect(document.activeElement).toBe(screen.getByRole("link", { name: "Back to tax search" }));
   expect(screen.getByRole("link", { name: "Back to tax search" }).getAttribute("href")).toBe("/search?mode=tax");
 });
@@ -54,8 +86,7 @@ it("keeps both sources in order and highlights a shared phrase in each column", 
 it("keeps remaining clauses visible when the filtered type and shared phrase disappear", async () => {
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
   const clauses = [clause("A", "transfer"), clause("B", "transfer"), clause("C", "returns")];
-  stashCompareClauses(clauses);
-  render(<MemoryRouter><TaxClauseCompare /></MemoryRouter>);
+  const router = showComparison(clauses);
   const type = screen.getByRole("combobox", { name: "Filter by tax type" });
   fireEvent.keyDown(type, { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name: "transfer" }));
@@ -67,5 +98,64 @@ it("keeps remaining clauses visible when the filtered type and shared phrase dis
   expect(screen.getByRole("button", { name: "Show all 2 clauses to compare" })).toBeTruthy();
   fireEvent.click(screen.getAllByRole("button", { name: "Remove from compare" })[0]);
   expect(screen.getByText("Buyer files returns.")).toBeTruthy();
-  expect(loadCompareClauses().map((item) => item.id)).toEqual(["C"]);
+  expect(loadCompareClauses(router.state.location.state.taxComparison).map((item) => item.id)).toEqual(["C"]);
+});
+
+it("restores the clauses, agreement links and filters for each trip from tax search", async () => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  const search = (year: number) => `/search?year=${year}&mode=tax`;
+  const router = createMemoryRouter([
+    { path: "/search", element: <Search /> },
+    { path: "/compare/tax", element: <TaxClauseCompare /> },
+  ], { initialEntries: [search(2026)] });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+
+  async function compare(year: number) {
+    await screen.findByRole("checkbox", { name: `Select transfer clause from A${year}` });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all tax clauses on this page" }));
+    fireEvent.click(screen.getByRole("button", { name: "Compare (2)" }));
+    await screen.findByRole("region", { name: "Clauses" });
+    checkComparison(year);
+  }
+
+  function checkComparison(year: number) {
+    expect(screen.getByRole("link", { name: "Back to tax search" }).getAttribute("href")).toBe(search(year));
+    expect(screen.getAllByRole("link", { name: "Open agreement" }).map(link => link.getAttribute("href")?.split("?")[0]))
+      .toEqual([`/agreements/A${year}`, `/agreements/B${year}`]);
+  }
+
+  await compare(2026);
+  fireEvent.click(screen.getByRole("link", { name: "Back to tax search" }));
+  await screen.findByRole("search");
+  await act(() => router.navigate(search(2025), { replace: true }));
+  await compare(2025);
+  await act(() => router.navigate(-2));
+  checkComparison(2026);
+});
+
+it("returns from the reader to the same selection, even when another selection has the same search", async () => {
+  const router = showComparison([clause("first", "transfer"), clause("second", "returns")]);
+  fireEvent.click(screen.getAllByRole("link", { name: "Open agreement" })[0]);
+  const back = await screen.findByRole("link", { name: "Back to comparison" });
+  expect(back.getAttribute("href")).not.toContain("second");
+  stashCompareClauses([clause("other", "transfer")]);
+  fireEvent.click(back);
+  await screen.findByRole("region", { name: "Clauses" });
+  expect(screen.getByText("Buyer files returns.")).toBeTruthy();
+
+  fireEvent.click(screen.getAllByRole("button", { name: "Remove from compare" })[0]);
+  const entry = router.state.location;
+  await act(() => router.navigate(-2));
+  expect(screen.getAllByRole("link", { name: "Open agreement" })).toHaveLength(2);
+  cleanup();
+  const reloaded = createMemoryRouter([{ path: "/compare/tax", element: <TaxClauseCompare /> }], {
+    initialEntries: [entry],
+  });
+  render(<RouterProvider router={reloaded} />);
+  expect(screen.queryByText("Seller pays transfer taxes.")).toBeNull();
+  expect(screen.getByText("Buyer files returns.")).toBeTruthy();
 });
