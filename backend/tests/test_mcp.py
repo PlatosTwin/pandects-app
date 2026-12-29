@@ -2174,6 +2174,23 @@ class McpTests(McpFixtureCase):
                 scoped = {**mixed, "section_uuid": "00000000-0000-0000-0000-000000000003"}
                 self.assertEqual(self._call_tool(tool, scoped).get_json()["error"]["code"], -32004)
 
+    def test_agreement_label_must_match_the_indexed_parent(self):
+        def set_index_parent(parent: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text(
+                    "UPDATE latest_sections_search SET agreement_uuid = :parent "
+                    "WHERE section_uuid = '00000000-0000-0000-0000-000000000001'"
+                ), {"parent": parent})
+
+        self.addCleanup(set_index_parent, "a1")
+        set_index_parent("a2")
+        for tool in ("search_agreements", "list_agreements"):
+            with self.subTest(tool=tool):
+                body = self._call_tool(tool, {"standard_id": ["s1"], "agreement_uuid": "a1"}).get_json()
+                self.assertNotIn("result", body)
+                self.assertEqual(body["error"]["code"], -32004)
+                self.assertTrue(body["error"]["data"]["retryable"])
+
     def test_section_lists_skip_unavailable_agreements(self):
         def update(sql: str) -> None:
             with self.app.app_context(), self.app_module.db.engine.begin() as conn:

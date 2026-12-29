@@ -904,21 +904,65 @@ describe("AgreementReader deep links", () => {
     expect(new URL(link.href).searchParams.get("next")).toBe(path);
   });
 
-  it.each([true, false])("follows the hash when entering the reader via navigation (replace=%s)", async (replace) => {
+  function enterReader({ replace = false, hash = "", focus, excerpt }: {
+    replace?: boolean;
+    hash?: string;
+    focus?: string;
+    excerpt?: string;
+  }) {
+    window.scrollY = 350;
     render(
-      <MemoryRouter initialEntries={["/login"]}>
+      <MemoryRouter initialEntries={["/search?mode=transactions"]}>
         <QueryClientProvider client={new QueryClient()}>
-          <Routes>
-            <Route path="/login" element={<Navigate to="/agreements/A#s5.2(c)" replace={replace} />} />
-            <Route path="/agreements/A" element={<AgreementReader agreementUuid="A" focusSectionUuid="s53" />} />
-          </Routes>
+          <main id="main-content" tabIndex={-1}>
+            <Routes>
+              <Route path="/search" element={
+                <Navigate to={`/agreements/A${hash}`} replace={replace} state={{ readerExcerpt: excerpt }} />
+              } />
+              <Route path="/agreements/A" element={<AgreementReader agreementUuid="A" focusSectionUuid={focus} />} />
+            </Routes>
+          </main>
         </QueryClientProvider>
       </MemoryRouter>,
     );
+  }
+
+  it.each([true, false])("opens an untargeted deal at the top and focuses main (replace=%s)", async (replace) => {
+    enterReader({ replace });
     await documentRendered();
-    await waitFor(() => expect(scrollTops()).toContain(TOPS["s52/1"] - LANDING_OFFSET));
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, left: 0, behavior: "instant" });
+    expect(document.activeElement).toBe(screen.getByRole("main"));
+  });
+
+  it("leaves an untargeted history arrival to the browser", async () => {
+    window.scrollY = 350;
+    renderReader("/agreements/A");
+    await documentRendered();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it("does not reset scroll while waiting for a saved excerpt", async () => {
+    enterReader({ excerpt: "8" });
+    await documentRendered();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it("leaves a targeted arrival to the section jump", async () => {
+    enterReader({ focus: "s53" });
+    await documentRendered();
+    await waitFor(() => expect(scrollTops()).toEqual([350 + TOPS.s53 - LANDING_OFFSET]));
+  });
+
+  it.each([
+    { replace: true, focus: "s53" },
+    { replace: false, focus: "s53" },
+    { replace: false, focus: undefined },
+  ])("follows the arrival hash (replace=$replace, focus=$focus)", async ({ replace, focus }) => {
+    enterReader({ replace, hash: "#s5.2(c)", focus });
+    await documentRendered();
+    await waitFor(() => expect(scrollTops()).toContain(350 + TOPS["s52/1"] - LANDING_OFFSET));
     await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
-    expect(scrollTops().at(-1)).toBe(TOPS["s52/1"] - LANDING_OFFSET);
+    expect(scrollTops()).toEqual([350 + TOPS["s52/1"] - LANDING_OFFSET]);
   });
 
   it("does not reserve space for the site navigation when the reader pins at zero", async () => {
@@ -1021,6 +1065,7 @@ describe("AgreementReader cross-references", () => {
         behavior: "smooth",
       }),
     );
+    expect(scrollTops()).not.toContain(0);
 
     scrollTo.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Back to Section 1.1" }));

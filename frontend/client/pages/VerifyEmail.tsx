@@ -124,6 +124,14 @@ export default function VerifyEmail() {
       layout="form"
     >
       <div className="grid gap-6">
+        {error && (
+          <Alert variant="destructive">
+            <AlertTitle as="h2">
+              {state.kind === "legal" ? "Could not finish sign-in" : "Could not verify email"}
+            </AlertTitle>
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
         {state.kind === "legal" ? (
           <LegalAcceptancePrompt
             email={state.email}
@@ -139,17 +147,12 @@ export default function VerifyEmail() {
         ) : (
           <div className="border-t border-border pt-6">
             <div className="grid gap-4">
-              {!error ? (
+              {!error && (
                 <Alert>
                   <AlertTitle as="h2">Verifying your email</AlertTitle>
                   <AlertDescription>
                     Please wait while Pandects completes your email verification.
                   </AlertDescription>
-                </Alert>
-              ) : (
-                <Alert variant="destructive">
-                  <AlertTitle as="h2">Could not verify email</AlertTitle>
-                  <AlertDescription>{error}</AlertDescription>
                 </Alert>
               )}
               <div className="text-sm text-muted-foreground">

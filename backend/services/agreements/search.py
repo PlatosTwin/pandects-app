@@ -326,13 +326,20 @@ def _search_agreements_by_clause(
             .distinct()
             .subquery()
         )
-        served = (
+        served_sections = (
             db.session.query(sections.agreement_uuid, sections.section_uuid)
             .join(deps.XML, section_latest_xml_join_condition())
             .filter(sections.agreement_uuid.in_(agreement_ids))
-            .distinct()
-            .subquery()
         )
+        if expanded:
+            # A label can outlive its search row. Check all matches on this
+            # page, including sections beyond the three previews.
+            served_sections = served_sections.join(
+                latest,
+                (latest.agreement_uuid == sections.agreement_uuid)
+                & (latest.section_uuid == sections.section_uuid),
+            )
+        served = served_sections.distinct().subquery()
         ranked = (
             db.session.query(
                 matched.agreement_uuid,

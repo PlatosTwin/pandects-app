@@ -35,7 +35,7 @@ In `list_agreements`, use `fields` to select metadata. Each result keeps `agreem
 
 In `search_agreements` and `list_agreements`, setting both `section_uuid` and `standard_id` requires the named section to carry a matching label. Searches normalize `standard_id` and `tax_standard_id` to lowercase. Omit unused ID filters or pass `[]` for an empty list. A blank string inside a list returns a validation error.
 
-A taxonomy match must refer to a section in the agreement’s current XML. If the search index still points to an older version on the requested page, both agreement tools return a retryable `-32004` error. Retry that page with the same filters after the index updates.
+A taxonomy match must refer to the same agreement and section in both the search index and the current XML. If an agreement on the requested page has no current match for its indexed labels, both agreement tools return a retryable `-32004` error. Retry that page with the same filters after the index updates.
 
 ## Search and read sections
 

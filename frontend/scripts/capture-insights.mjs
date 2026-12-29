@@ -54,8 +54,14 @@ function checkReports(counts, summary, status, dealTypes, { ownership, industrie
   const annual = byYear(dealTypes.years);
   assert.deepEqual(byYear(industries.target_industries_by_year, "deal_count"), annual,
     "Inconsistent totals by filing year");
-  assert.deepEqual(byYear(status.years.filter(row => row.color === "green")), annual,
-    "Inconsistent totals for processed agreements by year");
+  // Verified XML can be searchable before the last processing stage finishes.
+  const complete = byYear(status.years.filter(row => row.color === "green"));
+  const ingested = byYear(status.years);
+  for (const year of new Set([...annual.keys(), ...ingested.keys()])) {
+    const searchable = annual.get(year) ?? 0;
+    assert((complete.get(year) ?? 0) <= searchable && searchable <= (ingested.get(year) ?? 0),
+      `Inconsistent totals for processed agreements in ${year}`);
+  }
   const undated = count - total(dealTypes.years);
   assert(undated >= 0 && readCount(summary, "agreements") - total(status.years) >= undated,
     "Inconsistent totals for undated agreements");

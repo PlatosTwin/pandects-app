@@ -44,7 +44,7 @@ function api({
 describe("release figures", () => {
   it("ships every filing year with only the processed agreements counted", () => {
     const { filingYears, count } = JSON.parse(releaseDefines.__PUBLISHED_RELEASE__);
-    const years = [...new Set(index.status.years.map(row => row.year))].sort((a, b) => a - b);
+    const years = [...new Set(index.dealTypes.years.map(row => row.year))].sort((a, b) => a - b);
     expect(filingYears).toEqual(years.map(year => [year,
       index.dealTypes.years.filter(row => row.year === year).reduce((sum, row) => sum + row.count, 0),
     ]));
@@ -118,12 +118,25 @@ describe("release figures", () => {
 
   it("checks independent annual, all-time and ownership counts", async () => {
     const status = structuredClone(index.status);
-    status.years.find(row => row.color === "green").count--;
+    status.years.find(row => row.color === "green").count++;
     await expect(capture(api({ status }))).rejects.toThrow("Inconsistent totals");
     const ownership = structuredClone(trends.ownership);
     ownership.buyer_type_matrix.find(row => row.deal_count > 0).deal_count++;
     await expect(capture(api({ ownership }))).rejects.toThrow("Inconsistent classified target count");
     await expect(capture(api({ industries: { pairings: [] } }))).rejects.toThrow("Inconsistent all-time industry count");
+  });
+
+  it("counts searchable agreements even when section processing is incomplete", async () => {
+    const status = structuredClone(index.status);
+    const complete = status.years.find(row => row.color === "green");
+    // An eligible agreement with verified XML can still be awaiting sections.
+    complete.color = "yellow";
+    const captured = await capture(api({ status }));
+    expect(captured["agreement-index"].dealTypes).toEqual(index.dealTypes);
+    for (const row of status.years) {
+      if (row.year === complete.year) row.count = 0;
+    }
+    await expect(capture(api({ status }))).rejects.toThrow("Inconsistent totals");
   });
 
   it("rejects an incomplete buyer matrix even if only an empty cell is missing", async () => {

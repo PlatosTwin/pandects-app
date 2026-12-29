@@ -807,6 +807,34 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
         assert_error(self, res, 400, "validation_error")
 
 
+class SectionFavoriteTests(_BearerClientMixin, MainRoutesTestCase):
+    def test_saved_section_tracks_reader_visibility_without_losing_the_note(self):
+        client = self._client_with_bearer()
+        section_id = "00000000-0000-0000-0000-000000000001"
+        saved = client.post("/v1/me/favorites", json={
+            "item_type": "section", "item_uuid": section_id, "note": "Review later",
+        })
+        self.assertEqual(saved.status_code, 201)
+        for verified in (0, 1):
+            with self.subTest(verified=verified):
+                with self.app.app_context(), db.engine.begin() as conn:
+                    conn.execute(text(
+                        "UPDATE agreements SET gated=1, verified=:verified WHERE agreement_uuid='a1'"
+                    ), {"verified": verified})
+                reader = client.get(f"/v1/sections/{section_id}")
+                self.assertEqual(reader.status_code, 200 if verified else 404)
+                details = client.post("/v1/me/favorites/section-details", json={"section_uuids": [section_id]})
+                self.assertEqual(details.status_code, 200)
+                sections = details.get_json()["sections"]
+                if verified:
+                    self.assertEqual(sections[section_id]["xml"], reader.get_json()["xml"])
+                else:
+                    self.assertEqual(sections, {})
+                favorite, = client.get("/v1/me/favorites").get_json()["favorites"]
+                self.assertEqual(favorite["agreement_uuid"], "a1" if verified else None)
+                self.assertEqual(favorite["note"], "Review later")
+
+
 class TaxClauseFavoriteTests(_BearerClientMixin, MainRoutesTestCase):
     def test_legacy_stars_resolve_to_their_section_without_mutating_saved_context(self):
         client = self._client_with_bearer()
@@ -872,7 +900,7 @@ class FavoritesAgreementMetadataTests(_BearerClientMixin, MainDbTestCase):
         assert_error(self, res, 401, "unauthorized")
 
     def test_year_follows_the_shared_filing_date_rule(self):
-        # filing_date is TEXT; the year rule trims it, as every other payload does.
+        # The SQLite fixture stores dates as text. MariaDB uses DATE.
         res = self._client_with_bearer().post(
             "/v1/me/favorites/agreement-metadata",
             json={"agreement_uuids": ["fav-meta-5"]},
@@ -944,6 +972,10 @@ class FavoritesSectionDetailsTests(_BearerClientMixin, MainDbTestCase):
         super().setUpClass()
         with cls.app.app_context():
             with db.engine.begin() as conn:
+                conn.execute(text(
+                    "INSERT INTO agreements (agreement_uuid, verified, gated) VALUES "
+                    "('fav-sec-ag-1', 1, 0), ('fav-sec-ag-2', 1, 0)"
+                ))
                 conn.execute(
                     text(
                         "INSERT INTO xml (agreement_uuid, version, status, latest) VALUES "

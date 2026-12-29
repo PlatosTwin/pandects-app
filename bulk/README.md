@@ -114,12 +114,18 @@ by hand. Expect it to run for hours: the 2026-09 restore took 4h13m, most
 of it building the `section_text_search` FULLTEXT index during load,
 because the image's mydumper 0.10.0 cannot defer key creation.
 
+For a test restore, set `DB_APP` to a separate database app. Changing
+`BULK_APP` alone still targets production, so the script refuses that
+combination. Only `pandects-bulk` can run a scripted restore to
+`pandects-db`, regardless of the capitalization of the database name.
+
 For a monthly release, run the restore in the same checkout as the publish.
 Keep the publisher's R2 credentials in `bulk/.env` or the shell on that machine.
 The production script checks the local download snapshot against the public
 and logical manifests. It marks `serving/active.json` as restoring and waits
 40 seconds for the API's 30-second version cache to expire before scaling.
-The restore machine checks the pinned public SHA-256 before downloading the
+The restore machine requires `EXPECTED_PUBLIC_SHA256` for the production
+host and checks it against the logical manifest before downloading the
 archive. It still needs only read access to R2.
 
 The API omits the hash during restore. The script marks the release active

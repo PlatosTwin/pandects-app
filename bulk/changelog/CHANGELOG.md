@@ -139,7 +139,7 @@ the MCP surface. Machine-readable version:
 
 - **MCP:** Agreement tools check taxonomy matches against the current XML.
 
-  If a page includes a match from an outdated section index without a matching current section, search_agreements and list_agreements return a retryable error. Retry the page with the same filters.
+  If a page includes an agreement whose matching labels have no section in both the search index and the current XML, search_agreements and list_agreements return a retryable error. Retry the page with the same filters.
 
 - **MCP:** Agreement lists keep requested XML and section amounts preserve currency and scale.
 
@@ -165,7 +165,7 @@ the MCP surface. Machine-readable version:
 
 - **API:** Agreement search checks all matched sections on the page, including those beyond the three previews.
 
-  GET /v1/search/agreements returns HTTP 503 if a match refers to an outdated section. Retry the page after the index refreshes.
+  GET /v1/search/agreements returns HTTP 503 if a matched section is outdated, missing from the search index, or linked to the wrong agreement. Retry the page after the index refreshes.
 
 - **API:** Tax search and taxonomy counts require a current parent section.
 

@@ -371,7 +371,8 @@ class AgreementRoutesTests(MainRoutesTestCase):
                 "INSERT INTO latest_sections_search_standard_ids (agreement_uuid, section_uuid, "
                 "standard_id) VALUES ('a1', :id, 'example')"
             ), rows)
-        response = self.client.get("/v1/search/agreements?standard_id=example&deal_type=merger")
+        path = "/v1/search/agreements?standard_id=example&deal_type=merger"
+        response = self.client.get(path)
         self.assertEqual(response.status_code, 200)
         result, = response.get_json()["results"]
         self.assertEqual(result["match_count"], 4)
@@ -379,6 +380,14 @@ class AgreementRoutesTests(MainRoutesTestCase):
             [row["section_uuid"] for row in result["matched_sections"]],
             ["example-1", "example-2", "example-3"],
         )
+
+        # The fourth section still has current XML and a label, but section
+        # search cannot return it once the search row belongs elsewhere or is gone.
+        for change in ("UPDATE latest_sections_search SET agreement_uuid='a2'", "DELETE FROM latest_sections_search"):
+            with self.subTest(change=change):
+                with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                    conn.execute(text(f"{change} WHERE section_uuid='example-4'"))
+                assert_error(self, self.client.get(path), 503, "service_unavailable")
 
     def test_agreement_search_rejects_stale_matches_beyond_the_preview_limit(self):
         self._seed_text_search_rows()

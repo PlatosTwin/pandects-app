@@ -481,14 +481,25 @@ class RestoreProdGuardTests(unittest.TestCase):
                     self.assertNotIn("fix and rerun", result.stdout)
                     self.assertEqual(s.stub_log().splitlines().count("5"), 6)
 
+    def test_alternate_worker_cannot_target_production(self) -> None:
+        for overrides in ({"BULK_APP": "test-bulk"}, {"DB_APP": "Pandects-DB", "BULK_APP": "test-bulk"}):
+            with self.subTest(overrides=overrides):
+                s = self._scratch()
+                s.env.update(overrides)
+                result = self._restore(s, f"registry.fly.io/test-bulk:bulk-{s.commits['main']}")
+                self._assert_refused_before_scaling(s, result)
+                self.assertIn("Production restores require BULK_APP=pandects-bulk", result.stderr)
+                self.assertEqual(s.stub_log(), "")
+
     def test_nonproduction_restore_skips_release_marker_and_capture(self) -> None:
-        for overrides in ({"DB_APP": "test-db"}, {"BULK_APP": "test-bulk"}):
+        for overrides in ({"DB_APP": "test-db"}, {"DB_APP": "test-db", "BULK_APP": "test-bulk"}):
             with self.subTest(overrides=overrides):
                 s = self._scratch()
                 s.env.update(FAKE_RESTORE="yes", EXPECTED_PUBLIC_SHA256=_PUBLIC_SHA)
                 s.env.update(overrides)
                 result = self._restore(s, f"registry.fly.io/pandects-bulk:bulk-{s.commits['main']}")
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("--env MARIADB_HOST=test-db.internal ", self._run_lines(s)[0])
                 self.assertIn("--env EXPECTED_PUBLIC_SHA256= ", self._run_lines(s)[0])
                 self.assertNotIn("serving ", s.stub_log())
                 self.assertNotIn("npm ", s.stub_log())

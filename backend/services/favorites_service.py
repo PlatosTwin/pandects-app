@@ -279,6 +279,23 @@ class FavoriteLocation:
     clause_details: dict[str, object] | None = None
 
 
+def _served_favorite_sections(deps: FavoritesDeps, section_uuids: list[str], *columns: Any) -> Any:
+    """Resolve locations and details against the same sections the reader serves."""
+    sections = cast(Any, deps.Sections)
+    agreements = cast(Any, deps.Agreements)
+    return (
+        db_session(deps)
+        .query(*columns)
+        .select_from(sections)
+        .join(deps.XML, deps._section_latest_xml_join_condition())
+        .join(agreements, agreements.agreement_uuid == sections.agreement_uuid)
+        .filter(
+            sections.section_uuid.in_(section_uuids),
+            agreement_is_public_eligible_expr(agreements),
+        )
+    )
+
+
 def resolve_favorite_locations(
     deps: FavoritesDeps, *, favorites: list[Any]
 ) -> dict[tuple[str, str], FavoriteLocation]:
@@ -300,11 +317,9 @@ def resolve_favorite_locations(
     sections = cast(Any, deps.Sections)
     clauses = cast(Any, deps.Clauses)
     if section_uuids:
-        rows = (
-            session.query(sections.section_uuid, sections.agreement_uuid)
-            .filter(sections.section_uuid.in_(section_uuids))
-            .all()
-        )
+        rows = _served_favorite_sections(
+            deps, section_uuids, sections.section_uuid, sections.agreement_uuid
+        ).all()
         for section_uuid, agreement_uuid in rows:
             resolved[("section", section_uuid)] = FavoriteLocation(agreement_uuid)
     if clause_uuids:
@@ -417,29 +432,19 @@ def load_agreement_metadata(
 def load_section_details(
     deps: FavoritesDeps, *, section_uuids: list[str]
 ) -> dict[str, dict[str, object]]:
-    """Batch-load section payloads for section favorites.
-
-    Mirrors GET /v1/sections/<uuid>: serving-schema `sections` joined to the
-    latest verified `xml` version, so favorites pointing at stale or unknown
-    sections resolve to misses rather than partial rows.
-    """
+    """Batch-load the available section payloads for section favorites."""
     if not section_uuids:
         return {}
-    section_cols = cast(Any, deps.Sections).__table__.c
-    rows = (
-        db_session(deps)
-        .query(
-            section_cols["agreement_uuid"],
-            section_cols["section_uuid"],
-            deps._coalesced_section_standard_ids().label("section_standard_ids"),
-            section_cols["xml_content"],
-            section_cols["article_title"],
-            section_cols["section_title"],
-        )
-        .join(deps.XML, deps._section_latest_xml_join_condition())
-        .filter(section_cols["section_uuid"].in_(section_uuids))
-        .all()
-    )
+    sections = cast(Any, deps.Sections)
+    rows = _served_favorite_sections(
+        deps, section_uuids,
+        sections.agreement_uuid,
+        sections.section_uuid,
+        deps._coalesced_section_standard_ids().label("section_standard_ids"),
+        sections.xml_content,
+        sections.article_title,
+        sections.section_title,
+    ).all()
     out: dict[str, dict[str, object]] = {}
     for (
         agreement_uuid,

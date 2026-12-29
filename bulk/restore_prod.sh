@@ -23,7 +23,9 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-DB_APP=${DB_APP:-pandects-db}
+# The database hostname is case-insensitive. Use the same name for the
+# production checks and the restore destination, including on Bash 3.
+DB_TARGET=$(printf '%s' "${DB_APP:-pandects-db}" | LC_ALL=C tr '[:upper:]' '[:lower:]')
 BULK_APP=${BULK_APP:-pandects-bulk}
 RESTORE_VM_SIZE=${RESTORE_VM_SIZE:-performance-2x}
 RESTORE_VM_MEMORY=${RESTORE_VM_MEMORY:-4096}
@@ -47,6 +49,10 @@ done
 log() { printf '\n[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
 
+if [[ "$DB_TARGET" == pandects-db && "$BULK_APP" != pandects-bulk ]]; then
+  die "Production restores require BULK_APP=pandects-bulk. Set DB_APP to a separate database app for a test restore."
+fi
+
 command -v fly >/dev/null 2>&1 || die "fly is required"
 command -v python3 >/dev/null 2>&1 || die "python3 is required"
 command -v git >/dev/null 2>&1 || die "git is required"
@@ -55,7 +61,7 @@ command -v git >/dev/null 2>&1 || die "git is required"
 # Helpers
 # ---------------------------------------------------------------------------
 db_exec() {
-  fly machine exec "$DB_MACHINE" --app "$DB_APP" "$1" 2>&1 || true
+  fly machine exec "$DB_MACHINE" --app "$DB_TARGET" "$1" 2>&1 || true
 }
 
 wait_for_db() {
@@ -79,7 +85,7 @@ db_sql() {
 
 # Prints "<id> <size-name> <memory_mb> <region>" for the single DB machine.
 db_machine_info() {
-  fly machine list --app "$DB_APP" --json | python3 -c '
+  fly machine list --app "$DB_TARGET" --json | python3 -c '
 import json, sys
 machines = json.load(sys.stdin)
 if len(machines) != 1:
@@ -184,7 +190,7 @@ serving_version() {
 
 # Pin both the restore and activation to the release checked before downtime.
 EXPECTED_PUBLIC_SHA256=""
-if [[ "$DB_APP" == pandects-db && "$BULK_APP" == pandects-bulk ]]; then
+if [[ "$DB_TARGET" == pandects-db ]]; then
   EXPECTED_PUBLIC_SHA256=$(serving_version prepare) || die "could not prepare the API release marker"
   [[ "$EXPECTED_PUBLIC_SHA256" =~ ^[0-9a-f]{64}$ ]] || die "prepare returned an invalid public release hash"
 fi
@@ -240,10 +246,10 @@ cleanup() {
   if [[ -n "$LOGS_PID" ]]; then kill "$LOGS_PID" 2>/dev/null; fi
 
   if [[ "$RESTORE_RUNNING" == 1 ]]; then
-    log "⚠️  Leaving restore machine $RESTORE_MACHINE running and $DB_APP scaled up."
+    log "⚠️  Leaving restore machine $RESTORE_MACHINE running and $DB_TARGET scaled up."
     echo "    Watch it:      fly logs --app $BULK_APP --machine $RESTORE_MACHINE"
     echo "    When it stops: fly machine destroy $RESTORE_MACHINE --app $BULK_APP --force"
-    echo "    Then:          fly scale vm $ORIG_VM_SIZE --vm-memory $ORIG_VM_MEMORY --app $DB_APP"
+    echo "    Then:          fly scale vm $ORIG_VM_SIZE --vm-memory $ORIG_VM_MEMORY --app $DB_TARGET"
     exit "$rc"
   fi
 
@@ -256,15 +262,15 @@ cleanup() {
   fi
   if [[ "$SCALED" == 1 ]]; then
     if [[ "$KEEP_SCALED" == 1 ]]; then
-      log "Leaving $DB_APP at $RESTORE_VM_SIZE / ${RESTORE_VM_MEMORY}MB (--keep-scaled)."
-      echo "    Scale back with: fly scale vm $ORIG_VM_SIZE --vm-memory $ORIG_VM_MEMORY --app $DB_APP"
+      log "Leaving $DB_TARGET at $RESTORE_VM_SIZE / ${RESTORE_VM_MEMORY}MB (--keep-scaled)."
+      echo "    Scale back with: fly scale vm $ORIG_VM_SIZE --vm-memory $ORIG_VM_MEMORY --app $DB_TARGET"
     else
-      log "Scaling $DB_APP back to $ORIG_VM_SIZE / ${ORIG_VM_MEMORY}MB"
-      fly scale vm "$ORIG_VM_SIZE" --vm-memory "$ORIG_VM_MEMORY" --app "$DB_APP" \
-        || echo "WARNING: scale-down failed; run: fly scale vm $ORIG_VM_SIZE --vm-memory $ORIG_VM_MEMORY --app $DB_APP" >&2
-      wait_for_db || echo "WARNING: DB not ready after scale-down; check: fly logs --app $DB_APP" >&2
+      log "Scaling $DB_TARGET back to $ORIG_VM_SIZE / ${ORIG_VM_MEMORY}MB"
+      fly scale vm "$ORIG_VM_SIZE" --vm-memory "$ORIG_VM_MEMORY" --app "$DB_TARGET" \
+        || echo "WARNING: scale-down failed; run: fly scale vm $ORIG_VM_SIZE --vm-memory $ORIG_VM_MEMORY --app $DB_TARGET" >&2
+      wait_for_db || echo "WARNING: DB not ready after scale-down; check: fly logs --app $DB_TARGET" >&2
     fi
-    fly scale show --app "$DB_APP"
+    fly scale show --app "$DB_TARGET"
   fi
   if [[ "$RESTORE_OK" == 1 && $rc -eq 0 ]]; then
     log "✅ Production restore complete."
@@ -297,9 +303,9 @@ trap 'exit 143' TERM
 # ---------------------------------------------------------------------------
 # 1. Scale the DB machine up (downtime starts here)
 # ---------------------------------------------------------------------------
-log "Scaling $DB_APP to $RESTORE_VM_SIZE / ${RESTORE_VM_MEMORY}MB"
+log "Scaling $DB_TARGET to $RESTORE_VM_SIZE / ${RESTORE_VM_MEMORY}MB"
 SCALED=1
-fly scale vm "$RESTORE_VM_SIZE" --vm-memory "$RESTORE_VM_MEMORY" --app "$DB_APP"
+fly scale vm "$RESTORE_VM_SIZE" --vm-memory "$RESTORE_VM_MEMORY" --app "$DB_TARGET"
 log "Waiting for MariaDB to come back"
 wait_for_db || die "MariaDB did not become ready within ${DB_READY_TIMEOUT_SECS}s"
 
@@ -316,7 +322,7 @@ fly machine run "$BULK_IMAGE" \
   --restart no \
   --vm-size "$BULK_VM_SIZE" \
   --rootfs-size 40gb \
-  --env MARIADB_HOST="${DB_APP}.internal" \
+  --env MARIADB_HOST="${DB_TARGET}.internal" \
   --env MARIADB_PORT=3306 \
   --env MARIADB_USER=panda \
   --env MARIADB_DATABASE=pdx \
@@ -410,6 +416,6 @@ SMOKE=$(tr -d '[:space:]' <<< "$SMOKE_RAW")
 echo "FULLTEXT smoke query: $SMOKE matches found for 'ticking'"
 
 echo "Recent MariaDB log lines:"
-fly logs --app "$DB_APP" --no-tail 2>/dev/null | tail -n 15 || true
+fly logs --app "$DB_TARGET" --no-tail 2>/dev/null | tail -n 15 || true
 
 RESTORE_OK=1

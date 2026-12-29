@@ -313,6 +313,12 @@ def restore_backup():
     if not db_name:
         raise Exception("Missing MARIADB_DATABASE")
 
+    expected_sha = os.environ.get("EXPECTED_PUBLIC_SHA256")
+    host = db_host.strip().rstrip(".").lower()
+    if host in ("pandects-db", "pandects-db.internal") or host.endswith(".pandects-db.internal"):
+        if not re.fullmatch(r"[a-f0-9]{64}", expected_sha or ""):
+            raise ValueError("Production restores require a valid EXPECTED_PUBLIC_SHA256.")
+
     print("✅ R2 credentials found", flush=True)
 
     # Probe the installed myloader before anything destructive: an unknown
@@ -333,7 +339,6 @@ def restore_backup():
     )
 
     manifest = get_restore_target_manifest(client, R2_BUCKET_NAME)
-    expected_sha = os.environ.get("EXPECTED_PUBLIC_SHA256")
     if expected_sha and manifest.get("public_dump_sha256") != expected_sha:
         raise ValueError("Promoted logical backup changed after restore preflight.")
     key = manifest["logical_key"]

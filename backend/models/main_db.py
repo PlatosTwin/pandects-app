@@ -1062,7 +1062,7 @@ def standard_id_agreement_filter_expr(
     section_uuid: str | None = None,
     xml_version_column: Any | None = None,
 ) -> ColumnElement[bool]:
-    """Match an indexed label, optionally checking its section against the served XML."""
+    """Match a label, optionally checking the page against the index and served XML."""
     labels = LatestSectionsSearchStandardId
     matches = db.session.query(labels.agreement_uuid).filter(
         labels.agreement_uuid == agreement_uuid_column,
@@ -1072,6 +1072,12 @@ def standard_id_agreement_filter_expr(
         matches = matches.filter(labels.section_uuid == section_uuid.strip())
     if xml_version_column is not None:
         matches = matches.join(
+            LatestSectionsSearch,
+            and_(
+                LatestSectionsSearch.section_uuid == labels.section_uuid,
+                LatestSectionsSearch.agreement_uuid == labels.agreement_uuid,
+            ),
+        ).join(
             Sections,
             and_(
                 Sections.section_uuid == labels.section_uuid,

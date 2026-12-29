@@ -6,14 +6,12 @@ import { AgreementsByYear } from "@/components/landing/AgreementsByYear";
 import { BulkReleases } from "@/components/landing/BulkReleases";
 import { BROWSE_DEALS_HREF, DOCS_HOME_URL, DOCS_MCP_SETUP_URL } from "@/components/navigation-links";
 import { ActionLink } from "@/components/ActionLink";
-import { useAgreementStatusSummary, useDumps } from "@/hooks/use-insights";
-import { buildStagedChartData } from "@/lib/agreement-index-overview";
+import { useAgreementDealTypesSummary, useDumps } from "@/hooks/use-insights";
+import { filingYearTotals } from "@shared/filing-years";
 import { trackEvent } from "@/lib/analytics";
 import { formatDateValue, formatDumpSize, formatNumber } from "@/lib/format-utils";
 import { published } from "@/lib/published-release";
 import "./Landing.css";
-
-const initialYears = published?.filingYears.map(([year, processed]) => ({ year, processed }));
 
 const integrations = [
   {
@@ -79,14 +77,13 @@ function DataAccess({ size, loading }: { size?: number | null; loading: boolean 
 }
 
 export default function Landing() {
-  const status = useAgreementStatusSummary();
+  const deals = useAgreementDealTypesSummary();
   const { dumps, isLoading: loadingDumps } = useDumps();
   // Store the filing year across refreshes. A null cutoff follows the newest year.
   const [cutoff, setCutoff] = useState<number | null>(null);
-  const years = status.data
-    ? buildStagedChartData(status.data.years)
-    : status.isLoading && initialYears ? initialYears : [];
-  const loadingYears = status.isLoading && years.length === 0;
+  const points = deals.data ? filingYearTotals(deals.data.years) : deals.error ? [] : published?.filingYears ?? [];
+  const years = points.map(([year, processed]) => ({ year, processed }));
+  const loadingYears = !deals.data && !deals.error && years.length === 0;
   const chosen = years.findIndex((row) => row.year === cutoff);
   const index = chosen < 0 ? years.length - 1 : chosen;
   const selected = years[index];
@@ -153,7 +150,7 @@ export default function Landing() {
             onSelect={selectYear}
             total={total}
             loading={loadingYears}
-            retry={() => void status.refetch()}
+            retry={() => void deals.refetch()}
           />
           <BulkReleases dumps={dumps} />
         </div>

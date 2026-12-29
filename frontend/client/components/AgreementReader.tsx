@@ -193,6 +193,7 @@ export function AgreementReader({
   const { historyState, restoredPositionRef, followOutline, followXref, goBack } = useReaderHistory({
     overlay,
     docReady,
+    focusSectionUuid,
     jumpToOutline,
   });
 

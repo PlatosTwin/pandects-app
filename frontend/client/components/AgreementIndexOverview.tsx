@@ -135,7 +135,7 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
   // The public API can move to the next release while the static site is deploying.
   const refreshDeals = !!(initialStatus && initialDealTypes && statusSummaryQuery.data && (
     statusSummaryQuery.data.latest_filing_date !== initialStatus.latest_filing_date ||
-    stagedTotals.processed !== initialDealTypes.years.reduce((sum, row) => sum + row.count, 0)
+    stagedTotals.processed !== initialStatus.years.reduce((sum, row) => sum + (row.color === "green" ? row.count : 0), 0)
   ));
   const dealTypeSummaryQuery = useAgreementDealTypesSummary({ enabled: dealTypesPanelNear || refreshDeals });
   const dealTypeSummaryError = dealTypeSummaryQuery.error;
