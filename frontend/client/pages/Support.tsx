@@ -1,4 +1,4 @@
-import { Coffee, Database, GitBranch, MessageSquareWarning, Server, Star, Workflow } from "lucide-react";
+import { Archive, Bot, Coffee, Database, MessageSquareWarning, Server, Star } from "lucide-react";
 import { ActionLink } from "@/components/ActionLink";
 import { GITHUB_URL } from "@/components/navigation-links";
 import { PageHeader } from "@/components/PageHeader";
@@ -12,23 +12,23 @@ const coffeeUrl = "https://www.buymeacoffee.com/nmbogdan";
 const moneyItems = [
   {
     icon: Server,
-    title: "Fly.io hosting",
-    description: "Frontend, API, MCP server, and auth database.",
+    title: "Hosting",
+    description: "Website, API, MCP server, docs, and domain.",
   },
   {
     icon: Database,
-    title: "Database & backups",
-    description: "MariaDB primary, daily snapshots, R2 archives.",
+    title: "Databases",
+    description: "MariaDB for agreements and Postgres for accounts.",
   },
   {
-    icon: Workflow,
-    title: "OpenAI API",
-    description: "ETL classification, extraction, and enrichment calls.",
+    icon: Archive,
+    title: "Storage & backups",
+    description: "Daily snapshots and dated releases on Cloudflare R2.",
   },
   {
-    icon: GitBranch,
-    title: "CI/CD",
-    description: "Test, build, and deploy automation.",
+    icon: Bot,
+    title: "AI agents & models",
+    description: "Page classification, topic labels, deal details, and text repair.",
   },
 ];
 
