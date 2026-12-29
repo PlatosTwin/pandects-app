@@ -1,4 +1,5 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useId, type Dispatch, type SetStateAction } from "react";
+import { ChartDataTable } from "@/components/ChartDataTable";
 import { ErrorState } from "@/components/StateMessage";
 import { eyebrowClassName } from "@/components/ui/eyebrow";
 import { Label } from "@/components/ui/label";
@@ -47,6 +48,7 @@ export function UsageCard({
   accountDataBootstrapping,
   accountWakeLoading,
 }: UsageCardProps) {
+  const tableId = useId();
   return (
     <section className="min-w-0 border-t border-border pt-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
@@ -154,6 +156,7 @@ export function UsageCard({
                 },
               }}
               role="img"
+              aria-describedby={tableId}
               aria-label={`Usage chart for ${USAGE_RANGE_LABELS[usagePeriod]}, filtered to ${selectedUsageKeyLabel}.`}
             >
               <LineChart data={usageChartData} margin={{ top: 8, right: 20, left: 8, bottom: 0 }}>
@@ -213,6 +216,16 @@ export function UsageCard({
                 />
               </LineChart>
             </ChartContainer>
+            <ChartDataTable
+              id={tableId}
+              summary="View daily requests"
+              caption={`Requests for ${selectedUsageKeyLabel} over ${USAGE_RANGE_LABELS[usagePeriod]}`}
+              columns={["Day (UTC)", "Requests", "Cumulative"]}
+              rows={usageChartData.map(point => ({
+                label: formatUsageTooltipDay(point.day),
+                values: [formatCount(point.count), formatCount(point.cumulative)],
+              }))}
+            />
           </>
         )}
       </div>

@@ -43,4 +43,10 @@ it.each([
   const basis = panel.getByText(new RegExp(`top ${count} firms by all-time ${label}`));
   expect(basis.closest(".sr-only")).toBeNull();
   expect(panel.getByRole("img").getAttribute("aria-describedby")?.split(" ")).toContain(basis.id);
+  fireEvent.click(panel.getByText("View annual values and shares"));
+  const annual = within(await panel.findByRole("table"));
+  expect(annual.getByRole("rowheader", { name: "2026" })).toBeTruthy();
+  expect(annual.getByRole("columnheader", { name: "Firm 1" })).toBeTruthy();
+  expect(annual.getByRole("cell", { name: new RegExp(share.split(" ")[0]) })).toBeTruthy();
+  expect(Boolean(annual.queryByRole("columnheader", { name: /Other/ }))).toBe(count === 15);
 });

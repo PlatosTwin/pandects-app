@@ -1053,6 +1053,16 @@ class VerifyPublicTests(PublishedSnapshotCase):
         with self.assertRaisesRegex(ValueError, "resized published download"):
             self.verify()
 
+    def test_recovered_metadata_cannot_rewrite_a_pre_changelog_hash(self) -> None:
+        self.remember(self.older, 18)
+        prior = self.published.read_bytes()
+        for suffix in (".manifest.json", ".sha256"):
+            key = f"dumps/{self.older}{suffix}"
+            self.files.files[key] = self.files.files[key].replace(self.manifest["sha256"].encode(), b"0" * 64)
+        with self.assertRaisesRegex(ValueError, "published checksum.*public_2025"):
+            self.verify(self.published)
+        self.assertEqual(self.published.read_bytes(), prior)
+
     def test_stale_alias_fails_even_with_a_matching_size(self) -> None:
         self.files.files["dumps/latest.json"] = self.files.files[f"dumps/{self.older}.manifest.json"]
         with self.assertRaisesRegex(ValueError, "Latest manifest"):

@@ -69,7 +69,7 @@ def verify_dated_dump(filename: str, expected: dict[str, Any] | None = None) -> 
     return manifest
 
 
-def _dump_sizes(client: Any, *, incoming: str | None = None) -> dict[str, int]:
+def _dump_inventory(client: Any, *, incoming: str | None = None) -> tuple[dict[str, int], dict[str, str]]:
     # The public API listing can be cached, and several dumps predate the changelog.
     pages = client.get_paginator("list_objects_v2").paginate(Bucket=R2_BUCKET_NAME, Prefix="dumps/")
     sizes = {
@@ -80,6 +80,7 @@ def _dump_sizes(client: Any, *, incoming: str | None = None) -> dict[str, int]:
     # A complete dated release can disappear without leaving a manifest or
     # checksum in the listing. Protect both the last alias and the inventory
     # used by the next release, including downloads older than the changelog.
+    published_hashes: dict[str, str] = {}
     for release in json.loads(_PUBLISHED_DUMPS.read_bytes()):
         name = release["timestamp"] + ".sql.gz"
         if not _DATED_SQL.fullmatch(name):
@@ -89,14 +90,15 @@ def _dump_sizes(client: Any, *, incoming: str | None = None) -> dict[str, int]:
                 f"Missing or resized published download: dumps/{name}. "
                 "Restore it from the original release. See bulk/README.md (Failure recovery)."
             )
-    return sizes
+        published_hashes[name] = release["sha256"]
+    return sizes, published_hashes
 
 
 def preflight_public_dumps(client: Any, incoming: str) -> None:
     """Stop a new publish if a prior upload left an incomplete dated download."""
     if not _DATED_SQL.fullmatch(incoming):
         raise ValueError(f"Invalid dated dump name {incoming!r}")
-    sizes = _dump_sizes(client, incoming=incoming)
+    sizes, _ = _dump_inventory(client, incoming=incoming)
     suffixes = ("", ".sha256", ".manifest.json")
     dated = {
         name.removesuffix(".sha256").removesuffix(".manifest.json")
@@ -115,7 +117,7 @@ def preflight_public_dumps(client: Any, incoming: str) -> None:
 def verify_public_dumps(
     client: Any, changelog_json: Path | None = None, snapshot_out: Path | None = None
 ) -> None:
-    sizes = _dump_sizes(client)
+    sizes, published_hashes = _dump_inventory(client)
     changelog = json.loads(_read("changelog.json"))
     if changelog_json is not None and changelog != json.loads(changelog_json.read_bytes()):
         raise ValueError("The public changelog differs from this release")
@@ -132,6 +134,8 @@ def verify_public_dumps(
         manifest = verify_dated_dump(name)
         if manifest["size_bytes"] != sizes[name]:
             raise ValueError(f"R2 size mismatch for {name}")
+        if name in published_hashes and manifest["sha256"] != published_hashes[name]:
+            raise ValueError(f"Manifest differs from the published checksum for {name}")
         manifests[name] = manifest
 
     releases = changelog["releases"]

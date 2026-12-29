@@ -1,8 +1,10 @@
 import { Suspense, useId, useMemo, useState } from "react";
 
+import { ChartDataTable } from "@/components/ChartDataTable";
 import { ChartPanel } from "@/components/ChartPanel";
 import { Badge } from "@/components/ui/badge";
 import { SECTOR_CONCENTRATION_LINE_COLOR } from "@/lib/chart-palette";
+import { annualShares } from "@/lib/chart-shares";
 import { formatCount, formatPercent } from "@/lib/format-utils";
 import type { AgreementTrendsResponse } from "@shared/insights";
 import { TrendsHeatmapTable } from "./TrendsHeatmapTable";
@@ -38,6 +40,8 @@ export function IndustryDynamicsPanel({
   const concentrationDescriptionId = useId();
   const compositionTableId = useId();
   const concentrationTableId = useId();
+  const formatComposition = compositionMetric === "deal_count" ? formatCount : formatMoney;
+  const concentrationMeasure = concentrationMetric === "deal_count" ? "agreements" : "reported value";
 
   const industryComposition = useMemo(
     () => buildIndustryComposition(industries, compositionMetric),
@@ -63,7 +67,7 @@ export function IndustryDynamicsPanel({
         describedBy={compositionDescriptionId}
         series={industryComposition.series}
         tableId={compositionTableId}
-        valueFormatter={compositionMetric === "deal_count" ? formatCount : formatMoney}
+        valueFormatter={formatComposition}
       />
     </Suspense>
   );
@@ -99,10 +103,22 @@ export function IndustryDynamicsPanel({
         }
         mobileExpand={() => compositionChart(true)}
       >
-        <p id={compositionTableId} className="sr-only">
-          100 percent stacked area chart showing target-industry composition by filing year.
-        </p>
         {compositionChart(false)}
+        <ChartDataTable
+          id={compositionTableId}
+          summary={`View annual ${compositionMetric === "deal_count" ? "agreement counts" : "transaction values"} by target industry`}
+          caption={`${compositionMetric === "deal_count" ? "Agreement count" : "Total transaction value in USD"} and share by target industry and filing year`}
+          columns={["Filing year", ...industryComposition.series.map(item => item.label)]}
+          rows={industryComposition.data.map(row => {
+            const shares = annualShares(row, industryComposition.series);
+            return {
+              label: row.year,
+              values: industryComposition.series.map(({ key }) =>
+                `${formatComposition(row[key] ?? 0)} (${formatPercent(shares[key])})`,
+              ),
+            };
+          })}
+        />
       </ChartPanel>
 
       <ChartPanel
@@ -145,7 +161,7 @@ export function IndustryDynamicsPanel({
         title="Sector Concentration Trend"
         description={
           <span className="prose-copy">
-            Annual share of {concentrationMetric === "deal_count" ? "agreements" : "reported value"} in
+            Annual share of {concentrationMeasure} in
             the five largest target industries across all years.
           </span>
         }
@@ -173,10 +189,6 @@ export function IndustryDynamicsPanel({
         }
       >
         <div className="space-y-4">
-          <p id={concentrationTableId} className="sr-only">
-            Line chart showing the share of annual activity accounted for by the top five target
-            industries.
-          </p>
           {concentrationChart(false)}
           <div className="flex flex-wrap gap-2">
             {concentrationTrend.topIndustries.map((industry) => (
@@ -186,6 +198,13 @@ export function IndustryDynamicsPanel({
             ))}
           </div>
         </div>
+        <ChartDataTable
+          id={concentrationTableId}
+          summary={`View annual share of ${concentrationMeasure} in the top five industries`}
+          caption={`Top five target industries’ share of ${concentrationMeasure} by filing year`}
+          columns={["Filing year", `Share of ${concentrationMeasure}`]}
+          rows={concentrationTrend.data.map(row => ({ label: row.year, values: [formatPercent(row.share)] }))}
+        />
       </ChartPanel>
     </div>
   );

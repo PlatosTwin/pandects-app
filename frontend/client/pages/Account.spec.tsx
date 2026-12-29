@@ -185,6 +185,17 @@ describe("Account page", () => {
     expect(calls.at(-1)).toBe("GET /v1/auth/usage?period=1w");
   });
 
+  it("shows daily and cumulative requests from the selected usage series without a pointer", async () => {
+    await renderAccount(signedIn());
+    fireEvent.click(screen.getByRole("radio", { name: "All" }));
+    expect(await screen.findByText(/Total in selected all time period:/)).toBeTruthy();
+    fireEvent.click(screen.getByText("View daily requests"));
+    const table = within(await screen.findByRole("table", { name: /Requests .*all time/i }));
+    expect(table.getAllByRole("rowheader")).toHaveLength(1);
+    expect(table.getByRole("columnheader", { name: "Cumulative" })).toBeTruthy();
+    expect(table.getAllByRole("cell").map(cell => cell.textContent)).toEqual(["1,234", "1,234"]);
+  });
+
   it("waits for the selected range before reporting a total or drawing a chart", async () => {
     await renderAccount(signedIn());
     expect(screen.getByText("1,234")).toBeTruthy();

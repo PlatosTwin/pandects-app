@@ -75,7 +75,7 @@ for (const route of PRERENDER_ROUTES) {
       if (route.pathname === "/trends-analyses") {
         const mix = trends.ownership.mix_by_year;
         assert(tables.some(table => rows(table) === mix.length + 1 && mix.every(row =>
-          table.includes(`>${row.year}</td>`) && table.includes(`>${count(row.public_deal_count)}</td>`)
+          table.includes(`>${row.year}</th>`) && table.includes(`>${count(row.public_deal_count)}</td>`)
             && table.includes(`>${count(row.private_deal_count)}</td>`))), "Missing annual target counts.");
       }
       if (route.pathname === "/leaderboards") {

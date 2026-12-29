@@ -251,7 +251,8 @@ bulk/.venv/bin/python3 bulk/r2_publish.py verify-public
   exists and has a nonzero size. It compares the storage listing with
   `frontend/scripts/published-dumps.json` so a missing release or a changed
   archive size stops publication even for downloads older than the changelog.
-  Verification repeats this check before replacing the snapshot.
+  Before replacing the snapshot, verification repeats this check and compares
+  each existing release’s manifest checksum with its published checksum.
   If the check reports an incomplete upload,
   find the original session folder for that timestamp. Restore the missing
   or empty files under `dumps/` from that release. Check the SQL against its
