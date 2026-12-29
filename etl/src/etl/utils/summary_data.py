@@ -1049,8 +1049,7 @@ def _refresh_agreement_trends_summary_tables(conn: Connection, *, schema: str) -
                 buyer_bucket,
                 CAST(transaction_price_total AS DOUBLE) AS transaction_price_total
             FROM tmp_agreement_trends_base
-            WHERE filing_year IS NOT NULL
-              AND target_bucket IS NOT NULL
+            WHERE target_bucket IS NOT NULL
               AND transaction_price_total > 0
             ORDER BY filing_year ASC, target_bucket ASC, buyer_bucket ASC, transaction_price_total ASC
             """
@@ -1064,16 +1063,15 @@ def _refresh_agreement_trends_summary_tables(conn: Connection, *, schema: str) -
         target_bucket = row.get("target_bucket")
         buyer_bucket = row.get("buyer_bucket")
         transaction_value = _coerce_float(row.get("transaction_price_total"))
-        if year is None:
-            continue
         if not isinstance(target_bucket, str):
             continue
         if not isinstance(buyer_bucket, str):
             continue
         if transaction_value is None:
             continue
-        ownership_values[(year, target_bucket)].append(transaction_value)
         buyer_values[(target_bucket, buyer_bucket)].append(transaction_value)
+        if year is not None:
+            ownership_values[(year, target_bucket)].append(transaction_value)
 
     ownership_count_rows = conn.execute(
         text(

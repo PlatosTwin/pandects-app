@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { useState } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { bulkUpdateFavoriteTags, type FavoriteTag } from "@/lib/favorites-api";
+import { keys } from "@/lib/query-keys";
 import { FavoriteRow } from "./FavoriteRow";
 
 const review: FavoriteTag = { id: "r", name: "Review", color: "amber" };
@@ -29,6 +30,7 @@ beforeAll(() => {
 });
 afterEach(() => {
   cleanup();
+  onlineManager.setOnline(true);
   noteDrafts.items.clear();
   vi.resetAllMocks();
 });
@@ -63,7 +65,9 @@ function show(initial: FavoriteTag[] = []) {
       />
     );
   }
-  render(<QueryClientProvider client={new QueryClient()}><Row /></QueryClientProvider>);
+  const client = new QueryClient();
+  render(<QueryClientProvider client={client}><Row /></QueryClientProvider>);
+  return client;
 }
 
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
@@ -121,4 +125,43 @@ it("rolls back only the failed removal and still applies the next one", async ()
   expect(toast).toHaveBeenCalledWith(expect.objectContaining({ variant: "destructive" }));
   expect(screen.getByLabelText("Remove tag Review")).toBeTruthy();
   expect(screen.queryByLabelText("Remove tag Compare")).toBeNull();
+});
+
+it("rolls back an offline tag change without waiting for a reconnect", async () => {
+  api.mockRejectedValueOnce(new Error("offline"));
+  show([review]);
+  onlineManager.setOnline(false);
+  click("Remove tag Review");
+  await expectSaved();
+  expect(toast).toHaveBeenCalledWith(expect.objectContaining({ variant: "destructive" }));
+  expect(screen.getByLabelText("Remove tag Review")).toBeTruthy();
+});
+
+it("cancels stale tag refreshes without interrupting first loads or another account", async () => {
+  const client = show([review]);
+  const list = keys.favorites.list("reader");
+  const initial = keys.favorites.byType("reader", "agreement");
+  const other = keys.favorites.list("other");
+  const rows = [{ id: "f", tags: [review] }];
+  client.setQueryData(list, rows);
+  client.setQueryData(other, rows);
+  let finish!: () => void;
+  const pending = new Promise<void>(resolve => { finish = resolve; });
+  const canceled = vi.fn();
+  const reads = [list, initial, other].map(queryKey => client.prefetchQuery({
+    queryKey,
+    queryFn: async ({ signal }) => {
+      signal.addEventListener("abort", () => canceled(queryKey));
+      await pending;
+      return rows;
+    },
+  }));
+  api.mockResolvedValueOnce(response([], "remove"));
+  click("Remove tag Review");
+  await expectSaved();
+  finish();
+  await Promise.all(reads);
+  expect(canceled).toHaveBeenCalledExactlyOnceWith(list);
+  expect(client.getQueryData(initial)).toEqual(rows);
+  expect(screen.queryByLabelText("Remove tag Review")).toBeNull();
 });

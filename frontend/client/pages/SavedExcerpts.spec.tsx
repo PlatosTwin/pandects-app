@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -67,6 +67,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  onlineManager.setOnline(true);
   vi.resetAllMocks();
   vi.unstubAllGlobals();
 });
@@ -221,7 +222,7 @@ describe("Saved excerpts", () => {
     expect(screen.getByText("Compare dates")).toBeTruthy();
   });
 
-  it("keeps failed edits, then updates the note in both lists", async () => {
+  it("keeps offline edits available to retry, then updates the note in both lists", async () => {
     const updated = { ...excerpt, note: "Reviewed" };
     vi.mocked(api.patchFavorite)
       .mockRejectedValueOnce(new Error("offline"))
@@ -230,9 +231,12 @@ describe("Saved excerpts", () => {
     const { client } = renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Edit note" }));
     fireEvent.change(screen.getByRole("textbox"), { target: { value: " Reviewed " } });
+    onlineManager.setOnline(false);
     fireEvent.click(screen.getByRole("button", { name: "Save note" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByRole("textbox")).toHaveProperty("value", " Reviewed ");
+    expect(screen.getByRole("textbox")).toHaveProperty("readOnly", false);
+    onlineManager.setOnline(true);
     fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
     expect(await screen.findByText("Reviewed")).toBeTruthy();
     expect(api.patchFavorite).toHaveBeenCalledWith("f1", { note: "Reviewed" });
@@ -253,13 +257,43 @@ describe("Saved excerpts", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(api.deleteFavorite).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    onlineManager.setOnline(false);
     fireEvent.click(screen.getByRole("button", { name: "Remove excerpt" }));
     expect(await screen.findByText(/couldn’t remove/i)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveProperty("disabled", false);
     expect(client.getQueryData(keys.favorites.list("reader"))).toEqual([excerpt]);
+    onlineManager.setOnline(true);
     fireEvent.click(screen.getByRole("button", { name: "Remove excerpt" }));
     expect(await screen.findByRole("link", { name: "find an agreement" })).toBeTruthy();
+    expect(api.deleteFavorite).toHaveBeenCalledTimes(2);
     expect(api.deleteFavorite).toHaveBeenCalledWith("f1");
     expect(client.getQueryData(keys.favorites.list("reader"))).toEqual([]);
+  });
+
+  it.each(["edit", "delete"])("keeps a confirmed %s when a reconnect refresh arrives late", async (action) => {
+    const { client } = renderPage();
+    await screen.findByRole("button", { name: "Edit note" });
+    let finish!: (rows: api.Favorite[]) => void;
+    vi.mocked(api.listFavorites).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    onlineManager.setOnline(false);
+    onlineManager.setOnline(true);
+    await waitFor(() => expect(api.listFavorites).toHaveBeenCalledTimes(2));
+
+    const updated = { ...excerpt, note: "Reviewed" };
+    if (action === "edit") {
+      vi.mocked(api.patchFavorite).mockResolvedValueOnce({ favorite: updated });
+      fireEvent.click(screen.getByRole("button", { name: "Edit note" }));
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: updated.note } });
+      fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+      await screen.findByText("Reviewed");
+    } else {
+      vi.mocked(api.deleteFavorite).mockResolvedValueOnce();
+      fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+      fireEvent.click(screen.getByRole("button", { name: "Remove excerpt" }));
+      await screen.findByRole("link", { name: "find an agreement" });
+    }
+    await act(async () => finish([excerpt]));
+    expect(client.getQueryData(keys.favorites.excerpts("reader"))).toEqual(action === "edit" ? [updated] : []);
   });
 
   it("keeps a late save from changing another account's note or draft", async () => {

@@ -2198,13 +2198,39 @@ class McpTests(McpFixtureCase):
                 self.assertEqual([row["agreement_uuid"] for row in batch["results"]], ["a2"])
                 self.assertEqual(batch["unresolved_agreement_uuids"], ["a1"])
 
-    def test_list_agreement_sections_unknown_agreement_is_not_found(self):
-        """An unknown agreement must not read as an agreement with zero sections.
+    def test_section_lists_resolve_served_agreements_with_no_sections(self):
+        def set_latest(latest: int) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text("UPDATE xml SET latest = :latest WHERE agreement_uuid = 'a3'"), {"latest": latest})
 
-        Every retrievable agreement has at least one section, so an empty unfiltered
-        listing can only mean a bad UUID. Returning 200 with an empty page asserted an
-        absence that was never measured; get_agreement already 404s for the same UUID.
-        """
+        self.addCleanup(set_latest, 0)
+        set_latest(1)
+        client = McpClientHarness(self, scope="sections:search")
+        client.list_tools()
+        single = client.call_tool("list_agreement_sections", {"agreement_uuid": "a3", "page_size": 1})
+        self.assertEqual(single["results"], [])
+        self.assertEqual(single["total_agreement_sections"], 0)
+        self.assertEqual(single["returned_count"], 0)
+        self.assertEqual(single["total_count"], 0)
+        self.assertEqual(single["total_pages"], 0)
+        self.assertFalse(single["has_next"])
+        self.assertFalse(single["has_prev"])
+
+        batch = client.call_tool("list_agreement_sections_batch", {
+            "agreement_uuids": ["a3", "a4", "a1", "missing"], "standard_id": ["s1"],
+        })
+        self.assertEqual(batch["unresolved_agreement_uuids"], ["a4", "missing"])
+        self.assertEqual(batch["returned_agreement_count"], 2)
+        self.assertEqual(batch["total_section_count"], 1)
+        empty, populated = cast(list[dict[str, object]], batch["results"])
+        self.assertEqual(empty, {
+            "agreement_uuid": "a3", "sections": [], "total_agreement_sections": 0,
+            "section_count": 0, "matched_section_count": 0, "sections_truncated": False,
+        })
+        self.assertEqual(populated["agreement_uuid"], "a1")
+        self.assertEqual(populated["total_agreement_sections"], 3)
+
+    def test_list_agreement_sections_unknown_agreement_is_not_found(self):
         res = self._call_tool("list_agreement_sections", {"agreement_uuid": "nope"})
         self.assertEqual(res.status_code, 200)
         error = res.get_json()["error"]

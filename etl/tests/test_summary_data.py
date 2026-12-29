@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import cast
 from unittest.mock import Mock
 
+from sqlalchemy import create_engine
 from sqlalchemy.engine import Connection
 
 from etl.defs.resources import DBResource
@@ -556,6 +557,48 @@ class _TrendsConn(RecordingConnection):
 
 
 class AgreementTrendsSummaryTests(unittest.TestCase):
+    def test_undated_prices_count_only_toward_all_time_medians(self) -> None:
+        engine = create_engine("sqlite://")
+        self.addCleanup(engine.dispose)
+        with engine.begin() as conn:
+            _ = conn.exec_driver_sql("""
+                CREATE TABLE tmp_agreement_trends_base (
+                    filing_year, target_bucket, buyer_bucket, transaction_price_total,
+                    target_industry, acquirer_industry
+                )
+            """)
+            _ = conn.exec_driver_sql("""
+                INSERT INTO tmp_agreement_trends_base VALUES
+                    (2020, 'public', 'public_buyer', 100, 'x', 'y'),
+                    (NULL, 'public', 'public_buyer', 900, 'x', 'y'),
+                    (NULL, 'public', 'public_buyer',   0, 'x', 'y'),
+                    (NULL, 'public', 'private_equity', 200, 'x', 'y')
+            """)
+            for table, columns in {
+                "ownership_mix": "year, target_bucket, deal_count, total_transaction_value",
+                "target_industry": "year, industry, deal_count, total_transaction_value",
+                "industry_pairing": "target_industry, acquirer_industry, deal_count, total_transaction_value",
+                "ownership_deal_size": (
+                    "year, target_bucket, deal_count, p25_transaction_value, "
+                    "median_transaction_value, p75_transaction_value"
+                ),
+                "buyer_type_matrix": "target_bucket, buyer_bucket, deal_count, median_transaction_value",
+            }.items():
+                _ = conn.exec_driver_sql(f"CREATE TABLE agreement_{table}_summary ({columns})")
+
+            _refresh_agreement_trends_summary_tables(conn, schema="main")
+
+            buyers = conn.exec_driver_sql("""
+                SELECT buyer_bucket, deal_count, median_transaction_value
+                FROM agreement_buyer_type_matrix_summary ORDER BY buyer_bucket
+            """).all()
+            self.assertEqual(buyers, [("private_equity", 1, 200), ("public_buyer", 3, 500)])
+            annual = conn.exec_driver_sql("""
+                SELECT year, deal_count, median_transaction_value
+                FROM agreement_ownership_deal_size_summary
+            """).all()
+            self.assertEqual(annual, [(2020, 1, 100)])
+
     def _run(self) -> _TrendsConn:
         conn = _TrendsConn(
             value_rows=[

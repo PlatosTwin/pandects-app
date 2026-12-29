@@ -1009,10 +1009,10 @@ def _section_listing_query(
             agreement_is_public_eligible_expr(agreements),
         )
     )
-    # An agreement with no matching labels is distinct from an unavailable agreement.
+    # Count from the served agreements so an empty outline still resolves its UUID.
     counts = (
-        query.with_entities(sections.agreement_uuid, func.count(sections.section_uuid))
-        .group_by(sections.agreement_uuid)
+        served_agreements_query(deps, agreements.agreement_uuid, _section_count_column(deps))
+        .filter(agreements.agreement_uuid.in_(agreement_uuids))
         .all()
     )
 

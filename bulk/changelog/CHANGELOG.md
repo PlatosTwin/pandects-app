@@ -11,15 +11,15 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-41 changes: 2 breaking, 25 notable, 14 minor.
+44 changes: 2 breaking, 25 notable, 17 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
-| API | 1 | 12 | 5 | 18 |
-| MCP | 1 | 11 | 5 | 17 |
+| API | 1 | 12 | 6 | 19 |
+| MCP | 1 | 11 | 6 | 18 |
 | Docs | – | – | 3 | 3 |
-| Pipeline | – | 1 | 1 | 2 |
+| Pipeline | – | 1 | 2 | 3 |
 
 ### Breaking (2)
 
@@ -141,7 +141,7 @@ the MCP surface. Machine-readable version:
 
   Some triggers referred to the original database or its users and could stop an import into a new database. For earlier downloads, use the import command in the Bulk Data Schema guide to skip these triggers. The tables and their rows are unchanged.
 
-### Minor (14)
+### Minor (17)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -163,6 +163,8 @@ the MCP surface. Machine-readable version:
 
   GET /v1/tax-clauses, tax taxonomy counts, and MCP search_tax_clauses exclude clauses whose parent section belongs to another agreement or XML version, or is missing.
 
+- **API:** A section label must refer to both the section and its agreement to match in search.
+
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 
   suggest_clause_families lists canonical matches before all others, so a match can come before one with a higher score. It knows more common names, such as "choice of law", and it names the other taxonomy when only that one has a direct match. It no longer suggests ma.nav.covenants.tax (Tax Matters), which has no labels.
@@ -183,6 +185,10 @@ the MCP surface. Machine-readable version:
 
 - **MCP:** Search tool descriptions now include assets and unknown as consideration filters.
 
+- **MCP:** Agreement outlines distinguish available agreements with zero sections from missing agreements.
+
+  list_agreement_sections and list_agreement_sections_batch return an empty list for an available agreement with no headings. The tax search reference also specifies how to supply filing years.
+
 - **Docs:** Clarify when the API returns the release hash.
 
   The API can omit X-Pandects-Dump-Hash and dump_version if the release manifest is unavailable. This corrects the documentation. API behavior is unchanged.
@@ -194,6 +200,10 @@ the MCP surface. Machine-readable version:
   The charts and bulk schema guide now explain that deal_count counts agreements. A transaction price can appear more than once. Column names and data are unchanged.
 
 - **Pipeline:** Release checks reject section labels without a matching section and agreement in the search index.
+
+- **Pipeline:** All-time buyer medians include positive prices even if the filing year is missing.
+
+  The next summary refresh will use all reported positive prices in each buyer and target group. Annual charts still require a filing year.
 
 ## 2026-12-26 — released 2026-12-27
 

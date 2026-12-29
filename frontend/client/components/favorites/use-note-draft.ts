@@ -3,6 +3,7 @@ import { useCallback, useId, useSyncExternalStore } from "react";
 import { useFavorites, type NoteDraft } from "@/contexts/FavoritesContext";
 import { patchFavorite, type Favorite } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
+import { cancelFavoriteRefreshes } from "./cancel-favorite-refreshes";
 
 // A passage can have several editors (a pin, a bookmark and each clause group).
 // Keep one draft per favorite until save, cancel or an account change. Only
@@ -24,8 +25,10 @@ export function useNoteDraft(userId: string, favoriteId: string) {
   };
   const save = useMutation({
     gcTime: 0,
+    networkMode: "always",
     mutationFn: (text: string) => patchFavorite(favoriteId, { note: text.trim() || null }),
-    onSuccess: ({ favorite }) => {
+    onSuccess: async ({ favorite }) => {
+      await cancelFavoriteRefreshes(client, userId, favoriteId);
       // Update this user's lists without undoing concurrent tag or project changes.
       client.setQueriesData<Favorite[]>({ queryKey: keys.favorites.list(userId) }, items =>
         items?.map(item => item.id === favoriteId

@@ -62,7 +62,7 @@ With `text_query`, page 100 is the last page you can request. For larger searche
 - **Context.** Browse headings with `list_agreement_sections` or `list_agreement_sections_batch`. Both lists use the same current XML as section retrieval and break ties by section UUID. A `standard_id` filter matches the labels on those sections, even if the search index is still updating. Fetch one complete section with `get_section` or several with `get_sections_batch`. Check `sections_truncated` for outlines and `xml_truncated` for section text.
 - **Excerpts.** For known IDs use `get_section_snippet` or `get_section_snippets_batch`. During search, `include_snippet: true` already returns excerpts.
 - **Batch requests.** Send up to 10 IDs for full sections or 20 for snippets or agreement outlines. Batch tools count repeated IDs once, in request order. UUIDs and 16-digit hexadecimal section IDs ignore letter case.
-- **Missing records.** Check batch responses for `unresolved_agreement_uuids` or `unresolved_section_uuids` before counting results.
+- **Missing records.** Check batch responses for `unresolved_agreement_uuids` or `unresolved_section_uuids` before counting results. An available agreement can have an empty outline. Check `total_agreement_sections` to distinguish it from a filter that matched no headings.
 
 See the [worked covenant comparison](./examples/research-examples.mdx) for a taxonomy search with source checks.
 
@@ -70,7 +70,7 @@ See the [worked covenant comparison](./examples/research-examples.mdx) for a tax
 
 Use `get_tax_clause_taxonomy` or call `suggest_clause_families` with `taxonomy: "tax_clauses"`. Pass the resulting `tax.*` IDs as `tax_standard_id` to `search_tax_clauses`. Selecting the tax representations branch or one of its descendants includes representations and warranties automatically. Set `include_rep_warranty: false` to exclude them or `true` to include them with other filters.
 
-Search counts and returns a clause only if its parent section belongs to the same agreement and the same verified XML version. Check `interpretation.unrecognized_tax_standard_ids` when you filter by ID. An unknown ID matches no clauses. If you mix valid and unknown IDs, only the valid IDs can match.
+To filter `search_tax_clauses` by filing date, pass a list of years in `year`. This tool does not accept date ranges. Search counts and returns a clause only if its parent section belongs to the same agreement and the same verified XML version. Check `interpretation.unrecognized_tax_standard_ids` when you filter by ID. An unknown ID matches no clauses. If you mix valid and unknown IDs, only the valid IDs can match.
 
 For a known record, use `get_agreement_tax_clauses` or `get_section_tax_clauses`. Both tools count and return clauses from the latest verified XML. The `extraction_status` and `extraction_note` describe the whole record before filtering or pagination. A record with `found` can have an empty page. With `not_extracted`, coverage is unknown. Inspect the source before concluding that a provision is absent.
 

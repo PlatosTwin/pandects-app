@@ -104,6 +104,20 @@ afterEach(() => {
 });
 
 describe("Favorites page", () => {
+  it("counts a favorite in two projects only once in All projects", async () => {
+    api.listFavorites.mockResolvedValue([fav({ project_ids: ["p1", "p2"] })]);
+    api.listFavoriteProjects.mockResolvedValueOnce(["p1", "p2"].map((id, i) => ({
+      id, name: i ? "Work" : "Personal", color: "blue", sort_order: i, is_default: !i, created_at: null,
+    })));
+    await renderPage();
+    const expand = screen.queryByRole("button", { name: "Expand projects" });
+    if (expand) fireEvent.click(expand);
+    for (const name of ["All projects", "Work", "Personal"]) {
+      const button = (await screen.findByText(name)).closest("button");
+      expect(button?.textContent).toBe(`${name}1`);
+    }
+  });
+
   it("keeps filtered rows while refetching and reports missing metadata before declaring an empty list", async () => {
     const a = { agreement_uuid: "a", year: 2021, acquirer: "Buyer", target: "Target", transaction_price_total: null };
     api.listFavorites.mockResolvedValue(["a", "b"].map(id =>

@@ -134,6 +134,19 @@ class SectionRoutesTests(MainRoutesTestCase):
         self.assertFalse(body.get("total_count_is_approximate"))
         self.assertEqual(len(body.get("results", [])), 1)
 
+    def test_label_for_another_agreement_does_not_match_a_section_by_uuid_alone(self):
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text(
+                "UPDATE latest_sections_search_standard_ids SET agreement_uuid = 'a2' "
+                "WHERE standard_id = 's1' AND agreement_uuid = 'a1'"
+            ))
+        response = self.app.test_client().get(
+            "/v1/sections?standard_id=s1&agreement_uuid=a1&count_mode=exact"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["results"], [])
+        self.assertEqual(response.get_json()["total_count"], 0)
+
     def test_search_by_standard_id_matches_multi_label_sections(self):
         with self.app.app_context():
             engine = self.app_module.db.engine

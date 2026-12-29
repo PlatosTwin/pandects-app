@@ -60,6 +60,7 @@ export function ProjectSidebar({
   projects,
   activeProjectId,
   projectCounts,
+  total,
   onSelectProject,
   onProjectCreated,
   onProjectUpdated,
@@ -68,6 +69,7 @@ export function ProjectSidebar({
   projects: FavoriteProject[];
   activeProjectId: string | null;
   projectCounts: Record<string, number>;
+  total: number;
   onSelectProject: (projectId: string | null) => void;
   onProjectCreated: (project: FavoriteProject) => void;
   onProjectUpdated: (project: FavoriteProject) => void;
@@ -88,11 +90,6 @@ export function ProjectSidebar({
     project: FavoriteProject;
     target: FavoriteProject;
   } | null>(null);
-
-  const total = Object.values(projectCounts).reduce(
-    (sum, count) => sum + count,
-    0,
-  );
 
   const beginEdit = (project: FavoriteProject) => {
     setEditingId(project.id);

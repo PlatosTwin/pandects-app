@@ -325,6 +325,22 @@ unreleased:
 - type: pipeline
   severity: minor
   summary: 'Release checks reject section labels without a matching section and agreement in the search index.'
+- type: pipeline
+  severity: minor
+  summary: 'All-time buyer medians include positive prices even if the filing year is missing.'
+  details: >
+    The next summary refresh will use all reported positive prices in each
+    buyer and target group. Annual charts still require a filing year.
+- type: mcp
+  severity: minor
+  summary: 'Agreement outlines distinguish available agreements with zero sections from missing agreements.'
+  details: >
+    list_agreement_sections and list_agreement_sections_batch return an empty
+    list for an available agreement with no headings. The tax search reference
+    also specifies how to supply filing years.
+- type: api
+  severity: minor
+  summary: 'A section label must refer to both the section and its agreement to match in search.'
 
 releases:
 - version: '2026-12-26'

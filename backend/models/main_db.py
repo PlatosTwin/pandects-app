@@ -956,6 +956,7 @@ def standard_id_filter_expr(expanded_standard_ids: list[str]) -> ColumnElement[b
         db.session.query(LatestSectionsSearchStandardId.section_uuid)
         .filter(
             LatestSectionsSearchStandardId.section_uuid == LatestSectionsSearch.section_uuid,
+            LatestSectionsSearchStandardId.agreement_uuid == LatestSectionsSearch.agreement_uuid,
             LatestSectionsSearchStandardId.standard_id.in_(expanded_standard_ids),
         )
         .exists(),

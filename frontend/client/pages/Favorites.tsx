@@ -105,8 +105,10 @@ function AccountFavorites() {
   const listKey = useMemo(() => keys.favorites.list(userId), [userId]);
   const favoritesQuery = useQuery({
     queryKey: listKey,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const rows = await listFavorites();
+      // A canceled refresh must not overwrite tags in the shared star cache.
+      signal.throwIfAborted();
       const normalized = rows.map((row) => ({
         ...row,
         project_ids: row.project_ids.length > 0 ? row.project_ids : [row.project_id],
@@ -454,6 +456,7 @@ function AccountFavorites() {
             projects={projects}
             activeProjectId={activeProjectId}
             projectCounts={projectCounts}
+            total={counts.all}
             onSelectProject={setActiveProjectId}
             onProjectCreated={handleProjectCreated}
             onProjectUpdated={handleProjectUpdated}
