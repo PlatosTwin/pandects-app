@@ -136,10 +136,7 @@ vi.mock("@/hooks/use-agreement", () => ({
     query: { error: null, refetch: () => Promise.resolve() },
   }),
   useAgreementSections: () => ({ sections: NO_SECTIONS, error: null }),
-  useReaderIndex: (...args: unknown[]) => {
-    mocks.useReaderIndex(...args);
-    return INDEX;
-  },
+  useReaderIndex: (...args: unknown[]) => mocks.useReaderIndex(...args),
 }));
 vi.mock("@/components/reader/use-reader-data", () => ({
   useReaderMatches: () => ({
@@ -221,7 +218,7 @@ beforeEach(() => {
   mocks.redacted = false;
   mocks.fetchNextPage.mockReset();
   mocks.isFetchingNextPage = false;
-  mocks.useReaderIndex.mockClear();
+  mocks.useReaderIndex.mockReset().mockReturnValue(INDEX);
   scrollTo = vi.fn();
   window.scrollTo = scrollTo as unknown as typeof window.scrollTo;
   Object.defineProperty(window, "scrollY", { value: 0, configurable: true, writable: true });
@@ -416,6 +413,21 @@ describe("AgreementReader excerpts", () => {
     click("Save note");
     expect(await screen.findByText("Keep this draft")).toBeTruthy();
     expect(mocks.patchFavorite).toHaveBeenCalledExactlyOnceWith("fav", { note: "Keep this draft" });
+  });
+
+  it("opens All excerpts through the router so a note draft stays in the current account", async () => {
+    mocks.user = { id: "reader" };
+    mocks.listFavorites.mockResolvedValue([{
+      id: "fav", item_uuid: "item", agreement_uuid: "A", context: { section_uuid: "s53", quote: "Access text." },
+    }]);
+    renderReader("/agreements/A");
+    fireEvent.click(await screen.findByRole("button", { name: "Saved excerpts (1)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add note" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Draft" } });
+    fireEvent.click(screen.getByRole("link", { name: "All excerpts" }));
+    await waitFor(() => expect(seen.location?.pathname).toBe("/account/excerpts"));
+    expect(mocks.noteDrafts.items.get("fav")?.text).toBe("Draft");
+    expect(mocks.patchFavorite).not.toHaveBeenCalled();
   });
 
   it("shares saved pins between the margin, Saved and pin strip without writing favorites", async () => {
@@ -1029,6 +1041,77 @@ describe("AgreementReader excerpts", () => {
 });
 
 describe("AgreementReader definition previews", () => {
+  it.each([false, true])("uses one tab stop, arrow navigation and keyboard dismissal (mobile=%s)", async mobile => {
+    if (mobile) vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width"), addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    mocks.useReaderIndex.mockReturnValue({
+      ...INDEX,
+      terms: [...INDEX.terms, {
+        id: 2, term: "Buyer", confidence: "high", decls: [{ anchor: { s: "s53", t: 1 }, span: [10, 15] }],
+      }],
+      uses: { ...INDEX.uses, "s53/1": [[10, 15, 2]] },
+    } satisfies ReaderIndex);
+    renderReader("/agreements/A");
+    const first = await screen.findByRole("button", { name: "Company" });
+    const second = screen.getByRole("button", { name: "Buyer" });
+    expect(first.tabIndex).toBe(0);
+    expect(second.tabIndex).toBe(-1);
+    act(() => first.focus());
+    expect(fireEvent.keyDown(first, { key: "ArrowRight", shiftKey: true })).toBe(true);
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(first, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(second);
+    expect(second.tabIndex).toBe(0);
+    expect(first.tabIndex).toBe(-1);
+    if (!mobile) {
+      // The pointer can already be resting on the keyboard target.
+      vi.useFakeTimers();
+      try {
+        fireEvent.pointerOver(second, { pointerType: "mouse" });
+        act(() => { vi.advanceTimersByTime(750); });
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(screen.getByRole("dialog", { name: "Buyer" })).toBeTruthy();
+      expect(document.activeElement).toBe(second);
+    }
+    expect(fireEvent.keyDown(second, { key: "Enter" })).toBe(false);
+    const card = await screen.findByRole("dialog", { name: "Buyer" });
+    expect(within(card).getByRole("button", { name: "Go to definition" })).toBeTruthy();
+    await waitFor(() => expect(card.contains(document.activeElement)).toBe(true));
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(second));
+    fireEvent.keyDown(second, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(first);
+    expect(fireEvent.keyDown(first, { key: " " })).toBe(false);
+    await screen.findByRole("dialog", { name: "Company" });
+  });
+
+  it("keeps term text selectable and restores keyboard access after Find", async () => {
+    mocks.user = { id: "reader" };
+    storeNewExcerpts();
+    renderReader("/agreements/A");
+    const term = await screen.findByRole("button", { name: "Company" });
+    fireEvent.pointerDown(term, { button: 0 });
+    window.getSelection()!.selectAllChildren(term);
+    fireEvent.pointerUp(term, { clientX: 200, clientY: 300 });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
+    await screen.findByRole("button", { name: "Saved excerpts (1)" });
+    expect(mocks.upsertFavorite.mock.calls[0][0].context).toMatchObject({
+      quote: "Company",
+      location: { start: { key: "s52/1", offset: 8 }, end: { key: "s52/1", offset: 15 } },
+    });
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const input = await screen.findByRole("searchbox", { name: "Find in agreement" });
+    fireEvent.change(input, { target: { value: "Company" } });
+    await screen.findByText("1 of 1");
+    expect(document.querySelector("mark[data-find-hit]")?.textContent).toBe("Company");
+    fireEvent.keyDown(input, { key: "Escape" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Company" }).tabIndex).toBe(0));
+  });
+
   it("ignores passing hovers, waits for a deliberate hover and responds to clicks immediately", async () => {
     renderReader("/agreements/A");
     const term = await screen.findByText("Company");

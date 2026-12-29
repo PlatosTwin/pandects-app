@@ -95,8 +95,8 @@ def _batch_pair_action(
 ) -> DuplicateAction:
     """Decide whether two same-batch candidates are copies of the same agreement.
 
-    A non-identical pair needs strong content similarity, two shared parties,
-    and either the same agreement date or a confirmed amendment and restatement.
+    For same-day wrappers, verify the whole agreement inside the larger
+    document. An amendment and restatement has a separate identity check.
     Unconfirmed content hits are left un-merged on purpose: both copies get
     ingested and the corpus-wide reconciliation flags the pair for review
     instead of silently dropping one.

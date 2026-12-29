@@ -816,7 +816,12 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="get_agreements_summary",
             title="Corpus size summary",
-            description="Corpus sizing: total agreements, sections, and page counts. `agreements` matches an unfiltered search_agreements total_count (the correct denominator for a coverage percentage) and `sections` matches the index search_sections paginates -- both scoped to what the tools can return. `pages` is the ingestion-wide total (the figure the website shows), NOT retrievable-scoped: there is no served per-page table to scope it by, so do not divide pages by agreements for a per-document average. agreements and sections are smaller than the website ingestion totals, which count records with no retrievable text.",
+            description=(
+                "Count searchable agreements and sections. `agreements` matches an unfiltered search_agreements "
+                "total_count and `sections` counts the index that search_sections uses. "
+                "`pages` covers eligible ingested filings, including those without verified current XML. "
+                "Do not divide pages by agreements for a per-document average."
+            ),
             input_schema=_empty_schema(),
             output_schema=_agreements_summary_output_schema(),
             examples=({"description": "Get top-level corpus counts.", "arguments": {}},),

@@ -4,6 +4,7 @@ import itertools
 import sqlite3
 import string
 import unittest
+from dataclasses import replace
 from datetime import date, datetime
 
 from sqlalchemy import create_engine, text as sql
@@ -103,6 +104,22 @@ class PlanCorpusDedupeTests(unittest.TestCase):
         resolutions, reviews = _plan_corpus_dedupe({"new"}, [old, new])
         self.assertEqual(resolutions, [])
         self.assertEqual([r.reason for r in reviews], ["insufficient_cover_parties"])
+
+    def test_persisted_similarity_cannot_prove_a_copy_when_text_is_unavailable(self) -> None:
+        filed = date(2024, 6, 1)
+        parties = frozenset({"ATLAS HOLDINGS", "DELAWARE", "LIABILITY"})
+        old = _item("old", _text(0, 3000), filing=filed, dated_as_of=filed, parties=parties)
+        old = replace(old, stored=replace(old.stored, signature=replace(old.stored.signature, comparison_text=None)))
+        new = _item("new", _text(0, 3020), filing=filed, dated_as_of=filed, parties=parties)
+        for scope in ({"old"}, {"new"}, {"old", "new"}):
+            resolutions, reviews = _plan_corpus_dedupe(scope, [old, new])
+            self.assertEqual(resolutions, [])
+            self.assertEqual([r.reason for r in reviews], ["unconfirmed_copy"])
+
+        exact = _item("exact", _text(0, 3000), filing=filed, dated_as_of=filed, parties=parties)
+        resolutions, reviews = _plan_corpus_dedupe({"exact"}, [old, exact])
+        self.assertEqual(len(resolutions), 1)
+        self.assertEqual(reviews, [])
 
     def test_same_day_purchases_with_different_counterparties_reach_review(self) -> None:
         filed = date(2026, 5, 5)

@@ -81,6 +81,23 @@ def _candidate(
 
 
 class StagingDedupTests(unittest.TestCase):
+    def test_legal_form_is_not_a_shared_seller_in_a_purchase_template(self) -> None:
+        for names in (("Solar Farm No. 1 LLC", "Solar Farm No. 2 LLC"),
+                      ("Solar Farm #1 LLC", "Solar Farm #2 LLC"),
+                      ("Juniper Energy Trust", "Pinecrest Solar Trust")):
+            candidates = [
+                _candidate(
+                    f"https://example.com/{i}/ex2.htm",
+                    "ASSET PURCHASE AGREEMENT dated as of June 1, 2024 by and between "
+                    f"Atlas Holdings, LLC, a Delaware Limited Liability Company, and {name}, as Seller. "
+                    f"The purchase price is ${i}0,000,000. " + _text(0, 2000),
+                    filing_date="20240603", page_count=80,
+                )
+                for i, name in enumerate(names, 1)
+            ]
+            with self.subTest(names=names):
+                self.assertEqual(len(merge_batch_duplicates(candidates)), 2)
+
     def test_batch_keeps_numbered_and_underidentified_purchases(self) -> None:
         for names in (("Solar Farm 1, LLC", "Solar Farm 2, LLC"), ("Cayenne", "Monterey")):
             with self.subTest(names=names):

@@ -58,6 +58,8 @@ Pass these arguments to `search_sections` to find sections containing both “ti
 
 Look in `results` for `agreement_uuid`, `section_uuid`, `section_title`, `snippet`, and `metadata.url`. Several sections can refer to the same agreement. For the exact wording “ticking fee”, switch `text_match_mode` to `phrase`. Read [Counting search results](#counting-search-results) before reporting either total.
 
+Read the transaction price from `results[].transaction_price_total`. Even if you request this field in `metadata`, the tool returns it only once, directly on the result.
+
 To find sandbagging language, try `{"text_query":"sandbag*","text_match_mode":"all_terms","year_min":2020}`. Leave out `standard_id` to include sections without taxonomy labels.
 
 With `text_query`, page 100 is the last page you can request. For larger searches, split the results by filing date. For example, `"filed_after": "2024-01-01"` and `"filed_before": "2024-04-01"` cover January through March. The first date is inclusive and the second is exclusive.

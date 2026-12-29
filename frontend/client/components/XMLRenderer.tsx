@@ -532,7 +532,8 @@ function renderOverlayText(
       const term = overlay.termsById.get(range.termId);
       if (term && (termMode === "all" || term.confidence !== "low")) {
         element = (
-          <span key={range.start} className="reader-term" data-term-id={range.termId}>
+          <span key={range.start} className="reader-term" data-term-id={range.termId}
+            role="button" aria-haspopup="dialog" tabIndex={-1}>
             {markedSlice(text, hits, range.start, range.end)}
           </span>
         );

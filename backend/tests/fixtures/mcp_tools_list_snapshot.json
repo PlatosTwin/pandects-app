@@ -912,7 +912,7 @@
               "url"
             ]
           },
-          "description": "Extra fields under results[].metadata.",
+          "description": "Extra fields under results[].metadata. transaction_price_total is always on the result itself.",
           "example": [
             "deal_type",
             "target_industry"
@@ -6031,7 +6031,7 @@
   {
     "name": "get_agreements_summary",
     "title": "Corpus size summary",
-    "description": "Corpus sizing: total agreements, sections, and page counts. `agreements` matches an unfiltered search_agreements total_count (the correct denominator for a coverage percentage) and `sections` matches the index search_sections paginates -- both scoped to what the tools can return. `pages` is the ingestion-wide total (the figure the website shows), NOT retrievable-scoped: there is no served per-page table to scope it by, so do not divide pages by agreements for a per-document average. agreements and sections are smaller than the website ingestion totals, which count records with no retrievable text.\n\nUse for top-level corpus sizing before deeper analysis.",
+    "description": "Count searchable agreements and sections. `agreements` matches an unfiltered search_agreements total_count and `sections` counts the index that search_sections uses. `pages` covers eligible ingested filings, including those without verified current XML. Do not divide pages by agreements for a per-document average.\n\nUse for top-level corpus sizing before deeper analysis.",
     "annotations": {
       "title": "Corpus size summary",
       "readOnlyHint": true,

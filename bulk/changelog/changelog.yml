@@ -513,6 +513,19 @@ unreleased:
     uncertain matches to review. Exact copies retain the existing checks.
   tables: [agreements]
 
+- type: pipeline
+  severity: minor
+  summary: 'Check the full text before merging same-day copies of an agreement.'
+  details: >
+    The duplicate check sends a similar filing to review when the complete
+    text of the shorter copy cannot be confirmed inside the longer one.
+    A legal description such as “a Delaware Corporation” no longer supplies
+    a second party name.
+  tables: [agreements]
+- type: mcp
+  severity: minor
+  summary: 'Clarify what the corpus totals count and where section results report the transaction price.'
+
 releases:
 - version: '2026-12-26'
   released: '2026-12-27T05:50:22Z'

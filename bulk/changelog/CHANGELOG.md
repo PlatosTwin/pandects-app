@@ -11,15 +11,15 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-68 changes: 2 breaking, 38 notable, 28 minor.
+70 changes: 2 breaking, 38 notable, 30 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
 | API | 1 | 15 | 10 | 26 |
-| MCP | 1 | 15 | 11 | 27 |
+| MCP | 1 | 15 | 12 | 28 |
 | Docs | – | 1 | 4 | 5 |
-| Pipeline | – | 6 | 3 | 9 |
+| Pipeline | – | 6 | 4 | 10 |
 
 ### Breaking (2)
 
@@ -205,7 +205,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (28)
+### Minor (30)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -285,6 +285,8 @@ the MCP surface. Machine-readable version:
 
   When a comma and space precede a second quantity, the section tools check whether the wording continues the dollar amount. Check the original text when punctuation or line breaks leave the amount unclear.
 
+- **MCP:** Clarify what the corpus totals count and where section results report the transaction price.
+
 - **Docs:** Clarify when the API returns the release hash.
 
   The API can omit X-Pandects-Dump-Hash and dump_version if the release manifest is unavailable. This corrects the documentation. API behavior is unchanged.
@@ -310,6 +312,12 @@ the MCP surface. Machine-readable version:
   During section extraction, an article heading at the bottom of a page no longer adds an empty section before the first numbered section.
 
   **Tables:** `sections`
+
+- **Pipeline:** Check the full text before merging same-day copies of an agreement.
+
+  The duplicate check sends a similar filing to review when the complete text of the shorter copy cannot be confirmed inside the longer one. A legal description such as “a Delaware Corporation” no longer supplies a second party name.
+
+  **Tables:** `agreements`
 
 ## 2026-12-26 — released 2026-12-27
 

@@ -21,8 +21,8 @@ Design notes (from the 2026-08-05 duplicate audit of 176 known dupe pairs):
   the same target courting two different SPACs). Party match only forces a
   content comparison.
 - A buyer can sign several agreements on the same day using the same template.
-  Non-identical copies need strong similarity, two shared parties and either
-  the same cover date or an explicit amendment and restatement.
+  Similarity flags candidates for review. To merge same-day wrappers we
+  must also find the complete smaller agreement, including its numbers.
 """
 
 from __future__ import annotations
@@ -56,8 +56,8 @@ LSH_INDEX_THRESHOLD: Final[float] = 0.2
 # Two tiers:
 # - "content hit" (the lower pair): the pair is copies-or-near-copies and at
 #   minimum must be flagged for review.
-# - "strong" (the higher pair): high enough that, combined with a matching
-#   dated-as-of, auto-dedupe is safe. The strong tier exists because an
+# - "strong" (the higher pair): eligible for further identity checks.
+#   The strong tier exists because an
 #   AMENDED agreement keeps the original cover date and can score j~0.89
 #   against the original (measured: KushCo/Greenlane pair, j=0.891 c=0.942,
 #   labeled non-dupe) -- moderate similarity plus a matching date must only
@@ -100,6 +100,9 @@ class DocumentSignature:
     shingle_count: int
     char_count: int
     page_count: int
+    # Only available while comparing newly rendered filings. The persistent
+    # MinHash loses word order, digits and punctuation, so cannot prove a copy.
+    comparison_text: str | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True)
@@ -139,14 +142,17 @@ class DuplicateDecision:
     scores: SimilarityScores
 
 
+def _comparison_text(rendered_text: str) -> str:
+    return re.sub(r"\s+", " ", rendered_text.lower()).strip()
+
+
 def compute_content_fingerprint(rendered_text: str) -> str:
     """Stable fingerprint for exact duplicate detection.
 
     Normalizes case and collapses whitespace so filings that differ only in SEC
     wrapper formatting still collapse deterministically.
     """
-    normalized = re.sub(r"\s+", " ", rendered_text.lower()).strip()
-    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+    return hashlib.sha256(_comparison_text(rendered_text).encode("utf-8")).hexdigest()
 
 
 def normalized_shingles(rendered_text: str) -> set[str]:
@@ -172,8 +178,10 @@ def compute_document_signature(rendered_text: str, *, page_count: int) -> Docume
     minhash = MinHash(num_perm=MINHASH_NUM_PERM)
     if shingles:
         minhash.update_batch([shingle.encode("utf-8") for shingle in shingles])
+    normalized = _comparison_text(rendered_text)
     return DocumentSignature(
-        content_fingerprint=compute_content_fingerprint(rendered_text),
+        content_fingerprint=hashlib.sha256(normalized.encode("utf-8")).hexdigest(),
+        comparison_text=normalized,
         minhash=minhash,
         shingle_count=len(shingles),
         char_count=len(rendered_text),
@@ -300,7 +308,14 @@ _CORP_SUFFIX_PATTERN: Final[str] = "|".join(
 # Digits distinguish counterparties such as Solar Farm 1 and Solar Farm 2
 # even though the similarity index ignores them.
 # Stop at lead-ins and sentence boundaries, except periods in initials.
-_PARTY_WORD: Final[str] = r"(?!(?i:among|between)\b)(?:(?:[A-Z]\.)+|[A-Z0-9][A-Za-z0-9&'’\-.]*(?<!\.))"
+_PARTY_WORD: Final[str] = (
+    r"(?!(?i:among|between|and)\b)(?:(?:[A-Z]\.)+|(?i:no)\.(?=\s+\d)|#?\d+|[A-Z0-9][A-Za-z0-9&'’\-.]*(?<!\.))"
+)
+_LEGAL_DESCRIPTION: Final[re.Pattern[str]] = re.compile(
+    r",\s+an?\s+(?:[\w.-]+\s+){1,5}?"
+    r"(?:limited liability company|limited partnership|corporation|company|limited|LLC|LP)\b",
+    re.IGNORECASE,
+)
 _PARTY_RE: Final[re.Pattern[str]] = re.compile(
     rf"\b({_PARTY_WORD}(?:\s+(?:{_PARTY_WORD}|&|and|of|the)){{0,6}}?)"
     + rf",?\s+({_CORP_SUFFIX_PATTERN})\.?(?=[\s,.;:)”\"]|$)"
@@ -405,6 +420,8 @@ def extract_party_tokens(
 ) -> frozenset[str]:
     """Extract normalized corporate entity names from the cover pages."""
     window = re.sub(r"\s+", " ", rendered_text[:window_chars])
+    # "Atlas, Inc., a Delaware Limited Liability Company" names one party.
+    window = _LEGAL_DESCRIPTION.sub(",", window)
     tokens: set[str] = set()
     for match in _PARTY_RE.finditer(window):
         normalized = normalize_party_name(match.group(1))
@@ -543,6 +560,17 @@ def _confirmed_cover_parties(left: CoverIdentity, right: CoverIdentity) -> bool:
     return len(shared) >= 2
 
 
+def _confirmed_wrapper(left: DocumentSignature, right: DocumentSignature) -> bool:
+    """Only merge a wrapped copy if we can verify the full text directly."""
+    if not left.comparison_text or not right.comparison_text:
+        return False
+    inner, outer = sorted((left.comparison_text, right.comparison_text), key=len)
+    # A clipped amount such as "$1" could be the start of "$1 million".
+    if inner[-1].isdigit():
+        return False
+    return f" {inner} " in f" {outer} "
+
+
 def _ar_supersedes(
     newer_cover: CoverIdentity, older_cover: CoverIdentity, *, strong_hit: bool
 ) -> bool:
@@ -642,6 +670,13 @@ def decide_duplicate(
                     return DuplicateDecision(
                         action=DuplicateAction.REVIEW,
                         reason="insufficient_cover_parties",
+                        fingerprint_match=False,
+                        scores=scores,
+                    )
+                if not _confirmed_wrapper(newer_signature, older_signature):
+                    return DuplicateDecision(
+                        action=DuplicateAction.REVIEW,
+                        reason="unconfirmed_copy",
                         fingerprint_match=False,
                         scores=scores,
                     )

@@ -159,6 +159,17 @@ class CoverIdentityTests(unittest.TestCase):
         cover = "STOCK PURCHASE AGREEMENT DATED AS OF MAY 4, 2026 BETWEEN ATLAS, INC. AND JOHN SMITH."
         self.assertEqual(extract_party_tokens(cover + " Atlas, Inc. (the Buyer)"), {"ATLAS"})
 
+    def test_legal_descriptions_do_not_create_counterparties(self) -> None:
+        for description in ("a Delaware Limited Liability Company", "an Ohio Corporation", "a New York LLC"):
+            for name in ("Solar Farm No. 1", "Solar Farm #1"):
+                text = f"between Atlas Holdings, LLC, {description}, and {name}, LLC."
+                with self.subTest(text=text):
+                    self.assertEqual(extract_party_tokens(text), {"ATLAS HOLDINGS", normalize_party_name(name)})
+
+    def test_legal_description_preserves_the_next_company_after_a_comma(self) -> None:
+        text = "BETWEEN ALPHA LLC, A DELAWARE CORPORATION, AND BETA LLC, A NEVADA CORPORATION."
+        self.assertEqual(extract_party_tokens(text), {"ALPHA", "BETA"})
+
     def test_amends_and_restates_detected_for_agreement_title(self) -> None:
         text = "AMENDED AND RESTATED AGREEMENT AND PLAN OF MERGER dated as of April 1, 2021"
         self.assertTrue(extract_cover_identity(text).amends_and_restates)
@@ -381,6 +392,14 @@ class DecideDuplicateTests(unittest.TestCase):
                     decision = decide_duplicate(self.near_sig, newer, self.base_sig, older)
                     self.assertIs(decision.action, DuplicateAction.REVIEW)
                     self.assertEqual(decision.reason, "insufficient_cover_parties")
+
+    def test_changed_terms_cannot_hide_behind_a_matching_template_and_parties(self) -> None:
+        cover = _cover(self.dated, parties=self.parties)
+        for change in ("$10", "$1.00", "$1 million", "ten", "$2"):
+            with self.subTest(change=change):
+                base = _text(0, 3000) + " consideration of "
+                decision = decide_duplicate(_sig(base + "$1"), cover, _sig(base + change), cover)
+                self.assertIs(decision.action, DuplicateAction.REVIEW)
 
     def test_ar_reference_and_one_shared_party_are_insufficient(self) -> None:
         parties = frozenset({"ATLAS"})

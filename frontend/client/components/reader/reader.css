@@ -9,6 +9,15 @@
     &[data-active='true'] {
       @apply bg-primary/10 decoration-primary;
     }
+
+    &:focus-visible {
+      @apply scroll-my-40 outline-2 outline-offset-2 outline-ring;
+    }
+
+    &:focus-visible[aria-description]::after {
+      content: attr(aria-description) / "";
+      @apply pointer-events-none fixed inset-x-3 bottom-20 z-40 mx-auto w-fit max-w-[calc(100%-1.5rem)] rounded-md border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-overlay print:hidden;
+    }
   }
 
   .reader-xref {
