@@ -820,6 +820,15 @@ def section_latest_xml_join_condition():
     )
 
 
+def clause_section_join_condition(clauses: Any, sections: Any):
+    """A clause must belong to this section of this exact document version."""
+    return and_(
+        clauses.section_uuid == sections.section_uuid,
+        clauses.agreement_uuid == sections.agreement_uuid,
+        clauses.xml_version == sections.xml_version,
+    )
+
+
 def parse_section_standard_ids(raw: object) -> list[str]:
     if raw is None:
         return []
@@ -1114,6 +1123,7 @@ __all__ = [
     "parse_section_standard_ids",
     "schema_translate_map",
     "section_latest_xml_join_condition",
+    "clause_section_join_condition",
     "standard_id_filter_expr",
     "standard_id_agreement_filter_expr",
     "year_from_filing_date_value",

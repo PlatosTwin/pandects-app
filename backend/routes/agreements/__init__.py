@@ -117,7 +117,7 @@ def register_agreements_routes(
         "agreements_search",
         "agreements_search",
         url_prefix="/v1/search/agreements",
-        description="Search agreements and return one result per deal with matched section previews.",
+        description="Return one result per agreement with previews of matching sections.",
     )
 
     @agreements_blp.route("")

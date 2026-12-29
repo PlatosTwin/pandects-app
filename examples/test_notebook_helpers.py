@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, Mock
+from unittest.mock import MagicMock, Mock, patch
 
 
 def code_cells(notebook):
@@ -107,6 +107,26 @@ class NotebookExamples(unittest.TestCase):
                 labels, unlabeled = helpers["section_clause_word_totals"](xml)
                 self.assertEqual(labels, expected)
                 self.assertEqual(unlabeled, 2 if expected else 6)
+
+    @unittest.skipUnless(importlib.util.find_spec("pandas"), "requires the example's pandas dependency")
+    def test_agreement_charts_count_distinct_ids_by_filing_year(self):
+        import pandas as pd
+
+        cells = dict(code_cells("agreement_attributes"))
+        frame = pd.DataFrame({
+            "agreement_uuid": ["a", "a", "b", "c", "d"],
+            "year": [2020, 2020, 2020, 2022, None],
+            "deal_type": ["Merger", "Merger", "Tender offer", "Merger", "Merger"],
+        })
+        for sample, expected in [(frame, {2020: 2, 2022: 1}), (frame[:1], {2020: 1}), (frame[-1:], {})]:
+            with self.subTest(expected=expected), patch.object(pd.DataFrame, "plot") as stacked:
+                ns = {"df": sample, "sns": Mock(), "plt": Mock(), "print": Mock()}
+                exec(cells["7a273288-d900-4b31-96d5-d9f12f7b3803"], ns)
+                exec(cells["de0f7cd7-1640-4d97-8a7c-f06b97950536"], ns)
+                self.assertEqual(ns["counts"].set_index("year")["agreements"].to_dict(), expected)
+                self.assertEqual(ns["wide"].sum(axis=1).to_dict(), expected)
+                self.assertEqual(ns["sns"].barplot.called, bool(expected))
+                self.assertEqual(stacked.called, bool(expected))
 
     @unittest.skipUnless(importlib.util.find_spec("pandas"), "requires the example's pandas dependency")
     def test_agreement_composition_counts_words_even_when_most_deals_lack_back_matter(self):

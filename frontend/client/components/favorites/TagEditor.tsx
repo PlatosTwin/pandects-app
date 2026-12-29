@@ -19,6 +19,7 @@ interface TagEditorProps {
   selectedTagIds: string[];
   onTagChange: (tag: FavoriteTag, selected: boolean) => void;
   onTagDeleted: (tagId: string) => void;
+  onCreatingChange?: (creating: boolean) => void;
   showSelectedTags?: boolean;
   triggerLabel?: string;
   helperText?: string;
@@ -28,6 +29,7 @@ export function TagEditor({
   selectedTagIds,
   onTagChange,
   onTagDeleted,
+  onCreatingChange,
   showSelectedTags = true,
   triggerLabel,
   helperText = "Select a tag to attach it now.",
@@ -56,6 +58,7 @@ export function TagEditor({
     const name = newName.trim();
     if (!name) return;
     setCreating(true);
+    onCreatingChange?.(true);
     try {
       const tag = await createTag(name, newColor);
       onTagChange(tag, true);
@@ -68,6 +71,7 @@ export function TagEditor({
       });
     } finally {
       setCreating(false);
+      onCreatingChange?.(false);
     }
   };
 

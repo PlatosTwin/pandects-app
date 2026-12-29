@@ -2350,13 +2350,17 @@ class McpTests(McpFixtureCase):
         )
         self.addCleanup(
             run,
+            "UPDATE clauses SET xml_version = 1 WHERE agreement_uuid = 'a1' AND module = 'tax'",
             "DELETE FROM latest_sections_search_standard_ids WHERE standard_id = 'ma.old'",
             "DELETE FROM xml WHERE agreement_uuid = 'a1' AND version = 2",
             "UPDATE xml SET latest = 1, status = 'verified' WHERE agreement_uuid = 'a1' AND version = 1",
         )
-        for state in ("superseded", "unverified"):
+        for state in ("superseded", "stale parent section", "unverified"):
+            if state == "stale parent section":
+                run("UPDATE clauses SET xml_version = 2 WHERE agreement_uuid = 'a1' AND module = 'tax'")
             if state == "unverified":
                 run(
+                    "UPDATE clauses SET xml_version = 1 WHERE agreement_uuid = 'a1' AND module = 'tax'",
                     "UPDATE xml SET latest = 0 WHERE agreement_uuid = 'a1' AND version = 2",
                     "UPDATE xml SET latest = 1, status = NULL WHERE agreement_uuid = 'a1' AND version = 1",
                 )

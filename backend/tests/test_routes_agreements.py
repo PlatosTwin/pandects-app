@@ -379,6 +379,54 @@ class AgreementRoutesTests(MainRoutesTestCase):
             ["example-1", "example-2", "example-3"],
         )
 
+    def test_agreement_search_rejects_stale_matches_beyond_the_preview_limit(self):
+        self._seed_text_search_rows()
+        self.addCleanup(self._clear_text_search_rows)
+        rows = [{"id": f"extra-{n}", "position": n} for n in (2, 3, 4)]
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text(
+                "INSERT INTO sections (agreement_uuid, section_uuid, xml_version, article_order, "
+                "section_order, xml_content) VALUES ('a1', :id, 2, 1, :position, '<section>Termination fee</section>')"
+            ), rows)
+            conn.execute(text(
+                "INSERT INTO latest_sections_search (agreement_uuid, section_uuid, filing_date, target, "
+                "acquirer, verified, url, section_standard_ids) VALUES "
+                "('a1', :id, '2020-01-01', 'T', 'A', 1, 'http://x', '[\"s1\"]')"
+            ), rows)
+            conn.execute(text(
+                "INSERT INTO latest_sections_search_standard_ids (agreement_uuid, section_uuid, "
+                "standard_id) VALUES ('a1', :id, 's1')"
+            ), rows)
+            conn.execute(text(
+                "INSERT INTO section_text_search (section_uuid, agreement_uuid, xml_version, "
+                "normalized_text, updated_at) VALUES (:id, 'a1', 2, 'termination fee', '2026-10-01')"
+            ), rows)
+
+        with self._sqlite_text_search():
+            for state in ("current", "superseded", "missing"):
+                with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                    if state == "superseded":
+                        # The section and text index agree with each other, but not with the reader.
+                        conn.execute(text("UPDATE sections SET xml_version = 1 WHERE section_uuid = 'extra-4'"))
+                        conn.execute(text("UPDATE section_text_search SET xml_version = 1 WHERE section_uuid = 'extra-4'"))
+                    elif state == "missing":
+                        conn.execute(text("DELETE FROM sections WHERE section_uuid = 'extra-4'"))
+                for query in ("standard_id=s1", "text_query=termination+fee", "text_query=fee&text_match_mode=all_terms"):
+                    with self.subTest(state=state, query=query):
+                        path = f"/v1/search/agreements?{query}&page_size=1&count_mode=exact"
+                        first = self.client.get(path)
+                        self.assertEqual(first.status_code, 200)
+                        self.assertEqual(first.get_json()["total_count"], 2)
+                        self.assertEqual(first.get_json()["results"][0]["agreement_uuid"], "a2")
+                        second = self.client.get(path + "&page=2")
+                        if state == "current":
+                            result, = second.get_json()["results"]
+                            self.assertEqual(result["match_count"], 4)
+                            self.assertEqual(len(result["matched_sections"]), 3)
+                            self.assertEqual(result["matched_sections"][-1]["section_uuid"], "extra-3")
+                        else:
+                            assert_error(self, second, 503, "service_unavailable")
+
     def test_search_agreements_section_uuid_filter(self):
         client = self.app.test_client()
         res = client.get(

@@ -120,24 +120,68 @@ it("clears an existing note only on request and leaves the project and tags unto
   expect(api.setFavoriteTags).not.toHaveBeenCalled();
 });
 
-it("keeps a removed tag off the draft when creating another tag finishes later", async () => {
-  let finish!: (result: Awaited<ReturnType<typeof api.createTag>>) => void;
-  api.createTag.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
-  show();
-  editStar();
+async function startTag(name: string) {
+  type Created = Awaited<ReturnType<typeof api.createTag>>;
+  let resolve!: (result: Created) => void;
+  let reject!: (error: Error) => void;
+  api.createTag.mockReturnValueOnce(new Promise<Created>((done, fail) => { resolve = done; reject = fail; }));
   fireEvent.click(await screen.findByRole("button", { name: "Edit tags" }));
-  fireEvent.change(screen.getByLabelText("New tag name"), { target: { value: "Review" } });
+  fireEvent.change(screen.getByLabelText("New tag name"), { target: { value: name } });
   fireEvent.click(screen.getByRole("button", { name: "Create" }));
   fireEvent.click(await screen.findByRole("button", { name: "Done" }));
+  return {
+    finish: (id: string) => resolve({
+      tag: { id, name, color: "blue", created_at: null }, created: true,
+    }),
+    fail: () => reject(new Error("offline")),
+  };
+}
+
+it("waits for a new tag after Done before saving with the button or Enter", async () => {
+  show();
+  editStar();
+  const creation = await startTag("Review");
   fireEvent.click(screen.getByRole("button", { name: "Remove tag Compare" }));
-  await act(async () => finish({
-    tag: { id: "new", name: "Review", color: "blue", created_at: null },
-    created: true,
-  }));
+  const note = screen.getByRole("textbox", { name: "Favorite note" });
+  fireEvent.change(note, { target: { value: "Updated note" } });
+  expect(screen.getByRole("button", { name: "Save" })).toHaveProperty("disabled", true);
+  fireEvent.keyDown(note, { key: "Enter" });
+  expect(api.patchFavorite).not.toHaveBeenCalled();
+  expect(api.setFavoriteTags).not.toHaveBeenCalled();
+  await act(async () => creation.finish("new"));
   expect(await screen.findByRole("button", { name: "Remove tag Review" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Remove tag Compare" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(api.setFavoriteTags).toHaveBeenCalledExactlyOnceWith("f", ["new"]));
+  expect(api.patchFavorite).toHaveBeenCalledExactlyOnceWith("f", { note: "Updated note" });
+});
+
+it("ignores a canceled editor's late tag without unlocking a newer draft", async () => {
+  show();
+  editStar();
+  const canceled = await startTag("Earlier");
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  editStar();
+  expect(await screen.findByRole("button", { name: "Save" })).toHaveProperty("disabled", false);
+  const current = await startTag("Review");
+  await act(async () => canceled.finish("old"));
+  expect(screen.queryByRole("button", { name: "Remove tag Earlier" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Save" })).toHaveProperty("disabled", true);
+  await act(async () => current.finish("new"));
+  fireEvent.keyDown(screen.getByRole("textbox", { name: "Favorite note" }), { key: "Enter" });
+  await waitFor(() => expect(api.setFavoriteTags).toHaveBeenCalledExactlyOnceWith("f", ["t", "new"]));
+});
+
+it("can still save the note if tag creation fails", async () => {
+  show();
+  editStar();
+  const creation = await startTag("Review");
+  const note = screen.getByRole("textbox", { name: "Favorite note" });
+  fireEvent.change(note, { target: { value: "Keep this draft" } });
+  await act(async () => creation.fail());
+  fireEvent.keyDown(note, { key: "Enter" });
+  await waitFor(() => expect(api.patchFavorite).toHaveBeenCalledWith("f", { note: "Keep this draft" }));
+  expect(api.setFavoriteTags).not.toHaveBeenCalled();
 });
 
 it("does not create or overwrite a favorite if its details fail to load", async () => {

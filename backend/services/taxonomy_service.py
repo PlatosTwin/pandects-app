@@ -28,6 +28,7 @@ from backend.models.main_db import (
     Agreements,
     Clauses,
     LatestSectionsSearchStandardId,
+    Sections,
     TaxClauseAssignment,
     TaxClauseTaxonomyL1,
     TaxClauseTaxonomyL2,
@@ -35,6 +36,7 @@ from backend.models.main_db import (
     TaxonomyL1,
     TaxonomyL2,
     TaxonomyL3,
+    clause_section_join_condition,
     database_cache_scope,
     xml_latest_ok_filter,
 )
@@ -317,7 +319,7 @@ def tax_clause_taxonomy_clause_counts() -> dict[str, int]:
     """Tax clauses per tax-taxonomy node, clauses inside representations included.
 
     Same gates as ``/v1/tax-clauses`` with ``include_rep_warranty=true``: tax
-    module, eligible agreement, latest valid XML. A parent counts the distinct
+    module, eligible agreement, parent section in the latest valid XML. A parent counts the distinct
     clauses tagged with it or any descendant.
     """
 
@@ -329,6 +331,7 @@ def tax_clause_taxonomy_clause_counts() -> dict[str, int]:
         rows = db.session.execute(
             select(TaxClauseAssignment.clause_uuid, TaxClauseAssignment.standard_id)
             .join(Clauses, Clauses.clause_uuid == TaxClauseAssignment.clause_uuid)
+            .join(Sections, clause_section_join_condition(Clauses, Sections))
             .join(Agreements, Agreements.agreement_uuid == Clauses.agreement_uuid)
             .join(
                 XML,

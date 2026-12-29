@@ -91,10 +91,11 @@ function StarControl({
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [popoverOpen, setPopoverOpen] = useState(false);
-  const [original, setOriginal] = useState<FavoriteDetails | null>(null);
+  const [original, setOriginal] = useState<(FavoriteDetails & { request: number }) | null>(null);
   const openRequest = useRef(0);
   const [note, setNote] = useState("");
   const [savingNote, setSavingNote] = useState(false);
+  const [creatingTag, setCreatingTag] = useState(false);
   const [draftTagIds, setDraftTagIds] = useState<string[]>([]);
   const [draftProjectId, setDraftProjectId] = useState<string | null>(null);
   const [optimisticStarred, setOptimisticStarred] = useState<boolean | null>(
@@ -220,6 +221,7 @@ function StarControl({
     if (popoverOpen) return;
     const request = ++openRequest.current;
     setOriginal(null);
+    setCreatingTag(false);
     setPopoverOpen(true);
     onEditorOpenChange?.(true);
     try {
@@ -238,7 +240,7 @@ function StarControl({
       }
       if (request !== openRequest.current) return;
       if (!details) throw new Error("Favorite unavailable");
-      setOriginal(details);
+      setOriginal({ ...details, request });
       setNote(details.note ?? "");
       setDraftTagIds(details.tags.map((tag) => tag.id));
       setDraftProjectId(details.project_id);
@@ -293,7 +295,7 @@ function StarControl({
   });
 
   const handleSaveNote = useCallback(async () => {
-    if (!original || savingNote) return;
+    if (!original || savingNote || creatingTag) return;
     setSavingNote(true);
     try {
       const existingIds = original.tags.map((t) => t.id).sort();
@@ -326,6 +328,7 @@ function StarControl({
   }, [
     original,
     savingNote,
+    creatingTag,
     closeEditor,
     draftTagIds,
     draftProjectId,
@@ -336,7 +339,7 @@ function StarControl({
   ]);
 
   const draftTags = tags.filter((tag) => draftTagIds.includes(tag.id));
-  const canSaveNote = !savingNote && Boolean(original);
+  const canSaveNote = !savingNote && !creatingTag && Boolean(original);
 
   const removeDraftTag = (id: string) => setDraftTagIds((ids) => ids.filter((value) => value !== id));
 
@@ -409,7 +412,12 @@ function StarControl({
                   </div>
                   <TagEditor
                     selectedTagIds={draftTagIds}
+                    onCreatingChange={(creating) => {
+                      if (original.request === openRequest.current) setCreatingTag(creating);
+                    }}
                     onTagChange={({ id }, selected) => {
+                      // A tag created in a canceled editor belongs only to the catalog.
+                      if (original.request !== openRequest.current) return;
                       if (selected) setDraftTagIds((ids) => ids.includes(id) ? ids : [...ids, id]);
                       else removeDraftTag(id);
                     }}
@@ -418,6 +426,7 @@ function StarControl({
                     triggerLabel={draftTagIds.length === 0 ? "Add tags" : "Edit tags"}
                     helperText="Select tags, then save."
                   />
+                  {creatingTag && <p role="status" className="text-xs text-muted-foreground">Creating tag…</p>}
                   <div className="flex min-h-7 flex-wrap items-center gap-1.5 pt-1">
                     {draftTags.length > 0 ? (
                       draftTags.map((tag) => (

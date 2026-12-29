@@ -2247,8 +2247,7 @@ tags:
 - name: tax-clauses
   description: List tax clause precedents extracted from merger agreements
 - name: agreements_search
-  description: Search agreements and return one result per deal with matched section
-    previews.
+  description: Return one result per agreement with previews of matching sections.
 - name: taxonomy
   description: Access the Pandects agreement taxonomy
 - name: tax-clause-taxonomy

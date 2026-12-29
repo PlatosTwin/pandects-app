@@ -11,12 +11,12 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-37 changes: 2 breaking, 25 notable, 10 minor.
+39 changes: 2 breaking, 25 notable, 12 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
-| API | 1 | 12 | 3 | 16 |
+| API | 1 | 12 | 5 | 18 |
 | MCP | 1 | 11 | 5 | 17 |
 | Docs | – | – | 2 | 2 |
 | Pipeline | – | 1 | – | 1 |
@@ -141,7 +141,7 @@ the MCP surface. Machine-readable version:
 
   Some triggers referred to the original database or its users and could stop an import into a new database. For earlier downloads, use the import command in the Bulk Data Schema guide to skip these triggers. The tables and their rows are unchanged.
 
-### Minor (10)
+### Minor (12)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -154,6 +154,14 @@ the MCP surface. Machine-readable version:
 - **API:** Agreement searches with both taxonomy and deal filters avoid a slow section scan.
 
   The search finds matching agreements first, then counts matching sections and loads previews only for agreements on the requested page.
+
+- **API:** Agreement search checks all matched sections on the page, including those beyond the three previews.
+
+  GET /v1/search/agreements returns HTTP 503 if a match refers to an outdated section. Retry the page after the index refreshes.
+
+- **API:** Tax search and taxonomy counts require a current parent section.
+
+  GET /v1/tax-clauses, tax taxonomy counts, and MCP search_tax_clauses exclude clauses whose parent section belongs to another agreement or XML version, or is missing.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 

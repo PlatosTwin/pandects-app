@@ -21,14 +21,16 @@ vi.mock("@/hooks/use-insights", () => ({
 
 afterEach(cleanup);
 
-it("explains the difference between deal counts and reported values on both tables", () => {
+it("explains how agreements for the same deal and missing prices affect rankings", () => {
   render(<Leaderboards />);
-  expect(screen.getByText(/Deals without a reported price contribute only to the count/)).toBeTruthy();
+  expect(screen.getByText(/Each agreement counts separately/)).toBeTruthy();
+  expect(screen.getByText(/Agreements without a reported price contribute only to the count/)).toBeTruthy();
+  expect(screen.getAllByRole("columnheader", { name: /Agreements/ })).toHaveLength(2);
   expect(screen.getAllByRole("columnheader", { name: "Reported value" })).toHaveLength(2);
 });
 
 it.each([
-  ["Buy-Side Counsel", "Deal count", "deal count", "16.7% of top 15", 15],
+  ["Buy-Side Counsel", "Count", "agreement count", "16.7% of top 15", 15],
   ["Sell-Side Counsel", "Value", "transaction value", "70.0% of top 3", 3],
 ] as const)("identifies the firms behind each annual share in %s by %s", async (name, metric, label, share, count) => {
   render(<ResponsiveContainer width={960} height={380}><Leaderboards /></ResponsiveContainer>);

@@ -302,6 +302,19 @@ unreleased:
     If a page includes a match from an outdated section index without a
     matching current section, search_agreements and list_agreements
     return a retryable error. Retry the page with the same filters.
+- type: api
+  severity: minor
+  summary: 'Agreement search checks all matched sections on the page, including those beyond the three previews.'
+  details: >
+    GET /v1/search/agreements returns HTTP 503 if a match refers to an outdated
+    section. Retry the page after the index refreshes.
+- type: api
+  severity: minor
+  summary: 'Tax search and taxonomy counts require a current parent section.'
+  details: >
+    GET /v1/tax-clauses, tax taxonomy counts, and MCP search_tax_clauses
+    exclude clauses whose parent section belongs to another agreement or
+    XML version, or is missing.
 
 releases:
 - version: '2026-12-26'

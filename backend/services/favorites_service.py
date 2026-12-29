@@ -20,11 +20,11 @@ from datetime import datetime
 from typing import Any, cast
 
 from marshmallow import Schema
-from sqlalchemy import and_, func
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from backend.services.filtering import agreement_is_public_eligible_expr
-from backend.models.main_db import year_from_filing_date_value
+from backend.models.main_db import clause_section_join_condition, year_from_filing_date_value
 from backend.core.deps import AccessContextProtocol, UserLikeProtocol
 from backend.services.agreements.metadata import to_float_or_none
 from backend.services.taxonomy_service import standard_id_labels
@@ -317,11 +317,7 @@ def resolve_favorite_locations(
                 sections.section_title, clauses.anchor_label, func.substr(clauses.clause_text, 1, 200),
             )
             .select_from(clauses)
-            .join(sections, and_(
-                sections.section_uuid == clauses.section_uuid,
-                sections.agreement_uuid == clauses.agreement_uuid,
-                sections.xml_version == clauses.xml_version,
-            ))
+            .join(sections, clause_section_join_condition(clauses, sections))
             .join(deps.XML, deps._section_latest_xml_join_condition())
             .join(agreements, agreements.agreement_uuid == clauses.agreement_uuid)
             .filter(

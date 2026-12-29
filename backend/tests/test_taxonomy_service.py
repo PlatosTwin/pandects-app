@@ -48,6 +48,9 @@ class TaxonomyServiceTests(MainDbTestCase):
                 "('d1.ns.fo', 's4', 'a2'), "
                 # a3 is gated and unverified: search hides it, so counts must too.
                 "('t1.fees.co', 's5', 'a3'), ('d1.ns.fo', 's5', 'a3')",
+                "INSERT INTO sections (agreement_uuid, section_uuid, xml_version, xml_content) VALUES "
+                "('a1', 's1', 1, '<section/>'), ('a2', 's2', 1, '<section/>'), "
+                "('a3', 's5', 1, '<section/>'), ('a2', 'old', 0, '<section/>')",
                 "INSERT INTO clauses (clause_uuid, agreement_uuid, section_uuid, xml_version, module, clause_order, "
                 "start_char, end_char, clause_text, source_method, context_type) VALUES "
                 "('c1', 'a1', 's1', 1, 'tax', 1, 0, 5, 'x', 'm', 'operative'), "
@@ -55,7 +58,10 @@ class TaxonomyServiceTests(MainDbTestCase):
                 "('c3', 'a2', 's2', 1, 'tax', 2, 0, 5, 'x', 'm', 'rep_warranty'), "
                 "('c4', 'a3', 's5', 1, 'tax', 1, 0, 5, 'x', 'm', 'operative'), "
                 "('c5', 'a1', 's1', 1, 'other', 2, 0, 5, 'x', 'm', 'operative'), "
-                "('c6', 'a1', 's1', 1, 'tax', 3, 0, 5, 'x', 'm', 'rep_warranty')",
+                "('c6', 'a1', 's1', 1, 'tax', 3, 0, 5, 'x', 'm', 'rep_warranty'), "
+                # Neither an old section nor one from a different agreement is a valid parent.
+                "('c7', 'a2', 'old', 1, 'tax', 1, 0, 5, 'x', 'm', 'operative'), "
+                "('c8', 'a1', 's2', 1, 'tax', 3, 0, 5, 'x', 'm', 'operative')",
                 "CREATE TABLE IF NOT EXISTS agreement_filter_option_summary ("
                 "field_name TEXT NOT NULL, option_value TEXT NOT NULL, agreement_count INTEGER NOT NULL)",
                 "INSERT INTO agreement_filter_option_summary (field_name, option_value, agreement_count) VALUES "
@@ -65,7 +71,8 @@ class TaxonomyServiceTests(MainDbTestCase):
                 "('c1', 'tax.op.transfer', 1), ('c1', 'tax.op.allocation', 1), "
                 "('c2', 'tax.op.transfer', 1), ('c3', 'tax.op.transfer', 1), "
                 "('c4', 'tax.op.transfer', 1), ('c5', 'tax.op.transfer', 1), "
-                "('c6', 'tax.firpta', 1), ('c6', 'tax.op.allocation', 1), ('c6', 'tax.rep.outside', 1)",
+                "('c6', 'tax.firpta', 1), ('c6', 'tax.op.allocation', 1), ('c6', 'tax.rep.outside', 1), "
+                "('c7', 'tax.op.transfer', 1), ('c8', 'tax.op.transfer', 1)",
             ]
             with engine.begin() as conn:
                 for statement in statements:

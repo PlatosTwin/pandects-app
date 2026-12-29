@@ -313,9 +313,8 @@ def _search_agreements_by_clause(
             matches.filter(source.agreement_uuid.in_(agreement_ids)).distinct().subquery()
         )
         matched = page_matches.c
-        # DISTINCT keeps MariaDB from merging this projection into the
-        # join and reading a full XML row for every candidate. The document
-        # order index covers all four columns for the selected agreements.
+        # Separate DISTINCT projections let MariaDB use the document order
+        # and agreement/version indexes without reading every section's XML.
         positions = (
             db.session.query(
                 sections.agreement_uuid,
@@ -327,11 +326,19 @@ def _search_agreements_by_clause(
             .distinct()
             .subquery()
         )
+        served = (
+            db.session.query(sections.agreement_uuid, sections.section_uuid)
+            .join(deps.XML, section_latest_xml_join_condition())
+            .filter(sections.agreement_uuid.in_(agreement_ids))
+            .distinct()
+            .subquery()
+        )
         ranked = (
             db.session.query(
                 matched.agreement_uuid,
                 matched.section_uuid,
                 func.count().over(partition_by=matched.agreement_uuid).label("match_count"),
+                func.count(served.c.section_uuid).over(partition_by=matched.agreement_uuid).label("served_count"),
                 func.row_number().over(
                     partition_by=matched.agreement_uuid,
                     order_by=[positions.c.article_order, positions.c.section_order, matched.section_uuid],
@@ -342,6 +349,11 @@ def _search_agreements_by_clause(
                 (positions.c.agreement_uuid == matched.agreement_uuid)
                 & (positions.c.section_uuid == matched.section_uuid),
             )
+            .outerjoin(
+                served,
+                (served.c.agreement_uuid == matched.agreement_uuid)
+                & (served.c.section_uuid == matched.section_uuid),
+            )
             .subquery()
         )
         preview_rows = cast(
@@ -350,6 +362,7 @@ def _search_agreements_by_clause(
                 ranked.c.agreement_uuid,
                 ranked.c.section_uuid,
                 ranked.c.match_count,
+                ranked.c.served_count,
                 latest.article_title,
                 latest.section_title,
                 latest.section_standard_ids,
@@ -368,6 +381,8 @@ def _search_agreements_by_clause(
         )
         for row in preview_rows:
             row_map = row_mapping_as_dict(row)
+            if row_map["served_count"] != row_map["match_count"]:
+                raise SectionIndexUnavailable()
             agreement_id = row_map.get("agreement_uuid")
             if not isinstance(agreement_id, str):
                 continue
@@ -410,23 +425,6 @@ def _agreement_results_for_ids(
     """Hydrate a page of agreement ids into result rows, preserving page order."""
     if not agreement_ids:
         return []
-
-    # Both match plans use the search index. Check only the previews on this
-    # page against the reader's XML, keeping the join out of the count plans.
-    sections = deps.Sections
-    previews = {
-        (agreement_id, preview["section_uuid"])
-        for agreement_id in agreement_ids
-        for preview in matched_sections_by_agreement.get(agreement_id, [])
-    }
-    served = (
-        deps.db.session.query(sections.agreement_uuid, sections.section_uuid)
-        .join(deps.XML, section_latest_xml_join_condition())
-        .filter(sections.section_uuid.in_([section_id for _, section_id in previews]))
-        .all()
-    )
-    if set(served) != previews:
-        raise SectionIndexUnavailable()
 
     agreements = deps.Agreements
     detail_rows = cast(
@@ -705,14 +703,24 @@ def _text_matched_sections(
             columns=[
                 latest.agreement_uuid.label("agreement_uuid"),
                 latest.section_uuid.label("section_uuid"),
-                section_text_matches_source(sections, section_text_search).label("source_current"),
+                (
+                    section_text_matches_source(sections, section_text_search)
+                    & deps.XML.version.is_not(None)
+                ).label("source_current"),
                 sections.article_order.label("article_order"),
                 sections.section_order.label("section_order"),
             ],
             section_predicates=section_predicates,
             text_predicates=text_predicates,
         )
-        .join(sections, sections.section_uuid == latest.section_uuid)
+        # Preserve missing or superseded matches so they fail the page
+        # instead of silently disappearing from the agreement's count.
+        .outerjoin(
+            sections,
+            (sections.section_uuid == latest.section_uuid)
+            & (sections.agreement_uuid == latest.agreement_uuid),
+        )
+        .outerjoin(deps.XML, section_latest_xml_join_condition())
         .filter(section_text_search.agreement_uuid.in_(agreement_ids))
         .execution_options(max_statement_time=TEXT_SEARCH_MAX_STATEMENT_SECONDS)
         .all(),
