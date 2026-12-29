@@ -1,52 +1,7 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from "react";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { readLocalStorage, writeLocalStorage } from "@/lib/storage";
 import { listenForWind } from "./bamboo-wind";
 import "./AboutBamboo.css";
-
-const visitKey = "pandects.about.bamboo";
-const interval = 5;
-const desktop = "(min-width: 1024px) and (hover: hover) and (pointer: fine)";
-
-export function AboutBamboo() {
-  const isDesktop = useMediaQuery(desktop);
-  const counted = useRef(false);
-  const [show, setShow] = useState(false);
-
-  useEffect(() => {
-    if (!isDesktop || counted.current) return;
-
-    let cancelled = false;
-    const recordVisit = () => {
-      if (cancelled || counted.current) return;
-      counted.current = true;
-
-      // Remember only the position in the cycle. Zero starts visits 1, 6, 11, …
-      const saved = Number(readLocalStorage(visitKey));
-      const position = Number.isInteger(saved) && saved >= 0 && saved < interval ? saved : 0;
-      const next = String((position + 1) % interval);
-      writeLocalStorage(visitKey, next);
-      // Skip the egg if storage is blocked, so it won't replay on every visit.
-      if (position === 0 && readLocalStorage(visitKey) === next) setShow(true);
-    };
-
-    const frame = requestAnimationFrame(() => {
-      // Two newly opened About tabs can reach the first paint together.
-      if (navigator.locks) {
-        void navigator.locks.request(visitKey, recordVisit).catch(recordVisit);
-      } else {
-        recordVisit();
-      }
-    });
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(frame);
-    };
-  }, [isDesktop]);
-
-  // A temporary resize must neither discard the first visit nor restart it.
-  return show ? <Bamboo visible={isDesktop} /> : null;
-}
 
 type Stroke = {
   d: string;
@@ -399,7 +354,7 @@ function Crown() {
   );
 }
 
-function Bamboo({ visible }: { visible: boolean }) {
+export function Bamboo({ visible }: { visible: boolean }) {
   const svg = useRef<SVGSVGElement>(null);
   const allowMotion = useMediaQuery("(prefers-reduced-motion: no-preference)");
   useEffect(() => {
