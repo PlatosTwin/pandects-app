@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import exampleSources from "@/data/example-agreement-sources.json";
 import example from "@/data/example-agreement.json";
 import { publisher, sourcesFor, type DealSource } from "@/lib/deal-sources";
@@ -19,6 +19,8 @@ const filing: DealSource = {
   quote: null,
 };
 
+// The first load of the card can take longer than a query waits.
+beforeAll(async () => { await import("./SourceCard"); });
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 });
