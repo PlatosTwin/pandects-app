@@ -92,6 +92,14 @@ curl -G "https://api.pandects.org/v1/sections" \
   --data-urlencode "text_query=governing law" -d year=2023
 ```
 
+## Filter by private equity involvement
+
+Use `target_pe=true` for targets where a named private equity buyout sponsor holds a majority stake or controls the company. A minority investment alone does not qualify.
+
+Use `acquirer_pe=true` when the buyer is a sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name has `acquirer_pe=0`, even if its sponsor controls it.
+
+Both filters accept `true` and `false`. Responses use `1` for yes, `0` for no, and `null` for unknown. Omit the filter to include unknowns.
+
 ## Pagination and counts
 
 Use `page` on both search endpoints. To search tax clauses, use `/v1/tax-clauses` with `tax_standard_id` and repeat `year` for each filing year.

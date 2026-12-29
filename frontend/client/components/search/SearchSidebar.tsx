@@ -17,6 +17,7 @@ import { CheckboxFilter, CheckboxList } from "@/components/search/CheckboxFilter
 import { TextFilter } from "@/components/search/TextFilter";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { formatIndustry } from "@/lib/naics";
+import { PE_LABELS } from "@/lib/private-equity";
 import type { SearchMode, SearchQueryFilters } from "@shared/search";
 import { ValueRangeFilter, YearRangeFilter } from "@/pages/search/RangeFacets";
 import {
@@ -66,7 +67,7 @@ const GROUP_TITLES: Record<FacetGroupId, string> = {
   advanced: "Advanced",
 };
 
-const PE_LABELS: Record<string, string> = { true: "PE-backed", false: "Not PE-backed" };
+const PE_VALUES: Record<string, string> = { true: "Yes", false: "No" };
 
 function FacetGroup({
   title,
@@ -285,18 +286,18 @@ export function SearchSidebar({
           onToggle={toggle("acquirer_type")}
         />
         <CheckboxList
-          label="Target private equity"
+          label={PE_LABELS.target_pe}
           options={PE_OPTIONS}
           selectedValues={filters.target_pe ?? []}
           onToggle={toggle("target_pe")}
-          formatOption={(value) => PE_LABELS[value] ?? value}
+          formatOption={(value) => PE_VALUES[value] ?? value}
         />
         <CheckboxList
-          label="Acquirer private equity"
+          label={PE_LABELS.acquirer_pe}
           options={PE_OPTIONS}
           selectedValues={filters.acquirer_pe ?? []}
           onToggle={toggle("acquirer_pe")}
-          formatOption={(value) => PE_LABELS[value] ?? value}
+          formatOption={(value) => PE_VALUES[value] ?? value}
         />
       </>
     ),

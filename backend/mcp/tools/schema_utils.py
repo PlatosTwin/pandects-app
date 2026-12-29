@@ -273,7 +273,6 @@ def _structured_filter_properties(*, include_cursor: bool = False, include_xml: 
         elif field_name in {"target_pe", "acquirer_pe"}:
             properties[field_name] = _enum_array_schema(
                 ("true", "false"),
-                description="Boolean-like PE filter values encoded as strings.",
                 examples=[["true"]],
             )
         else:

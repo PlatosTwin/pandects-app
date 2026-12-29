@@ -11,15 +11,15 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-54 changes: 2 breaking, 30 notable, 22 minor.
+56 changes: 2 breaking, 32 notable, 22 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
 | API | 1 | 14 | 9 | 24 |
 | MCP | 1 | 13 | 7 | 21 |
-| Docs | – | – | 4 | 4 |
-| Pipeline | – | 2 | 2 | 4 |
+| Docs | – | 1 | 4 | 5 |
+| Pipeline | – | 3 | 2 | 5 |
 
 ### Breaking (2)
 
@@ -35,7 +35,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (30)
+### Notable (32)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -153,6 +153,12 @@ the MCP surface. Machine-readable version:
 
 - **MCP:** Section tools preserve amounts that start with a decimal point, such as $.50 million.
 
+- **Docs:** Distinguish sponsor control of a target from the role of a private equity buyer.
+
+  The app, REST API, and MCP descriptions now distinguish the two flags. A sponsor must own a majority of the target or control it for target_pe. For acquirer_pe, the buyer must be a sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name has acquirer_pe set to zero. This clarification leaves the data and filters unchanged.
+
+  **Tables:** `agreements`
+
 - **Pipeline:** Public SQL exports omit database triggers, routines, and events.
 
   Some triggers referred to the original database or its users and could stop an import into a new database. For earlier downloads, use the import command in the Bulk Data Schema guide to skip these triggers. The tables and their rows are unchanged.
@@ -160,6 +166,12 @@ the MCP surface. Machine-readable version:
 - **Pipeline:** Keep conflicting groups of similar filings for review during ingestion.
 
   Every pair in a proposed group must qualify as duplicates. A match to a third filing no longer suffices to combine two distinct exhibits from one SEC filing. The rule applies within a batch and when comparing new filings with the existing corpus. The import excludes invalid filings and manually retired copies from automatic matching. It preserves both sides of open reviews and sends proposed removals of verified or processed agreements to review. Daily staging keeps each candidate until the full comparison. Filings with existing secondary links also stay available for review.
+
+  **Tables:** `agreements`
+
+- **Pipeline:** Keep new filings in the processing queue when regular ingestion resumes.
+
+  Each day's filings, processing list, and progress date now commit together. After a retry, processing includes surviving agreements from earlier days even if no further SEC indexes remain to read.
 
   **Tables:** `agreements`
 

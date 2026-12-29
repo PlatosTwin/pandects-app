@@ -408,6 +408,24 @@ unreleased:
     it immediately. Publication and restore checks now require the index
     to contain exactly the eligible agreements with current verified XML.
   tables: [agreement_index_summary, agreements, xml]
+- type: docs
+  severity: notable
+  summary: 'Distinguish sponsor control of a target from the role of a private equity buyer.'
+  details: >
+    The app, REST API, and MCP descriptions now distinguish the two flags.
+    A sponsor must own a majority of the target or control it for target_pe.
+    For acquirer_pe, the buyer must be a sponsor, its fund, or its acquisition
+    vehicle. A portfolio company buying in its own name has acquirer_pe set
+    to zero. This clarification leaves the data and filters unchanged.
+  tables: [agreements]
+- type: pipeline
+  severity: notable
+  summary: 'Keep new filings in the processing queue when regular ingestion resumes.'
+  details: >
+    Each day's filings, processing list, and progress date now commit
+    together. After a retry, processing includes surviving agreements
+    from earlier days even if no further SEC indexes remain to read.
+  tables: [agreements]
 
 releases:
 - version: '2026-12-26'

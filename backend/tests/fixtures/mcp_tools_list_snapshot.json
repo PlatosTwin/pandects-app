@@ -194,7 +194,7 @@
           "items": {
             "type": "string"
           },
-          "description": "public or private (PE-backed buyers: acquirer_pe)."
+          "description": "public or private."
         },
         "target_counsel": {
           "type": "array",
@@ -261,7 +261,7 @@
               "false"
             ]
           },
-          "description": "Target is PE-owned or -backed.",
+          "description": "Buyout sponsor has a majority stake or control.",
           "examples": [
             [
               "true"
@@ -277,7 +277,7 @@
               "false"
             ]
           },
-          "description": "Acquirer is PE-owned or -backed.",
+          "description": "PE sponsor, fund, or acquisition vehicle. Excludes portfolio companies.",
           "examples": [
             [
               "true"
@@ -789,7 +789,7 @@
           "items": {
             "type": "string"
           },
-          "description": "public or private (PE-backed buyers: acquirer_pe)."
+          "description": "public or private."
         },
         "target_counsel": {
           "type": "array",
@@ -856,7 +856,7 @@
               "false"
             ]
           },
-          "description": "Target is PE-owned or -backed.",
+          "description": "Buyout sponsor has a majority stake or control.",
           "examples": [
             [
               "true"
@@ -872,7 +872,7 @@
               "false"
             ]
           },
-          "description": "Acquirer is PE-owned or -backed.",
+          "description": "PE sponsor, fund, or acquisition vehicle. Excludes portfolio companies.",
           "examples": [
             [
               "true"
@@ -1493,7 +1493,7 @@
           "items": {
             "type": "string"
           },
-          "description": "public or private (PE-backed buyers: acquirer_pe)."
+          "description": "public or private."
         },
         "target_counsel": {
           "type": "array",
@@ -1560,7 +1560,7 @@
               "false"
             ]
           },
-          "description": "Target is PE-owned or -backed.",
+          "description": "Buyout sponsor has a majority stake or control.",
           "examples": [
             [
               "true"
@@ -1576,7 +1576,7 @@
               "false"
             ]
           },
-          "description": "Acquirer is PE-owned or -backed.",
+          "description": "PE sponsor, fund, or acquisition vehicle. Excludes portfolio companies.",
           "examples": [
             [
               "true"
@@ -2071,7 +2071,7 @@
           "items": {
             "type": "string"
           },
-          "description": "public or private (PE-backed buyers: acquirer_pe)."
+          "description": "public or private."
         },
         "target_counsel": {
           "type": "array",
@@ -2138,7 +2138,7 @@
               "false"
             ]
           },
-          "description": "Target is PE-owned or -backed.",
+          "description": "Buyout sponsor has a majority stake or control.",
           "examples": [
             [
               "true"
@@ -2154,7 +2154,7 @@
               "false"
             ]
           },
-          "description": "Acquirer is PE-owned or -backed.",
+          "description": "PE sponsor, fund, or acquisition vehicle. Excludes portfolio companies.",
           "examples": [
             [
               "true"
@@ -2448,13 +2448,15 @@
                 "type": [
                   "integer",
                   "null"
-                ]
+                ],
+                "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown."
               },
               "acquirer_pe": {
                 "type": [
                   "integer",
                   "null"
-                ]
+                ],
+                "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown."
               },
               "url": {
                 "type": [
@@ -3210,13 +3212,15 @@
           "type": [
             "integer",
             "null"
-          ]
+          ],
+          "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown."
         },
         "acquirer_pe": {
           "type": [
             "integer",
             "null"
-          ]
+          ],
+          "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown."
         },
         "url": {
           "type": [
@@ -3484,13 +3488,15 @@
                 "type": [
                   "integer",
                   "null"
-                ]
+                ],
+                "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown."
               },
               "acquirer_pe": {
                 "type": [
                   "integer",
                   "null"
-                ]
+                ],
+                "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown."
               },
               "url": {
                 "type": [

@@ -11,6 +11,7 @@ import type { SortField } from "@shared/search";
 import { formatCompactCurrencyValue, formatDateValue, formatEnumValue } from "@/lib/format-utils";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { formatIndustry } from "@/lib/naics";
+import { PE_LABELS } from "@/lib/private-equity";
 import { cn } from "@/lib/utils";
 import type { TransactionSearchResult } from "@shared/transactions";
 import { Highlight, literalTermsPattern } from "@/pages/search/Highlight";
@@ -166,8 +167,8 @@ function DealDetails({
           <Fact label="Purpose">{formatEnumValue(result.purpose)}</Fact>
           <Fact label="Target type">{formatEnumValue(result.target_type)}</Fact>
           <Fact label="Acquirer type">{formatEnumValue(result.acquirer_type)}</Fact>
-          <Fact label="Target PE-backed">{yesNo(result.target_pe)}</Fact>
-          <Fact label="Acquirer PE-backed">{yesNo(result.acquirer_pe)}</Fact>
+          <Fact label={PE_LABELS.target_pe}>{yesNo(result.target_pe)}</Fact>
+          <Fact label={PE_LABELS.acquirer_pe}>{yesNo(result.acquirer_pe)}</Fact>
           <Fact label="Cash">{formatCompactCurrencyValue(result.transaction_price_cash)}</Fact>
           <Fact label="Stock">{formatCompactCurrencyValue(result.transaction_price_stock)}</Fact>
           {result.target_counsel && <Fact label="Target counsel">{result.target_counsel}</Fact>}

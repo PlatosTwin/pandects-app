@@ -346,6 +346,8 @@ paths:
         style: form
       - in: query
         name: target_pe
+        description: A named private equity buyout sponsor holds a majority stake
+          in the target or controls it. Both "true" and "false" exclude unknown values.
         schema:
           type: array
           default: []
@@ -359,6 +361,9 @@ paths:
         style: form
       - in: query
         name: acquirer_pe
+        description: The acquirer is a private equity sponsor, its fund, or its acquisition
+          vehicle. A portfolio company buying in its own name does not qualify. Both
+          "true" and "false" exclude unknown values.
         schema:
           type: array
           default: []
@@ -875,6 +880,8 @@ paths:
         style: form
       - in: query
         name: target_pe
+        description: A named private equity buyout sponsor holds a majority stake
+          in the target or controls it. Both "true" and "false" exclude unknown values.
         schema:
           type: array
           default: []
@@ -888,6 +895,9 @@ paths:
         style: form
       - in: query
         name: acquirer_pe
+        description: The acquirer is a private equity sponsor, its fund, or its acquisition
+          vehicle. A portfolio company buying in its own name does not qualify. Both
+          "true" and "false" exclude unknown values.
         schema:
           type: array
           default: []
@@ -1434,6 +1444,8 @@ paths:
         style: form
       - in: query
         name: target_pe
+        description: A named private equity buyout sponsor holds a majority stake
+          in the target or controls it. Both "true" and "false" exclude unknown values.
         schema:
           type: array
           default: []
@@ -1447,6 +1459,9 @@ paths:
         style: form
       - in: query
         name: acquirer_pe
+        description: The acquirer is a private equity sponsor, its fund, or its acquisition
+          vehicle. A portfolio company buying in its own name does not qualify. Both
+          "true" and "false" exclude unknown values.
         schema:
           type: array
           default: []
@@ -1893,6 +1908,8 @@ paths:
         style: form
       - in: query
         name: target_pe
+        description: A named private equity buyout sponsor holds a majority stake
+          in the target or controls it. Both "true" and "false" exclude unknown values.
         schema:
           type: array
           default: []
@@ -1906,6 +1923,9 @@ paths:
         style: form
       - in: query
         name: acquirer_pe
+        description: The acquirer is a private equity sponsor, its fund, or its acquisition
+          vehicle. A portfolio company buying in its own name does not qualify. Both
+          "true" and "false" exclude unknown values.
         schema:
           type: array
           default: []
@@ -2392,14 +2412,18 @@ components:
           enum:
           - 0
           - 1
-          description: 1 when PE-backed, 0 when not; null when unknown.
+          description: A named private equity buyout sponsor holds a majority stake
+            in the target or controls it. Values are 1 for yes, 0 for no, and null
+            for unknown.
           nullable: true
         acquirer_pe:
           type: integer
           enum:
           - 0
           - 1
-          description: 1 when PE-backed, 0 when not; null when unknown.
+          description: The acquirer is a private equity sponsor, its fund, or its
+            acquisition vehicle. A portfolio company buying in its own name does not
+            qualify. Values are 1 for yes, 0 for no, and null for unknown.
           nullable: true
         url:
           type: string
@@ -2645,14 +2669,18 @@ components:
           enum:
           - 0
           - 1
-          description: 1 when PE-backed, 0 when not; null when unknown.
+          description: A named private equity buyout sponsor holds a majority stake
+            in the target or controls it. Values are 1 for yes, 0 for no, and null
+            for unknown.
           nullable: true
         acquirer_pe:
           type: integer
           enum:
           - 0
           - 1
-          description: 1 when PE-backed, 0 when not; null when unknown.
+          description: The acquirer is a private equity sponsor, its fund, or its
+            acquisition vehicle. A portfolio company buying in its own name does not
+            qualify. Values are 1 for yes, 0 for no, and null for unknown.
           nullable: true
         url:
           type: string
@@ -2823,14 +2851,18 @@ components:
           enum:
           - 0
           - 1
-          description: 1 when PE-backed, 0 when not; null when unknown.
+          description: A named private equity buyout sponsor holds a majority stake
+            in the target or controls it. Values are 1 for yes, 0 for no, and null
+            for unknown.
           nullable: true
         acquirer_pe:
           type: integer
           enum:
           - 0
           - 1
-          description: 1 when PE-backed, 0 when not; null when unknown.
+          description: The acquirer is a private equity sponsor, its fund, or its
+            acquisition vehicle. A portfolio company buying in its own name does not
+            qualify. Values are 1 for yes, 0 for no, and null for unknown.
           nullable: true
         url:
           type: string
@@ -3479,14 +3511,18 @@ components:
           enum:
           - 0
           - 1
-          description: 1 when PE-backed, 0 when not; null when unknown.
+          description: A named private equity buyout sponsor holds a majority stake
+            in the target or controls it. Values are 1 for yes, 0 for no, and null
+            for unknown.
           nullable: true
         acquirer_pe:
           type: integer
           enum:
           - 0
           - 1
-          description: 1 when PE-backed, 0 when not; null when unknown.
+          description: The acquirer is a private equity sponsor, its fund, or its
+            acquisition vehicle. A portfolio company buying in its own name does not
+            qualify. Values are 1 for yes, 0 for no, and null for unknown.
           nullable: true
         url:
           type: string

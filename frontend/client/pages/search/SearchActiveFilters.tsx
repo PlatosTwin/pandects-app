@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatIndustry } from "@/lib/naics";
+import { PE_LABELS } from "@/lib/private-equity";
 import { formatFilterOption } from "@/lib/text-utils";
 import type { SearchMode, SearchQueryFilters } from "@shared/search";
 import {
@@ -26,8 +27,8 @@ const LIST_FIELDS: ReadonlyArray<readonly [FacetField, string]> = [
   ["acquirer_type", "Acquirer type"],
   ["target_industry", "Target industry"],
   ["acquirer_industry", "Acquirer industry"],
-  ["target_pe", "Target PE"],
-  ["acquirer_pe", "Acquirer PE"],
+  ["target_pe", PE_LABELS.target_pe],
+  ["acquirer_pe", PE_LABELS.acquirer_pe],
   ["target_counsel", "Target counsel"],
   ["acquirer_counsel", "Acquirer counsel"],
 ];

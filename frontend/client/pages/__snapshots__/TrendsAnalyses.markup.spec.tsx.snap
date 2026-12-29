@@ -244,7 +244,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </table>
 </div>
 </div>
-<div class="mt-4 text-xs text-muted-foreground">Private targets include PE-backed targets. Private-equity buyers are broken out separately from private strategic buyers.</div>
+<div class="mt-4 text-xs text-muted-foreground">Private targets include PE-controlled companies. Private equity buyers include sponsors, their funds, and their acquisition vehicles. A portfolio company buying in its own name counts under its own company type.</div>
 </section>
 </div>
 </div>
@@ -819,7 +819,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </table>
 </div>
 </div>
-<div class="mt-4 text-xs text-muted-foreground">Private targets include PE-backed targets. Private-equity buyers are broken out separately from private strategic buyers.</div>
+<div class="mt-4 text-xs text-muted-foreground">Private targets include PE-controlled companies. Private equity buyers include sponsors, their funds, and their acquisition vehicles. A portfolio company buying in its own name counts under its own company type.</div>
 </section>
 </div>
 </div>

@@ -143,6 +143,17 @@ describe("SearchSidebar", () => {
     }
   });
 
+  it("distinguishes sponsor control of a target from a sponsor buying directly", () => {
+    const props = renderRail();
+    fireEvent.click(screen.getByRole("button", { name: "Parties" }));
+    const target = screen.getByRole("group", { name: "PE-controlled target" });
+    const buyer = screen.getByRole("group", { name: "PE sponsor buyer" });
+    fireEvent.click(within(target).getByRole("checkbox", { name: "Yes" }));
+    fireEvent.click(within(buyer).getByRole("checkbox", { name: "No" }));
+    expect(props.onToggleFilterValue).toHaveBeenCalledWith("target_pe", "true");
+    expect(props.onToggleFilterValue).toHaveBeenCalledWith("acquirer_pe", "false");
+  });
+
   it("shows each group's active count and resets just that group", () => {
     const props = renderRail();
     const deal = screen.getByRole("button", { name: /^Deal 2 active$/ });
@@ -513,6 +524,13 @@ describe("TransactionResultsList (deals table)", () => {
     expect(header.getAttribute("aria-sort")).toBe("ascending");
     fireEvent.click(within(header).getByRole("button", { name: "Value" }));
     expect(props.onSort).toHaveBeenCalledWith("value");
+  });
+
+  it("reports control and buyer role separately in expanded deal facts", () => {
+    renderDeals({ results: [deal({ target_pe: 1, acquirer_pe: 0 })] });
+    fireEvent.click(screen.getByRole("button", { name: "Show details for Target Co" }));
+    expect(screen.getByText("PE-controlled target").nextElementSibling?.textContent).toBe("Yes");
+    expect(screen.getByText("PE sponsor buyer").nextElementSibling?.textContent).toBe("No");
   });
 
   it("uses an em dash for a missing value and expands a row to show why it matched", () => {

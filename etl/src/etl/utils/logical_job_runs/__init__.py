@@ -53,6 +53,7 @@ from etl.utils.logical_job_runs.store import (
     _COMPLETED_STAGES_MIGRATION as _COMPLETED_STAGES_MIGRATION,
     _hydrate_logical_run_row as _hydrate_logical_run_row,
     _insert_agreement_scope as _insert_agreement_scope,
+    checkpoint_staging_scope as checkpoint_staging_scope,
     assert_logical_job_run_tables_exist as assert_logical_job_run_tables_exist,
     fetch_active_logical_run as fetch_active_logical_run,
     _resumable_logical_runs as _resumable_logical_runs,
@@ -115,14 +116,13 @@ def start_or_resume_logical_run(
     initial_stage: str,
     selected_agreement_uuids: list[str],
     start_beside_live_runs: bool = False,
+    allow_empty_scope: bool = False,
 ) -> LogicalJobRun | None:
     """Start, resume or continue the logical run for a managed job's step.
 
     In resume mode this raises if another live Dagster run owns an unfinished
-    logical run of the job. A caller that has already done irreversible
-    scoping work since an earlier call found nothing to resume (regular
-    ingest staging) passes start_beside_live_runs=True, so the work it just
-    did gets its own logical run instead of being stranded.
+    logical run of the job. Regular ingest passes allow_empty_scope=True
+    to reserve its logical run before staging starts committing filings.
     """
     if job_name not in MANAGED_LOGICAL_JOB_NAMES:
         raise ValueError(f"Unsupported logical job name: {job_name}")
@@ -195,7 +195,7 @@ def start_or_resume_logical_run(
         if pipeline_config.force_new_logical_run:
             _abandon_active_runs(conn, schema=schema, job_name=job_name)
 
-        if not scope:
+        if not scope and not allow_empty_scope:
             return None
 
         logical_run_id = str(uuid4())

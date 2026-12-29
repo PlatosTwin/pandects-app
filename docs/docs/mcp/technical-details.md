@@ -23,7 +23,9 @@ For the full response contract, request `{"sections":["tools"]}` from `get_serve
 | Find valid filter values | `list_filter_options` | Request just the groups you need, e.g. `{"fields":["target_industries"]}`. Use the returned codes in `target_industry`. |
 | Resolve a firm or industry | `get_counsel_catalog`, `get_naics_catalog` | Look up canonical counsel names and industry codes before filtering. |
 
-`year`, `year_min`, and `year_max` refer to SEC filing years. To filter by deal value, pass an array of price buckets such as `["1B - 2B", "2B - 5B"]` to `transaction_price_total`. Private equity filters take strings, for example `"acquirer_pe": ["true"]`.
+`year`, `year_min`, and `year_max` refer to SEC filing years. To filter by deal value, pass an array of price buckets such as `["1B - 2B", "2B - 5B"]` to `transaction_price_total`.
+
+Private equity filters take strings. Use `"target_pe": ["true"]` for targets under a buyout sponsor's majority ownership or control. Use `"acquirer_pe": ["true"]` for purchases by a sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name falls under `"acquirer_pe": ["false"]`. See [private equity filters](../guides/request-patterns.md#filter-by-private-equity-involvement).
 
 Use `target_counsel` or `acquirer_counsel` for a particular side. In `search_agreements` and `list_agreements`, use `any_counsel` to find a firm on either side. Supply canonical names from `get_counsel_catalog`. Omit unused filters or pass `[]`. A blank firm name returns a validation error. In `search_agreements`, check `interpretation.applied_filters` to see which filters ran.
 

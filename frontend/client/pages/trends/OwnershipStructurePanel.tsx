@@ -180,7 +180,7 @@ export function OwnershipStructurePanel({
             ariaLabel="Target type by buyer type metric"
           />
         }
-        footnote="Private targets include PE-backed targets. Private-equity buyers are broken out separately from private strategic buyers."
+        footnote="Private targets include PE-controlled companies. Private equity buyers include sponsors, their funds, and their acquisition vehicles. A portfolio company buying in its own name counts under its own company type."
       >
         <TrendsHeatmapTable
           caption="Target type by buyer type heatmap"

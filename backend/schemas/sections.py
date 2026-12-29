@@ -6,7 +6,13 @@ from typing import TypedDict, cast
 from marshmallow import Schema, ValidationError, fields, post_dump, validate, validates_schema
 
 from backend.services.filtering import TRANSACTION_PRICE_BUCKETS
-from backend.schemas.labels import IndustryLabelsSchema, StandardIdLabelsSchema, pe_flag_field
+from backend.schemas.labels import (
+    IndustryLabelsSchema,
+    PeSide,
+    StandardIdLabelsSchema,
+    pe_flag_description,
+    pe_flag_field,
+)
 from backend.core.text_search import compile_boolean_text_query, validate_text_query_syntax
 
 
@@ -86,7 +92,7 @@ def counsel_list_field() -> fields.List[str]:
     )
 
 
-def pe_filter_list_field() -> fields.List[str]:
+def pe_filter_list_field(side: PeSide) -> fields.List[str]:
     """Reject invalid PE flags before a search can silently drop a filter."""
     return fields.List(
         fields.Str(
@@ -96,6 +102,7 @@ def pe_filter_list_field() -> fields.List[str]:
             )
         ),
         load_default=[],
+        metadata={"description": pe_flag_description(side, as_filter=True)},
     )
 
 
@@ -232,8 +239,8 @@ class SectionsArgsSchema(Schema):
     attitude = fields.List(fields.Str(), load_default=[])
     deal_type = fields.List(fields.Str(), load_default=[])
     purpose = fields.List(fields.Str(), load_default=[])
-    target_pe = pe_filter_list_field()
-    acquirer_pe = pe_filter_list_field()
+    target_pe = pe_filter_list_field("target")
+    acquirer_pe = pe_filter_list_field("acquirer")
     metadata = fields.List(
         fields.Str(validate=validate.OneOf(SECTIONS_RESULT_METADATA_FIELDS)),
         load_default=[],
@@ -388,8 +395,8 @@ class SectionsResultMetadataSchema(IndustryLabelsSchema):
     attitude = fields.Str(allow_none=True)
     deal_type = fields.Str(allow_none=True)
     purpose = fields.Str(allow_none=True)
-    target_pe = pe_flag_field()
-    acquirer_pe = pe_flag_field()
+    target_pe = pe_flag_field("target")
+    acquirer_pe = pe_flag_field("acquirer")
     url = fields.Str(allow_none=True)
 
 

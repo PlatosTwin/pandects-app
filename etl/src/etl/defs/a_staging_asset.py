@@ -56,6 +56,8 @@ from etl.utils.agreement_signature_store import (
     upsert_signatures,
 )
 from etl.utils.logical_job_runs import (
+    checkpoint_staging_scope,
+    load_logical_run_scope,
     mark_logical_run_stage_completed,
     should_skip_managed_stage,
     start_or_resume_logical_run,
@@ -817,6 +819,8 @@ def _run_staging(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
+    *,
+    logical_run_id: str | None = None,
 ) -> tuple[int, list[str]]:
     target_date = _parse_staging_target_date(pipeline_config.staging_target_date)
     # Read the SEC contact before any database write or SEC request.
@@ -980,7 +984,8 @@ def _run_staging(
             day_count = len(filings)
             total_count += day_count
 
-            # Persist each day independently so retries resume from the last completed date.
+            # A retry skips this date. Commit its scope, filings and cursor together.
+            latest_pulled_to = datetime.combine(index_date, datetime.min.time())
             with engine.begin() as conn:
                 if filings:
                     try:
@@ -989,13 +994,19 @@ def _run_staging(
                             agreements_table,
                             [filing.agreement_uuid for filing in filings],
                         )
-                        inserted_agreement_uuids.update(
-                            filing.agreement_uuid
-                            for filing in filings
-                            if filing.agreement_uuid not in existing_uuids
-                        )
+                        new_uuids = {filing.agreement_uuid for filing in filings} - existing_uuids
                         upsert_agreements(filings, db.database, conn)
                         _persist_staged_signatures(context, conn, schema, staged_filings)
+                        if logical_run_id is None:
+                            inserted_agreement_uuids.update(new_uuids)
+                        elif new_uuids:
+                            checkpoint_staging_scope(
+                                conn,
+                                schema=schema,
+                                logical_run_id=logical_run_id,
+                                dagster_run_id=context.run_id,
+                                new_uuids=sorted(new_uuids),
+                            )
                         context.log.info(f"  Upserted {day_count} agreements for {index_date}")
                     except Exception:
                         context.log.exception("Error upserting agreements for %s", index_date)
@@ -1003,8 +1014,6 @@ def _run_staging(
                 else:
                     context.log.info(f"  No M&A filings found for {index_date}")
 
-            latest_pulled_to = datetime.combine(index_date, datetime.min.time())
-            with engine.begin() as conn:
                 _update_pipeline_run_progress(
                     conn, pipeline_runs_table, run_id, latest_pulled_to, total_count
                 )
@@ -1022,7 +1031,21 @@ def _run_staging(
         _retry_pending_signatures(context, engine, schema, user_agent)
         with engine.begin() as conn:
             _, deleted_uuids = _reconcile_corpus_duplicates(context, conn, schema)
-        scoped_agreement_uuids = sorted(inserted_agreement_uuids - deleted_uuids)
+            if logical_run_id is None:
+                scoped_agreement_uuids = sorted(inserted_agreement_uuids - deleted_uuids)
+            else:
+                # Reconciliation also removes the losers' logical scope rows.
+                # Read the survivors from all attempts, including on a zero-day retry.
+                checkpoint_staging_scope(
+                    conn,
+                    schema=schema,
+                    logical_run_id=logical_run_id,
+                    dagster_run_id=context.run_id,
+                    new_uuids=[],
+                )
+                scoped_agreement_uuids = load_logical_run_scope(
+                    conn, schema=schema, logical_run_id=logical_run_id
+                )
 
         with engine.begin() as conn:
             _ = conn.execute(
@@ -1081,8 +1104,9 @@ def regular_ingest_staging_asset(
         job_name="regular_ingest",
         initial_stage="regular_ingest_staging",
         selected_agreement_uuids=[],
+        allow_empty_scope=True,
     )
-    resumed_scope = logical_run.agreement_uuids if logical_run is not None else []
+    assert logical_run is not None
     should_skip, current_stage = should_skip_managed_stage(
         context=context,
         db=db,
@@ -1094,29 +1118,16 @@ def regular_ingest_staging_asset(
             "regular_ingest_staging_asset: skipping because logical run already reached %s.",
             current_stage,
         )
-        return resumed_scope
+        return logical_run.agreement_uuids
 
-    _, scoped_agreement_uuids = _run_staging(context, db, pipeline_config)
-    # Staging already committed these agreements, and a relaunch would not
-    # select them again, so they get their own logical run even if a
-    # concurrent run started one meanwhile.
-    logical_run = start_or_resume_logical_run(
-        context,
+    _, final_scope = _run_staging(context, db, pipeline_config, logical_run_id=logical_run.logical_run_id)
+    mark_logical_run_stage_completed(
+        context=context,
         db=db,
-        pipeline_config=pipeline_config,
         job_name="regular_ingest",
-        initial_stage="regular_ingest_staging",
-        selected_agreement_uuids=scoped_agreement_uuids,
-        start_beside_live_runs=True,
+        stage_name="regular_ingest_staging",
+        complete_run=not final_scope,
     )
-    final_scope = logical_run.agreement_uuids if logical_run is not None else sorted(set(scoped_agreement_uuids))
-    if final_scope:
-        mark_logical_run_stage_completed(
-            context=context,
-            db=db,
-            job_name="regular_ingest",
-            stage_name="regular_ingest_staging",
-        )
     context.log.info(
         "regular_ingest_staging_asset: scoped %s newly inserted non-deduped agreements.",
         len(final_scope),

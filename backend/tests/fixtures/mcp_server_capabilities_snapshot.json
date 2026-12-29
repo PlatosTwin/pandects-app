@@ -1178,7 +1178,7 @@
                 "false"
               ]
             },
-            "description": "Boolean-like PE filter values encoded as strings.",
+            "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Both \"true\" and \"false\" exclude unknown values.",
             "examples": [
               [
                 "true"
@@ -1194,7 +1194,7 @@
                 "false"
               ]
             },
-            "description": "Boolean-like PE filter values encoded as strings.",
+            "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Both \"true\" and \"false\" exclude unknown values.",
             "examples": [
               [
                 "true"
@@ -1784,7 +1784,7 @@
                 "false"
               ]
             },
-            "description": "Boolean-like PE filter values encoded as strings.",
+            "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Both \"true\" and \"false\" exclude unknown values.",
             "examples": [
               [
                 "true"
@@ -1800,7 +1800,7 @@
                 "false"
               ]
             },
-            "description": "Boolean-like PE filter values encoded as strings.",
+            "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Both \"true\" and \"false\" exclude unknown values.",
             "examples": [
               [
                 "true"
@@ -2498,7 +2498,7 @@
                 "false"
               ]
             },
-            "description": "Boolean-like PE filter values encoded as strings.",
+            "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Both \"true\" and \"false\" exclude unknown values.",
             "examples": [
               [
                 "true"
@@ -2514,7 +2514,7 @@
                 "false"
               ]
             },
-            "description": "Boolean-like PE filter values encoded as strings.",
+            "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Both \"true\" and \"false\" exclude unknown values.",
             "examples": [
               [
                 "true"
@@ -3079,7 +3079,7 @@
                 "false"
               ]
             },
-            "description": "Boolean-like PE filter values encoded as strings.",
+            "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Both \"true\" and \"false\" exclude unknown values.",
             "examples": [
               [
                 "true"
@@ -3095,7 +3095,7 @@
                 "false"
               ]
             },
-            "description": "Boolean-like PE filter values encoded as strings.",
+            "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Both \"true\" and \"false\" exclude unknown values.",
             "examples": [
               [
                 "true"
@@ -3392,13 +3392,15 @@
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown."
                 },
                 "acquirer_pe": {
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown."
                 },
                 "url": {
                   "type": [
@@ -4205,13 +4207,15 @@
             "type": [
               "integer",
               "null"
-            ]
+            ],
+            "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown."
           },
           "acquirer_pe": {
             "type": [
               "integer",
               "null"
-            ]
+            ],
+            "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown."
           },
           "url": {
             "type": [
@@ -4495,13 +4499,15 @@
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown."
                 },
                 "acquirer_pe": {
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown."
                 },
                 "url": {
                   "type": [

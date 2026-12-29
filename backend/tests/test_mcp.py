@@ -1763,6 +1763,33 @@ class McpTests(McpFixtureCase):
                     self.assertIn(field, body["error"]["message"])
                     self.assertIn("true, false", body["error"]["message"])
 
+    def test_pe_filters_exclude_unknown_values_in_rest_and_mcp(self):
+        def set_flags(value: int | None) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                for table in ("agreements", "latest_sections_search"):
+                    conn.execute(text(
+                        f"UPDATE {table} SET target_pe = :flag, acquirer_pe = :flag WHERE agreement_uuid = 'a1'"
+                    ), {"flag": value})
+
+        self.addCleanup(set_flags, 0)
+        set_flags(None)
+        for tool, path in (
+            ("search_agreements", "/v1/search/agreements"),
+            ("list_agreements", "/v1/agreements"),
+            ("search_sections", "/v1/sections"),
+            ("search_tax_clauses", "/v1/tax-clauses"),
+        ):
+            base = {"agreement_uuid": "a1"}
+            self.assertTrue(self.client.get(path, query_string=base).get_json()["results"])
+            self.assertTrue(self._call_tool(tool, base).get_json()["result"]["structuredContent"]["results"])
+            for field in ("target_pe", "acquirer_pe"):
+                for value in ("true", "false"):
+                    with self.subTest(tool=tool, field=field, value=value):
+                        rest = self.client.get(path, query_string={**base, field: value})
+                        mcp = self._call_tool(tool, {**base, field: [value]})
+                        self.assertEqual(rest.get_json()["results"], [])
+                        self.assertEqual(mcp.get_json()["result"]["structuredContent"]["results"], [])
+
     def test_unknown_price_bucket_is_an_invalid_argument_on_every_filter_tool(self):
         for tool_name in ("search_sections", "search_agreements", "list_agreements", "search_tax_clauses"):
             with self.subTest(tool=tool_name):
@@ -3567,6 +3594,20 @@ class McpTests(McpFixtureCase):
                 fields = cast(dict[str, dict[str, str]], properties)
                 for value in ("cash", "stock", "mixed", "assets", "unknown"):
                     self.assertIn(value, fields["transaction_consideration"]["description"])
+
+    def test_search_tools_distinguish_sponsor_control_from_sponsor_buyers(self):
+        from backend.mcp.tools import _base_tool_specs, _tool_spec_map
+
+        compact = _tool_spec_map()
+        for spec in _base_tool_specs():
+            if spec.name not in ("search_agreements", "list_agreements", "search_sections", "search_tax_clauses"):
+                continue
+            for tool in (spec, compact[spec.name]):
+                with self.subTest(tool=spec.name, compact=tool is not spec):
+                    fields = cast(dict[str, dict[str, str]], tool.input_schema["properties"])
+                    self.assertIn("majority", fields["target_pe"]["description"])
+                    self.assertIn("acquisition vehicle", fields["acquirer_pe"]["description"])
+                    self.assertIn("portfolio", fields["acquirer_pe"]["description"])
 
     def test_tool_input_schemas_fit_codex_compaction_budget(self):
         # Codex re-serializes each MCP input schema into its own JsonSchema type

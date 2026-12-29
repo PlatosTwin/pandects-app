@@ -251,7 +251,7 @@ Taxonomy ids of the tax clauses. A clause has one row for each `tax.*` concept w
 
 ## Search denormalizations
 
-These tables power section search in the app and API. To count searchable sections, join `latest_sections_search` to `agreement_index_summary` on `agreement_uuid`. The index alone can include ineligible agreements.
+These tables power section search in the app and API. To count searchable sections, join `latest_sections_search` to `agreement_index_summary` on `agreement_uuid`. The section table alone can include ineligible agreements.
 
 ### `latest_sections_search`
 
