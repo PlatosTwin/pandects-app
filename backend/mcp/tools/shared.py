@@ -666,20 +666,26 @@ _AMOUNT_SCALE = r"(?i:billion|million|trillion|thousand|bn|mn|tn|mm|bln|mln|trn|
 # If the number introduces a noun phrase, treat it as a new quantity by
 # default. Enumerating every possible share class or asset is unreliable.
 _HYPHEN = r"[-‐‑‒–]"
+_SCALE_SUFFIX = rf"(?:\s*{_AMOUNT_SCALE}|{_HYPHEN}(?i:thousand|million|billion|trillion)\b)"
 _MONEY_CONTINUATION = rf"""
     (?i:
         (?:in|at)(?!\s+the\s+money\b) | as | to | for | by | on | from | with | under | upon | plus | less | minus
         | and | or | but | if | when | unless | which | that | each | per(?!\s+cent\b)
         | is | are | was | were | has | have | shall | will | may | must | would | can
-        | cash(?!\s+settled\b) | payment | fee | price | value | paid(?!\s+up\b) | payable | received | due | deposited
+        | cash(?!\s+settled\b) | value | paid(?!\s+up\b) | payable | received | due | deposited
+        # Keep a wrapped amount before "reverse break-up fee", but don't
+        # read across a preposition in a separate quantity like "shares as payment".
+        | (?:(?!(?:of|as|for|and|or|in|to|by|on|with|from)\b)[^\W\d_]++(?:{_HYPHEN}[^\W\d_]++)*+\s+){{0,3}}
+          (?:fees?|price|deposit|premium|deductible|threshold|balance|cap|fine|penalty|budget|limit|
+             consideration|reimbursement|bonus|allowance|installment|loan|payment)
         | (?:U\.?S\.?\s+)?dollars? | USD | CAD | AUD
     )\b(?!{_HYPHEN}[^\W\d_])
 """
 _OTHER_QUANTITY = rf"""
     [1-9]\d{{2}}(?:,\d{{3}}|[,\s]+0\d{{2}})*+(?:\.\d+)?+
-    (?:\s*{_AMOUNT_SCALE})?+
+    {_SCALE_SUFFIX}?+
     # A quoted class or a hyphenated modifier starts a separate quantity.
-    (?:\s*% | {_HYPHEN}[^\W\d_] | \s+(?!{_MONEY_CONTINUATION})["'“‘]?[^\W\d_])
+    (?:\s*% | {_HYPHEN}[^\W\d_] | \s+(?:\([^()]{{1,160}}\)\s+)?(?!{_MONEY_CONTINUATION})["'“‘]?[^\W\d_])
 """
 _MONEY_GROUP = rf"(?:,\d{{3}}|(?:\s*,\s+|\s+,?)(?!{_OTHER_QUANTITY})\d{{3}}(?!\d))"
 # A four-digit year cannot start a grouped number. Possessive repeats
@@ -691,7 +697,7 @@ _MONEY_RE = re.compile(
     (?: \b (?: [ARS] | (?: U\.S\. | USD? | C | CAD? | (?:CDN|Cdn)\.?
                            | AUD? | NZD? | HKD? | SGD? | NT | MXN? ) \s* ) )?
     \$ \s* {_MONEY_NUMBER}
-    (?: \s* {_AMOUNT_SCALE} )?
+    {_SCALE_SUFFIX}?
     (?!\w|[.,]\d)
     |
     # Consume a calendar day before looking for a bare amount. In

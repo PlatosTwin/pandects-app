@@ -2987,6 +2987,7 @@ class McpTests(McpFixtureCase):
                     "in-the-money options", "at‑the‑money options", "cash-settled awards",
                     "paid-up shares", "cash settled restricted stock units", "“Class A” shares",
                     '"Series A" shares', "‘Parent’ shares", "in the money options",
+                    "(vested) shares", "(non-voting) Class B shares", "shares as payment",
                 ):
                     with self.subTest(cash=cash, quantity=quantity, unit=unit):
                         actual = amounts(f"For each {cash}, {quantity} {unit} are issuable.")
@@ -2998,6 +2999,7 @@ class McpTests(McpFixtureCase):
                 "as payment for shares", "in cash plus shares", "per 100 units", "for the shares",
                 "to be paid at closing", "payable to Buyer", "shall be deposited", "and warrants",
                 "in the aggregate", "paid in cash", "cash payment", "in the escrow account",
+                "termination fee", "reverse break-up fee", "purchase price", "escrow deposit",
             ):
                 with self.subTest(cash=cash, continuation=continuation):
                     self.assertEqual(amounts(f"Pay {cash} {continuation}."), ([cash], False))
@@ -3012,7 +3014,9 @@ class McpTests(McpFixtureCase):
         self.addCleanup(update, "<section>TEXT</section>")
         update(
             "<section>For each $1,000, 100 newly issued shares are issuable. "
-            "Buyer shall deliver $250,000, 100,000 fully paid and nonassessable shares, and $15, 000,000.</section>"
+            "Buyer shall deliver $250,000, 100,000 fully paid and nonassessable shares, and $15, 000,000. "
+            "A $2,\n500,000 termination fee, a US$10-million cap, and US$10 per share. "
+            "Pay $500,000, 100,000 (one hundred thousand) shares.</section>"
         )
         calls: dict[str, dict[str, object]] = {
             "get_section_snippet": {"section_uuid": section},
@@ -3024,7 +3028,9 @@ class McpTests(McpFixtureCase):
             with self.subTest(tool=tool):
                 data = self._call_tool(tool, args).get_json()["result"]["structuredContent"]
                 row = data if tool == "get_section_snippet" else data["results"][0]
-                self.assertEqual(row["monetary_values"], ["$1,000", "$250,000", "$15, 000,000"])
+                self.assertEqual(row["monetary_values"], [
+                    "$1,000", "$250,000", "$15, 000,000", "$2, 500,000", "US$10-million", "US$10", "$500,000",
+                ])
                 self.assertFalse(row["monetary_values_truncated"])
 
     def test_search_sections_inline_snippet_avoids_second_round_trip(self):

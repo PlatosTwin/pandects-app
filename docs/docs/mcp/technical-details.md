@@ -78,6 +78,8 @@ The section tools and search excerpts use the same rules for amounts. A comma an
 | Section text | Extracted amount |
 | --- | --- |
 | `$15, 000,000` | `$15, 000,000` |
+| `$2, 500,000 termination fee` | `$2, 500,000` |
+| `US$10-million cap` | `US$10-million` |
 | `March 30, 150 million dollars` | `150 million dollars` |
 | `$1,000, 100 newly issued shares` | `$1,000` |
 | `$250,000, 100,000 of Parent’s common shares` | `$250,000` |
