@@ -22,7 +22,6 @@ import {
   deleteProject as apiDeleteProject,
   deleteTag as apiDeleteTag,
   favoritesExists,
-  getFavoriteTags as apiGetFavoriteTags,
   listFavoriteProjects as apiListFavoriteProjects,
   listTags as apiListTags,
   patchProject as apiPatchProject,
@@ -101,8 +100,6 @@ interface FavoritesContextValue {
   ) => Promise<FavoriteTag>;
   removeTag: (id: string) => Promise<void>;
   // Per-favorite tag cache
-  tagsForFavorite: (favoriteId: string) => FavoriteTag[] | undefined;
-  loadTagsForFavorite: (favoriteId: string) => Promise<FavoriteTag[]>;
   setFavoriteTagsCache: (favoriteId: string, tags: FavoriteTag[]) => void;
   setFavoriteTags: (
     favoriteId: string,
@@ -142,11 +139,6 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     tax_clause: new Set<string>(),
   }), [userId]);
 
-  // Per-favorite tag cache. Same shape rationale as byType.
-  const [favoriteTagsMap, setFavoriteTagsMap] = useState<
-    Record<string, FavoriteTag[]>
-  >({});
-
   // Lazy-enable gates for catalogs: caller signals interest via
   // ensureTagsLoaded/ensureProjectsLoaded, and useQuery picks up the work.
   const [tagsEnabled, setTagsEnabled] = useState(false);
@@ -158,7 +150,6 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   if (stateUserId !== userId) {
     setStateUserId(userId);
     setByType({ section: {}, excerpt: {}, agreement: {}, tax_clause: {} });
-    setFavoriteTagsMap({});
     setTagsEnabled(false);
     setProjectsEnabled(false);
   }
@@ -241,6 +232,18 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     [byType],
   );
 
+  const setFavoriteTagsCache = useCallback(
+    (favoriteId: string, tags: FavoriteTag[]) => {
+      if (activeRequests.current !== requests) return;
+      const queryKey = [...favoriteKeys.swatches(userId), favoriteId];
+      // A detail read or edit supersedes any earlier swatch request.
+      const state = queryClient.getQueryState(queryKey);
+      if (state && state.fetchStatus !== "idle") void queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData(queryKey, tags);
+    },
+    [queryClient, requests, userId],
+  );
+
   const cacheFavorite = useCallback(
     (favorite: Favorite) => {
       if (activeRequests.current !== requests) return;
@@ -251,12 +254,9 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
           [favorite.item_uuid]: favorite.id,
         },
       }));
-      setFavoriteTagsMap((prev) => ({
-        ...prev,
-        [favorite.id]: favorite.tags ?? [],
-      }));
+      setFavoriteTagsCache(favorite.id, favorite.tags);
     },
-    [requests],
+    [requests, setFavoriteTagsCache],
   );
 
   // --- Favorite mutations ---
@@ -285,39 +285,26 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       itemUuid: string,
       favoriteId: string,
     ) => {
-      const previousTags = favoriteTagsMap[favoriteId];
       setByType((prev) => ({
         ...prev,
         [itemType]: { ...prev[itemType], [itemUuid]: null },
       }));
-      setFavoriteTagsMap((prev) => {
-        const next = { ...prev };
-        delete next[favoriteId];
-        return next;
-      });
       try {
         await apiDeleteFavorite(favoriteId);
       } catch (error) {
         // A second tab may have deleted the same favorite first.
-        if (isApiError(error) && error.status === 404) return;
-        if (activeRequests.current !== requests) throw error;
-        setByType((prev) => ({
-          ...prev,
-          [itemType]: {
-            ...prev[itemType],
-            [itemUuid]: favoriteId,
-          },
-        }));
-        if (previousTags) {
-          setFavoriteTagsMap((prev) => ({
+        if (!isApiError(error) || error.status !== 404) {
+          if (activeRequests.current !== requests) throw error;
+          setByType((prev) => ({
             ...prev,
-            [favoriteId]: previousTags,
+            [itemType]: { ...prev[itemType], [itemUuid]: favoriteId },
           }));
+          throw error;
         }
-        throw error;
       }
+      queryClient.removeQueries({ queryKey: [...favoriteKeys.swatches(userId), favoriteId] });
     },
-    [favoriteTagsMap, requests],
+    [queryClient, requests, userId],
   );
 
   // --- Projects ---
@@ -392,67 +379,34 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     [queryClient, userId],
   );
 
+  const updateCachedTags = useCallback((update: (tags: FavoriteTag[]) => FavoriteTag[]) => {
+    if (activeRequests.current !== requests) return;
+    updateFavoriteList<FavoriteTag>(queryClient, favoriteKeys.tags(userId), (tags) => sortTags(update(tags)));
+    const queryKey = favoriteKeys.swatches(userId);
+    void queryClient.cancelQueries({ queryKey });
+    queryClient.setQueriesData<FavoriteTag[]>({ queryKey }, (tags) => tags && update(tags));
+    // Restart only the initial reads that could still include the old tag.
+    void queryClient.invalidateQueries({ queryKey, predicate: (query) => !query.state.data });
+  }, [queryClient, userId, requests]);
+
   const updateTag = useCallback(
     async (id: string, patch: { name?: string; color?: TagColor }) => {
       const updated = await apiPatchTag(id, patch);
-      if (activeRequests.current !== requests) return updated;
-      updateFavoriteList<FavoriteTag>(queryClient, favoriteKeys.tags(userId), (prev) =>
-        sortTags(
-          prev.map((t) => (t.id === updated.id ? updated : t)),
-        ),
-      );
-      setFavoriteTagsMap((prev) => {
-        const next: Record<string, FavoriteTag[]> = {};
-        for (const [favoriteId, favoriteTags] of Object.entries(prev)) {
-          next[favoriteId] = favoriteTags.map((tag) =>
-            tag.id === updated.id ? updated : tag,
-          );
-        }
-        return next;
-      });
+      updateCachedTags((list) => list.map((tag) => tag.id === updated.id ? updated : tag));
       return updated;
     },
-    [queryClient, userId, requests],
+    [updateCachedTags],
   );
 
   const removeTag = useCallback(
     async (id: string) => {
       await apiDeleteTag(id);
-      if (activeRequests.current !== requests) return;
-      updateFavoriteList<FavoriteTag>(queryClient, favoriteKeys.tags(userId), (prev) =>
-        prev.filter((t) => t.id !== id),
-      );
-      setFavoriteTagsMap((prev) => {
-        const next: Record<string, FavoriteTag[]> = {};
-        for (const [favId, ts] of Object.entries(prev)) {
-          next[favId] = ts.filter((t) => t.id !== id);
-        }
-        return next;
-      });
+      updateCachedTags((list) => list.filter((tag) => tag.id !== id));
     },
-    [queryClient, userId, requests],
+    [updateCachedTags],
   );
 
   // --- Per-favorite tags ---
-  const tagsForFavorite = useCallback(
-    (favoriteId: string) => favoriteTagsMap[favoriteId],
-    [favoriteTagsMap],
-  );
-
-  const setFavoriteTagsCache = useCallback(
-    (favoriteId: string, list: FavoriteTag[]) => {
-      if (activeRequests.current !== requests) return;
-      setFavoriteTagsMap((prev) => ({ ...prev, [favoriteId]: list }));
-    },
-    [requests],
-  );
-
-  const loadTagsForFavorite = useCallback(async (favoriteId: string) => {
-    const fresh = await apiGetFavoriteTags(favoriteId);
-    setFavoriteTagsCache(favoriteId, fresh);
-    return fresh;
-  }, [setFavoriteTagsCache]);
-
   const setFavoriteTags = useCallback(
     async (favoriteId: string, tagIds: string[]) => {
       if (activeRequests.current !== requests) return [];
@@ -485,8 +439,6 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       createTag,
       updateTag,
       removeTag,
-      tagsForFavorite,
-      loadTagsForFavorite,
       setFavoriteTagsCache,
       setFavoriteTags,
     }),
@@ -510,8 +462,6 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       createTag,
       updateTag,
       removeTag,
-      tagsForFavorite,
-      loadTagsForFavorite,
       setFavoriteTagsCache,
       setFavoriteTags,
     ],

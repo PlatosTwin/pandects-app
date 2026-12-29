@@ -8,8 +8,10 @@ import { buildLoginPathWithNext } from "@/lib/auth-next";
 import Login from "./Login";
 import ResetPassword from "./ResetPassword";
 import Signup from "./Signup";
+import VerifyEmail from "./VerifyEmail";
 
 const api = vi.hoisted(() => ({
+  completeEmailVerification: vi.fn(),
   fetchCaptchaSiteKey: vi.fn(),
   requestPasswordReset: vi.fn(),
   signupWithPassword: vi.fn(),
@@ -44,6 +46,8 @@ function renderPage(path: string) {
         <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path="/signup" element={<Signup />} />
+            <Route path="/verify-email" element={<VerifyEmail />} />
+            <Route path="/account" element={<div>Account overview</div>} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/login" element={<Login />} />
             <Route path="/favorites" element={<div>My favorites</div>} />
@@ -59,6 +63,7 @@ function renderPage(path: string) {
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   document.querySelector('script[data-turnstile="true"]')?.remove();
   vi.unstubAllGlobals();
   vi.resetAllMocks();
@@ -115,6 +120,36 @@ it("preserves the destination from sign-in through signup, terms and verificatio
   expect(await screen.findByText("My favorites")).toBeTruthy();
   expect(api.loginWithPassword).toHaveBeenCalledWith({ email, password, next: "/favorites" });
   expect(refresh).toHaveBeenCalledOnce();
+});
+
+it.each([true, false])("returns from a new verification tab after closing signup (terms first %s)", async (termsFirst) => {
+  const next = "/search?mode=deals&year=2024&page=2#results";
+  const pending = { status: "verification_required", next_path: next, user };
+  const legal = { status: "legal_required", next_path: "/account", user };
+  const verified = { status: "authenticated", next_path: "/account", user };
+  api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: false });
+  api.signupWithPassword.mockResolvedValue(termsFirst ? legal : pending);
+  api.finalizeZitadelWebsiteAuth.mockResolvedValue(termsFirst ? pending : verified);
+  api.completeEmailVerification.mockResolvedValue(termsFirst ? verified : legal);
+  renderPage("/signup?next=" + encodeURIComponent(next));
+  const submit = screen.getByRole("button", { name: "Create account" }) as HTMLButtonElement;
+  await waitFor(() => expect(submit.disabled).toBe(false));
+  fillCredentials();
+  fireEvent.click(submit);
+  async function acceptTerms() {
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  }
+  if (termsFirst) await acceptTerms();
+  expect(await screen.findByText("Check your email")).toBeTruthy();
+  cleanup();
+  renderPage("/verify-email?user_id=provider-123&code=one-time-code&org_id=test");
+  if (!termsFirst) await acceptTerms();
+  expect(await screen.findByText(next)).toBeTruthy();
+  expect(api.completeEmailVerification).toHaveBeenCalledWith({
+    user_id: "provider-123", code: "one-time-code", next: "/account",
+  });
+  expect(localStorage.getItem("pandects.verificationReturn")).toBeNull();
 });
 
 it("requires a fresh CAPTCHA token after a failed signup", async () => {

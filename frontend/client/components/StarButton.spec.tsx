@@ -84,6 +84,64 @@ function editStar() {
   });
 }
 
+it("skips hidden swatches and shares one tag read per visible favorite as responses arrive", async () => {
+  const reads = new Map<string, () => void>();
+  api.favoritesExists.mockResolvedValue({ a: "fa", b: "fb", c: "fc" });
+  api.getFavoriteTags.mockImplementation((id) => new Promise((resolve) => {
+    reads.set(id, () => resolve(existing.tags));
+  }));
+  show(<>
+    <StarButton itemType="section" itemUuid="a" showTagSwatches={false} />
+    <StarButton itemType="section" itemUuid="b" />
+    <StarButton itemType="section" itemUuid="c" />
+    <StarButton itemType="section" itemUuid="c" />
+  </>);
+  await waitFor(() => expect(reads.size).toBe(2));
+  await act(async () => reads.get("fb")!());
+  expect(await screen.findByLabelText("Tags: Compare")).toBeTruthy();
+  await act(async () => reads.get("fc")!());
+  await waitFor(() => expect(screen.getAllByLabelText("Tags: Compare")).toHaveLength(3));
+  expect(api.getFavoriteTags).toHaveBeenCalledTimes(2);
+});
+
+it("keeps a saved tag removal when a swatch read finishes late", async () => {
+  let finish!: () => void;
+  api.getFavoriteTags.mockReturnValueOnce(new Promise((resolve) => {
+    finish = () => resolve(existing.tags);
+  }));
+  const client = show();
+  await waitFor(() => expect(api.getFavoriteTags).toHaveBeenCalledOnce());
+  editStar();
+  fireEvent.click(await screen.findByLabelText("Remove tag Compare"));
+  fireEvent.click(screen.getByText("Save"));
+  await waitFor(() => expect(api.setFavoriteTags).toHaveBeenCalledWith("f", []));
+  await act(async () => finish());
+  expect(client.getQueryData([...keys.favorites.swatches("u1"), "f"])).toEqual([]);
+  expect(screen.queryByLabelText("Tags: Compare")).toBeNull();
+});
+
+it("ignores a previous account's late swatches for the same star", async () => {
+  let finish!: () => void;
+  api.getFavoriteTags.mockReturnValueOnce(new Promise((resolve) => {
+    finish = () => resolve(existing.tags);
+  })).mockResolvedValueOnce([]);
+  const client = new QueryClient();
+  const tree = () => (
+    <QueryClientProvider client={client}>
+      <MemoryRouter><FavoritesProvider><StarButton itemType="section" itemUuid="s" /></FavoritesProvider></MemoryRouter>
+    </QueryClientProvider>
+  );
+  const view = render(tree());
+  await waitFor(() => expect(api.getFavoriteTags).toHaveBeenCalledOnce());
+  mocks.userId = "u2";
+  view.rerender(tree());
+  await waitFor(() => expect(api.getFavoriteTags).toHaveBeenCalledTimes(2));
+  await act(async () => finish());
+  expect(client.getQueryData([...keys.favorites.swatches("u1"), "f"])).toBeUndefined();
+  expect(client.getQueryData([...keys.favorites.swatches("u2"), "f"])).toEqual([]);
+  expect(screen.queryByLabelText("Tags: Compare")).toBeNull();
+});
+
 function showBothEditors() {
   let stored = existing;
   api.listFavorites.mockImplementation(async () => [stored]);

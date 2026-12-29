@@ -181,6 +181,17 @@ class SecGetTests(unittest.TestCase):
 
 
 class SecRateLimiterTests(unittest.TestCase):
+    def test_a_refusal_during_the_wait_cancels_the_next_request(self) -> None:
+        def stop_scan(_seconds: float) -> None:
+            limiter.stop(sec_fetch.SecRequestRefused(_URL, 403))
+
+        limiter = SecRateLimiter(1, 1.0, clock=lambda: 0.0, sleep=stop_scan)
+        limiter.acquire()
+        http = _FakeHttp()
+        with self.assertRaises(sec_fetch.SecRequestRefused):
+            _ = sec_get(http.get, _URL, log=_FakeLog(), limiter=limiter)
+        self.assertEqual(http.calls, [])
+
     def test_waits_for_the_oldest_request_to_leave_the_window(self) -> None:
         clock = _FakeClock()
         limiter = SecRateLimiter(3, 1.0, clock=clock.time, sleep=clock.sleep)

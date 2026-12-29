@@ -72,6 +72,7 @@ from etl.utils.sec_fetch import (
     SecIndexListingUnavailable,
     daily_index_listing_url,
     next_quarter_start,
+    sec_fetch_error_for,
 )
 from etl.utils.sec_utils import sec_user_agent
 
@@ -542,8 +543,9 @@ def _retry_pending_signatures(
         try:
             result = fetch_document_signature(entry.url, user_agent=user_agent)
         except Exception as exc:
+            error = sec_fetch_error_for(entry.url, exc)
             context.log.warning(
-                f"Dedupe guard: pending signature retry failed for {entry.url}: {exc}"
+                f"Dedupe guard: pending signature retry failed for {entry.url}: {error or exc}"
             )
             with engine.begin() as conn:
                 record_pending(
@@ -552,8 +554,14 @@ def _retry_pending_signatures(
                     agreement_uuid=entry.agreement_uuid,
                     url=entry.url,
                     reason=entry.reason,
-                    error=str(exc),
+                    error=str(error or exc),
                 )
+            # Commit the failed attempt before stopping the run. A missing
+            # document or parse error affects only its own queue entry.
+            if error is exc:
+                raise
+            if error is not None:
+                raise error from exc
             continue
         with engine.begin() as conn:
             if result is None:

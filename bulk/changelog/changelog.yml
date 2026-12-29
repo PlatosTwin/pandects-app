@@ -426,6 +426,14 @@ unreleased:
     together. After a retry, processing includes surviving agreements
     from earlier days even if no further SEC indexes remain to read.
   tables: [agreements]
+- type: mcp
+  severity: notable
+  summary: 'Keep dollar amounts together across spaces and line breaks in section text.'
+  details: >
+    The monetary_values field keeps groups of three digits when a line
+    break interrupts an amount. It also recognizes Canadian dollar prefixes
+    such as Cdn.$. Earlier versions could report only the leading digits
+    or omit the currency prefix.
 
 releases:
 - version: '2026-12-26'

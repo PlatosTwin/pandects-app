@@ -172,6 +172,17 @@ def sec_fetch_error_for(url: str, exc: Exception) -> SecFetchError | None:
     return None
 
 
+def raise_if_sec_refused(url: str, exc: Exception, *, limiter: "SecRateLimiter | None" = None) -> None:
+    """Stop a best-effort scan on a refusal, even when it skips other failed requests."""
+    error = sec_fetch_error_for(url, exc)
+    if isinstance(error, SecRequestRefused):
+        if limiter is not None:
+            limiter.stop(error)
+        if error is exc:
+            raise error
+        raise error from exc
+
+
 class IndexFiling(TypedDict):
     form_type: str
     company_name: str
@@ -823,12 +834,20 @@ class SecRateLimiter:
         self._sleep = sleep
         self._request_times: deque[float] = deque()
         self._lock = threading.Lock()
+        self._refusal: tuple[str, int] | None = None
+
+    def stop(self, refusal: SecRequestRefused) -> None:
+        """Stop a scan's queued requests, including workers waiting for a rate slot."""
+        with self._lock:
+            self._refusal = (refusal.url, refusal.status_code)
 
     def acquire(self) -> None:
-        if self._max_requests <= 0 or self._window_seconds <= 0:
-            return
         while True:
             with self._lock:
+                if self._refusal is not None:
+                    raise SecRequestRefused(*self._refusal)
+                if self._max_requests <= 0 or self._window_seconds <= 0:
+                    return
                 now = self._clock()
                 while self._request_times and now - self._request_times[0] >= self._window_seconds:
                     _ = self._request_times.popleft()
@@ -918,9 +937,13 @@ def fetch_material_exhibit_links(
                     keyword_start = time.perf_counter()
                     session = get_session()
                     rate_limited_get = make_session_get(session)
-                    is_relevant = check_filing_for_keywords(
-                        file_path, user_agent, context, rate_limited_get
-                    )
+                    try:
+                        is_relevant = check_filing_for_keywords(
+                            file_path, user_agent, context, rate_limited_get
+                        )
+                    except SecRequestRefused as exc:
+                        limiter.stop(exc)
+                        raise
                     keyword_elapsed = time.perf_counter() - keyword_start
                     context.log.info(
                         f"Timing: check_filing_for_keywords {file_path} in {keyword_elapsed:.2f}s"
@@ -957,9 +980,13 @@ def fetch_material_exhibit_links(
                 exhibit_start = time.perf_counter()
                 session = get_session()
                 rate_limited_get = make_session_get(session)
-                exhibits = get_exhibit_links_from_index_page(
-                    file_path, user_agent, context, rate_limited_get
-                )
+                try:
+                    exhibits = get_exhibit_links_from_index_page(
+                        file_path, user_agent, context, rate_limited_get
+                    )
+                except SecRequestRefused as exc:
+                    limiter.stop(exc)
+                    raise
                 exhibit_elapsed = time.perf_counter() - exhibit_start
                 context.log.info(
                     f"Timing: get_exhibit_links_from_index_page {file_path} in {exhibit_elapsed:.2f}s"

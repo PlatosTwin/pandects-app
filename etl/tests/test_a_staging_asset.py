@@ -21,6 +21,7 @@ from etl.domain.a_staging import (
     StagingFetchSettings,
     classify_exhibit_candidates,
 )
+from etl.utils.agreement_signature_store import PendingSignature
 from etl.utils.sec_fetch import (
     DailyIndexListing,
     ExhibitCandidate,
@@ -638,6 +639,7 @@ class StagingAssetTests(unittest.TestCase):
         listing_get: object = None,
         last_run: datetime.datetime | None = None,
         config_overrides: dict[str, object] | None = None,
+        pending: list[PendingSignature] | None = None,
     ) -> tuple[object, _FakeConn, FakeLog, MagicMock]:
         """Run staging from a cursor at 2026-03-10 (a Tuesday) with fakes.
 
@@ -686,7 +688,7 @@ class StagingAssetTests(unittest.TestCase):
                 side_effect=_listing_factory,
             ),
             patch("etl.defs.a_staging_asset.assert_tables_exist", return_value=None),
-            patch("etl.defs.a_staging_asset._retry_pending_signatures", return_value=None),
+            patch("etl.defs.a_staging_asset.load_pending", return_value=pending or []),
             patch(
                 "etl.defs.a_staging_asset._reconcile_corpus_duplicates",
                 return_value=(0, set()),
@@ -725,6 +727,49 @@ class StagingAssetTests(unittest.TestCase):
         self.assertEqual(self._pulled_to(conn), [datetime.datetime(2026, 3, 11)])
         self.assertTrue(conn.failed)
         self.assertIsNone(conn.success_update)
+
+    def test_pending_signature_stops_after_recording_an_sec_failure(self) -> None:
+        pending = [PendingSignature(str(i), f"https://example.com/{i}.htm", "missing", 0) for i in range(2)]
+        for error, expected in (
+            (_http_error(403), SecRequestRefused),
+            (_http_error(429), SecRequestRefused),
+            (_http_error(503), SecRequestFailed),
+            (Timeout("slow"), SecRequestFailed),
+            (SecRequestRefused(pending[0].url, 403), SecRequestRefused),
+        ):
+            with (
+                self.subTest(error=error),
+                patch("etl.defs.a_staging_asset._select_existing_agreement_uuids", return_value={"0", "1"}),
+                patch("etl.defs.a_staging_asset.fetch_document_signature", side_effect=error) as fetch,
+                patch("etl.defs.a_staging_asset.record_pending") as record,
+                patch("etl.defs.a_staging_asset.clear_pending") as clear,
+            ):
+                outcome, conn, _, _ = self._run_asset(
+                    target_date="2026-03-11", fetch_side_effect=[[]], pending=pending
+                )
+                self.assertIsInstance(outcome, expected)
+                fetch.assert_called_once_with(pending[0].url, user_agent="Pandects sec-test@example.com")
+                record.assert_called_once_with(
+                    conn, "pdx", agreement_uuid="0", url=pending[0].url, reason="missing", error=str(outcome)
+                )
+                clear.assert_not_called()
+                self.assertTrue(conn.failed)
+                self.assertIsNone(conn.success_update)
+                self.assertEqual(self._pulled_to(conn), [datetime.datetime(2026, 3, 11)])
+
+    def test_missing_or_unreadable_pending_document_does_not_stop_the_queue(self) -> None:
+        errors = [_http_error(404), _http_error(410), InvalidURL("bad link"), ValueError("bad document")]
+        pending = [PendingSignature(str(i), f"https://example.com/{i}.htm", "missing", 0) for i in range(len(errors))]
+        with (
+            patch("etl.defs.a_staging_asset._select_existing_agreement_uuids", return_value={e.agreement_uuid for e in pending}),
+            patch("etl.defs.a_staging_asset.fetch_document_signature", side_effect=errors) as fetch,
+            patch("etl.defs.a_staging_asset.record_pending") as record,
+        ):
+            outcome, conn, _, _ = self._run_asset(target_date="2026-03-10", fetch_side_effect=[], pending=pending)
+        self.assertEqual(outcome, 0)
+        self.assertIsNotNone(conn.success_update)
+        self.assertEqual(fetch.call_count, len(pending))
+        self.assertEqual(record.call_count, len(pending))
 
     def test_staging_asset_skips_weekend_days_without_fetching(self) -> None:
         # 2026-03-14 and 2026-03-15 are Saturday and Sunday.

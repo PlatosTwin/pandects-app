@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Star } from "lucide-react";
 import { useLocation } from "react-router-dom";
 
@@ -28,7 +28,8 @@ import { TagEditor } from "@/components/favorites/TagEditor";
 import { TagPill, TagSwatch } from "@/components/favorites/TagPill";
 import { cn } from "@/lib/utils";
 import { useStarGestures } from "@/components/use-star-gestures";
-import { listFavorites, patchFavorite, type Favorite, type FavoriteItemType } from "@/lib/favorites-api";
+import { getFavoriteTags, listFavorites, patchFavorite, type Favorite, type FavoriteItemType } from "@/lib/favorites-api";
+import { IS_SERVER_RENDER } from "@/lib/query-client";
 import { keys } from "@/lib/query-keys";
 import { updateFavoriteList } from "@/lib/update-favorite-list";
 
@@ -61,6 +62,29 @@ export function StarButton(props: StarButtonProps) {
   );
 }
 
+function TagSwatches({ userId, favoriteId }: { userId: string; favoriteId: string }) {
+  const { data: tags } = useQuery({
+    queryKey: [...keys.favorites.swatches(userId), favoriteId],
+    queryFn: () => getFavoriteTags(favoriteId),
+    enabled: !IS_SERVER_RENDER,
+    staleTime: Infinity,
+    retry: false,
+  });
+  if (!tags?.length) return null;
+  return (
+    <div
+      className="mt-0.5 flex max-w-12 flex-wrap justify-center gap-0.5"
+      aria-label={`Tags: ${tags.map((tag) => tag.name).join(", ")}`}
+    >
+      {tags.slice(0, 6).map((tag) => (
+        <span key={tag.id} title={tag.name}>
+          <TagSwatch color={tag.color} className="h-2.5 w-2.5" />
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function StarControl({
   userId,
   itemType,
@@ -88,8 +112,6 @@ function StarControl({
     ensureProjectsLoaded,
     tags,
     tagCatalog,
-    tagsForFavorite,
-    loadTagsForFavorite,
     setFavoriteTags,
   } = useFavorites();
 
@@ -127,15 +149,6 @@ function StarControl({
   }, [popoverOpen, userId, ensureProjectsLoaded]);
 
   const displayedStarred = optimisticStarred ?? starred;
-  const displayTags = favoriteId ? (tagsForFavorite(favoriteId) ?? []) : [];
-
-  useEffect(() => {
-    if (!displayedStarred || !favoriteId || tagsForFavorite(favoriteId)) return;
-    void loadTagsForFavorite(favoriteId).catch(() => {
-      // Tags are decorative in the star affordance; the editor can retry.
-    });
-  }, [displayedStarred, favoriteId, tagsForFavorite, loadTagsForFavorite]);
-
 
   const baseContext = useCallback(
     () => ({
@@ -569,17 +582,8 @@ function StarControl({
           )}
         </PopoverContent>
       </Popover>
-      {showTagSwatches && displayTags.length > 0 ? (
-        <div
-          className="mt-0.5 flex max-w-12 flex-wrap justify-center gap-0.5"
-          aria-label={`Tags: ${displayTags.map((tag) => tag.name).join(", ")}`}
-        >
-          {displayTags.slice(0, 6).map((tag) => (
-            <span key={tag.id} title={tag.name}>
-              <TagSwatch color={tag.color} className="h-2.5 w-2.5" />
-            </span>
-          ))}
-        </div>
+      {showTagSwatches && userId && favoriteId ? (
+        <TagSwatches userId={userId} favoriteId={favoriteId} />
       ) : null}
     </div>
   );

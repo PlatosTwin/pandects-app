@@ -660,17 +660,23 @@ def _focused_snippet(text_content: str, *, focus_terms: list[str], max_chars: in
     return focused_snippet(text_content, focus_terms=focus_terms, max_chars=max_chars)
 
 
-# Keep currency prefixes case-sensitive so "pay us $5" stays "$5". Both
-# forms must keep the decimal point in amounts like "$.50 million dollars".
-_MONEY_NUMBER = r"(?:\d(?:[\d,]*\d)?(?:\.\d+)?|\.\d+)"
+# XML line breaks become spaces. Keep "$15, 000,000" together, but leave
+# separate quantities like "$1,000, 500 shares" out of the amount.
+_MONEY_GROUP = r"(?:,\d{3}|(?:\s*,\s+|\s+,?)\d{3}(?!\d|\s+(?i:shares?|warrants?|units?|days?)\b))"
+# A possessive repeat prevents a bad suffix from turning "$1 500xyz" into "$1".
+_MONEY_NUMBER = rf"(?:\d+(?:{_MONEY_GROUP})*+(?:\.\d+)?|\.\d+)"
 _MONEY_RE = re.compile(
     rf"""
-    (?: \b (?: [ACRS] | (?: U\.S\. | USD? | CAD? | CDN | AUD? | NZD? | HKD? | SGD? | NT | MXN? ) \s* ) )?
+    # Keep "pay us $5" and "A $5 payment" distinct from US$5 and A$5.
+    (?: \b (?: [ARS] | (?: U\.S\. | USD? | C | CAD? | (?:CDN|Cdn)\.?
+                           | AUD? | NZD? | HKD? | SGD? | NT | MXN? ) \s* ) )?
     \$ \s* {_MONEY_NUMBER}
     (?: \s* (?i:billion|million|trillion|thousand|bn|mn|tn|mm|bln|mln|trn|[bmtk]) \b )?
     (?!\w|[.,]\d)
     |
-    (?<![\w.,]) {_MONEY_NUMBER} \s+ (?i:(?:billion|million|trillion|thousand)\s+dollars?) \b
+    # Do not retry long runs of grouped digits from every internal space.
+    (?<![\w.,]) (?! (?:(?<=\d\s)|(?<=\d,\s)) \d{{3}} (?!\d) ) {_MONEY_NUMBER}
+    \s+ (?i:(?:billion|million|trillion|thousand)\s+dollars?) \b
     """,
     re.VERBOSE,
 )

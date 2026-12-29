@@ -10,6 +10,7 @@ import pandas as pd
 import requests.api as requests_api
 
 from etl.domain.b_pre_processing import format_content, split_to_pages
+from etl.utils.sec_fetch import raise_if_sec_refused
 from etl.utils.sec_utils import sec_user_agent
 
 
@@ -73,6 +74,7 @@ def _fetch_texts_from_links(links: list[str], label_name: str) -> tuple[list[str
                 texts.append(agreement_text)
                 urls.append(link)
         except Exception as e:
+            raise_if_sec_refused(link, e)
             print(f"Failed to fetch {label_name} link {idx}/{len(links)}: {e}")
             continue
         print(f"Processed {label_name} {idx}/{len(links)} links.")

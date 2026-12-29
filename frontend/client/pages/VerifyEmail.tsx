@@ -10,6 +10,7 @@ import {
 } from "@/lib/auth-api";
 import { navigateToNextPath, nextPathRequiresDocumentNavigation, safeNextPath } from "@/lib/auth-next";
 import { setSessionToken } from "@/lib/auth-session";
+import { takeVerificationReturn } from "@/lib/verification-return";
 import { authSessionTransport } from "@/lib/auth-transport";
 import { errorMessage } from "@/lib/api/client";
 
@@ -33,6 +34,7 @@ export default function VerifyEmail() {
   const [state, setState] = useState<VerifyState>({ kind: "loading" });
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [finishing, setFinishing] = useState(false);
   const [legalAccepted, setLegalAccepted] = useState(false);
   const [legalCheckedAtMs, setLegalCheckedAtMs] = useState<number | null>(null);
   const exchangeStartedRef = useRef(false);
@@ -40,6 +42,7 @@ export default function VerifyEmail() {
   const finishSession = async (payload: {
     next_path: string;
     session_token?: string;
+    user: { id: string };
   }) => {
     if (authSessionTransport() === "bearer") {
       if (!payload.session_token) {
@@ -47,17 +50,28 @@ export default function VerifyEmail() {
       }
       setSessionToken(payload.session_token);
     }
-    await refresh();
-    navigateToNextPath(navigate, payload.next_path, { replace: true });
+    // Refresh can render the authenticated branch before the navigation below.
+    setFinishing(true);
+    try {
+      await refresh();
+      const saved = takeVerificationReturn(payload.user.id);
+      const destination = !params.has("next") && payload.next_path === "/account" && saved
+        ? saved
+        : payload.next_path;
+      navigateToNextPath(navigate, destination, { replace: true });
+    } catch (err) {
+      setFinishing(false);
+      throw err;
+    }
   };
   const finishSessionAfterExchange = useEffectEvent(finishSession);
 
   useEffect(() => {
-    if (status !== "authenticated" || !nextPathRequiresDocumentNavigation(nextPath)) {
+    if (finishing || status !== "authenticated" || !nextPathRequiresDocumentNavigation(nextPath)) {
       return;
     }
     navigateToNextPath(navigate, nextPath, { replace: true });
-  }, [navigate, nextPath, status]);
+  }, [finishing, navigate, nextPath, status]);
 
   useEffect(() => {
     // The verification code is single-use; guard against StrictMode's
@@ -111,7 +125,7 @@ export default function VerifyEmail() {
   };
 
   if (status === "authenticated") {
-    if (nextPathRequiresDocumentNavigation(nextPath)) {
+    if (finishing || nextPathRequiresDocumentNavigation(nextPath)) {
       return null;
     }
     return <Navigate to={nextPath} replace />;

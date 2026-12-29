@@ -2911,6 +2911,32 @@ class McpTests(McpFixtureCase):
         self.assertEqual(values, ["$.01", "US $.50 million", ".25 million dollars", "$.5mn", "$5mn"])
         self.assertFalse(truncated)
 
+    def test_monetary_extraction_keeps_grouped_amounts_across_line_breaks(self):
+        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation
+        from backend.services.snippets import extract_text_from_xml
+
+        source = extract_text_from_xml(
+            "<section>Pay $15,\n000,000 and $2\u00a0500\u00a0000.50, plus Cdn.$1.25 million. "
+            "A $500 payment, CDN. $500 and C $500 are separate. "
+            "The cap is 1 000 million dollars.</section>"
+        )
+        values, truncated = _extract_monetary_values_with_truncation(source)
+        self.assertEqual(values, [
+            "$15, 000,000", "$2 500 000.50", "Cdn.$1.25 million",
+            "$500", "CDN. $500", "C $500", "1 000 million dollars",
+        ])
+        self.assertFalse(truncated)
+        self.assertEqual(
+            _extract_monetary_values_with_truncation("$10, 000xyz or $1 500.25xyz."),
+            ([], False),
+        )
+        self.assertEqual(
+            _extract_monetary_values_with_truncation(
+                "$1,000, 500 shares and $5.50, 250 days after closing. In 2020, 5 million dollars."
+            ),
+            (["$1,000", "$5.50", "5 million dollars"], False),
+        )
+
     def test_search_sections_inline_snippet_avoids_second_round_trip(self):
         res = self._call_tool(
             "search_sections",

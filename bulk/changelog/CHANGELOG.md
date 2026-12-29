@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-56 changes: 2 breaking, 32 notable, 22 minor.
+57 changes: 2 breaking, 33 notable, 22 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
 | API | 1 | 14 | 9 | 24 |
-| MCP | 1 | 13 | 7 | 21 |
+| MCP | 1 | 14 | 7 | 22 |
 | Docs | – | 1 | 4 | 5 |
 | Pipeline | – | 3 | 2 | 5 |
 
@@ -35,7 +35,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (32)
+### Notable (33)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -152,6 +152,10 @@ the MCP surface. Machine-readable version:
   In list_agreements, selecting metadata fields no longer removes XML requested with include_xml. Full text still requires the same scope. Section tools distinguish amounts such as C$5 million and US$5 million and retain abbreviated units such as mn.
 
 - **MCP:** Section tools preserve amounts that start with a decimal point, such as $.50 million.
+
+- **MCP:** Keep dollar amounts together across spaces and line breaks in section text.
+
+  The monetary_values field keeps groups of three digits when a line break interrupts an amount. It also recognizes Canadian dollar prefixes such as Cdn.$. Earlier versions could report only the leading digits or omit the currency prefix.
 
 - **Docs:** Distinguish sponsor control of a target from the role of a private equity buyer.
 
