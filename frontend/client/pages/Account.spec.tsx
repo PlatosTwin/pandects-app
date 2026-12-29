@@ -109,9 +109,9 @@ function accountTree() {
 async function renderAccount(auth: AuthState) {
   mocks.auth = auth;
   const view = render(accountTree());
-  // Keys load first, then usage: let both round trips settle.
-  await flush();
-  await flush();
+  if (auth.status === "authenticated") {
+    await screen.findByText(failUsage ? "Usage unavailable" : /Total in selected 1 month period:/);
+  }
   return view;
 }
 
@@ -177,9 +177,8 @@ describe("Account page", () => {
   it("reloads usage with the new range when the range changes", async () => {
     await renderAccount(signedIn());
     fireEvent.click(screen.getByRole("radio", { name: "1W" }));
-    await flush();
+    expect(await screen.findByText(/Total in selected 1 week period:/)).toBeTruthy();
     expect(calls.at(-1)).toBe("GET /v1/auth/usage?period=1w");
-    expect(screen.getByText(/Total in selected 1 week period:/)).toBeTruthy();
   });
 
   it("waits for the selected range before reporting a total or drawing a chart", async () => {
@@ -317,13 +316,11 @@ describe("Account page", () => {
   it("keeps the range on its own and resets it for the next user", async () => {
     const view = await renderAccount(signedIn());
     fireEvent.click(screen.getByRole("radio", { name: "1W" }));
-    await flush();
-    expect(screen.getByText(/Total in selected 1 week period:/)).toBeTruthy();
+    expect(await screen.findByText(/Total in selected 1 week period:/)).toBeTruthy();
 
     mocks.auth = { ...signedIn(), user: { id: "u2", email: "other@example.com" } };
     view.rerender(accountTree());
-    await flush();
-    expect(screen.getByText(/Total in selected 1 month period:/)).toBeTruthy();
+    expect(await screen.findByText(/Total in selected 1 month period:/)).toBeTruthy();
     expect(calls.at(-1)).toBe("GET /v1/auth/usage?period=1m");
   });
 

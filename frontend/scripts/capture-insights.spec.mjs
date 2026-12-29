@@ -1,11 +1,13 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 import index from "../client/data/agreement-index.json" with { type: "json" };
 import trends from "../client/data/ownership.json" with { type: "json" };
 import leaders from "../client/data/leaderboards.json" with { type: "json" };
 import { capture } from "./capture-insights.mjs";
 import { releaseDefines } from "./published-release.ts";
 
-const [release] = JSON.parse(releaseDefines.__PUBLISHED_RELEASE__).releases;
+const [release] = parse(readFileSync(new URL("../../bulk/changelog/changelog.yml", import.meta.url), "utf8")).releases;
 
 function side({ top_by_count, years }) {
   return {
@@ -15,13 +17,20 @@ function side({ top_by_count, years }) {
   };
 }
 
-function api({ stale, dealTypes = index.dealTypes, published = release } = {}) {
+function api({
+  stale, dealTypes = index.dealTypes, published = release, summary = index.summary,
+  status = index.status, ownership = trends.ownership,
+  industries = {
+    pairings: [{ deal_count: index.summary.processed_agreements }],
+    target_industries_by_year: index.dealTypes.years.map(({ year, count }) => ({ year, deal_count: count })),
+  },
+} = {}) {
   const responses = {
     "changelog.json": { releases: [published] },
-    "agreements-summary": index.summary,
-    "agreements-status-summary": index.status,
+    "agreements-summary": summary,
+    "agreements-status-summary": status,
     "agreements-deal-types-summary": dealTypes,
-    "agreement-trends": { ownership: trends.ownership, industries: {} },
+    "agreement-trends": { ownership, industries },
     "counsel-leaderboards": { buy_side: side(leaders.buy_side), sell_side: side(leaders.sell_side) },
   };
   return async url => {
@@ -39,7 +48,9 @@ describe("release figures", () => {
     expect(filingYears).toEqual(years.map(year => [year,
       index.dealTypes.years.filter(row => row.year === year).reduce((sum, row) => sum + row.count, 0),
     ]));
-    expect(filingYears.reduce((sum, [, n]) => sum + n, 0)).toBe(count);
+    const dated = index.dealTypes.years.reduce((sum, row) => sum + row.count, 0);
+    expect(filingYears.reduce((sum, [, n]) => sum + n, 0)).toBe(dated);
+    expect(dated).toBeLessThanOrEqual(count);
   });
 
   it("reconciles all three pages and excludes the other tabs and chart series", async () => {
@@ -61,5 +72,63 @@ describe("release figures", () => {
     const dealTypes = structuredClone(index.dealTypes);
     dealTypes.years[0].year += 1;
     await expect(capture(api({ dealTypes }))).rejects.toThrow("Inconsistent totals");
+  });
+
+  it("allows undated agreements and targets with unknown ownership", async () => {
+    const summary = { ...index.summary, agreements: 4, processed_agreements: 3 };
+    const published = { ...release, stats: { row_counts: {
+      agreement_index_summary: 3, sections: summary.sections,
+      agreement_status_summary: 1, agreement_deal_type_summary: 1,
+      agreement_ownership_mix_summary: 1, agreement_ownership_deal_size_summary: 1,
+      agreement_buyer_type_matrix_summary: 2,
+    } } };
+    // The two dated agreements have a public and an unknown target. A third
+    // is undated and PE-backed. The fourth is undated and unprocessed.
+    const status = {
+      latest_filing_date: summary.latest_filing_date,
+      years: [{ year: 2024, color: "green", count: 2 }],
+      metadata_field_coverage: [{
+        field: "target_type", ingested_eligible_agreements: 4, processed_eligible_agreements: 3,
+        processed_covered_agreements: 1,
+      }],
+    };
+    const dealTypes = { years: [{ year: 2024, count: 2 }] };
+    const industries = { pairings: [{ deal_count: 3 }], target_industries_by_year: [{ year: 2024, deal_count: 2 }] };
+    const mix = [{ year: 2024, public_deal_count: 1, private_deal_count: 0 }];
+    const ownership = {
+      mix_by_year: mix, deal_size_by_year: mix,
+      buyer_type_matrix: trends.ownership.buyer_type_matrix.map(({ target_bucket, buyer_bucket }) => ({
+        target_bucket, buyer_bucket, deal_count: buyer_bucket === "public_buyer" ? 1 : 0,
+      })),
+    };
+    const captured = await capture(api({ summary, status, published, dealTypes, industries, ownership }));
+    expect(captured.ownership.ownership).toEqual(ownership);
+    expect(captured["agreement-index"].summary).toEqual(summary);
+  });
+
+  it("rejects missing annual rows even when the totals could be explained by undated agreements", async () => {
+    const status = structuredClone(index.status);
+    status.years.pop();
+    await expect(capture(api({ status }))).rejects.toThrow("Missing status rows");
+    const ownership = structuredClone(trends.ownership);
+    ownership.mix_by_year.pop();
+    ownership.deal_size_by_year.pop();
+    await expect(capture(api({ ownership }))).rejects.toThrow("Missing ownership rows");
+  });
+
+  it("checks independent annual, all-time and ownership counts", async () => {
+    const status = structuredClone(index.status);
+    status.years.find(row => row.color === "green").count--;
+    await expect(capture(api({ status }))).rejects.toThrow("Inconsistent totals");
+    const ownership = structuredClone(trends.ownership);
+    ownership.buyer_type_matrix.find(row => row.deal_count > 0).deal_count++;
+    await expect(capture(api({ ownership }))).rejects.toThrow("Inconsistent classified target count");
+    await expect(capture(api({ industries: { pairings: [] } }))).rejects.toThrow("Inconsistent all-time industry count");
+  });
+
+  it("rejects an incomplete buyer matrix even if only an empty cell is missing", async () => {
+    const ownership = structuredClone(trends.ownership);
+    ownership.buyer_type_matrix = ownership.buyer_type_matrix.filter(row => row.buyer_bucket !== "other");
+    await expect(capture(api({ ownership }))).rejects.toThrow("Incomplete buyer matrix");
   });
 });

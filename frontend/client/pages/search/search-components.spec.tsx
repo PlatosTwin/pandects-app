@@ -129,6 +129,19 @@ describe("SearchSidebar", () => {
     return props;
   }
 
+  it("links the desktop and mobile triggers to their own filter groups", () => {
+    renderRail({ variant: "rail" });
+    renderRail({ variant: "sheet" });
+    const panels = screen.getAllByRole("region", { name: "Search filters" });
+    expect(panels).toHaveLength(2);
+    for (const panel of panels) {
+      const trigger = within(panel).getByRole("button", { name: "Parties" });
+      fireEvent.click(trigger);
+      const target = document.getElementById(trigger.getAttribute("aria-controls")!);
+      expect(panel.contains(target)).toBe(true);
+    }
+  });
+
   it("shows each group's active count and resets just that group", () => {
     const props = renderRail();
     const deal = screen.getByRole("button", { name: /^Deal 2 active$/ });

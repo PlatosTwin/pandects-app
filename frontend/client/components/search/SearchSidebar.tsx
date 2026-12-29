@@ -69,7 +69,6 @@ const GROUP_TITLES: Record<FacetGroupId, string> = {
 const PE_LABELS: Record<string, string> = { true: "PE-backed", false: "Not PE-backed" };
 
 function FacetGroup({
-  id,
   title,
   activeCount,
   open,
@@ -77,7 +76,6 @@ function FacetGroup({
   onReset,
   children,
 }: {
-  id: FacetGroupId;
   title: string;
   activeCount: number;
   open: boolean;
@@ -90,7 +88,6 @@ function FacetGroup({
       <div className="flex items-center gap-2 py-1">
         <CollapsibleTrigger
           className="flex min-h-10 flex-1 items-center gap-2 rounded-md px-1 text-left text-sm font-semibold tracking-tight text-foreground hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-          aria-controls={`facet-group-${id}`}
         >
           <span>{title}</span>{" "}
           {activeCount > 0 ? (
@@ -114,7 +111,7 @@ function FacetGroup({
           </button>
         ) : null}
       </div>
-      <CollapsibleContent id={`facet-group-${id}`} className="space-y-5 px-1 pb-5 pt-1">
+      <CollapsibleContent className="space-y-5 px-1 pb-5 pt-1">
         {children}
       </CollapsibleContent>
     </Collapsible>
@@ -352,7 +349,6 @@ export function SearchSidebar({
       {groups.map((group) => (
         <FacetGroup
           key={group}
-          id={group}
           title={GROUP_TITLES[group]}
           activeCount={counts[group]}
           open={openGroups[group]}

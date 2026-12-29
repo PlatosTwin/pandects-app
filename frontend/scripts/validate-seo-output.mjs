@@ -88,11 +88,14 @@ for (const route of PRERENDER_ROUTES) {
       }
     }
     if (route.pathname === "/") {
-      const total = releases[0].stats.row_counts.agreement_index_summary.toLocaleString("en-US");
+      // The slider counts filings through a year. The Agreement Index above
+      // checks the full published count, which can include undated filings.
+      const dated = index.dealTypes.years.reduce((sum, row) => sum + row.count, 0);
+      const total = dated.toLocaleString("en-US");
       const yearCount = new Set(index.status.years.map(row => row.year)).size;
       assert(main.includes(`class="landing-count">${total}<`)
         && !main.includes('aria-busy="true"') && !main.includes("landing-placeholder"),
-        "The homepage must render the published total and chart before JavaScript loads.");
+        "The homepage must render the dated agreement count and chart before JavaScript loads.");
       assert(countMatches(main, /data-selected="/g) === yearCount
         && countMatches(main, /type="range"/g) === 2,
         "Missing filing years or coverage controls on the homepage.");
