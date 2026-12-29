@@ -51,6 +51,7 @@ from etl.utils.agreement_signature_store import (
     mark_reconciled,
     record_pending,
     record_pending_if_absent,
+    select_pending_review_uuids,
     select_unreconciled_uuids,
     upsert_signatures,
 )
@@ -253,6 +254,8 @@ def _corpus_pair_decision(
 def _plan_corpus_dedupe(
     new_agreement_uuids: set[str],
     items: Sequence[_CorpusItem],
+    *,
+    pending_reviews: Iterable[str] = (),
 ) -> tuple[list[_DuplicateResolution], list[_ReviewFlag]]:
     """Plan duplicate resolutions for new agreements against the whole corpus.
 
@@ -331,6 +334,12 @@ def _plan_corpus_dedupe(
     for uuid in items_by_uuid:
         grouped.setdefault(find(uuid), []).append(uuid)
 
+    # A tentative duplicate can also be evidence in a different comparison.
+    # Preserve both sides of reviews opened in this scan and earlier scans.
+    protected = set(pending_reviews)
+    for left, right, decision in matches:
+        if decision.action is DuplicateAction.REVIEW:
+            protected.update((left, right))
     resolutions: list[_DuplicateResolution] = []
     conflicts: dict[str, str] = {}
     for root, group in sorted(grouped.items()):
@@ -342,6 +351,9 @@ def _plan_corpus_dedupe(
         )
         if conflict:
             conflicts[root] = "group_conflict:" + _corpus_pair_decision(*conflict).reason
+            continue
+        if any(uuid != root and uuid in protected for uuid in group):
+            conflicts[root] = "group_conflict:pending_review"
             continue
         survivor_item = items_by_uuid[root]
         for loser_uuid in sorted(uuid for uuid in group if uuid != root):
@@ -587,7 +599,9 @@ def _reconcile_corpus_duplicates(
         f"Dedupe guard: scanning {len(new_uuids)} unreconciled agreements against "
         f"{len(items)} persisted signatures (corpus-wide)."
     )
-    resolutions, reviews = _plan_corpus_dedupe(new_uuids, items)
+    resolutions, reviews = _plan_corpus_dedupe(
+        new_uuids, items, pending_reviews=select_pending_review_uuids(conn, schema)
+    )
 
     for review in reviews:
         context.log.warning(

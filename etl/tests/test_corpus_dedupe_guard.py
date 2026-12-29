@@ -5,6 +5,8 @@ import string
 import unittest
 from datetime import date, datetime
 
+from sqlalchemy import create_engine, text as sql
+
 from etl.defs.a_staging_asset import (
     _CorpusAgreement,
     _CorpusItem,
@@ -14,7 +16,7 @@ from etl.domain.dedupe_signatures import (
     CoverIdentity,
     compute_document_signature,
 )
-from etl.utils.agreement_signature_store import StoredSignature
+from etl.utils.agreement_signature_store import StoredSignature, select_pending_review_uuids
 
 _WORDS = ["".join(letters) for letters in itertools.product(string.ascii_lowercase, repeat=3)]
 
@@ -65,6 +67,35 @@ def _item(
 
 
 class PlanCorpusDedupeTests(unittest.TestCase):
+    def test_review_cannot_lose_either_document_to_another_automatic_match(self) -> None:
+        text = _text(0, 2000)
+        first = _item("a", text, filing=date(2021, 1, 1), target="North")
+        second = _item("b", text, filing=date(2021, 1, 2), target="South")
+        unknown = _item("c", text, filing=date(2021, 1, 3))
+        resolutions, reviews = _plan_corpus_dedupe({"a"}, [first, second, unknown])
+        self.assertEqual(resolutions, [])
+        self.assertEqual(
+            [(r.existing_agreement_uuid, r.reason) for r in reviews],
+            [("b", "party_metadata_conflict"), ("c", "group_conflict:pending_review")],
+        )
+
+    def test_earlier_open_review_protects_both_sides_until_resolved(self) -> None:
+        with create_engine("sqlite://").connect() as conn:
+            _ = conn.execute(sql(
+                "CREATE TABLE agreement_dedupe_review "
+                "(new_agreement_uuid TEXT, existing_agreement_uuid TEXT, resolved INTEGER)"
+            ))
+            _ = conn.execute(sql("INSERT INTO agreement_dedupe_review VALUES ('a','b',0), ('x','y',1)"))
+            pending = select_pending_review_uuids(conn, "main")
+        self.assertEqual(pending, {"a", "b"})
+        text = _text(0, 2000)
+        new = _item("c", text, filing=date(2021, 1, 3))
+        for uuid in ("a", "b", "x", "y"):
+            old = _item(uuid, text, filing=date(2021, 1, 1))
+            resolutions, reviews = _plan_corpus_dedupe({"c"}, [old, new], pending_reviews=pending)
+            self.assertEqual([r.loser_uuid for r in resolutions], [] if uuid in pending else [uuid])
+            self.assertEqual([r.existing_agreement_uuid for r in reviews], [uuid] if uuid in pending else [])
+
     def test_batch_secondary_urls_protect_siblings_in_corpus(self) -> None:
         text = _text(0, 2000)
         filed = date(2021, 4, 8)
@@ -108,6 +139,16 @@ class PlanCorpusDedupeTests(unittest.TestCase):
             self.assertTrue(all("party_metadata_conflict" in r.reason for r in reviews))
             if "a" in scope:
                 self.assertEqual(reviews[0].reason, "party_metadata_conflict")
+
+    def test_one_wrapper_containing_two_different_agreements_keeps_both(self) -> None:
+        filed = date(2021, 4, 8)
+        first = _item("a", _text(0, 2000), filing=filed, dated_as_of=filed)
+        second = _item("b", _text(2000, 2000), filing=filed, dated_as_of=filed)
+        wrapper = _item("c", _text(0, 4000), filing=date(2021, 4, 9), dated_as_of=filed)
+        resolutions, reviews = _plan_corpus_dedupe({"c"}, [first, second, wrapper])
+        self.assertEqual(resolutions, [])
+        self.assertEqual([r.existing_agreement_uuid for r in reviews], ["a", "b"])
+        self.assertTrue(all("below_threshold" in r.reason for r in reviews))
 
     def test_ambiguous_group_does_not_stop_a_separate_confirmed_group(self) -> None:
         text = _text(0, 2000)
