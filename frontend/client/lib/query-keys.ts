@@ -78,6 +78,7 @@ export const keys = {
   },
   counselLeaderboards: ["counsel-leaderboards"] as const,
   dumps: ["dumps"] as const,
+  sampleAgreement: ["sample-agreement"] as const,
   changelog: ["changelog"] as const,
   sections: {
     detail: (uuid: string | undefined) => ["sections", "detail", uuid] as const,

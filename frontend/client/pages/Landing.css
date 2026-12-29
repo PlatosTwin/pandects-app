@@ -298,6 +298,9 @@
   .bulk-releases thead { font-size: 12px; }
 }
 
+/* Holds the footer down until the sample loads. */
+.sample-loading { min-height: 1360px; }
+
 @media (max-width: 820px) {
   .landing-inventory .split-pair { gap: 18px; }
   .landing-inventory figcaption span, .landing-inventory h2 { font-size: 17px; }

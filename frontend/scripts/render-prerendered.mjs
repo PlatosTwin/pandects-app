@@ -38,6 +38,11 @@ function pageTemplate(pathname) {
     for (const file of chunk.css ?? []) styles.add(file);
   }
   visit(`client/pages/${page}.tsx`);
+  // The sample agreement is prerendered but its script loads later, so only
+  // its styles belong in the first paint.
+  if (pathname === "/") {
+    for (const file of manifest["client/components/landing/SampleAgreement.tsx"].css) styles.add(file);
+  }
   const hints = Array.from(styles, (file) => `<link rel="stylesheet" crossorigin href="/${file}">`);
   if (pathname === "/") {
     for (const key of chunks) {

@@ -11,6 +11,15 @@ import defusedxml.ElementTree as DET
 # Anonymous callers see the focus section and at most this many neighbors on each side.
 MAX_NEIGHBOR_SECTIONS = 5
 
+# The sample on the home page (Cisco's purchase of Splunk). Everyone may read it
+# in full, so a visitor can judge the data before signing in.
+OPEN_AGREEMENT_UUIDS = frozenset({"0fda38e0-7c88-50ad-ae06-b69ce29d868e"})
+
+
+def is_open_agreement(agreement_uuid: str) -> bool:
+    # The database matches ids in either case.
+    return agreement_uuid.strip().lower() in OPEN_AGREEMENT_UUIDS
+
 
 def neighbor_sections_in_range(neighbor_sections: int) -> bool:
     return 0 <= neighbor_sections <= MAX_NEIGHBOR_SECTIONS

@@ -8,9 +8,11 @@ in `client/lib/chart-palette.ts`, badges in `client/components/ui/badge.tsx`.
 
 Pandects leads with its dataset. The home page pairs the processed agreement
 count with three ways to get the data. Keep MCP first, REST API second and
-the database download third. Search stays in the navigation. The deep blue
-band belongs to the yearly chart and release history. Other pages use quiet
-dividers, navy links and occasional vermilion figures on warm white.
+the database download third. Browse deals and the sample agreement follow.
+Search stays in the navigation. The deep blue band belongs to the yearly chart
+and release history. The sample agreement sits below it on a blue-gray panel.
+Other pages use quiet dividers, navy links and occasional vermilion figures on
+warm white.
 
 Use `SplitIntro` when the page pairs a short introduction with actions or
 figures. Home, About, Bulk Data, Feedback and Support share the same frame.
@@ -289,7 +291,7 @@ on them, and on any bordered, rounded `bg-card` surface with no shadow.
 | `StatusPage` | `components/StatusPage.tsx` | `code?` or `icon?`, `title`, `description?`, `actions?`, `children?`, `titleAs?`, `role?` |
 | `CopyButton` | `components/ui/copy-button.tsx` | `value` (string or fn), `label?` (a11y name), `showLabel?`, `idleText?`, `copiedMessage?`, `failedMessage?`, `onCopied?`, Button props; 32px target |
 | `useCopyToClipboard` | `components/ui/copy-button.tsx` | `(resetMs?) => { state, copy(text) }` |
-| `CodeBlock` | `components/ui/code-block.tsx` | `code`, `label?`, `copyLabel?`, `copyDisabled?`, `onCopied?`, `wrap?` |
+| `CodeBlock` | `components/ui/code-block.tsx` | `code`, `highlighted?` (the same code with colored parts), `label?`, `copyLabel?`, `copyDisabled?`, `onCopied?`, `wrap?` |
 | `DocsTableOfContents` | `components/DocsTableOfContents.tsx` | `items: {id, label, level?: 0 \| 1}[]`, `title?`; scroll-spy (`rootMargin: -20% 0px -70% 0px`) and a mobile "On this page" disclosure. Pass it as `PageShell` `toc`. Not the agreement reader's TOC. |
 | `ExternalLink` | `components/ui/external-link.tsx` | `href`, `hideIcon?` + anchor attrs; adds the glyph, `target`, `rel`, and an sr-only "(opens in a new tab)" |
 

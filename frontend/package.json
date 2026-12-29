@@ -10,6 +10,7 @@
     "dev:https": "node scripts/dev.mjs",
     "build": "npm run build:client",
     "capture:insights": "node scripts/capture-insights.mjs",
+    "capture:sample-counts": "node scripts/sample-agreement-counts.mjs",
     "build:client": "vite build && node scripts/generate-sitemap.mjs && npm run prerender:pages && npm run validate:seo && npm run validate:csp && npm run validate:performance",
     "compute:csp": "node scripts/compute-csp-script-hashes.mjs",
     "validate:csp": "node scripts/compute-csp-script-hashes.mjs --check && node scripts/validate-csp.mjs",

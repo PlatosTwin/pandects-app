@@ -80,6 +80,15 @@ The [60-agreement CSV](public/sample/pandects-agreements-2026-12-26.csv) is a da
 example. Its generator (`node scripts/sample-agreements.mjs`) only runs against
 the December 26, 2026 release. Keep that URL stable across monthly updates.
 
+The home page shows six sections of one agreement, Cisco's purchase of Splunk.
+`client/data/sample-agreement.json` holds the opening section, the topics and
+the words that support them. `client/data/sample-agreement-text.json` holds all
+six sections and the SEC filing's own HTML, and loads when a visitor uses the
+viewer. The filing does not change, so these files need no monthly update. The
+agreement counts do: run `npm run capture:sample-counts` after a release. The
+page hides counts from an older release. The API serves this agreement in full
+to everyone (`OPEN_AGREEMENT_UUIDS` in `backend/services/redaction.py`).
+
 ## API types
 
 `shared/api.gen.ts` is generated from the backend's UI OpenAPI spec (`backend/openapi/ui-openapi.json`); never edit it by hand. API response types in `shared/*.ts` (`Agreement`, `SearchResponse`, `TransactionSearchResult`, the insights types, ...) are aliases of its `components["schemas"]` entries, so a backend response change reaches the client as a type error instead of a runtime surprise.

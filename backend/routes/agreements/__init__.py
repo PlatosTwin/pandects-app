@@ -19,7 +19,11 @@ from flask_smorest import Blueprint
 
 from backend.core.caching import ttl_cached
 from backend.models.main_db import database_cache_scope
-from backend.services.redaction import MAX_NEIGHBOR_SECTIONS, neighbor_sections_in_range
+from backend.services.redaction import (
+    MAX_NEIGHBOR_SECTIONS,
+    is_open_agreement,
+    neighbor_sections_in_range,
+)
 from backend.core.deps import AgreementsDeps
 from backend.core.responses import public_cached_json
 from backend.schemas.public_api import (
@@ -264,8 +268,8 @@ def register_agreements_routes(
                     400,
                     description=f"neighbor_sections must be between 0 and {MAX_NEIGHBOR_SECTIONS}.",
                 )
-            redact = not ctx.is_authenticated
             agreement_uuid = agreement_uuid.strip()
+            redact = not ctx.is_authenticated and not is_open_agreement(agreement_uuid)
             # versions first: a browser revalidates on every view, and a 304 should not
             # pull the payload (or, for anonymous callers, the whole XML) from the database
             row = reads.get_reader_index_row(

@@ -1,5 +1,5 @@
-import { ArrowDownToLine, ArrowRight, Braces, Plug, Search } from "lucide-react";
-import { useState } from "react";
+import { ArrowDown, ArrowDownToLine, ArrowRight, Braces, FileText, Plug, Search } from "lucide-react";
+import { lazy, memo, type ReactElement, Suspense, useState } from "react";
 import { Link } from "react-router-dom";
 import { SplitIntro } from "@/components/SplitIntro";
 import { AgreementsByYear } from "@/components/landing/AgreementsByYear";
@@ -72,11 +72,38 @@ function DataAccess({ size, loading }: { size?: number | null; loading: boolean 
         </span>
         <ArrowRight aria-hidden="true" />
       </Link>
+      <a
+        href="#sample"
+        className="data-access"
+        onClick={() => trackEvent("landing_cta_click", { cta: "Sample agreement", to_path: "/#sample" })}
+      >
+        <FileText aria-hidden="true" />
+        <span>
+          <strong>See a sample agreement</strong>
+          <small>Cisco’s $28 billion purchase of Splunk</small>
+        </span>
+        <ArrowDown aria-hidden="true" />
+      </a>
     </nav>
   );
 }
 
+const LazySampleAgreement = lazy(() => import("@/components/landing/SampleAgreement"));
+
+// Memoized so that a moving year slider does not re-render the sample, and so
+// that React keeps the prerendered section on screen until its code arrives.
+const SampleSlot = memo(function SampleSlot({ children }: { children: ReactElement }) {
+  return <Suspense fallback={<div className="sample-loading" />}>{children}</Suspense>;
+});
+
+const lazySample = <LazySampleAgreement />;
+
+/** The browser loads the sample's code after the page. The prerenderer passes it in directly. */
 export default function Landing() {
+  return <LandingPage sample={lazySample} />;
+}
+
+export function LandingPage({ sample }: { sample: ReactElement }) {
   const deals = useAgreementDealTypesSummary();
   const { dumps, isLoading: loadingDumps } = useDumps();
   // Store the filing year across refreshes. A null cutoff follows the newest year.
@@ -155,6 +182,7 @@ export default function Landing() {
           <BulkReleases dumps={dumps} />
         </div>
       </div>
+      <SampleSlot>{sample}</SampleSlot>
     </div>
   );
 }

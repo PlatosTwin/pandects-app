@@ -13,6 +13,7 @@ from backend.core.deps import AccessContextProtocol, AgreementsDeps
 from backend.services.filtering import agreement_is_public_eligible_expr
 from backend.services.redaction import (
     READER_INDEX_REDACTION_VERSION,
+    is_open_agreement,
     redact_agreement_xml,
     redact_reader_index,
 )
@@ -72,7 +73,7 @@ def get_agreement(
     xml_content_obj = row_map.get("xml")
     xml_content = xml_content_obj if isinstance(xml_content_obj, str) else ""
     payload = row_to_agreement_metadata(row_map)
-    if not ctx.is_authenticated:
+    if not ctx.is_authenticated and not is_open_agreement(agreement_uuid):
         # A neighbor_sections value out of range raises ValueError; callers map it.
         payload["xml"] = redact_agreement_xml(
             xml_content,

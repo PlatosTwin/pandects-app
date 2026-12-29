@@ -1,0 +1,32 @@
+{
+  "sha256": "c6bb780060dce0ce4c6564ced53f1672fcd27480626c6b7276db1d1051f5088e",
+  "matches": 78,
+  "topics": {
+    "ma.condition.no_legal_restraint": 3727,
+    "ma.condition.regulatory_approval": 3198,
+    "ma.condition.stockholder_approval": 2430,
+    "ma.consideration.anti_dilution": 2050,
+    "ma.consideration.merger_consideration": 2622,
+    "ma.efforts.general": 3777,
+    "ma.equity.awards": 2404,
+    "ma.exchange.dissenting_shares": 2126,
+    "ma.expenses": 4092,
+    "ma.forum_selection": 3812,
+    "ma.governing_law": 4146,
+    "ma.regulatory.antitrust_filings": 2845,
+    "ma.regulatory.cfius": 237,
+    "ma.regulatory.litigation": 2167,
+    "ma.regulatory.remedies": 2578,
+    "ma.regulatory.strategy_control": 1518,
+    "ma.termination.collection_costs": 1589,
+    "ma.termination.fee.reverse": 1127,
+    "ma.termination.fee.target": 1865,
+    "ma.termination.outside_date": 3785,
+    "ma.termination.right.breach": 3674,
+    "ma.termination.right.legal_restraint": 3452,
+    "ma.termination.right.mutual_consent": 3815,
+    "ma.termination.right.recommendation_change": 1899,
+    "ma.termination.right.superior_proposal": 1486,
+    "ma.termination.right.vote_failure": 2009
+  }
+}
