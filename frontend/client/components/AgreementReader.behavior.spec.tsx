@@ -19,6 +19,8 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AgreementReader } from "./AgreementReader";
+import type { FavoriteCreateInput } from "@/lib/favorites-api";
+import { keys } from "@/lib/query-keys";
 import type { ReaderIndex } from "@/lib/reader-index";
 
 const mocks = vi.hoisted(() => ({
@@ -193,7 +195,7 @@ function renderReader(entry: InitialEntry, focusSectionUuid?: string, backTo?: s
     </MemoryRouter>
   );
   const result = render(ui(focusSectionUuid));
-  return { ...result, rerenderWithFocus: (focus?: string) => result.rerender(ui(focus)) };
+  return { ...result, client, rerenderWithFocus: (focus?: string) => result.rerender(ui(focus)) };
 }
 
 let scrollTo: ReturnType<typeof vi.fn>;
@@ -265,9 +267,17 @@ function mockHighlights() {
   return highlights;
 }
 
+function savedExcerpt(input: FavoriteCreateInput) {
+  return {
+    ...input, id: "fav", project_id: "p", project_ids: ["p"], tags: [], created: true,
+    agreement_uuid: null, created_at: null, updated_at: null,
+  };
+}
+
 function storeNewExcerpts() {
   mocks.upsertFavorite.mockImplementation(async input => {
     mocks.listFavorites.mockResolvedValue([{ ...input, id: "fav", agreement_uuid: "A" }]);
+    return savedExcerpt(input);
   });
 }
 
@@ -707,9 +717,99 @@ describe("AgreementReader excerpts", () => {
     expect(mocks.upsertFavorite.mock.calls[0][0].note).toBeNull();
   });
 
+  it("opens the confirmed pin and its note even when the list cannot refresh", async () => {
+    mocks.user = { id: "user1" };
+    mocks.listFavorites.mockResolvedValue([{ id: "other", item_uuid: "old", agreement_uuid: "A", context: { quote: "Other" } }]);
+    mocks.upsertFavorite.mockImplementation(async input => {
+      mocks.listFavorites.mockRejectedValue(new Error("offline"));
+      return savedExcerpt(input);
+    });
+    const { client } = renderReader("/agreements/A");
+    await screen.findByRole("button", { name: "Saved excerpts (1)" });
+    selectReaderText();
+    fireEvent.click(await screen.findByRole("button", { name: "Pin to top" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save pinned excerpt" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Check the filing" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
+    await screen.findByRole("button", { name: "Saved excerpts (2)" });
+    const queryKey = [...keys.favorites.excerpts("user1"), "A"];
+    await act(async () => { await client.refetchQueries({ queryKey }); });
+    await screen.findByRole("button", { name: "Couldn’t load saved excerpts" });
+    fireEvent.click(screen.getByRole("button", { name: "View saved excerpt" }));
+    expect(await screen.findByText("Check the filing")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save excerpt" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Edit note" }));
+    expect(screen.getByRole("textbox")).toHaveProperty("value", "Check the filing");
+    mocks.patchFavorite.mockResolvedValue({ favorite: { note: "Revised" } });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Revised" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    await screen.findByText("Revised");
+    expect(mocks.patchFavorite).toHaveBeenCalledExactlyOnceWith("fav", { note: "Revised" });
+    expect(mocks.upsertFavorite).toHaveBeenCalledOnce();
+    expect(client.getQueryData(queryKey)).toMatchObject([
+      { id: "fav", note: "Revised", agreement_uuid: "A" }, { id: "other" },
+    ]);
+    expect(client.getQueryData(keys.favorites.excerpts("user1"))).toBeUndefined();
+  });
+
+  it("keeps saves local while the first list is unavailable and retries without another write", async () => {
+    mocks.user = { id: "user1" };
+    mocks.listFavorites.mockRejectedValue(new Error("offline"));
+    let resume!: () => void;
+    mocks.upsertFavorite.mockImplementation(async input => {
+      mocks.listFavorites.mockReturnValue(new Promise((_resolve, reject) => {
+        resume = () => reject(new Error("offline"));
+      }));
+      return savedExcerpt(input);
+    });
+    const { client } = renderReader("/agreements/A");
+    await screen.findByRole("button", { name: "Couldn’t load saved excerpts" });
+    selectReaderText();
+    fireEvent.click(await screen.findByRole("button", { name: "Pin to top" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save pinned excerpt" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Do not lose this" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
+    fireEvent.click(await screen.findByRole("button", { name: "View saved excerpt" }));
+    expect(await screen.findByText("Do not lose this")).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    await act(async () => resume());
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    expect(client.getQueryData([...keys.favorites.excerpts("user1"), "A"])).toBeUndefined();
+    mocks.listFavorites.mockResolvedValue([{ ...mocks.upsertFavorite.mock.calls[0][0], id: "fav", agreement_uuid: "A" }]);
+    fireEvent.click(retry);
+    expect(await screen.findByRole("button", { name: "Edit note" })).toBeTruthy();
+    expect(mocks.upsertFavorite).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a late save out of another account’s pins and saved excerpts", async () => {
+    mocks.user = { id: "user1" };
+    let finish!: () => void;
+    mocks.upsertFavorite.mockImplementation(input => new Promise(resolve => {
+      finish = () => resolve(savedExcerpt(input));
+    }));
+    const { client, rerenderWithFocus } = renderReader("/agreements/A");
+    await documentRendered();
+    selectReaderText();
+    fireEvent.click(await screen.findByRole("button", { name: "Pin to top" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save pinned excerpt" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Private note" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
+    mocks.user = { id: "user2" };
+    rerenderWithFocus();
+    const queryKey = [...keys.favorites.excerpts("user2"), "A"];
+    await waitFor(() => expect(client.getQueryData(queryKey)).toEqual([]));
+    await act(async () => finish());
+    expect(client.getQueryData(queryKey)).toEqual([]);
+    expect(screen.queryByText("Private note")).toBeNull();
+    expect(screen.queryByRole("button", { name: "View saved excerpt" })).toBeNull();
+    selectReaderText();
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    expect(screen.getByRole("textbox", { name: "Note (optional)" })).toHaveProperty("value", "");
+  });
+
   it("saves from the note with Enter, leaving Shift+Enter and composition to the editor", async () => {
     mocks.user = { id: "user1" };
-    mocks.upsertFavorite.mockResolvedValue({});
+    mocks.upsertFavorite.mockImplementation(savedExcerpt);
     renderReader("/agreements/A");
     await documentRendered();
     selectReaderText();
@@ -732,7 +832,7 @@ describe("AgreementReader excerpts", () => {
 
   it("keeps the source, note and selection ID when retrying a failed save", async () => {
     mocks.user = { id: "user1" };
-    mocks.upsertFavorite.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({});
+    mocks.upsertFavorite.mockRejectedValueOnce(new Error("offline")).mockImplementation(savedExcerpt);
     renderReader("/agreements/A");
     await documentRendered();
     selectReaderText();

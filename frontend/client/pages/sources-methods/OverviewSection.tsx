@@ -16,6 +16,8 @@ export function OverviewSection() {
         with the SEC. We publish searchable text once we have verified the
         agreement’s XML. A filing can describe a deal that never closed.
         Deals without a public agreement fall outside this sample.
+        Each agreement counts separately in search results, trends, and rankings.
+        Several agreements can cover the same deal and report the same price.
       </p>
       <dl className="divide-y divide-border border-y border-border">
         <div className="grid gap-2 py-4 sm:grid-cols-[9rem_1fr] sm:gap-6">
@@ -42,7 +44,7 @@ export function OverviewSection() {
         </div>
       </dl>
       <p className="prose-copy">
-        Changes in deal counts and prices around 2021 can reflect the change
+        Changes in agreement counts and prices around 2021 can reflect the change
         in selection. For an exact breakdown, use <code>agreements.source</code>{" "}
         in the <Link to="/bulk-data" className="text-primary underline underline-offset-2">bulk data</Link>{" "}
         to distinguish <code>dma</code> from <code>edgar</code>.

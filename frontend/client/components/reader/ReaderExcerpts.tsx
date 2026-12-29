@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import { ApiError } from "@/lib/api/client";
-import { MAX_EXCERPT_LENGTH } from "@/lib/favorites-api";
+import { MAX_EXCERPT_LENGTH, type Favorite } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
 import { useExcerptSelection, type Passage } from "./use-excerpt-selection";
 import { sameLocation, type ExcerptDraft, type ExcerptPins } from "./use-excerpt-pins";
@@ -51,8 +51,13 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
     if (pinList.current) pinList.current.scrollTop = 0;
   }, [firstPin]);
   const [draft, setDraft] = useState<ExcerptDraft | null>(null);
-  const { data: saved } = useSavedExcerpts(userId, agreementUuid);
-  const savedDraft = draft && saved?.find(item => item.item_uuid === draft.id);
+  const excerpts = useSavedExcerpts(userId, agreementUuid);
+  // A save can finish before the first list loads. Keep those confirmations
+  // here until we have the whole list for the pin, margin and Saved editors.
+  const [confirmed, setConfirmed] = useState<Favorite[]>([]);
+  if (excerpts.data && confirmed.length) setConfirmed([]);
+  const saved = excerpts.data ?? confirmed;
+  const savedDraft = draft && saved.find(item => item.item_uuid === draft.id);
   const noteId = useId();
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
@@ -61,7 +66,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
   const draftFor = (passage: Passage): ExcerptDraft => {
     const pinned = pins.find(passage.location);
     if (pinned) return pinned;
-    const existing = saved?.find(item => item.agreement_uuid === agreementUuid &&
+    const existing = saved.find(item => item.agreement_uuid === agreementUuid &&
       item.context?.quote === passage.quote && sameLocation(item.context.location, passage.location));
     return { ...passage, id: existing?.item_uuid ?? crypto.randomUUID() };
   };
@@ -81,7 +86,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
     setSaving(true);
     setError("");
     try {
-      await upsertFavorite({
+      const { created: _created, ...favorite } = await upsertFavorite({
         item_type: "excerpt",
         item_uuid: draft.id,
         note: note.trim() || null,
@@ -95,9 +100,20 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
           acquirer: excerptLabel(acquirer),
         },
       });
-      const queryKey = keys.favorites.excerpts(userId);
-      await client.cancelQueries({ queryKey });
-      void client.invalidateQueries({ queryKey });
+      const allExcerpts = keys.favorites.excerpts(userId);
+      const queryKey = [...allExcerpts, agreementUuid];
+      // The minimal save response omits the agreement UUID. A stale list
+      // request must not replace the saved note or a subsequent edit.
+      const row = { ...favorite, agreement_uuid: agreementUuid };
+      await client.cancelQueries({ queryKey, exact: true });
+      const updated = client.setQueryData<Favorite[]>(queryKey, items =>
+        items && [row, ...items.filter(item => item.item_uuid !== row.item_uuid)],
+      );
+      if (!updated) {
+        setConfirmed(items => [row, ...items]);
+        void client.invalidateQueries({ queryKey, exact: true });
+      }
+      void client.invalidateQueries({ queryKey: allExcerpts, exact: true });
       setDraft(null);
       toast({ title: "Excerpt saved", description: savedLink, className: "max-sm:fixed max-sm:inset-x-4 max-sm:bottom-4 max-sm:w-auto" });
     } catch (err) {
@@ -114,7 +130,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
         <div role="region" aria-label="Pinned excerpts" className="@container mx-auto min-w-0 w-full max-w-[720px] text-sm max-md:border-t md:pb-1.5">
           <ul ref={pinList} className="max-h-[30dvh] divide-y divide-border overflow-y-auto overscroll-contain">
             {pins.items.map(pin => {
-              const isSaved = saved?.some(item => item.item_uuid === pin.id);
+              const isSaved = saved.some(item => item.item_uuid === pin.id);
               const source = pin.sectionTitle?.trim() || regionNames[pin.location.region] || "Agreement text";
               const label = splitSearchHeading(source).number || sectionShortLabel(source);
               const description = `${pin.id}-source ${pin.id}`;
@@ -196,7 +212,17 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
           <blockquote className="max-h-[28dvh] overflow-y-auto whitespace-pre-wrap wrap-anywhere border-l-2 border-vermilion pl-3 text-sm leading-relaxed">
             {draft?.quote}
           </blockquote>
-          {savedDraft && draft ? (
+          {savedDraft && !excerpts.data ? (
+            <>
+              {savedDraft.note && <p className="whitespace-pre-wrap wrap-anywhere text-sm">{savedDraft.note}</p>}
+              {excerpts.isError ? (
+                <p role="alert" className="text-sm">
+                  Couldn’t load saved excerpts.{" "}
+                  <button type="button" className="underline" onClick={() => void excerpts.refetch()}>Retry</button>
+                </p>
+              ) : <p role="status" className="text-sm">Loading saved excerpts…</p>}
+            </>
+          ) : savedDraft && draft ? (
             <ExcerptActions reader fav={savedDraft} userId={userId} quote={draft.quote}
               source={draft.sectionTitle ?? "Agreement text"} onDeleted={() => setDraft(null)} />
           ) : tooLong ? (

@@ -14,6 +14,7 @@ import hashlib
 import os
 import sys
 import threading
+from collections.abc import Mapping
 from pathlib import Path
 
 R2_BUCKET_NAME = "pandects-bulk"
@@ -46,7 +47,8 @@ def fulltext_settings_ok(
 
 # Both indexes can agree on a superseded section. Check the source version
 # against the reader's latest verified XML as well, before publication and
-# after restore. The columns come back in this order.
+# after restore. Label-only counts read the mapping directly, so every
+# mapping must point to an indexed section of the same agreement.
 SECTION_TEXT_SEARCH_INTEGRITY_COLUMNS = (
     "source_count",
     "target_count",
@@ -54,6 +56,7 @@ SECTION_TEXT_SEARCH_INTEGRITY_COLUMNS = (
     "extra_count",
     "version_mismatch_count",
     "source_hash_mismatch_count",
+    "invalid_label_parent_count",
 )
 SECTION_TEXT_SEARCH_INTEGRITY_SQL = """
     SELECT
@@ -113,8 +116,29 @@ SECTION_TEXT_SEARCH_INTEGRITY_SQL = """
                    target.source_xml_sha256
                    <=> UNHEX(SHA2(source_section.xml_content, 256))
                )
-        ) AS source_hash_mismatch_count
+        ) AS source_hash_mismatch_count,
+        (
+            SELECT COUNT(*)
+            FROM latest_sections_search_standard_ids labels
+            LEFT JOIN latest_sections_search indexed_section
+              ON indexed_section.section_uuid = labels.section_uuid
+             AND indexed_section.agreement_uuid = labels.agreement_uuid
+            WHERE indexed_section.section_uuid IS NULL
+        ) AS invalid_label_parent_count
 """
+
+
+def section_search_integrity_failures(counts: Mapping[str, int]) -> dict[str, int]:
+    """The first two counts must agree. Every other count must be zero."""
+    failures = {
+        key: int(counts[key])
+        for key in SECTION_TEXT_SEARCH_INTEGRITY_COLUMNS[2:]
+        if int(counts[key]) != 0
+    }
+    delta = int(counts["target_count"]) - int(counts["source_count"])
+    if delta:
+        failures["row_count_delta"] = delta
+    return failures
 
 
 def sha256_file(path: Path) -> str:

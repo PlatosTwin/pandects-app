@@ -305,9 +305,8 @@ export default function Leaderboards() {
       title="Leaderboards"
       description={
         <span className="prose-copy">
-          Compare law firms advising buyers and targets in SEC-filed M&amp;A agreements.
-          Each table ranks up to 15 firms by agreement count or reported value.
-          Each agreement counts separately, even when several cover the same deal.
+          Rank up to 15 law firms on each side by agreement count or reported value.
+          Each agreement counts separately, so one deal’s value can appear more than once.
           Agreements without a reported price contribute only to the count.
         </span>
       }

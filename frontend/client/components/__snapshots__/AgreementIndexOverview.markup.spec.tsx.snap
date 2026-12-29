@@ -511,7 +511,7 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 <div class="hidden overflow-x-auto border-y sm:block">
 <div class="relative w-full overflow-auto">
 <table class="w-full caption-bottom text-sm min-w-[520px] [&amp;_td]:py-3">
-<caption class="sr-only">Deal counts by deal type across all filing years.</caption>
+<caption class="sr-only">Agreement counts by deal type across all filing years.</caption>
 <thead class="[&amp;_tr]:border-b">
 <tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
 <th class="h-12 px-4 text-left align-middle has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs font-medium text-muted-foreground" scope="col">Merger</th>
@@ -1251,7 +1251,7 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 <div class="hidden overflow-x-auto border-y sm:block">
 <div class="relative w-full overflow-auto">
 <table class="w-full caption-bottom text-sm min-w-[520px] [&amp;_td]:py-3">
-<caption class="sr-only">Deal counts by deal type across all filing years.</caption>
+<caption class="sr-only">Agreement counts by deal type across all filing years.</caption>
 <thead class="[&amp;_tr]:border-b">
 <tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
 <th class="h-12 px-4 text-left align-middle has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs font-medium text-muted-foreground" scope="col">Merger</th>

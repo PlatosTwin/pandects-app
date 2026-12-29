@@ -91,10 +91,8 @@ beforeEach(() => {
 
 describe("FavoritesContext star flow", () => {
   it("upsertFavorite marks the item starred and caches its tags", async () => {
-    api.upsertFavorite.mockResolvedValue({
-      favorite: makeFavorite({ tags: [makeTag()] }),
-      created: true,
-    });
+    const favorite = makeFavorite({ tags: [makeTag()], note: "Keep this note" });
+    api.upsertFavorite.mockResolvedValue({ favorite, created: true });
     const { result } = renderHook(() => useFavorites(), {
       wrapper: createWrapper(),
     });
@@ -102,10 +100,12 @@ describe("FavoritesContext star flow", () => {
     expect(result.current.isStarred("section", "uuid-1")).toBe(false);
 
     await act(async () => {
-      await result.current.upsertFavorite({
+      const saved = await result.current.upsertFavorite({
         item_type: "section",
         item_uuid: "uuid-1",
+        note: favorite.note,
       });
+      expect(saved).toEqual({ ...favorite, created: true });
     });
 
     expect(result.current.isStarred("section", "uuid-1")).toBe(true);

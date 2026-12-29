@@ -110,7 +110,7 @@ it("discards an unsubmitted keyword when a starter has no keyword", async () => 
   showSearch("/search", false);
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "indemnity" } });
   fireEvent.click(await screen.findByRole("link", { name: /^Deals from 2025/ }));
-  expect(await screen.findByText("0 deals")).toBeTruthy();
+  expect(await screen.findByText("0 agreements")).toBeTruthy();
   expect(screen.getByRole<HTMLInputElement>("searchbox").value).toBe("");
 });
 

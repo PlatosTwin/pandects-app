@@ -346,7 +346,7 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
       <div className="hidden overflow-x-auto border-y sm:block">
         <Table className="min-w-[520px] [&_td]:py-3">
           <caption className="sr-only">
-            Deal counts by deal type across all filing years.
+            Agreement counts by deal type across all filing years.
           </caption>
           <TableHeader>
             <TableRow>

@@ -626,6 +626,11 @@ class BulkSyncMetadataTests(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertFalse(any("DROP DATABASE" in " ".join(call) for call in calls))
 
+    def test_restore_rejects_labels_with_invalid_parent_sections(self) -> None:
+        help_text = "  --directory  Directory of the dump to import\n  --defaults-file  x\n"
+        with self.assertRaisesRegex(Exception, '"invalid_label_parent_count": 1'):
+            self._run_restore_backup(myloader_help=help_text, invalid_label_parents=1)
+
     def _run_restore_backup(  # type: ignore[no-untyped-def]
         self,
         *,
@@ -633,6 +638,7 @@ class BulkSyncMetadataTests(unittest.TestCase):
         logical_sha256: str | None = None,
         fail_call: int | None = None,
         login_output: str = "1\n",
+        invalid_label_parents: int = 0,
     ):
         """Drive restore_backup() against fakes.
 
@@ -784,7 +790,8 @@ class BulkSyncMetadataTests(unittest.TestCase):
                         "".join(f"{table}\t1\n" for table in restore_tables)
                     )
                 if "(SELECT COUNT(*) FROM latest_sections_search)" in command:
-                    return _FakeCompletedProcess("1\t1\t0\t0\t0\t0\n")
+                    self.assertIn("latest_sections_search_standard_ids", command)
+                    return _FakeCompletedProcess(f"1\t1\t0\t0\t0\t0\t{invalid_label_parents}\n")
                 return _FakeCompletedProcess()
 
             class _FakeSession:

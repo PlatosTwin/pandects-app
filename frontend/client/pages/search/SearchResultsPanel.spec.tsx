@@ -65,6 +65,11 @@ it.each(["transactions", "sections", "tax"] as const)("offers sign-in instead of
   expect(signIn.getAttribute("href")).toBe(`/login?next=${encodeURIComponent(path)}`);
 });
 
+it.each([[1, "1 agreement"], [2, "2 agreements"]] as const)("reports %i agreement rows in the Deals tab", (count, expected) => {
+  renderPanel([], LABELS, false, { mode: "transactions", totalCount: count, resultsLength: count });
+  expect(screen.getByText(expected)).toBeTruthy();
+});
+
 it("keeps full-result CSV export available on phones even with a row selected", async () => {
   const onDownloadAll = vi.fn();
   const onDownloadSelected = vi.fn();

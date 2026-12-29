@@ -60,7 +60,7 @@ interface FavoritesContextValue {
   ensureLoaded: (itemType: FavoriteItemType, itemUuids: string[]) => void;
   upsertFavorite: (
     input: FavoriteCreateInput,
-  ) => Promise<{ id: string; project_id: string; created: boolean }>;
+  ) => Promise<Favorite & { created: boolean }>;
   deleteFavorite: (
     itemType: FavoriteItemType,
     itemUuid: string,
@@ -255,7 +255,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     async (input: FavoriteCreateInput) => {
       const { favorite, created } = await apiUpsertFavorite(input);
       cacheFavorite(favorite);
-      return { id: favorite.id, project_id: favorite.project_id, created };
+      return { ...favorite, created };
     },
     [cacheFavorite],
   );

@@ -11,15 +11,15 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-39 changes: 2 breaking, 25 notable, 12 minor.
+41 changes: 2 breaking, 25 notable, 14 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
 | API | 1 | 12 | 5 | 18 |
 | MCP | 1 | 11 | 5 | 17 |
-| Docs | – | – | 2 | 2 |
-| Pipeline | – | 1 | – | 1 |
+| Docs | – | – | 3 | 3 |
+| Pipeline | – | 1 | 1 | 2 |
 
 ### Breaking (2)
 
@@ -141,7 +141,7 @@ the MCP surface. Machine-readable version:
 
   Some triggers referred to the original database or its users and could stop an import into a new database. For earlier downloads, use the import command in the Bulk Data Schema guide to skip these triggers. The tables and their rows are unchanged.
 
-### Minor (12)
+### Minor (14)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -188,6 +188,12 @@ the MCP surface. Machine-readable version:
   The API can omit X-Pandects-Dump-Hash and dump_version if the release manifest is unavailable. This corrects the documentation. API behavior is unchanged.
 
 - **Docs:** The API and bulk data references use consistent punctuation in lists.
+
+- **Docs:** Trends and counsel rankings count agreements separately, including agreements for the same deal.
+
+  The charts and bulk schema guide now explain that deal_count counts agreements. A transaction price can appear more than once. Column names and data are unchanged.
+
+- **Pipeline:** Release checks reject section labels without a matching section and agreement in the search index.
 
 ## 2026-12-26 — released 2026-12-27
 

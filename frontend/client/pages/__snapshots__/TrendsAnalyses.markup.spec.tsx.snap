@@ -1,12 +1,12 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`TrendsAnalyses markup > renders the same markup in the default and the value metric modes > deal count metrics 1`] = `
+exports[`TrendsAnalyses markup > renders the same markup in the default and the value metric modes > agreement count metrics 1`] = `
 "<div class="app-frame flex-1 py-6 sm:py-9 lg:py-11">
 <header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
 <div class="min-w-0">
 <h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground">Trends &amp; Analyses</h1>
 <div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">
-<span class="prose-copy">Compare public and private targets, buyer types, and industry pairings in SEC-filed M&amp;A agreements. Most charts group deals by filing year.</span>
+<span class="prose-copy">Compare public and private targets, buyer types, and industry pairings in SEC-filed M&amp;A agreements. Each agreement counts separately. When several cover one deal, its reported value can appear more than once.</span>
 </div>
 </div>
 </header>
@@ -24,14 +24,14 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="min-w-0">
 <h2 id="_r_0_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Public vs. Private Target Mix Over Time</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-<span class="prose-copy">Share of public vs. private targets by filing year.</span>
+<span class="prose-copy">Share of agreements by target type and filing year.</span>
 </div>
 </div>
 <div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
 <div class="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Metric</p>
 <div dir="ltr" role="radiogroup" aria-label="Public vs. private target mix metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
-<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Deal count</button>
+<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Agreements</button>
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Value</button>
 </div>
 </div>
@@ -77,10 +77,10 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
  ]
 }</pre>
 <details class="text-sm">
-<summary class="w-fit cursor-pointer py-2 font-medium text-primary">View annual deal counts</summary>
+<summary class="w-fit cursor-pointer py-2 font-medium text-primary">View annual agreement counts</summary>
 <div class="relative w-full overflow-auto">
 <table class="w-full caption-bottom text-sm tabular-nums">
-<caption class="sr-only">Deal count by target type and filing year</caption>
+<caption class="sr-only">Agreement count by target type and filing year</caption>
 <thead class="[&amp;_tr]:border-b">
 <tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
 <th class="h-12 px-4 text-left align-middle font-medium text-muted-foreground has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40">Filing year</th>
@@ -123,7 +123,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="min-w-0">
 <h2 id="_r_1_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Public vs. Private Deal Size</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-<span class="prose-copy">Median deal value by year; shaded bands show the 25th to 75th percentile range.</span>
+<span class="prose-copy">The line shows the median positive price by filing year. Shading covers the 25th to 75th percentiles.</span>
 </div>
 </div>
 </div>
@@ -182,14 +182,14 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="min-w-0">
 <h2 id="_r_2_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Target Type by Buyer Type</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-<span class="prose-copy">Deal count or median deal value for each pairing of target type and buyer type.</span>
+<span class="prose-copy">Agreement count or median positive price by target and buyer type.</span>
 </div>
 </div>
 <div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
 <div class="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Heatmap metric</p>
 <div dir="ltr" role="radiogroup" aria-label="Target type by buyer type metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
-<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Deal count</button>
+<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Agreements</button>
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Median value</button>
 </div>
 </div>
@@ -205,7 +205,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </colgroup>
 <thead>
 <tr>
-<th scope="col" rowspan="2" class="sticky left-0 z-10 w-24 bg-background pr-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--border))] sm:w-44 sm:pr-3 py-2 font-medium">Target type<span class="block text-xs text-muted-foreground">Deal count</span>
+<th scope="col" rowspan="2" class="sticky left-0 z-10 w-24 bg-background pr-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--border))] sm:w-44 sm:pr-3 py-2 font-medium">Target type<span class="block text-xs text-muted-foreground">Agreement count</span>
 </th>
 <th scope="colgroup" colspan="3" class="border-b py-2 text-center font-medium">Buyer type</th>
 </tr>
@@ -219,25 +219,25 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <tr class="border-b last:border-0">
 <th scope="row" class="sticky left-0 z-10 w-24 bg-background pr-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--border))] sm:w-44 sm:pr-3 py-3 font-medium [overflow-wrap:anywhere]" title="Public targets">Public targets</th>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" style="background-color: hsl(var(--heatmap) / 0.475);" aria-label="Public targets, Public buyer, Deal count: 9">9</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" style="background-color: hsl(var(--heatmap) / 0.475);" aria-label="Public targets, Public buyer, Agreement count: 9">9</div>
 </td>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" style="background-color: hsl(var(--heatmap) / 0.225);" aria-label="Public targets, Private equity, Deal count: 3">3</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" style="background-color: hsl(var(--heatmap) / 0.225);" aria-label="Public targets, Private equity, Agreement count: 3">3</div>
 </td>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Public targets, Other, Deal count: 0">0</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Public targets, Other, Agreement count: 0">0</div>
 </td>
 </tr>
 <tr class="border-b last:border-0">
 <th scope="row" class="sticky left-0 z-10 w-24 bg-background pr-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--border))] sm:w-44 sm:pr-3 py-3 font-medium [overflow-wrap:anywhere]" title="Private targets">Private targets</th>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" style="background-color: hsl(var(--heatmap) / 0.85);" aria-label="Private targets, Public buyer, Deal count: 18">18</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" style="background-color: hsl(var(--heatmap) / 0.85);" aria-label="Private targets, Public buyer, Agreement count: 18">18</div>
 </td>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Private targets, Private equity, Deal count: 0">0</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Private targets, Private equity, Agreement count: 0">0</div>
 </td>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" style="background-color: hsl(var(--heatmap) / 0.14166666666666666);" aria-label="Private targets, Other, Deal count: 1">1</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" style="background-color: hsl(var(--heatmap) / 0.14166666666666666);" aria-label="Private targets, Other, Agreement count: 1">1</div>
 </td>
 </tr>
 </tbody>
@@ -255,14 +255,14 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="min-w-0">
 <h2 id="_r_c_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Industry Composition Over Time</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-<span class="prose-copy">Share of deals by target industry over time.</span>
+<span class="prose-copy">Share of agreements by target industry and filing year.</span>
 </div>
 </div>
 <div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
 <div class="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Metric</p>
 <div dir="ltr" role="radiogroup" aria-label="Industry composition metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
-<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Deal count</button>
+<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Agreements</button>
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Value</button>
 </div>
 </div>
@@ -370,14 +370,14 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="min-w-0">
 <h2 id="_r_d_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Target Industry by Acquirer Industry</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-<span class="prose-copy">The top five target industries and top five acquirer industries are ranked separately by deal count across all years.</span>
+<span class="prose-copy">The top five target industries and top five acquirer industries are ranked separately by agreement count across all years.</span>
 </div>
 </div>
 <div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
 <div class="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Heatmap metric</p>
 <div dir="ltr" role="radiogroup" aria-label="Industry pairing metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
-<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Deal count</button>
+<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Agreements</button>
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Value</button>
 </div>
 </div>
@@ -393,7 +393,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </colgroup>
 <thead>
 <tr>
-<th scope="col" rowspan="2" class="sticky left-0 z-10 w-24 bg-background pr-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--border))] sm:w-44 sm:pr-3 py-2 font-medium">Target industry<span class="block text-xs text-muted-foreground">Deal count</span>
+<th scope="col" rowspan="2" class="sticky left-0 z-10 w-24 bg-background pr-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--border))] sm:w-44 sm:pr-3 py-2 font-medium">Target industry<span class="block text-xs text-muted-foreground">Agreement count</span>
 </th>
 <th scope="colgroup" colspan="5" class="border-b py-2 text-center font-medium">Acquirer industry</th>
 </tr>
@@ -409,91 +409,91 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <tr class="border-b last:border-0">
 <th scope="row" class="sticky left-0 z-10 w-24 bg-background pr-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--border))] sm:w-44 sm:pr-3 py-3 font-medium [overflow-wrap:anywhere]" title="Technology">Technology</th>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" style="background-color: hsl(var(--heatmap) / 0.85);" aria-label="Technology, Technology, Deal count: 7">7</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" style="background-color: hsl(var(--heatmap) / 0.85);" aria-label="Technology, Technology, Agreement count: 7">7</div>
 </td>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Technology, Healthcare, Deal count: 0">0</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Technology, Healthcare, Agreement count: 0">0</div>
 </td>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Technology, Utilities, Deal count: 0">0</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Technology, Utilities, Agreement count: 0">0</div>
 </td>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" style="background-color: hsl(var(--heatmap) / 0.3142857142857143);" aria-label="Technology, Financials, Deal count: 2">2</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" style="background-color: hsl(var(--heatmap) / 0.3142857142857143);" aria-label="Technology, Financials, Agreement count: 2">2</div>
 </td>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Technology, Energy, Deal count: 0">0</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Technology, Energy, Agreement count: 0">0</div>
 </td>
 </tr>
 <tr class="border-b last:border-0">
 <th scope="row" class="sticky left-0 z-10 w-24 bg-background pr-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--border))] sm:w-44 sm:pr-3 py-3 font-medium [overflow-wrap:anywhere]" title="Energy">Energy</th>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Energy, Technology, Deal count: 0">0</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Energy, Technology, Agreement count: 0">0</div>
 </td>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Energy, Healthcare, Deal count: 0">0</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Energy, Healthcare, Agreement count: 0">0</div>
 </td>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" style="background-color: hsl(var(--heatmap) / 0.6357142857142857);" aria-label="Energy, Utilities, Deal count: 5">5</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" style="background-color: hsl(var(--heatmap) / 0.6357142857142857);" aria-label="Energy, Utilities, Agreement count: 5">5</div>
 </td>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Energy, Financials, Deal count: 0">0</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Energy, Financials, Agreement count: 0">0</div>
 </td>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Energy, Energy, Deal count: 0">0</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Energy, Energy, Agreement count: 0">0</div>
 </td>
 </tr>
 <tr class="border-b last:border-0">
 <th scope="row" class="sticky left-0 z-10 w-24 bg-background pr-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--border))] sm:w-44 sm:pr-3 py-3 font-medium [overflow-wrap:anywhere]" title="Healthcare">Healthcare</th>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Healthcare, Technology, Deal count: 0">0</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Healthcare, Technology, Agreement count: 0">0</div>
 </td>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" style="background-color: hsl(var(--heatmap) / 0.6357142857142857);" aria-label="Healthcare, Healthcare, Deal count: 5">5</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" style="background-color: hsl(var(--heatmap) / 0.6357142857142857);" aria-label="Healthcare, Healthcare, Agreement count: 5">5</div>
 </td>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Healthcare, Utilities, Deal count: 0">0</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Healthcare, Utilities, Agreement count: 0">0</div>
 </td>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Healthcare, Financials, Deal count: 0">0</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Healthcare, Financials, Agreement count: 0">0</div>
 </td>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Healthcare, Energy, Deal count: 0">0</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Healthcare, Energy, Agreement count: 0">0</div>
 </td>
 </tr>
 <tr class="border-b last:border-0">
 <th scope="row" class="sticky left-0 z-10 w-24 bg-background pr-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--border))] sm:w-44 sm:pr-3 py-3 font-medium [overflow-wrap:anywhere]" title="Financials">Financials</th>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Financials, Technology, Deal count: 0">0</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Financials, Technology, Agreement count: 0">0</div>
 </td>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Financials, Healthcare, Deal count: 0">0</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Financials, Healthcare, Agreement count: 0">0</div>
 </td>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Financials, Utilities, Deal count: 0">0</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Financials, Utilities, Agreement count: 0">0</div>
 </td>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Financials, Financials, Deal count: 0">0</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Financials, Financials, Agreement count: 0">0</div>
 </td>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" style="background-color: hsl(var(--heatmap) / 0.20714285714285713);" aria-label="Financials, Energy, Deal count: 1">1</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" style="background-color: hsl(var(--heatmap) / 0.20714285714285713);" aria-label="Financials, Energy, Agreement count: 1">1</div>
 </td>
 </tr>
 <tr class="border-b last:border-0">
 <th scope="row" class="sticky left-0 z-10 w-24 bg-background pr-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--border))] sm:w-44 sm:pr-3 py-3 font-medium [overflow-wrap:anywhere]" title="Real Estate">Real Estate</th>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Real Estate, Technology, Deal count: 0">0</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Real Estate, Technology, Agreement count: 0">0</div>
 </td>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Real Estate, Healthcare, Deal count: 0">0</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Real Estate, Healthcare, Agreement count: 0">0</div>
 </td>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Real Estate, Utilities, Deal count: 0">0</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Real Estate, Utilities, Agreement count: 0">0</div>
 </td>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Real Estate, Financials, Deal count: 0">0</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Real Estate, Financials, Agreement count: 0">0</div>
 </td>
 <td class="p-1">
-<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Real Estate, Energy, Deal count: 0">0</div>
+<div class="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground" aria-label="Real Estate, Energy, Agreement count: 0">0</div>
 </td>
 </tr>
 </tbody>
@@ -506,14 +506,14 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="min-w-0">
 <h2 id="_r_e_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Sector Concentration Trend</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-<span class="prose-copy">Share of annual activity accounted for by the five largest target industries.</span>
+<span class="prose-copy">Annual share of agreements in the five largest target industries across all years.</span>
 </div>
 </div>
 <div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
 <div class="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Metric</p>
 <div dir="ltr" role="radiogroup" aria-label="Sector concentration metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
-<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Deal count</button>
+<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Agreements</button>
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Value</button>
 </div>
 </div>
@@ -581,7 +581,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="min-w-0">
 <h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground">Trends &amp; Analyses</h1>
 <div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">
-<span class="prose-copy">Compare public and private targets, buyer types, and industry pairings in SEC-filed M&amp;A agreements. Most charts group deals by filing year.</span>
+<span class="prose-copy">Compare public and private targets, buyer types, and industry pairings in SEC-filed M&amp;A agreements. Each agreement counts separately. When several cover one deal, its reported value can appear more than once.</span>
 </div>
 </div>
 </header>
@@ -599,14 +599,14 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="min-w-0">
 <h2 id="_r_0_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Public vs. Private Target Mix Over Time</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-<span class="prose-copy">Share of public vs. private targets by filing year.</span>
+<span class="prose-copy">Share of reported value by target type and filing year.</span>
 </div>
 </div>
 <div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
 <div class="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Metric</p>
 <div dir="ltr" role="radiogroup" aria-label="Public vs. private target mix metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
-<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Deal count</button>
+<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Agreements</button>
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Value</button>
 </div>
 </div>
@@ -698,7 +698,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="min-w-0">
 <h2 id="_r_1_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Public vs. Private Deal Size</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-<span class="prose-copy">Median deal value by year; shaded bands show the 25th to 75th percentile range.</span>
+<span class="prose-copy">The line shows the median positive price by filing year. Shading covers the 25th to 75th percentiles.</span>
 </div>
 </div>
 </div>
@@ -757,14 +757,14 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="min-w-0">
 <h2 id="_r_2_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Target Type by Buyer Type</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-<span class="prose-copy">Deal count or median deal value for each pairing of target type and buyer type.</span>
+<span class="prose-copy">Agreement count or median positive price by target and buyer type.</span>
 </div>
 </div>
 <div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
 <div class="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Heatmap metric</p>
 <div dir="ltr" role="radiogroup" aria-label="Target type by buyer type metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
-<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Deal count</button>
+<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Agreements</button>
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Median value</button>
 </div>
 </div>
@@ -830,14 +830,14 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="min-w-0">
 <h2 id="_r_c_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Industry Composition Over Time</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-<span class="prose-copy">Share of deals by target industry over time.</span>
+<span class="prose-copy">Share of reported value by target industry and filing year.</span>
 </div>
 </div>
 <div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
 <div class="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Metric</p>
 <div dir="ltr" role="radiogroup" aria-label="Industry composition metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
-<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Deal count</button>
+<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Agreements</button>
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Value</button>
 </div>
 </div>
@@ -952,7 +952,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Heatmap metric</p>
 <div dir="ltr" role="radiogroup" aria-label="Industry pairing metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
-<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Deal count</button>
+<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Agreements</button>
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Value</button>
 </div>
 </div>
@@ -1081,14 +1081,14 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="min-w-0">
 <h2 id="_r_e_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Sector Concentration Trend</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-<span class="prose-copy">Share of annual activity accounted for by the five largest target industries.</span>
+<span class="prose-copy">Annual share of reported value in the five largest target industries across all years.</span>
 </div>
 </div>
 <div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
 <div class="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Metric</p>
 <div dir="ltr" role="radiogroup" aria-label="Sector concentration metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
-<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Deal count</button>
+<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Agreements</button>
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Value</button>
 </div>
 </div>

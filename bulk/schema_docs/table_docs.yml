@@ -571,7 +571,7 @@ tables:
       count_sections: Number of sections across those agreements.
       count_distinct_acquirer: Distinct acquirer names in this bucket.
       count_distinct_target: Distinct target names in this bucket.
-      sum_transaction_value_total: Sum of total transaction values, in USD.
+      sum_transaction_value_total: Sum of reported values in USD. Several agreements can report the same deal value.
       count_verified: Number of verified agreements in this bucket.
 
   agreement_overview_summary:
@@ -632,43 +632,44 @@ tables:
       count: Number of agreements at this stage for this year.
 
   agreement_deal_type_summary:
-    description: Deal counts by filing year and transaction structure.
+    description: Agreement counts by filing year and transaction structure.
     columns:
       year: Filing year.
       deal_type: Transaction structure.
       count: Number of agreements.
 
   agreement_target_industry_summary:
-    description: Deal count and total transaction value by filing year and target industry.
+    description: Agreement count and total reported value by filing year and target industry.
     columns:
       year: Filing year.
       industry: Target industry label.
       deal_count: Number of agreements.
-      total_transaction_value: Sum of total transaction values, in USD.
+      total_transaction_value: Sum of reported values in USD. Several agreements can report the same deal value.
 
   agreement_industry_pairing_summary:
     description: >-
-      Deal count and total transaction value for each (target industry,
+      Agreement count and total reported value for each (target industry,
       acquirer industry) pairing.
     columns:
       target_industry: Target industry label.
       acquirer_industry: Acquirer industry label.
       deal_count: Number of agreements.
-      total_transaction_value: Sum of total transaction values, in USD.
+      total_transaction_value: Sum of reported values in USD. Several agreements can report the same deal value.
 
   agreement_ownership_mix_summary:
     description: >-
-      Deal count and total transaction value by filing year and target
+      Agreement count and total reported value by filing year and target
       ownership bucket.
     columns:
       year: Filing year.
       target_bucket: Target ownership bucket (public or private).
       deal_count: Number of agreements.
-      total_transaction_value: Sum of total transaction values, in USD.
+      total_transaction_value: Sum of reported values in USD. Several agreements can report the same deal value.
 
   agreement_ownership_deal_size_summary:
     description: >-
-      Transaction-value quartiles by filing year and target ownership bucket.
+      Quartiles of positive reported prices by filing year and target ownership
+      bucket. Counts include agreements without a reported price.
     columns:
       year: Filing year.
       target_bucket: Target ownership bucket (public or private).
@@ -679,7 +680,7 @@ tables:
 
   agreement_buyer_type_matrix_summary:
     description: >-
-      Deal count and median transaction value for each target ownership bucket
+      Agreement count and median positive transaction value for each target ownership bucket
       x buyer type cell.
     columns:
       target_bucket: Target ownership bucket (public or private).
@@ -689,15 +690,15 @@ tables:
 
   agreement_counsel_leaderboard_summary:
     description: >-
-      Counsel league table: deal count and total transaction value per law
-      firm, by side and filing year.
+      Agreement count and total reported value per law firm, by side and filing
+      year. Each firm gets full credit for an agreement it shares with other firms.
     columns:
       side: buy_side or sell_side.
       counsel_key: Normalized firm key (composite PK with `side` and `year`).
       counsel: Display name of the firm.
       year: Filing year.
-      deal_count: Number of deals the firm advised on.
-      total_transaction_value: Sum of total transaction values, in USD.
+      deal_count: Number of agreements the firm advised on.
+      total_transaction_value: Sum of reported values in USD. Several agreements can report the same deal value.
 
 # Documented relationships rendered as refs in the DBML / ER diagram.
 # Format: "child_table.column > parent_table.column" (many-to-one),

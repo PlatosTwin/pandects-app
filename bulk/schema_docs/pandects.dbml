@@ -551,7 +551,7 @@ Table summary_data {
   count_sections bigint(20) [not null, default: 0, note: 'Number of sections across those agreements.']
   count_distinct_acquirer bigint(20) [not null, default: 0, note: 'Distinct acquirer names in this bucket.']
   count_distinct_target bigint(20) [not null, default: 0, note: 'Distinct target names in this bucket.']
-  sum_transaction_value_total decimal(18,2) [not null, default: 0.00, note: 'Sum of total transaction values, in USD.']
+  sum_transaction_value_total decimal(18,2) [not null, default: 0.00, note: 'Sum of reported values in USD. Several agreements can report the same deal value.']
   count_verified bigint(20) [not null, default: 0, note: 'Number of verified agreements in this bucket.']
 
   Note: 'Pre-aggregated corpus statistics: one row per observed combination of filing year, form type, exhibit type, party types, deal type, attitude, and purpose, with agreement/page/section counts and total deal value.'
@@ -632,46 +632,46 @@ Table agreement_deal_type_summary {
     (year, deal_type) [pk]
   }
 
-  Note: 'Deal counts by filing year and transaction structure.'
+  Note: 'Agreement counts by filing year and transaction structure.'
 }
 
 Table agreement_target_industry_summary {
   year int(11) [not null, note: 'Filing year.']
   industry varchar(255) [not null, note: 'Target industry label.']
   deal_count bigint(20) [not null, note: 'Number of agreements.']
-  total_transaction_value decimal(24,2) [not null, note: 'Sum of total transaction values, in USD.']
+  total_transaction_value decimal(24,2) [not null, note: 'Sum of reported values in USD. Several agreements can report the same deal value.']
 
   indexes {
     (year, industry) [pk]
   }
 
-  Note: 'Deal count and total transaction value by filing year and target industry.'
+  Note: 'Agreement count and total reported value by filing year and target industry.'
 }
 
 Table agreement_industry_pairing_summary {
   target_industry varchar(255) [not null, note: 'Target industry label.']
   acquirer_industry varchar(255) [not null, note: 'Acquirer industry label.']
   deal_count bigint(20) [not null, note: 'Number of agreements.']
-  total_transaction_value decimal(24,2) [not null, note: 'Sum of total transaction values, in USD.']
+  total_transaction_value decimal(24,2) [not null, note: 'Sum of reported values in USD. Several agreements can report the same deal value.']
 
   indexes {
     (target_industry, acquirer_industry) [pk]
   }
 
-  Note: 'Deal count and total transaction value for each (target industry, acquirer industry) pairing.'
+  Note: 'Agreement count and total reported value for each (target industry, acquirer industry) pairing.'
 }
 
 Table agreement_ownership_mix_summary {
   year int(11) [not null, note: 'Filing year.']
   target_bucket varchar(32) [not null, note: 'Target ownership bucket (public or private).']
   deal_count bigint(20) [not null, note: 'Number of agreements.']
-  total_transaction_value decimal(24,2) [not null, note: 'Sum of total transaction values, in USD.']
+  total_transaction_value decimal(24,2) [not null, note: 'Sum of reported values in USD. Several agreements can report the same deal value.']
 
   indexes {
     (year, target_bucket) [pk]
   }
 
-  Note: 'Deal count and total transaction value by filing year and target ownership bucket.'
+  Note: 'Agreement count and total reported value by filing year and target ownership bucket.'
 }
 
 Table agreement_ownership_deal_size_summary {
@@ -686,7 +686,7 @@ Table agreement_ownership_deal_size_summary {
     (year, target_bucket) [pk]
   }
 
-  Note: 'Transaction-value quartiles by filing year and target ownership bucket.'
+  Note: 'Quartiles of positive reported prices by filing year and target ownership bucket. Counts include agreements without a reported price.'
 }
 
 Table agreement_buyer_type_matrix_summary {
@@ -699,7 +699,7 @@ Table agreement_buyer_type_matrix_summary {
     (target_bucket, buyer_bucket) [pk]
   }
 
-  Note: 'Deal count and median transaction value for each target ownership bucket x buyer type cell.'
+  Note: 'Agreement count and median positive transaction value for each target ownership bucket x buyer type cell.'
 }
 
 Table agreement_counsel_leaderboard_summary {
@@ -707,15 +707,15 @@ Table agreement_counsel_leaderboard_summary {
   counsel_key varchar(255) [not null, note: 'Normalized firm key (composite PK with `side` and `year`).']
   counsel varchar(255) [not null, note: 'Display name of the firm.']
   year int(11) [not null, note: 'Filing year.']
-  deal_count bigint(20) [not null, note: 'Number of deals the firm advised on.']
-  total_transaction_value decimal(24,2) [not null, note: 'Sum of total transaction values, in USD.']
+  deal_count bigint(20) [not null, note: 'Number of agreements the firm advised on.']
+  total_transaction_value decimal(24,2) [not null, note: 'Sum of reported values in USD. Several agreements can report the same deal value.']
 
   indexes {
     (side, counsel_key, year) [pk]
     (side, year) [name: 'idx_counsel_leaderboard_side_year']
   }
 
-  Note: 'Counsel league table: deal count and total transaction value per law firm, by side and filing year.'
+  Note: 'Agreement count and total reported value per law firm, by side and filing year. Each firm gets full credit for an agreement it shares with other firms.'
 }
 
 TableGroup agreements_and_documents {

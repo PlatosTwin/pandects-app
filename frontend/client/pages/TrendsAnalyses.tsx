@@ -38,7 +38,8 @@ export default function TrendsAnalyses() {
       description={
         <span className="prose-copy">
           Compare public and private targets, buyer types, and industry pairings in
-          SEC-filed M&amp;A agreements. Most charts group deals by filing year.
+          SEC-filed M&amp;A agreements. Each agreement counts separately. When several
+          cover one deal, its reported value can appear more than once.
         </span>
       }
     >

@@ -35,6 +35,7 @@ from bulk_common import (
     SECTION_TEXT_SEARCH_INTEGRITY_SQL,
     ProgressPrinter,
     fulltext_settings_ok,
+    section_search_integrity_failures,
     sha256_file,
 )
 from table_lists import read_row_filters, read_table_list
@@ -122,23 +123,10 @@ def check_section_text_search(cursor: Any) -> int:
     coverage = cursor.fetchone()
     if coverage is None:
         raise RuntimeError("Could not validate section_text_search coverage.")
-    failures = {
-        key: int(coverage[key])
-        for key in (
-            "missing_count",
-            "extra_count",
-            "version_mismatch_count",
-            "source_hash_mismatch_count",
-        )
-        if int(coverage[key]) != 0
-    }
-    if int(coverage["source_count"]) != int(coverage["target_count"]):
-        failures["row_count_delta"] = int(coverage["target_count"]) - int(
-            coverage["source_count"]
-        )
+    failures = section_search_integrity_failures(coverage)
     if failures:
         raise RuntimeError(
-            "section_text_search does not exactly cover latest_sections_search: "
+            "Section search indexes failed integrity validation: "
             + json.dumps(failures, sort_keys=True)
         )
     return int(coverage["target_count"])

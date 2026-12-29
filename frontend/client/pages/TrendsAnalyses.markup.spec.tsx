@@ -197,8 +197,10 @@ describe("TrendsAnalyses markup", () => {
     const heatmap = within(screen.getByRole("table", { name: /industry pairing heatmap/ }));
     expect(heatmap.getByRole("columnheader", { name: /Target industry/ })).toBeTruthy();
     expect(heatmap.getByRole("columnheader", { name: "Acquirer industry" }).getAttribute("colspan")).toBe("5");
-    expect(screen.getByText(/ranked separately by deal count/i)).toBeTruthy();
-    expect(markupLines(container)).toMatchSnapshot("deal count metrics");
+    expect(screen.getByText(/Each agreement counts separately/)).toBeTruthy();
+    expect(screen.getByText(/ranked separately by agreement count/i)).toBeTruthy();
+    expect(screen.getByText(/Share of agreements by target industry/i)).toBeTruthy();
+    expect(markupLines(container)).toMatchSnapshot("agreement count metrics");
 
     for (const name of ["Value", "Median value"]) {
       for (const radio of screen.getAllByRole("radio", { name })) {
@@ -206,6 +208,7 @@ describe("TrendsAnalyses markup", () => {
       }
     }
     expect(screen.getByText(/ranked separately by total transaction value/i)).toBeTruthy();
+    expect(screen.getByText(/Share of reported value by target industry/i)).toBeTruthy();
     expect(markupLines(container)).toMatchSnapshot("value metrics");
   });
 

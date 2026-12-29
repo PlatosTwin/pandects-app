@@ -316,6 +316,16 @@ unreleased:
     exclude clauses whose parent section belongs to another agreement or
     XML version, or is missing.
 
+- type: docs
+  severity: minor
+  summary: 'Trends and counsel rankings count agreements separately, including agreements for the same deal.'
+  details: >
+    The charts and bulk schema guide now explain that deal_count counts agreements.
+    A transaction price can appear more than once. Column names and data are unchanged.
+- type: pipeline
+  severity: minor
+  summary: 'Release checks reject section labels without a matching section and agreement in the search index.'
+
 releases:
 - version: '2026-12-26'
   released: '2026-12-27T05:50:22Z'

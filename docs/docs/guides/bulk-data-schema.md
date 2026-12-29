@@ -360,42 +360,42 @@ Pipeline progress counts by filing year: how many agreements sit at each process
 
 ### `agreement_deal_type_summary`
 
-Deal counts by filing year and transaction structure.
+Agreement counts by filing year and transaction structure.
 
 **Primary key**: `year`, `deal_type`
 
 ### `agreement_target_industry_summary`
 
-Deal count and total transaction value by filing year and target industry.
+Agreement count and total reported value by filing year and target industry.
 
 **Primary key**: `year`, `industry`
 
 ### `agreement_industry_pairing_summary`
 
-Deal count and total transaction value for each (target industry, acquirer industry) pairing.
+Agreement count and total reported value for each (target industry, acquirer industry) pairing.
 
 **Primary key**: `target_industry`, `acquirer_industry`
 
 ### `agreement_ownership_mix_summary`
 
-Deal count and total transaction value by filing year and target ownership bucket.
+Agreement count and total reported value by filing year and target ownership bucket.
 
 **Primary key**: `year`, `target_bucket`
 
 ### `agreement_ownership_deal_size_summary`
 
-Transaction-value quartiles by filing year and target ownership bucket.
+Quartiles of positive reported prices by filing year and target ownership bucket. Counts include agreements without a reported price.
 
 **Primary key**: `year`, `target_bucket`
 
 ### `agreement_buyer_type_matrix_summary`
 
-Deal count and median transaction value for each target ownership bucket x buyer type cell.
+Agreement count and median positive transaction value for each target ownership bucket x buyer type cell.
 
 **Primary key**: `target_bucket`, `buyer_bucket`
 
 ### `agreement_counsel_leaderboard_summary`
 
-Counsel league table: deal count and total transaction value per law firm, by side and filing year.
+Agreement count and total reported value per law firm, by side and filing year. Each firm gets full credit for an agreement it shares with other firms.
 
 **Primary key**: `side`, `counsel_key`, `year`

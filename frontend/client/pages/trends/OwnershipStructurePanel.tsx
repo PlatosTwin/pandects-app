@@ -100,7 +100,7 @@ export function OwnershipStructurePanel({
         id={mixDescriptionId}
         title="Public vs. Private Target Mix Over Time"
         description={
-          <span className="prose-copy">Share of public vs. private targets by filing year.</span>
+          <span className="prose-copy">Share of {mixMetric === "deal_count" ? "agreements" : "reported value"} by target type and filing year.</span>
         }
         controls={
           <MetricSwitch<OwnershipMetric>
@@ -120,11 +120,11 @@ export function OwnershipStructurePanel({
         {mixChart(false)}
         <details className="text-sm">
           <summary className="w-fit cursor-pointer py-2 font-medium text-primary">
-            View annual {mixMetric === "deal_count" ? "deal counts" : "transaction values"}
+            View annual {mixMetric === "deal_count" ? "agreement counts" : "transaction values"}
           </summary>
           <Table className="tabular-nums">
             <caption className="sr-only">
-              {mixMetric === "deal_count" ? "Deal count" : "Total transaction value in USD"} by target type and filing year
+              {mixMetric === "deal_count" ? "Agreement count" : "Total transaction value in USD"} by target type and filing year
             </caption>
             <TableHeader>
               <TableRow>
@@ -151,7 +151,7 @@ export function OwnershipStructurePanel({
         title="Public vs. Private Deal Size"
         description={
           <span className="prose-copy">
-            Median deal value by year; shaded bands show the 25th to 75th percentile range.
+            The line shows the median positive price by filing year. Shading covers the 25th to 75th percentiles.
           </span>
         }
         mobileExpand={() => dealSizeChart(true)}
@@ -168,7 +168,7 @@ export function OwnershipStructurePanel({
         title="Target Type by Buyer Type"
         description={
           <span className="prose-copy">
-            Deal count or median deal value for each pairing of target type and buyer type.
+            Agreement count or median positive price by target and buyer type.
           </span>
         }
         controls={
@@ -188,7 +188,7 @@ export function OwnershipStructurePanel({
           rowLabel="Target type"
           columns={matrixRows.columns.map((item) => item.label)}
           formatterLabel={
-            matrixMetric === "deal_count" ? "Deal count" : "Median value"
+            matrixMetric === "deal_count" ? "Agreement count" : "Median value"
           }
           getCell={(rowLabel, columnLabel) => {
             const rowKey = matrixRows.rows.find((item) => item.label === rowLabel)?.key ?? "";

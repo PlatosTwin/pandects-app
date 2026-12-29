@@ -431,6 +431,7 @@ class _FakeCursor:
             "extra_count": 0,
             "version_mismatch_count": 0,
             "source_hash_mismatch_count": 0,
+            "invalid_label_parent_count": 0,
         }
         self.settings_ok = settings_ok
         self._row: dict[str, Any] | None = None
@@ -571,15 +572,22 @@ class ValidatePrivateTests(unittest.TestCase):
             "extra_count": 0,
             "version_mismatch_count": 0,
             "source_hash_mismatch_count": 2,
+            "invalid_label_parent_count": 0,
         }
         with self.assertRaisesRegex(
             RuntimeError,
-            r'does not exactly cover latest_sections_search: \{"missing_count": 1, '
+            r'failed integrity validation: \{"missing_count": 1, '
             r'"row_count_delta": -1, "source_hash_mismatch_count": 2\}',
         ):
             self._run(
                 _FakeCursor(coverage=coverage), restore_tables="pdx.section_text_search"
             )
+
+    def test_rejects_invalid_label_parents_even_when_text_counts_match(self) -> None:
+        cursor = _FakeCursor()
+        cursor.coverage["invalid_label_parent_count"] = 1
+        with self.assertRaisesRegex(RuntimeError, '"invalid_label_parent_count": 1'):
+            self._run(cursor, restore_tables="pdx.section_text_search")
 
     def test_rejects_unsafe_table_names(self) -> None:
         with self.assertRaisesRegex(RuntimeError, "Unsafe table identifier"):
@@ -609,6 +617,9 @@ class IntegritySqlTests(unittest.TestCase):
         self.db.executescript(
             """
             CREATE TABLE latest_sections_search (section_uuid TEXT, agreement_uuid TEXT);
+            CREATE TABLE latest_sections_search_standard_ids (
+                standard_id TEXT, section_uuid TEXT, agreement_uuid TEXT
+            );
             CREATE TABLE agreements (agreement_uuid TEXT, gated INT, verified INT);
             INSERT INTO agreements VALUES ('a', 0, 1);
             CREATE TABLE sections (section_uuid TEXT, agreement_uuid TEXT, xml_version INT, xml_content TEXT);
@@ -629,8 +640,10 @@ class IntegritySqlTests(unittest.TestCase):
 
     def _counts(self) -> dict[str, int]:
         sql = bulk_common.SECTION_TEXT_SEARCH_INTEGRITY_SQL.replace("<=>", "IS")
-        row = self.db.execute(sql).fetchone()
-        return dict(zip(bulk_common.SECTION_TEXT_SEARCH_INTEGRITY_COLUMNS, row))
+        cursor = self.db.execute(sql)
+        columns = tuple(column[0] for column in cursor.description)
+        self.assertEqual(columns, bulk_common.SECTION_TEXT_SEARCH_INTEGRITY_COLUMNS)
+        return dict(zip(columns, cursor.fetchone()))
 
     def test_clean_rows_pass(self) -> None:
         self._add("s1", "<x/>", hashlib.sha256(b"<x/>").digest())
@@ -643,8 +656,28 @@ class IntegritySqlTests(unittest.TestCase):
                 "extra_count": 0,
                 "version_mismatch_count": 0,
                 "source_hash_mismatch_count": 0,
+                "invalid_label_parent_count": 0,
             },
         )
+
+    def test_each_label_needs_its_section_in_the_same_agreement(self) -> None:
+        self._add("s1", "<x/>", hashlib.sha256(b"<x/>").digest())
+        self.db.execute(
+            "INSERT INTO latest_sections_search_standard_ids VALUES "
+            "('ma.one', 's1', 'a'), ('ma.two', 's1', 'a')"
+        )
+        self.assertEqual(self._counts()["invalid_label_parent_count"], 0)
+        for section, agreement in (("missing", "a"), ("s1", "b")):
+            with self.subTest(section=section, agreement=agreement):
+                self.db.execute(
+                    "UPDATE latest_sections_search_standard_ids "
+                    "SET section_uuid = ?, agreement_uuid = ? WHERE standard_id = 'ma.one'",
+                    (section, agreement),
+                )
+                self.assertEqual(
+                    bulk_common.section_search_integrity_failures(self._counts()),
+                    {"invalid_label_parent_count": 1},
+                )
 
     def test_both_indexes_missing_a_readable_section(self) -> None:
         self._add("s1", "<x/>", hashlib.sha256(b"<x/>").digest())

@@ -86,7 +86,7 @@ export function IndustryDynamicsPanel({
         id={compositionDescriptionId}
         title="Industry Composition Over Time"
         description={
-          <span className="prose-copy">Share of deals by target industry over time.</span>
+          <span className="prose-copy">Share of {compositionMetric === "deal_count" ? "agreements" : "reported value"} by target industry and filing year.</span>
         }
         controls={
           <MetricSwitch<OwnershipMetric>
@@ -111,7 +111,7 @@ export function IndustryDynamicsPanel({
         description={
           <span className="prose-copy">
             The top five target industries and top five acquirer industries are ranked separately by{" "}
-            {pairingsMetric === "deal_count" ? "deal count" : "total transaction value"} across all years.
+            {pairingsMetric === "deal_count" ? "agreement count" : "total transaction value"} across all years.
           </span>
         }
         controls={
@@ -129,7 +129,7 @@ export function IndustryDynamicsPanel({
           columnLabel="Acquirer industry"
           rowLabel="Target industry"
           columns={pairingsHeatmap.columns.map((item) => item.label)}
-          formatterLabel={pairingsMetric === "deal_count" ? "Deal count" : "Value"}
+          formatterLabel={pairingsMetric === "deal_count" ? "Agreement count" : "Value"}
           getCell={(rowLabel, columnLabel) => {
             const rowKey = pairingsHeatmap.rows.find((item) => item.label === rowLabel)?.key ?? "";
             const columnKey =
@@ -145,7 +145,8 @@ export function IndustryDynamicsPanel({
         title="Sector Concentration Trend"
         description={
           <span className="prose-copy">
-            Share of annual activity accounted for by the five largest target industries.
+            Annual share of {concentrationMetric === "deal_count" ? "agreements" : "reported value"} in
+            the five largest target industries across all years.
           </span>
         }
         controls={

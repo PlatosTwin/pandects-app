@@ -5,7 +5,7 @@
 ## Coverage and interpretation
 
 - [Agreement index](https://pandects.org/agreement-index) gives coverage by SEC filing year. Announcement and closing dates can differ. Private transactions without public filings may be missing.
-- [M&A trends](https://pandects.org/trends-analyses) show annual counts for public and private targets. [Counsel rankings](https://pandects.org/leaderboards) list the top firms by deal count for buyers and targets separately.
+- [M&A trends](https://pandects.org/trends-analyses) show annual agreement counts for public and private targets. [Counsel rankings](https://pandects.org/leaderboards) rank firms by agreement count or reported value for buyers and targets separately. Multiple agreements can represent the same deal.
 - [Sources and methods](https://pandects.org/sources-methods) describes selection and processing. [Clause labels](https://pandects.org/taxonomy) cover part of the database. Verify wording against the original exhibit.
 - [How to cite Pandects](https://pandects.org/about#cite-pandects) and [licensing](https://pandects.org/license) explain attribution and reuse.
 

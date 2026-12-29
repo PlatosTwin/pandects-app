@@ -387,7 +387,8 @@ export function saveRecentSearch(
 
 export const MODE_NOUNS: Record<SearchMode, { one: string; many: string; title: string }> = {
   sections: { one: "section", many: "sections", title: "Sections" },
-  transactions: { one: "deal", many: "deals", title: "Deals" },
+  // The Deals tab lists agreements. Several can cover the same transaction.
+  transactions: { one: "agreement", many: "agreements", title: "Deals" },
   tax: { one: "tax clause", many: "tax clauses", title: "Tax" },
 };
 
