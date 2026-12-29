@@ -15,11 +15,15 @@ ma_validation_review/taxonomy_corpus_run, which writes one file per agreement
 
 An agreement whose served sections differ from the file is skipped with the
 reason; it is never half loaded. A file that loaded before and has not changed
-is `unchanged`, so a rerun writes nothing. Superseded labels are kept, with
+is `unchanged`, so a rerun writes nothing, with one exception: labels loaded
+before the columns `model` and `fixed_by` existed get those two values from the
+same file, and nothing else about them changes. Superseded labels are kept, with
 `superseded_by` set. The `fixes.removed` list of a file is ignored.
 
 The command is a dry run without `--apply`. The tables come from
-etl/sql/migrations/20261216_taxonomy_labels.sql; the command never creates them.
+etl/sql/migrations/20261216_taxonomy_labels.sql, and the model columns from
+etl/sql/migrations/20261229_taxonomy_label_model.sql; the command never creates
+them.
 """
 # pyright: reportAny=false, reportExplicitAny=false
 
@@ -42,6 +46,8 @@ from etl.domain import taxonomy_pack
 from etl.domain.taxonomy_labels import LabelFile, node_rows, pack_release, parse_label_file, sections_sha256
 
 MIGRATION = "etl/sql/migrations/20261216_taxonomy_labels.sql"
+MODEL_MIGRATION = "etl/sql/migrations/20261229_taxonomy_label_model.sql"
+MODEL_COLUMNS = ("model", "fixed_by")
 TABLES = ("taxonomy_nodes", "section_taxonomy_labels", "taxonomy_labeled_agreements")
 NODE_COLUMNS = (
     "node_id",
@@ -85,6 +91,31 @@ def missing_tables(conn: Connection, schema: str) -> list[str]:
 
 def missing_tables_message(missing: Sequence[str]) -> str:
     return f"table(s) {', '.join(missing)} do not exist: the maintainer applies {MIGRATION} first"
+
+
+def missing_model_columns(conn: Connection, schema: str) -> list[str]:
+    found = set(
+        conn.execute(
+            text(
+                """
+                SELECT COLUMN_NAME
+                FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = :schema
+                  AND TABLE_NAME = 'section_taxonomy_labels'
+                  AND COLUMN_NAME IN :names
+                """
+            ).bindparams(bindparam("names", expanding=True)),
+            {"schema": schema, "names": MODEL_COLUMNS},
+        ).scalars().all()
+    )
+    return [c for c in MODEL_COLUMNS if c not in found]
+
+
+def missing_columns_message(missing: Sequence[str]) -> str:
+    return (
+        f"section_taxonomy_labels has no column {', '.join(missing)}: "
+        + f"the maintainer applies {MODEL_MIGRATION} first"
+    )
 
 
 @dataclass(frozen=True)
@@ -138,6 +169,65 @@ def _loaded_state(conn: Connection, schema: str, uuids: Sequence[str]) -> dict[s
         for row in conn.execute(query, {"auuids": tuple(chunk)}).mappings().fetchall():
             found[str(row["agreement_uuid"]).lower()] = (str(row["file_sha256"]), str(row["sections_sha256"]))
     return found
+
+
+# (model, fixed_by) -> the label_seq of each row that takes them
+ModelGaps = dict[tuple[str | None, str | None], list[int]]
+
+
+def _model_gaps(conn: Connection, schema: str, files: dict[str, LabelFile]) -> dict[str, ModelGaps]:
+    """uuid -> the loaded rows with no model whose file states one.
+
+    `files` holds only files whose hash is the loaded one, so `label_seq` names the same
+    label in both. A rebuild can move a row to another section, but it keeps its `label_seq`.
+    """
+    query = text(
+        f"""
+        SELECT agreement_uuid, label_seq, fixed_by
+        FROM {schema}.section_taxonomy_labels
+        WHERE agreement_uuid IN :auuids
+          AND model IS NULL
+        """
+    ).bindparams(bindparam("auuids", expanding=True))
+    gaps: dict[str, ModelGaps] = {}
+    for chunk in chunked(sorted(files)):
+        for row in conn.execute(query, {"auuids": tuple(chunk)}).mappings().fetchall():
+            uuid, seq = str(row["agreement_uuid"]).lower(), int(row["label_seq"])
+            label = files[uuid].labels[seq]
+            if (label.model, label.fixed_by) != (None, row["fixed_by"]):
+                gaps.setdefault(uuid, {}).setdefault((label.model, label.fixed_by), []).append(seq)
+    return gaps
+
+
+def _fill_models(conn: Connection, schema: str, file: LabelFile, gaps: ModelGaps) -> int:
+    """Write the two model columns of already loaded rows; every other column stays."""
+    query = text(
+        f"""
+        UPDATE {schema}.section_taxonomy_labels
+        SET model = :model, fixed_by = :fixed_by
+        WHERE agreement_uuid = :agreement_uuid
+          AND label_seq IN :seqs
+          AND model IS NULL
+          AND EXISTS (
+              SELECT 1 FROM {schema}.taxonomy_labeled_agreements t
+              WHERE t.agreement_uuid = :agreement_uuid AND t.file_sha256 = :file_sha256
+          )
+        """
+    ).bindparams(bindparam("seqs", expanding=True))
+    filled = 0
+    for (model, fixed_by), seqs in gaps.items():
+        result = conn.execute(
+            query,
+            {
+                "model": model,
+                "fixed_by": fixed_by,
+                "agreement_uuid": file.agreement_uuid,
+                "seqs": tuple(seqs),
+                "file_sha256": file.file_sha256,
+            },
+        )
+        filled += int(result.rowcount or 0)
+    return filled
 
 
 def section_mismatch(file: LabelFile, served: Served | None) -> str | None:
@@ -204,10 +294,10 @@ def _load_agreement(conn: Connection, schema: str, file: LabelFile, served: Serv
                 f"""
                 INSERT INTO {schema}.section_taxonomy_labels (
                     agreement_uuid, section_uuid, label_seq, concept_id, party, quote,
-                    quote_ok, confidence, source, superseded_by
+                    quote_ok, confidence, source, superseded_by, model, fixed_by
                 ) VALUES (
                     :agreement_uuid, :section_uuid, :label_seq, :concept_id, :party, :quote,
-                    :quote_ok, :confidence, :source, :superseded_by
+                    :quote_ok, :confidence, :source, :superseded_by, :model, :fixed_by
                 )
                 """
             ),
@@ -223,6 +313,8 @@ def _load_agreement(conn: Connection, schema: str, file: LabelFile, served: Serv
                     "confidence": label.confidence,
                     "source": label.source,
                     "superseded_by": label.superseded_by,
+                    "model": label.model,
+                    "fixed_by": label.fixed_by,
                 }
                 for label in file.labels
             ],
@@ -335,10 +427,16 @@ def run_load(
         missing = missing_tables(conn, schema)
         if missing and not dry_run:
             raise RuntimeError(missing_tables_message(missing))
+        no_columns = [] if missing else missing_model_columns(conn, schema)
+        if no_columns and not dry_run:
+            raise RuntimeError(missing_columns_message(no_columns))
         existing = _existing_agreements(conn, schema, uuids)
         served = served_sections(conn, schema, uuids)
         loaded = {} if missing else _loaded_state(conn, schema, uuids)
         node_changes = None if missing else _node_changes(conn, schema, nodes)
+        # Also for an agreement whose sections changed since: its loaded labels are still these.
+        same_file = {u: files[u] for u in uuids if loaded.get(u, ("", ""))[0] == files[u].file_sha256}
+        gaps = {} if missing or no_columns else _model_gaps(conn, schema, same_file)
     for uuid in uuids:
         file = files[uuid]
         if uuid not in existing:
@@ -367,16 +465,24 @@ def run_load(
     if missing:
         result["missing_tables"] = missing
         result["message"] = missing_tables_message(missing)
+    elif no_columns:
+        result["missing_columns"] = no_columns
+        result["message"] = missing_columns_message(no_columns)
     labels_by_source = Counter(label.source for uuid in to_load for label in files[uuid].labels)
     if dry_run:
         result["would_load"] = to_load
         result["counts"] = _counts(file_count, rejected, skipped, unchanged, to_load, "would_load")
         result["would_load_labels"] = sum(len(files[u].labels) for u in to_load)
         result["would_load_labels_by_source"] = dict(labels_by_source)
+        result["would_fill_models"] = {
+            "agreements": len(gaps),
+            "labels": sum(len(seqs) for groups in gaps.values() for seqs in groups.values()),
+        }
         emit(f"PROGRESS taxonomy_load {len(uuids)}/{len(uuids)} dry_run=1")
         return result, not rejected and not skipped, False
 
     done: list[str] = []
+    filled: dict[str, int] = {}
     aborted = False
     now = datetime.now(UTC).replace(tzinfo=None, microsecond=0)
     with writer_lock(runtime.db, holder="taxonomy_load", wait_seconds=wait_lock_seconds) as lock:
@@ -397,12 +503,19 @@ def run_load(
                     _load_agreement(conn, schema, files[uuid], current, now)
                 done.append(uuid)
                 emit(f"PROGRESS taxonomy_load {index}/{len(to_load)}")
+            for index, uuid in enumerate(sorted(gaps), start=1):
+                lock.ensure_held()
+                with engine.begin() as conn:
+                    filled[uuid] = _fill_models(conn, schema, files[uuid], gaps[uuid])
+                if index % 100 == 0 or index == len(gaps):
+                    emit(f"PROGRESS taxonomy_fill_models {index}/{len(gaps)}")
         except WriterLockLost as exc:
             aborted = True
             result["aborted"] = str(exc)
             result["not_run"] = [u for u in to_load if u not in done and u not in skipped]
     result["loaded"] = done
     result["counts"] = _counts(file_count, rejected, skipped, unchanged, done, "loaded")
+    result["filled_models"] = {"agreements": len(filled), "labels": sum(filled.values())}
     result["loaded_labels"] = sum(len(files[u].labels) for u in done)
     return result, not rejected and not skipped and not aborted, aborted
 

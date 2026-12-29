@@ -340,6 +340,9 @@ def _cited_fields(tx_metadata_obj: dict[str, Any]) -> tuple[dict[str, Any], str 
             raise TypeError("metadata_sources.citations[].locator must be a string or null.")
         if not isinstance(excerpt, str) or not excerpt.strip():
             raise TypeError("metadata_sources.citations[].excerpt must be a non-empty string.")
+        # Absent on citations stored before the pipeline recorded models.
+        if "model" in c and (not isinstance(c["model"], str) or not c["model"].strip()):
+            raise TypeError("metadata_sources.citations[].model must be a non-empty string when present.")
         cited_fields.add(field_name)
     return sources_obj, notes, cited_fields
 

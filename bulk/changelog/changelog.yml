@@ -602,6 +602,14 @@ unreleased:
     ?focusSectionUuid=<section_uuid> to it to link to a section. In search_agreements and
     list_agreements, pandects_url is also a value for fields. If your client reports an
     unexpected field, reconnect so that it loads the current tool list.
+- type: pipeline
+  severity: minor
+  summary: 'New deal detail citations name the AI model that wrote them.'
+  details: >
+    In agreements.metadata_sources, each new citation has a model key with the exact
+    model ID, for example claude-opus-5-6. Citations from before this change do not
+    have the key, because the model was not recorded. They stay as they are.
+  tables: [agreements]
 
 releases:
 - version: '2026-12-26'
