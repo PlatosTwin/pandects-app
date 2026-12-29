@@ -2,6 +2,7 @@ import { type CSSProperties, useState } from "react";
 import { Link } from "react-router-dom";
 import type { StagedYearRow } from "@/lib/agreement-index-overview";
 import { formatNumber } from "@/lib/format-utils";
+import { ChartPanda } from "./panda/ChartPanda";
 
 interface AgreementsByYearProps {
   years: Pick<StagedYearRow, "year" | "processed">[];
@@ -46,6 +47,7 @@ export function AgreementsByYear({ years, index, total, onSelect, loading, retry
       ) : selected ? (
         <>
           <div className="filing-bars">
+            <ChartPanda />
             {years.map(({ year, processed }, i) => (
               <span
                 key={year}

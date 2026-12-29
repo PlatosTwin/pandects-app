@@ -1,0 +1,53 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { readLocalStorage, writeLocalStorage } from "@/lib/storage";
+
+const visitKey = "pandects.home.panda";
+const desktop =
+  "(min-width: 1024px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)";
+
+function recordVisit() {
+  const saved = readLocalStorage(visitKey);
+  const position = Number(saved);
+  // Keep 15 distinct from no previous visit. Only a new browser gets a draw.
+  const first = !Number.isInteger(position) || position < 1 || position > 15;
+  const next = first ? 1 : (position % 15) + 1;
+  writeLocalStorage(visitKey, String(next));
+  if (readLocalStorage(visitKey) !== String(next)) return false;
+  return first ? Math.random() < 1 / 7 : next === 15;
+}
+
+export function ChartPanda() {
+  const eligible = useMediaQuery(desktop);
+  const counted = useRef(false);
+  const [panda, setPanda] = useState<ReactNode>(null);
+
+  useEffect(() => {
+    if (!eligible || counted.current || import.meta.env.VITE_DISABLE_PANDA_EASTER_EGG === "1") return;
+    let cancelled = false;
+    function visit() {
+      if (cancelled || counted.current) return;
+      counted.current = true;
+      if (!recordVisit()) return;
+      void import("./Panda")
+        .then(({ Panda }) => {
+          if (!cancelled) setPanda(<Panda onFinish={() => setPanda(null)} />);
+        })
+        .catch(() => {
+          // A stale or unavailable animation chunk must not interrupt the chart.
+        });
+    }
+    const frame = requestAnimationFrame(() => {
+      // Serialize simultaneous tabs where the browser supports Web Locks.
+      if (navigator.locks) void navigator.locks.request(visitKey, visit).catch(visit);
+      else visit();
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+      setPanda(null);
+    };
+  }, [eligible]);
+
+  return eligible ? panda : null;
+}
