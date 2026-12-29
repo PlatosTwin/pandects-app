@@ -12,6 +12,7 @@ function play(svg: SVGSVGElement, onFinish: () => void) {
   let frame = 0;
   let elapsed = 0;
   let previous: number | null = null;
+  let previousTop: number | undefined;
   let closed = false;
   let visible = false;
   let size = 0;
@@ -34,15 +35,18 @@ function play(svg: SVGSVGElement, onFinish: () => void) {
       size = 0.428 * Math.min(1, chart.clientWidth / 485);
     }
     if (previous !== null) elapsed += Math.min(70, now - previous) / 1000;
-    previous = now;
     if (!route || size === 0 || elapsed >= route.end) {
       stop();
       onFinish();
       return;
     }
-    drawing.setAttribute("transform", `translate(0 ${bounds.top})`);
+    if (bounds.top !== previousTop) {
+      drawing.setAttribute("transform", `translate(0 ${bounds.top})`);
+      previousTop = bounds.top;
+    }
     draw(elapsed, route, size);
-    svg.classList.remove("hidden");
+    if (previous === null) svg.classList.remove("hidden");
+    previous = now;
     frame = requestAnimationFrame(tick);
   };
 
