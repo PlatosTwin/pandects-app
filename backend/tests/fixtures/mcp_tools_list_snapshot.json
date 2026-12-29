@@ -2,7 +2,7 @@
   {
     "name": "search_agreements",
     "title": "Search agreements",
-    "description": "Find merger agreements by target/acquirer name, year, counsel, industry, deal type, any of the standard M&A filters, or by clause taxonomy (standard_id). Passing standard_id filters to labeled agreements that contain at least one section tagged with that taxonomy node (labels cover part of the agreements) — this is the efficient way to find all deals with a specific clause type without paginating search_sections. Best for exploratory discovery where you may combine a free-text hint with structured filters. For deep pagination or bulk exports of a known filter set, use list_agreements instead. Rows are slim (agreement_uuid, year, target, acquirer, filing_date, url, verified, section_count, target_counsel, acquirer_counsel) — use list_agreements when you need full deal metadata. `verified` is a metadata human-verification flag, distinct from XML-structure verification during ingestion. Every row reports target_counsel/acquirer_counsel (canonical firm names by side) so a counsel filter's match is attributable to a side. Pass fields=[...] to project each row down to only the keys you need.\n\nUse for exploratory lookup when you may combine free-text discovery with filters and only need shallow pagination.\n\nAvoid:\n- Do not use this tool when you already know the exact structured filters and expect deep pagination; prefer list_agreements.\n- Do not treat free-text query hits as normalized extracted facts beyond the documented agreement fields.",
+    "description": "Find merger agreements by target/acquirer name, year, counsel, industry, deal type, any of the standard M&A filters, or by clause taxonomy (standard_id). Passing standard_id filters to labeled agreements that contain at least one section tagged with that taxonomy node (labels cover part of the agreements) — this is the efficient way to find all deals with a specific clause type without paginating search_sections. Best for exploratory discovery where you may combine a free-text hint with structured filters. For deep pagination or bulk exports of a known filter set, use list_agreements instead. Rows are slim (agreement_uuid, year, target, acquirer, filing_date, url, pandects_url, verified, section_count, target_counsel, acquirer_counsel) — use list_agreements when you need full deal metadata. `verified` is a metadata human-verification flag, distinct from XML-structure verification during ingestion. Every row reports target_counsel/acquirer_counsel (canonical firm names by side) so a counsel filter's match is attributable to a side. Pass fields=[...] to project each row down to only the keys you need. `pandects_url` is the agreement's page on pandects.org, a link to give the user; `url` is the SEC filing.\n\nUse for exploratory lookup when you may combine free-text discovery with filters and only need shallow pagination.\n\nAvoid:\n- Do not use this tool when you already know the exact structured filters and expect deep pagination; prefer list_agreements.\n- Do not treat free-text query hits as normalized extracted facts beyond the documented agreement fields.",
     "annotations": {
       "title": "Search agreements",
       "readOnlyHint": true,
@@ -328,13 +328,14 @@
               "acquirer",
               "filing_date",
               "url",
+              "pandects_url",
               "verified",
               "section_count",
               "target_counsel",
               "acquirer_counsel"
             ]
           },
-          "description": "Return only these row keys (agreement_uuid is always kept), e.g. [\"agreement_uuid\", \"url\"] for a bulk export.",
+          "description": "Return only these row keys (agreement_uuid is always kept). pandects_url: the page to link the user to. url: the SEC filing.",
           "examples": [
             [
               "agreement_uuid",
@@ -420,7 +421,8 @@
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "description": "The SEC filing on EDGAR. For the page on pandects.org, see pandects_url."
               },
               "verified": {
                 "type": "boolean",
@@ -443,6 +445,13 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "pandects_url": {
+                "description": "Page on pandects.org for this agreement. A link to give the user. The SEC filing is a separate link.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "additionalProperties": true,
@@ -609,7 +618,7 @@
   {
     "name": "search_sections",
     "title": "Search clause sections",
-    "description": "Search sections by literal text, clause-family taxonomy node (standard_id), or agreement filters. Combine text and taxonomy filters to find specific drafting language. Find extra fields in results[].metadata, except transaction_price_total, which stays on the result itself. `text_query` supports phrase, all-terms, and any-terms matching. Append `*` only to the end of a word for prefix matching. With `text_query`, the last supported page is 100. For more results, split the search into filing date ranges with filed_after (inclusive) and filed_before (exclusive).\n\nUse for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.\n\nAvoid:\n- Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections.\n- Do not treat a missing taxonomy hit as proof that an agreement lacks the clause: labels cover part of the agreements. Check with text_query.\n- Do not assume taxonomy hits are always canonical for the user concept; inspect interpretation notes, and the concept_notes section of get_server_capabilities, first.\n- Do not treat literal text search as semantic search: use suggest_clause_families for concepts and text_query for words or phrases that should actually appear in the clause.\n- Do not pass raw boolean-search operators, leading wildcards, or infix wildcards. Choose text_match_mode and use only a trailing * for word-prefix matching.\n- Do not follow this tool with get_section_snippets_batch for sections it just returned; pass include_snippet=true instead and save the round-trip.\n- Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for the corpus-wide total_agreement_count. If the distinct count times out, this field can be absent even when total_count is exact.",
+    "description": "Search sections by literal text, clause-family taxonomy node (standard_id), or agreement filters. Combine text and taxonomy filters to find specific drafting language. Find extra fields in results[].metadata, except transaction_price_total, which stays on the result itself. Each result's pandects_url opens the agreement on pandects.org at that section: give it to the user when you cite the section. For the SEC filing, request metadata=[\"url\"]. `text_query` supports phrase, all-terms, and any-terms matching. Append `*` only to the end of a word for prefix matching. With `text_query`, the last supported page is 100. For more results, split the search into filing date ranges with filed_after (inclusive) and filed_before (exclusive).\n\nUse for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.\n\nAvoid:\n- Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections.\n- Do not treat a missing taxonomy hit as proof that an agreement lacks the clause: labels cover part of the agreements. Check with text_query.\n- Do not assume taxonomy hits are always canonical for the user concept; inspect interpretation notes, and the concept_notes section of get_server_capabilities, first.\n- Do not treat literal text search as semantic search: use suggest_clause_families for concepts and text_query for words or phrases that should actually appear in the clause.\n- Do not pass raw boolean-search operators, leading wildcards, or infix wildcards. Choose text_match_mode and use only a trailing * for word-prefix matching.\n- Do not follow this tool with get_section_snippets_batch for sections it just returned; pass include_snippet=true instead and save the round-trip.\n- Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for the corpus-wide total_agreement_count. If the distinct count times out, this field can be absent even when total_count is exact.",
     "annotations": {
       "title": "Search clause sections",
       "readOnlyHint": true,
@@ -912,7 +921,7 @@
               "url"
             ]
           },
-          "description": "Additional agreement fields.",
+          "description": "Extra fields. url: SEC filing.",
           "example": [
             "deal_type",
             "target_industry"
@@ -1156,6 +1165,13 @@
               },
               "monetary_values_truncated": {
                 "type": "boolean"
+              },
+              "pandects_url": {
+                "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "additionalProperties": true,
@@ -1357,7 +1373,7 @@
   {
     "name": "search_tax_clauses",
     "title": "Search tax clauses",
-    "description": "Search individual tax clauses (clause-level text) across the corpus by tax-clause taxonomy node (tax_standard_id) and filters such as year, parties, counsel, and deal type. For dates, pass a list of filing years in year. This tool does not accept date ranges. This is the corpus-wide entry point for the tax taxonomy: go from a plain-English tax concept to a tax node with suggest_clause_families(taxonomy='tax_clauses') (or browse get_tax_clause_taxonomy), then pass the resulting `tax.*` id here. Returns extracted tax-clause language with agreement context, from labeled agreements only: a missing result does not mean that the clause is absent. Leaves out clauses inside representations & warranties by default, unless tax_standard_id names a tax representation (tax.nav.reps or a type below it); pass include_rep_warranty=true to include them. Use get_agreement_tax_clauses / get_section_tax_clauses when you already have a specific agreement or section UUID.\n\nUse for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values match no clauses. Check interpretation.unrecognized_tax_standard_ids before drawing conclusions from an empty result.\n\nAvoid:\n- Do not pass a clause-family standard_id (ma.*) here; this tool filters on the tax taxonomy (tax.* ids) via tax_standard_id.\n- Do not use this tool as a source of normalized document-level facts; it returns extracted clause text and agreement metadata.",
+    "description": "Search individual tax clauses (clause-level text) across the corpus by tax-clause taxonomy node (tax_standard_id) and filters such as year, parties, counsel, and deal type. For dates, pass a list of filing years in year. This tool does not accept date ranges. This is the corpus-wide entry point for the tax taxonomy: go from a plain-English tax concept to a tax node with suggest_clause_families(taxonomy='tax_clauses') (or browse get_tax_clause_taxonomy), then pass the resulting `tax.*` id here. Returns extracted tax-clause language with agreement context and a pandects_url that opens the agreement on pandects.org at the clause's section, from labeled agreements only: a missing result does not mean that the clause is absent. Leaves out clauses inside representations & warranties by default, unless tax_standard_id names a tax representation (tax.nav.reps or a type below it); pass include_rep_warranty=true to include them. Use get_agreement_tax_clauses / get_section_tax_clauses when you already have a specific agreement or section UUID.\n\nUse for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values match no clauses. Check interpretation.unrecognized_tax_standard_ids before drawing conclusions from an empty result.\n\nAvoid:\n- Do not pass a clause-family standard_id (ma.*) here; this tool filters on the tax taxonomy (tax.* ids) via tax_standard_id.\n- Do not use this tool as a source of normalized document-level facts; it returns extracted clause text and agreement metadata.",
     "annotations": {
       "title": "Search tax clauses",
       "readOnlyHint": true,
@@ -1788,6 +1804,13 @@
                   "string",
                   "null"
                 ]
+              },
+              "pandects_url": {
+                "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "additionalProperties": true,
@@ -1896,7 +1919,7 @@
   {
     "name": "list_agreements",
     "title": "List agreements by exact filters",
-    "description": "Paginate through agreements that match an exact structured filter set, with cursor pagination suitable for exporting or iterating large result sets. Supports standard_id to filter by clause taxonomy — pass a taxonomy node id to get only labeled agreements containing that clause type (labels cover part of the agreements). Use when filters are already known and you expect to scan many pages; use search_agreements for exploratory discovery. Rows are rich (full deal metadata, unlike search_agreements' slim rows) and include target_counsel/acquirer_counsel (canonical firm names by side). Full rows at page_size=100 produce roughly 100k-character responses; pass fields=[...] (e.g. fields=[\"agreement_uuid\", \"url\"] for a bulk-export scan) or keep page_size <= 25 when reading results in-context. sort_by (agreement_uuid default -- the original behavior --, year, target, acquirer, filing_date) and sort_dir control iteration order; a cursor is only valid for the sort_by/sort_dir it was issued under.\n\nUse when filters are already known and you expect to paginate deeply or export exact result sets.\n\nAvoid:\n- Do not use this tool for free-text exploration; prefer search_agreements when you are still discovering names or years.\n- Do not reuse a cursor after changing sort_by or sort_dir; it is rejected with an agent-visible error instead of silently producing a corrupted page sequence -- restart pagination without a cursor.\n- Do not pull full agreement text through this tool at corpus scale; project fields=[\"agreement_uuid\", \"url\", ...] and fetch bodies from the returned EDGAR url out-of-band.",
+    "description": "Paginate through agreements that match an exact structured filter set, with cursor pagination suitable for exporting or iterating large result sets. Supports standard_id to filter by clause taxonomy — pass a taxonomy node id to get only labeled agreements containing that clause type (labels cover part of the agreements). Use when filters are already known and you expect to scan many pages; use search_agreements for exploratory discovery. Rows are rich (full deal metadata, unlike search_agreements' slim rows) and include target_counsel/acquirer_counsel (canonical firm names by side). `pandects_url` is the agreement's page on pandects.org, a link to give the user; `url` is the SEC filing. Full rows at page_size=100 produce roughly 100k-character responses; pass fields=[...] (e.g. fields=[\"agreement_uuid\", \"url\"] for a bulk-export scan) or keep page_size <= 25 when reading results in-context. sort_by (agreement_uuid default -- the original behavior --, year, target, acquirer, filing_date) and sort_dir control iteration order; a cursor is only valid for the sort_by/sort_dir it was issued under.\n\nUse when filters are already known and you expect to paginate deeply or export exact result sets.\n\nAvoid:\n- Do not use this tool for free-text exploration; prefer search_agreements when you are still discovering names or years.\n- Do not reuse a cursor after changing sort_by or sort_dir; it is rejected with an agent-visible error instead of silently producing a corrupted page sequence -- restart pagination without a cursor.\n- Do not pull full agreement text through this tool at corpus scale; project fields=[\"agreement_uuid\", \"url\", ...] and fetch bodies from the returned EDGAR url out-of-band.",
     "annotations": {
       "title": "List agreements by exact filters",
       "readOnlyHint": true,
@@ -2231,12 +2254,13 @@
               "target_pe",
               "acquirer_pe",
               "url",
+              "pandects_url",
               "section_count",
               "target_counsel",
               "acquirer_counsel"
             ]
           },
-          "description": "Return only these row keys (agreement_uuid is always kept), e.g. [\"agreement_uuid\", \"url\"] for a bulk export.",
+          "description": "Return only these row keys (agreement_uuid is always kept). pandects_url: the page to link the user to. url: the SEC filing.",
           "examples": [
             [
               "agreement_uuid",
@@ -2462,7 +2486,8 @@
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "description": "The SEC filing on EDGAR. For the page on pandects.org, see pandects_url."
               },
               "section_count": {
                 "type": [
@@ -2481,6 +2506,13 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "pandects_url": {
+                "description": "Page on pandects.org for this agreement. A link to give the user. The SEC filing is a separate link.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "additionalProperties": true,
@@ -2575,7 +2607,7 @@
   {
     "name": "list_agreement_sections",
     "title": "List an agreement's sections",
-    "description": "List the article and section headings inside a single agreement so you can pick which section to fetch. Defaults to document_order sort, which preserves the original article/section sequence. Call after you have an agreement UUID, before get_section or get_section_snippet. An unknown or unavailable agreement returns a not-found error. Check total_agreement_sections to distinguish an empty outline from an empty filtered page. For multiple agreements at once, use list_agreement_sections_batch.\n\nUse after identifying one agreement and before calling get_section. Use list_agreement_sections_batch when you have multiple agreement UUIDs.\n\nAvoid:\n- Do not call this tool N times in a loop for N agreements; use list_agreement_sections_batch instead.",
+    "description": "List the article and section headings inside a single agreement so you can pick which section to fetch. Defaults to document_order sort, which preserves the original article/section sequence. Call after you have an agreement UUID, before get_section or get_section_snippet. An unknown or unavailable agreement returns a not-found error. Check total_agreement_sections to distinguish an empty outline from an empty filtered page. For multiple agreements at once, use list_agreement_sections_batch. pandects_url is the agreement's page on pandects.org; append ?focusSectionUuid=<section_uuid> to link to a section.\n\nUse after identifying one agreement and before calling get_section. Use list_agreement_sections_batch when you have multiple agreement UUIDs.\n\nAvoid:\n- Do not call this tool N times in a loop for N agreements; use list_agreement_sections_batch instead.",
     "annotations": {
       "title": "List an agreement's sections",
       "readOnlyHint": true,
@@ -2747,6 +2779,13 @@
         },
         "returned_count": {
           "type": "integer"
+        },
+        "pandects_url": {
+          "description": "Page on pandects.org for this agreement. To link to one of the sections below, append ?focusSectionUuid=<section_uuid>.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "additionalProperties": true,
@@ -2768,7 +2807,7 @@
   {
     "name": "list_agreement_sections_batch",
     "title": "List sections for many agreements",
-    "description": "List article and section headings for up to 20 agreements in a single call, returning one section list per agreement UUID. Eliminates the need for N sequential list_agreement_sections calls when comparing or exploring multiple agreements. Defaults to document_order sort, and to at most 200 sections per agreement (max_sections_per_agreement). Unknown or unavailable agreements appear under unresolved_agreement_uuids. A retrievable agreement with no headings has an empty sections list.\n\nUse when you already have multiple agreement UUIDs and need all their section structures at once.\n\nAvoid:\n- Do not use for more than 20 agreements in one call; paginate with multiple batch calls instead.\n- Do not read a missing agreement_uuid as an agreement with no sections: unresolved UUIDs are listed under unresolved_agreement_uuids and dropped from results, so check that block before concluding an absence.\n- Do not assume every matching section came back: sections_truncated marks agreements cut off at max_sections_per_agreement, and matched_section_count gives the pre-cap total.",
+    "description": "List article and section headings for up to 20 agreements in a single call, returning one section list per agreement UUID. Eliminates the need for N sequential list_agreement_sections calls when comparing or exploring multiple agreements. Defaults to document_order sort, and to at most 200 sections per agreement (max_sections_per_agreement). Unknown or unavailable agreements appear under unresolved_agreement_uuids. A retrievable agreement with no headings has an empty sections list. Each agreement has one pandects_url, its page on pandects.org; append ?focusSectionUuid=<section_uuid> to link to a section.\n\nUse when you already have multiple agreement UUIDs and need all their section structures at once.\n\nAvoid:\n- Do not use for more than 20 agreements in one call; paginate with multiple batch calls instead.\n- Do not read a missing agreement_uuid as an agreement with no sections: unresolved UUIDs are listed under unresolved_agreement_uuids and dropped from results, so check that block before concluding an absence.\n- Do not assume every matching section came back: sections_truncated marks agreements cut off at max_sections_per_agreement, and matched_section_count gives the pre-cap total.",
     "annotations": {
       "title": "List sections for many agreements",
       "readOnlyHint": true,
@@ -2923,6 +2962,13 @@
               },
               "sections_truncated": {
                 "type": "boolean"
+              },
+              "pandects_url": {
+                "description": "Page on pandects.org for this agreement. To link to one of the sections below, append ?focusSectionUuid=<section_uuid>.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "additionalProperties": true,
@@ -2982,7 +3028,7 @@
   {
     "name": "get_agreement",
     "title": "Get agreement",
-    "description": "Fetch one agreement by UUID. Returns metadata (parties, counsel, consideration, deal status) only by default, which keeps the response small. Pass include_xml=true to also return the agreement XML (redacted to headings and structure unless the caller holds the full-text scope). The response always reports xml_included.\n\nUse when you already know the exact agreement UUID and need the agreement payload or XML.\n\nAvoid:\n- Do not use this tool for bulk discovery or corpus filtering.\n- Do not pass include_xml=true just to read a few clauses: most agreements run past 200k characters and will exhaust the context window. Use search_sections with agreement_uuid and include_snippet=true, or get_section for specific sections.\n- Do not expect focus_section_uuid/neighbor_sections to trim a full-text response: they only shape the redacted view shown to callers without agreements:read_fulltext, and are ignored once the full XML is returned.\n- Do not loop this tool for N known agreement UUIDs; use get_agreements_batch instead.",
+    "description": "Fetch one agreement by UUID. Returns metadata (parties, counsel, consideration, deal status, the SEC filing url, and pandects_url, the agreement's page on pandects.org) only by default, which keeps the response small. Pass include_xml=true to also return the agreement XML (redacted to headings and structure unless the caller holds the full-text scope). The response always reports xml_included.\n\nUse when you already know the exact agreement UUID and need the agreement payload or XML.\n\nAvoid:\n- Do not use this tool for bulk discovery or corpus filtering.\n- Do not pass include_xml=true just to read a few clauses: most agreements run past 200k characters and will exhaust the context window. Use search_sections with agreement_uuid and include_snippet=true, or get_section for specific sections.\n- Do not expect focus_section_uuid/neighbor_sections to trim a full-text response: they only shape the redacted view shown to callers without agreements:read_fulltext, and are ignored once the full XML is returned.\n- Do not loop this tool for N known agreement UUIDs; use get_agreements_batch instead.",
     "annotations": {
       "title": "Get agreement",
       "readOnlyHint": true,
@@ -3226,7 +3272,8 @@
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "description": "The SEC filing on EDGAR. For the page on pandects.org, see pandects_url."
         },
         "xml_included": {
           "type": "boolean"
@@ -3251,6 +3298,13 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "pandects_url": {
+          "description": "Page on pandects.org for this agreement. A link to give the user. The SEC filing is a separate link.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "additionalProperties": true,
@@ -3265,7 +3319,7 @@
   {
     "name": "get_agreements_batch",
     "title": "Get agreements in batch",
-    "description": "Fetch metadata for up to 25 known agreement UUIDs in one call. Returns the same metadata as get_agreement, including industry labels and canonical counsel names by side. This tool does not accept include_xml.\n\nUse when you already hold multiple agreement UUIDs and need their metadata rows at once; replaces N calls to get_agreement.\n\nAvoid:\n- Do not loop get_agreement for N uuids; use this tool instead.\n- Do not use for full-text retrieval; this tool has no include_xml option. Use get_agreement per UUID, or get_sections_batch for section-level XML, when text is needed.\n- Do not assume returned_count equals the number of agreement_uuids you passed: a uuid that matches no retrievable agreement is omitted and reported under unresolved_agreement_uuids, so check that block before reading the shorter list as the answer.\n- Do not use for more than 25 agreements in one call; issue multiple batch calls instead.",
+    "description": "Fetch metadata for up to 25 known agreement UUIDs in one call. Returns the same metadata as get_agreement, including industry labels, canonical counsel names by side and pandects_url. This tool does not accept include_xml.\n\nUse when you already hold multiple agreement UUIDs and need their metadata rows at once; replaces N calls to get_agreement.\n\nAvoid:\n- Do not loop get_agreement for N uuids; use this tool instead.\n- Do not use for full-text retrieval; this tool has no include_xml option. Use get_agreement per UUID, or get_sections_batch for section-level XML, when text is needed.\n- Do not assume returned_count equals the number of agreement_uuids you passed: a uuid that matches no retrievable agreement is omitted and reported under unresolved_agreement_uuids, so check that block before reading the shorter list as the answer.\n- Do not use for more than 25 agreements in one call; issue multiple batch calls instead.",
     "annotations": {
       "title": "Get agreements in batch",
       "readOnlyHint": true,
@@ -3502,7 +3556,8 @@
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "description": "The SEC filing on EDGAR. For the page on pandects.org, see pandects_url."
               },
               "target_counsel": {
                 "type": "array",
@@ -3515,6 +3570,13 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "pandects_url": {
+                "description": "Page on pandects.org for this agreement. A link to give the user. The SEC filing is a separate link.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "additionalProperties": true,
@@ -3567,7 +3629,7 @@
   {
     "name": "get_section",
     "title": "Get section",
-    "description": "Fetch one section by UUID, returning its article/section titles, taxonomy assignments, and full XML content. Use after search_sections or list_agreement_sections; use get_section_snippet if you only need a short focused excerpt.\n\nUse when you already have a section UUID and want the exact section payload.",
+    "description": "Fetch one section by UUID, returning its article/section titles, taxonomy assignments, full XML content, and pandects_url, a link that opens the agreement on pandects.org at this section. Use after search_sections or list_agreement_sections; use get_section_snippet if you only need a short focused excerpt.\n\nUse when you already have a section UUID and want the exact section payload.",
     "annotations": {
       "title": "Get section",
       "readOnlyHint": true,
@@ -3636,6 +3698,13 @@
             "string",
             "null"
           ]
+        },
+        "pandects_url": {
+          "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "additionalProperties": true,
@@ -3648,7 +3717,7 @@
   {
     "name": "get_agreement_tax_clauses",
     "title": "Get an agreement's tax clauses",
-    "description": "Fetch tax clauses and taxonomy assignments from the latest verified XML of one agreement. The default page size is 25. Filter by tax_standard_id to see clauses for specific tax nodes. Unrecognized IDs match no clauses and appear in interpretation.unrecognized_tax_standard_ids. The extraction_status describes the whole agreement before filtering and pagination. A status of found means that it has extracted tax clauses, no_tax_clauses means it was labeled with none, and not_extracted means coverage is unknown.\n\nUse for agreement-level tax clause extraction once you know the agreement UUID.\n\nAvoid:\n- Do not read an empty result as an absence of tax clauses unless extraction_status is no_tax_clauses.\n- Do not page through this tool to survey tax structure across many agreements; use search_tax_clauses, which filters the whole corpus in one call.",
+    "description": "Fetch tax clauses and taxonomy assignments from the latest verified XML of one agreement. The default page size is 25. Filter by tax_standard_id to see clauses for specific tax nodes. Unrecognized IDs match no clauses and appear in interpretation.unrecognized_tax_standard_ids. The extraction_status describes the whole agreement before filtering and pagination. A status of found means that it has extracted tax clauses, no_tax_clauses means it was labeled with none, and not_extracted means coverage is unknown. Each clause has a pandects_url that opens the agreement on pandects.org at the clause's section.\n\nUse for agreement-level tax clause extraction once you know the agreement UUID.\n\nAvoid:\n- Do not read an empty result as an absence of tax clauses unless extraction_status is no_tax_clauses.\n- Do not page through this tool to survey tax structure across many agreements; use search_tax_clauses, which filters the whole corpus in one call.",
     "annotations": {
       "title": "Get an agreement's tax clauses",
       "readOnlyHint": true,
@@ -3804,6 +3873,13 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "pandects_url": {
+                "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "additionalProperties": false,
@@ -3870,7 +3946,7 @@
   {
     "name": "get_section_tax_clauses",
     "title": "Get a section's tax clauses",
-    "description": "Fetch tax clauses and taxonomy assignments for one section in the latest verified XML. The default page size is 25. As in get_agreement_tax_clauses, extraction_status describes the entire section before filtering and pagination. Unrecognized tax_standard_id values match no clauses and appear in interpretation.unrecognized_tax_standard_ids.\n\nUse for section-level tax clause extraction when you already have a section UUID.\n\nAvoid:\n- Do not read an empty result as an absence of tax clauses unless extraction_status is no_tax_clauses.",
+    "description": "Fetch tax clauses and taxonomy assignments for one section in the latest verified XML. The default page size is 25. As in get_agreement_tax_clauses, extraction_status describes the entire section before filtering and pagination. Unrecognized tax_standard_id values match no clauses and appear in interpretation.unrecognized_tax_standard_ids. Each clause has a pandects_url that opens the agreement on pandects.org at the section.\n\nUse for section-level tax clause extraction when you already have a section UUID.\n\nAvoid:\n- Do not read an empty result as an absence of tax clauses unless extraction_status is no_tax_clauses.",
     "annotations": {
       "title": "Get a section's tax clauses",
       "readOnlyHint": true,
@@ -4026,6 +4102,13 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "pandects_url": {
+                "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "additionalProperties": false,
@@ -4549,7 +4632,7 @@
   {
     "name": "get_section_snippet",
     "title": "Get section snippet",
-    "description": "Return a short, plain-text excerpt from one section, optionally centered on focus terms. Useful for quoting and side-by-side comparison when the full section XML would be too noisy. Fetch get_section instead when you need the complete, authoritative text.\n\nUse after search_sections when you need a quick excerpt for comparison or quoting.\n\nAvoid:\n- Do not treat the snippet as the complete section; fetch get_section if exact full context matters.",
+    "description": "Return a short, plain-text excerpt from one section, optionally centered on focus terms. Useful for quoting and side-by-side comparison when the full section XML would be too noisy. pandects_url opens the agreement on pandects.org at the section, to cite with the quote. Fetch get_section instead when you need the complete, authoritative text.\n\nUse after search_sections when you need a quick excerpt for comparison or quoting.\n\nAvoid:\n- Do not treat the snippet as the complete section; fetch get_section if exact full context matters.",
     "annotations": {
       "title": "Get section snippet",
       "readOnlyHint": true,
@@ -4644,6 +4727,13 @@
         },
         "monetary_values_truncated": {
           "type": "boolean"
+        },
+        "pandects_url": {
+          "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "additionalProperties": false,
@@ -4663,7 +4753,7 @@
   {
     "name": "get_section_snippets_batch",
     "title": "Get section snippets in batch",
-    "description": "Return focused plain-text excerpts for up to 20 sections in a single call. Eliminates N sequential get_section_snippet calls when comparing clause language across multiple agreements. Accepts the same focus_terms and max_chars as get_section_snippet.\n\nUse when comparing clause language across many sections; replaces N calls to get_section_snippet.\n\nAvoid:\n- Do not call this tool N times in a loop for N sections — that defeats the purpose; pass all section_uuids at once.\n- Do not treat snippets as complete section text; use get_section for the full XML when exact context matters.",
+    "description": "Return focused plain-text excerpts for up to 20 sections in a single call. Eliminates N sequential get_section_snippet calls when comparing clause language across multiple agreements. Accepts the same focus_terms and max_chars as get_section_snippet, and returns the same pandects_url for each section.\n\nUse when comparing clause language across many sections; replaces N calls to get_section_snippet.\n\nAvoid:\n- Do not call this tool N times in a loop for N sections — that defeats the purpose; pass all section_uuids at once.\n- Do not treat snippets as complete section text; use get_section for the full XML when exact context matters.",
     "annotations": {
       "title": "Get section snippets in batch",
       "readOnlyHint": true,
@@ -4768,6 +4858,13 @@
               },
               "monetary_values_truncated": {
                 "type": "boolean"
+              },
+              "pandects_url": {
+                "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "additionalProperties": false,
@@ -4826,7 +4923,7 @@
   {
     "name": "get_sections_batch",
     "title": "Get sections in batch",
-    "description": "Fetch full XML content for up to 10 sections in a single call, with inline agreement metadata (target, acquirer, year, filing_date, transaction_price_total) and extracted monetary values. Eliminates N sequential get_section calls when you need the complete authoritative text for multiple sections. XML is capped at max_xml_chars per section (default 10000) to prevent context overload; xml_truncated signals when a result was cut. Pass max_xml_chars=null only if you specifically need uncapped XML. Use get_section_snippets_batch instead when only excerpts are needed.\n\nUse when you need full section XML for multiple sections at once; replaces N calls to get_section.\n\nAvoid:\n- Do not use for snippets or excerpts — use get_section_snippets_batch instead.\n- Do not pass more than 10 sections in one call; split larger sets into multiple calls.\n- Do not assume returned_count equals the number of section_uuids you passed: a uuid that matches no section is omitted and reported under unresolved_section_uuids, so check that block before reading the shorter list as the answer.",
+    "description": "Fetch full XML content for up to 10 sections in a single call, with inline agreement metadata (target, acquirer, year, filing_date, transaction_price_total), extracted monetary values and pandects_url, which opens the agreement on pandects.org at the section. Eliminates N sequential get_section calls when you need the complete authoritative text for multiple sections. XML is capped at max_xml_chars per section (default 10000) to prevent context overload; xml_truncated signals when a result was cut. Pass max_xml_chars=null only if you specifically need uncapped XML. Use get_section_snippets_batch instead when only excerpts are needed.\n\nUse when you need full section XML for multiple sections at once; replaces N calls to get_section.\n\nAvoid:\n- Do not use for snippets or excerpts — use get_section_snippets_batch instead.\n- Do not pass more than 10 sections in one call; split larger sets into multiple calls.\n- Do not assume returned_count equals the number of section_uuids you passed: a uuid that matches no section is omitted and reported under unresolved_section_uuids, so check that block before reading the shorter list as the answer.",
     "annotations": {
       "title": "Get sections in batch",
       "readOnlyHint": true,
@@ -4955,6 +5052,13 @@
               },
               "monetary_values_truncated": {
                 "type": "boolean"
+              },
+              "pandects_url": {
+                "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "additionalProperties": false,

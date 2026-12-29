@@ -27,6 +27,34 @@ def _empty_schema() -> dict[str, object]:
     return {"type": "object", "properties": {}, "additionalProperties": False}
 
 
+def _filing_url_schema() -> dict[str, object]:
+    return {
+        "type": ["string", "null"],
+        "description": "The SEC filing on EDGAR. For the page on pandects.org, see pandects_url.",
+    }
+
+
+def _pandects_url_schema(*, opens_at_section: bool = False) -> dict[str, object]:
+    return {
+        "type": ["string", "null"],
+        "description": (
+            "Page on pandects.org that opens the agreement at this section."
+            if opens_at_section
+            else "Page on pandects.org for this agreement."
+        ) + " A link to give the user. The SEC filing is a separate link.",
+    }
+
+
+def _outline_pandects_url_schema() -> dict[str, object]:
+    return {
+        "type": ["string", "null"],
+        "description": (
+            "Page on pandects.org for this agreement. To link to one of the sections "
+            "below, append ?focusSectionUuid=<section_uuid>."
+        ),
+    }
+
+
 def _access_schema() -> dict[str, object]:
     return _object_schema(
         {
@@ -54,7 +82,8 @@ def _agreement_search_result_schema() -> dict[str, object]:
             "target": {"type": ["string", "null"]},
             "acquirer": {"type": ["string", "null"]},
             "filing_date": {"type": ["string", "null"]},
-            "url": {"type": ["string", "null"]},
+            "url": _filing_url_schema(),
+            "pandects_url": _pandects_url_schema(),
             "verified": {
                 "type": "boolean",
                 "description": (
@@ -108,7 +137,8 @@ def _agreement_metadata_properties() -> dict[str, object]:
         "purpose": {"type": ["string", "null"]},
         "target_pe": {"type": ["integer", "null"], "description": pe_flag_description("target")},
         "acquirer_pe": {"type": ["integer", "null"], "description": pe_flag_description("acquirer")},
-        "url": {"type": ["string", "null"]},
+        "url": _filing_url_schema(),
+        "pandects_url": _pandects_url_schema(),
         "target_counsel": _array_of({"type": "string"}),
         "acquirer_counsel": _array_of({"type": "string"}),
     }
@@ -131,6 +161,7 @@ def _section_result_schema() -> dict[str, object]:
         {
             "agreement_uuid": {"type": ["string", "null"]},
             "section_uuid": {"type": "string"},
+            "pandects_url": _pandects_url_schema(opens_at_section=True),
             "standard_id": _array_of({"type": "string"}),
             "xml": {"type": ["string", "null"]},
             "article_title": {"type": ["string", "null"]},
@@ -346,6 +377,7 @@ def _list_agreement_sections_output_schema() -> dict[str, object]:
     properties.update(
         {
             "agreement_uuid": {"type": "string"},
+            "pandects_url": _outline_pandects_url_schema(),
             "total_agreement_sections": {"type": "integer"},
             "results": _array_of(_list_section_result_schema()),
             "returned_count": {"type": "integer"},
@@ -361,6 +393,7 @@ def _batch_agreement_sections_output_schema() -> dict[str, object]:
     per_agreement_schema = _object_schema(
         {
             "agreement_uuid": {"type": "string"},
+            "pandects_url": _outline_pandects_url_schema(),
             "total_agreement_sections": {"type": "integer"},
             "sections": _array_of(_list_section_result_schema()),
             "section_count": {"type": "integer"},
@@ -395,6 +428,7 @@ def _batch_section_snippet_output_schema() -> dict[str, object]:
         {
             "agreement_uuid": {"type": ["string", "null"]},
             "section_uuid": {"type": "string"},
+            "pandects_url": _pandects_url_schema(opens_at_section=True),
             "standard_id": _array_of({"type": "string"}),
             "article_title": {"type": ["string", "null"]},
             "section_title": {"type": ["string", "null"]},
@@ -426,6 +460,7 @@ def _batch_sections_output_schema() -> dict[str, object]:
         {
             "agreement_uuid": {"type": ["string", "null"]},
             "section_uuid": {"type": "string"},
+            "pandects_url": _pandects_url_schema(opens_at_section=True),
             "standard_id": _array_of({"type": "string"}),
             "article_title": {"type": ["string", "null"]},
             "section_title": {"type": ["string", "null"]},
@@ -501,6 +536,7 @@ def _get_section_output_schema() -> dict[str, object]:
         {
             "agreement_uuid": {"type": ["string", "null"]},
             "section_uuid": {"type": "string"},
+            "pandects_url": _pandects_url_schema(opens_at_section=True),
             "standard_id": _array_of({"type": "string"}),
             "xml": {"type": ["string", "null"]},
             "article_title": {"type": ["string", "null"]},
@@ -575,6 +611,7 @@ def _section_snippet_output_schema() -> dict[str, object]:
         {
             "agreement_uuid": {"type": ["string", "null"]},
             "section_uuid": {"type": "string"},
+            "pandects_url": _pandects_url_schema(opens_at_section=True),
             "standard_id": _array_of({"type": "string"}),
             "article_title": {"type": ["string", "null"]},
             "section_title": {"type": ["string", "null"]},
@@ -629,6 +666,7 @@ def _tax_clause_result_schema() -> dict[str, object]:
             "clause_uuid": {"type": "string"},
             "agreement_uuid": {"type": ["string", "null"]},
             "section_uuid": {"type": ["string", "null"]},
+            "pandects_url": _pandects_url_schema(opens_at_section=True),
             "article_title": {"type": ["string", "null"]},
             "section_title": {"type": ["string", "null"]},
             "anchor_label": {"type": ["string", "null"]},
@@ -683,6 +721,7 @@ def _tax_clause_search_result_schema() -> dict[str, object]:
             "clause_uuid": {"type": "string"},
             "agreement_uuid": {"type": ["string", "null"]},
             "section_uuid": {"type": ["string", "null"]},
+            "pandects_url": _pandects_url_schema(opens_at_section=True),
             "clause_text": {"type": ["string", "null"]},
             "anchor_label": {"type": ["string", "null"]},
             "context_type": {"type": ["string", "null"]},
