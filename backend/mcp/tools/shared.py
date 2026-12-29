@@ -677,18 +677,20 @@ _PAYMENT_CLAUSE = rf"""
         | to | into | (?:prior|pursuant|subsequent|subject|equal)\s+to
         | (?:net|inclusive|exclusive|free|in\s+respect|in\s+lieu)\s+of
         | (?:together|along)\s+with | without | including | excluding
-        | of\s+(?:the\s+)?(?:total\s+|aggregate\s+)?(?:consideration|price|amount|payment|proceeds)
+        | of\s+(?:the\s+)?(?:total\s+|aggregate\s+)?(?:consideration|price|amount|payment|proceeds|cash|debt|indebtedness)
+        | worth\s+of | (?:multiplied|divided|reduced|increased)\s+by
+        | adjusted\s+(?:for|by)
         | (?:no|not)\s+later\s+than
     ) \b (?!{_HYPHEN})
 """
-# A schedule can follow a payment, but "immediately exercisable" and
-# "immediately in the money" describe a separate option count.
-_PAYMENT_TIMING = rf"""
-    (?:immediately|promptly|initially|concurrently|simultaneously|subsequently
+# A qualifier can end a payment or introduce another limit. "Immediately
+# exercisable" and "individually numbered" describe a separate quantity.
+_PAYMENT_QUALIFIER = rf"""
+    (?:individually|immediately|promptly|initially|concurrently|simultaneously|subsequently
        |annually|semiannually|quarterly|monthly|weekly|daily|yearly|hourly)
     (?=\s*(?: $ | [.,;:]
         | {_PAYMENT_CLAUSE} | (?:payable|due) \b (?!{_HYPHEN})
-        | (?:and|or) \s+ (?:[A-Z]{{0,3}}\$|\d)
+        | (?:and|or) \s+ (?:[A-Z]{{0,3}}\$|\d|in\s+the\s+aggregate\b)
     ))
 """
 _MONEY_CONTINUATION = rf"""
@@ -701,9 +703,7 @@ _MONEY_CONTINUATION = rf"""
         | cash(?!\s+settled\b) | value | paid(?!\s+up\b) | payable | received | due | deposited
         | (?:representing|constituting|equall?ing)
           (?=\s+(?:approximately\s+)?\d+(?:\.\d+)?\s*(?:%|percent\b))
-        # A limit can apply individually, unlike "125 individually numbered shares".
-        | individually (?=\s*(?: $ | [.,;:] | (?:and|or)\s+in\s+the\s+aggregate\b ))
-        | {_PAYMENT_TIMING}
+        | {_PAYMENT_QUALIFIER}
         # Keep a wrapped amount before "reverse break-up fee", but don't
         # read across a preposition in a separate quantity like "shares as payment".
         | (?:(?!(?:of|as|for|and|or|in|to|by|on|with|from)\b)[^\W\d_]++(?:{_HYPHEN}[^\W\d_]++)*+\s+){{0,3}}

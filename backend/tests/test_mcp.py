@@ -3076,6 +3076,8 @@ class McpTests(McpFixtureCase):
 
         for text_value, expected in (
             ("In excess of $1, 500,000 individually or in the aggregate", ["$1, 500,000"]),
+            ("Up to $1, 500,000 individually and $5,000,000 in total", ["$1, 500,000", "$5,000,000"]),
+            ("A limit of $1, 500,000 individually or US$3 million overall", ["$1, 500,000", "US$3 million"]),
             ("A limit of $2,\n125,000 individually.", ["$2,\n125,000"]),
             ("Pay $2,000, 125 individually numbered shares", ["$2,000"]),
             ("A fee of $1, 500,000 representing 5% of the price", ["$1, 500,000"]),
@@ -3146,6 +3148,8 @@ class McpTests(McpFixtureCase):
                 "no later than April 1", "pursuant to Section 9.1", "during any fiscal year",
                 "prior to Closing", "after Closing", "before the Effective Time", "promptly upon receipt",
                 "subject to adjustment", "without interest", "net of expenses", "of the consideration",
+                "multiplied by two", "divided by the exchange ratio", "adjusted for working capital",
+                "of cash", "worth of Parent Shares", "of indebtedness", "reduced by the escrow",
             ):
                 with self.subTest(cash=cash, continuation=continuation):
                     self.assertEqual(amounts(f"Pay {cash} {continuation}."), ([cash], False))

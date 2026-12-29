@@ -81,6 +81,8 @@ The section tools and search excerpts use the same rules for amounts. A comma an
 | --- | --- |
 | `$1, 500,000 representing 5% of the price` | `$1, 500,000` |
 | `$1, 500,000 individually or in the aggregate` | `$1, 500,000` |
+| `$1, 500,000 individually and $5,000,000 in total` | `$1, 500,000`, `$5,000,000` |
+| `$2, 125,000 adjusted for working capital` | `$2, 125,000` |
 | `$15, 000,000` | `$15, 000,000` |
 | `$2, 500,000 termination fee` | `$2, 500,000` |
 | `$10, 500,000 immediately` | `$10, 500,000` |
