@@ -216,6 +216,81 @@ describe("Homepage panda", () => {
   });
 });
 
+describe("Panda's fall", () => {
+  // A window with room below the band, where the example deal shows.
+  const windowHeight = 1150;
+  const bandTop = 568;
+
+  function play() {
+    let see: (entries: { intersectionRatio: number }[]) => void = () => {};
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(callback: typeof see) { see = callback; }
+      observe() {}
+      disconnect() {}
+    });
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    vi.stubGlobal("innerHeight", windowHeight);
+    const frames = new Map<number, FrameRequestCallback>();
+    let id = 0;
+    vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => (frames.set(++id, run), id));
+    vi.stubGlobal("cancelAnimationFrame", (frame: number) => frames.delete(frame));
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(545);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.className === "landing-inventory") return new DOMRect(0, bandTop, 1420, 303);
+      const index = Array.from(this.parentElement!.children).indexOf(this);
+      return new DOMRect(112 + index * 20, bandTop + (index === 21 ? 80 : 190), 16, 50);
+    });
+    const onFinish = vi.fn();
+    const { container } = render(
+      <div className="landing-inventory">
+        <figure>
+          <div className="filing-bars">{Array.from({ length: 27 }, (_, i) => <span key={i} />)}</div>
+          <Panda onFinish={onFinish} />
+        </figure>
+      </div>,
+    );
+    const svg = container.querySelector("svg")!;
+    let now = 0;
+    return {
+      svg,
+      onFinish,
+      see: (intersectionRatio: number) => see([{ intersectionRatio }]),
+      step() {
+        const due = [...frames.values()];
+        frames.clear();
+        now += 16;
+        due.forEach((run) => run(now));
+        return due.length > 0;
+      },
+      y: () => bandTop + Number(svg.querySelector("[data-part=flight]")!.getAttribute("transform")?.split(/[ (),]+/)[2]),
+    };
+  }
+
+  it("ends below the window, not over the example deal", () => {
+    const panda = play();
+    panda.see(1);
+    for (let i = 0; i < 1000 && panda.step(); i++);
+    expect(panda.onFinish).toHaveBeenCalledOnce();
+    expect(panda.y()).toBeGreaterThan(windowHeight);
+  });
+
+  it("pauses when the chart leaves the window, unless the panda is already falling", () => {
+    const panda = play();
+    panda.see(1);
+    for (let i = 0; i < 20; i++) panda.step();
+    panda.see(0);
+    expect(panda.step()).toBe(false);
+    expect(panda.svg.classList.contains("hidden")).toBe(true);
+    panda.see(1);
+    while (panda.y() < bandTop + 303) panda.step();
+    panda.see(0);
+    expect(panda.step()).toBe(true);
+    expect(panda.svg.classList.contains("hidden")).toBe(false);
+    for (let i = 0; i < 1000 && panda.step(); i++);
+    expect(panda.onFinish).toHaveBeenCalledOnce();
+  });
+});
+
 describe("Panda path", () => {
   it.each([27, 28])("uses the measured peak and the last of %i bars, then tumbles down the gap", (length) => {
     const bars = Array.from({ length }, (_, i) => ({
