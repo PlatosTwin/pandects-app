@@ -91,6 +91,9 @@
     font-weight: 560;
     letter-spacing: -0.026em;
     line-height: 1.3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     span { margin-right: 4px; font-weight: 450; color: hsl(var(--muted-foreground)); }
   }
   p { margin-top: 1px; font-size: 13px; color: hsl(var(--muted-foreground)); }
@@ -208,6 +211,7 @@
   .data-access[data-state="active"] {
     z-index: 2;
     &::before { opacity: 1; }
+    &, & + .data-access { border-color: transparent; transition: none; }
     svg:first-of-type { color: hsl(var(--vermilion)); }
   }
   .data-access:focus-visible {
@@ -216,8 +220,7 @@
   }
   /* Only the chosen way is raised. A second card on hover would touch it. */
   .data-access[data-state="inactive"] {
-    border-color: hsl(var(--border));
-    &::before { display: none; }
+    &:hover { color: hsl(var(--vermilion)); border-color: hsl(var(--foreground) / .16); }
     &:not(:hover) svg:last-of-type { opacity: .35; }
   }
 }

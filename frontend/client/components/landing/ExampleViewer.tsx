@@ -114,7 +114,7 @@ export function ExampleViewer({ index, onIndex }: { index: number; onIndex: (ind
           </button>
         </div>
         <div className="example-heading" aria-live="polite">
-          <h3><span>§{section.number}</span> {section.title}</h3>
+          <h3 title={section.title}><span>§{section.number}</span> {section.title}</h3>
           <p>Article {section.article} · {index + 1} of {sections.length} example sections</p>
         </div>
         <SegmentedControl<Format>
