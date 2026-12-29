@@ -380,6 +380,64 @@ class AuthFlowTests(AuthDbTestCase):
         )
         assert_error(self, res, 400, "bad_request")
 
+        res = client.post(
+            "/v1/auth/flag-inaccurate",
+            headers=headers,
+            json={
+                "source": "search_result",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                "issue_types": ["Corrupted formatting"],
+            },
+        )
+        assert_error(self, res, 400, "bad_request")
+
+        res = client.post(
+            "/v1/auth/flag-inaccurate",
+            headers=headers,
+            json={
+                "source": "agreement_view",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                "issue_types": ["Incorrect tagging (Article/Section)"],
+            },
+        )
+        self.assertEqual(res.status_code, 200)
+
+        res = client.post(
+            "/v1/auth/flag-inaccurate",
+            headers=headers,
+            json={
+                "source": "agreement_view",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                "message": "Invalid issue type.",
+                "issue_types": ["Not a real option"],
+            },
+        )
+        assert_error(self, res, 400, "bad_request")
+
+        res = client.post(
+            "/v1/auth/flag-inaccurate",
+            headers=headers,
+            json={
+                "source": "agreement_view",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                "message": "Missing issue types.",
+            },
+        )
+        assert_error(self, res, 400, "validation_error")
+
+        res = client.post(
+            "/v1/auth/flag-inaccurate",
+            headers=headers,
+            json={
+                "source": "agreement_view",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                "issue_types": [],
+            },
+        )
+        assert_error(self, res, 400, "bad_request")
+
+        self.assertEqual(send.call_count, 3)
+
     def test_flag_inaccurate_reports_delivery_failures(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         client = self.app.test_client()
@@ -554,41 +612,6 @@ class AuthFlowTests(AuthDbTestCase):
 
         assert_error(self, res, 409, "conflict")
 
-        res = client.post(
-            "/v1/auth/flag-inaccurate",
-            headers=headers,
-            json={
-                "source": "search_result",
-                "agreement_uuid": _FLAG_AGREEMENT_UUID,
-                "issue_types": ["Corrupted formatting"],
-            },
-        )
-        assert_error(self, res, 400, "bad_request")
-
-        with patch.object(backend_app, "_is_agreement_section_eligible", return_value=True):
-            res = client.post(
-                "/v1/auth/flag-inaccurate",
-                headers=headers,
-                json={
-                    "source": "agreement_view",
-                    "agreement_uuid": _FLAG_AGREEMENT_UUID,
-                    "issue_types": ["Incorrect tagging (Article/Section)"],
-                },
-            )
-        self.assertEqual(res.status_code, 200)
-
-        res = client.post(
-            "/v1/auth/flag-inaccurate",
-            headers=headers,
-            json={
-                "source": "agreement_view",
-                "agreement_uuid": _FLAG_AGREEMENT_UUID,
-                "message": "Invalid issue type.",
-                "issue_types": ["Not a real option"],
-            },
-        )
-        assert_error(self, res, 400, "bad_request")
-
     def test_zitadel_oauth_start_and_complete_links_identity(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         os.environ["MCP_IDENTITY_PROVIDER"] = "zitadel"
@@ -684,28 +707,6 @@ class AuthFlowTests(AuthDbTestCase):
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0].issuer, "https://pandects-test-zitadel.example.com")
             self.assertEqual(rows[0].subject, "zitadel-user-456")
-
-        res = client.post(
-            "/v1/auth/flag-inaccurate",
-            headers=headers,
-            json={
-                "source": "agreement_view",
-                "agreement_uuid": _FLAG_AGREEMENT_UUID,
-                "message": "Missing issue types.",
-            },
-        )
-        assert_error(self, res, 400, "validation_error")
-
-        res = client.post(
-            "/v1/auth/flag-inaccurate",
-            headers=headers,
-            json={
-                "source": "agreement_view",
-                "agreement_uuid": _FLAG_AGREEMENT_UUID,
-                "issue_types": [],
-            },
-        )
-        assert_error(self, res, 400, "bad_request")
 
     def test_zitadel_website_auth_auto_links_existing_verified_user(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
