@@ -254,7 +254,7 @@
 }
 
 @media (max-width: 820px) {
-  .sample-viewer { margin-inline: calc(var(--feature-inset) - var(--frame-padding)); }
+  .sample-viewer { margin-inline: calc(clamp(8px, 2.6vw, 14px) - var(--frame-padding)); }
   .sample-toolbar { grid-template-columns: auto minmax(0, 1fr); }
   .sample-formats {
     grid-column: 1 / -1;

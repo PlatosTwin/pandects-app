@@ -1,6 +1,6 @@
 import { memo, type ReactNode } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { ArrowRight, Braces, Database, type LucideIcon, Plug } from "lucide-react";
+import { ArrowDownToLine, ArrowRight, Braces, type LucideIcon, Plug } from "lucide-react";
 import { Link } from "react-router-dom";
 import { DOCS_HOME_URL, DOCS_MCP_SETUP_URL } from "@/components/navigation-links";
 import { CodeBlock } from "@/components/ui/code-block";
@@ -73,7 +73,7 @@ const ways: {
   },
   {
     id: "sql",
-    icon: Database,
+    icon: ArrowDownToLine,
     title: "Query the database",
     description: "SQL on your own copy",
     request: <CodeBlock code={SQL} highlighted={highlight(SQL)} copyLabel="Copy SQL query" className={flushBlock} />,

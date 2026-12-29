@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowDownToLine, ArrowRight, Braces, FileText, Plug, Search } from "lucide-react";
+import { ArrowDownToLine, ArrowRight, Braces, FileText, Plug, Search } from "lucide-react";
 import { lazy, memo, type ReactElement, Suspense, useState } from "react";
 import { Link } from "react-router-dom";
 import { SplitIntro } from "@/components/SplitIntro";
@@ -92,7 +92,7 @@ function DataAccess({ size, loading }: { size?: number | null; loading: boolean 
           <strong>See a sample agreement</strong>
           <small>Cisco’s $28 billion purchase of Splunk</small>
         </span>
-        <ArrowDown aria-hidden="true" />
+        <ArrowRight className="rotate-90" aria-hidden="true" />
       </a>
     </nav>
   );
@@ -115,7 +115,7 @@ const SampleSlot = memo(function SampleSlot({ children }: { children: ReactEleme
       scope="sample"
       fallback={(recovery) => (
         <>
-          <div role="alert" className="app-frame flex flex-wrap items-center gap-4 pt-10">
+          <div role="alert" className="app-frame sample-failed">
             <p>The sample agreement’s controls could not load.</p>
             <ErrorRecoveryButton {...recovery} />
           </div>
