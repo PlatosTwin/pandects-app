@@ -10,16 +10,18 @@ Pandects leads with its dataset. The home page pairs the processed agreement
 count with three ways to get the data. Keep MCP first, REST API second and
 the database download third. Browse deals and the example agreement follow.
 Search stays in the navigation. The deep blue band belongs to the yearly chart
-and release history. The example agreement sits below it on a blue-gray panel.
+and release history. The example agreement sits below it on a full-width
+blue-gray ground, which sets it apart from the overview.
 Other pages use quiet dividers, navy links and occasional vermilion figures on
 warm white.
 
 Use `SplitIntro` when the page pairs a short introduction with actions or
 figures. Home, About, Bulk Data, Feedback and Support share the same frame.
 The right column sits on one rounded blue-gray panel. Keep its rows
-together and raise only the hovered or focused action. On Home, the example row
-rests on the search highlight color, which also marks the quoted words in the
-example below. At 820px and below,
+together and raise only the hovered or focused action. The lines beside a raised
+action disappear at once and fade back with its card. On Home, the example row
+rests on a pale tint of the search highlight color, which marks the quoted words
+in the example below. At 820px and below,
 the panel moves under the introduction. The navy panel shares its outer
 inset. Keep both panels aligned with the navigation inside those edges. Keep the route's loading layout in sync with this
 frame through the `shell` property in `client/lib/routes.tsx`.
