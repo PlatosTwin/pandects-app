@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-77 changes: 2 breaking, 41 notable, 34 minor.
+78 changes: 2 breaking, 41 notable, 35 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
 | API | 1 | 15 | 11 | 27 |
-| MCP | 1 | 17 | 14 | 32 |
+| MCP | 1 | 17 | 15 | 33 |
 | Docs | – | 1 | 5 | 6 |
 | Pipeline | – | 7 | 4 | 11 |
 
@@ -219,7 +219,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (34)
+### Minor (35)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -314,6 +314,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** Separate clause examples from counts in the MCP research prompts.
 
   Prompts distinguish labeled agreements from keyword examples and explain how to confirm identifiers and count filtered filings. The initialization header matches the negotiated version. Subsequent responses honor supported version headers. Unknown versions get the server default. JSON and event streams respect the quality weights in Accept.
+
+- **MCP:** MCP results link to the agreement and section on pandects.org.
+
+  The new pandects_url field opens the agreement on pandects.org. For a section or a tax clause, it opens the agreement at that section. The url field is still the SEC filing. The two section outline tools return one pandects_url per agreement. Append ?focusSectionUuid=&lt;section_uuid> to it to link to a section. In search_agreements and list_agreements, pandects_url is also a value for fields.
 
 - **Docs:** Clarify when the API returns the release hash.
 

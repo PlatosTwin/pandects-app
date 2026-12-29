@@ -523,7 +523,8 @@ _PROMPT_TEMPLATES: tuple[dict[str, object], ...] = (
             "   `extraction_status` and follow `next_num` while `has_next` is true. If coverage is unknown,\n"
             "   check the document before drawing conclusions.\n"
             "4. Compare structure, consideration, conditions, covenants, remedies, and the focus area\n"
-            "   in a table. Cite the relevant sections and distinguish facts from possible explanations."
+            "   in a table. Link each section you cite to its `pandects_url`. Distinguish facts\n"
+            "   from possible explanations."
         ),
     },
     {
@@ -580,7 +581,8 @@ _PROMPT_TEMPLATES: tuple[dict[str, object], ...] = (
             "   values, and counsel by side. If you review only a sample, state the sample size and limit\n"
             "   conclusions to it. Restart if the release changes between pages.\n"
             "4. Use `search_sections` with the applicable filters to check examples across filing years.\n"
-            "   Cite sections and distinguish examples from measured trends. Keep the brief to one page."
+            "   Link each section you cite to its `pandects_url`. Distinguish examples from measured trends.\n"
+            "   Keep the brief to one page."
         ),
     },
 )

@@ -28,7 +28,7 @@ For a worked comparison, see how [Model N and Everbridge worded their ordinary c
 
 ### Compare clauses
 
-> Find five public-target agreements filed in 2024 that mention a “superior proposal.” Quote the notice period in each, include the section number and SEC link, and flag any you cannot verify.
+> Find five public-target agreements filed in 2024 that mention a “superior proposal.” Quote the notice period in each, include the section number, a link to the section on Pandects, and the SEC link, and flag any you cannot verify.
 
 ### Check a count
 
@@ -41,6 +41,7 @@ For a worked comparison, see how [Model N and Everbridge worded their ordinary c
 ## Check the evidence
 
 - Ask for filing dates, section headings, and SEC links so you can reproduce the result.
+- To read a clause in context, ask for a link to the section on Pandects. It [opens the agreement at that section](./technical-details.md#link-to-pandects-or-the-sec).
 - For wording, request a phrase search. For a concept, ask for the relevant taxonomy labels and a separate text search. Only some agreements have labels.
 - For a count, record the filters and the date. [Corpus counts](./technical-details.md#corpus-counts) explains what each total measures.
 

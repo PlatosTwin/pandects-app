@@ -737,6 +737,44 @@
           "get_agreements_batch"
         ],
         "source_table_or_surface": "agreements"
+      },
+      {
+        "accepted_by_tools": [],
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
+          "get_agreement",
+          "get_agreements_batch",
+          "get_section",
+          "get_agreement_tax_clauses",
+          "get_section_tax_clauses",
+          "get_section_snippet",
+          "get_section_snippets_batch",
+          "get_sections_batch"
+        ],
+        "name": "pandects_url",
+        "representation": "first_class_agreement_field",
+        "returned_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
+          "get_agreement",
+          "get_agreements_batch",
+          "get_section",
+          "get_agreement_tax_clauses",
+          "get_section_tax_clauses",
+          "get_section_snippet",
+          "get_section_snippets_batch",
+          "get_sections_batch"
+        ],
+        "source_table_or_surface": "pandects.org agreement page"
       }
     ],
     "section_fields": [
@@ -1519,7 +1557,8 @@
               {
                 "agreement_uuid": "a1",
                 "target": "Target A",
-                "acquirer": "Acquirer A"
+                "acquirer": "Acquirer A",
+                "pandects_url": "https://pandects.org/agreements/a1"
               }
             ]
           }
@@ -1831,6 +1870,7 @@
                 "acquirer",
                 "filing_date",
                 "url",
+                "pandects_url",
                 "verified",
                 "section_count",
                 "target_counsel",
@@ -1923,7 +1963,8 @@
                   "type": [
                     "string",
                     "null"
-                  ]
+                  ],
+                  "description": "The SEC filing on EDGAR. For the page on pandects.org, see pandects_url."
                 },
                 "verified": {
                   "type": "boolean",
@@ -1946,6 +1987,13 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "pandects_url": {
+                  "description": "Page on pandects.org for this agreement. A link to give the user. The SEC filing is a separate link.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "additionalProperties": true,
@@ -2135,7 +2183,8 @@
                 "agreement_uuid": "a1",
                 "standard_id": [
                   "ma.governing_law"
-                ]
+                ],
+                "pandects_url": "https://pandects.org/agreements/a1?focusSectionUuid=00000000-0000-0000-0000-000000000001"
               }
             ],
             "access": {
@@ -2673,6 +2722,13 @@
                 },
                 "monetary_values_truncated": {
                   "type": "boolean"
+                },
+                "pandects_url": {
+                  "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "additionalProperties": true,
@@ -3311,6 +3367,13 @@
                     "string",
                     "null"
                   ]
+                },
+                "pandects_url": {
+                  "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "additionalProperties": true,
@@ -3758,6 +3821,7 @@
                 "target_pe",
                 "acquirer_pe",
                 "url",
+                "pandects_url",
                 "section_count",
                 "target_counsel",
                 "acquirer_counsel"
@@ -3990,7 +4054,8 @@
                   "type": [
                     "string",
                     "null"
-                  ]
+                  ],
+                  "description": "The SEC filing on EDGAR. For the page on pandects.org, see pandects_url."
                 },
                 "section_count": {
                   "type": [
@@ -4009,6 +4074,13 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "pandects_url": {
+                  "description": "Page on pandects.org for this agreement. A link to give the user. The SEC filing is a separate link.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "additionalProperties": true,
@@ -4285,6 +4357,13 @@
           },
           "returned_count": {
             "type": "integer"
+          },
+          "pandects_url": {
+            "description": "Page on pandects.org for this agreement. To link to one of the sections below, append ?focusSectionUuid=<section_uuid>.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": true,
@@ -4476,6 +4555,13 @@
                 },
                 "sections_truncated": {
                   "type": "boolean"
+                },
+                "pandects_url": {
+                  "description": "Page on pandects.org for this agreement. To link to one of the sections below, append ?focusSectionUuid=<section_uuid>.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "additionalProperties": true,
@@ -4805,7 +4891,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The SEC filing on EDGAR. For the page on pandects.org, see pandects_url."
           },
           "xml_included": {
             "type": "boolean"
@@ -4830,6 +4917,13 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "pandects_url": {
+            "description": "Page on pandects.org for this agreement. A link to give the user. The SEC filing is a separate link.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": true,
@@ -5097,7 +5191,8 @@
                   "type": [
                     "string",
                     "null"
-                  ]
+                  ],
+                  "description": "The SEC filing on EDGAR. For the page on pandects.org, see pandects_url."
                 },
                 "target_counsel": {
                   "type": "array",
@@ -5110,6 +5205,13 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "pandects_url": {
+                  "description": "Page on pandects.org for this agreement. A link to give the user. The SEC filing is a separate link.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "additionalProperties": true,
@@ -5175,7 +5277,8 @@
             "agreement_uuid": "a1",
             "standard_id": [
               "ma.governing_law"
-            ]
+            ],
+            "pandects_url": "https://pandects.org/agreements/a1?focusSectionUuid=00000000-0000-0000-0000-000000000001"
           }
         }
       ],
@@ -5231,6 +5334,13 @@
             ]
           },
           "section_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pandects_url": {
+            "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
             "type": [
               "string",
               "null"
@@ -5419,6 +5529,13 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "pandects_url": {
+                  "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "additionalProperties": false,
@@ -5656,6 +5773,13 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "pandects_url": {
+                  "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "additionalProperties": false,
@@ -6323,6 +6447,13 @@
           },
           "monetary_values_truncated": {
             "type": "boolean"
+          },
+          "pandects_url": {
+            "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
@@ -6459,6 +6590,13 @@
                 },
                 "monetary_values_truncated": {
                   "type": "boolean"
+                },
+                "pandects_url": {
+                  "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "additionalProperties": false,
@@ -6664,6 +6802,13 @@
                 },
                 "monetary_values_truncated": {
                   "type": "boolean"
+                },
+                "pandects_url": {
+                  "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "additionalProperties": false,
