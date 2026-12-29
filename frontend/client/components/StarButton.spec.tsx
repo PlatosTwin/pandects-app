@@ -137,6 +137,21 @@ it("reloads a star whose first lookup was interrupted by a session check", async
   expect(await screen.findByRole("button", { pressed: true })).toBeTruthy();
 });
 
+it("unlocks a newly saved star when its account resumes", async () => {
+  let finish!: () => void;
+  api.favoritesExists.mockResolvedValueOnce({});
+  api.upsertFavorite.mockImplementationOnce(async () => {
+    await new Promise<void>(resolve => { finish = resolve; });
+    return { favorite: existing, created: true };
+  });
+  const recheck = pauseStar();
+  await waitFor(() => expect(api.favoritesExists).toHaveBeenCalledOnce());
+  fireEvent.click(screen.getByRole("button", { pressed: false }));
+  await waitFor(() => expect(api.upsertFavorite).toHaveBeenCalledOnce());
+  await recheck(finish);
+  await waitFor(() => expect(screen.getByRole("button", { pressed: true })).toHaveProperty("disabled", false));
+});
+
 it("keeps a draft editable through a session check and a failed save", async () => {
   const recheck = pauseStar();
   editStar();

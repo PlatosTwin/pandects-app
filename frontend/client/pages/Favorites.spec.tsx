@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createElement } from "react";
+import { Activity, createElement } from "react";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -337,11 +337,15 @@ describe("Favorites page", () => {
     expect(rows?.map(f => f.project_ids)).toEqual(Array(3).fill(move ? ["p2"] : ["p1", "p2"]));
   });
 
-  it("updates a reopened list with the completed batch without starting the next one", async () => {
+  it.each(["reopen", "session check"])("keeps only completed batches after a %s", async (mode) => {
     const client = new QueryClient();
     const page = (open: boolean) => (
       <QueryClientProvider client={client}>
-        <MemoryRouter><FavoritesProvider>{open && <FavoritesPage />}</FavoritesProvider></MemoryRouter>
+        <MemoryRouter>
+          <Activity mode={open ? "visible" : "hidden"}>
+            <FavoritesProvider>{(open || mode === "session check") && <FavoritesPage />}</FavoritesProvider>
+          </Activity>
+        </MemoryRouter>
       </QueryClientProvider>
     );
     const original = ["a", "b", "c"].map(id => fav({ id, item_uuid: id }));
@@ -363,9 +367,19 @@ describe("Favorites page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Move" }));
     await waitFor(() => expect(api.bulkMoveFavorites).toHaveBeenCalledOnce());
     rerender(page(false));
+    if (mode === "session check") {
+      api.listFavorites.mockResolvedValue(original.map((row, i) =>
+        i < 2 ? { ...row, project_id: "p2", project_ids: ["p2"] } : row,
+      ));
+      await act(async () => confirm());
+    }
     rerender(page(true));
     await screen.findByText("3 of 3 shown");
-    await act(async () => confirm());
+    if (mode === "reopen") await act(async () => confirm());
+    else {
+      expect(screen.getByLabelText(/all visible favorites/)).toHaveProperty("disabled", false);
+      expect(screen.getByText("1 selected")).toBeTruthy();
+    }
     const rows = client.getQueryData<Favorite[]>(["favorites", "list", "u1"]);
     expect(rows?.map(row => row.project_id)).toEqual(["p2", "p2", "p1"]);
     expect(api.bulkMoveFavorites).toHaveBeenCalledExactlyOnceWith(["a", "b"], "p2");

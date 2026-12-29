@@ -3097,6 +3097,9 @@ class McpTests(McpFixtureCase):
             ("Pay $1, 250 million dollars.", ["$1, 250 million"]),
             ("Pay $500,000, 100,000 $0.01 par value shares and warrants.", ["$500,000", "$0.01"]),
             ("Pay $1,\n500,000 together with accrued interest.", ["$1,\n500,000"]),
+            ("Pay $2, 125,000 solely in cash.", ["$2, 125,000"]),
+            ("Pay $2, 125,000 exclusively by wire.", ["$2, 125,000"]),
+            ("$2,000, 125,000 fully vested shares.", ["$2,000"]),
         ):
             with self.subTest(source=text_value):
                 self.assertEqual(amounts(text_value), (expected, False))

@@ -546,8 +546,9 @@ unreleased:
   summary: 'Distinguish input filters from returned fields in the MCP field inventory.'
   details: >
     The inventory includes tax clause search and batch results. Section
-    tools also preserve amounts split across lines before payment terms
-    and distinguish share counts from dollar amounts in consideration lists.
+    tools also preserve amounts split across lines before payment terms,
+    such as “solely in cash,” and distinguish share counts from dollar
+    amounts in consideration lists.
 - type: mcp
   severity: minor
   summary: 'Separate clause examples from counts in the MCP research prompts.'

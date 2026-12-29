@@ -157,8 +157,12 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     setTagsEnabled(false);
     setProjectsEnabled(false);
   }
+  // A session check pauses new actions, but completed saves and rollbacks
+  // still belong to this account until another account replaces it.
+  const owner = useRef(requests);
   const activeRequests = useRef<typeof requests | null>(requests);
   useLayoutEffect(() => {
+    owner.current = requests;
     activeRequests.current = requests;
     return () => { activeRequests.current = null; };
   }, [requests]);
@@ -253,7 +257,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
 
   const cacheFavorite = useCallback(
     (favorite: Favorite) => {
-      if (activeRequests.current !== requests) return;
+      if (owner.current !== requests) return;
       setByType((prev) => ({
         ...prev,
         [favorite.item_type]: {
@@ -301,7 +305,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       } catch (error) {
         // A second tab may have deleted the same favorite first.
         if (!isApiError(error) || error.status !== 404) {
-          if (activeRequests.current !== requests) throw error;
+          if (owner.current !== requests) throw error;
           setByType((prev) => ({
             ...prev,
             [itemType]: { ...prev[itemType], [itemUuid]: favoriteId },

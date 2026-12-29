@@ -295,7 +295,7 @@ the MCP surface. Machine-readable version:
 
 - **MCP:** Distinguish input filters from returned fields in the MCP field inventory.
 
-  The inventory includes tax clause search and batch results. Section tools also preserve amounts split across lines before payment terms and distinguish share counts from dollar amounts in consideration lists.
+  The inventory includes tax clause search and batch results. Section tools also preserve amounts split across lines before payment terms, such as “solely in cash,” and distinguish share counts from dollar amounts in consideration lists.
 
 - **MCP:** Separate clause examples from counts in the MCP research prompts.
 

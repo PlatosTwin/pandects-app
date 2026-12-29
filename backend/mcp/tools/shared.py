@@ -674,7 +674,7 @@ _DOLLAR_SUFFIX = rf"\s+(?i:(?:billion|million|trillion|thousand)\s+{_DOLLAR_UNIT
 _PAYMENT_CLAUSE = rf"""
     (?: (?:in|at|within)(?!\s+the\s+money\b)
         | (?:after|before)(?!\s+tax\b) | during | following | upon | on | by
-        | (?:directly\s+)?(?:to|into) | (?:prior|pursuant|subsequent|subject|equal)\s+to
+        | to | into | (?:prior|pursuant|subsequent|subject|equal)\s+to
         | (?:net|inclusive|exclusive|free|in\s+respect|in\s+lieu)\s+of
         | (?:together|along)\s+with | without | including | excluding
         | of\s+(?:the\s+)?(?:total\s+|aggregate\s+)?(?:consideration|price|amount|payment|proceeds)
@@ -693,7 +693,9 @@ _PAYMENT_TIMING = rf"""
 """
 _MONEY_CONTINUATION = rf"""
     (?i:
-        {_PAYMENT_CLAUSE} | as | for | from | with | under | plus | less | minus
+        # "solely in cash" continues the amount, "fully vested shares" does not.
+        (?:[a-z]{{2,24}}ly\s+)? {_PAYMENT_CLAUSE}
+        | as | for | from | with | under | plus | less | minus
         | and | or | but | if | when | unless | which | that | each | per(?!\s+cent\b)
         | is | are | was | were | has | have | shall | will | may | must | would | can
         | cash(?!\s+settled\b) | value | paid(?!\s+up\b) | payable | received | due | deposited
