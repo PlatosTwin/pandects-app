@@ -188,7 +188,7 @@ export const FindBar = forwardRef<HTMLInputElement, FindBarProps>(function FindB
           <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
               <Button type="button" variant="ghost" size="sm" className="reader-find-more gap-1 px-2 text-primary"
-                aria-label={`Other search terms (${others.length})`}>
+                aria-label={`${others.length} more search terms`}>
                 {others.slice(0, 3).map(term => (
                   <span key={term.id} className={cn("size-2 shrink-0 rounded-full", findColors[term.color].dot)} />
                 ))}

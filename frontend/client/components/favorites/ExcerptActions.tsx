@@ -65,7 +65,7 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
             aria-label={`Note for ${source}`}
             value={draft}
             onSave={saveNote}
-            disabled={change.isPending}
+            saving={change.isPending}
             onChange={(event) => setDraft(event.target.value)}
           />
           {change.isError && (

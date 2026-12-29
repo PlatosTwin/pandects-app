@@ -685,8 +685,10 @@ describe("AgreementReader excerpts", () => {
     const note = screen.getByRole("textbox", { name: "Note (optional)" });
     fireEvent.change(note, { target: { value: "  Review this  " } });
     const save = screen.getByRole("button", { name: "Save excerpt" });
-    fireEvent.click(save);
+    fireEvent.keyDown(note, { key: "Enter" });
     await screen.findByText(/Could not save this excerpt/);
+    expect(document.activeElement).toBe(note);
+    expect(note).toHaveProperty("readOnly", false);
     expect(mocks.upsertFavorite).toHaveBeenCalledWith({
       item_type: "excerpt",
       item_uuid: expect.any(String),

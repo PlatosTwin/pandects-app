@@ -320,7 +320,7 @@ export function FavoriteRow({
                 value={noteDraft}
                 onChange={(e) => setNoteDraft(e.target.value)}
                 onSave={handleSaveNote}
-                disabled={busy}
+                saving={busy}
                 rows={3}
                 placeholder="Add a note…"
               />

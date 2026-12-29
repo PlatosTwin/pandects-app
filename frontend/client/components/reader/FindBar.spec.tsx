@@ -148,7 +148,7 @@ describe("find in agreement", () => {
       fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
     }
     fireEvent.change(input, { target: { value: "notify" } });
-    const more = () => fireEvent.click(screen.getByRole("button", { name: "Other search terms (3)" }));
+    const more = () => fireEvent.click(screen.getByRole("button", { name: "3 more search terms" }));
     more();
     const list = () => within(screen.getByRole("dialog", { name: "Other search terms" }));
     expect(list().queryByRole("button", { name: "notify" })).toBeNull();
@@ -158,7 +158,7 @@ describe("find in agreement", () => {
     more();
     fireEvent.click(list().getByRole("button", { name: "Remove party" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("button", { name: "Other search terms (2)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "2 more search terms" })).toBeTruthy();
     expect(input.value).toBe("other");
     expect(onClose).not.toHaveBeenCalled();
   });

@@ -209,7 +209,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
                 value={note}
                 onChange={event => setNote(event.target.value)}
                 onSave={save}
-                disabled={saving}
+                saving={saving}
               />
             </div>
           )}
