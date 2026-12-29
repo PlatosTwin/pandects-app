@@ -2,8 +2,8 @@ import { useEffect, useRef } from "react";
 import { pandaAnimator } from "./draw";
 import { plan, type Route } from "./route";
 
-/** Farthest the tumbling panda reaches from its center. */
-const REACH = 40;
+/** Farthest the tumbling panda reaches above its sampled footing, with room to spare. */
+const REACH = 64;
 
 function play(svg: SVGSVGElement, onFinish: () => void) {
   const chart = svg.parentElement?.querySelector(".filing-bars");

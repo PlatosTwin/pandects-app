@@ -271,7 +271,8 @@ describe("Panda's fall", () => {
     panda.see(1);
     for (let i = 0; i < 1000 && panda.step(); i++);
     expect(panda.onFinish).toHaveBeenCalledOnce();
-    expect(panda.y()).toBeGreaterThan(windowHeight);
+    // The last frame's center, far enough down to hide the ears as well.
+    expect(panda.y()).toBeGreaterThan(windowHeight + 24);
   });
 
   it("pauses when the chart leaves the window, unless the panda is already falling", () => {
@@ -282,7 +283,7 @@ describe("Panda's fall", () => {
     expect(panda.step()).toBe(false);
     expect(panda.svg.classList.contains("hidden")).toBe(true);
     panda.see(1);
-    while (panda.y() < bandTop + 303) panda.step();
+    for (let i = 0; i < 1000 && panda.y() < bandTop + 303; i++) panda.step();
     panda.see(0);
     expect(panda.step()).toBe(true);
     expect(panda.svg.classList.contains("hidden")).toBe(false);
