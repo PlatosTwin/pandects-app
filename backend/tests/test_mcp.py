@@ -2981,13 +2981,19 @@ class McpTests(McpFixtureCase):
                     "additional shares", "unvested employee stock options", "shares",
                     "freely tradable Class B shares", "restricted share units", "performance-based awards",
                     "Parent Common Stock", "unsecured convertible notes",
+                    "of Parent’s common shares", "Series 1 preferred shares", "Class 2 shares",
+                    "limited partnership interests", "contingent value rights", "other assets",
+                    "preferred interests of an acquired entity", "acres of land",
                 ):
                     with self.subTest(cash=cash, quantity=quantity, unit=unit):
                         actual = amounts(f"For each {cash}, {quantity} {unit} are issuable.")
                         self.assertEqual(actual, ([cash], False))
 
         for cash in ("$2, 125,000", "$1,234, 567.89", "$500 100", "$250,000,100"):
-            for continuation in ("as payment for shares", "in cash plus shares", "per 100 units", "for the shares"):
+            for continuation in (
+                "as payment for shares", "in cash plus shares", "per 100 units", "for the shares",
+                "to be paid at closing", "payable to Buyer", "shall be deposited", "and warrants",
+            ):
                 with self.subTest(cash=cash, continuation=continuation):
                     self.assertEqual(amounts(f"Pay {cash} {continuation}."), ([cash], False))
 

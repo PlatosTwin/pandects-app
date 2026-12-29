@@ -20,11 +20,9 @@ Design notes (from the 2026-08-05 duplicate audit of 176 known dupe pairs):
   can sign genuinely different agreements (terminated-then-re-signed deals,
   the same target courting two different SPACs). Party match only forces a
   content comparison.
-- The near-perfect identity signal is the cover page's "dated as of <date>".
-  Two copies of the same signed agreement always share it. Content hit plus
-  matching dated-as-of auto-dedupes; a content hit without it is flagged for
-  review instead of auto-deleted, unless the newer document explicitly amends
-  and restates (in which case the most recent copy is kept).
+- A buyer can sign several agreements on the same day using the same template.
+  Non-identical copies need strong similarity, two shared parties and either
+  the same cover date or an explicit amendment and restatement.
 """
 
 from __future__ import annotations
@@ -299,9 +297,13 @@ _CORP_SUFFIX_PATTERN: Final[str] = "|".join(
     for word in sorted(_CORP_SUFFIX_WORDS, key=len, reverse=True)
 )
 
+# Digits distinguish counterparties such as Solar Farm 1 and Solar Farm 2
+# even though the similarity index ignores them.
+# Stop at lead-ins and sentence boundaries, except periods in initials.
+_PARTY_WORD: Final[str] = r"(?!(?i:among|between)\b)(?:(?:[A-Z]\.)+|[A-Z0-9][A-Za-z0-9&'’\-.]*(?<!\.))"
 _PARTY_RE: Final[re.Pattern[str]] = re.compile(
-    r"\b([A-Z][A-Za-z0-9&'’\-\.]*(?:\s+(?:[A-Z][A-Za-z0-9&'’\-\.]*|&|and|of|the)){0,6}?)"
-    rf",?\s+({_CORP_SUFFIX_PATTERN})\.?(?=[\s,.;:)”\"]|$)"
+    rf"\b({_PARTY_WORD}(?:\s+(?:{_PARTY_WORD}|&|and|of|the)){{0,6}}?)"
+    + rf",?\s+({_CORP_SUFFIX_PATTERN})\.?(?=[\s,.;:)”\"]|$)"
 )
 
 _SUFFIX_TOKENS: Final[frozenset[str]] = frozenset(
@@ -431,10 +433,6 @@ def extract_cover_identity(
     )
 
 
-def party_tokens_overlap(left: CoverIdentity, right: CoverIdentity) -> bool:
-    return bool(left.party_tokens & right.party_tokens)
-
-
 def same_edgar_accession(left_url: str, right_url: str) -> bool:
     """Whether two exhibit URLs belong to the same EDGAR filing (accession).
 
@@ -521,6 +519,30 @@ def cover_party_conflict(left: CoverIdentity, right: CoverIdentity) -> bool:
 # --- Duplicate decision --------------------------------------------------------
 
 
+# The cover window sometimes reaches headings or clipped names. These
+# fragments cannot establish a second party, even when both copies have them.
+_NON_IDENTIFYING_NAMES: Final = frozenset({
+    "ACQUISITION", "BUYER", "CONVERSION", "HOLDINGS", "LIABILITY", "MERGER SUB",
+    "PARENT", "PURCHASER", "SELLER", "STANDING", "TARGET",
+})
+
+
+def _confirmed_cover_parties(left: CoverIdentity, right: CoverIdentity) -> bool:
+    """Require two distinct shared names before deleting a non-identical copy."""
+    shared: set[str] = set()
+    for name in left.party_tokens & right.party_tokens:
+        # A cover and preamble can name the same buyer twice. Older signatures
+        # may still include a lead-in or the preceding party's suffix.
+        name = re.split(r"\b(?:AMONG|BETWEEN)\s+", name)[-1]
+        name = re.sub(r"^(?:LLC|INC|CORP|LP) ", "", name)
+        if name in _NON_IDENTIFYING_NAMES or name.isdigit():
+            continue
+        compact = name.replace(" ", "")
+        if not _COVER_LEAD_IN.match(compact):
+            shared.add(compact)
+    return len(shared) >= 2
+
+
 def _ar_supersedes(
     newer_cover: CoverIdentity, older_cover: CoverIdentity, *, strong_hit: bool
 ) -> bool:
@@ -528,7 +550,7 @@ def _ar_supersedes(
 
     Requires ALL of: strong content tier, a title-level A&R flag on the newer
     document, an explicit recital reference to the older document's exact
-    dated-as-of, and party-token overlap. A loose "newer doc says A&R" rule
+    dated-as-of, and two shared parties. A loose "newer doc says A&R" rule
     was audit-tested at 10/11 false (SPAC boilerplate pairing unrelated
     deals), so every leg is mandatory.
     """
@@ -537,7 +559,7 @@ def _ar_supersedes(
         and newer_cover.amends_and_restates
         and older_cover.dated_as_of is not None
         and older_cover.dated_as_of in newer_cover.ar_reference_dates
-        and party_tokens_overlap(newer_cover, older_cover)
+        and _confirmed_cover_parties(newer_cover, older_cover)
     )
 
 
@@ -616,6 +638,13 @@ def decide_duplicate(
     if newer_cover.dated_as_of is not None and older_cover.dated_as_of is not None:
         if newer_cover.dated_as_of == older_cover.dated_as_of:
             if strong_hit:
+                if not _confirmed_cover_parties(newer_cover, older_cover):
+                    return DuplicateDecision(
+                        action=DuplicateAction.REVIEW,
+                        reason="insufficient_cover_parties",
+                        fingerprint_match=False,
+                        scores=scores,
+                    )
                 return DuplicateDecision(
                     action=DuplicateAction.AUTO_DEDUPE,
                     reason="content_and_dated_as_of",

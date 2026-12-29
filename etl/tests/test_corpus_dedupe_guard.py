@@ -22,6 +22,7 @@ from etl.domain.dedupe_signatures import (
 from etl.utils.agreement_signature_store import StoredSignature, select_pending_review_uuids
 
 _WORDS = ["".join(letters) for letters in itertools.product(string.ascii_lowercase, repeat=3)]
+_PARTIES = frozenset({"ATLAS", "CAYENNE"})
 
 
 def _text(start: int, count: int) -> str:
@@ -72,6 +73,37 @@ def _item(
 
 
 class PlanCorpusDedupeTests(unittest.TestCase):
+    def test_parallel_purchases_of_numbered_companies_preserve_both_filings(self) -> None:
+        filed = date(2026, 5, 5)
+        for names in (
+            ("Solar Farm 1", "Solar Farm 2"),
+            ("Apex 2025 Holdings", "Apex 2026 Holdings"),
+            ("Cayenne 1", "Monterey 2"),
+        ):
+            with self.subTest(names=names):
+                items: list[_CorpusItem] = []
+                for index, name in enumerate(names, start=1):
+                    document = (
+                        f"STOCK PURCHASE AGREEMENT dated as of May 4, 2026 between Atlas, Inc. and {name}, LLC. "
+                        + f"Buyer shall purchase all equity for ${46 * index},000,000. " + _text(0, 3000)
+                    )
+                    cover = extract_cover_identity(document)
+                    items.append(_item(str(index), document, filing=filed, dated_as_of=cover.dated_as_of,
+                                       parties=cover.party_tokens))
+                for scope in ({"1"}, {"2"}, {"1", "2"}):
+                    resolutions, reviews = _plan_corpus_dedupe(scope, items)
+                    self.assertEqual(resolutions, [])
+                    self.assertEqual([r.reason for r in reviews], ["cover_party_conflict"])
+
+    def test_missing_counterparty_in_an_older_signature_preserves_both_filings(self) -> None:
+        filed = date(2026, 5, 5)
+        old = _item("old", _text(0, 3000), filing=filed, dated_as_of=filed, parties=frozenset({"ATLAS"}))
+        new = _item("new", _text(0, 3001), filing=filed, dated_as_of=filed,
+                    parties=frozenset({"ATLAS", "SOLAR FARM 2"}))
+        resolutions, reviews = _plan_corpus_dedupe({"new"}, [old, new])
+        self.assertEqual(resolutions, [])
+        self.assertEqual([r.reason for r in reviews], ["insufficient_cover_parties"])
+
     def test_same_day_purchases_with_different_counterparties_reach_review(self) -> None:
         filed = date(2026, 5, 5)
         items: list[_CorpusItem] = []
@@ -198,11 +230,12 @@ class PlanCorpusDedupeTests(unittest.TestCase):
         dated = date(2021, 4, 8)
         wrapper = _item(
             "wrapper", _text(0, 4000), filing=dated, dated_as_of=dated, page_count=120,
-            secondary_filing_url="https://example.com/first/ex2.htm",
+            secondary_filing_url="https://example.com/first/ex2.htm", parties=_PARTIES,
         )
         for day in (7, 9):
             other = _item(
                 "other", _text(2000, 2000), filing=date(2021, 4, day), dated_as_of=dated, page_count=60,
+                parties=_PARTIES,
             )
             for scope in ({"wrapper"}, {"other"}, {"wrapper", "other"}):
                 resolutions, reviews = _plan_corpus_dedupe(scope, [wrapper, other])
@@ -228,7 +261,7 @@ class PlanCorpusDedupeTests(unittest.TestCase):
     def test_three_matching_copies_with_distinct_signatures_require_review(self) -> None:
         dated = date(2021, 4, 8)
         group = [
-            _item(uid, _text(0, length), filing=dated, dated_as_of=dated)
+            _item(uid, _text(0, length), filing=dated, dated_as_of=dated, parties=_PARTIES)
             for uid, length in [("a", 2000), ("b", 2001), ("c", 2002)]
         ]
         for scope in ({"a"}, {"a", "b", "c"}):
@@ -269,9 +302,9 @@ class PlanCorpusDedupeTests(unittest.TestCase):
 
     def test_one_wrapper_containing_two_different_agreements_keeps_both(self) -> None:
         filed = date(2021, 4, 8)
-        first = _item("a", _text(0, 2000), filing=filed, dated_as_of=filed)
-        second = _item("b", _text(2000, 2000), filing=filed, dated_as_of=filed)
-        wrapper = _item("c", _text(0, 4000), filing=date(2021, 4, 9), dated_as_of=filed)
+        first = _item("a", _text(0, 2000), filing=filed, dated_as_of=filed, parties=_PARTIES)
+        second = _item("b", _text(2000, 2000), filing=filed, dated_as_of=filed, parties=_PARTIES)
+        wrapper = _item("c", _text(0, 4000), filing=date(2021, 4, 9), dated_as_of=filed, parties=_PARTIES)
         resolutions, reviews = _plan_corpus_dedupe({"c"}, [first, second, wrapper])
         self.assertEqual(resolutions, [])
         self.assertEqual([r.existing_agreement_uuid for r in reviews], ["a", "b"])
@@ -297,10 +330,10 @@ class PlanCorpusDedupeTests(unittest.TestCase):
         # the old +/-30-day window; the corpus-wide plan must catch them.
         text = _text(0, 3000)
         dated = date(2021, 6, 21)
-        old = _item("old-uuid", text, filing=date(2021, 6, 22), dated_as_of=dated)
+        old = _item("old-uuid", text, filing=date(2021, 6, 22), dated_as_of=dated, parties=_PARTIES)
         refiled = _item(
             "new-uuid", text + " " + _text(10000, 20),
-            filing=date(2022, 3, 1), dated_as_of=dated,
+            filing=date(2022, 3, 1), dated_as_of=dated, parties=_PARTIES,
         )
         resolutions, reviews = _plan_corpus_dedupe({"new-uuid"}, [old, refiled])
         self.assertEqual(reviews, [])
@@ -416,11 +449,11 @@ class PlanCorpusDedupeTests(unittest.TestCase):
         text = _text(0, 3000)
         dated = date(2021, 6, 21)
         complete = _item(
-            "old-uuid", text, filing=date(2021, 6, 22), dated_as_of=dated, page_count=120
+            "old-uuid", text, filing=date(2021, 6, 22), dated_as_of=dated, page_count=120, parties=_PARTIES,
         )
         truncated = _item(
             "new-uuid", text + " " + _text(10000, 20),
-            filing=date(2022, 1, 5), dated_as_of=dated, page_count=15,
+            filing=date(2022, 1, 5), dated_as_of=dated, page_count=15, parties=_PARTIES,
         )
         resolutions, _ = _plan_corpus_dedupe({"new-uuid"}, [complete, truncated])
         self.assertEqual(len(resolutions), 1)

@@ -661,32 +661,23 @@ def _focused_snippet(text_content: str, *, focus_terms: list[str], max_chars: in
 
 
 _AMOUNT_SCALE = r"(?i:billion|million|trillion|thousand|bn|mn|tn|mm|bln|mln|trn|[bmtk])\b"
-# Issuer names, classes, and descriptions such as "fully paid and
-# nonassessable" can intervene. Stay inside the quantity's noun phrase,
-# stopping before a new amount or a phrase like "in cash for the shares".
-_QUANTITY_UNIT = r"""
-    (?:
-        (?! (?:in|as|to|at|of|for|per|by|on|plus|or|cash|payment|dollars?|payable|price|value)\b )
-        [^\W\d_][\w'’-]* \.? \s+
-    ){0,10}?
-    (?:shares?|warrants?|units?|options?|rsus?|psus?|securities|bonds?|awards?|notes?
-        | (?:common|preferred|capital)\s+stock
-        | employees?|hours?|days?|months?|years?)
-    \b
+# XML wraps and list separators both become spaces. Before appending a
+# nonzero three-digit group, look past its thousands, cents, and scale.
+# If the number introduces a noun phrase, treat it as a new quantity by
+# default. Enumerating every possible share class or asset is unreliable.
+_MONEY_CONTINUATION = r"""
+    (?i:
+        in | as | to | at | for | by | on | from | with | under | upon | plus | less | minus
+        | and | or | but | if | when | unless | which | that | each | per(?!\s+cent\b)
+        | is | are | was | were | has | have | shall | will | may | must | would | can
+        | cash | payment | fee | price | value | paid | payable | received | due | deposited
+        | (?:U\.?S\.?\s+)?dollars? | USD | CAD | AUD
+    )\b
 """
-# A comma and space may separate list items or be a line wrap inside an
-# amount. Check the unit of the entire next quantity before joining digits.
-# A zero-padded group cannot start a separate quantity.
 _OTHER_QUANTITY = rf"""
-    [1-9]\d{{2}}(?:,\d{{3}}|[,\s]+0\d{{2}})*+(?:\.\d+)?
-    (?:\s*{_AMOUNT_SCALE})?
-    (?:
-        \s*%
-        | \s+ (?i:
-            per\s*cent(?:age)? | basis\s+points? | bps
-            | {_QUANTITY_UNIT}
-        )\b
-    )
+    [1-9]\d{{2}}(?:,\d{{3}}|[,\s]+0\d{{2}})*+(?:\.\d+)?+
+    (?:\s*{_AMOUNT_SCALE})?+
+    (?:\s*%|\s+(?!{_MONEY_CONTINUATION})[^\W\d_])
 """
 _MONEY_GROUP = rf"(?:,\d{{3}}|(?:\s*,\s+|\s+,?)(?!{_OTHER_QUANTITY})\d{{3}}(?!\d))"
 # A four-digit year cannot start a grouped number. Possessive repeats

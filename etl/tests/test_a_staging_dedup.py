@@ -24,6 +24,7 @@ _FETCH_SETTINGS = StagingFetchSettings(
 )
 
 _WORDS = ["".join(letters) for letters in itertools.product(string.ascii_lowercase, repeat=3)]
+_PARTY_LINE = "between Atlas, Inc. and Cayenne, LLC. "
 
 
 def _text(start: int, count: int) -> str:
@@ -80,6 +81,22 @@ def _candidate(
 
 
 class StagingDedupTests(unittest.TestCase):
+    def test_batch_keeps_numbered_and_underidentified_purchases(self) -> None:
+        for names in (("Solar Farm 1, LLC", "Solar Farm 2, LLC"), ("Cayenne", "Monterey")):
+            with self.subTest(names=names):
+                candidates = [
+                    _candidate(
+                        f"https://example.com/{i}/ex2.htm",
+                        f"STOCK PURCHASE AGREEMENT dated as of May 4, 2026 between Atlas, Inc. and {name}. "
+                        + _text(0, 3000),
+                        filing_date="20260505", page_count=80,
+                    )
+                    for i, name in enumerate(names)
+                ]
+                for order in itertools.permutations(candidates):
+                    survivors = merge_batch_duplicates(order)
+                    self.assertEqual([s.candidate for s in survivors], list(order))
+
     def test_batch_preserves_distinct_parties_in_matching_templates(self) -> None:
         candidates = [
             _candidate(
@@ -99,7 +116,7 @@ class StagingDedupTests(unittest.TestCase):
         dated = date(2021, 4, 8)
         candidates = [
             _candidate(
-                f"https://example.com/{name}/ex2.htm", text,
+                f"https://example.com/{name}/ex2.htm", _PARTY_LINE + text,
                 filing_date="20210408", page_count=pages, dated_as_of=cover_date,
             )
             for name, text, pages, cover_date in [
@@ -116,7 +133,7 @@ class StagingDedupTests(unittest.TestCase):
     def test_larger_batch_keeps_different_signatures_even_when_all_pairs_match(self) -> None:
         candidates = [
             _candidate(
-                f"https://example.com/{n}/ex2.htm", _text(0, n),
+                f"https://example.com/{n}/ex2.htm", _PARTY_LINE + _text(0, n),
                 filing_date="20210408", page_count=80, dated_as_of=date(2021, 4, 8),
             )
             for n in (2000, 2001, 2002)
@@ -234,7 +251,7 @@ class StagingDedupTests(unittest.TestCase):
         # high containment) with the same cover date must still merge.
         context = _Context()
         classifier = Mock()
-        inner = _text(0, 2000)
+        inner = _PARTY_LINE + _text(0, 2000)
         wrapped = " ".join([inner, _text(4000, 4000)])
         dated = date(2021, 6, 21)
         candidates = [

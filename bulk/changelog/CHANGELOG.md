@@ -11,15 +11,15 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-66 changes: 2 breaking, 37 notable, 27 minor.
+68 changes: 2 breaking, 38 notable, 28 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
 | API | 1 | 15 | 10 | 26 |
-| MCP | 1 | 15 | 10 | 26 |
+| MCP | 1 | 15 | 11 | 27 |
 | Docs | – | 1 | 4 | 5 |
-| Pipeline | – | 5 | 3 | 8 |
+| Pipeline | – | 6 | 3 | 9 |
 
 ### Breaking (2)
 
@@ -35,7 +35,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (37)
+### Notable (38)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -199,7 +199,13 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (27)
+- **Pipeline:** Keep numbers in company names when checking for duplicate agreements.
+
+  When similar filings differ, the pipeline now requires evidence of two shared parties before it removes a copy automatically. It sends uncertain matches to review. Exact copies retain the existing checks.
+
+  **Tables:** `agreements`
+
+### Minor (28)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -274,6 +280,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** Recognize separate equity quantities with descriptive wording in MCP excerpts.
 
   For example, in “$1,000, 100 newly issued shares” the dollar amount is $1,000. Search, snippets, and full section batches use the same check.
+
+- **MCP:** Distinguish cash from other consideration without relying on a list of share classes.
+
+  When a comma and space precede a second quantity, the section tools check whether the wording continues the dollar amount. Check the original text when punctuation or line breaks leave the amount unclear.
 
 - **Docs:** Clarify when the API returns the release hash.
 

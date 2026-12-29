@@ -497,6 +497,21 @@ unreleased:
   details: >
     For example, in “$1,000, 100 newly issued shares” the dollar amount
     is $1,000. Search, snippets, and full section batches use the same check.
+- type: mcp
+  severity: minor
+  summary: 'Distinguish cash from other consideration without relying on a list of share classes.'
+  details: >
+    When a comma and space precede a second quantity, the section tools
+    check whether the wording continues the dollar amount. Check the
+    original text when punctuation or line breaks leave the amount unclear.
+- type: pipeline
+  severity: notable
+  summary: 'Keep numbers in company names when checking for duplicate agreements.'
+  details: >
+    When similar filings differ, the pipeline now requires evidence of
+    two shared parties before it removes a copy automatically. It sends
+    uncertain matches to review. Exact copies retain the existing checks.
+  tables: [agreements]
 
 releases:
 - version: '2026-12-26'

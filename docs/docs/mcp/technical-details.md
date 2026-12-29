@@ -71,13 +71,14 @@ With `text_query`, page 100 is the last page you can request. For larger searche
 - **Batch requests.** Send up to 10 IDs for full sections or 20 for snippets or agreement outlines. Batch tools count repeated IDs once, in request order. UUIDs and 16-digit hexadecimal section IDs ignore letter case.
 - **Missing records.** Check batch responses for `unresolved_agreement_uuids` or `unresolved_section_uuids` before counting results. An available agreement can have an empty outline. Check `total_agreement_sections` to distinguish it from a filter that matched no headings.
 
-The section tools and search excerpts use the same rules for amounts. These examples show when the parser keeps groups of digits together.
+The section tools and search excerpts use the same rules for amounts. A comma and space can mark either a line break or a new quantity. The parser uses the words that follow the digits to distinguish them. Unusual spacing or wording can still produce a partial match.
 
 | Section text | Extracted amount |
 | --- | --- |
 | `$15, 000,000` | `$15, 000,000` |
 | `March 30, 150 million dollars` | `150 million dollars` |
 | `$1,000, 100 newly issued shares` | `$1,000` |
+| `$250,000, 100,000 of Parent’s common shares` | `$250,000` |
 | `above $250,000, 100 percent` | `$250,000` |
 
 See the [worked covenant comparison](./examples/research-examples.mdx) for a taxonomy search with source checks.

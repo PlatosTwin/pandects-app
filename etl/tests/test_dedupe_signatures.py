@@ -92,6 +92,12 @@ class SimilarityTests(unittest.TestCase):
         self.assertEqual(normalized_shingles(base_words), normalized_shingles(noisy))
         _ = with_noise
 
+    def test_digit_only_edits_change_the_fingerprint_even_when_shingles_match(self) -> None:
+        first = _sig("Buyer will acquire Solar Farm 1, LLC for $46,000,000.")
+        second = _sig("Buyer will acquire Solar Farm 2, LLC for $92,000,000.")
+        self.assertEqual(similarity_scores(first, second).jaccard, 1.0)
+        self.assertNotEqual(first.content_fingerprint, second.content_fingerprint)
+
 
 class CoverIdentityTests(unittest.TestCase):
     def test_dated_as_of_plain_form(self) -> None:
@@ -143,6 +149,15 @@ class CoverIdentityTests(unittest.TestCase):
             normalize_party_name("BlackSky Holdings, Inc."),
             normalize_party_name("BLACKSKY HOLDINGS INC"),
         )
+
+    def test_numeric_party_tokens_survive_in_every_position(self) -> None:
+        for name in ("Solar Farm 1", "Apex 2026 Holdings", "101 River Road", "23andMe", "Series 2B"):
+            with self.subTest(name=name):
+                self.assertEqual(extract_party_tokens(f"between {name}, LLC and Atlas, Inc."), {name.upper(), "ATLAS"})
+
+    def test_cover_date_and_preamble_do_not_duplicate_the_buyer(self) -> None:
+        cover = "STOCK PURCHASE AGREEMENT DATED AS OF MAY 4, 2026 BETWEEN ATLAS, INC. AND JOHN SMITH."
+        self.assertEqual(extract_party_tokens(cover + " Atlas, Inc. (the Buyer)"), {"ATLAS"})
 
     def test_amends_and_restates_detected_for_agreement_title(self) -> None:
         text = "AMENDED AND RESTATED AGREEMENT AND PLAN OF MERGER dated as of April 1, 2021"
@@ -345,12 +360,35 @@ class DecideDuplicateTests(unittest.TestCase):
         self.assertIs(decision.action, DuplicateAction.AUTO_DEDUPE)
         self.assertEqual(decision.reason, "exact_fingerprint")
 
-    def test_strong_content_with_matching_dated_as_of_auto_dedupes(self) -> None:
+    def test_strong_content_with_matching_date_and_parties_auto_dedupes(self) -> None:
         decision = decide_duplicate(
-            self.near_sig, _cover(self.dated), self.base_sig, _cover(self.dated)
+            self.near_sig, _cover(self.dated, parties=self.parties),
+            self.base_sig, _cover(self.dated, parties=self.parties),
         )
         self.assertIs(decision.action, DuplicateAction.AUTO_DEDUPE)
         self.assertEqual(decision.reason, "content_and_dated_as_of")
+
+    def test_matching_dates_require_two_distinct_identifiable_parties(self) -> None:
+        for shared in (
+            frozenset[str](), frozenset({"ATLAS"}), frozenset({"ATLAS", "HOLDINGS"}),
+            frozenset({"ATLAS", "AT LAS"}), frozenset({"ATLAS", "2026"}),
+            frozenset({"ATLAS", "LLC ATLAS", "BETWEEN ATLAS", "LLCANDATLAS"}),
+        ):
+            with self.subTest(shared=shared):
+                left = _cover(self.dated, parties=shared)
+                right = _cover(self.dated, parties=shared | {"CAYENNE"})
+                for newer, older in ((left, right), (right, left)):
+                    decision = decide_duplicate(self.near_sig, newer, self.base_sig, older)
+                    self.assertIs(decision.action, DuplicateAction.REVIEW)
+                    self.assertEqual(decision.reason, "insufficient_cover_parties")
+
+    def test_ar_reference_and_one_shared_party_are_insufficient(self) -> None:
+        parties = frozenset({"ATLAS"})
+        for newer_date in (None, self.newer_dated):
+            newer = _cover(newer_date, amends=True, parties=parties, ar_refs=frozenset({self.dated}))
+            older = _cover(self.dated, parties=parties)
+            decision = decide_duplicate(self.near_sig, newer, self.base_sig, older)
+            self.assertIs(decision.action, DuplicateAction.REVIEW)
 
     def test_moderate_content_with_matching_dated_as_of_goes_to_review(self) -> None:
         # The amended-agreement trap: original cover date retained but body
@@ -493,7 +531,6 @@ class DecideDuplicateTests(unittest.TestCase):
         for newer_parties, older_parties in (
             (_ENBRIDGE_ELEPHANT, _ENBRIDGE_ELEPHANT_OTHER_COPY),
             (_PERMIAN_GLUED, _PERMIAN_CLEAN),
-            (_GULF_ISLAND_GLUED, _GULF_ISLAND_CLEAN),
         ):
             with self.subTest(newer=sorted(newer_parties)):
                 decision = decide_duplicate(
@@ -504,6 +541,15 @@ class DecideDuplicateTests(unittest.TestCase):
                 )
                 self.assertIs(decision.action, DuplicateAction.AUTO_DEDUPE)
                 self.assertEqual(decision.reason, "content_and_dated_as_of")
+
+    def test_true_copy_with_only_one_recoverable_name_needs_review(self) -> None:
+        # The clipped copy lost the buyer. CONVERSION is a heading.
+        decision = decide_duplicate(
+            self.near_sig, _cover(self.dated, parties=_GULF_ISLAND_GLUED),
+            self.base_sig, _cover(self.dated, parties=_GULF_ISLAND_CLEAN),
+        )
+        self.assertIs(decision.action, DuplicateAction.REVIEW)
+        self.assertEqual(decision.reason, "insufficient_cover_parties")
 
     def test_party_metadata_conflict_forces_review_on_strong_content_and_date(self) -> None:
         decision = decide_duplicate(
