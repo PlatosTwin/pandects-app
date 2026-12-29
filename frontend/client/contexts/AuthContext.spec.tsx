@@ -3,7 +3,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
+import { buildAgreementHref, parseAgreementOrigin } from "@/lib/agreement-links";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { AgreementReader } from "@/components/AgreementReader";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
@@ -398,4 +400,67 @@ it.each(["u2", "u1", "anonymous"])("keeps reader Find only for its owner after s
   if (!screen.queryByRole("searchbox", find)) fireEvent.keyDown(window, { key: "f", ctrlKey: true });
   expect((await screen.findByRole<HTMLInputElement>("searchbox", find)).value)
     .toBe(next === "u1" ? "unsent personal query" : "");
+});
+
+it.each([
+  { back: "History", next: "u2" },
+  { back: "Back to Search", next: "u2" },
+  { back: "History", next: null },
+  { back: "Back to Search", next: null },
+])("restores a search via $back without recording it for $next", async ({ back, next }) => {
+  api.fetchMe.mockResolvedValueOnce({ user });
+  if (next) api.fetchMe.mockResolvedValueOnce({ user: { ...user, id: next } });
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    results: [], access: { tier: "user" }, page: 1, page_size: 25, total_count: 0, total_pages: 0,
+  })));
+  function Results() {
+    const { onKeywordSubmit, filters } = useSearchState({}, false);
+    const location = useLocation();
+    return (
+      <>
+        <button onClick={() => onKeywordSubmit("acquisition", "phrase")}>Submit</button>
+        <Link to={buildAgreementHref({ agreementUuid: "A", from: location })}>{filters.text_query}</Link>
+      </>
+    );
+  }
+  function Reader() {
+    const navigate = useNavigate();
+    const from = new URLSearchParams(useLocation().search).get("from");
+    return (
+      <>
+        <button onClick={() => navigate(-1)}>History</button>
+        <ReaderBackLink origin={parseAgreementOrigin(from)} compact={false} />
+      </>
+    );
+  }
+  function Identity() {
+    const auth = useAuth();
+    return <output>{auth.user?.id ?? auth.status}</output>;
+  }
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AuthProvider>
+        <MemoryRouter initialEntries={["/search"]}>
+          <Identity />
+          <Routes>
+            <Route path="/search" element={<Results />} />
+            <Route path="/agreements/:id" element={<Reader />} />
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>
+    </QueryClientProvider>,
+  );
+  await screen.findByText("u1");
+  fireEvent.click(screen.getByText("Submit"));
+  await waitFor(() => expect(screen.getByText("acquisition").getAttribute("href")).toContain("q%3Dacquisition"));
+  expect(loadRecentSearches("u1")[0].search).toBe("q=acquisition");
+  fireEvent.click(screen.getByText("acquisition"));
+  await screen.findByText("History");
+  await act(async () => changeTab(next ? "login" : "logout"));
+  await screen.findByText(next ?? "anonymous");
+  expect(loadRecentSearches(next)).toEqual([]);
+  fireEvent.click(screen.getByText(back));
+  await screen.findByText("acquisition");
+  expect(loadRecentSearches(next)).toEqual([]);
+  expect(loadRecentSearches("u1")[0].search).toBe("q=acquisition");
 });

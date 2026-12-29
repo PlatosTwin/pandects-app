@@ -573,7 +573,8 @@ unreleased:
     REST and MCP center excerpts on normalized matches while preserving the
     source spelling. Excerpt limits include ellipses. MCP recognizes a dollar
     amount split before a percentage explanation, such as "$1, 500,000
-    representing 5% of the price". Check amounts against the original section.
+    representing 5% of the price", or before "individually or in the aggregate".
+    Check amounts against the original section.
 - type: mcp
   severity: notable
   summary: 'Deleting a Pandects account ends its MCP access.'

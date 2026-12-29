@@ -99,9 +99,11 @@ function taxonomyPage(path: string, owner: number) {
 describe("Taxonomy page", () => {
   it("forgets a local filter when another account takes over", () => {
     const page = renderPage();
+    fireEvent.click(screen.getByRole("radio", { name: "Tile" }));
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "private query" } });
     page.rerender(taxonomyPage("/taxonomy", 1));
     expect(screen.getByRole<HTMLInputElement>("textbox").value).toBe("");
+    expect(screen.getByRole("radio", { name: "Tile" }).getAttribute("data-state")).toBe("on");
   });
 
   it("resolves a mixed-case taxonomy link to the published node", async () => {

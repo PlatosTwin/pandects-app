@@ -701,6 +701,8 @@ _MONEY_CONTINUATION = rf"""
         | cash(?!\s+settled\b) | value | paid(?!\s+up\b) | payable | received | due | deposited
         | (?:representing|constituting|equall?ing)
           (?=\s+(?:approximately\s+)?\d+(?:\.\d+)?\s*(?:%|percent\b))
+        # A limit can apply individually, unlike "125 individually numbered shares".
+        | individually (?=\s*(?: $ | [.,;:] | (?:and|or)\s+in\s+the\s+aggregate\b ))
         | {_PAYMENT_TIMING}
         # Keep a wrapped amount before "reverse break-up fee", but don't
         # read across a preposition in a separate quantity like "shares as payment".

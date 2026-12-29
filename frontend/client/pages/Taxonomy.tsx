@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useDraftOwner } from "@/hooks/use-draft-owner";
+import { useResetDraftOnOwnerChange } from "@/hooks/use-draft-owner";
 import { Link, useSearchParams } from "react-router-dom";
 import { ChevronRight, ListTree, Search, X } from "lucide-react";
 
@@ -64,11 +64,6 @@ function useDockedPanel(): boolean {
 }
 
 export default function Taxonomy() {
-  const owner = useDraftOwner();
-  return <TaxonomyBrowser key={owner} />;
-}
-
-function TaxonomyBrowser() {
   const docsUrl = getDocsUrl();
   const [searchParams, setSearchParams] = useSearchParams();
   // The prerendered HTML is the bare page's: hydrate without the URL's tab and
@@ -98,6 +93,11 @@ function TaxonomyBrowser() {
   const [shouldRenderTree, setShouldRenderTree] = useState(false);
   const [showIds, setShowIds] = useState(false);
   const [foldedFamilies, setFoldedFamilies] = useState<ReadonlySet<string>>(new Set());
+  useResetDraftOnOwnerChange(() => {
+    setSearchQuery("");
+    setHasActivatedSearch(false);
+    setFoldedFamilies(new Set());
+  });
   const searchField = useRef<HTMLInputElement>(null);
   const setQuery = (value: string) => {
     setHasActivatedSearch(true);

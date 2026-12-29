@@ -385,7 +385,10 @@ it.each(["sections", "tax"] as const)("resets unsupported Value links and mode s
 
 it.each(["", "year=2024&"])("keeps reps and warranties in the recent Tax search link with %s", async (prefix) => {
   const query = prefix + "mode=tax&include_rep_warranty=true";
-  const result = renderSearch("/search?" + query);
+  const result = renderSearch("/search?" + prefix + "mode=tax");
+  await waitFor(() => expect(result.current.mode).toBe("tax"));
+  expect(result.current.recentSearches).toEqual([]);
+  act(() => result.current.patchFilters({ include_rep_warranty: true }));
   await waitFor(() => expect(result.current.recentSearches[0]?.search).toBe(query));
 });
 
