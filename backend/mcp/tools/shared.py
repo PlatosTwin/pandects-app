@@ -668,18 +668,24 @@ _AMOUNT_SCALE = r"(?i:billion|million|trillion|thousand|bn|mn|tn|mm|bln|mln|trn|
 _HYPHEN = r"[-‐‑‒–]"
 _SCALE_SUFFIX = rf"(?:\s*{_AMOUNT_SCALE}|{_HYPHEN}(?i:thousand|million|billion|trillion)\b)"
 _DOLLAR_SUFFIX = r"\s+(?i:(?:billion|million|trillion|thousand)\s+dollars?)\b"
+# A schedule can follow a payment, but "immediately exercisable" and
+# "immediately in the money" describe a separate option count.
+_PAYMENT_TIMING = rf"""
+    (?:immediately|promptly|initially|concurrently|simultaneously|subsequently
+       |annually|semiannually|quarterly|monthly|weekly|daily|yearly|hourly)
+    (?=\s*(?: $ | [.,;:]
+        | (?:after|before|following|prior\s+to|upon|on|by|to|payable|due
+            |(?:in|at)(?!\s+the\s+money\b)) \b (?!{_HYPHEN})
+        | (?:and|or) \s+ (?:[A-Z]{{0,3}}\$|\d)
+    ))
+"""
 _MONEY_CONTINUATION = rf"""
     (?i:
         (?:in|at)(?!\s+the\s+money\b) | as | to | for | by | on | from | with | under | upon | plus | less | minus
         | and | or | but | if | when | unless | which | that | each | per(?!\s+cent\b)
         | is | are | was | were | has | have | shall | will | may | must | would | can
         | cash(?!\s+settled\b) | value | paid(?!\s+up\b) | payable | received | due | deposited
-        # A payment schedule can end the amount. An issuer name like "Lilly"
-        # or a modifier like "immediately exercisable" can follow a share count.
-        | (?:immediately|promptly|initially|concurrently|simultaneously|subsequently
-            |annually|semiannually|quarterly|monthly|weekly|daily|yearly|hourly)
-          (?=\s*(?:$|[.,;:]|(?:after|before|following|prior\s+to|upon|on|at|by|to|payable|due
-             |in\s+(?:cash|full))\b(?!{_HYPHEN})))
+        | {_PAYMENT_TIMING}
         # Keep a wrapped amount before "reverse break-up fee", but don't
         # read across a preposition in a separate quantity like "shares as payment".
         | (?:(?!(?:of|as|for|and|or|in|to|by|on|with|from)\b)[^\W\d_]++(?:{_HYPHEN}[^\W\d_]++)*+\s+){{0,3}}
