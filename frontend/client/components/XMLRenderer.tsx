@@ -415,16 +415,22 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     const HeadingTag = isSection ? "h3" : "h2";
     const isCurrentMatch = sectionUuid != null && currentMatchUuid === sectionUuid;
     const isMatched = isCurrentMatch || (sectionUuid != null && matchedSectionUuids.has(sectionUuid));
-    // When Find matches the printed prefix, show the full original heading.
-    const heading = isSection && !(findPatterns && hasFindHit(findPatterns, title))
-      ? splitSectionHeading(title)
-      : { number: "", title };
+    const split = isSection ? splitSectionHeading(title) : { number: "", title };
+    const prefixLength = title.length - split.title.length;
+    // Only expand the printed prefix when a Find hit starts inside it.
+    const showPrefix = prefixLength > 0 && findPatterns?.some(({ regex }) => {
+      regex.lastIndex = 0;
+      return (regex.exec(title)?.index ?? title.length) < prefixLength;
+    });
+    const heading = showPrefix ? { number: "", title } : split;
     shared.hits = isMatched ? matchSection?.(node) : undefined;
 
     return (
       <div
         className={cn("@container relative mb-6 scroll-mt-7", isSection ? "mt-6" : "mt-11")}
         {...dataAttributes}
+        data-printed-prefix={showPrefix ? title.slice(0, prefixLength) : undefined}
+        data-compact-prefix={showPrefix ? split.number : undefined}
         data-article-header={isSection ? undefined : "true"}
         data-matched={isCurrentMatch ? "current" : isMatched ? "true" : undefined}
       >
@@ -463,7 +469,9 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
                   {heading.number}
                 </span>
               ) : null}
-              {renderFindHighlights(heading.title, findPatterns)}
+              {heading.number
+                ? <span>{renderFindHighlights(heading.title, findPatterns)}</span>
+                : renderFindHighlights(heading.title, findPatterns)}
             </HeadingTag>
             {isMatched ? (
               <span className="sr-only">{isCurrentMatch ? "Current match" : "Matched"}</span>

@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { XMLRenderer } from "./XMLRenderer";
+import { excerptRange, locateExcerpt, pointSelector } from "./reader/excerpt-location";
 import type { FindTerm } from "./reader/find-highlight";
 
 const findTerm = (query: string): FindTerm => ({ id: 1, query, color: "Gold" });
@@ -241,6 +242,41 @@ describe("XMLRenderer memoized subtree rendering", () => {
 });
 
 describe("XMLRenderer reader markers", () => {
+  it.each([false, true])("keeps a caption excerpt off identical body text with and without Find (mobile=%s)", (isMobile) => {
+    const xmlContent = '<document><body><section uuid="s52" title="Section 5.2 Expenses">' +
+      '<text>Expenses incurred by the parties.</text></section></body></document>';
+    const view = (term?: string) => {
+      const root = document.createElement("div");
+      root.innerHTML = renderToStaticMarkup(createElement(XMLRenderer, {
+        xmlContent, isMobile, findTerms: term ? [findTerm(term)] : [],
+      }));
+      return root;
+    };
+    const expanded = view("Section 5.2");
+    const range = document.createRange();
+    const caption = expanded.querySelector("h3")!.lastChild!;
+    range.selectNodeContents(caption);
+    expect(range.toString()).toBe(" Expenses");
+    const location = locateExcerpt(expanded, range, "body");
+    const point = { kind: "section" as const, key: "s52" };
+    expect(location).toEqual({ region: "body", start: { ...point, offset: 4 }, end: { ...point, offset: 12 } });
+    const prefix = expanded.querySelector("h3 mark")!.firstChild!;
+    range.setStart(prefix, "Section ".length);
+    range.setEnd(prefix, "Section 5.2".length);
+    const number = locateExcerpt(expanded, range, "body");
+    for (const root of [view(), view("Expenses"), expanded]) {
+      const block = root.querySelector(pointSelector(location.start))!;
+      const restored = excerptRange(root, block, location, "Expenses");
+      expect(restored?.toString()).toBe("Expenses");
+      expect(root.querySelector("h3")!.contains(restored!.startContainer)).toBe(true);
+      expect(excerptRange(root, block, number, "5.2")?.toString()).toBe("5.2");
+    }
+    // With a compact heading, these old section offsets fall on the first body word.
+    const compact = view();
+    const legacy = { region: "body", start: { ...point, offset: 12 }, end: { ...point, offset: 20 } };
+    expect(excerptRange(compact, compact.querySelector(pointSelector(legacy.start))!, legacy, "Expenses")).toBeNull();
+  });
+
   const xml =
     '<document><body><article title="ARTICLE I" uuid="a1">' +
     '<section title="1.1 First" uuid="s1"><text>Alpha text.</text></section>' +

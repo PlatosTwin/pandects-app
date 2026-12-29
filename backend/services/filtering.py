@@ -149,6 +149,21 @@ def agreement_is_public_eligible_expr(
     return and_(valid, or_(func.coalesce(gated, 0) != 1, func.coalesce(agreements.verified, 0) == 1))
 
 
+def join_indexed_label_sections(query: Any, labels: Any, latest: Any, *, isouter: bool = False) -> Any:
+    """Match a label only if the index still has that section under the same owner."""
+    query = query.join(
+        latest,
+        (latest.section_uuid == labels.section_uuid)
+        & (latest.agreement_uuid == labels.agreement_uuid),
+        isouter=isouter,
+    )
+    # InnoDB stores the section primary key in the agreement index. It covers
+    # both join keys and avoids a wide search-table row read per label.
+    if any(idx.name == "idx_lss_agreement" for idx in latest.__table__.indexes):
+        query = query.with_hint(latest, "FORCE INDEX (idx_lss_agreement)", dialect_name="mysql")
+    return query
+
+
 def ineligible_agreement_uuids_query(
     agreement_uuid_column: Any,
     agreements: _PublicEligibleAgreementModel,
@@ -421,6 +436,7 @@ __all__ = [
     "has_agreement_filters",
     "ineligible_agreement_uuids_query",
     "is_filing_year_query",
+    "join_indexed_label_sections",
     "numeric_transaction_price",
     "pe_flag_values",
 ]

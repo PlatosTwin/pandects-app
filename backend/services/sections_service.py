@@ -16,6 +16,7 @@ from backend.services.filtering import (
     apply_agreement_filters,
     has_agreement_filters,
     ineligible_agreement_uuids_query,
+    join_indexed_label_sections,
 )
 from backend.core.deps import AccessContextProtocol, AgreementsDeps, SectionsServiceDeps
 from backend.services.search_counts import build_search_count_cache_key, known_exact_count
@@ -102,19 +103,9 @@ def _clause_only_count_query(
     """Count distinct sections or agreements whose labels match the page query."""
     mapping = deps.LatestSectionsSearchStandardId
     latest = deps.LatestSectionsSearch
-    query = (
-        deps.db.session.query(getattr(mapping, column))
-        .join(
-            latest,
-            (latest.section_uuid == mapping.section_uuid)
-            & (latest.agreement_uuid == mapping.agreement_uuid),
-        )
-        .filter(mapping.standard_id.in_(expanded_standard_ids))
-    )
-    # InnoDB stores the section primary key in the agreement index. It covers
-    # both join keys and avoids a wide search-table row read per label.
-    if any(idx.name == "idx_lss_agreement" for idx in latest.__table__.indexes):
-        query = query.with_hint(latest, "FORCE INDEX (idx_lss_agreement)", dialect_name="mysql")
+    query = join_indexed_label_sections(
+        deps.db.session.query(getattr(mapping, column)), mapping, latest
+    ).filter(mapping.standard_id.in_(expanded_standard_ids))
     if ineligible_uuids:
         query = query.filter(mapping.agreement_uuid.notin_(list(ineligible_uuids)))
     return query.distinct()

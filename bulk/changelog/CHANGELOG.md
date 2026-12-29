@@ -11,15 +11,15 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-58 changes: 2 breaking, 34 notable, 22 minor.
+61 changes: 2 breaking, 35 notable, 24 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
-| API | 1 | 15 | 9 | 25 |
-| MCP | 1 | 14 | 7 | 22 |
+| API | 1 | 15 | 10 | 26 |
+| MCP | 1 | 14 | 8 | 23 |
 | Docs | – | 1 | 4 | 5 |
-| Pipeline | – | 3 | 2 | 5 |
+| Pipeline | – | 4 | 2 | 6 |
 
 ### Breaking (2)
 
@@ -35,7 +35,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (34)
+### Notable (35)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -185,7 +185,11 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (22)
+- **Pipeline:** Recognize more candidate agreements in SEC filing indexes.
+
+  New scans read exhibit types even when descriptions only give a title. They also distinguish company names from adjacent CIKs in fixed-width form indexes. This change does not add filings to earlier releases.
+
+### Minor (24)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -219,6 +223,10 @@ the MCP surface. Machine-readable version:
 
 - **API:** REST and MCP exclude agreements marked invalid even if a verified XML version remains.
 
+- **API:** Taxonomy counts use the same section and agreement checks as section search.
+
+  While an index updates, a label with no matching section in that agreement no longer inflates the totals for its category or its parents.
+
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 
   suggest_clause_families lists canonical matches before all others, so a match can come before one with a higher score. It knows more common names, such as "choice of law", and it names the other taxonomy when only that one has a direct match. It no longer suggests ma.nav.covenants.tax (Tax Matters), which has no labels.
@@ -244,6 +252,10 @@ the MCP surface. Machine-readable version:
   list_agreement_sections and list_agreement_sections_batch return an empty list for an available agreement with no headings. The tax search reference also specifies how to supply filing years.
 
 - **MCP:** The tool catalog labels response examples as excerpts. Use output_schema for required fields.
+
+- **MCP:** Separate dollar amounts from nearby dates and share counts.
+
+  For example, in “March 30, 150 million dollars” the monetary_values field now returns “150 million dollars.”
 
 - **Docs:** Clarify when the API returns the release hash.
 

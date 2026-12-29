@@ -17,16 +17,21 @@ from collections import defaultdict
 from collections.abc import Callable
 from typing import Any, Literal, TypeVar, cast
 
-from sqlalchemy import Select, and_, distinct, func, select, union_all
+from sqlalchemy import Select, and_, distinct, func, select, tuple_, union_all
 
 from backend.core.caching import TtlStore, request_cached, unverified_dump_request
 from backend.extensions import db
-from backend.services.filtering import agreement_is_public_eligible_expr, ineligible_agreement_uuids_query
+from backend.services.filtering import (
+    agreement_is_public_eligible_expr,
+    ineligible_agreement_uuids_query,
+    join_indexed_label_sections,
+)
 from backend.models.main_db import (
     TAXONOMY_TTL_SECONDS,
     XML,
     Agreements,
     Clauses,
+    LatestSectionsSearch,
     LatestSectionsSearchStandardId,
     Sections,
     TaxClauseAssignment,
@@ -251,10 +256,19 @@ def _section_counts_query(*, agreement_uuids: list[str] | None = None) -> Select
         select(TaxonomyL2.standard_id, TaxonomyL2.parent_id),
         select(TaxonomyL1.standard_id, TaxonomyL1.standard_id),
     ).subquery("node_map")
+    # Materialize just the missing pairs. Joining the wide index after
+    # expanding each label into its ancestors repeats millions of lookups.
+    pairs = select(assignments.section_uuid, assignments.agreement_uuid).correlate(None)
+    if any(idx.name == "idx_lsssi_agreement_uuid" for idx in assignments.__table__.indexes):
+        pairs = pairs.with_hint(assignments, "FORCE INDEX (idx_lsssi_agreement_uuid)", dialect_name="mysql")
+    missing = join_indexed_label_sections(
+        pairs, assignments, LatestSectionsSearch, isouter=True
+    ).where(LatestSectionsSearch.section_uuid.is_(None))
     query = select(
         node_map.c.node_id,
         func.count(distinct(assignments.section_uuid)).label("section_count"),
     ).join(node_map, node_map.c.standard_id == assignments.standard_id)
+    query = query.where(tuple_(assignments.section_uuid, assignments.agreement_uuid).not_in(missing))
     if agreement_uuids is not None:
         query = query.where(assignments.agreement_uuid.in_(agreement_uuids))
     return query.group_by(node_map.c.node_id)

@@ -308,6 +308,16 @@ class StagingAssetTests(unittest.TestCase):
         body = "Form Type   Company Name\n" + "-" * 80 + "\n\n"
         self.assertEqual(parse_form_index_text(body), [])
 
+    def test_form_index_keeps_names_that_touch_the_cik(self) -> None:
+        header = f"{'Form Type':<12}{'Company Name':<62}{'CIK':<12}{'Date Filed':<12}File Name"
+        companies = [("ACME INC", "111"), ("B" * 62, "222"), ("C" * 61 + " SERIES 15", "333")]
+        rows = [
+            f"{'8-K':<12}{name:<62}{cik:<12}{'20261207':<12}edgar/data/{cik}/a.txt"
+            for name, cik in companies
+        ]
+        filings = parse_form_index_text("\n".join([header, "-" * 141, *rows]))
+        self.assertEqual([(row["company_name"], row["cik"]) for row in filings], companies)
+
     def test_parse_company_index_text_reads_long_names_and_normalizes_dates(self) -> None:
         long_name = "INTERCONTINENTAL TRANSPORTATION AND LOGISTICS HOLDINGS, INC. / DE"
         self.assertGreater(len(long_name), 62)
@@ -479,6 +489,48 @@ class StagingAssetTests(unittest.TestCase):
         context = _ParseContext()
         self.assertFalse(check_filing_for_keywords("edgar/data/1/a.txt", "ua", context, _gone))
         self.assertIn("Skipping filing edgar/data/1/a.txt", context.log.warnings[0])
+
+    def test_default_scan_uses_exhibit_types_before_fetching_filing_indexes(self) -> None:
+        filings = [
+            "<DOCUMENT>\n<TYPE>EX-2.1\n<DESCRIPTION>AGREEMENT AND PLAN OF MERGER",
+            b"<DOCUMENT> <TYPE>EX-10.2 <SEQUENCE>3 <DESCRIPTION>AGREEMENT OF PURCHASE AND SALE",
+            "<TYPE>EX-21.1\n<TYPE>EX-101.INS\n<TYPE>EX-20\n<TYPE>EX-100.1\n<TYPE>EX-2A",
+            "<TYPE>8-K\n<TEXT>See EX-2.1 and EX-10.1",
+            "<TYPE>EX-2\n<TYPE>EX-10",
+            "<DESCRIPTION>EXHIBIT 10.1",
+            "ITEM INFORMATION: Entry into a Material Definitive Agreement",
+        ]
+        exhibits = {"1": "EX-2.1", "2": "EX-10.2", "5": "EX-2", "6": "EX-10.1", "7": "EX-10"}
+        index = "---\n" + "\n".join(
+            f"10-Q Example {i} 20260312 edgar/data/{i}/a.txt" for i in range(1, len(filings) + 1)
+        )
+        requests: list[str] = []
+
+        def get(url: str, **_kwargs: object) -> Response:
+            requests.append(url)
+            if url.endswith(".idx"):
+                return _ok_response(text=index)
+            cik = url.split("/data/")[1].split("/")[0]
+            if url.endswith(".txt"):
+                response = MagicMock(spec=Response)
+                response.iter_lines.return_value = filings[int(cik) - 1].splitlines()
+                return cast(Response, response)
+            exhibit = exhibits[cik]
+            return _ok_response(text=(
+                '<table class="tableFile"><tr><th>Seq</th></tr>'
+                f'<tr><td>1</td><td></td><td><a href="doc.htm">doc</a></td><td>{exhibit}</td></tr></table>'
+            ))
+
+        with patch("etl.utils.sec_fetch.Session.get", side_effect=get):
+            candidates = fetch_material_exhibit_links(
+                start_date="2026-03-11", days=1, user_agent="ua", context=_ParseContext(),
+                max_workers=1, rate_limit_max_requests=0,
+            )
+        self.assertEqual(
+            [(c.filing_company_cik, c.exhibit_type) for c in candidates],
+            [("1", "2"), ("2", "10"), ("5", "2"), ("6", "10"), ("7", "10")],
+        )
+        self.assertEqual(len(requests), 1 + len(filings) + len(exhibits))
 
     def test_get_exhibit_links_raises_on_403_and_skips_404(self) -> None:
         path = "edgar/data/1234567/0001234567-26-000001.txt"

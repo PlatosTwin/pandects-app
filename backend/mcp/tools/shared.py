@@ -662,10 +662,17 @@ def _focused_snippet(text_content: str, *, focus_terms: list[str], max_chars: in
 
 # XML line breaks become spaces. At a possible list separator, check the
 # unit after the entire next quantity, including any thousands and cents.
-_OTHER_QUANTITY = (
-    r"\d{3}(?:,\d{3})*+(?:\.\d+)?\s+"
-    r"(?i:shares?|warrants?|units?|options?|days?|months?|years?)\b"
-)
+# A zero-padded group cannot start a separate share count.
+_OTHER_QUANTITY = r"""
+    [1-9]\d{2}(?:,\d{3}|[,\s]+0\d{2})*+(?:\.\d+)?\s+
+    (?i:
+        (?:(?:class|series)\s+[\w-]+\s+)?
+        (?:(?:common|ordinary|preferred|restricted|stock|voting|non-?voting)\s+){0,3}
+        (?:shares?|warrants?|units?|options?)
+        | (?:consecutive\s+)?(?:(?:business|calendar)\s+)?(?:days?|months?|years?)
+        | basis\s+points?
+    )\b
+"""
 _MONEY_GROUP = rf"(?:,\d{{3}}|(?:\s*,\s+|\s+,?)(?!{_OTHER_QUANTITY})\d{{3}}(?!\d))"
 # A four-digit year cannot start a grouped number. Possessive repeats
 # prevent a bad suffix from turning "$1 500xyz" into "$1".
@@ -678,6 +685,14 @@ _MONEY_RE = re.compile(
     \$ \s* {_MONEY_NUMBER}
     (?: \s* (?i:billion|million|trillion|thousand|bn|mn|tn|mm|bln|mln|trn|[bmtk]) \b )?
     (?!\w|[.,]\d)
+    |
+    # Consume a calendar day before looking for a bare amount. In
+    # "March 30, 150 million dollars" the number starts after the comma.
+    (?P<calendar_day>
+        \b (?i:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|
+              aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)
+        \.? \s+ (?:0?[1-9]|[12]\d|3[01]) \s* , \s+
+    )
     |
     # Do not retry long runs of grouped digits from every internal space.
     (?<![\w.,]) (?! (?<=\d\s) \d{{3}} (?!\d) ) {_MONEY_NUMBER}
@@ -702,6 +717,8 @@ def _extract_monetary_values_with_truncation(text: str) -> tuple[list[str], bool
     out: list[str] = []
     truncated = False
     for m in _MONEY_RE.finditer(text):
+        if m.lastgroup == "calendar_day":
+            continue
         val = m.group(0).strip()
         norm = val.lower()
         if norm in seen:

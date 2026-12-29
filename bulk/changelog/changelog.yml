@@ -443,6 +443,25 @@ unreleased:
     This keeps a pending document on a later page from inflating the exact
     total on the first page while the search index updates.
   tables: [agreements, xml, latest_sections_search]
+- type: api
+  severity: minor
+  summary: 'Taxonomy counts use the same section and agreement checks as section search.'
+  details: >
+    While an index updates, a label with no matching section in that
+    agreement no longer inflates the totals for its category or its parents.
+- type: mcp
+  severity: minor
+  summary: 'Separate dollar amounts from nearby dates and share counts.'
+  details: >
+    For example, in “March 30, 150 million dollars” the monetary_values
+    field now returns “150 million dollars.”
+- type: pipeline
+  severity: notable
+  summary: 'Recognize more candidate agreements in SEC filing indexes.'
+  details: >
+    New scans read exhibit types even when descriptions only give a title.
+    They also distinguish company names from adjacent CIKs in fixed-width
+    form indexes. This change does not add filings to earlier releases.
 
 releases:
 - version: '2026-12-26'

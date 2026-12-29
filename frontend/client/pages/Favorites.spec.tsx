@@ -189,6 +189,14 @@ describe("Favorites page", () => {
     expect(api.bulkMoveFavorites.mock.calls).toEqual(move ? [[["f"], projectId]] : []);
     const rows = client.getQueryData<Favorite[]>(["favorites", "list", "u1"]);
     expect(rows?.[0].project_ids).toEqual(move ? [projectId] : ["p1", "p2"]);
+    // The drag sensor still intercepts clicks on the document after pointerup.
+    // Wait for normal clicks before the next test opens a menu.
+    const clicked = vi.fn();
+    document.body.addEventListener("click", clicked, { once: true });
+    await waitFor(() => {
+      fireEvent.click(document.body);
+      expect(clicked).toHaveBeenCalled();
+    });
   });
 
   it("keeps filtered rows while refetching and reports missing metadata before declaring an empty list", async () => {

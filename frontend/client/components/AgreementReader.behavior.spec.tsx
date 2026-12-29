@@ -290,6 +290,39 @@ function measureSavedLine() {
 }
 
 describe("AgreementReader excerpts", () => {
+  it("keeps a saved heading word when Find closes and the agreement reopens", async () => {
+    mocks.user = { id: "reader" };
+    const highlights = mockHighlights();
+    measureSavedLine();
+    storeNewExcerpts();
+    const first = renderReader("/agreements/A");
+    await documentRendered();
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const input = await screen.findByRole("searchbox", { name: "Find in agreement" });
+    fireEvent.change(input, { target: { value: "Access" } });
+    await screen.findByText("1 of 2");
+    const hit = document.querySelector("h3 mark[data-find-hit]")!;
+    const range = document.createRange();
+    range.selectNodeContents(hit);
+    fireEvent.pointerDown(hit, { button: 0 });
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    fireEvent.pointerUp(hit, { clientX: 200, clientY: 300 });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
+    await waitFor(() => expect(mocks.upsertFavorite).toHaveBeenCalledOnce());
+    fireEvent.click(await screen.findByRole("button", { name: "Close find" }));
+    const checkHeading = () => {
+      const mark = highlights.get("reader-saved")?.[0];
+      expect(mark?.toString()).toBe("Access");
+      expect(mark?.startContainer.parentElement?.closest("h3")).toBeTruthy();
+    };
+    await waitFor(checkHeading);
+    first.unmount();
+    renderReader("/agreements/A");
+    await waitFor(checkHeading);
+  });
+
   it("keeps a note across section jumps, passage jumps and the pin and margin editors", async () => {
     mocks.user = { id: "reader" };
     measureSavedLine();

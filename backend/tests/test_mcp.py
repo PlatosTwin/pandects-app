@@ -2940,10 +2940,20 @@ class McpTests(McpFixtureCase):
     def test_monetary_extraction_separates_grouped_quantities_and_dates(self):
         from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
 
-        for quantity in ("100,000 shares", "250,000,000 warrants", "125,000.50 units", "120 days"):
+        for quantity in (
+            "100,000 shares", "250,000,000 warrants", "125,000.50 units", "120 days",
+            "100 common shares", "150,000 Class A common shares", "200 restricted stock units",
+            "100 Series B preferred shares", "100, 000 common shares", "100 basis points", "120 business days",
+        ):
             with self.subTest(quantity=quantity):
                 self.assertEqual(amounts(f"A fee of $2,000,000, {quantity} and 200 options."), (["$2,000,000"], False))
-        self.assertEqual(amounts("In 2020, 500 million dollars."), (["500 million dollars"], False))
+        for date_text in ("In 2020", "As of March 30", "On SEPT. 15", "On May 1", "As of March 30, 2020"):
+            with self.subTest(date=date_text):
+                self.assertEqual(amounts(f"{date_text}, 150 million dollars were due."), (["150 million dollars"], False))
+        self.assertEqual(amounts("On March 30, 1, 500 million dollars."), (["1, 500 million dollars"], False))
+        self.assertEqual(amounts("$1,000, 100 common shares, and $25,000."), (["$1,000", "$25,000"], False))
+        self.assertEqual(amounts("A $1, 000 stock purchase price."), (["$1, 000"], False))
+        self.assertEqual(amounts("Pay $15, 000,000, 100 shares, and $5."), (["$15, 000,000", "$5"], False))
         self.assertEqual(amounts("Pay $1250 and $2, 345,678.90."), (["$1250", "$2, 345,678.90"], False))
 
     def test_search_sections_inline_snippet_avoids_second_round_trip(self):

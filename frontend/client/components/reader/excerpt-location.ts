@@ -38,19 +38,36 @@ export function pointSelector({ kind, key }: TextPoint) {
   return kind === "document" ? ".xml-renderer" : `[${attributes[kind]}="${CSS.escape(key)}"]`;
 }
 
+// Section offsets use the compact margin number even when Find shows the
+// printed prefix. In "§5.2Expenses", offset 4 ends the number or starts the
+// caption. In "Section 5.2 Expenses" those are two different positions.
+function sectionOffset(block: Element, offset: number, direction: "save" | "restore", end: boolean) {
+  const printed = block.getAttribute("data-printed-prefix");
+  const compact = block.getAttribute("data-compact-prefix");
+  if (!printed || !compact) return offset;
+  const [from, to] = direction === "save" ? [printed, compact] : [compact, printed];
+  if (offset > from.length || (offset === from.length && !end)) return offset + to.length - from.length;
+  const number = compact.slice(1);
+  const within = offset - from.indexOf(number);
+  return within >= 0 && within <= number.length ? to.indexOf(number) + within : offset;
+}
+
 // Find, reading options and collapsing sections all replace text nodes. Keep
 // character offsets within the original paragraph instead of live DOM ranges.
-function textPoint(root: Element, node: Node, offset: number): TextPoint {
+function textPoint(root: Element, range: Range, end: boolean, trim: number): TextPoint {
+  const node = end ? range.endContainer : range.startContainer;
+  const offset = end ? range.endOffset : range.startOffset;
   const element = node instanceof Element ? node : node.parentElement;
   const block = element?.closest("[data-anchor], [data-section-uuid], [data-reader-region]") ?? root;
   const kind = (["paragraph", "section", "region"] as const).find(k => block.hasAttribute(attributes[k]));
   const prefix = document.createRange();
   prefix.selectNodeContents(block);
   prefix.setEnd(node, offset);
+  const position = Math.max(0, prefix.toString().length + trim);
   return {
     kind: kind ?? "document",
     key: kind ? block.getAttribute(attributes[kind])! : "document",
-    offset: prefix.toString().length,
+    offset: kind === "section" ? sectionOffset(block, position, "save", end) : position,
   };
 }
 
@@ -70,20 +87,24 @@ export function firstSelectedText(range: Range) {
 }
 
 export function locateExcerpt(root: Element, range: Range, region: string): ExcerptLocation {
-  const start = textPoint(root, range.startContainer, range.startOffset);
-  const end = textPoint(root, range.endContainer, range.endOffset);
   // Match the trimmed quote even when the drag includes an adjacent space.
   const selected = range.toString();
-  start.offset += selected.length - selected.trimStart().length;
-  end.offset = Math.max(0, end.offset - (selected.length - selected.trimEnd().length));
+  const start = textPoint(root, range, false, selected.length - selected.trimStart().length);
+  const end = textPoint(root, range, true, selected.trimEnd().length - selected.length);
   return { region, start, end };
 }
 
-function resolvePoint(block: Element, offset: number, end: boolean) {
+function resolvePoint(block: Element, point: TextPoint, end: boolean) {
+  let offset = point.kind === "section" ? sectionOffset(block, point.offset, "restore", end) : point.offset;
   const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const length = (node as Text).length;
-    if (offset < length || (end && offset === length)) return { node, offset };
+    if (offset < length || (end && offset === length)) {
+      // Older headings used section offsets. A shorter heading must never
+      // move those points into a paragraph, even if the same word occurs there.
+      if (point.kind === "section" && node.parentElement?.closest("[data-anchor]")) return null;
+      return { node, offset };
+    }
     offset -= length;
   }
   return null;
@@ -99,12 +120,12 @@ function samePassage(text: string, quote: string, spansBlocks: boolean) {
 }
 
 export function excerptRange(root: Element, block: Element, location: ExcerptLocation, quote?: string): Range | null {
-  const start = resolvePoint(block, location.start.offset, false);
+  const start = resolvePoint(block, location.start, false);
   if (!start) return null;
   const endBlock = location.start.kind === location.end.kind && location.start.key === location.end.key
     ? block
     : root.querySelector(pointSelector(location.end));
-  const end = endBlock && resolvePoint(endBlock, location.end.offset, true);
+  const end = endBlock && resolvePoint(endBlock, location.end, true);
   if (quote !== undefined && !end) return null;
   const range = document.createRange();
   range.selectNodeContents(block);
