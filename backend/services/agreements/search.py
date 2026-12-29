@@ -16,7 +16,6 @@ from backend.core.pagination import clamp_page_size, search_max_page_size
 from backend.services.filtering import (
     agreement_is_public_eligible_expr,
     apply_agreement_filters,
-    has_agreement_filters,
     numeric_transaction_price,
 )
 from backend.schemas.sections import SearchArgsPayload
@@ -217,6 +216,20 @@ def _expanded_standard_ids(standard_ids: list[str]) -> list[str]:
     return list(expand_taxonomy_standard_ids_cached(standard_ids_key))
 
 
+def _agreement_level_query(
+    deps: AgreementsDeps, *, columns: list[Any], parsed_args: SearchArgsPayload
+) -> Any:
+    agreements = deps.Agreements
+    query = deps.db.session.query(*columns).filter(agreement_is_public_eligible_expr(agreements))
+    return apply_agreement_filters(
+        query,
+        agreements,
+        args_mapping(parsed_args),
+        agreement_counsel=deps.AgreementCounsel,
+        counsel=deps.Counsel,
+    )
+
+
 def _build_agreement_search_match_query(
     deps: AgreementsDeps,
     *,
@@ -225,21 +238,14 @@ def _build_agreement_search_match_query(
     """Latest sections that satisfy the section-level and agreement-level filters."""
     latest = deps.LatestSectionsSearch
     agreements = deps.Agreements
-    q = (
-        deps.db.session.query(
+    q = _agreement_level_query(
+        deps,
+        columns=[
             latest.section_uuid.label("section_uuid"),
             latest.agreement_uuid.label("agreement_uuid"),
-        )
-        .join(agreements, agreements.agreement_uuid == latest.agreement_uuid)
-        .filter(agreement_is_public_eligible_expr(agreements))
-    )
-    q = apply_agreement_filters(
-        q,
-        latest,
-        args_mapping(parsed_args),
-        agreement_counsel=deps.AgreementCounsel,
-        counsel=deps.Counsel,
-    )
+        ],
+        parsed_args=parsed_args,
+    ).join(agreements, agreements.agreement_uuid == latest.agreement_uuid)
     expanded = _expanded_standard_ids(parsed_args["standard_id"])
     if expanded:
         q = q.filter(standard_id_filter_expr(expanded))
@@ -249,27 +255,19 @@ def _build_agreement_search_match_query(
     return q
 
 
-def _taxonomy_only_aggregated_query(
+def _taxonomy_aggregated_query(
     deps: AgreementsDeps, *, parsed_args: SearchArgsPayload
 ) -> Any | None:
-    """Per-agreement matches read from the standard-id mapping alone, when it suffices.
+    """Count distinct sections from the taxonomy mapping, filtering on agreements.
 
-    A clause-type search sorted by filing date or value with no other filter
-    needs only the matching section count and one agreement field. The mapping
-    holds (standard_id, section_uuid, agreement_uuid) behind a
-    ``(standard_id, section_uuid)`` primary key. Reading the sort field
-    from ``agreements`` means this plan never reads the
-    2.5GB ``latest_sections_search`` rows. The general plan reads one of those
-    rows per matching section (126k random reads for the broadest clause type);
-    on the production database that ran past the 55s statement cap. Returns None
-    when another filter or sort needs ``latest_sections_search``.
+    Reading the same metadata from latest_sections_search requires a random
+    read per matching section and can exceed the 55s statement limit. Only
+    the previews on the requested page need those rows.
     """
     if parsed_args["sort_by"] not in ("year", "value"):
         return None
     section_uuid = parsed_args["section_uuid"]
     if section_uuid and section_uuid.strip():
-        return None
-    if has_agreement_filters(args_mapping(parsed_args)):
         return None
     expanded = _expanded_standard_ids(parsed_args["standard_id"])
     if not expanded:
@@ -277,15 +275,16 @@ def _taxonomy_only_aggregated_query(
     mapping = deps.LatestSectionsSearchStandardId
     agreements = deps.Agreements
     return (
-        deps.db.session.query(
-            mapping.agreement_uuid.label("agreement_uuid"),
-            func.count(distinct(mapping.section_uuid)).label("match_count"),
+        _agreement_level_query(
+            deps,
+            columns=[
+                mapping.agreement_uuid.label("agreement_uuid"),
+                func.count(distinct(mapping.section_uuid)).label("match_count"),
+            ],
+            parsed_args=parsed_args,
         )
         .join(agreements, agreements.agreement_uuid == mapping.agreement_uuid)
-        .filter(
-            agreement_is_public_eligible_expr(agreements),
-            mapping.standard_id.in_(expanded),
-        )
+        .filter(mapping.standard_id.in_(expanded))
         .group_by(mapping.agreement_uuid)
     )
 
@@ -303,7 +302,7 @@ def _search_agreements_by_clause(
     db = deps.db
     match_query = _build_agreement_search_match_query(deps, parsed_args=parsed_args)
     sort_by = parsed_args["sort_by"]
-    aggregated_query = _taxonomy_only_aggregated_query(deps, parsed_args=parsed_args)
+    aggregated_query = _taxonomy_aggregated_query(deps, parsed_args=parsed_args)
     sort_source = deps.Agreements
     if aggregated_query is None:
         if sort_by != "value":
@@ -532,20 +531,6 @@ def _text_section_query(
     for predicate in (*section_predicates, *text_predicates):
         query = query.filter(predicate)
     return query
-
-
-def _agreement_level_query(
-    deps: AgreementsDeps, *, columns: list[Any], parsed_args: SearchArgsPayload
-) -> Any:
-    agreements = deps.Agreements
-    query = deps.db.session.query(*columns).filter(agreement_is_public_eligible_expr(agreements))
-    return apply_agreement_filters(
-        query,
-        agreements,
-        args_mapping(parsed_args),
-        agreement_counsel=deps.AgreementCounsel,
-        counsel=deps.Counsel,
-    )
 
 
 def _search_agreements_by_text(

@@ -313,6 +313,38 @@ class AgreementRoutesTests(MainRoutesTestCase):
             "00000000-0000-0000-0000-000000000001",
         )
 
+    def test_filtered_clause_search_counts_distinct_sections_and_pages_eligible_deals(self):
+        self._seed_text_search_rows()
+        self.addCleanup(self._clear_text_search_rows)
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text("UPDATE agreements SET deal_type = 'merger' WHERE agreement_uuid = 'a_text_gated'"))
+            conn.execute(text(
+                "INSERT INTO latest_sections_search_standard_ids (standard_id, section_uuid, agreement_uuid) "
+                "VALUES ('s2', '00000000-0000-0000-0000-000000000011', 'a2')"
+            ))
+
+        path = "/v1/search/agreements?standard_id=s1&standard_id=s2&deal_type=merger&count_mode=exact&page_size=1"
+        for filters, expected, total, has_next in (
+            ("", "a1", 1, False),
+            ("&target_counsel=Wilson%20Sonsini%20Goodrich%20%26%20Rosati", "a1", 1, False),
+            ("&acquirer_counsel=Absent%20Firm", None, 0, False),
+            ("&year=2021", None, 0, False),
+            ("&deal_type=stock_acquisition&page=1", "a2", 2, True),
+            ("&deal_type=stock_acquisition&page=2", "a1", 2, False),
+            ("&deal_type=stock_acquisition&year=2021", "a2", 1, False),
+        ):
+            with self.subTest(filters=filters):
+                response = self.client.get(path + filters)
+                self.assertEqual(response.status_code, 200, response.get_json())
+                body = response.get_json()
+                self.assertEqual(body["total_count"], total)
+                self.assertFalse(body["total_count_is_approximate"])
+                self.assertEqual(body["has_next"], has_next)
+                self.assertEqual(
+                    [(r["agreement_uuid"], r["match_count"], len(r["matched_sections"])) for r in body["results"]],
+                    [(expected, 1, 1)] if expected else [],
+                )
+
     def test_search_agreements_section_uuid_filter(self):
         client = self.app.test_client()
         res = client.get(
@@ -670,9 +702,9 @@ class AgreementRoutesTests(MainRoutesTestCase):
         self.assertTrue(body["outline"][0]["children"][0]["inferred"])
         self.assertNotIn("HIDE", res.get_data(as_text=True))
         # the redacted variant has its own validator: redaction rules version and window
-        self.assertEqual(res.headers["ETag"], f'W/"2-0.4.0-r2-{self._KEEP}-0"')
+        self.assertEqual(res.headers["ETag"], f'W/"2-0.4.0-r3-{self._KEEP}-0"')
         self.assertEqual(
-            client.get("/v1/agreements/a1/reader-index").headers["ETag"], 'W/"2-0.4.0-r2--1"'
+            client.get("/v1/agreements/a1/reader-index").headers["ETag"], 'W/"2-0.4.0-r3--1"'
         )
 
         wide = client.get(f"/v1/agreements/a1/reader-index?focus_section_uuid={self._KEEP}&neighbor_sections=1")
