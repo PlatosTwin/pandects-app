@@ -229,6 +229,23 @@ it("keeps a saved tag removal when a swatch read finishes late", async () => {
   expect(screen.queryByLabelText("Tags: Compare")).toBeNull();
 });
 
+it("keeps the tag display in sync if a removal completes during a session check", async () => {
+  let finish!: () => void;
+  api.bulkUpdateFavoriteTags.mockImplementationOnce(async (favorite_ids, tag_ids, action) => {
+    await new Promise<void>(resolve => { finish = resolve; });
+    return { favorite_ids, tag_ids, action, updated: 1, tags_by_favorite: { f: [] } };
+  });
+  const recheck = pauseStar();
+  await screen.findByLabelText("Tags: Compare");
+  editStar();
+  fireEvent.click(await screen.findByLabelText("Remove tag Compare"));
+  fireEvent.click(screen.getByText("Save"));
+  await waitFor(() => expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledOnce());
+  await recheck(finish);
+  await waitFor(() => expect(screen.queryByLabelText("Favorite note")).toBeNull());
+  expect(screen.queryByLabelText("Tags: Compare")).toBeNull();
+});
+
 it("ignores a previous account's late swatches for the same star", async () => {
   let finish!: () => void;
   api.getFavoriteTags.mockReturnValueOnce(new Promise((resolve) => {

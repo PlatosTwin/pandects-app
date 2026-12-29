@@ -245,7 +245,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
 
   const setFavoriteTagsCache = useCallback(
     (favoriteId: string, tags: FavoriteTag[]) => {
-      if (activeRequests.current !== requests) return;
+      if (owner.current !== requests) return;
       const queryKey = [...favoriteKeys.swatches(userId), favoriteId];
       // A detail read or edit supersedes any earlier swatch request.
       const state = queryClient.getQueryState(queryKey);
@@ -391,7 +391,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   );
 
   const updateCachedTags = useCallback((update: (tags: FavoriteTag[]) => FavoriteTag[]) => {
-    if (activeRequests.current !== requests) return;
+    if (owner.current !== requests) return;
     updateFavoriteList<FavoriteTag>(queryClient, favoriteKeys.tags(userId), (tags) => sortTags(update(tags)));
     const queryKey = favoriteKeys.swatches(userId);
     void queryClient.cancelQueries({ queryKey });
