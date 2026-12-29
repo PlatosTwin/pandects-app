@@ -678,7 +678,8 @@ _MONEY_CONTINUATION = rf"""
         # or a modifier like "immediately exercisable" can follow a share count.
         | (?:immediately|promptly|initially|concurrently|simultaneously|subsequently
             |annually|semiannually|quarterly|monthly|weekly|daily|yearly|hourly)
-          (?=\s*(?:$|[.,;:]|(?:after|before|upon|on|at|by|in|to|and|or|payable|due)\b))
+          (?=\s*(?:$|[.,;:]|(?:after|before|following|prior\s+to|upon|on|at|by|to|payable|due
+             |in\s+(?:cash|full))\b(?!{_HYPHEN})))
         # Keep a wrapped amount before "reverse break-up fee", but don't
         # read across a preposition in a separate quantity like "shares as payment".
         | (?:(?!(?:of|as|for|and|or|in|to|by|on|with|from)\b)[^\W\d_]++(?:{_HYPHEN}[^\W\d_]++)*+\s+){{0,3}}
