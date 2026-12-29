@@ -48,7 +48,7 @@ describe.each([true, false])("report an issue (mobile=%s)", (mobile) => {
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("checkbox")).toBeNull();
     const link = screen.getByRole("link", { name: "Sign in to continue" });
-    expect(link.getAttribute("href")).toBe(`/account?next=${encodeURIComponent(path)}`);
+    expect(link.getAttribute("href")).toBe(`/login?next=${encodeURIComponent(path)}`);
     fireEvent.keyDown(dialog, { key: "Escape" });
     await waitFor(() => expect(document.activeElement).toBe(trigger));
     expect(screen.queryByRole("dialog")).toBeNull();

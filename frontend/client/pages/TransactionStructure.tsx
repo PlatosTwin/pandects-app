@@ -31,7 +31,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAgreementSections } from "@/hooks/use-agreement";
 import { useTransactionChart } from "@/hooks/use-transaction-chart";
 import { buildAgreementHref } from "@/lib/agreement-links";
-import { buildAccountPathWithNext } from "@/lib/auth-next";
+import { buildLoginPathWithNext } from "@/lib/auth-next";
 import { formatDateValue } from "@/lib/format-utils";
 import {
   buildChartPanels,
@@ -351,8 +351,8 @@ function PreviewNotice({ hiddenSteps }: { hiddenSteps: number }) {
       </p>
       <Button asChild size="sm" className="shrink-0">
         <Link
-          to={buildAccountPathWithNext(
-            `${location.pathname}${location.search}`,
+          to={buildLoginPathWithNext(
+            `${location.pathname}${location.search}${location.hash}`,
           )}
         >
           Sign in

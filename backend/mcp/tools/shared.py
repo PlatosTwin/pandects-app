@@ -4,6 +4,7 @@ import base64
 import binascii
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from difflib import SequenceMatcher
@@ -32,7 +33,6 @@ from backend.services.sections_service import apply_section_visibility
 from backend.services.snippets import extract_text_from_xml, focused_snippet
 from backend.services.taxonomy_service import TAXONOMY_FILTER_NOTES, build_taxonomy_tree
 from backend.routes.deps import AgreementsDeps, ReferenceDataDeps
-from backend.schemas.public_api import AgreementsBulkArgsPayload
 from backend.models.main_db import agreement_latest_xml_join_condition
 from backend.core.runtime_utils import to_int
 
@@ -270,7 +270,7 @@ def unrecognized_standard_ids_note(unrecognized: list[str]) -> str:
 
 
 def _agreement_filter_interpretation(
-    parsed_args: AgreementsBulkArgsPayload,
+    parsed_args: Mapping[str, object],
     *,
     query: str,
     taxonomy_filters: list[dict[str, str]] | None = None,

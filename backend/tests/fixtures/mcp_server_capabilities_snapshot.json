@@ -234,7 +234,8 @@
           "list_agreements",
           "get_agreement",
           "get_agreements_batch",
-          "search_sections"
+          "search_sections",
+          "search_tax_clauses"
         ],
         "source_table_or_surface": "agreement_counsel/counsel",
         "representation": "first_class_agreement_field"
@@ -246,10 +247,20 @@
           "list_agreements",
           "get_agreement",
           "get_agreements_batch",
-          "search_sections"
+          "search_sections",
+          "search_tax_clauses"
         ],
         "source_table_or_surface": "agreement_counsel/counsel",
         "representation": "first_class_agreement_field"
+      },
+      {
+        "applies_to_tools": [
+          "search_agreements",
+          "list_agreements"
+        ],
+        "name": "any_counsel",
+        "representation": "first_class_agreement_field",
+        "source_table_or_surface": "agreement_counsel/counsel"
       }
     ],
     "section_fields": [

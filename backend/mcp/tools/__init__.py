@@ -967,19 +967,26 @@ def _field_inventory_payload() -> dict[str, object]:
         + [
             {
                 "name": field_name,
-                # Filter param on every structured-filter tool, plus a row-echo field
-                # (canonical firm names by side) on the four tools that return rows.
                 "applies_to_tools": [
                     "search_agreements",
                     "list_agreements",
                     "get_agreement",
                     "get_agreements_batch",
                     "search_sections",
+                    "search_tax_clauses",
                 ],
                 "source_table_or_surface": "agreement_counsel/counsel",
                 "representation": "first_class_agreement_field",
             }
             for field_name in ("target_counsel", "acquirer_counsel")
+        ]
+        + [
+            {
+                "name": "any_counsel",
+                "applies_to_tools": ["search_agreements", "list_agreements"],
+                "source_table_or_surface": "agreement_counsel/counsel",
+                "representation": "first_class_agreement_field",
+            }
         ],
         "section_fields": [
             {

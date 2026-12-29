@@ -342,7 +342,8 @@
               "type": "array",
               "default": [],
               "items": {
-                "type": "string"
+                "type": "string",
+                "pattern": "\\s*\\S"
               }
             },
             "required": false,
@@ -356,7 +357,8 @@
               "type": "array",
               "default": [],
               "items": {
-                "type": "string"
+                "type": "string",
+                "pattern": "\\s*\\S"
               }
             },
             "required": false,
@@ -1028,7 +1030,8 @@
               "type": "array",
               "default": [],
               "items": {
-                "type": "string"
+                "type": "string",
+                "pattern": "\\s*\\S"
               }
             },
             "required": false,
@@ -1042,7 +1045,8 @@
               "type": "array",
               "default": [],
               "items": {
-                "type": "string"
+                "type": "string",
+                "pattern": "\\s*\\S"
               }
             },
             "required": false,
@@ -1782,7 +1786,8 @@
               "type": "array",
               "default": [],
               "items": {
-                "type": "string"
+                "type": "string",
+                "pattern": "\\s*\\S"
               }
             },
             "required": false,
@@ -1796,7 +1801,8 @@
               "type": "array",
               "default": [],
               "items": {
-                "type": "string"
+                "type": "string",
+                "pattern": "\\s*\\S"
               }
             },
             "required": false,
@@ -2391,7 +2397,8 @@
               "type": "array",
               "default": [],
               "items": {
-                "type": "string"
+                "type": "string",
+                "pattern": "\\s*\\S"
               }
             },
             "required": false,
@@ -2405,7 +2412,8 @@
               "type": "array",
               "default": [],
               "items": {
-                "type": "string"
+                "type": "string",
+                "pattern": "\\s*\\S"
               }
             },
             "required": false,

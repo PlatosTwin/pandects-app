@@ -195,6 +195,54 @@ describe("FavoritesContext star flow", () => {
     expect(api.favoritesExists).toHaveBeenCalledTimes(3);
   });
 
+  it("batches stars from a results page per type, including overlapping requests", async () => {
+    api.favoritesExists.mockResolvedValue({});
+    const { result } = renderHook(() => useFavorites(), { wrapper: createWrapper() });
+    const ids = Array.from({ length: 100 }, (_, i) => `id-${i}`);
+    await act(async () => {
+      for (const id of ids) result.current.ensureLoaded("agreement", [id]);
+      result.current.ensureLoaded("section", ["id-0", "id-0", "", "id-1"]);
+      result.current.ensureLoaded("agreement", ids);
+    });
+    expect(api.favoritesExists).toHaveBeenCalledTimes(2);
+    expect(api.favoritesExists).toHaveBeenCalledWith("agreement", ids);
+    expect(api.favoritesExists).toHaveBeenCalledWith("section", ["id-0", "id-1"]);
+    expect(result.current.favoriteIdFor("agreement", "id-99")).toBeNull();
+  });
+
+  it("drops queued and in-flight lookups from the previous account", async () => {
+    let finish!: (found: Record<string, string>) => void;
+    api.favoritesExists.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const { result, rerender } = renderHook(() => useFavorites(), { wrapper: createWrapper() });
+    await act(async () => result.current.ensureLoaded("section", ["shared"]));
+    result.current.ensureLoaded("section", ["queued"]);
+    mockUseAuth.mockReturnValue({ user: { id: "user-2" } });
+    rerender();
+    api.favoritesExists.mockResolvedValue({ shared: "new" });
+    await act(async () => {
+      result.current.ensureLoaded("section", ["shared"]);
+      finish({ shared: "old" });
+    });
+    expect(api.favoritesExists).toHaveBeenCalledTimes(2);
+    expect(result.current.favoriteIdFor("section", "queued")).toBeUndefined();
+    expect(result.current.favoriteIdFor("section", "shared")).toBe("new");
+  });
+
+  it("keeps a new star when an older batch reports it missing", async () => {
+    let finish!: (found: Record<string, string>) => void;
+    api.favoritesExists.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const { result } = renderHook(() => useFavorites(), { wrapper: createWrapper() });
+    await act(async () => result.current.ensureLoaded("section", ["uuid-1", "uuid-2"]));
+    await act(async () => {
+      result.current.ensureLoaded("section", ["uuid-1"]);
+      result.current.cacheFavorite(makeFavorite());
+      finish({ "uuid-2": "fav-2" });
+    });
+    expect(api.favoritesExists).toHaveBeenCalledOnce();
+    expect(result.current.favoriteIdFor("section", "uuid-1")).toBe("fav-1");
+    expect(result.current.favoriteIdFor("section", "uuid-2")).toBe("fav-2");
+  });
+
   it("does not resurrect a removed favorite when a pending lookup finishes", async () => {
     let finish!: (result: Record<string, string>) => void;
     api.favoritesExists.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));

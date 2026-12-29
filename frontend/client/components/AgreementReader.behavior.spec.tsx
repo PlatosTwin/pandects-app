@@ -7,7 +7,15 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, type ReactElement } from "react";
-import { MemoryRouter, useLocation, type InitialEntry, type Location } from "react-router-dom";
+import {
+  MemoryRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  type InitialEntry,
+  type Location,
+} from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AgreementReader } from "./AgreementReader";
@@ -15,11 +23,15 @@ import type { ReaderIndex } from "@/lib/reader-index";
 
 const mocks = vi.hoisted(() => ({
   user: null as { id: string } | null,
+  noteDrafts: { items: new Map(), listeners: new Set() },
   upsertFavorite: vi.fn(),
   patchFavorite: vi.fn(),
   deleteFavorite: vi.fn(),
   listFavorites: vi.fn(),
   matches: undefined as undefined | { sectionUuids: string[]; hasMore?: boolean },
+  matchStatus: "idle" as "idle" | "loading" | "error",
+  refetchMatches: vi.fn(),
+  redacted: false,
   fetchNextPage: vi.fn(),
   isFetchingNextPage: false,
   useReaderIndex: vi.fn(),
@@ -116,7 +128,7 @@ const NO_SECTIONS: never[] = [];
 
 vi.mock("@/hooks/use-agreement", () => ({
   useAgreementQuery: () => ({
-    agreement: AGREEMENT,
+    agreement: mocks.redacted ? { ...AGREEMENT, is_redacted: true } : AGREEMENT,
     isLoading: false,
     error: null,
     query: { error: null, refetch: () => Promise.resolve() },
@@ -130,6 +142,9 @@ vi.mock("@/hooks/use-agreement", () => ({
 vi.mock("@/components/reader/use-reader-data", () => ({
   useReaderMatches: () => ({
     data: mocks.matches,
+    isLoading: mocks.matchStatus === "loading",
+    isLoadingError: mocks.matchStatus === "error",
+    refetch: mocks.refetchMatches,
     hasNextPage: mocks.matches?.hasMore,
     fetchNextPage: mocks.fetchNextPage,
     isFetchingNextPage: mocks.isFetchingNextPage,
@@ -146,6 +161,7 @@ vi.mock("@/hooks/use-transaction-chart", () => ({ useTransactionChart: () => ({ 
 vi.mock("@/contexts/FavoritesContext", () => ({
   useFavorites: () => ({
     ensureLoaded: () => {}, isStarred: () => false,
+    noteDrafts: mocks.noteDrafts,
     upsertFavorite: mocks.upsertFavorite, deleteFavorite: mocks.deleteFavorite,
   }),
 }));
@@ -192,11 +208,15 @@ async function documentRendered() {
 
 beforeEach(() => {
   mocks.user = null;
+  mocks.noteDrafts.items.clear();
   mocks.upsertFavorite.mockReset();
   mocks.patchFavorite.mockReset();
   mocks.deleteFavorite.mockReset();
   mocks.listFavorites.mockReset().mockResolvedValue([]);
   mocks.matches = undefined;
+  mocks.matchStatus = "idle";
+  mocks.refetchMatches.mockReset();
+  mocks.redacted = false;
   mocks.fetchNextPage.mockReset();
   mocks.isFetchingNextPage = false;
   mocks.useReaderIndex.mockClear();
@@ -260,6 +280,41 @@ function measureSavedLine() {
 }
 
 describe("AgreementReader excerpts", () => {
+  it("keeps a note across section jumps, passage jumps and the pin and margin editors", async () => {
+    mocks.user = { id: "reader" };
+    measureSavedLine();
+    const point = { kind: "paragraph", key: "s53/2" };
+    const saved = {
+      id: "fav", item_uuid: "item", agreement_uuid: "A", note: "Old note",
+      context: { section_uuid: "s53", section_title: "Section 5.3 Access", quote: "the", location: {
+        region: "body", start: { ...point, offset: 8 }, end: { ...point, offset: 11 },
+      } },
+    };
+    mocks.listFavorites.mockResolvedValue([saved]);
+    renderReader("/agreements/A");
+    const bookmark = await screen.findByRole("button", { name: "View saved passage" });
+    const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+    fireEvent.click(bookmark);
+    click("Pin to top");
+    fireEvent.keyDown(document, { key: "Escape" });
+    click("View saved excerpt");
+    click("Edit note");
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Keep this draft" } });
+    click("Go to §5.3");
+    click("Saved excerpts (1)");
+    expect(screen.getByRole("textbox")).toHaveProperty("value", "Keep this draft");
+    click(/Go to passage/);
+    fireEvent.click(bookmark);
+    expect(screen.getByRole("textbox")).toHaveProperty("value", "Keep this draft");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(mocks.patchFavorite).not.toHaveBeenCalled();
+    click("View saved excerpt");
+    mocks.patchFavorite.mockResolvedValue({ favorite: { ...saved, note: "Keep this draft" } });
+    click("Save note");
+    expect(await screen.findByText("Keep this draft")).toBeTruthy();
+    expect(mocks.patchFavorite).toHaveBeenCalledExactlyOnceWith("fav", { note: "Keep this draft" });
+  });
+
   it("shares saved pins between the margin, Saved and pin strip without writing favorites", async () => {
     mocks.user = { id: "reader" };
     measureSavedLine();
@@ -739,6 +794,33 @@ describe("AgreementReader definition previews", () => {
 });
 
 describe("AgreementReader deep links", () => {
+  it("keeps the outline destination in the sign-in link for redacted text", async () => {
+    mocks.redacted = true;
+    const path = "/agreements/A?focusSectionUuid=s53#s5.2(c)";
+    renderReader(path, "s53");
+    await documentRendered();
+    const link = screen.getByRole<HTMLAnchorElement>("link", { name: "Sign in" });
+    expect(link.pathname).toBe("/login");
+    expect(new URL(link.href).searchParams.get("next")).toBe(path);
+  });
+
+  it.each([true, false])("follows the hash when entering the reader via navigation (replace=%s)", async (replace) => {
+    render(
+      <MemoryRouter initialEntries={["/login"]}>
+        <QueryClientProvider client={new QueryClient()}>
+          <Routes>
+            <Route path="/login" element={<Navigate to="/agreements/A#s5.2(c)" replace={replace} />} />
+            <Route path="/agreements/A" element={<AgreementReader agreementUuid="A" focusSectionUuid="s53" />} />
+          </Routes>
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+    await documentRendered();
+    await waitFor(() => expect(scrollTops()).toContain(TOPS["s52/1"] - LANDING_OFFSET));
+    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    expect(scrollTops().at(-1)).toBe(TOPS["s52/1"] - LANDING_OFFSET);
+  });
+
   it("does not reserve space for the site navigation when the reader pins at zero", async () => {
     const css = document.createElement("style");
     css.textContent = "header { top: 0px; }";
@@ -850,6 +932,32 @@ describe("AgreementReader cross-references", () => {
 });
 
 describe("AgreementReader match stepping", () => {
+  it.each(["s53", undefined])("retries the first page of matches with focus %s", async (focus) => {
+    mocks.matchStatus = "error";
+    const { rerenderWithFocus } = renderReader("/agreements/A", focus, "/search?standard_id=x");
+    await documentRendered();
+    const strip = screen.getByRole("region", { name: "Search matches in this agreement" });
+    expect(strip.textContent).toContain("Couldn’t load matches");
+    const retry = within(strip).getByRole("button", { name: "Retry loading matches" });
+    retry.focus();
+    fireEvent.click(retry);
+    expect(mocks.refetchMatches).toHaveBeenCalledOnce();
+    expect(mocks.fetchNextPage).not.toHaveBeenCalled();
+
+    mocks.matchStatus = "loading";
+    rerenderWithFocus(focus);
+    expect(strip.textContent).toContain("Loading matches");
+    expect(document.activeElement).toBe(retry);
+    fireEvent.click(retry);
+    expect(mocks.refetchMatches).toHaveBeenCalledOnce();
+
+    mocks.matchStatus = "idle";
+    mocks.matches = { sectionUuids: ["s53", "s1"] };
+    rerenderWithFocus(focus);
+    expect(strip.textContent).toContain(focus ? "2 of 2" : "2 sections");
+    expect(document.activeElement).toBe(within(strip).getByRole("button", { name: "Next matched section" }));
+  });
+
   it("carries a phrase across a live cross-reference before the scoped search finishes", async () => {
     renderReader("/agreements/A", "s1", "/search?q=used+in+Section+5.2+terms");
     await documentRendered();
@@ -998,6 +1106,60 @@ describe("AgreementReader match stepping", () => {
 });
 
 describe("AgreementReader reading tools", () => {
+  async function toggleBodyOnly() {
+    fireEvent.pointerDown(screen.getByRole("button", { name: "More options" }), { button: 0 });
+    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Show body only" }));
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  }
+
+  it("keeps Contents and Find aligned with the visible document when toggling body only", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("min-width"),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    renderReader("/agreements/A", "s52");
+    await documentRendered();
+    const panel = within(screen.getByRole("complementary", { name: "Contents" }));
+    const front = { name: "Go to section: Front Matter" };
+    expect(panel.getByRole("button", front)).toBeTruthy();
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const input = await screen.findByRole("searchbox", { name: "Find in agreement" });
+    fireEvent.change(input, { target: { value: "consideration" } });
+    await screen.findByText("1 of 1");
+
+    await toggleBodyOnly();
+    expect(panel.queryByRole("button", front)).toBeNull();
+    expect(panel.queryByRole("button", { name: "Go to section: Body" })).toBeNull();
+    await screen.findByText("No results");
+    const destination = panel.getByRole("button", { name: "Go to section: Section 5.3 Access" });
+    fireEvent.click(destination);
+    expect(destination.getAttribute("aria-current")).toBe("true");
+    expect(scrollTops().at(-1)).toBe(TOPS.s53 - LANDING_OFFSET);
+
+    await toggleBodyOnly();
+    expect(panel.getByRole("button", front)).toBeTruthy();
+    await screen.findByText("1 of 1");
+  });
+
+  it("lets mobile readers jump from the body-only Contents sheet", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width"),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    renderReader("/agreements/A", "s52");
+    await documentRendered();
+    await toggleBodyOnly();
+    fireEvent.click(screen.getByRole("button", { name: "Contents" }));
+    const sheet = within(await screen.findByRole("dialog", { name: "Contents" }));
+    expect(sheet.queryByRole("button", { name: "Go to section: Front Matter" })).toBeNull();
+    fireEvent.click(sheet.getByRole("button", { name: "Go to section: Section 5.3 Access" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Contents" })).toBeNull());
+    expect(scrollTops().at(-1)).toBe(TOPS.s53 - LANDING_OFFSET);
+  });
+
   it("keeps the options menu open across preference changes until dismissed", async () => {
     renderReader("/agreements/A");
     await documentRendered();

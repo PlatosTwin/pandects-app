@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -39,10 +40,17 @@ import {
 // Undefined until a lookup succeeds. Null means the item is not starred.
 type StarMap = Partial<Record<string, string | null>>;
 
+export interface NoteDraft {
+  text: string;
+  editor: string;
+  status: "editing" | "saving" | "failed";
+}
+
 const EMPTY_TAGS: FavoriteTag[] = [];
 const EMPTY_PROJECTS: FavoriteProject[] = [];
 
 interface FavoritesContextValue {
+  noteDrafts: { items: Map<string, NoteDraft>; listeners: Set<() => void> };
   isStarred: (itemType: FavoriteItemType, itemUuid: string) => boolean;
   favoriteIdFor: (
     itemType: FavoriteItemType,
@@ -119,6 +127,8 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   });
   const requests = useMemo(() => ({
     userId,
+    noteDrafts: { items: new Map<string, NoteDraft>(), listeners: new Set<() => void>() },
+    pending: new Map<FavoriteItemType, string[]>(),
     section: new Set<string>(),
     excerpt: new Set<string>(),
     agreement: new Set<string>(),
@@ -145,9 +155,12 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     setTagsEnabled(false);
     setProjectsEnabled(false);
   }
-  const activeRequests = useRef(requests);
-  useEffect(() => {
+  const activeRequests = useRef<typeof requests | null>(requests);
+  useLayoutEffect(() => {
     activeRequests.current = requests;
+    return () => { activeRequests.current = null; };
+  }, [requests]);
+  useEffect(() => {
     // The new account's own queries may already be loading.
     queryClient.removeQueries({
       queryKey: favoriteKeys.all,
@@ -177,22 +190,32 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     (itemType: FavoriteItemType, itemUuids: string[]) => {
       if (!requests.userId) return;
       const requested = requests[itemType];
-      const missing = itemUuids.filter((u) => u && !requested.has(u));
-      if (missing.length === 0) return;
-      missing.forEach((u) => requested.add(u));
-      void favoritesExists(itemType, missing)
-        .then((map) => {
+      const batch = requests.pending.get(itemType) ?? [];
+      for (const uuid of itemUuids) {
+        if (!uuid || requested.has(uuid)) continue;
+        requested.add(uuid);
+        batch.push(uuid);
+      }
+      if (!batch.length || requests.pending.has(itemType)) return;
+      // Collect the page's individual star effects before the API splits the
+      // UUIDs into batches that fit its request size limit.
+      requests.pending.set(itemType, batch);
+      queueMicrotask(async () => {
+        requests.pending.delete(itemType);
+        if (activeRequests.current !== requests) return;
+        try {
+          const map = await favoritesExists(itemType, batch);
           if (activeRequests.current !== requests) return;
           // A newer edit or deletion takes precedence over a pending read.
-          const found = Object.fromEntries(missing.map((uuid) => [uuid, map[uuid] ?? null]));
+          const found = Object.fromEntries(batch.map((uuid) => [uuid, map[uuid] ?? null]));
           setByType((prev) => ({
             ...prev,
             [itemType]: { ...found, ...prev[itemType] },
           }));
-        })
-        .catch(() => {
-          missing.forEach((u) => requested.delete(u));
-        });
+        } catch {
+          batch.forEach((uuid) => requested.delete(uuid));
+        }
+      });
     },
     [requests],
   );
@@ -449,6 +472,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<FavoritesContextValue>(
     () => ({
+      noteDrafts: requests.noteDrafts,
       isStarred,
       favoriteIdFor,
       cacheFavorite,
@@ -474,6 +498,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       setFavoriteTags,
     }),
     [
+      requests,
       isStarred,
       favoriteIdFor,
       cacheFavorite,

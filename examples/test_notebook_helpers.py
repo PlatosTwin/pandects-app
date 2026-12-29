@@ -1,15 +1,17 @@
 """Offline notebook checks. No API key or Jupyter installation needed."""
 
 import ast
+import importlib.util
 import json
 import re
 import tempfile
 import time
 import unittest
 import xml.etree.ElementTree as ET
+from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 
 def code_cells(notebook):
@@ -106,6 +108,70 @@ class NotebookExamples(unittest.TestCase):
                 self.assertEqual(labels, expected)
                 self.assertEqual(unlabeled, 2 if expected else 6)
 
+    def test_clause_shares_use_section_words_in_labeled_mergers(self):
+        ns = load_helpers("agreement_attributes", {
+            "WORD_RE", "local_name", "count_words", "count_words_in_element", "require_release",
+        })
+        session = Mock()
+        ns.update(Counter=Counter, session=session, time=Mock(time=Mock(return_value=0)),
+                  API_BASE_URL="https://example.invalid", dump_hash="a" * 64, print=Mock())
+        sample = [
+            (2020, """<section standardId='["x", "y", "x"]'>one two three four five</section>
+                      <section>six seven eight</section>"""),
+            (2020, '<section standardId="z">nine ten</section>'),
+            (2020, "<section>omit these words</section>"),
+            (2021, '<section standardId="x"><page>1</page></section><section>unlabeled</section>'),
+            (2023, '<section standardId="z">one two three four</section>'),
+            (None, '<section standardId="unknown">omit this undated merger</section>'),
+        ]
+        taxonomy, page = Mock(), Mock()
+        taxonomy.json.return_value = {}
+        page.json.return_value = {
+            "dump_version": {"hash": ns["dump_hash"]},
+            "results": [
+                {"agreement_uuid": str(i), "year": year,
+                 "xml": f'<article standardId="article">outside section{sections}</article>'}
+                for i, (year, sections) in enumerate(sample)
+            ],
+            "has_next": False,
+        }
+        session.get.side_effect = [taxonomy, page]
+        cells = dict(code_cells("agreement_attributes")).values()
+        exec(next(src for src in cells if "def section_clause_word_totals(" in src), ns)
+        self.assertEqual(ns["missing_year"], 1)
+        ns["MERGER_CLAUSE_TOP_N"] = 2
+        chart = next(src for src in cells if "def yearly_clause_shares(" in src)
+        exec(chart.split("yearly = pd.DataFrame", 1)[0], ns)
+        self.assertEqual(ns["top_ids"], ["z", "x"])
+        first, unlabeled, missing, last = ns["rows"]
+        self.assertEqual(first, {
+            "year": 2020, "mergers": 3, "included": 2, "section_words": 10,
+            "z": 20, "x": 25, "Other / unlabeled": 55,
+        })
+        for row, year, count in [(unlabeled, 2021, 1), (missing, 2022, 0)]:
+            self.assertEqual(row, {
+                "year": year, "mergers": count, "included": 0, "section_words": 0,
+                "z": None, "x": None, "Other / unlabeled": None,
+            })
+        self.assertEqual(last["z"], 100)
+        self.assertEqual(last["x"], 0)
+        with self.assertRaisesRegex(RuntimeError, "No mergers"):
+            ns["yearly_clause_shares"]([(2020, {}, 100)], 10)
+
+    def test_clause_shares_recompute_coverage_and_rankings_on_each_run(self):
+        ns = load_helpers("agreement_attributes", {"MERGER_CLAUSE_OTHER_LABEL", "yearly_clause_shares"})
+        ns["Counter"] = Counter
+        for total, labeled in [(1, 1), (50, 1), (50, 49), (50, 50), (1_000, 200)]:
+            with self.subTest(total=total, labeled=labeled):
+                sample = [(2025, {"first": 3}, 1)] + [(2025, {"second": 2}, 2)] * (labeled - 1)
+                sample.extend([(2025, {}, 100)] * (total - labeled))
+                rows, leaders = ns["yearly_clause_shares"](sample, 10)
+                self.assertEqual(leaders, ["first"] if labeled == 1 else ["second", "first"])
+                self.assertEqual(rows[0]["mergers"], total)
+                self.assertEqual(rows[0]["included"], labeled)
+                self.assertEqual(rows[0]["section_words"], 4 * labeled)
+                self.assertAlmostEqual(sum(rows[0][key] for key in leaders + ["Other / unlabeled"]), 100)
+
     def test_page_markers_are_excluded_but_their_tails_count(self):
         helpers = load_helpers("agreement_attributes", {
             "WORD_RE", "WS_RE", "local_name", "count_words", "count_words_in_element",
@@ -122,6 +188,34 @@ class NotebookExamples(unittest.TestCase):
         self.assertEqual(text(fragment), "First second third")
         self.assertEqual(text("A &amp; B"), "A & B")
 
+    def test_governing_law_overview_counts_agreements_including_multiple_matches(self):
+        ns = load_helpers("governing_law", {"DEAL_TYPE_MAP", "agreement_overview_rows"})
+        ns["sections_gov"] = [
+            {
+                "agreement_uuid": uid, "section_uuid": section_id,
+                "year": year, "acquirer": "Acquirer", "metadata": {"deal_type": deal_type},
+            }
+            for uid, section_id, year, deal_type in [
+                ("a", "a1", 2023, "merger"),
+                ("b", "b1", 2023, "merger"),
+                ("a", "a2", 2023, "merger"),
+                ("c", "c1", None, None),
+            ]
+        ]
+        # Capture the shared input to the rankings and both charts without installing pandas.
+        ns.update(pd=MagicMock(), print=Mock())
+        cell = next(src for _, src in code_cells("governing_law") if "gov_agreements =" in src)
+        exec(cell, ns)
+        rows = ns["pd"].DataFrame.call_args.args[0]
+        self.assertCountEqual(
+            [(r["agreement_uuid"], r["filing_year"], r["acquirer"], r["deal_type"]) for r in rows],
+            [
+                ("a", "2023", "Acquirer", "Merger"),
+                ("b", "2023", "Acquirer", "Merger"),
+                ("c", "Unknown", "Acquirer", "Unclassified"),
+            ],
+        )
+
     def test_forum_presence_counts_an_agreement_with_several_sections_once(self):
         ns = load_helpers("governing_law", {"matching_agreement_ids"})
         ns["sections_for"] = [{"agreement_uuid": uid} for uid in ("a", "b", "a")]
@@ -129,6 +223,99 @@ class NotebookExamples(unittest.TestCase):
         chart = next(src for _, src in code_cells("governing_law") if "forum_prevalence_df =" in src)
         exec(chart.split("forum_prevalence_df =", 1)[0], ns)
         self.assertEqual(ns["forum_ids"], {"a", "b"})
+
+    def test_combined_labels_require_one_recognized_jurisdiction(self):
+        ns = load_helpers("governing_law", {
+            "US_STATES", "FOREIGN_JURISDICTIONS", "JURISDICTIONS", "canon_unique",
+            "_state_canon", "_state_re", "_standard_id_list", "has_one_jurisdiction", "is_clause_family_eligible",
+        })
+        eligible = ns["is_clause_family_eligible"]
+        labels = ["ma.governing_law", "ma.forum_selection"]
+        mentions = ns["_state_re"].findall("Canada, CANADIAN, Dutch and Netherlands")
+        self.assertEqual(ns["canon_unique"](mentions), ["Canada", "Netherlands"])
+        for matches, expected in [
+            ([], False),
+            (["Delaware", "New York"], False),
+            (["Delaware", "DELAWARE"], True),
+            (["Canada"], True),
+            (["Canada", "Canadian"], True),
+            (["Canadian", "New York"], False),
+        ]:
+            with self.subTest(matches=matches):
+                states = ns["canon_unique"](matches)
+                self.assertEqual(ns["has_one_jurisdiction"](states), expected)
+                for label in labels:
+                    self.assertEqual(eligible(labels, states, label), expected)
+                    self.assertTrue(eligible([label], states, label))
+                    self.assertFalse(eligible(["other"], states, label))
+
+    def test_governing_law_posterior_uses_the_single_jurisdiction_chart_sample(self):
+        ns = load_helpers("governing_law", {
+            "US_STATES", "FOREIGN_JURISDICTIONS", "JURISDICTIONS", "has_one_jurisdiction",
+        })
+        cells = dict(code_cells("governing_law")).values()
+        chart = next(src for src in cells if "df_gov_single =" in src)
+        posterior = next(src for src in cells if "posterior_rows =" in src)
+        # Observe the actual filter and group inputs without importing pandas.
+        frame = MagicMock()
+        ns.update(df_gov_only=frame, np=MagicMock(), pd=MagicMock(), print=Mock())
+        exec(chart.split("# Aggregate successes", 1)[0], ns)
+        predicate = frame["states"].map.call_args.args[0]
+        states = [["Delaware"]] * 7 + [["New York"]] * 3 + [["N/A"]] * 90 + [["Delaware", "New York"]]
+        self.assertEqual(sum(map(predicate, states)), 10)
+        frame.loc.__getitem__.assert_called_once_with(frame["states"].map.return_value)
+        sample = ns["df_gov_single"]
+        sample.melt.assert_called_once()
+        exec(posterior, ns)
+        sample.groupby.assert_called_once_with("deal_type")
+        ns["pd"].concat.assert_not_called()
+
+    def test_empty_label_search_keeps_the_release_for_other_analyses(self):
+        ns = load_helpers("governing_law", {"download_sections_for_standard_id", "require_release"})
+        session = Mock()
+        session.get.return_value.json.return_value = {
+            "dump_version": {"hash": "a" * 64}, "results": [],
+            "page": 1, "total_pages": 0, "has_next": False,
+        }
+        ns.update(time=time, print=Mock())
+        rows, release = ns["download_sections_for_standard_id"](
+            session, "https://example.invalid", "ma.governing_law",
+        )
+        self.assertEqual(rows, [])
+        self.assertEqual(release, "a" * 64)
+
+    @unittest.skipUnless(importlib.util.find_spec("pandas"), "requires the example's pandas dependency")
+    def test_sparse_wording_samples_skip_only_the_empty_charts(self):
+        import pandas as pd
+
+        ns = load_helpers("governing_law", {
+            "US_STATES", "FOREIGN_JURISDICTIONS", "JURISDICTIONS", "_state_canon", "_state_re",
+            "canon_unique", "DEAL_TYPE_MAP", "prepare_clause_df", "add_state_columns",
+            "section_text", "xml_to_text", "dated_mergers", "plot_distribution", "plot_yearly_mentions",
+        })
+        ns.update(pd=pd, print=Mock())
+        cells = dict(code_cells("governing_law"))
+        sections = [
+            {"agreement_uuid": uid, "year": year, "metadata": {"deal_type": deal_type},
+             "xml": "<text>Canada Canadian</text>"}
+            for uid, year, deal_type in [
+                ("a", None, "merger"), ("b", 2025, "merger"), ("c", 2024, "stock_acquisition"),
+            ]
+        ]
+        for rows, expected in [(sections, [2025]), (sections[:1], []), ([], []), (sections * 2, [])]:
+            frame = ns["add_state_columns"](ns["prepare_clause_df"](rows))
+            ns["df_gov_eligible"] = frame
+            for marker in ('wording = xml_to_text', 'both_states =', 'example = both_states'):
+                exec(next(src for src in cells.values() if marker in src), ns)
+            self.assertFalse(ns["example"].any())
+            dated = ns["dated_mergers"](frame)
+            self.assertEqual(dated["year"].tolist(), expected)
+            if dated.empty:
+                ns["plot_distribution"](dated, "Empty")
+                ns["plot_yearly_mentions"](dated, "Empty")
+            else:
+                self.assertEqual(dated["states"].tolist(), [["Canada"]])
+                self.assertEqual(len(frame), 3)
 
     def test_analysis_notebooks_require_the_same_verified_release(self):
         for name in ("agreement_attributes", "governing_law"):

@@ -38,7 +38,7 @@ function AccountPage() {
     keyFilter: selectedUsageKey,
   });
   const { apiKeys, usageByDay, usageTotal, usageKeyFilter } = account;
-  const accountDataError = account.error;
+  const accountDataError = account.keysError;
   const accountDataLoading = account.loading;
   const reloadAccountData = account.reload;
   const refreshAccountData = account.invalidate;
@@ -61,12 +61,12 @@ function AccountPage() {
 
   const redactedReminder = useMemo(() => {
     if (status !== "authenticated") return null;
-    if (hasAnyKey) return null;
+    if (!account.keysLoaded || hasAnyKey) return null;
     return "Create an API key to use the API programmatically.";
-  }, [status, hasAnyKey]);
+  }, [status, account.keysLoaded, hasAnyKey]);
 
-  const accountDataBootstrapping = !!user && !account.loaded && !accountDataError;
-  const accountWakeLoading = account.wakePending && !account.loaded && !accountDataError;
+  const accountDataBootstrapping = !!user && !account.keysLoaded && !accountDataError;
+  const accountWakeLoading = account.wakePending && accountDataBootstrapping;
   const activeApiKeys = useMemo(() => apiKeys.filter((key) => !key.revoked_at), [apiKeys]);
   const revokedApiKeys = useMemo(() => apiKeys.filter((key) => !!key.revoked_at), [apiKeys]);
   const usageKeyOptions = useMemo(() => {
@@ -210,13 +210,15 @@ function AccountPage() {
             setUsagePeriod={setUsagePeriod}
             usageKeyFilter={usageKeyFilter}
             setUsageKeyFilter={setUsageKeyFilter}
-            usageTotal={usageTotal}
+            usageTotal={account.loaded ? usageTotal : null}
+            usageError={account.error}
+            onRetry={refreshAccountData}
             selectedUsageKeyLabel={selectedUsageKeyLabel}
             usageKeyOptions={usageKeyOptions}
             usageChartData={usageChartData}
             usageXAxisIncludesYear={usageXAxisIncludesYear}
             accountDataBootstrapping={accountDataBootstrapping}
-            accountWakeLoading={accountWakeLoading}
+            accountWakeLoading={account.wakePending}
           />
         </div>
       )}

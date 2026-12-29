@@ -298,6 +298,15 @@ class AgreementRoutesTests(MainRoutesTestCase):
         res = client.get("/v1/agreements?standard_id=s1")
         assert_error(self, res, 400, "bad_request")
 
+    def test_sections_and_deals_normalize_taxonomy_id_case(self):
+        client = self.app.test_client()
+        for route in ("/v1/sections", "/v1/search/agreements"):
+            with self.subTest(route=route):
+                lower = client.get(route + "?standard_id=s1&count_mode=exact").get_json()
+                mixed = client.get(route + "?standard_id=S1&count_mode=exact").get_json()
+                self.assertGreater(lower["total_count"], 0)
+                self.assertEqual(mixed["total_count"], lower["total_count"])
+
     def test_search_agreements_returns_aggregated_matches(self):
         client = self.app.test_client()
         res = client.get("/v1/search/agreements?standard_id=s1&page=1&page_size=10")
@@ -910,6 +919,74 @@ class AgreementRoutesTests(MainRoutesTestCase):
                     response = self.client.get(path, query_string={field: " "})
                     assert_error(self, response, 422, "validation_error")
                     self.assertIn(field, response.get_json()["message"])
+
+    def test_counsel_filters_reject_empty_names_including_mixed_lists(self):
+        for path in ("/v1/agreements", "/v1/search/agreements", "/v1/sections", "/v1/tax-clauses"):
+            for field in ("target_counsel", "acquirer_counsel"):
+                for values in ([""], ["  "], ["Example LLP", ""]):
+                    with self.subTest(path=path, field=field, values=values):
+                        response = self.client.get(path, query_string={field: values})
+                        assert_error(self, response, 422, "validation_error")
+                        self.assertIn(field, response.get_json()["message"])
+
+    def test_search_rejects_alternate_spellings_instead_of_dropping_filters(self):
+        for path in ("/v1/agreements", "/v1/search/agreements", "/v1/sections", "/v1/tax-clauses"):
+            for key, hint in (
+                ("year[]", "year"), ("year[1]", "year"), ("Year", "year"),
+                ("target_counsel[]", "target_counsel"), ("targetCounsel", "target_counsel"),
+                ("q", "text_query"), ("match", "text_match_mode"),
+            ):
+                with self.subTest(path=path, key=key):
+                    response = self.client.get(path, query_string={"year": "2021", key: "2020"})
+                    assert_error(self, response, 422, "validation_error")
+                    self.assertIn(hint, response.get_json()["message"])
+            valid = self.client.get(path + "?year=2020&year=2021&utm_source=example")
+            self.assertEqual(valid.status_code, 200, valid.get_json())
+
+    def test_conflicting_single_value_filters_never_silently_pick_the_first(self):
+        for path in ("/v1/agreements", "/v1/search/agreements", "/v1/sections", "/v1/tax-clauses"):
+            for field, values in (("agreement_uuid", ["a1", "a2"]), ("page_size", ["10", "25"])):
+                with self.subTest(path=path, field=field):
+                    response = self.client.get(path, query_string={field: values})
+                    assert_error(self, response, 422, "validation_error")
+                    self.assertIn(field, response.get_json()["message"])
+            same = self.client.get(path + "?agreement_uuid=a1&agreement_uuid=a1")
+            self.assertEqual(same.status_code, 200)
+
+    def test_agreement_index_rejects_search_filters_but_accepts_query(self):
+        response = self.client.get("/v1/agreements-index?year=2020")
+        assert_error(self, response, 422, "validation_error")
+        self.assertIn("query", response.get_json()["message"])
+        self.assertEqual(self.client.get("/v1/agreements-index?query=2020").status_code, 200)
+
+    def test_wrong_search_route_never_drops_a_known_filter(self):
+        for path in ("/v1/agreements", "/v1/search/agreements", "/v1/sections", "/v1/tax-clauses"):
+            fields = {"any_counsel": "target_counsel"}
+            if path != "/v1/tax-clauses":
+                fields.update(clause_uuid="/v1/tax-clauses", include_rep_warranty="/v1/tax-clauses")
+            else:
+                fields.update(text_match_mode="/v1/sections")
+            for field, hint in fields.items():
+                with self.subTest(path=path, field=field):
+                    response = self.client.get(path, query_string={field: "1", "year": "2021"})
+                    assert_error(self, response, 422, "validation_error")
+                    self.assertIn(field, response.get_json()["message"])
+                    self.assertIn(hint, response.get_json()["message"])
+
+    def test_detail_lists_direct_filtered_or_paginated_requests_to_search(self):
+        for path, hint, field in (
+            ("/v1/agreements/a1/sections", "/v1/sections?agreement_uuid=", "standard_id"),
+            ("/v1/agreements/a1/tax-clauses", "/v1/tax-clauses?agreement_uuid=", "tax_standard_id"),
+            ("/v1/sections/00000000-0000-0000-0000-000000000001/tax-clauses",
+             "/v1/tax-clauses?section_uuid=", "tax_standard_id"),
+        ):
+            self.assertEqual(self.client.get(path + "?utm_source=docs").status_code, 200)
+            for param in (field, "page", "page_size", "year", "target_counsel"):
+                with self.subTest(path=path, param=param):
+                    response = self.client.get(path, query_string={param: "1"})
+                    assert_error(self, response, 422, "validation_error")
+                    self.assertIn(param, response.get_json()["message"])
+                    self.assertIn(hint, response.get_json()["message"])
 
     def test_invalid_pe_filters_do_not_return_unfiltered_results(self):
         client = self.app.test_client()

@@ -23,13 +23,17 @@ For a first search, [connect your client](./setup.md) and try an [example prompt
 
 `year`, `year_min`, and `year_max` refer to SEC filing years. To filter by deal value, pass an array of price buckets such as `["1B - 2B", "2B - 5B"]` to `transaction_price_total`. Private equity filters take strings, for example `"acquirer_pe": ["true"]`.
 
+Use `target_counsel` or `acquirer_counsel` for a particular side. In `search_agreements` and `list_agreements`, use `any_counsel` to find a firm on either side. Supply canonical names from `get_counsel_catalog`. Omit unused filters or pass `[]`. A blank firm name returns a validation error. In `search_agreements`, check `interpretation.applied_filters` to see which filters ran.
+
 For `transaction_consideration`, pass an array with one or more of `cash`, `stock`, `mixed`, `assets`, and `unknown`.
 
 In `search_agreements`, four digits select a filing year. Other queries match the start of a target or acquirer name. For example, `3` finds names starting with 3. Both this search and `get_counsel_catalog` treat `%` and `_` as literal characters.
 
 For the next page of `search_agreements`, pass `next_num` as `page` while `has_next` is true. The default sort uses the full filing date, newest first, then agreement UUID. Both agreement tools use `sort_dir`. The [REST search endpoints](../guides/request-patterns.md) use `sort_direction`.
 
-In `search_agreements` and `list_agreements`, setting both `section_uuid` and `standard_id` requires the named section to carry a matching label. Omit unused ID filters or pass `[]` for an empty list. A blank string inside a list returns a validation error.
+In `search_agreements` and `list_agreements`, setting both `section_uuid` and `standard_id` requires the named section to carry a matching label. Searches normalize `standard_id` and `tax_standard_id` to lowercase. Omit unused ID filters or pass `[]` for an empty list. A blank string inside a list returns a validation error.
+
+A taxonomy match must refer to a section in the agreement’s current XML. If the search index still points to an older version on the requested page, both agreement tools return a retryable `-32004` error. Retry that page with the same filters after the index updates.
 
 ## Search and read sections
 
@@ -64,7 +68,7 @@ See the [worked covenant comparison](./examples/research-examples.mdx) for a tax
 
 ## Tax clauses
 
-Use `get_tax_clause_taxonomy` or call `suggest_clause_families` with `taxonomy: "tax_clauses"`. Pass the resulting `tax.*` IDs as `tax_standard_id` to `search_tax_clauses`. Set `include_rep_warranty: true` to include clauses inside representations and warranties.
+Use `get_tax_clause_taxonomy` or call `suggest_clause_families` with `taxonomy: "tax_clauses"`. Pass the resulting `tax.*` IDs as `tax_standard_id` to `search_tax_clauses`. Selecting the tax representations branch or one of its descendants includes representations and warranties automatically. Set `include_rep_warranty: false` to exclude them or `true` to include them with other filters.
 
 Check `interpretation.unrecognized_tax_standard_ids` when you filter by ID. An unknown ID matches no clauses. If you mix valid and unknown IDs, only the valid IDs can match.
 

@@ -20,13 +20,13 @@ function key(k: string, shiftKey = false) {
 }
 
 function setup(signedIn = true) {
-  const onToggle = vi.fn();
+  const onSingleClick = vi.fn();
   const onOpenEditor = vi.fn();
   const onSignInRequired = vi.fn();
   const { result, unmount } = renderHook(() =>
-    useStarGestures({ signedIn, onToggle, onOpenEditor, onSignInRequired }),
+    useStarGestures({ signedIn, onSingleClick, onOpenEditor, onSignInRequired }),
   );
-  return { g: () => result.current, onToggle, onOpenEditor, onSignInRequired, unmount };
+  return { g: () => result.current, onSingleClick, onOpenEditor, onSignInRequired, unmount };
 }
 
 beforeEach(() => {
@@ -37,43 +37,63 @@ afterEach(() => {
 });
 
 describe("useStarGestures", () => {
-  it("toggles once after the double-click window", () => {
-    const { g, onToggle, onOpenEditor } = setup();
+  it("fires once after the double-click window", () => {
+    const { g, onSingleClick, onOpenEditor } = setup();
     act(() => g().onClick(mouse()));
     act(() => g().onClick(mouse()));
     act(() => vi.advanceTimersByTime(DOUBLE_CLICK_MS - 1));
-    expect(onToggle).not.toHaveBeenCalled();
+    expect(onSingleClick).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(1));
-    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(onSingleClick).toHaveBeenCalledTimes(1);
     expect(onOpenEditor).not.toHaveBeenCalled();
   });
 
-  it("opens the editor on a double-click and cancels the toggle", () => {
-    const { g, onToggle, onOpenEditor } = setup();
+  it("opens the editor on double-click and accepts the next independent click", () => {
+    const { g, onSingleClick, onOpenEditor } = setup();
     act(() => g().onClick(mouse(1)));
     act(() => g().onClick(mouse(2)));
     act(() => g().onDoubleClick(mouse(2)));
     act(() => vi.advanceTimersByTime(DOUBLE_CLICK_MS * 2));
     expect(onOpenEditor).toHaveBeenCalledTimes(1);
-    expect(onToggle).not.toHaveBeenCalled();
+    expect(onSingleClick).not.toHaveBeenCalled();
+    act(() => g().onClick(mouse(1)));
+    act(() => vi.advanceTimersByTime(DOUBLE_CLICK_MS));
+    expect(onSingleClick).toHaveBeenCalledTimes(1);
   });
 
   it("asks a signed-out user to sign in instead of toggling", () => {
-    const { g, onToggle, onSignInRequired } = setup(false);
+    const { g, onSingleClick, onSignInRequired } = setup(false);
     act(() => g().onClick(mouse()));
     act(() => vi.advanceTimersByTime(DOUBLE_CLICK_MS));
     expect(onSignInRequired).toHaveBeenCalledTimes(1);
-    expect(onToggle).not.toHaveBeenCalled();
+    expect(onSingleClick).not.toHaveBeenCalled();
   });
 
   it("opens the editor on a touch long-press and swallows the click that follows", () => {
-    const { g, onToggle, onOpenEditor } = setup();
+    const { g, onSingleClick, onOpenEditor } = setup();
     act(() => g().onPointerDown(pointer("touch")));
     act(() => vi.advanceTimersByTime(TOUCH_LONG_PRESS_MS));
     expect(onOpenEditor).toHaveBeenCalledTimes(1);
     act(() => g().onClick(mouse()));
     act(() => vi.advanceTimersByTime(DOUBLE_CLICK_MS));
-    expect(onToggle).not.toHaveBeenCalled();
+    expect(onSingleClick).not.toHaveBeenCalled();
+  });
+
+  it.each(["touch", "mouse", "keyboard"])("accepts a new %s gesture after a long-press with no click", (type) => {
+    const { g, onSingleClick, onOpenEditor } = setup();
+    act(() => g().onPointerDown(pointer("touch")));
+    act(() => vi.advanceTimersByTime(TOUCH_LONG_PRESS_MS));
+    act(() => g().onPointerUp());
+    expect(onOpenEditor).toHaveBeenCalledTimes(1);
+    if (type === "keyboard") {
+      act(() => g().onClick(mouse(0)));
+    } else {
+      act(() => g().onPointerDown(pointer(type)));
+      act(() => g().onPointerUp());
+      act(() => g().onClick(mouse()));
+    }
+    act(() => vi.advanceTimersByTime(DOUBLE_CLICK_MS));
+    expect(onSingleClick).toHaveBeenCalledTimes(1);
   });
 
   it("cancels the long-press when the touch ends early, and ignores the mouse", () => {
@@ -86,22 +106,22 @@ describe("useStarGestures", () => {
     expect(onOpenEditor).not.toHaveBeenCalled();
   });
 
-  it("opens the editor on Shift+Enter or ArrowDown and cancels a pending toggle", () => {
-    const { g, onToggle, onOpenEditor } = setup();
+  it("opens the editor on Shift+Enter or ArrowDown and cancels a pending click", () => {
+    const { g, onSingleClick, onOpenEditor } = setup();
     act(() => g().onClick(mouse()));
     act(() => g().onKeyDown(key("Enter", true)));
     act(() => g().onKeyDown(key("ArrowDown")));
     act(() => g().onKeyDown(key("Enter")));
     act(() => vi.advanceTimersByTime(DOUBLE_CLICK_MS));
     expect(onOpenEditor).toHaveBeenCalledTimes(2);
-    expect(onToggle).not.toHaveBeenCalled();
+    expect(onSingleClick).not.toHaveBeenCalled();
   });
 
   it("clears its timers on unmount", () => {
-    const { g, onToggle, unmount } = setup();
+    const { g, onSingleClick, unmount } = setup();
     act(() => g().onClick(mouse()));
     unmount();
     vi.advanceTimersByTime(DOUBLE_CLICK_MS);
-    expect(onToggle).not.toHaveBeenCalled();
+    expect(onSingleClick).not.toHaveBeenCalled();
   });
 });

@@ -36,6 +36,7 @@ def register_sections_routes(*, deps: SectionsDeps) -> Blueprint:
         @sections_blp.response(200, SectionsResponseSchema)
         def get(self, args: dict[str, object]) -> dict[str, object]:
             reject_unsupported_params(
+                args,
                 query="Use text_query for section text or target and acquirer for parties.",
                 sort_dir="Use sort_direction.",
                 tax_standard_id="Use standard_id for sections or /v1/tax-clauses for tax labels.",

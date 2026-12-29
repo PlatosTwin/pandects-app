@@ -23,7 +23,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { flagAsInaccurate, type FlagInaccurateSource } from "@/lib/auth-api";
 import { useToast } from "@/hooks/use-toast";
-import { buildAccountPathWithNext } from "@/lib/auth-next";
+import { buildLoginPathWithNext } from "@/lib/auth-next";
 import { errorMessage } from "@/lib/api/client";
 
 const ISSUE_OPTIONS = [
@@ -65,7 +65,7 @@ export function FlagAsInaccurateButton({
   const [issueSelections, setIssueSelections] = useState<string[]>([]);
   const textareaId = useId();
   const isLoggedIn = status === "authenticated";
-  const signInPath = buildAccountPathWithNext(
+  const signInPath = buildLoginPathWithNext(
     `${location.pathname}${location.search}${location.hash}`,
   );
   const canSubmit = isLoggedIn && issueSelections.length > 0 && !submitting;

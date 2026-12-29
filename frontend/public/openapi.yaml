@@ -269,6 +269,7 @@ paths:
           default: []
           items:
             type: string
+            pattern: \s*\S
         required: false
         explode: true
         style: form
@@ -279,6 +280,7 @@ paths:
           default: []
           items:
             type: string
+            pattern: \s*\S
         required: false
         explode: true
         style: form
@@ -796,6 +798,7 @@ paths:
           default: []
           items:
             type: string
+            pattern: \s*\S
         required: false
         explode: true
         style: form
@@ -806,6 +809,7 @@ paths:
           default: []
           items:
             type: string
+            pattern: \s*\S
         required: false
         explode: true
         style: form
@@ -1353,6 +1357,7 @@ paths:
           default: []
           items:
             type: string
+            pattern: \s*\S
         required: false
         explode: true
         style: form
@@ -1363,6 +1368,7 @@ paths:
           default: []
           items:
             type: string
+            pattern: \s*\S
         required: false
         explode: true
         style: form
@@ -1810,6 +1816,7 @@ paths:
           default: []
           items:
             type: string
+            pattern: \s*\S
         required: false
         explode: true
         style: form
@@ -1820,6 +1827,7 @@ paths:
           default: []
           items:
             type: string
+            pattern: \s*\S
         required: false
         explode: true
         style: form

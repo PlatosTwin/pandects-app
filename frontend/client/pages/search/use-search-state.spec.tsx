@@ -264,3 +264,20 @@ it.each(["", "year=2024&"])("keeps reps and warranties in the recent Tax search 
   const result = renderSearch("/search?" + query);
   await waitFor(() => expect(result.current.recentSearches[0]?.search).toBe(query));
 });
+
+it("keeps a tax representation exclusion in the request, shared link and recent search until reset", async () => {
+  const base = "standard_id=tax.nav.reps&mode=tax";
+  const result = renderSearch("/search?standard_id=TAX.NAV.REPS&mode=tax&include_rep_warranty=true");
+  await waitFor(() => expect(result.current.active.results).toHaveLength(1));
+  act(() => result.current.patchFilters({ include_rep_warranty: false }));
+  const excluded = base + "&include_rep_warranty=false";
+  await waitFor(() => expect(result.current.recentSearches[0]?.search).toBe(excluded));
+  expect(result.current.url).toBe("?" + excluded);
+  const request = () => new URL(String(vi.mocked(authFetch).mock.calls.at(-1)?.[0]), "http://localhost").searchParams;
+  expect(request().get("tax_standard_id")).toBe("tax.nav.reps");
+  expect(request().get("include_rep_warranty")).toBe("false");
+  act(() => result.current.patchFilters({ include_rep_warranty: undefined }));
+  await waitFor(() => expect(result.current.recentSearches[0]?.search).toBe(base));
+  expect(result.current.url).toBe("?" + base);
+  expect(request().has("include_rep_warranty")).toBe(false);
+});

@@ -271,6 +271,37 @@ unreleased:
   details: >
     The search finds matching agreements first, then counts matching
     sections and loads previews only for agreements on the requested page.
+- type: api
+  severity: notable
+  summary: 'REST rejects misplaced search parameters and blank counsel names.'
+  details: >
+    Search endpoints and the section and tax clause lists for individual
+    records return HTTP 422 when a filter or pagination option belongs to
+    another search endpoint. For filtered lists, use the search endpoints
+    with agreement_uuid or section_uuid. Omit unused counsel parameters.
+    Repeat the exact parameter name for lists. Bracketed filters and
+    website shortcuts such as q and match also return HTTP 422, as do
+    conflicting values for single-value parameters such as agreement_uuid.
+- type: mcp
+  severity: notable
+  summary: 'Agreement search reports any_counsel in its applied filters.'
+  details: >
+    The field inventory identifies the tools that support each counsel
+    filter. Omit unused filters or pass empty lists. A blank name in a
+    counsel list now returns a validation error.
+- type: api
+  severity: notable
+  summary: 'REST and MCP searches normalize taxonomy IDs to lowercase.'
+  details: >
+    Mixed-case IDs now select the same descendants and tax representations
+    as the IDs from the taxonomy. MCP recognizes them in its search notes.
+- type: mcp
+  severity: notable
+  summary: 'Agreement tools check taxonomy matches against the current XML.'
+  details: >
+    If a page includes a match from an outdated section index without a
+    matching current section, search_agreements and list_agreements
+    return a retryable error. Retry the page with the same filters.
 
 releases:
 - version: '2026-12-26'

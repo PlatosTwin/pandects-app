@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { AuthContext } from "@/contexts/AuthContext";
+import { buildLoginPathWithNext } from "@/lib/auth-next";
 import Login from "./Login";
 import Signup from "./Signup";
 
@@ -25,6 +26,11 @@ const password = "test-password";
 const user = { id: "u1", email };
 const refresh = vi.fn(async () => undefined);
 
+function ReturnLocation() {
+  const { pathname, search, hash } = useLocation();
+  return <output>{pathname}{search}{hash}</output>;
+}
+
 function renderPage(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -38,6 +44,9 @@ function renderPage(path: string) {
             <Route path="/signup" element={<Signup />} />
             <Route path="/login" element={<Login />} />
             <Route path="/favorites" element={<div>My favorites</div>} />
+            <Route path="/search" element={<ReturnLocation />} />
+            <Route path="/agreements/:agreementUuid" element={<ReturnLocation />} />
+            <Route path="/agreements/:agreementUuid/transaction-structure" element={<ReturnLocation />} />
           </Routes>
         </MemoryRouter>
       </AuthContext.Provider>
@@ -55,6 +64,21 @@ function fillCredentials() {
   fireEvent.change(screen.getByLabelText("Email"), { target: { value: email } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: password } });
 }
+
+it.each([
+  "/search?mode=sections&q=ticking+fee&year=2024&page=2#results",
+  "/agreements/9f45d61f-17b5-5ffb-97b8-ce1287d0a6e9?focusSectionUuid=614a44d6-704f-5106-b6d0-2fc6565fc230&from=%2Fsearch%3Fyear%3D2024#s5.2(c)",
+  "/agreements/e6ef8e96-61a9-57cf-b90f-0f57cf7e7d12/transaction-structure?view=figures#figure-heading",
+])("returns directly to %s after signing in", async (destination) => {
+  api.loginWithPassword.mockImplementation(async ({ next }: { next: string }) => ({
+    status: "authenticated", next_path: next, user,
+  }));
+  renderPage(buildLoginPathWithNext(destination));
+  fillCredentials();
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(await screen.findByText(destination)).toBeTruthy();
+  expect(api.loginWithPassword).toHaveBeenCalledWith({ email, password, next: destination });
+});
 
 it("preserves the destination from sign-in through signup, terms and verification", async () => {
   api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: false });

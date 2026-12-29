@@ -93,7 +93,7 @@ from backend.services.agreements.filter_options import live_filter_options
 from backend.services.dumps import with_dump_version
 from backend.services.reference_labels import industry_labels_from, naics_label_by_code
 from backend.services.redaction import redact_agreement_xml
-from backend.services.sections_service import run_sections
+from backend.services.sections_service import SectionIndexUnavailable, run_sections
 from backend.services.snippets import text_match_patterns, text_match_snippet
 from backend.services.taxonomy_service import TAXONOMY_COVERAGE_NOTE
 from backend.services.tax_clauses_service import (
@@ -218,6 +218,20 @@ def _needs_counsel(requested_fields: list[str]) -> bool:
     return not requested_fields or "target_counsel" in requested_fields or "acquirer_counsel" in requested_fields
 
 
+def _agreement_label_query(
+    deps: AgreementsDeps, query: Any, expanded: list[str], section_uuid: str | None
+) -> Any:
+    # As in REST, check the served XML only for page rows. A stale hit
+    # makes that page retryable and leaves the index-only count intact.
+    indexed = standard_id_agreement_filter_expr(
+        deps.Agreements.agreement_uuid, expanded, section_uuid=section_uuid
+    )
+    current = standard_id_agreement_filter_expr(
+        deps.Agreements.agreement_uuid, expanded, section_uuid=section_uuid, xml_version_column=deps.XML.version
+    )
+    return query.filter(indexed).add_columns(current.label("current_match"))
+
+
 def _list_agreements(
     deps: AgreementsDeps,
     *,
@@ -258,21 +272,15 @@ def _list_agreements(
         q = q.filter(predicate)
 
     section_uuid = parsed_args["section_uuid"]
-    if section_uuid and section_uuid.strip():
-        q = q.filter(section_exists_filter(deps, section_uuid.strip()))
-
     standard_ids = [v for v in cast(list[str], parsed_args["standard_id"]) if v]
     unrecognized_standard_ids: list[str] = []
     if standard_ids:
         _, unrecognized_standard_ids = _partition_known_standard_ids(deps, standard_ids)
         standard_ids_key = tuple(sorted(set(standard_ids)))
         expanded = list(expand_taxonomy_standard_ids_cached(standard_ids_key))
-        if expanded:
-            q = q.filter(
-                standard_id_agreement_filter_expr(
-                    agreements.agreement_uuid, expanded, section_uuid=section_uuid
-                )
-            )
+        q = _agreement_label_query(deps, q, expanded, section_uuid)
+    elif section_uuid:
+        q = q.filter(section_exists_filter(deps, section_uuid.strip()))
 
     sort_column_map = {
         "agreement_uuid": agreements.agreement_uuid,
@@ -303,6 +311,8 @@ def _list_agreements(
     items: list[dict[str, object]] = []
     for row in page_rows:
         row_map = row_mapping_as_dict(row)
+        if standard_ids and not row_map["current_match"]:
+            raise SectionIndexUnavailable()
         item = row_to_agreement_metadata(row_map, convert=_json_compatible_value)
         item["section_count"] = _json_compatible_value(row_map.get("section_count"))
         _decorate_industry_labels(item, label_by_code=label_by_code)
@@ -438,7 +448,6 @@ def _search_agreements(
         agreements.verified,
         _section_count_column(deps),
     )
-    count_q = served_agreements_query(deps, func.count(agreements.agreement_uuid))
 
     for predicate in agreement_filter_predicates(
         agreements,
@@ -447,14 +456,8 @@ def _search_agreements(
         counsel=deps.Counsel,
     ):
         q = q.filter(predicate)
-        count_q = count_q.filter(predicate)
 
     section_uuid = cast(str | None, parsed_args["section_uuid"])
-    if section_uuid and section_uuid.strip():
-        section_exists = section_exists_filter(deps, section_uuid.strip())
-        q = q.filter(section_exists)
-        count_q = count_q.filter(section_exists)
-
     standard_ids = [v for v in cast(list[str], parsed_args["standard_id"]) if v]
     standard_ids_expanded = False
     taxonomy_filters: list[dict[str, str]] = []
@@ -464,12 +467,7 @@ def _search_agreements(
         standard_ids_key = tuple(sorted(set(standard_ids)))
         expanded = list(expand_taxonomy_standard_ids_cached(standard_ids_key))
         standard_ids_expanded = set(expanded) != set(standard_ids_key)
-        if expanded:
-            std_id_clause = standard_id_agreement_filter_expr(
-                agreements.agreement_uuid, expanded, section_uuid=section_uuid
-            )
-            q = q.filter(std_id_clause)
-            count_q = count_q.filter(std_id_clause)
+        q = _agreement_label_query(deps, q, expanded, section_uuid)
         seen_taxonomy: set[str] = set()
         for sid in standard_ids:
             if sid in seen_taxonomy:
@@ -481,12 +479,12 @@ def _search_agreements(
                     "match_mode": "expanded_descendants" if standard_ids_expanded else "exact_node",
                 }
             )
+    elif section_uuid:
+        q = q.filter(section_exists_filter(deps, section_uuid.strip()))
 
     if query:
         if is_filing_year_query(query):
-            year_value = int(query)
-            q = q.filter(year_expr == year_value)
-            count_q = count_q.filter(year_expr == year_value)
+            q = q.filter(year_expr == int(query))
         else:
             like = f"{escape_like_literal(query)}%"
             filters = or_(
@@ -494,10 +492,9 @@ def _search_agreements(
                 agreements.acquirer.ilike(like, escape="!"),
             )
             q = q.filter(filters)
-            count_q = count_q.filter(filters)
 
+    total_count = to_int(cast(object, q.with_entities(func.count(agreements.agreement_uuid)).scalar()))
     q = q.order_by(order(sort_map[sort_by]), order(agreements.agreement_uuid))
-    total_count = to_int(cast(object, count_q.scalar()))
     offset = (page - 1) * page_size
     items = cast(list[object], q.offset(offset).limit(page_size).all())
     meta = pagination_metadata(total_count=total_count, page=page, page_size=page_size)
@@ -505,6 +502,8 @@ def _search_agreements(
     page_items: list[dict[str, object]] = []
     for row in items:
         row_map = row_mapping_as_dict(cast(object, row))
+        if standard_ids and not row_map["current_match"]:
+            raise SectionIndexUnavailable()
         verified_value = row_map.get("verified")
         item: dict[str, object] = {
             "agreement_uuid": _json_compatible_value(row_map.get("agreement_uuid")),
@@ -531,7 +530,7 @@ def _search_agreements(
             exact_count_requested=False,
         ),
         "interpretation": _agreement_filter_interpretation(
-            cast(AgreementsBulkArgsPayload, cast(object, parsed_args)),
+            parsed_args,
             query=query,
             taxonomy_filters=taxonomy_filters,
             unrecognized_standard_ids=unrecognized_standard_ids,

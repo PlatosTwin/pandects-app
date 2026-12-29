@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link, MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -18,6 +18,8 @@ import {
   type TransactionResultsListProps,
 } from "@/components/search/TransactionResultsList";
 import { createEmptySearchFilters } from "@/lib/url-params";
+import { TRANSACTION_PRICE_OPTIONS } from "@/lib/constants";
+import { ValueRangeFilter, YearRangeFilter } from "./RangeFacets";
 import { SearchReturn, useSearchReturn } from "./search-return";
 import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
 import { parseAgreementOrigin } from "@/lib/agreement-links";
@@ -40,10 +42,72 @@ function wrap(children: ReactNode) {
   );
 }
 
+describe("range resets", () => {
+  function renderRanges(initial = createEmptySearchFilters()) {
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+    onTestFinished(() => { Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"); });
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    const change = vi.fn();
+    function Filters() {
+      const [filters, setFilters] = useState(initial);
+      const apply = (field: string, values: string[]) => {
+        change(field, values);
+        setFilters((current) => ({ ...current, [field]: values }));
+      };
+      return <>
+        <YearRangeFilter years={filters.year ?? []} onChange={(years) => apply("year", years)} />
+        <ValueRangeFilter filters={filters} onChange={apply} />
+      </>;
+    }
+    render(<Filters />);
+    return change;
+  }
+
+  async function choose(control: string, choice: string | RegExp) {
+    fireEvent.keyDown(screen.getByRole("combobox", { name: control }), { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name: choice }));
+  }
+
+  it.each(["from", "to"])("clears a one-sided year range when Year %s returns to Any", async (bound) => {
+    const change = renderRanges();
+    await choose(`Year ${bound}`, "2021");
+    await choose(`Year ${bound}`, "Any");
+    expect(change).toHaveBeenLastCalledWith("year", []);
+  });
+
+  it("drops an implicit minimum but keeps an explicit $0 when removing a price ceiling", async () => {
+    const change = renderRanges();
+    await choose("Total value to", "$1B");
+    await choose("Total value to", "Max");
+    expect(change).toHaveBeenLastCalledWith("transaction_price_total", []);
+    await choose("Total value from", "$0");
+    await choose("Total value to", "$1B");
+    await choose("Deal value component", "Cash value");
+    await choose("Cash value to", "$1B");
+    await choose("Cash value to", "Max");
+    expect(change).toHaveBeenLastCalledWith("transaction_price_cash", []);
+    await choose("Deal value component", /^Total deal value/);
+    await choose("Total value to", "Max");
+    expect(change).toHaveBeenLastCalledWith("transaction_price_total", TRANSACTION_PRICE_OPTIONS);
+  });
+
+  it("can clear one-sided ranges after reopening filters from a link", async () => {
+    const change = renderRanges({
+      year: ["2000", "2001"],
+      transaction_price_cash: TRANSACTION_PRICE_OPTIONS.slice(0, 3),
+    });
+    await choose("Year to", "Any");
+    expect(change).toHaveBeenLastCalledWith("year", []);
+    await choose("Cash value to", "Max");
+    expect(change).toHaveBeenLastCalledWith("transaction_price_cash", []);
+  });
+});
+
 describe("SearchSidebar", () => {
   function renderRail(overrides: Partial<SearchSidebarProps> = {}) {
     const props: SearchSidebarProps = {
       mode: "sections",
+      taxTree: {},
       filters: {
         ...createEmptySearchFilters(),
         year: ["2022", "2023"],
@@ -100,6 +164,34 @@ describe("SearchSidebar", () => {
     expect(screen.getByRole("button", { name: /^Counsel 2 active$/ }).getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByRole("button", { name: /^Parties$/ }).getAttribute("aria-expanded")).toBe("false");
     expect(screen.getByRole("checkbox", { name: /Include reps & warranties clauses/ })).toBeTruthy();
+  });
+
+  it.each([
+    ["tax.nav.reps", undefined, true, false],
+    ["tax.example.leaf", undefined, true, false],
+    ["tax.example.leaf", false, false, undefined],
+    ["tax.transfer.allocation", undefined, false, true],
+    ["tax.transfer.allocation", true, true, undefined],
+  ] as const)("shows the effective inclusion for %s with override %s", (id, override, checked, nextOverride) => {
+    const props = renderRail({
+      mode: "tax",
+      filters: { clauseType: [id], include_rep_warranty: override },
+      taxTree: {
+        Representations: {
+          id: "tax.nav.reps",
+          children: { Returns: { id: "tax.nav.returns", children: { Filing: "tax.example.leaf" } } },
+        },
+        Transfer: "tax.transfer.allocation",
+      },
+    });
+    const box = screen.getByRole<HTMLInputElement>("checkbox", { name: /Include reps & warranties clauses/ });
+    expect(box.checked).toBe(checked);
+    fireEvent.click(box);
+    expect(props.onPatchFilters).toHaveBeenCalledWith({ include_rep_warranty: nextOverride });
+    if (override !== undefined) {
+      fireEvent.click(screen.getByRole("button", { name: "Reset Tax clauses filters" }));
+      expect(props.onPatchFilters).toHaveBeenLastCalledWith({ include_rep_warranty: undefined });
+    }
   });
 
   it("never toggles an old party when Enter arrives before new suggestions", async () => {

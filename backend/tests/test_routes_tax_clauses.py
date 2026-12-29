@@ -164,6 +164,22 @@ class TaxClauseRoutesTests(MainRoutesTestCase):
         self.assertEqual(body["clauses"][0]["clause_uuid"], "clause-a1-1")
         self.assertEqual(body["clauses"][1]["standard_ids"], ["tax_treatment"])
 
+    def test_paging_hint_preserves_representations_in_the_complete_list(self):
+        for kind, item_id in (("agreements", "a1"), ("sections", "00000000-0000-0000-0000-000000000001")):
+            with self.subTest(kind=kind):
+                path = f"/v1/{kind}/{item_id}/tax-clauses"
+                complete = self.client.get(path).get_json()["clauses"]
+                response = self.client.get(path + "?page_size=1")
+                self.assertEqual(response.status_code, 422)
+                suggestion = response.get_json()["message"].split("use ")[-1].rstrip(".")
+                search = suggestion.replace("<id>", item_id)
+                pages = [self.client.get(f"{search}&page={page}&page_size=1").get_json() for page in (1, 2)]
+                self.assertEqual(len(complete), 2)
+                self.assertCountEqual(
+                    [item["clause_uuid"] for item in complete],
+                    [item["clause_uuid"] for body in pages for item in body["results"]],
+                )
+
     def test_tax_clauses_report_dump_version(self):
         dump = {"hash": "abc123", "dump_ts": "2026-10-01T00:00:00Z"}
         with patch("backend.services.dumps.fetch_latest_dump_version", return_value=dump):

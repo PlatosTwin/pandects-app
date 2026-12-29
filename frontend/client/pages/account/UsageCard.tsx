@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
+import { ErrorState } from "@/components/StateMessage";
 import { eyebrowClassName } from "@/components/ui/eyebrow";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -20,7 +21,9 @@ type UsageCardProps = {
   setUsagePeriod: Dispatch<SetStateAction<UsagePeriod>>;
   usageKeyFilter: string;
   setUsageKeyFilter: Dispatch<SetStateAction<string>>;
-  usageTotal: number;
+  usageTotal: number | null;
+  usageError: string | null;
+  onRetry: () => void;
   selectedUsageKeyLabel: string;
   usageKeyOptions: { id: string; label: string }[];
   usageChartData: UsageChartPoint[];
@@ -35,6 +38,8 @@ export function UsageCard({
   usageKeyFilter,
   setUsageKeyFilter,
   usageTotal,
+  usageError,
+  onRetry,
   selectedUsageKeyLabel,
   usageKeyOptions,
   usageChartData,
@@ -47,10 +52,12 @@ export function UsageCard({
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0 wrap-anywhere">
           <h2>Usage</h2>
-          <p className="mt-1 text-sm prose-copy">
-            Total in selected {USAGE_RANGE_LABELS[usagePeriod]} period:{" "}
-            <span className="font-semibold tabular-nums text-vermilion">{formatCount(usageTotal)}</span> API requests.
-          </p>
+          {usageTotal !== null && (
+            <p className="mt-1 text-sm prose-copy">
+              Total in selected {USAGE_RANGE_LABELS[usagePeriod]} period:{" "}
+              <span className="font-semibold tabular-nums text-vermilion">{formatCount(usageTotal)}</span> API requests.
+            </p>
+          )}
           <p className="mt-1 text-xs text-muted-foreground">
             Showing: {selectedUsageKeyLabel}
           </p>
@@ -122,7 +129,15 @@ export function UsageCard({
       </div>
 
       <div className="mt-5 min-w-0">
-        {accountDataBootstrapping || accountWakeLoading ? (
+        {usageError && (
+          <ErrorState
+            variant="inline"
+            title={usageTotal === null ? "Usage unavailable" : "Couldn’t refresh usage"}
+            body={usageError}
+            onRetry={onRetry}
+          />
+        )}
+        {usageTotal === null ? !usageError && (
           <div role="status" aria-live="polite" className="text-sm text-muted-foreground">
             {accountWakeLoading ? AUTH_WAKEUP_MESSAGE : "Loading usage…"}
           </div>

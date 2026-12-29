@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-33 changes: 2 breaking, 21 notable, 10 minor.
+37 changes: 2 breaking, 25 notable, 10 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
-| API | 1 | 10 | 3 | 14 |
-| MCP | 1 | 9 | 5 | 15 |
+| API | 1 | 12 | 3 | 16 |
+| MCP | 1 | 11 | 5 | 17 |
 | Docs | – | – | 2 | 2 |
 | Pipeline | – | 1 | – | 1 |
 
@@ -35,7 +35,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (21)
+### Notable (25)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -85,6 +85,14 @@ the MCP surface. Machine-readable version:
 
   Agreement XML and the reader index show the same focus section and neighbors regardless of capitalization in focus_section_uuid.
 
+- **API:** REST rejects misplaced search parameters and blank counsel names.
+
+  Search endpoints and the section and tax clause lists for individual records return HTTP 422 when a filter or pagination option belongs to another search endpoint. For filtered lists, use the search endpoints with agreement_uuid or section_uuid. Omit unused counsel parameters. Repeat the exact parameter name for lists. Bracketed filters and website shortcuts such as q and match also return HTTP 422, as do conflicting values for single-value parameters such as agreement_uuid.
+
+- **API:** REST and MCP searches normalize taxonomy IDs to lowercase.
+
+  Mixed-case IDs now select the same descendants and tax representations as the IDs from the taxonomy. MCP recognizes them in its search notes.
+
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 
   The default is the same as in GET /v1/tax-clauses. When a value of tax_standard_id is tax.nav.reps or a type below it, the search includes clauses inside representations and warranties for the whole request. An explicit include_rep_warranty always applies.
@@ -120,6 +128,14 @@ the MCP surface. Machine-readable version:
 - **MCP:** MCP section search centers excerpts on the matched wording.
 
   Without explicit snippet_focus_terms, search_sections now uses the same word boundaries, punctuation, and prefix matching as REST. The matched_terms field preserves the wording in the section, including completed prefixes.
+
+- **MCP:** Agreement search reports any_counsel in its applied filters.
+
+  The field inventory identifies the tools that support each counsel filter. Omit unused filters or pass empty lists. A blank name in a counsel list now returns a validation error.
+
+- **MCP:** Agreement tools check taxonomy matches against the current XML.
+
+  If a page includes a match from an outdated section index without a matching current section, search_agreements and list_agreements return a retryable error. Retry the page with the same filters.
 
 - **Pipeline:** Public SQL exports omit database triggers, routines, and events.
 

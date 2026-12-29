@@ -150,10 +150,10 @@ export function useActiveChips(
   if (filters.section_uuid) {
     chips.push({ key: "section_uuid", label: "Section", value: filters.section_uuid, remove: { section_uuid: undefined } });
   }
-  if (mode === "tax" && filters.include_rep_warranty) {
+  if (mode === "tax" && filters.include_rep_warranty !== undefined) {
     chips.push({
       key: "include_rep_warranty",
-      label: "Includes",
+      label: filters.include_rep_warranty ? "Includes" : "Excludes",
       value: "Reps & warranties",
       remove: { include_rep_warranty: undefined },
     });

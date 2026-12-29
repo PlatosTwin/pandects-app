@@ -21,10 +21,12 @@ vi.mock("@/lib/favorites-api", async (importOriginal) => ({
   listFavorites: vi.fn(),
   listFavoriteProjects: vi.fn(async () => []),
   listTags: vi.fn(),
+  createTag: vi.fn(),
   getFavoriteTags: vi.fn(),
   setFavoriteTags: vi.fn(),
   patchFavorite: vi.fn(),
   upsertFavorite: vi.fn(),
+  deleteFavorite: vi.fn(),
 }));
 
 const api = vi.mocked(favoritesApi);
@@ -71,7 +73,7 @@ function show(element = <StarButton itemType="section" itemUuid="s" />) {
 }
 
 function editStar() {
-  fireEvent.keyDown(screen.getByRole("button", { name: /^(Add to|Remove from) favorites/ }), {
+  fireEvent.keyDown(screen.getByRole("button", { name: /^(Add to favorites|Edit favorite)/ }), {
     key: "Enter", shiftKey: true,
   });
 }
@@ -116,6 +118,26 @@ it("clears an existing note only on request and leaves the project and tags unto
   fireEvent.keyDown(note, { key: "Enter" });
   await waitFor(() => expect(api.patchFavorite).toHaveBeenCalledWith("f", { note: null }));
   expect(api.setFavoriteTags).not.toHaveBeenCalled();
+});
+
+it("keeps a removed tag off the draft when creating another tag finishes later", async () => {
+  let finish!: (result: Awaited<ReturnType<typeof api.createTag>>) => void;
+  api.createTag.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  show();
+  editStar();
+  fireEvent.click(await screen.findByRole("button", { name: "Edit tags" }));
+  fireEvent.change(screen.getByLabelText("New tag name"), { target: { value: "Review" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Done" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove tag Compare" }));
+  await act(async () => finish({
+    tag: { id: "new", name: "Review", color: "blue", created_at: null },
+    created: true,
+  }));
+  expect(await screen.findByRole("button", { name: "Remove tag Review" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Remove tag Compare" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(api.setFavoriteTags).toHaveBeenCalledExactlyOnceWith("f", ["new"]));
 });
 
 it("does not create or overwrite a favorite if its details fail to load", async () => {
@@ -178,5 +200,32 @@ it.each([false, true])("keeps the reader editor open after starring a new sectio
   fireEvent.change(note, { target: { value: "Check this clause." } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(api.patchFavorite).toHaveBeenCalledWith("f", { note: "Check this clause." }));
-  await screen.findByRole("button", { name: /^Remove from favorites/ });
+  await screen.findByRole("button", { name: /^Edit favorite/ });
+});
+
+it("keeps notes and tags when a browser double-click outlasts the single-click delay", async () => {
+  show();
+  const star = await screen.findByRole("button", { pressed: true });
+  fireEvent.click(star, { detail: 1 });
+  await screen.findByRole("textbox", { name: "Favorite note" });
+  fireEvent.click(star, { detail: 2 });
+  fireEvent.doubleClick(star);
+  expect(api.deleteFavorite).not.toHaveBeenCalled();
+  expect(api.upsertFavorite).not.toHaveBeenCalled();
+  expect(await screen.findByRole("textbox", { name: "Favorite note" })).toHaveProperty("value", existing.note);
+  expect(await screen.findByRole("button", { name: "Remove tag Compare" })).toBeTruthy();
+});
+
+it("requires explicit confirmation to remove a saved favorite", async () => {
+  show();
+  fireEvent.click(await screen.findByRole("button", { pressed: true }));
+  fireEvent.click(await screen.findByRole("button", { name: "Remove favorite" }));
+  expect(api.deleteFavorite).not.toHaveBeenCalled();
+  fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+  expect(screen.getByRole("textbox", { name: "Favorite note" })).toHaveProperty("value", existing.note);
+  fireEvent.click(screen.getByRole("button", { name: "Remove favorite" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove from favorites" }));
+  await waitFor(() => expect(api.deleteFavorite).toHaveBeenCalledWith("f"));
+  await screen.findByRole("button", { pressed: false });
+  expect(screen.queryByRole("alertdialog")).toBeNull();
 });

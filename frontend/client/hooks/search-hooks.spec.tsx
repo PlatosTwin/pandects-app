@@ -690,6 +690,10 @@ describe("useSearch (tax clauses)", () => {
     act(() => {
       result.current.actions.setIncludeRepWarranty(false);
     });
+    expect(result.current.filters.include_rep_warranty).toBe(false);
+    act(() => {
+      result.current.actions.setIncludeRepWarranty(undefined);
+    });
     expect(result.current.filters.include_rep_warranty).toBeUndefined();
   });
 

@@ -10,6 +10,7 @@ import { inferredNumberNote, type ReaderOutlineNode } from "@/lib/reader-index";
 
 interface TableOfContentsProps {
   xmlContent: string;
+  showBodyOnly?: boolean;
   targetSectionUuid?: string;
   /** Scroll-spy id (section uuid or region anchor id) of the current section. */
   activeItemId?: string | null;
@@ -72,6 +73,7 @@ const outlineRow =
 
 export function TableOfContents({
   xmlContent,
+  showBodyOnly = false,
   targetSectionUuid,
   activeItemId,
   onSectionClick,
@@ -99,11 +101,13 @@ export function TableOfContents({
   }, [xmlContent]);
 
   const isFiltered = visibleSectionUuids != null;
-  const tocItems = useMemo(
-    () =>
-      visibleSectionUuids ? filterTocItems(allTocItems, visibleSectionUuids) : allTocItems,
-    [allTocItems, visibleSectionUuids],
-  );
+  const tocItems = useMemo(() => {
+    // Body-only rendering removes every region wrapper, including Body itself.
+    const items = showBodyOnly
+      ? allTocItems.find((item) => item.id === "region-body")?.children ?? allTocItems
+      : allTocItems;
+    return visibleSectionUuids ? filterTocItems(items, visibleSectionUuids) : items;
+  }, [allTocItems, showBodyOnly, visibleSectionUuids]);
   // A filtered list is short, so show it fully expanded.
   const filteredExpanded = useMemo(
     () => (isFiltered ? collectExpandableIds(tocItems, new Set()) : null),

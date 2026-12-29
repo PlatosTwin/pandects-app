@@ -2,7 +2,8 @@
 import { useActiveChips } from "./SearchActiveFilters";
 import { afterEach, describe, expect, it } from "vitest";
 import type { SearchResult } from "@shared/sections";
-import { createEmptySearchFilters } from "@/lib/url-params";
+import { buildTaxClauseParams, createEmptySearchFilters, parseSearchFilters } from "@/lib/url-params";
+import { buildStarterQueries } from "./SearchEmptyState";
 import { keywordHighlightPattern, literalTermsPattern } from "./Highlight";
 import { validateKeywordQuery } from "./keyword-query";
 import { savedSpans } from "./saved-passages";
@@ -17,7 +18,6 @@ import {
   countRailFilters,
   describeSearch,
   filtersForModeSwitch,
-  findClauseTypeIds,
   formatBucketRange,
   groupSectionResults,
   hasAnySearchFilter,
@@ -81,6 +81,17 @@ describe("facet group counts and reset", () => {
     const advanced = { ...filters, ...resetFieldsPatch(FACET_GROUP_FIELDS.advanced) };
     expect(advanced.agreement_uuid).toBeUndefined();
     expect(advanced.deal_status).toEqual(["pending", "complete"]);
+  });
+
+  it("counts an explicit tax exclusion and lets the user reset it to the automatic default", () => {
+    const excluded = { include_rep_warranty: false };
+    expect(hasAnySearchFilter(excluded, "tax")).toBe(true);
+    expect(countRailFilters(excluded, "tax")).toBe(1);
+    expect(countRailFilters(excluded, "sections")).toBe(0);
+    const chips = useActiveChips(excluded, "tax", {});
+    expect(chips).toMatchObject([{ label: "Excludes", value: "Reps & warranties" }]);
+    expect(hasAnySearchFilter({ ...excluded, ...chips[0].remove }, "tax")).toBe(false);
+    expect(useActiveChips(excluded, "sections", {})).toEqual([]);
   });
 
   it("knows when anything narrows the search", () => {
@@ -236,23 +247,51 @@ describe("keyword helpers", () => {
 });
 
 describe("taxonomy lookups", () => {
-  const tree = {
-    Termination: {
-      id: "t",
-      children: {
-        "Termination Economics": {
-          id: "te",
-          children: { "Termination Fee / Reverse Termination Fee": { id: "fee" } },
+  it("links tax starters to the named group or provision even when a child shares its label", () => {
+    const tax = {
+      "Transfer Taxes": {
+        id: "tax.nav.transfer_withholding.transfer",
+        children: {
+          "Transfer Tax Allocation": "tax.transfer.allocation",
+          "Transfer Tax Return Filing Responsibility": "tax.transfer.return_filing",
         },
       },
-    },
-    "Legacy group": { "Specific Performance": "sp" },
-  };
+      "Purchase Price Allocation": {
+        id: "tax.nav.deal.allocation",
+        children: {
+          "Purchase Price Allocation": "tax.allocation.purchase_price",
+          "Purchase Price Allocation Methodology / Schedule": "tax.allocation.methodology",
+        },
+      },
+      "Straddle Period Allocation Rules": { id: "tax.nav.indemnity.straddle" },
+      "Section 338 / 336 / Similar Elections": "tax.election.338h10",
+      "Tax Indemnity Obligation": "tax.indemnity.obligation",
+    };
+    const starters = buildStarterQueries("tax", {}, tax);
+    const queries = starters.map(({ label, href }) => {
+      const params = new URL(href, "https://pandects.org").searchParams;
+      expect(params.get("mode")).toBe("tax");
+      return [label, ...buildTaxClauseParams(parseSearchFilters(params)).getAll("tax_standard_id")];
+    });
+    expect(queries).toEqual([
+      ["Sections 338, 336, and similar elections", "tax.election.338h10"],
+      ["Purchase price allocation", "tax.nav.deal.allocation"],
+      ["Tax indemnity obligation", "tax.indemnity.obligation"],
+      ["Straddle period allocation", "tax.nav.indemnity.straddle"],
+      ["Transfer taxes", "tax.nav.transfer_withholding.transfer"],
+    ]);
+    expect(buildStarterQueries("tax", {}, tax["Transfer Taxes"].children)).toEqual([]);
+  });
 
-  it("finds clause types by label, leaves first, in every tree shape", () => {
-    expect(findClauseTypeIds(tree, /termination fee/i)).toEqual(["fee"]);
-    expect(findClauseTypeIds(tree, /specific performance/i)).toEqual(["sp"]);
-    expect(findClauseTypeIds(tree, /^termination/i)).toEqual(["fee", "t", "te"]);
+  it("keeps section shortcuts tied to their IDs even when similar labels come first", () => {
+    const tree = {
+      "Termination Fee as Exclusive Remedy": "ma.termination.fee.exclusive_remedy",
+      "Target Termination Fee": "ma.termination.fee.target",
+    };
+    const fees = buildStarterQueries("sections", tree, {}).filter(({ key }) => key === "termination-fee");
+    expect(fees).toHaveLength(1);
+    const params = new URL(fees[0].href, "https://pandects.org").searchParams;
+    expect(parseSearchFilters(params).clauseType).toEqual(["ma.termination.fee.target"]);
   });
 
   it("labels a search without raw ids", () => {

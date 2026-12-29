@@ -5,7 +5,6 @@
  */
 import type { SearchResult } from "@shared/sections";
 import type { SearchMode, SearchQueryFilters } from "@shared/search";
-import type { ClauseTypeNode, ClauseTypeTree } from "@/lib/clause-types";
 import { AVAILABLE_YEARS, TRANSACTION_PRICE_OPTIONS } from "@/lib/constants";
 import { KEYWORD_SEARCH_SUPPORT } from "@/lib/search-configs";
 import { readLocalStorage, writeLocalStorage } from "@/lib/storage";
@@ -66,7 +65,8 @@ export function countFieldActive(filters: SearchQueryFilters, field: FacetField)
     return RANGE_FIELDS.has(field) ? 1 : value.length;
   }
   if (typeof value === "string") return value.trim() ? 1 : 0;
-  if (typeof value === "boolean") return value ? 1 : 0;
+  // Explicit inclusion and exclusion both override the tax search default.
+  if (typeof value === "boolean") return 1;
   return 0;
 }
 
@@ -316,38 +316,6 @@ export function groupSectionResults(
 // ---------------------------------------------------------------------------
 // Taxonomy lookups
 // ---------------------------------------------------------------------------
-
-type TreeValue = ClauseTypeTree[string];
-
-function isNode(value: TreeValue): value is ClauseTypeNode {
-  return typeof value === "object" && value !== null && Object.prototype.hasOwnProperty.call(value, "id");
-}
-
-/**
- * Ids of taxonomy entries whose label matches `pattern`, leaves first. Used
- * to find starter-query clause types by label instead of hardcoding ids.
- */
-export function findClauseTypeIds(tree: ClauseTypeTree, pattern: RegExp): string[] {
-  const leaves: string[] = [];
-  const branches: string[] = [];
-  const visit = (node: ClauseTypeTree) => {
-    for (const [label, value] of Object.entries(node)) {
-      if (typeof value === "string") {
-        if (pattern.test(label)) leaves.push(value);
-        continue;
-      }
-      if (isNode(value)) {
-        const hasChildren = Boolean(value.children && Object.keys(value.children).length > 0);
-        if (pattern.test(label)) (hasChildren ? branches : leaves).push(value.id);
-        if (value.children) visit(value.children);
-        continue;
-      }
-      visit(value);
-    }
-  };
-  visit(tree);
-  return [...leaves, ...branches];
-}
 
 /**
  * What to say about the clause-type filter when a search finds nothing. An id that

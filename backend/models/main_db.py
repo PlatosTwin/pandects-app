@@ -1050,8 +1050,9 @@ def standard_id_agreement_filter_expr(
     expanded_standard_ids: list[str],
     *,
     section_uuid: str | None = None,
+    xml_version_column: Any | None = None,
 ) -> ColumnElement[bool]:
-    """If a section is specified, it must itself carry a matching taxonomy ID."""
+    """Match an indexed label, optionally checking its section against the served XML."""
     labels = LatestSectionsSearchStandardId
     matches = db.session.query(labels.agreement_uuid).filter(
         labels.agreement_uuid == agreement_uuid_column,
@@ -1059,6 +1060,14 @@ def standard_id_agreement_filter_expr(
     )
     if section_uuid is not None:
         matches = matches.filter(labels.section_uuid == section_uuid.strip())
+    if xml_version_column is not None:
+        matches = matches.join(
+            Sections,
+            and_(
+                Sections.section_uuid == labels.section_uuid,
+                Sections.agreement_uuid == labels.agreement_uuid,
+            ),
+        ).filter(Sections.xml_version == xml_version_column)
     return cast(ColumnElement[bool], matches.exists())
 
 

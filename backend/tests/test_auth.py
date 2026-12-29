@@ -695,8 +695,10 @@ class AuthFlowTests(AuthDbTestCase):
 
         _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
         _ = self.enterContext(patch.object(backend_app, "_authenticate_external_identity", _fake_authenticate_external_identity))
+        destination = "/agreements/e6ef8e96-61a9-57cf-b90f-0f57cf7e7d12?from=%2Fsearch#s5.2(c)"
         res = client.get(
-            "/v1/auth/zitadel/start?next=/search&provider=google&prompt=select_account"
+            "/v1/auth/zitadel/start",
+            query_string={"next": destination, "provider": "google", "prompt": "select_account"},
         )
         self.assertEqual(res.status_code, 200)
         start_payload = res.get_json()
@@ -717,7 +719,7 @@ class AuthFlowTests(AuthDbTestCase):
         self.assertEqual(res.status_code, 200)
         payload = res.get_json()
         self.assertEqual(payload["status"], "authenticated")
-        self.assertEqual(payload["next_path"], "/search")
+        self.assertEqual(payload["next_path"], destination)
         session_token = payload.get("session_token")
         self.assertIsInstance(session_token, str)
         me = client.get(

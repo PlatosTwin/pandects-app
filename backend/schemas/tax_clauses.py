@@ -8,8 +8,10 @@ from backend.schemas.labels import TaxStandardIdLabelsSchema
 from backend.schemas.sections import (
     AccessInfoSchema,
     DumpVersionInfoSchema,
+    counsel_list_field,
     pe_filter_list_field,
     price_bucket_list_field,
+    taxonomy_id_field,
     validate_filter_id,
 )
 
@@ -54,7 +56,7 @@ class TaxClausesArgsSchema(Schema):
     target = fields.List(fields.Str(), load_default=[])
     acquirer = fields.List(fields.Str(), load_default=[])
     tax_standard_id = fields.List(
-        fields.Str(validate=validate_filter_id),
+        taxonomy_id_field(),
         load_default=[],
         metadata={
             "description": (
@@ -75,8 +77,8 @@ class TaxClausesArgsSchema(Schema):
     transaction_consideration = fields.List(fields.Str(), load_default=[])
     target_type = fields.List(fields.Str(), load_default=[])
     acquirer_type = fields.List(fields.Str(), load_default=[])
-    target_counsel = fields.List(fields.Str(), load_default=[])
-    acquirer_counsel = fields.List(fields.Str(), load_default=[])
+    target_counsel = counsel_list_field()
+    acquirer_counsel = counsel_list_field()
     target_industry = fields.List(fields.Str(), load_default=[])
     acquirer_industry = fields.List(fields.Str(), load_default=[])
     deal_status = fields.List(fields.Str(), load_default=[])

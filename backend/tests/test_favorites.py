@@ -10,6 +10,7 @@ from flask import Flask
 from sqlalchemy import event, text
 
 from backend.tests.support.app_case import AuthDbTestCase, MainDbTestCase
+from backend.tests.support.main_dataset import MainRoutesTestCase
 from backend.tests.support.assertions import assert_error
 from backend.auth.session_runtime import AccessContext
 from backend.extensions import db
@@ -804,6 +805,29 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
             json={"item_type": "garbage", "item_uuid": "x"},
         )
         assert_error(self, res, 400, "validation_error")
+
+
+class TaxClauseFavoriteTests(_BearerClientMixin, MainRoutesTestCase):
+    def test_legacy_stars_resolve_to_their_section_without_mutating_saved_context(self):
+        client = self._client_with_bearer()
+        clause = "11111111-1111-1111-1111-111111111111"
+        with self.app.app_context(), db.engine.begin() as conn:
+            conn.execute(text("UPDATE clauses SET clause_uuid=:id WHERE clause_uuid='clause-a1-1'"), {"id": clause})
+        response = client.post("/v1/me/favorites", json={
+            "item_type": "tax_clause", "item_uuid": clause, "context": {"target": "Example"},
+        })
+        self.assertEqual(response.status_code, 201)
+        saved = client.get("/v1/me/favorites").get_json()["favorites"][0]
+        self.assertEqual(saved["agreement_uuid"], "a1")
+        self.assertEqual(saved["context"]["target"], "Example")
+        self.assertEqual(saved["context"]["section_uuid"], "00000000-0000-0000-0000-000000000001")
+        self.assertEqual(saved["context"]["section_title"], "Section 1")
+        self.assertEqual(saved["context"]["anchor_label"], "(a)")
+        self.assertIn("transfer taxes", saved["context"]["clause_text"])
+        with self.app.app_context(), db.engine.begin() as conn:
+            conn.execute(text("UPDATE clauses SET xml_version=1 WHERE clause_uuid=:id"), {"id": clause})
+        stale = client.get("/v1/me/favorites").get_json()["favorites"][0]
+        self.assertEqual(stale["context"], {"target": "Example"})
 
 
 class FavoritesAgreementMetadataTests(_BearerClientMixin, MainDbTestCase):

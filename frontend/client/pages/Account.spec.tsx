@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { createElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 type AuthState = {
   status: "loading" | "anonymous" | "authenticated";
@@ -182,6 +182,40 @@ describe("Account page", () => {
     expect(screen.getByText(/Total in selected 1 week period:/)).toBeTruthy();
   });
 
+  it("waits for the selected range before reporting a total or drawing a chart", async () => {
+    await renderAccount(signedIn());
+    expect(screen.getByText("1,234")).toBeTruthy();
+    let finish!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
+    fireEvent.click(screen.getByRole("radio", { name: "1W" }));
+    expect(await screen.findByText("Loading usage…")).toBeTruthy();
+    expect(screen.queryByText(/Total in selected/)).toBeNull();
+    expect(screen.queryByRole("img", { name: /Usage chart/ })).toBeNull();
+    expect(screen.getByRole("table", { name: "Active API keys" }).textContent).toContain("laptop");
+    finish(new Response(JSON.stringify({ total: 0, by_day: [] }), {
+      headers: { "Content-Type": "application/json" },
+    }));
+    expect((await screen.findByText(/Total in selected 1 week period/)).textContent).toContain("0 API requests.");
+  });
+
+  it("offers a retry instead of zero requests if the selected key fails to load", async () => {
+    await renderAccount(signedIn());
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+    onTestFinished(() => { Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"); });
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "API key" }), { key: "ArrowDown" });
+    failUsage = true;
+    fireEvent.click(await screen.findByRole("option", { name: /laptop/ }));
+    expect(await screen.findByText("Usage unavailable")).toBeTruthy();
+    expect(screen.getByText("Showing: laptop (pdx_aaaa)")).toBeTruthy();
+    expect(screen.queryByText(/Total in selected/)).toBeNull();
+    expect(screen.queryByRole("img", { name: /Usage chart/ })).toBeNull();
+    failUsage = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect((await screen.findByText(/Total in selected 1 month period/)).textContent).toContain("1,234 API requests.");
+    expect(calls.at(-1)).toBe("GET /v1/auth/usage?period=1m&api_key_id=k1");
+    expect(screen.queryByText("Usage unavailable")).toBeNull();
+  });
+
   it("creates a key with the trimmed name, shows it once, and reloads the data", async () => {
     const view = await renderAccount(signedIn());
     fireEvent.click(screen.getByRole("button", { name: "New key" }));
@@ -326,7 +360,8 @@ describe("Account page", () => {
   it("shows a failed first load in the card and in one toast", async () => {
     failUsage = true;
     await renderAccount(signedIn());
-    expect(screen.getByText("Account data unavailable")).toBeTruthy();
+    expect(screen.getByText("Usage unavailable")).toBeTruthy();
+    expect(screen.queryByText(/Total in selected/)).toBeNull();
     expect(screen.getByText("Usage is down.")).toBeTruthy();
     expect(mocks.toast).toHaveBeenCalledTimes(1);
     expect(mocks.toast).toHaveBeenCalledWith(

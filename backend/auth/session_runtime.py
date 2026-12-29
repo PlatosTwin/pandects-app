@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+import re
 import secrets
 import uuid
 from collections import defaultdict
@@ -39,12 +40,13 @@ def safe_next_path(value: str | None) -> str | None:
     parsed = urlsplit(value)
     if parsed.scheme or parsed.netloc:
         return None
-    if parsed.fragment:
-        return None
     path = parsed.path
     if not path.startswith("/") or path.startswith("//"):
         return None
     if "\\" in path:
+        return None
+    # These pages use fragments for in-page navigation after sign-in.
+    if parsed.fragment and not re.fullmatch(r"/(?:search|agreements/[A-Za-z0-9_-]+(?:/transaction-structure)?)/?", path):
         return None
     return value
 

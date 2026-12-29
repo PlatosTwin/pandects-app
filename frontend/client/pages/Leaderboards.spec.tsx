@@ -21,6 +21,12 @@ vi.mock("@/hooks/use-insights", () => ({
 
 afterEach(cleanup);
 
+it("explains the difference between deal counts and reported values on both tables", () => {
+  render(<Leaderboards />);
+  expect(screen.getByText(/Deals without a reported price contribute only to the count/)).toBeTruthy();
+  expect(screen.getAllByRole("columnheader", { name: "Reported value" })).toHaveLength(2);
+});
+
 it.each([
   ["Buy-Side Counsel", "Deal count", "deal count", "16.7% of top 15", 15],
   ["Sell-Side Counsel", "Value", "transaction value", "70.0% of top 3", 3],

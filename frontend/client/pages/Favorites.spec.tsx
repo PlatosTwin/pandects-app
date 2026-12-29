@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -16,6 +16,9 @@ vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: mocks.toast }) }
 vi.mock("@/lib/favorites-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/favorites-api")>()),
   listFavorites: vi.fn(),
+  bulkMoveFavorites: vi.fn(),
+  bulkCopyFavorites: vi.fn(),
+  bulkUpdateFavoriteTags: vi.fn(),
   patchFavorite: vi.fn(),
   deleteFavorite: vi.fn(),
   favoritesExists: vi.fn(),
@@ -24,11 +27,13 @@ vi.mock("@/lib/favorites-api", async (importOriginal) => ({
   listFavoriteProjects: vi.fn(async () => []),
 }));
 vi.mock("@/components/favorites/api", () => ({
+  FAVORITES_BATCH_LIMIT: 2, // Exercise the boundary without rendering 501 rows.
   fetchAgreementMetadataBatch: vi.fn(async () => ({})),
   fetchSectionDetailsBatch: vi.fn(async () => ({})),
 }));
 
 import * as favoritesApi from "@/lib/favorites-api";
+import { fetchAgreementMetadataBatch } from "@/components/favorites/api";
 import { StarButton } from "@/components/StarButton";
 import { FavoritesProvider } from "@/contexts/FavoritesContext";
 import FavoritesPage from "./Favorites";
@@ -87,14 +92,94 @@ beforeAll(() => {
 beforeEach(() => {
   mocks.userId = "u1";
   api.listFavorites.mockReset();
+  api.bulkMoveFavorites.mockReset();
+  api.bulkCopyFavorites.mockReset();
+  api.bulkUpdateFavoriteTags.mockReset();
 });
 
 afterEach(() => {
   cleanup();
+  Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
   mocks.toast.mockReset();
 });
 
 describe("Favorites page", () => {
+  it("keeps filtered rows while refetching and reports missing metadata before declaring an empty list", async () => {
+    const a = { agreement_uuid: "a", year: 2021, acquirer: "Buyer", target: "Target", transaction_price_total: null };
+    api.listFavorites.mockResolvedValue(["a", "b"].map(id =>
+      fav({ id, agreement_uuid: id, item_type: "agreement", item_uuid: id })));
+    let finish!: () => void;
+    vi.mocked(fetchAgreementMetadataBatch)
+      .mockResolvedValueOnce({ a, b: { ...a, agreement_uuid: "b" } })
+      .mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ a: null }); }))
+      .mockResolvedValueOnce({ a });
+    const client = await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Open filters" }));
+    fireEvent.change(screen.getByLabelText("Minimum year"), { target: { value: "2020" } });
+    fireEvent.keyDown(screen.getByLabelText("Minimum year"), { key: "Escape" });
+    await screen.findByText("2 of 2 shown");
+    act(() => client.setQueryData<Favorite[]>(["favorites", "list", "u1"], rows => rows?.slice(0, 1)));
+    expect(await screen.findByText("1 of 1 shown")).toBeTruthy();
+    await act(async () => finish());
+    fireEvent.click(await screen.findByRole("button", { name: "Retry deal details" }));
+    expect(screen.queryByText("No favorites match these filters")).toBeNull();
+    expect(await screen.findByText("1 of 1 shown")).toBeTruthy();
+  });
+
+  it.each(["Move", "Copy"])("%s splits a large selection and updates every project assignment", async (action) => {
+    api.listFavorites.mockResolvedValue(["a", "b", "c"].map(id => fav({ id, item_uuid: id })));
+    api.listFavoriteProjects.mockResolvedValueOnce([
+      { id: "p2", name: "Work", color: "blue", sort_order: 0, is_default: false, created_at: null },
+    ]);
+    api.bulkMoveFavorites.mockImplementation(async ids => ({
+      favorite_ids: ids, project_id: "p2", moved: ids.length,
+    }));
+    api.bulkCopyFavorites.mockImplementation(async ids => ({
+      favorite_ids: ids, project_ids: ["p2"], copied: ids.length,
+    }));
+    const client = await renderPage();
+    fireEvent.click(screen.getByLabelText("Select all visible favorites"));
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+    fireEvent.keyDown(screen.getByLabelText(`${action} selected favorites to project`), { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name: "Work" }));
+    fireEvent.click(screen.getByRole("button", { name: action }));
+    await waitFor(() => expect(screen.queryByText("3 selected")).toBeNull());
+    const move = action === "Move";
+    const request = move ? api.bulkMoveFavorites : api.bulkCopyFavorites;
+    const destination = move ? "p2" : ["p2"];
+    expect(request.mock.calls).toEqual([[["a", "b"], destination], [["c"], destination]]);
+    const rows = client.getQueryData<Favorite[]>(["favorites", "list", "u1"]);
+    expect(rows?.map(f => f.project_ids)).toEqual(Array(3).fill(move ? ["p2"] : ["p1", "p2"]));
+  });
+
+  it("keeps successful tag batches and retries only the remaining selection", async () => {
+    const tag = { id: "t", name: "Review", color: "amber" } as const;
+    api.listTags.mockResolvedValueOnce([tag]);
+    api.listFavorites.mockResolvedValue(["a", "b", "c"].map(id => fav({ id, item_uuid: id })));
+    const response = (ids: string[]) => ({
+      favorite_ids: ids, action: "add", tag_ids: ["t"], updated: ids.length,
+      tags_by_favorite: Object.fromEntries(ids.map(id => [id, [tag]])),
+    });
+    api.bulkUpdateFavoriteTags.mockResolvedValueOnce(response(["a", "b"]))
+      .mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce(response(["c"]));
+    const client = await renderPage();
+    fireEvent.click(screen.getByLabelText("Select all visible favorites"));
+    fireEvent.click(screen.getByText("Apply/remove tags"));
+    fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(await screen.findByText("1 selected")).toBeTruthy();
+    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({
+      description: "Updated 2 of 3 favorites. Retry the remaining selection.",
+    }));
+    const tagCounts = () => client.getQueryData<Favorite[]>(["favorites", "list", "u1"])?.map(f => f.tags.length);
+    expect(tagCounts()).toEqual([1, 1, 0]);
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(tagCounts()).toEqual([1, 1, 1]));
+    expect(api.bulkUpdateFavoriteTags.mock.calls).toEqual([
+      [["a", "b"], ["t"], "add"], [["c"], ["t"], "add"], [["c"], ["t"], "add"],
+    ]);
+  });
+
   it("starts with the new account's entire list and clears private filters after a switch", async () => {
     const client = new QueryClient();
     const page = () => (
@@ -158,6 +243,36 @@ describe("Favorites page", () => {
     expect(screen.getByText("1 of 2 shown")).toBeTruthy();
   });
 
+  it("distinguishes tax clauses from the same deal and opens each source section", async () => {
+    const clause = { item_type: "tax_clause", agreement_uuid: "agr-1" } as const;
+    api.listFavorites.mockResolvedValue([
+      fav({
+        ...clause, id: "a", item_uuid: "clause-1",
+        context: {
+          target: "Acme", section_uuid: "sec-1", section_title: "Tax matters",
+          clause_type_label: "Transfer taxes", anchor_label: "(a)",
+          clause_text: "Buyer shall pay all transfer taxes.",
+        },
+      }),
+      fav({
+        ...clause, id: "b", item_uuid: "clause-2",
+        context: {
+          target: "Acme", section_uuid: "sec-2", section_title: "Cooperation",
+          clause_text: "Seller shall provide all returns.",
+        },
+      }),
+    ]);
+    await renderPage();
+    expect(screen.getByText(/Transfer taxes.*Tax matters.*Clause \(a\)/)).toBeTruthy();
+    expect(screen.getByText("Buyer shall pay all transfer taxes.")).toBeTruthy();
+    expect(screen.getByText("Cooperation")).toBeTruthy();
+    expect(screen.getByText("Seller shall provide all returns.")).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: "Open" }).map((link) => link.getAttribute("href"))).toEqual([
+      "/agreements/agr-1?from=%2Ffavorites&focusSectionUuid=sec-1",
+      "/agreements/agr-1?from=%2Ffavorites&focusSectionUuid=sec-2",
+    ]);
+  });
+
   it("shows a complete excerpt, links to its source section and edits its separate note", async () => {
     const quote = "The parties agree that\n" + "this clause shall survive. ".repeat(12) + "<end>";
     const excerpt = fav({
@@ -207,8 +322,10 @@ describe("Favorites page", () => {
     api.favoritesExists.mockResolvedValue({ s1: "a" });
     api.deleteFavorite.mockResolvedValue(undefined);
     await renderPage(true);
-    const star = await screen.findByRole("button", { name: /^Remove from favorites/ });
+    const star = await screen.findByRole("button", { name: /^Edit favorite/ });
     fireEvent.click(screen.getByRole("button", { name: "Remove favorite" }));
+    expect(api.deleteFavorite).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove from favorites" }));
     expect(await screen.findByText("No favorites yet")).toBeTruthy();
     expect(api.deleteFavorite).toHaveBeenCalledWith("a");
     expect(star.getAttribute("aria-pressed")).toBe("false");

@@ -105,7 +105,7 @@ export function favoriteHref(fav: Favorite, from: string = "/favorites"): string
     sectionUuid:
       fav.item_type === "section"
         ? fav.item_uuid
-        : fav.item_type === "excerpt"
+        : fav.item_type === "excerpt" || fav.item_type === "tax_clause"
           ? contextString(fav, "section_uuid")
           : null,
     from,

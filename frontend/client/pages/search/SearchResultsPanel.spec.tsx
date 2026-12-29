@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
+import { buildLoginPathWithNext } from "@/lib/auth-next";
 import { SearchResultsPanel, type SearchResultsPanelProps } from "./SearchResultsPanel";
 import { describeEmptyClauseTypeSearch } from "./search-ui";
 import { SearchReturn } from "./search-return";
@@ -31,7 +32,7 @@ function renderPanel(
       isSlow={false}
       isFirstLoad={false}
       error={null}
-      signInHref="/account"
+      signInHref="/login"
       totalCount={unknownTotal ? 51 : 0}
       totalCountIsApproximate={unknownTotal}
       totalUnavailable={unknownTotal}
@@ -55,12 +56,13 @@ function renderPanel(
 }
 
 it.each(["transactions", "sections", "tax"] as const)("offers sign-in instead of unrelated %s results past the guest limit", (mode) => {
-  const signInHref = `/account?next=${encodeURIComponent(`/search?mode=${mode}&page=2&page_size=50`)}`;
+  const path = `/search?mode=${mode}&page=2&page_size=50`;
   renderPanel([], LABELS, false, {
-    mode, beyondGuestLimit: true, resultsLength: 10, results: "Wrong page", signInHref,
+    mode, beyondGuestLimit: true, resultsLength: 10, results: "Wrong page", signInHref: buildLoginPathWithNext(path),
   });
   expect(screen.queryByText("Wrong page")).toBeNull();
-  expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe(signInHref);
+  const signIn = screen.getByRole("link", { name: "Sign in" });
+  expect(signIn.getAttribute("href")).toBe(`/login?next=${encodeURIComponent(path)}`);
 });
 
 it("keeps full-result CSV export available on phones even with a row selected", async () => {

@@ -9,6 +9,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { ConfirmFavoriteRemoval } from "@/components/favorites/ConfirmDeleteDialog";
 import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import {
   Select,
@@ -87,6 +88,8 @@ function StarControl({
     setFavoriteTags,
   } = useFavorites();
 
+  const [confirming, setConfirming] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [original, setOriginal] = useState<FavoriteDetails | null>(null);
   const openRequest = useRef(0);
@@ -158,29 +161,25 @@ function StarControl({
     return favorite;
   }, [client, itemType, itemUuid, cacheFavorite]);
 
-  const performToggle = useCallback(async () => {
+  const addFavorite = useCallback(async () => {
     if (!userId) {
       requireSignIn();
       return;
     }
     try {
       const id = favoriteIdFor(itemType, itemUuid);
-      if (id) {
-        setOptimisticStarred(false);
-        await deleteFavorite(itemType, itemUuid, id);
-      } else {
-        if (id === undefined) {
-          const request = openRequest.current;
-          const existing = await readDetails(userId, request);
-          if (existing || request !== openRequest.current) return;
-        }
-        setOptimisticStarred(true);
-        await upsertFavorite({
-          item_type: itemType,
-          item_uuid: itemUuid,
-          context: baseContext(),
-        });
+      if (id) return;
+      if (id === undefined) {
+        const request = openRequest.current;
+        const existing = await readDetails(userId, request);
+        if (existing || request !== openRequest.current) return;
       }
+      setOptimisticStarred(true);
+      await upsertFavorite({
+        item_type: itemType,
+        item_uuid: itemUuid,
+        context: baseContext(),
+      });
     } catch {
       setOptimisticStarred(null);
       toast({
@@ -195,7 +194,6 @@ function StarControl({
     itemType,
     itemUuid,
     favoriteIdFor,
-    deleteFavorite,
     upsertFavorite,
     baseContext,
     requireSignIn,
@@ -204,6 +202,7 @@ function StarControl({
 
   const closeEditor = useCallback(() => {
     openRequest.current++;
+    setConfirming(false);
     setPopoverOpen(false);
     onEditorOpenChange?.(false);
   }, [onEditorOpenChange]);
@@ -266,14 +265,29 @@ function StarControl({
     toast,
   ]);
 
-  const toggleFromGesture = useCallback(() => void performToggle(), [performToggle]);
+  async function removeFavorite() {
+    if (!original || removing || savingNote) return;
+    setRemoving(true);
+    try {
+      await deleteFavorite(itemType, itemUuid, original.id);
+      closeEditor();
+    } catch {
+      toast({ title: "Couldn't remove favorite", variant: "destructive" });
+    } finally {
+      setRemoving(false);
+    }
+  }
+
+  // A browser can recognize a double-click after the single-click delay.
+  // Neither gesture may delete a favorite or its annotations.
+
   const openEditorFromGesture = useCallback(
     () => void openFavoriteEditor(),
     [openFavoriteEditor],
   );
   const gestures = useStarGestures({
     signedIn: !!userId,
-    onToggle: toggleFromGesture,
+    onSingleClick: starred ? openEditorFromGesture : addFavorite,
     onOpenEditor: openEditorFromGesture,
     onSignInRequired: requireSignIn,
   });
@@ -324,17 +338,15 @@ function StarControl({
   const draftTags = tags.filter((tag) => draftTagIds.includes(tag.id));
   const canSaveNote = !savingNote && Boolean(original);
 
-  const handleDraftTagsChange = useCallback((nextTagIds: string[]) => {
-    setDraftTagIds(nextTagIds);
-  }, []);
+  const removeDraftTag = (id: string) => setDraftTagIds((ids) => ids.filter((value) => value !== id));
 
   const iconSize = size === "md" ? 20 : 18;
   const defaultAriaLabel = displayedStarred
-    ? "Remove from favorites. Press Shift Enter, Arrow Down, or touch and hold to edit favorite details."
+    ? "Edit favorite"
     : "Add to favorites. Press Shift Enter, Arrow Down, or touch and hold to add favorite details.";
   const title = displayedStarred
-    ? "Remove from favorites; Shift+Enter, Arrow Down, or touch and hold to edit details"
-    : "Add to favorites; Shift+Enter, Arrow Down, or touch and hold to add details";
+    ? "Edit or remove favorite"
+    : "Add to favorites. Use Shift+Enter, Arrow Down, or touch and hold to add details.";
   const button = (
     <button
       type="button"
@@ -366,11 +378,11 @@ function StarControl({
 
   return (
     <div className={cn("inline-flex flex-col items-center", className)}>
-      <Popover open={popoverOpen} onOpenChange={(open) => { if (!open && !savingNote) closeEditor(); }}>
+      <Popover open={popoverOpen} onOpenChange={(open) => { if (!open && !savingNote && !confirming) closeEditor(); }}>
         <PopoverTrigger asChild>{button}</PopoverTrigger>
         <PopoverContent
           align="end"
-          aria-label="Add a note"
+          aria-label="Edit favorite"
           collisionPadding={8}
           className="max-h-[var(--radix-popover-content-available-height)] w-[min(22rem,calc(100vw-2rem))] space-y-2 overflow-y-auto overscroll-contain"
           onClick={(e) => e.stopPropagation()}
@@ -390,14 +402,18 @@ function StarControl({
                 placeholder="Why is this interesting? Anything to remember…"
                 rows={4}
               />
-              <fieldset disabled={savingNote} className="min-w-0 space-y-2">
+              <fieldset disabled={savingNote || removing} className="min-w-0 space-y-2">
                 <div className="space-y-1">
                   <div className="text-xs font-medium text-muted-foreground">
                     Tags
                   </div>
                   <TagEditor
                     selectedTagIds={draftTagIds}
-                    onChange={handleDraftTagsChange}
+                    onTagChange={({ id }, selected) => {
+                      if (selected) setDraftTagIds((ids) => ids.includes(id) ? ids : [...ids, id]);
+                      else removeDraftTag(id);
+                    }}
+                    onTagDeleted={removeDraftTag}
                     showSelectedTags={false}
                     triggerLabel={draftTagIds.length === 0 ? "Add tags" : "Edit tags"}
                     helperText="Select tags, then save."
@@ -409,11 +425,7 @@ function StarControl({
                           key={tag.id}
                           name={tag.name}
                           color={tag.color}
-                          onRemove={() =>
-                            setDraftTagIds((prev) =>
-                              prev.filter((id) => id !== tag.id),
-                            )
-                          }
+                          onRemove={() => removeDraftTag(tag.id)}
                         />
                       ))
                     ) : (
@@ -446,7 +458,17 @@ function StarControl({
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="mr-auto text-destructive"
+                    aria-label="Remove favorite"
+                    onClick={() => setConfirming(true)}
+                  >
+                    Remove
+                  </Button>
                   <Button
                     type="button"
                     variant="ghost"
@@ -466,6 +488,13 @@ function StarControl({
                   </Button>
                 </div>
               </fieldset>
+              {confirming && (
+                <ConfirmFavoriteRemoval
+                  onOpenChange={open => { if (!removing) setConfirming(open); }}
+                  pending={removing}
+                  onConfirm={() => void removeFavorite()}
+                />
+              )}
             </>
           )}
         </PopoverContent>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/api/client";
 import { fetchUsage, listApiKeys } from "@/lib/auth-api";
@@ -103,7 +103,6 @@ export function useAccountData({
     gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
-    placeholderData: keepPreviousData,
   });
   const usage = enabled ? usageQuery.data : undefined;
 
@@ -158,6 +157,8 @@ export function useAccountData({
 
   return {
     apiKeys: apiKeys ?? [],
+    keysLoaded: apiKeys !== undefined,
+    keysError: apiKeysQuery.error ? errorMessage(apiKeysQuery.error, String(apiKeysQuery.error)) : null,
     usageByDay: usage?.by_day ?? [],
     usageTotal: usage?.total ?? 0,
     usageKeyFilter,

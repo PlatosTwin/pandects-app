@@ -233,7 +233,7 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
                   Deals
                 </TableHead>
                 <TableHead className="text-right" aria-sort={metric === "total_transaction_value" ? "descending" : undefined}>
-                  Total value
+                  Reported value
                 </TableHead>
               </TableRow>
             </TableHeader>
@@ -305,7 +305,8 @@ export default function Leaderboards() {
       description={
         <span className="prose-copy">
           Compare law firms advising buyers and targets in SEC-filed M&amp;A agreements.
-          Each table ranks up to 15 firms by agreement count or total transaction value.
+          Each table ranks up to 15 firms by deal count or value.
+          Deals without a reported price contribute only to the count.
         </span>
       }
     >

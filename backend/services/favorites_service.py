@@ -20,6 +20,7 @@ from datetime import datetime
 from typing import Any, cast
 
 from marshmallow import Schema
+from sqlalchemy import and_, func
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from backend.services.filtering import agreement_is_public_eligible_expr
@@ -71,10 +72,14 @@ def db_session(deps: FavoritesDeps) -> Any:
 def serialize_favorite(
     fav: Any,
     *,
-    agreement_uuid: str | None,
+    location: FavoriteLocation | None,
     tags: list[dict[str, object]] | None = None,
     project_ids: list[str] | None = None,
 ) -> dict[str, object]:
+    agreement_uuid = location.agreement_uuid if location else None
+    context = fav.context
+    if location and location.clause_details:
+        context = {**(context or {}), **location.clause_details}
     # An excerpt's own UUID identifies the selection, not a corpus row.
     if fav.item_type == "excerpt":
         agreement_uuid = fav.context["agreement_uuid"]
@@ -86,7 +91,7 @@ def serialize_favorite(
         "item_uuid": fav.item_uuid,
         "agreement_uuid": agreement_uuid,
         "note": fav.note,
-        "context": fav.context,
+        "context": context,
         "tags": tags or [],
         "created_at": fav.created_at.isoformat() if fav.created_at else None,
         "updated_at": fav.updated_at.isoformat() if fav.updated_at else None,
@@ -268,9 +273,15 @@ def _backfill_favorite_project_assignments(deps: FavoritesDeps, *, user_id: str)
         session.add(assignment(favorite_id=favorite_id, project_id=project_id))
 
 
-def resolve_agreement_uuids(
+@dataclass(frozen=True)
+class FavoriteLocation:
+    agreement_uuid: str
+    clause_details: dict[str, object] | None = None
+
+
+def resolve_favorite_locations(
     deps: FavoritesDeps, *, favorites: list[Any]
-) -> dict[tuple[str, str], str]:
+) -> dict[tuple[str, str], FavoriteLocation]:
     section_uuids: list[str] = []
     clause_uuids: list[str] = []
     agreement_uuids: list[str] = []
@@ -284,7 +295,7 @@ def resolve_agreement_uuids(
         elif item_type == "agreement":
             agreement_uuids.append(item_uuid)
 
-    resolved: dict[tuple[str, str], str] = {}
+    resolved: dict[tuple[str, str], FavoriteLocation] = {}
     session = db_session(deps)
     sections = cast(Any, deps.Sections)
     clauses = cast(Any, deps.Clauses)
@@ -295,17 +306,40 @@ def resolve_agreement_uuids(
             .all()
         )
         for section_uuid, agreement_uuid in rows:
-            resolved[("section", section_uuid)] = agreement_uuid
+            resolved[("section", section_uuid)] = FavoriteLocation(agreement_uuid)
     if clause_uuids:
+        # Older stars stored only the parties. Resolve their exact location
+        # against the current verified document without rewriting saved data.
+        agreements = cast(Any, deps.Agreements)
         rows = (
-            session.query(clauses.clause_uuid, clauses.agreement_uuid)
-            .filter(clauses.clause_uuid.in_(clause_uuids))
+            session.query(
+                clauses.clause_uuid, clauses.agreement_uuid, clauses.section_uuid,
+                sections.section_title, clauses.anchor_label, func.substr(clauses.clause_text, 1, 200),
+            )
+            .select_from(clauses)
+            .join(sections, and_(
+                sections.section_uuid == clauses.section_uuid,
+                sections.agreement_uuid == clauses.agreement_uuid,
+                sections.xml_version == clauses.xml_version,
+            ))
+            .join(deps.XML, deps._section_latest_xml_join_condition())
+            .join(agreements, agreements.agreement_uuid == clauses.agreement_uuid)
+            .filter(
+                clauses.clause_uuid.in_(clause_uuids),
+                clauses.module == "tax",
+                agreement_is_public_eligible_expr(agreements),
+            )
             .all()
         )
-        for clause_uuid, agreement_uuid in rows:
-            resolved[("tax_clause", clause_uuid)] = agreement_uuid
+        for clause_uuid, agreement_uuid, section_uuid, title, anchor, preview in rows:
+            resolved[("tax_clause", clause_uuid)] = FavoriteLocation(agreement_uuid, {
+                "section_uuid": section_uuid,
+                "section_title": title,
+                "anchor_label": anchor,
+                "clause_text": preview,
+            })
     for agreement_uuid in agreement_uuids:
-        resolved[("agreement", agreement_uuid)] = agreement_uuid
+        resolved[("agreement", agreement_uuid)] = FavoriteLocation(agreement_uuid)
     return resolved
 
 
@@ -313,9 +347,9 @@ def favorite_payloads(deps: FavoritesDeps, favorites: list[Any]) -> list[dict[st
     """Full favorite payloads, enriched best-effort with agreement, tags, and projects."""
     favorite_ids = [fav.id for fav in favorites]
     try:
-        agreement_map = resolve_agreement_uuids(deps, favorites=favorites)
+        locations = resolve_favorite_locations(deps, favorites=favorites)
     except SQLAlchemyError:
-        agreement_map = {}
+        locations = {}
     try:
         tag_map = load_tags_for_favorites(deps, favorite_ids=favorite_ids)
     except SQLAlchemyError:
@@ -327,7 +361,7 @@ def favorite_payloads(deps: FavoritesDeps, favorites: list[Any]) -> list[dict[st
     return [
         serialize_favorite(
             fav,
-            agreement_uuid=agreement_map.get((fav.item_type, fav.item_uuid)),
+            location=locations.get((fav.item_type, fav.item_uuid)),
             tags=tag_map.get(fav.id, []),
             project_ids=project_map.get(fav.id, [fav.project_id]),
         )

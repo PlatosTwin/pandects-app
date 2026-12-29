@@ -1593,6 +1593,21 @@ class McpTests(McpFixtureCase):
                     self.assertEqual(error["code"], -32602)
                     self.assertIn(field, error["message"])
 
+    def test_counsel_filters_reject_blank_names_but_allow_empty_lists(self):
+        for tool in ("search_sections", "search_agreements", "list_agreements", "search_tax_clauses"):
+            fields = ["target_counsel", "acquirer_counsel"]
+            if tool in ("search_agreements", "list_agreements"):
+                fields.append("any_counsel")
+            with self.subTest(tool=tool, values=[]):
+                response = self._call_tool(tool, {key: [] for key in fields})
+                self.assertIn("result", response.get_json())
+            for field in fields:
+                for values in ([""], ["  "], ["Example LLP", ""]):
+                    with self.subTest(tool=tool, field=field, values=values):
+                        error = self._call_tool(tool, {field: values}).get_json()["error"]
+                        self.assertEqual(error["code"], -32602)
+                        self.assertIn(field, error["message"])
+
     def test_detail_tools_reject_blank_taxonomy_ids_including_mixed_lists(self):
         for tool, args, field in (
             ("list_agreement_sections", {"agreement_uuid": "a1"}, "standard_id"),
@@ -2118,6 +2133,47 @@ class McpTests(McpFixtureCase):
                 self.assertEqual(batch["results"][0]["sections"], [])
                 self.assertEqual(batch["results"][1]["matched_section_count"], 1)
 
+    def test_agreement_taxonomy_search_rejects_only_pages_with_unserved_matches(self):
+        # Keep two current sections in a1. Only its superseded section matches 2.1.
+        def set_latest(version: int) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text(
+                    "UPDATE xml SET latest = :latest WHERE agreement_uuid = 'a1' AND version = 1"
+                ), {"latest": int(version == 1)})
+                if version == 2:
+                    conn.execute(text(
+                        "INSERT INTO xml (agreement_uuid, xml, version, status, latest) "
+                        "VALUES ('a1', '<document/>', 2, 'verified', 1)"
+                    ))
+                else:
+                    conn.execute(text("DELETE FROM xml WHERE agreement_uuid = 'a1' AND version = 2"))
+                conn.execute(text(
+                    "UPDATE sections SET xml_version = :version WHERE agreement_uuid = 'a1' "
+                    "AND section_uuid != '00000000-0000-0000-0000-000000000003'"
+                ), {"version": version})
+
+        self.addCleanup(set_latest, 1)
+        set_latest(2)
+        for tool in ("list_agreements", "search_agreements"):
+            with self.subTest(tool=tool):
+                args = {"standard_id": ["2.1"], "page_size": 1, "sort_by": "year", "sort_dir": "desc"}
+                first = self._call_tool(tool, args).get_json()["result"]["structuredContent"]
+                self.assertEqual([row["agreement_uuid"] for row in first["results"]], ["a2"])
+                self.assertTrue(first["has_next"])
+                next_args = {"cursor": first["next_cursor"]} if tool == "list_agreements" else {"page": first["next_num"]}
+                second = self._call_tool(tool, {**args, **next_args}).get_json()
+                self.assertNotIn("result", second)
+                self.assertEqual(second["error"]["code"], -32004)
+                self.assertEqual(second["error"]["data"]["status_code"], 503)
+                self.assertTrue(second["error"]["data"]["retryable"])
+
+                # A current match is enough when the request accepts either label.
+                mixed = {"agreement_uuid": "a1", "standard_id": ["2.1", "s1"]}
+                current = self._call_tool(tool, mixed).get_json()["result"]["structuredContent"]
+                self.assertEqual(current["results"][0]["section_count"], 2)
+                scoped = {**mixed, "section_uuid": "00000000-0000-0000-0000-000000000003"}
+                self.assertEqual(self._call_tool(tool, scoped).get_json()["error"]["code"], -32004)
+
     def test_section_lists_skip_unavailable_agreements(self):
         def update(sql: str) -> None:
             with self.app.app_context(), self.app_module.db.engine.begin() as conn:
@@ -2393,15 +2449,21 @@ class McpTests(McpFixtureCase):
             "INSERT INTO tax_clause_assignments (clause_uuid, standard_id, is_gold_label) "
             "VALUES ('clause-a1-2', 'tax.nav.reps', 1)",
         )
-        for flag, expected in (({}, 1), ({"include_rep_warranty": False}, 0)):
-            with self.subTest(flag=flag):
-                res = self._call_tool(
-                    "search_tax_clauses",
-                    {"tax_standard_id": ["tax.nav.reps"], **flag},
-                    scope="agreements:read",
-                )
-                payload = res.get_json()["result"]["structuredContent"]
-                self.assertEqual(payload["total_count"], expected)
+        for sid in ("tax.nav.reps", "TAX.NAV.REPS"):
+            for flag, expected in (({}, 1), ({"include_rep_warranty": False}, 0)):
+                with self.subTest(sid=sid, flag=flag):
+                    res = self._call_tool(
+                        "search_tax_clauses",
+                        {"tax_standard_id": [sid], **flag},
+                        scope="agreements:read",
+                    )
+                    payload = res.get_json()["result"]["structuredContent"]
+                    self.assertEqual(payload["total_count"], expected)
+                    self.assertNotIn("unrecognized_tax_standard_ids", payload["interpretation"])
+                    rest = self.app.test_client().get(
+                        "/v1/tax-clauses", query_string={"tax_standard_id": sid, **flag}
+                    )
+                    self.assertEqual(rest.get_json()["total_count"], expected)
 
     def test_suggest_clause_families_names_the_other_taxonomy(self):
         res = self._call_tool("suggest_clause_families", {"concept": "transfer taxes"})
@@ -4574,6 +4636,7 @@ class McpTests(McpFixtureCase):
         res = self._call_tool("search_agreements", {"any_counsel": ["Wachtell, Lipton, Rosen & Katz"]})
         self.assertEqual(res.status_code, 200)
         payload = res.get_json()["result"]["structuredContent"]
+        self.assertEqual([f["field"] for f in payload["interpretation"]["applied_filters"]], ["any_counsel"])
         by_uuid = {row["agreement_uuid"]: row for row in payload["results"]}
         self.assertEqual(set(by_uuid.keys()), {"a1", "a2"})
         self.assertEqual(by_uuid["a1"]["target_counsel"], ["Wachtell, Lipton, Rosen & Katz"])

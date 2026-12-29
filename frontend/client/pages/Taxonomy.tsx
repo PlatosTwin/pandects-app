@@ -70,7 +70,7 @@ export default function Taxonomy() {
   const hydrated = useHydrated();
   const currentTab: TaxonomyKind =
     hydrated && searchParams.get("tab") === "tax" ? "tax" : "main";
-  const selectedId = hydrated ? searchParams.get("node") : null;
+  const selectedId = hydrated ? searchParams.get("node")?.trim().toLowerCase() : null;
   const {
     taxonomyTree,
     isLoading: isTreeLoading,

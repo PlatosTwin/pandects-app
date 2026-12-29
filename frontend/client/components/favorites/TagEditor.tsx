@@ -17,8 +17,8 @@ import { TagPill } from "./TagPill";
 
 interface TagEditorProps {
   selectedTagIds: string[];
-  onChange: (tagIds: string[]) => void;
-  onTagDeleted?: (tagId: string) => void;
+  onTagChange: (tag: FavoriteTag, selected: boolean) => void;
+  onTagDeleted: (tagId: string) => void;
   showSelectedTags?: boolean;
   triggerLabel?: string;
   helperText?: string;
@@ -26,7 +26,7 @@ interface TagEditorProps {
 
 export function TagEditor({
   selectedTagIds,
-  onChange,
+  onTagChange,
   onTagDeleted,
   showSelectedTags = true,
   triggerLabel,
@@ -52,23 +52,13 @@ export function TagEditor({
     [tags, selectedTagIds],
   );
 
-  const toggle = (tagId: string) => {
-    if (selectedTagIds.includes(tagId)) {
-      onChange(selectedTagIds.filter((id) => id !== tagId));
-    } else {
-      onChange([...selectedTagIds, tagId]);
-    }
-  };
-
   const handleCreate = async () => {
     const name = newName.trim();
     if (!name) return;
     setCreating(true);
     try {
       const tag = await createTag(name, newColor);
-      if (!selectedTagIds.includes(tag.id)) {
-        onChange([...selectedTagIds, tag.id]);
-      }
+      onTagChange(tag, true);
       setNewName("");
     } catch {
       toast({
@@ -87,10 +77,8 @@ export function TagEditor({
     setDeleting(true);
     try {
       await removeTag(tag.id);
-      if (selectedTagIds.includes(tag.id)) {
-        onChange(selectedTagIds.filter((id) => id !== tag.id));
-      }
-      onTagDeleted?.(tag.id);
+      // Deleting a tag already detaches it from every saved favorite.
+      onTagDeleted(tag.id);
       setTagPendingDelete(null);
     } catch {
       toast({
@@ -111,7 +99,7 @@ export function TagEditor({
               key={t.id}
               name={t.name}
               color={t.color}
-              onRemove={() => toggle(t.id)}
+              onRemove={() => onTagChange(t, false)}
             />
           ))
         : null}
@@ -169,7 +157,7 @@ export function TagEditor({
                       name={t.name}
                       color={t.color}
                       selected={selectedTagIds.includes(t.id)}
-                      onClick={() => toggle(t.id)}
+                      onClick={() => onTagChange(t, !selectedTagIds.includes(t.id))}
                       className="max-w-52 justify-self-start"
                     />
                   </div>

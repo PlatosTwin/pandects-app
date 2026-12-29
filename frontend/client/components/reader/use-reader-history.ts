@@ -107,13 +107,16 @@ export function useReaderHistory({ overlay, docReady, jumpToOutline }: UseReader
     if (!docReady) return;
     if (handledLocationKeyRef.current === location.key) return;
     restoredPositionRef.current = false;
-    if (location.hash && !overlay && historyState?.readerY == null) return;
+    const savedY = navigationType === "POP" ? historyState?.readerY : undefined;
+    if (location.hash && !overlay && savedY == null) return;
     const isFirst = handledLocationKeyRef.current === null;
     handledLocationKeyRef.current = location.key;
-    if (navigationType !== "POP") return;
-    if (historyState?.readerY != null) {
+    // An incoming link can be a PUSH or REPLACE, including a sign-in return.
+    // Later non-POP entries are handled directly by followOutline.
+    if (!isFirst && navigationType !== "POP") return;
+    if (savedY != null) {
       restoredPositionRef.current = true;
-      window.scrollTo({ top: historyState.readerY });
+      window.scrollTo({ top: savedY });
       return;
     }
     const hash = location.hash.slice(1);

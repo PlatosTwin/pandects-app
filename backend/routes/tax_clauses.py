@@ -49,6 +49,7 @@ def register_tax_clauses_routes(*, deps: TaxClausesDeps) -> Blueprint:
         @tax_clauses_blp.response(200, TaxClausesResponseSchema)
         def get(self, args: dict[str, object]) -> dict[str, object]:
             reject_unsupported_params(
+                args,
                 standard_id="Use tax_standard_id with a tax clause ID.",
                 query="Use target or acquirer for parties, or tax_standard_id for clauses.",
                 text_query="Use /v1/sections for full-text search.",

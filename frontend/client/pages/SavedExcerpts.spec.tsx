@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -187,6 +187,40 @@ describe("Saved excerpts", () => {
     expect(api.listFavorites).toHaveBeenCalledExactlyOnceWith("excerpt");
   });
 
+  it("shares a draft across clause groups and keeps pending saves through a filter change", async () => {
+    vi.mocked(fetchSectionDetailsBatch).mockResolvedValueOnce({
+      s1: {
+        section_uuid: "s1", agreement_uuid: "a1", section_title: "Survival", article_title: null, xml: null,
+        section_standard_id: ["survival", "remedies"], standard_id_labels: { survival: "Survival", remedies: "Remedies" },
+      },
+    });
+    let reject!: (error: Error) => void;
+    vi.mocked(api.patchFavorite).mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit note" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Draft" } });
+    const byType = screen.getByRole("radio", { name: "By clause type" });
+    await waitFor(() => expect(byType).toHaveProperty("disabled", false));
+    fireEvent.click(byType);
+    const editors = screen.getAllByRole("textbox");
+    expect(editors).toHaveLength(2);
+    fireEvent.change(editors[1], { target: { value: "Revised" } });
+    expect(editors[0]).toHaveProperty("value", "Revised");
+    fireEvent.keyDown(editors[0], { key: "Enter" });
+    const search = screen.getByRole("searchbox");
+    fireEvent.change(search, { target: { value: "missing" } });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    fireEvent.change(search, { target: { value: "" } });
+    expect(screen.getAllByRole("textbox")[1]).toHaveProperty("readOnly", true);
+    await waitFor(() => expect(api.patchFavorite).toHaveBeenCalledExactlyOnceWith("f1", { note: "Revised" }));
+    reject(new Error("offline"));
+    expect(await screen.findAllByRole("alert")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("radio", { name: "By date" }));
+    expect(screen.getByRole("textbox")).toHaveProperty("value", "Revised");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByText("Compare dates")).toBeTruthy();
+  });
+
   it("keeps failed edits, then updates the note in both lists", async () => {
     const updated = { ...excerpt, note: "Reviewed" };
     vi.mocked(api.patchFavorite)
@@ -226,6 +260,26 @@ describe("Saved excerpts", () => {
     expect(await screen.findByRole("link", { name: "find an agreement" })).toBeTruthy();
     expect(api.deleteFavorite).toHaveBeenCalledWith("f1");
     expect(client.getQueryData(keys.favorites.list("reader"))).toEqual([]);
+  });
+
+  it("keeps a late save from changing another account's note or draft", async () => {
+    let finish!: (value: { favorite: api.Favorite }) => void;
+    vi.mocked(api.patchFavorite).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const { client, refresh } = renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit note" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "First account" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    await waitFor(() => expect(api.patchFavorite).toHaveBeenCalledOnce());
+    auth.id = "other";
+    const other = { ...excerpt, note: "Other note" };
+    vi.mocked(api.listFavorites).mockResolvedValueOnce([other]);
+    refresh();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit note" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Other draft" } });
+    await act(async () => finish({ favorite: { ...excerpt, note: "First account" } }));
+    expect(screen.getByRole("textbox")).toHaveProperty("value", "Other draft");
+    expect(client.getQueryData(keys.favorites.excerpts("other"))).toEqual([other]);
+    expect(client.getQueryData(keys.favorites.excerpts("reader"))).toBeUndefined();
   });
 
   it("clears private drafts, filters and cached excerpts on an account change", async () => {

@@ -319,7 +319,8 @@ export function AgreementReader({
     : undefined;
   const matchTotal = matchedUuids.length;
   const moreMatches = matchesQuery.data?.hasMore;
-  const showMatchStrip = matchStripOpen && (matchTotal > 0 || matchesQuery.hasNextPage);
+  const firstPage = matchesQuery.isLoading || matchesQuery.isLoadingError;
+  const showMatchStrip = matchStripOpen && (firstPage || matchTotal > 0 || matchesQuery.hasNextPage);
   const matchStrip = showMatchStrip ? (
     <MatchStrip
       label={
@@ -330,9 +331,12 @@ export function AgreementReader({
       index={currentMatchIndex}
       total={matchTotal}
       hasMore={moreMatches}
-      onLoadMore={matchesQuery.hasNextPage ? () => void matchesQuery.fetchNextPage() : undefined}
-      loadingMore={matchesQuery.isFetchingNextPage}
-      loadMoreFailed={matchesQuery.isFetchNextPageError}
+      load={firstPage || matchesQuery.hasNextPage ? {
+        firstPage,
+        pending: matchesQuery.isLoading || matchesQuery.isFetchingNextPage,
+        failed: matchesQuery.isLoadingError || matchesQuery.isFetchNextPageError,
+        request: () => void (firstPage ? matchesQuery.refetch() : matchesQuery.fetchNextPage()),
+      } : undefined}
       onPrevious={() => goToMatch(currentMatchIndex <= 0 ? -1 : currentMatchIndex - 1)}
       onNext={() => goToMatch(currentMatchIndex + 1)}
       onDismiss={() => setMatchStripOpen(false)}
@@ -361,6 +365,7 @@ export function AgreementReader({
   const contents = (
     <ReaderContents
       xmlContent={agreement.xml}
+      showBodyOnly={showBodyOnly}
       activeItemId={spyActiveId}
       targetSectionUuid={currentMatchUuid ?? undefined}
       onSectionClick={(uuid) => {

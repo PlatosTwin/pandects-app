@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, PanelLeftClose } from "lucide-react";
+import { withDescendantIds } from "@/lib/clause-type-index";
+import type { ClauseTypeTree } from "@/lib/clause-types";
 import {
   ACQUIRER_TYPE_OPTIONS,
   ATTITUDE_OPTIONS,
@@ -30,6 +32,7 @@ import {
 export interface SearchSidebarProps {
   mode: SearchMode;
   filters: SearchQueryFilters;
+  taxTree: ClauseTypeTree;
   target_counsels: string[];
   acquirer_counsels: string[];
   target_industries: string[];
@@ -125,6 +128,7 @@ function FacetGroup({
 export function SearchSidebar({
   mode,
   filters,
+  taxTree,
   target_counsels,
   acquirer_counsels,
   target_industries,
@@ -178,15 +182,22 @@ export function SearchSidebar({
 
   const toggle = (field: string) => (value: string) => onToggleFilterValue(field, value);
 
+  // Mirror the API default without turning a taxonomy selection into a permanent override.
+  const includesRepsByDefault = useMemo(() => {
+    if (mode !== "tax" || !filters.clauseType?.length) return false;
+    const reps = withDescendantIds(taxTree, ["tax.nav.reps"]);
+    return filters.clauseType.some((id) => reps.includes(id));
+  }, [mode, taxTree, filters.clauseType]);
+
   const groupContent: Record<FacetGroupId, ReactNode> = {
     tax: (
       <label className="flex cursor-pointer items-start gap-2 text-sm text-foreground">
         <input
           type="checkbox"
-          checked={Boolean(filters.include_rep_warranty)}
-          onChange={(event) =>
-            onPatchFilters({ include_rep_warranty: event.target.checked ? true : undefined })
-          }
+          checked={filters.include_rep_warranty ?? includesRepsByDefault}
+          onChange={({ target: { checked } }) => onPatchFilters({
+            include_rep_warranty: checked === includesRepsByDefault ? undefined : checked,
+          })}
           className="mt-0.5 h-4 w-4 rounded border-input accent-primary"
         />
         <span>

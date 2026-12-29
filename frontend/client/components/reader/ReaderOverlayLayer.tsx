@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { buildAccountPathWithNext } from "@/lib/auth-next";
+import { buildLoginPathWithNext } from "@/lib/auth-next";
 import { decodeXmlEntities } from "@/lib/text-utils";
 import {
   anchorKey,
@@ -288,10 +288,11 @@ export function ReaderOverlayLayer({
 }
 
 function SignInHint() {
+  const location = useLocation();
   return (
     <Link
-      to={buildAccountPathWithNext(
-        `${window.location.pathname}${window.location.search}${window.location.hash}`,
+      to={buildLoginPathWithNext(
+        `${location.pathname}${location.search}${location.hash}`,
       )}
       className="font-medium text-primary underline underline-offset-2"
     >
