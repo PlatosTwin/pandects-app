@@ -1,7 +1,7 @@
 # Frontend Style Guide
 
 Working reference for the design system as implemented. Tokens live in
-`client/global.css`, the Tailwind theme in `tailwind.config.ts`, chart colors
+`client/global.css` and `../branding/surfaces.css`, the Tailwind theme in `tailwind.config.ts`, chart colors
 in `client/lib/chart-palette.ts`, badges in `client/components/ui/badge.tsx`.
 
 ## Daylight
@@ -14,8 +14,10 @@ dividers, navy links and occasional vermilion figures on warm white.
 
 Use `SplitIntro` when the page pairs a short introduction with actions or
 figures. Home, About, Bulk Data, Feedback and Support share the same frame.
-The right column has a quiet blue-gray tint. At 820px and below, it moves
-under the introduction. Keep the route's loading layout in sync with this
+The right column sits on one rounded blue-gray panel. Keep its rows
+together and raise only the hovered or focused action. At 820px and below,
+the panel moves under the introduction. The navy panel shares its outer
+inset. Keep both panels aligned with the navigation inside those edges. Keep the route's loading layout in sync with this
 frame through the `shell` property in `client/lib/routes.tsx`.
 
 Use `ActionLink` for external actions and `data-access` for other actions in
@@ -128,9 +130,10 @@ Soft fills use the `/5`, `/10`, `/15`, `/20` opacity steps.
 
 ### Radius
 
-One closed scale derived from `--radius` (0.375rem): `rounded-sm` (2px) <
-`rounded-md` (4px) < `rounded-lg` (6px: buttons, inputs, menus) < `rounded-xl`
-(10px: cards, panels) < `rounded-2xl` (14px: rare large surfaces).
+Use `rounded-sm` (4px) for small details, `rounded-md` (7px) for compact
+items, and `rounded-lg` (9px) for buttons, inputs, and menus. Cards and
+panels use `rounded-xl` (15px). Charts and dialogs use `rounded-2xl` (20px).
+Reserve `--radius-feature` (18–26px) for the large split and navy panels.
 `rounded-full` is for pills, avatars, dots and icon-only circular controls —
 never for text buttons. Buttons use the `rounded-lg` default; don't override
 it per page.
@@ -191,7 +194,7 @@ Use `PageShell` for standard pages. The navigation, footer, homepage,
 reader and page shells share `app-frame` in `global.css`. The frame is at
 most 1370px wide with 6.15vw gutters (30–92px). Below 701px, the gutters
 are 5.3vw (18–34px). Search uses `app-frame-bleed` for the query bar and
-keeps its filter rail flush with the viewport. Navigation stays fixed to
+insets its filter rail by 0.75rem. Navigation stays fixed to
 the same frame across routes. Keep each layout on a single reading measure.
 
 | `layout` | Content width | Use for |
@@ -224,14 +227,16 @@ While Find is active, show only its highlights.
 
 ## Elevation and motion
 
-Depth comes from one scale, set per theme in `global.css` and exposed as
-Tailwind shadows. Never use `shadow-sm/md/lg/xl`; the design-system spec fails
+Depth comes from one scale shared with the docs in `branding/surfaces.css`.
+Use `surface-mist` on grouped summaries and side panels. Keep reading text
+and dense lists flat. Use `chart-panel` on a chart and its loading state to
+keep both aligned with the page. The same scale supplies Tailwind shadows. Never use `shadow-sm/md/lg/xl`; the design-system spec fails
 on them, and on any bordered, rounded `bg-card` surface with no shadow.
 
 | Class | Use for |
 |-------|---------|
 | `shadow-raised` | Resting surfaces: cards, panels, result rows, chips, outline and primary buttons. `Card` has it built in. |
-| `shadow-lifted` | Hovered or selected surfaces; `Card variant="elevated"`. |
+| `shadow-lifted` | Large feature panels, hovered or selected surfaces, and `Card variant="elevated"`. |
 | `shadow-overlay` | Popovers, menus, selects, tooltips, dialogs, sheets, floating cards. |
 
 - A card that is itself one link or button (for example, a dashboard tile) also gets `surface-interactive`: on hover the border picks up

@@ -16,7 +16,7 @@ function TrendsSkeleton() {
     <div className="space-y-6">
       <Skeleton className="h-10 w-full max-w-sm" />
       {[0, 1, 2].map((index) => (
-        <div key={index} className="space-y-3 border-t pt-6">
+        <div key={index} className="chart-panel space-y-3">
           <Skeleton className="h-7 w-64" />
           <Skeleton className="h-4 w-full max-w-3xl" />
           <Skeleton className="h-72 w-full" />
@@ -54,10 +54,10 @@ export default function TrendsAnalyses() {
               <TabsTrigger className={tabClassName} value="ownership">Ownership Structure</TabsTrigger>
               <TabsTrigger className={tabClassName} value="industry" disabled={!data}>Industry Dynamics</TabsTrigger>
             </TabsList>
-            <TabsContent value="ownership" className="mt-0">
+            <TabsContent value="ownership" className="mt-4">
               <OwnershipStructurePanel ownership={ownership} />
             </TabsContent>
-            <TabsContent value="industry" className="mt-0">
+            <TabsContent value="industry" className="mt-4">
               {data && <IndustryDynamicsPanel industries={data.industries} />}
             </TabsContent>
           </Tabs>

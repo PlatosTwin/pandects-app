@@ -22,7 +22,7 @@ export function AccountShell({ children, projects, ...header }: AccountShellProp
   return (
     <PageShell layout="data">
       <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12 print:block">
-        <div className="min-w-0 self-start lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto print:hidden">
+        <div className="min-w-0 self-start lg:surface-mist lg:p-4 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto print:hidden">
           <Eyebrow className="mb-2 lg:mt-3 lg:mb-6">Account</Eyebrow>
           <nav aria-label="Account" className="flex justify-between border-b border-border sm:justify-start sm:gap-6 lg:flex-col lg:gap-1 lg:border-b-0">
             {sections.map(({ to, label, short, icon: Icon }) => (

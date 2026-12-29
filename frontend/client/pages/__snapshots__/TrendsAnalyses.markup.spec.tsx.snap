@@ -17,9 +17,9 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <span data-mock="tabs-trigger" data-value="ownership">Ownership Structure</span>
 <span data-mock="tabs-trigger" data-value="industry">Industry Dynamics</span>
 </div>
-<div data-mock="tabs-content" data-value="ownership" class="mt-0">
+<div data-mock="tabs-content" data-value="ownership" class="mt-4">
 <div class="space-y-8">
-<section aria-labelledby="_r_0_" class="min-w-0 border-t pt-5 sm:pt-6">
+<section aria-labelledby="_r_0_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
 <h2 id="_r_0_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Public vs. Private Target Mix Over Time</h2>
@@ -123,7 +123,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </svg>Expand</button>
 </div>
 </section>
-<section aria-labelledby="_r_1_" class="min-w-0 border-t pt-5 sm:pt-6">
+<section aria-labelledby="_r_1_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
 <h2 id="_r_1_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Public vs. Private Deal Size</h2>
@@ -184,7 +184,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </svg>Expand</button>
 </div>
 </section>
-<section aria-labelledby="_r_2_" class="min-w-0 border-t pt-5 sm:pt-6">
+<section aria-labelledby="_r_2_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
 <h2 id="_r_2_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Target Type by Buyer Type</h2>
@@ -255,9 +255,9 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </section>
 </div>
 </div>
-<div data-mock="tabs-content" data-value="industry" class="mt-0">
+<div data-mock="tabs-content" data-value="industry" class="mt-4">
 <div class="space-y-8">
-<section aria-labelledby="_r_c_" class="min-w-0 border-t pt-5 sm:pt-6">
+<section aria-labelledby="_r_c_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
 <h2 id="_r_c_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Industry Composition Over Time</h2>
@@ -374,7 +374,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </svg>Expand</button>
 </div>
 </section>
-<section aria-labelledby="_r_d_" class="min-w-0 border-t pt-5 sm:pt-6">
+<section aria-labelledby="_r_d_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
 <h2 id="_r_d_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Target Industry by Acquirer Industry</h2>
@@ -510,7 +510,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </div>
 </div>
 </section>
-<section aria-labelledby="_r_e_" class="min-w-0 border-t pt-5 sm:pt-6">
+<section aria-labelledby="_r_e_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
 <h2 id="_r_e_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Sector Concentration Trend</h2>
@@ -603,9 +603,9 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <span data-mock="tabs-trigger" data-value="ownership">Ownership Structure</span>
 <span data-mock="tabs-trigger" data-value="industry">Industry Dynamics</span>
 </div>
-<div data-mock="tabs-content" data-value="ownership" class="mt-0">
+<div data-mock="tabs-content" data-value="ownership" class="mt-4">
 <div class="space-y-8">
-<section aria-labelledby="_r_0_" class="min-w-0 border-t pt-5 sm:pt-6">
+<section aria-labelledby="_r_0_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
 <h2 id="_r_0_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Public vs. Private Target Mix Over Time</h2>
@@ -709,7 +709,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </svg>Expand</button>
 </div>
 </section>
-<section aria-labelledby="_r_1_" class="min-w-0 border-t pt-5 sm:pt-6">
+<section aria-labelledby="_r_1_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
 <h2 id="_r_1_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Public vs. Private Deal Size</h2>
@@ -770,7 +770,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </svg>Expand</button>
 </div>
 </section>
-<section aria-labelledby="_r_2_" class="min-w-0 border-t pt-5 sm:pt-6">
+<section aria-labelledby="_r_2_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
 <h2 id="_r_2_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Target Type by Buyer Type</h2>
@@ -841,9 +841,9 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </section>
 </div>
 </div>
-<div data-mock="tabs-content" data-value="industry" class="mt-0">
+<div data-mock="tabs-content" data-value="industry" class="mt-4">
 <div class="space-y-8">
-<section aria-labelledby="_r_c_" class="min-w-0 border-t pt-5 sm:pt-6">
+<section aria-labelledby="_r_c_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
 <h2 id="_r_c_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Industry Composition Over Time</h2>
@@ -960,7 +960,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </svg>Expand</button>
 </div>
 </section>
-<section aria-labelledby="_r_d_" class="min-w-0 border-t pt-5 sm:pt-6">
+<section aria-labelledby="_r_d_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
 <h2 id="_r_d_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Target Industry by Acquirer Industry</h2>
@@ -1096,7 +1096,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </div>
 </div>
 </section>
-<section aria-labelledby="_r_e_" class="min-w-0 border-t pt-5 sm:pt-6">
+<section aria-labelledby="_r_e_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
 <h2 id="_r_e_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Sector Concentration Trend</h2>

@@ -1,5 +1,6 @@
 @import url("https://fonts.googleapis.com/css2?family=Geist:wght@100..900&display=swap");
 @import "../../../branding/tokens.css";
+@import "../../../branding/surfaces.css";
 
 html:root {
   --ifm-color-primary: var(--brand-primary);
@@ -20,7 +21,14 @@ html:root {
   --ifm-heading-color: var(--brand-ink);
   --ifm-font-size-base: 16px;
   --ifm-line-height-base: 1.6;
-  --ifm-global-radius: 6px;
+  --ifm-global-radius: var(--radius);
+  --ifm-card-border-radius: var(--radius-panel);
+  --ifm-code-border-radius: 4px;
+  --ifm-pre-border-radius: var(--radius-panel);
+  --ifm-alert-border-radius: var(--radius-panel);
+  --ifm-global-shadow-lw: var(--elevation-raised);
+  --ifm-global-shadow-md: var(--elevation-lifted);
+  --ifm-global-shadow-tl: var(--elevation-overlay);
   --ifm-toc-border-color: var(--brand-border);
   --ifm-table-border-color: var(--brand-border);
   --ifm-table-stripe-background: var(--brand-sidebar-bg);
@@ -28,7 +36,7 @@ html:root {
   --ifm-menu-color-background-active: var(--brand-sidebar-active);
   --ifm-menu-color-background-hover: var(--brand-surface);
 
-  --openapi-card-border-radius: 8px;
+  --openapi-card-border-radius: var(--radius-panel);
   --openapi-explorer-border-color: var(--brand-border);
   --openapi-required: #b42318;
   --code-tab-logo-width: 20px;
@@ -168,12 +176,27 @@ body {
     no-repeat center / contain;
 }
 
-.theme-doc-sidebar-container {
-  background: var(--brand-sidebar-bg);
+@media screen and (min-width: 997px) {
+  .theme-doc-sidebar-container .menu {
+    margin: 0.75rem 0.5rem;
+    padding-inline: 0.25rem;
+    background: var(--surface-light), var(--surface-mist);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--elevation-raised);
+  }
+}
+
+.theme-doc-markdown :is(.theme-code-block, .theme-admonition, .card) {
+  border-radius: var(--radius-panel);
+  box-shadow: var(--elevation-raised);
+}
+
+.theme-doc-markdown a.card:hover {
+  box-shadow: var(--elevation-lifted);
 }
 
 .theme-doc-sidebar-container .menu {
-  padding: 1rem 0.75rem;
+  padding-block: 1rem;
 }
 
 .menu__list-item-collapsible,
@@ -194,7 +217,7 @@ body {
   min-height: 2.5rem;
   min-width: 2.5rem;
   padding: 0.64rem;
-  border-radius: 7px;
+  border-radius: var(--ifm-global-radius);
 }
 
 .menu__link {

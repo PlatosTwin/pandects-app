@@ -38,7 +38,7 @@ export function CodeBlock({
   return (
     <div
       className={cn(
-        "relative overflow-hidden rounded-lg border border-border bg-muted/50",
+        "relative overflow-hidden rounded-xl border border-border bg-muted/50 shadow-raised",
         className,
       )}
     >

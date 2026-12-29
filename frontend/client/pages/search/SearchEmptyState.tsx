@@ -140,12 +140,12 @@ export function SearchEmptyState({
         {isLoadingStarters && starters.length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">Loading clause types…</p>
         ) : (
-          <ul className="mt-3 grid gap-x-8 sm:grid-cols-2">
+          <ul className="mt-3 grid gap-x-8 rounded-xl bg-card px-4 shadow-raised sm:grid-cols-2">
             {starters.map((starter) => (
-              <li key={starter.key}>
+              <li key={starter.key} className="border-t first:border-t-0 sm:nth-2:border-t-0">
                 <Link
                   to={starter.href}
-                  className="group flex h-full items-center justify-between gap-3 border-t border-border py-4 text-foreground transition-colors hover:bg-muted/60 hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                  className="group -mx-2 flex h-full items-center justify-between gap-3 rounded-lg px-2 py-4 text-foreground transition-colors hover:bg-muted/60 hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <span className="min-w-0">
                     <span className="block text-base font-medium tracking-tight">{starter.label}</span>
@@ -164,12 +164,12 @@ export function SearchEmptyState({
           <h3 id="recent-searches-heading" className="text-sm font-semibold text-foreground">
             Recent searches
           </h3>
-          <ul className="mt-3 divide-y divide-border border-y border-border">
+          <ul className="mt-3 divide-y divide-border rounded-xl bg-card px-4 shadow-raised">
             {recent.map((entry) => (
               <li key={entry.search}>
                 <Link
                   to={`/search?${entry.search}`}
-                  className="flex items-center gap-3 py-3 text-sm text-foreground hover:bg-muted/60 hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-3 text-sm text-foreground hover:bg-muted/60 hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   <History className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                   <span className="min-w-0 truncate">{entry.label}</span>

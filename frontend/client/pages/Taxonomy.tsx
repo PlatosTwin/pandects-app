@@ -629,7 +629,7 @@ export default function Taxonomy() {
 
         {isPanelDocked ? (
           <aside aria-labelledby={panel ? "taxonomy-node-title" : undefined} className="hidden min-w-0 lg:block">
-            <div className="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto border-l border-border bg-muted/50 p-5">
+            <div className="sticky top-24 max-h-[calc(100vh-7rem)] surface-mist overflow-y-auto p-5">
               {panel ?? (
                 <EmptyState
                   variant="inline"
