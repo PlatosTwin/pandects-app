@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
@@ -86,6 +86,37 @@ it.each([
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
   expect(await screen.findByText(destination)).toBeTruthy();
   expect(api.loginWithPassword).toHaveBeenCalledWith({ email, password, next: destination });
+});
+
+it.each(["leave", "retry"])("does not replay an offline signup on reconnect (%s)", async (action) => {
+  api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: false });
+  api.signupWithPassword.mockRejectedValueOnce(new Error("Check your connection and try again."))
+    .mockResolvedValueOnce({ status: "legal_required", user });
+  renderPage("/signup");
+  fillCredentials();
+  const submit = screen.getByRole("button", { name: "Create account" }) as HTMLButtonElement;
+  await waitFor(() => expect(submit.disabled).toBe(false));
+  const wasOnline = onlineManager.isOnline();
+  try {
+    onlineManager.setOnline(false);
+    fireEvent.click(submit);
+    expect(await screen.findByText("Check your connection and try again.")).toBeTruthy();
+    expect(api.signupWithPassword).toHaveBeenCalledWith(expect.objectContaining({ email, password }));
+    const edited = { email: "other@example.com", password: "different-password" };
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: edited.email } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: edited.password } });
+    if (action === "leave") fireEvent.click(screen.getByRole("link", { name: "Sign in" }));
+    await act(async () => onlineManager.setOnline(true));
+    expect(api.signupWithPassword).toHaveBeenCalledOnce();
+    if (action === "retry") {
+      fireEvent.click(submit);
+      expect(await screen.findByRole("checkbox")).toBeTruthy();
+      expect(api.signupWithPassword).toHaveBeenCalledTimes(2);
+      expect(api.signupWithPassword).toHaveBeenLastCalledWith(expect.objectContaining(edited));
+    }
+  } finally {
+    onlineManager.setOnline(wasOnline);
+  }
 });
 
 it("preserves the destination from sign-in through signup, terms and verification", async () => {

@@ -72,15 +72,11 @@ export function AccountAccess({ signup }: { signup: boolean }) {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const captcha = useCaptcha(signup && state.kind === "form" && status !== "authenticated");
-  const { mutateAsync: register } = useMutation({
-    mutationFn: () => signupWithPassword({
-      email,
-      password,
-      first_name: firstName.trim() || undefined,
-      last_name: lastName.trim() || undefined,
-      next: nextPath,
-      captcha_token: captcha.token,
-    }),
+  // Bind the values at submit without putting passwords in serializable
+  // mutation variables. A failed request must never replay on reconnect.
+  const { mutateAsync: register, reset: clearRegistration } = useMutation({
+    mutationFn: (send: () => ReturnType<typeof signupWithPassword>) => send(),
+    networkMode: "always",
     retry: false,
     gcTime: 0,
   });
@@ -141,7 +137,14 @@ export function AccountAccess({ signup }: { signup: boolean }) {
     setError(null);
     try {
       const result = signup
-        ? await register()
+        ? await register(() => signupWithPassword({
+            email,
+            password,
+            first_name: firstName.trim() || undefined,
+            last_name: lastName.trim() || undefined,
+            next: nextPath,
+            captcha_token: captcha.token,
+          }))
         : await loginWithPassword({ email, password, next: nextPath });
       if (signup) setPassword("");
       if (result.status === "legal_required") {
@@ -163,6 +166,7 @@ export function AccountAccess({ signup }: { signup: boolean }) {
       if (signup) captcha.reset();
       setError(errorMessage(err, String(err)));
     } finally {
+      if (signup) clearRegistration();
       setSubmitting(false);
     }
   };
