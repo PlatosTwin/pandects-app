@@ -161,13 +161,20 @@ def ineligible_agreement_uuids_query(
     # Request schemas also import the filter constants before database setup.
     from backend.models.main_db import XML, agreement_latest_xml_join_condition
 
-    indexed = select(agreement_uuid_column).where(agreement_uuid_column == agreements.agreement_uuid)
+    # MariaDB materializes the entire section index for EXISTS here. A
+    # single-row lookup can stop at the first match for each excluded ID.
+    indexed = (
+        select(agreement_uuid_column)
+        .where(agreement_uuid_column == agreements.agreement_uuid)
+        .limit(1)
+        .scalar_subquery()
+    )
     return (
         select(agreements.agreement_uuid)
         .outerjoin(XML, agreement_latest_xml_join_condition())
         .where(
             or_(not_(agreement_is_public_eligible_expr(agreements)), XML.agreement_uuid.is_(None)),
-            indexed.exists(),
+            indexed.is_not(None),
         )
     )
 

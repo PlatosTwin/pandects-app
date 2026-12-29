@@ -263,6 +263,8 @@ class SectionRoutesTests(MainRoutesTestCase):
         self.assertIn("xml.latest", probe)
         self.assertIn("xml.status", probe)
         self.assertNotIn("xml.xml", probe)
+        self.assertIn("LIMIT", probe.upper())
+        self.assertNotIn("EXISTS", probe.upper())
         self.assertFalse(any("gated" in s for s in second), "\n".join(second))
 
     def test_clause_only_count_starts_from_labels_and_checks_section_ownership(self):
