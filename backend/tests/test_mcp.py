@@ -2971,6 +2971,51 @@ class McpTests(McpFixtureCase):
             with self.subTest(cash=cash):
                 self.assertEqual(amounts(f"{cash} in cash and shares."), ([cash], False))
 
+    def test_cash_and_equity_lists_do_not_depend_on_exact_modifier_phrasing(self):
+        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
+
+        for cash in ("$50", "$1,000", "CAD $250,000", "$2, 000,000"):
+            for quantity in ("100", "125,000", "150 million"):
+                for unit in (
+                    "newly issued shares of Parent Common Stock", "fully paid and nonassessable shares",
+                    "additional shares", "unvested employee stock options", "shares",
+                    "freely tradable Class B shares", "restricted share units", "performance-based awards",
+                    "Parent Common Stock", "unsecured convertible notes",
+                ):
+                    with self.subTest(cash=cash, quantity=quantity, unit=unit):
+                        actual = amounts(f"For each {cash}, {quantity} {unit} are issuable.")
+                        self.assertEqual(actual, ([cash], False))
+
+        for cash in ("$2, 125,000", "$1,234, 567.89", "$500 100", "$250,000,100"):
+            for continuation in ("as payment for shares", "in cash plus shares", "per 100 units", "for the shares"):
+                with self.subTest(cash=cash, continuation=continuation):
+                    self.assertEqual(amounts(f"Pay {cash} {continuation}."), ([cash], False))
+
+    def test_monetary_values_match_across_search_snippets_and_batch_sections(self):
+        section = "00000000-0000-0000-0000-000000000001"
+
+        def update(xml: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text("UPDATE sections SET xml_content=:xml WHERE section_uuid=:id"), {"xml": xml, "id": section})
+
+        self.addCleanup(update, "<section>TEXT</section>")
+        update(
+            "<section>For each $1,000, 100 newly issued shares are issuable. "
+            "Buyer shall deliver $250,000, 100,000 fully paid and nonassessable shares, and $15, 000,000.</section>"
+        )
+        calls: dict[str, dict[str, object]] = {
+            "get_section_snippet": {"section_uuid": section},
+            "get_section_snippets_batch": {"section_uuids": [section]},
+            "get_sections_batch": {"section_uuids": [section]},
+            "search_sections": {"section_uuid": section, "include_snippet": True},
+        }
+        for tool, args in calls.items():
+            with self.subTest(tool=tool):
+                data = self._call_tool(tool, args).get_json()["result"]["structuredContent"]
+                row = data if tool == "get_section_snippet" else data["results"][0]
+                self.assertEqual(row["monetary_values"], ["$1,000", "$250,000", "$15, 000,000"])
+                self.assertFalse(row["monetary_values_truncated"])
+
     def test_search_sections_inline_snippet_avoids_second_round_trip(self):
         res = self._call_tool(
             "search_sections",

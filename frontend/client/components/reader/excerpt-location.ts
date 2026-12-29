@@ -73,19 +73,48 @@ function textPoint(root: Element, range: Range, end: boolean, trim: number): Tex
   };
 }
 
-/** A backward drag may end in the trailing space of the preceding paragraph. */
-export function firstSelectedText(range: Range) {
-  const start = range.startContainer;
-  if (!(start instanceof Text) || start === range.endContainer || start.data.slice(range.startOffset).trim()) return range;
-  const walker = document.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT);
-  walker.currentNode = start;
-  for (let node = walker.nextNode(); node && range.intersectsNode(node); node = walker.nextNode()) {
-    if (!node.textContent?.trim()) continue;
-    const selected = range.cloneRange();
-    selected.setStart(node, 0);
-    return selected;
+const READER_UI = "button, [data-section-actions], [data-reader-ui]";
+
+// Selection.toString() can include match announcements and copy confirmations.
+// Keep the browser's spacing for ordinary selections. Across controls, use the
+// same document text on save and on a later visit with different controls.
+export function selectedPassage(range: Range, nativeText: string) {
+  const root = range.commonAncestorContainer;
+  const element = root instanceof Element ? root : root.parentElement;
+  if (!element || element.closest(READER_UI)) return null;
+  if (root instanceof Text) return { range, quote: nativeText.trim() };
+
+  let crossedUI = false;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, node => {
+    if (!range.intersectsNode(node)) return NodeFilter.FILTER_REJECT;
+    if (node instanceof Text) return NodeFilter.FILTER_ACCEPT;
+    if (node instanceof Element && node.matches(READER_UI)) {
+      crossedUI = true;
+      return NodeFilter.FILTER_REJECT;
+    }
+    return NodeFilter.FILTER_SKIP;
+  });
+  // Either end of a drag can land in whitespace or on a control.
+  const selected = range.cloneRange();
+  let started = false;
+  let previous: Element | null | undefined;
+  let text = "";
+  for (let node = walker.nextNode(); node instanceof Text; node = walker.nextNode()) {
+    const start = node === range.startContainer ? range.startOffset : 0;
+    const end = node === range.endContainer ? range.endOffset : node.length;
+    const part = node.data.slice(start, end);
+    const block = node.parentElement!.closest("[data-anchor], h2, h3, h3 > [aria-hidden], [role=listitem]");
+    if (previous !== undefined && previous !== block) text += "\n";
+    previous = block;
+    if (part.trim()) {
+      if (!started) selected.setStart(node, start);
+      started = true;
+      selected.setEnd(node, end);
+    }
+    text += part;
   }
-  return range;
+  if (!started) return null;
+  return { range: selected, quote: (crossedUI ? text : nativeText).trim() };
 }
 
 export function locateExcerpt(root: Element, range: Range, region: string): ExcerptLocation {
@@ -102,8 +131,9 @@ function resolvePoint(block: Element, point: TextPoint, end: boolean) {
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const length = (node as Text).length;
     if (offset < length || (end && offset === length)) {
-      // Older headings used section offsets. A shorter heading must never
-      // move those points into a paragraph, even if the same word occurs there.
+      // A shorter heading must never move an old offset into a control or
+      // paragraph, even if the same word occurs there.
+      if (node.parentElement?.closest(READER_UI)) return null;
       if (point.kind === "section" && node.parentElement?.closest("[data-anchor]")) return null;
       return { node, offset };
     }
@@ -159,8 +189,10 @@ export function excerptRange(root: Element, block: Element, location: ExcerptLoc
   if (end) range.setEnd(end.node, end.offset);
   if (range.collapsed) return null;
   if (quote !== undefined) {
-    const text = range.toString();
     const spansBlocks = block !== endBlock;
+    const raw = range.toString();
+    const text = spansBlocks ? selectedPassage(range, raw)?.quote : raw;
+    if (!text) return null;
     if (!samePassage(text, quote, spansBlocks) && !sameHeadingPassage(block, location, text, quote, spansBlocks)) return null;
   }
   return range;

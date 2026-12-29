@@ -661,6 +661,19 @@ def _focused_snippet(text_content: str, *, focus_terms: list[str], max_chars: in
 
 
 _AMOUNT_SCALE = r"(?i:billion|million|trillion|thousand|bn|mn|tn|mm|bln|mln|trn|[bmtk])\b"
+# Issuer names, classes, and descriptions such as "fully paid and
+# nonassessable" can intervene. Stay inside the quantity's noun phrase,
+# stopping before a new amount or a phrase like "in cash for the shares".
+_QUANTITY_UNIT = r"""
+    (?:
+        (?! (?:in|as|to|at|of|for|per|by|on|plus|or|cash|payment|dollars?|payable|price|value)\b )
+        [^\W\d_][\w'’-]* \.? \s+
+    ){0,10}?
+    (?:shares?|warrants?|units?|options?|rsus?|psus?|securities|bonds?|awards?|notes?
+        | (?:common|preferred|capital)\s+stock
+        | employees?|hours?|days?|months?|years?)
+    \b
+"""
 # A comma and space may separate list items or be a line wrap inside an
 # amount. Check the unit of the entire next quantity before joining digits.
 # A zero-padded group cannot start a separate quantity.
@@ -671,14 +684,7 @@ _OTHER_QUANTITY = rf"""
         \s*%
         | \s+ (?i:
             per\s*cent(?:age)? | basis\s+points? | bps
-            | (?:consecutive\s+)?(?:(?:business|calendar)\s+)?(?:hours?|days?|months?|years?)
-            | employees?
-            # Issuer names and share classes can precede the unit. Do not
-            # cross punctuation, numeric groups, or phrases like "in cash and shares".
-            | (?:(?-i:[A-Z][\w'’-]*\.?)\s+){{0,5}}
-              (?:(?:class|series)\s+[\w-]+\s+)?
-              (?:(?:common|ordinary|preferred|restricted|stock|voting|non-?voting)\s+){{0,3}}
-              (?:shares?|warrants?|units?|options?|rsus?|psus?|securities|bonds?)
+            | {_QUANTITY_UNIT}
         )\b
     )
 """

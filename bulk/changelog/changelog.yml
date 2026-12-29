@@ -482,6 +482,21 @@ unreleased:
     During section extraction, an article heading at the bottom of a page
     no longer adds an empty section before the first numbered section.
   tables: [sections]
+- type: pipeline
+  severity: notable
+  summary: 'Keep both filings for review when their covers identify different counterparties.'
+  details: >
+    A buyer can sign several agreements on one date using the same form.
+    When each cover names a party missing from the other, new scans flag
+    the pair for review even if the two parties have unrelated names.
+    This change does not restore or revise previous releases.
+  tables: [agreements]
+- type: mcp
+  severity: minor
+  summary: 'Recognize separate equity quantities with descriptive wording in MCP excerpts.'
+  details: >
+    For example, in “$1,000, 100 newly issued shares” the dollar amount
+    is $1,000. Search, snippets, and full section batches use the same check.
 
 releases:
 - version: '2026-12-26'

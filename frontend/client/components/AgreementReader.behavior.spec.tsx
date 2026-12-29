@@ -290,6 +290,66 @@ function measureSavedLine() {
 }
 
 describe("AgreementReader excerpts", () => {
+  it.each([false, true])("restores a caption through the first paragraph across match changes (initial focus=%s)", async focused => {
+    mocks.user = { id: "reader" };
+    const highlights = mockHighlights();
+    measureSavedLine();
+    storeNewExcerpts();
+    const first = renderReader("/agreements/A", focused ? "s53" : undefined);
+    await documentRendered();
+    const section = document.querySelector<HTMLElement>('[data-section-uuid="s53"]')!;
+    const caption = section.querySelector("h3")!.lastChild!.firstChild!;
+    const paragraph = section.querySelector('[data-anchor="s53/0"] span')!.firstChild!;
+    if (focused) {
+      expect(within(section).getByText("Current match")).toBeTruthy();
+      section.querySelector('[data-section-actions] [role="status"]')!.textContent = "Link copied";
+    }
+    fireEvent.pointerDown(section, { button: 0 });
+    const selection = window.getSelection()!;
+    if (focused) selection.setBaseAndExtent(paragraph, 6, caption, 0);
+    else selection.setBaseAndExtent(caption, 0, paragraph, 6);
+    fireEvent.pointerUp(section, { clientX: 200, clientY: 300 });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
+    await screen.findByRole("button", { name: "Saved excerpts (1)" });
+    expect(mocks.upsertFavorite.mock.calls[0][0].context.quote).toBe("Access\nAccess");
+    first.unmount();
+
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width"), addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    const reopened = renderReader({ pathname: "/agreements/A", state: { readerExcerpt: "fav" } }, focused ? undefined : "s53");
+    const checkRange = (name: string) => {
+      const mark = highlights.get(name)?.[0];
+      expect(mark?.startContainer.parentElement?.closest("h3")).toBeTruthy();
+      expect(mark?.endContainer.parentElement?.closest('[data-anchor="s53/0"]')).toBeTruthy();
+      expect(mark?.endOffset).toBe(6);
+    };
+    await waitFor(() => checkRange("reader-excerpt"));
+    checkRange("reader-saved");
+    mocks.matches = { sectionUuids: ["s53", "s52"] };
+    reopened.rerenderWithFocus("s52");
+    await within(document.querySelector<HTMLElement>('[data-section-uuid="s53"]')!).findByText("Matched");
+    await waitFor(() => checkRange("reader-saved"));
+  });
+
+  it("does not restore an old heading word inside the current match announcement", async () => {
+    mocks.user = { id: "reader" };
+    const highlights = mockHighlights();
+    const start = { kind: "section", key: "s53", offset: "§5.3Access".length };
+    mocks.listFavorites.mockResolvedValue([{
+      id: "old", agreement_uuid: "A", context: {
+        section_uuid: "s53", quote: "Current",
+        location: { region: "body", start, end: { ...start, offset: start.offset + "Current".length } },
+      },
+    }]);
+    renderReader("/agreements/A", "s53");
+    await screen.findByRole("button", { name: "Saved excerpts (1)" });
+    const section = document.querySelector<HTMLElement>('[data-section-uuid="s53"]')!;
+    expect(within(section).getByText("Current match")).toBeTruthy();
+    expect(highlights.has("reader-saved")).toBe(false);
+  });
+
   it("keeps a saved heading word when Find closes and the agreement reopens", async () => {
     mocks.user = { id: "reader" };
     const highlights = mockHighlights();

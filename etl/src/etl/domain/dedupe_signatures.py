@@ -455,20 +455,20 @@ def same_edgar_accession(left_url: str, right_url: str) -> bool:
 
 
 def party_names_conflict(left_name: str | None, right_name: str | None) -> bool:
-    """Whether two recorded party names materially disagree.
-
-    Lenient by design: normalized equality, containment, or ANY shared token
-    counts as agreement (tolerating merger-sub-vs-parent and long/short name
-    variance). Only fully disjoint names conflict — that is what defeats
-    same-day sibling template deals with different parties.
-    """
+    """Compare names recorded for the same role, allowing acquisition vehicle aliases."""
     if not left_name or not right_name:
         return False
-    left_tokens = set(normalize_party_name(left_name).split())
-    right_tokens = set(normalize_party_name(right_name).split())
-    if not left_tokens or not right_tokens:
+    left = normalize_party_name(left_name)
+    right = normalize_party_name(right_name)
+    if not left or not right or left == right:
         return False
-    return not (left_tokens & right_tokens)
+    # The same sponsor can appear as "X Acquisition" and "X Merger Sub".
+    # Neither "Holdings" nor a shared sponsor name alone identifies a party.
+    return not any(
+        acquisition.endswith(" ACQUISITION")
+        and merger_sub == acquisition.removesuffix(" ACQUISITION") + " MERGER SUB"
+        for acquisition, merger_sub in ((left, right), (right, left))
+    )
 
 
 def party_metadata_conflict(
@@ -483,60 +483,39 @@ def party_metadata_conflict(
     )
 
 
-# Words that sibling entity names share without making them the same family
-# ("X Merger Sub" vs "Y Merger Sub"), so a shared one of these proves nothing.
-_COVER_GENERIC_PARTY_WORDS: Final[frozenset[str]] = frozenset(
-    """
-    MERGER SUB SUBS ACQUISITION ACQUISITIONS HOLDINGS HOLDING HOLDCO TOPCO MIDCO
-    BIDCO PARENT COMPANY GROUP INTERNATIONAL GLOBAL ARTICLE SECTION
-    REPRESENTATIONS WARRANTIES COVENANTS BY AMONG BETWEEN AGREEMENT PLAN
-    PURCHASE SALE SURVIVING CORPORATION ENTITY FIRST SECOND NEW
-    I II III IV V VI VII VIII IX X
-    """.split()
+# A renderer can join a title or a previous party's suffix to the next name.
+_COVER_LEAD_IN: Final[re.Pattern[str]] = re.compile(
+    r"(?:(?:AGREEMENT|PLAN|MERGER|PURCHASE|SALE|BY)*(?:AMONG|BETWEEN)|(?:LLC|INC|CORP|LP)AND)"
 )
 
 
 def _same_cover_entity(left: str, right: str) -> bool:
-    """Whether two cover party tokens name the same entity.
-
-    Word containment covers long/short variants ("IES HOLDINGS" vs
-    "HOLDINGS"); the suffix test covers rendering that glues words together
-    ("AGREEMENT PLAN MERGERAMONGPERMIAN RESOURCES" vs "PERMIAN RESOURCES").
-    """
-    left_words, right_words = set(left.split()), set(right.split())
-    if left_words <= right_words or right_words <= left_words:
+    """Allow known rendering artifacts without treating arbitrary suffixes as aliases."""
+    if left == right:
         return True
-    left_compact, right_compact = left.replace(" ", ""), right.replace(" ", "")
-    return left_compact.endswith(right_compact) or right_compact.endswith(left_compact)
+    short, long = sorted((left.replace(" ", ""), right.replace(" ", "")), key=len)
+    if not long.endswith(short):
+        return False
+    prefix = long.removesuffix(short)
+    return not prefix or _COVER_LEAD_IN.fullmatch(prefix) is not None
 
 
 def cover_party_conflict(left: CoverIdentity, right: CoverIdentity) -> bool:
-    """Whether the two covers name different members of one entity family.
+    """Flag two distinct counterparties even if the covers share a buyer and date.
 
-    Fires when each side has a party the other side lacks and the two share a
-    distinctive word: "ENBRIDGE ELEPHANT HOLDINGS" vs "ENBRIDGE QUAIL
-    HOLDINGS", "COTTONWOOD MULTIFAMILY REIT I" vs "... REIT II". That is the
-    signature of same-day sibling template deals, which otherwise clear every
-    content and dated-as-of test. Staging rows carry no curated
-    (target, acquirer) metadata, so `party_metadata_conflict` cannot catch
-    them; this reads the covers instead. One-sided extras (a merger sub only
-    one copy's cover window reached) never conflict.
+    One copy's cover window may reach more names than the other. Require
+    unmatched names on both sides. A bare "HOLDINGS" can be a clipped name.
     """
-    left_only = [
-        token
-        for token in left.party_tokens
-        if not any(_same_cover_entity(token, other) for other in right.party_tokens)
-    ]
-    right_only = [
-        token
-        for token in right.party_tokens
-        if not any(_same_cover_entity(token, other) for other in left.party_tokens)
-    ]
-    return any(
-        (set(left_token.split()) & set(right_token.split())) - _COVER_GENERIC_PARTY_WORDS
-        for left_token in left_only
-        for right_token in right_only
-    )
+
+    def has_unmatched_party(source: CoverIdentity, other: CoverIdentity) -> bool:
+        for name in source.party_tokens:
+            if name == "HOLDINGS" and any(candidate.endswith(" HOLDINGS") for candidate in other.party_tokens):
+                continue
+            if not any(_same_cover_entity(name, candidate) for candidate in other.party_tokens):
+                return True
+        return False
+
+    return has_unmatched_party(left, right) and has_unmatched_party(right, left)
 
 
 # --- Duplicate decision --------------------------------------------------------
@@ -579,10 +558,9 @@ def decide_duplicate(
     it NEVER suffices on its own (the same parties can sign genuinely different
     agreements). `party_conflict=True` means both sides carry curated
     (target, acquirer) metadata that materially disagrees — such pairs never
-    auto-dedupe. Covers that name different members of one entity family
-    (`cover_party_conflict`) likewise never auto-dedupe. `same_accession=True`
-    means both URLs belong to the same EDGAR filing: sibling exhibits are never
-    duplicates, hard-block.
+    auto-dedupe. Covers with conflicting parties likewise never auto-dedupe.
+    `same_accession=True` means both URLs belong to the same EDGAR filing.
+    Sibling exhibits are never duplicates.
     """
     fingerprint_match = newer_signature.content_fingerprint == older_signature.content_fingerprint
     scores = similarity_scores(newer_signature, older_signature)

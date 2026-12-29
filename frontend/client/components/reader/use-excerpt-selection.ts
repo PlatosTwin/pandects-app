@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { firstSelectedText, locateExcerpt, type ExcerptLocation } from "./excerpt-location";
+import { locateExcerpt, selectedPassage, type ExcerptLocation } from "./excerpt-location";
 
 export interface Passage {
   quote: string;
@@ -21,12 +21,12 @@ function readSelection(container: HTMLElement | null, touch: boolean, pointer?: 
   if (!container || !selection || selection.isCollapsed || selection.rangeCount !== 1) return null;
   const range = selection.getRangeAt(0);
   if (!container.contains(range.commonAncestorContainer)) return null;
-  const quote = selection.toString().trim();
-  if (!quote) return null;
-  const selected = firstSelectedText(range);
+  const passage = selectedPassage(range, selection.toString());
+  if (!passage?.quote) return null;
+  const { range: selected, quote } = passage;
   const start = selected.startContainer;
   const element = start instanceof Element ? start : start.parentElement;
-  if (!element || element.closest("button, [data-section-actions]")) return null;
+  if (!element) return null;
   const section = element.closest<HTMLElement>("[data-section-uuid]");
   const region = element.closest<HTMLElement>("[data-reader-region]")?.dataset.readerRegion ?? "body";
   const heading = section?.querySelector("[data-section-heading] :is(h2,h3,h4,h5,h6)");

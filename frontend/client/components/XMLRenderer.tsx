@@ -364,7 +364,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
           data-reader-region={node.tagName}
           className="scroll-mt-3"
         >
-          <div className="my-8 flex items-center gap-4" aria-hidden="true">
+          <div className="my-8 flex items-center gap-4" aria-hidden="true" data-reader-ui="">
             <div className="h-px flex-1 bg-border" />
             <div className="text-sm font-medium text-muted-foreground">
               {regionLabel}
@@ -475,7 +475,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
                 : renderFindHighlights(heading.title, findPatterns)}
             </HeadingTag>
             {isMatched ? (
-              <span className="sr-only">{isCurrentMatch ? "Current match" : "Matched"}</span>
+              <span className="sr-only" data-reader-ui="">{isCurrentMatch ? "Current match" : "Matched"}</span>
             ) : null}
             {isSection && sectionUuid && renderSectionActions
               ? renderSectionActions({ uuid: sectionUuid, title })

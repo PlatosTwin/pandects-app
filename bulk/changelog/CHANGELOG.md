@@ -11,15 +11,15 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-64 changes: 2 breaking, 36 notable, 26 minor.
+66 changes: 2 breaking, 37 notable, 27 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
 | API | 1 | 15 | 10 | 26 |
-| MCP | 1 | 15 | 9 | 25 |
+| MCP | 1 | 15 | 10 | 26 |
 | Docs | – | 1 | 4 | 5 |
-| Pipeline | – | 4 | 3 | 7 |
+| Pipeline | – | 5 | 3 | 8 |
 
 ### Breaking (2)
 
@@ -35,7 +35,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (36)
+### Notable (37)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -193,7 +193,13 @@ the MCP surface. Machine-readable version:
 
   New scans read exhibit types even when descriptions only give a title. They also distinguish company names from adjacent CIKs in fixed-width form indexes. This change does not add filings to earlier releases.
 
-### Minor (26)
+- **Pipeline:** Keep both filings for review when their covers identify different counterparties.
+
+  A buyer can sign several agreements on one date using the same form. When each cover names a party missing from the other, new scans flag the pair for review even if the two parties have unrelated names. This change does not restore or revise previous releases.
+
+  **Tables:** `agreements`
+
+### Minor (27)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -264,6 +270,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** Report database failures to MCP clients that request progress events.
 
   If the database becomes unavailable after a progress event, the response ends with JSON-RPC error -32004 and the original request ID.
+
+- **MCP:** Recognize separate equity quantities with descriptive wording in MCP excerpts.
+
+  For example, in “$1,000, 100 newly issued shares” the dollar amount is $1,000. Search, snippets, and full section batches use the same check.
 
 - **Docs:** Clarify when the API returns the release hash.
 

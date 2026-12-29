@@ -17,6 +17,7 @@ from etl.defs.a_staging_asset import (
 from etl.domain.dedupe_signatures import (
     CoverIdentity,
     compute_document_signature,
+    extract_cover_identity,
 )
 from etl.utils.agreement_signature_store import StoredSignature, select_pending_review_uuids
 
@@ -71,6 +72,25 @@ def _item(
 
 
 class PlanCorpusDedupeTests(unittest.TestCase):
+    def test_same_day_purchases_with_different_counterparties_reach_review(self) -> None:
+        filed = date(2026, 5, 5)
+        items: list[_CorpusItem] = []
+        for name, price in (("Cayenne", 46), ("Monterey", 92)):
+            document = (
+                f"STOCK PURCHASE AGREEMENT dated as of May 4, 2026 between Atlas, Inc. and {name}, Inc. "
+                + f"Buyer shall purchase all equity for ${price},000,000. " + _text(0, 3000)
+            )
+            cover = extract_cover_identity(document)
+            self.assertEqual(cover.party_tokens, {"ATLAS", name.upper()})
+            items.append(
+                _item(name, document, filing=filed, dated_as_of=cover.dated_as_of, parties=cover.party_tokens)
+            )
+
+        for scope in ({"Cayenne"}, {"Monterey"}, {"Cayenne", "Monterey"}):
+            resolutions, reviews = _plan_corpus_dedupe(scope, items)
+            self.assertEqual(resolutions, [])
+            self.assertEqual([r.reason for r in reviews], ["cover_party_conflict"])
+
     def test_reconciliation_reads_validity_and_processing_state_even_on_signature_retry(self) -> None:
         engine = create_engine("sqlite://", connect_args={"detect_types": sqlite3.PARSE_DECLTYPES})
         with engine.connect() as conn:
@@ -347,7 +367,7 @@ class PlanCorpusDedupeTests(unittest.TestCase):
         lookalike = _item(
             "new-uuid", text + " " + _text(10000, 20),
             filing=date(2021, 7, 9), dated_as_of=date(2021, 7, 9), amends=True,
-            parties=frozenset({"DUDDELL STREET ACQUISITION"}),
+            parties=frozenset({"VG ACQUISITION"}),
         )
         resolutions, reviews = _plan_corpus_dedupe({"new-uuid"}, [original, lookalike])
         self.assertEqual(resolutions, [])

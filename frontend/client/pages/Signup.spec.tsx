@@ -166,7 +166,7 @@ it("requires a fresh CAPTCHA token after a failed signup", async () => {
   fireEvent.click(submit);
   expect(await screen.findByText("Try a different password.")).toBeTruthy();
   expect(api.signupWithPassword).toHaveBeenCalledWith(expect.objectContaining({ captcha_token: "token" }));
-  expect(reset).toHaveBeenCalledWith("widget");
+  await waitFor(() => expect(reset).toHaveBeenCalledWith("widget"));
   expect(submit.disabled).toBe(true);
   act(() => options.callback?.("fresh"));
   expect(submit.disabled).toBe(false);
@@ -219,7 +219,7 @@ it.each(["error", "load"])("replaces a failed CAPTCHA script after %s and ignore
   fireEvent.click(button);
   expect(await screen.findByText("Check your email")).toBeTruthy();
   expect(api.requestPasswordReset).toHaveBeenCalledWith({ email, captcha_token: "fresh" });
-  expect(reset).toHaveBeenCalledWith("widget");
+  await waitFor(() => expect(reset).toHaveBeenCalledWith("widget"));
   expect(button.disabled).toBe(true);
 });
 

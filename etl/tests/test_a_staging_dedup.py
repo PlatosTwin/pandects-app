@@ -80,6 +80,21 @@ def _candidate(
 
 
 class StagingDedupTests(unittest.TestCase):
+    def test_batch_preserves_distinct_parties_in_matching_templates(self) -> None:
+        candidates = [
+            _candidate(
+                f"https://example.com/{name}/ex2.htm",
+                f"STOCK PURCHASE AGREEMENT dated as of May 4, 2026 between Atlas, Inc. and {name}, Inc. "
+                + _text(0, 3000),
+                filing_date="20260505", page_count=80,
+            )
+            for name in ("Cayenne", "Monterey")
+        ]
+        for order in itertools.permutations(candidates):
+            survivors = merge_batch_duplicates(order)
+            self.assertEqual([row.candidate for row in survivors], list(order))
+            self.assertFalse(any(row.duplicate_urls for row in survivors))
+
     def test_batch_keeps_both_sides_of_a_review_even_when_one_matches_another_copy(self) -> None:
         dated = date(2021, 4, 8)
         candidates = [
