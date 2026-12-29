@@ -21,7 +21,7 @@ from backend.services.agreements.metadata import (
     agreement_metadata_columns,
     row_to_agreement_metadata,
 )
-from backend.services.agreements.sources import agreement_sources, source_columns
+from backend.services.agreements.sources import agreement_sources, sources_column
 from backend.models.main_db import (
     agreement_latest_xml_join_condition,
     coalesced_section_standard_ids,
@@ -47,7 +47,7 @@ def get_agreement_row(
     if include_xml:
         columns.append(xml.xml.label("xml"))
     if include_sources:
-        columns.extend(source_columns(deps))
+        columns.append(sources_column(deps))
     row = (
         deps.db.session.query(*columns)
         .join(xml, agreement_latest_xml_join_condition())
@@ -80,7 +80,7 @@ def get_agreement(
     xml_content = xml_content_obj if isinstance(xml_content_obj, str) else ""
     payload = row_to_agreement_metadata(row_map)
     if include_sources:
-        payload.update(agreement_sources(row_map))
+        payload.update(agreement_sources(row_map.get("metadata_sources"), payload))
     if not ctx.is_authenticated and not is_open_agreement(agreement_uuid):
         # A neighbor_sections value out of range raises ValueError; callers map it.
         payload["xml"] = redact_agreement_xml(

@@ -4694,7 +4694,7 @@
             "description": "When true, include the agreement XML (redacted to headings/structure unless the caller holds the agreements:read_fulltext scope). Defaults to false: metadata only, which keeps the response small. focus_section_uuid and neighbor_sections only take effect when include_xml is true and the response is redacted."
           },
           "include_sources": {
-            "description": "When true, also return `sources`, the citations stored for the deal details (link, source type, publication date, location, and supporting quote for each field), and `uncited_fields`, the fields recorded without one. Defaults to false.",
+            "description": "When true, also return `sources`, the citations stored for the deal details (link, publication date, location, and supporting text), and `uncited_fields`, the deal details that have a value but no source. Defaults to false.",
             "type": "boolean"
           }
         },
@@ -4934,7 +4934,8 @@
               "additionalProperties": true,
               "properties": {
                 "field": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "Name of the response field that the source is about. When that field is null, the source shows why no value is recorded."
                 },
                 "locator": {
                   "type": [
@@ -4946,7 +4947,8 @@
                   "type": [
                     "string",
                     "null"
-                  ]
+                  ],
+                  "description": "AI model that recorded the source. Null when it was not recorded."
                 },
                 "published_at": {
                   "type": [
@@ -4958,13 +4960,8 @@
                   "type": [
                     "string",
                     "null"
-                  ]
-                },
-                "source_type": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                  ],
+                  "description": "Supporting text, as recorded. It can be shortened or paraphrased, or be a comment, so check it against the link before you quote it."
                 },
                 "url": {
                   "type": "string"
@@ -4972,7 +4969,11 @@
               },
               "required": [
                 "field",
-                "url"
+                "url",
+                "published_at",
+                "locator",
+                "quote",
+                "model"
               ],
               "type": "object"
             },
@@ -4982,7 +4983,8 @@
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": "array",
+            "description": "Deal details that have a value but no source. deal_type is always here when it has a value, and transaction_price_total can be here when its parts have sources."
           }
         },
         "additionalProperties": true,

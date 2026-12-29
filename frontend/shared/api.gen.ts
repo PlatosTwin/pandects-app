@@ -1460,15 +1460,13 @@ export interface components {
             dump_version?: (Record<string, never> | null) | components["schemas"]["DumpVersionInfo"];
         };
         AgreementSource: {
-            /** @description Name of the response field that the source supports. */
+            /** @description Name of the response field that the source is about. When that field is null, the source shows why no value is recorded. */
             field: string;
             url: string;
-            /** @description Kind of source, in free text, such as an SEC filing or a press release. */
-            source_type: string | null;
             published_at: string | null;
             /** @description Where in the source the support appears. */
             locator: string | null;
-            /** @description Supporting words, as recorded. They can be shortened. */
+            /** @description Supporting text, as recorded. It can be shortened or paraphrased, or be a comment, so check it against the link before you quote it. */
             quote: string | null;
             /** @description AI model that recorded the source. Null for sources recorded before models were tracked. */
             model: string | null;
@@ -1520,7 +1518,7 @@ export interface components {
             is_redacted?: boolean;
             /** @description Present when `include_sources` is true. A field can have several sources. */
             sources?: components["schemas"]["AgreementSource"][];
-            /** @description Present when `include_sources` is true. Fields recorded without a source. */
+            /** @description Present when `include_sources` is true. Deal details that have a value but no source. `deal_type` is always here when it has a value, and `transaction_price_total` can be here when its parts have sources. */
             uncited_fields?: string[];
         };
         AgreementSectionIndexItem: {
@@ -2647,7 +2645,7 @@ export interface operations {
                 focus_section_uuid?: string | null;
                 /** @description Number of neighboring sections to include around `focus_section_uuid` when response XML is redacted. */
                 neighbor_sections?: number;
-                /** @description When true, also return `sources`, the citations stored for the deal details (link, source type, publication date, location, and supporting quote for each field), and `uncited_fields`, the fields recorded without one. Defaults to false. */
+                /** @description When true, also return `sources`, the citations stored for the deal details (link, publication date, location, and supporting text), and `uncited_fields`, the deal details that have a value but no source. Defaults to false. */
                 include_sources?: boolean;
             };
             header?: never;

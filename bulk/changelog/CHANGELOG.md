@@ -261,9 +261,9 @@ the MCP surface. Machine-readable version:
 
   GET /v1/dumps waits for the SQL archive, checksum, and manifest before listing a new public release. The latest entry links to the dated files named by the release manifest. Cached responses keep the same URLs and checksum together even when a new release goes live. If the latest manifest is unavailable, choose a dated download.
 
-- **API:** The API and MCP can return the source of each deal detail.
+- **API:** The API and MCP can return the sources of the deal details.
 
-  Pass include_sources=true to GET /v1/agreements/{agreement_uuid} or to the MCP tool get_agreement. The response then has sources, with a link, source type, publication date, location, and supporting quote for each field, and uncited_fields, the fields recorded without a source. The data comes from metadata_sources and metadata_uncited_fields in the agreements table, which the database download already has. Each source names the response field it supports: for example, purchase_price.cash in the table is transaction_price_cash in sources. The model key is null for sources recorded before models were tracked.
+  Pass include_sources=true to GET /v1/agreements/{agreement_uuid} or to the MCP tool get_agreement. The response then has sources, with a link, publication date, location, and supporting text, and uncited_fields, the deal details that have a value but no source. The text can be shortened or paraphrased, or be a comment, so check it against the link before you quote it. The data comes from metadata_sources in the agreements table, which the database download already has. Each source names a response field: for example, purchase_price.cash in the table is transaction_price_cash in sources. The model key is null for sources recorded before models were tracked.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 

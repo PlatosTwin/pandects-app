@@ -387,7 +387,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="get_agreement",
             title="Get agreement",
-            description="Fetch one agreement by UUID. Returns metadata (parties, counsel, consideration, deal status, the SEC filing url, and pandects_url, the agreement's page on pandects.org) only by default, which keeps the response small. Pass include_xml=true to also return the agreement XML (redacted to headings and structure unless the caller holds the full-text scope). Pass include_sources=true to also return the source recorded for each deal detail (link, date, and supporting quote). The response always reports xml_included.",
+            description="Fetch one agreement by UUID. Returns metadata (parties, counsel, consideration, deal status, the SEC filing url, and pandects_url, the agreement's page on pandects.org) only by default, which keeps the response small. Pass include_xml=true to also return the agreement XML (redacted to headings and structure unless the caller holds the full-text scope). Pass include_sources=true to also return the sources recorded for the deal details (link, date, and supporting text, which is not always verbatim). The response always reports xml_included.",
             input_schema=_schema_input_schema(McpAgreementArgsSchema()),
             output_schema=_get_agreement_output_schema(),
             examples=(

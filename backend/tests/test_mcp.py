@@ -918,13 +918,15 @@ class McpTests(McpFixtureCase):
         source = {
             "field": "target_type",
             "url": "https://example.com/release",
-            "source_type": None,
             "published_at": None,
             "locator": None,
             "quote": "NASDAQ: TGT",
             "model": None,
         }
-        self.assertEqual(cited, {**plain, "sources": [source], "uncited_fields": []})
+        uncited = cited.pop("uncited_fields")
+        self.assertIn("deal_type", uncited)
+        self.assertNotIn("target_type", uncited)
+        self.assertEqual(cited, {**plain, "sources": [source]})
 
     def test_single_reads_apply_public_eligibility(self):
         """a4 is gated and unverified: REST already 404s it, and MCP now matches."""

@@ -584,7 +584,7 @@ def _get_agreement(
     _attach_pandects_urls([response])
     _attach_counsel([response], deps=deps)
     if include_sources:
-        response.update(agreement_sources(row_map))
+        response.update(agreement_sources(row_map.get("metadata_sources"), response))
     if include_xml:
         xml_content_obj = row_map.get("xml")
         xml_content = xml_content_obj if isinstance(xml_content_obj, str) else ""
