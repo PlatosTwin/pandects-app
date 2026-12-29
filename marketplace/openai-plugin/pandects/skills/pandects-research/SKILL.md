@@ -29,7 +29,9 @@ text, a clause-family taxonomy, extracted tax clauses and year-by-year trends.
   and read the clause text before you state a conclusion.
 - Industry filters take NAICS codes, not labels. Price filters take bucket labels such as
   `"1B - 2B"`.
-- Give the user the SEC filing `url` for each agreement you cite.
+- Link each section or agreement you cite to its `pandects_url`. A section's link opens the
+  agreement on pandects.org at that section.
+- Also give the user the SEC filing `url` for each agreement you cite.
 
 ## Feedback
 
