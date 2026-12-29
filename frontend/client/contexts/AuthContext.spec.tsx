@@ -387,7 +387,7 @@ it.each(["u2", "u1", "anonymous"])("keeps reader Find only for its owner after s
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   vi.stubGlobal("fetch", vi.fn(async (url) => {
     if (String(url).endsWith("/reader-index")) return new Response(null, { status: 404 });
-    if (String(url).endsWith("/agreements/A")) {
+    if (String(url).split("?")[0].endsWith("/agreements/A")) {
       return Response.json({
         xml: '<document><body><article uuid="a" title="Article I"><section uuid="s" title="Section 1"><text>Hello world.</text></section></article></body></document>',
         target: "Acme Corp", acquirer: "Buyer Inc", is_redacted: false, year: 2020,

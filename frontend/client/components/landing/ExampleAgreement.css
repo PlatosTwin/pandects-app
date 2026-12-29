@@ -1,3 +1,5 @@
+@import "../deal-sources/sourced-value.css";
+
 .example {
   padding-block: clamp(34px, 4.4vw, 64px) clamp(44px, 5.4vw, 80px);
   scroll-margin-top: 60px;

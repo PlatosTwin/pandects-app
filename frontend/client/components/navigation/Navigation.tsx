@@ -50,11 +50,11 @@ function NavigationComponent() {
           aria-label="Pandects home"
           className="flex shrink-0 items-center gap-[9px] rounded-md focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           onClick={(event) => {
-            const [press] = event.currentTarget.firstElementChild?.getAnimations?.() ?? [];
-            if (press) {
-              press.currentTime = 0;
+            // Finishing first makes play() start over during a run too.
+            event.currentTarget.getAnimations?.({ subtree: true }).forEach((press) => {
+              press.finish();
               press.play();
-            }
+            });
             trackEvent("logo_click", {
               from_path: location.pathname,
               to_path: "/",

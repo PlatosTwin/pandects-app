@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import type { DealSource } from "@/lib/deal-sources";
-import "./sources.css";
 
 const loadCard = () => import("./SourceCard");
 const SourceCard = lazy(loadCard);

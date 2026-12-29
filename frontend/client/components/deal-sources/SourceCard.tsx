@@ -3,6 +3,7 @@ import { ExternalLink } from "@/components/ui/external-link";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { publisher, type DealSource } from "@/lib/deal-sources";
 import { formatDateValue } from "@/lib/format-utils";
+import "./source-card.css";
 
 interface SourceCardProps {
   label: string;
