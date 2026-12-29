@@ -37,12 +37,14 @@ def _item(
     page_count: int = 100,
     ingested: datetime | None = None,
     url: str | None = None,
+    secondary_filing_url: str | None = None,
 ) -> _CorpusItem:
     resolved_url = url or f"https://example.com/{uuid}-dir/{uuid}.htm"
     return _CorpusItem(
         agreement=_CorpusAgreement(
             agreement_uuid=uuid,
             url=resolved_url,
+            secondary_filing_url=secondary_filing_url,
             filing_date=filing,
             ingested_date=ingested,
             target=target,
@@ -63,6 +65,65 @@ def _item(
 
 
 class PlanCorpusDedupeTests(unittest.TestCase):
+    def test_batch_secondary_urls_protect_siblings_in_corpus(self) -> None:
+        text = _text(0, 2000)
+        filed = date(2021, 4, 8)
+        accession = "https://example.com/filing"
+        refiled = _item("c", text, filing=filed, secondary_filing_url=f"{accession}/ex2-1.htm")
+        sibling = _item("b", text, filing=filed, url=f"{accession}/ex2-2.htm")
+        other_copy = _item("d", text, filing=filed, secondary_filing_url=sibling.agreement.url)
+        for other in (sibling, other_copy):
+            for new in (refiled, other):
+                self.assertEqual(
+                    _plan_corpus_dedupe({new.agreement.agreement_uuid}, [refiled, other]),
+                    ([], []),
+                )
+
+    def test_refiling_cannot_join_sibling_exhibits_even_when_only_it_is_new(self) -> None:
+        text = _text(0, 2000)
+        filed = date(2021, 4, 8)
+        accession = "https://example.com/filing"
+        first = _item("a", text, filing=filed, url=f"{accession}/ex2-1.htm")
+        second = _item("b", text, filing=filed, url=f"{accession}/ex2-2.htm")
+        refiled = _item("c", text, filing=date(2021, 4, 9))
+        for items in itertools.permutations([first, second, refiled]):
+            resolutions, reviews = _plan_corpus_dedupe({"c"}, items)
+            self.assertEqual(resolutions, [])
+            self.assertEqual(
+                [(r.new_agreement_uuid, r.existing_agreement_uuid) for r in reviews],
+                [("c", "a"), ("c", "b")],
+            )
+            self.assertTrue(all("same_accession_siblings" in r.reason for r in reviews))
+
+    def test_missing_parties_cannot_bridge_a_metadata_conflict(self) -> None:
+        text = _text(0, 2000)
+        filed = date(2021, 4, 8)
+        first = _item("a", text, filing=filed, target="North")
+        second = _item("b", text, filing=filed, target="South")
+        unknown = _item("c", text, filing=filed)
+        for scope in ({"c"}, {"a", "b", "c"}):
+            resolutions, reviews = _plan_corpus_dedupe(scope, [first, second, unknown])
+            self.assertEqual(resolutions, [])
+            self.assertEqual(len(reviews), 2 if scope == {"c"} else 3)
+            self.assertTrue(all("party_metadata_conflict" in r.reason for r in reviews))
+            if "a" in scope:
+                self.assertEqual(reviews[0].reason, "party_metadata_conflict")
+
+    def test_ambiguous_group_does_not_stop_a_separate_confirmed_group(self) -> None:
+        text = _text(0, 2000)
+        filed = date(2021, 4, 8)
+        first = _item("a", text, filing=filed, parties=frozenset({"ALPHA NORTH"}))
+        second = _item("b", text, filing=filed, parties=frozenset({"ALPHA SOUTH"}))
+        unknown = _item("c", text, filing=filed)
+        copies = [
+            _item(uid, _text(4000, 2000), filing=date(2021, 5, day))
+            for day, uid in enumerate(("x", "y", "z"), 1)
+        ]
+        resolutions, reviews = _plan_corpus_dedupe({"c", "z"}, [first, second, unknown, *copies])
+        self.assertEqual([(r.survivor_uuid, r.loser_uuid) for r in resolutions], [("z", "x"), ("z", "y")])
+        self.assertEqual(len(reviews), 2)
+        self.assertTrue(all("cover_party_conflict" in r.reason for r in reviews))
+
     def test_cross_day_duplicate_far_beyond_thirty_days_is_caught(self) -> None:
         # Re-filed exhibit copies months later were structurally invisible to
         # the old +/-30-day window; the corpus-wide plan must catch them.

@@ -29,6 +29,7 @@ from etl.domain.dedupe_signatures import (
     LSH_INDEX_THRESHOLD,
     MINHASH_NUM_PERM,
     DuplicateAction,
+    DuplicateDecision,
     SurvivorCandidate,
     decide_duplicate,
     normalize_party_name,
@@ -36,6 +37,7 @@ from etl.domain.dedupe_signatures import (
     pick_survivor,
     same_edgar_accession,
 )
+from etl.domain.staging_dedupe import first_unconfirmed_pair
 from etl.models.exhibit_classifier.exhibit_classifier import ExhibitClassifier
 from etl.models.exhibit_classifier.exhibit_classifier_constants import EXHIBIT_CLASSIFIER_PATH
 from etl.utils.agreement_signature_store import (
@@ -109,6 +111,7 @@ class _CorpusAgreement:
     ingested_date: datetime | None
     target: str | None
     acquirer: str | None
+    secondary_filing_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -180,7 +183,7 @@ def _select_edgar_agreements(
 ) -> list[_CorpusAgreement]:
     sql = text(
         f"""
-        SELECT agreement_uuid, url, filing_date, ingested_date, target, acquirer
+        SELECT agreement_uuid, url, secondary_filing_url, filing_date, ingested_date, target, acquirer
         FROM {agreements_table}
         WHERE source <=> 'edgar'
           AND filing_date IS NOT NULL
@@ -191,6 +194,7 @@ def _select_edgar_agreements(
         _CorpusAgreement(
             agreement_uuid=str(row["agreement_uuid"]),
             url=str(row["url"]),
+            secondary_filing_url=cast(str | None, row["secondary_filing_url"]),
             filing_date=_normalize_date(row["filing_date"]),
             ingested_date=_normalize_datetime(row["ingested_date"]),
             target=cast(str | None, row["target"]),
@@ -219,6 +223,31 @@ def _normalized_party_pair(agreement: _CorpusAgreement) -> tuple[str, str] | Non
     if not target or not acquirer:
         return None
     return target, acquirer
+
+
+def _corpus_pair_decision(
+    left: _CorpusItem, right: _CorpusItem, *, party_match: bool = False
+) -> DuplicateDecision:
+    a, b = left.agreement, right.agreement
+    # A batch may have kept another filer's copy as the primary URL.
+    siblings = any(
+        same_edgar_accession(first, second)
+        for first in (a.url, a.secondary_filing_url)
+        for second in (b.url, b.secondary_filing_url)
+        if first and second and first != second
+    )
+    left_key = (a.filing_date, a.ingested_date or datetime.min, a.url)
+    right_key = (b.filing_date, b.ingested_date or datetime.min, b.url)
+    newer, older = (left, right) if left_key >= right_key else (right, left)
+    return decide_duplicate(
+        newer.stored.signature,
+        newer.stored.cover,
+        older.stored.signature,
+        older.stored.cover,
+        party_match=party_match,
+        party_conflict=party_metadata_conflict(a.target, a.acquirer, b.target, b.acquirer),
+        same_accession=siblings,
+    )
 
 
 def _plan_corpus_dedupe(
@@ -263,7 +292,7 @@ def _plan_corpus_dedupe(
         )
         parent[loser.agreement_uuid] = survivor.agreement_uuid
 
-    reviews: list[_ReviewFlag] = []
+    matches: list[tuple[str, str, DuplicateDecision]] = []
     seen_pairs: set[frozenset[str]] = set()
 
     for new_uuid in sorted(new_agreement_uuids):
@@ -289,58 +318,30 @@ def _plan_corpus_dedupe(
             if pair in seen_pairs:
                 continue
             seen_pairs.add(pair)
-            other_item = items_by_uuid[other_uuid]
-            new_key = (
-                new_item.agreement.filing_date,
-                new_item.agreement.ingested_date or datetime.min,
+            decision = _corpus_pair_decision(
+                new_item, items_by_uuid[other_uuid], party_match=other_uuid in party_candidates
             )
-            other_key = (
-                other_item.agreement.filing_date,
-                other_item.agreement.ingested_date or datetime.min,
-            )
-            if new_key >= other_key:
-                newer_item, older_item = new_item, other_item
-            else:
-                newer_item, older_item = other_item, new_item
-            decision = decide_duplicate(
-                newer_item.stored.signature,
-                newer_item.stored.cover,
-                older_item.stored.signature,
-                older_item.stored.cover,
-                party_match=other_uuid in party_candidates,
-                party_conflict=party_metadata_conflict(
-                    new_item.agreement.target,
-                    new_item.agreement.acquirer,
-                    other_item.agreement.target,
-                    other_item.agreement.acquirer,
-                ),
-                same_accession=same_edgar_accession(
-                    new_item.agreement.url, other_item.agreement.url
-                ),
-            )
+            if decision.action is DuplicateAction.NONE:
+                continue
+            matches.append((new_uuid, other_uuid, decision))
             if decision.action is DuplicateAction.AUTO_DEDUPE:
                 union(new_uuid, other_uuid)
-            elif decision.action is DuplicateAction.REVIEW:
-                reviews.append(
-                    _ReviewFlag(
-                        new_agreement_uuid=new_uuid,
-                        new_url=new_item.agreement.url,
-                        existing_agreement_uuid=other_uuid,
-                        existing_url=other_item.agreement.url,
-                        jaccard=decision.scores.jaccard,
-                        containment=decision.scores.containment,
-                        fingerprint_match=decision.fingerprint_match,
-                        reason=decision.reason,
-                    )
-                )
 
     grouped: dict[str, list[str]] = {}
     for uuid in items_by_uuid:
         grouped.setdefault(find(uuid), []).append(uuid)
 
     resolutions: list[_DuplicateResolution] = []
+    conflicts: dict[str, str] = {}
     for root, group in sorted(grouped.items()):
         if len(group) < 2:
+            continue
+        conflict = first_unconfirmed_pair(
+            [items_by_uuid[uuid] for uuid in sorted(group)],
+            lambda a, b: _corpus_pair_decision(a, b).action is DuplicateAction.AUTO_DEDUPE,
+        )
+        if conflict:
+            conflicts[root] = "group_conflict:" + _corpus_pair_decision(*conflict).reason
             continue
         survivor_item = items_by_uuid[root]
         for loser_uuid in sorted(uuid for uuid in group if uuid != root):
@@ -350,6 +351,24 @@ def _plan_corpus_dedupe(
                     survivor_url=survivor_item.agreement.url,
                     loser_uuid=loser_uuid,
                     loser_url=items_by_uuid[loser_uuid].agreement.url,
+                )
+            )
+    # Review the original links to the new filing, even when the conflicting
+    # pair consists of two older filings outside this run's scan scope.
+    reviews: list[_ReviewFlag] = []
+    for new_uuid, other_uuid, decision in matches:
+        reason = decision.reason if decision.action is DuplicateAction.REVIEW else conflicts.get(find(new_uuid))
+        if reason is not None:
+            reviews.append(
+                _ReviewFlag(
+                    new_agreement_uuid=new_uuid,
+                    new_url=items_by_uuid[new_uuid].agreement.url,
+                    existing_agreement_uuid=other_uuid,
+                    existing_url=items_by_uuid[other_uuid].agreement.url,
+                    jaccard=decision.scores.jaccard,
+                    containment=decision.scores.containment,
+                    fingerprint_match=decision.fingerprint_match,
+                    reason=reason,
                 )
             )
     return resolutions, reviews

@@ -386,6 +386,15 @@ unreleased:
   severity: minor
   summary: 'Explain how to match API eligibility and industry grouping when analyzing the bulk tables.'
   tables: [xml, latest_sections_search, agreement_index_summary, agreement_target_industry_summary, agreement_industry_pairing_summary]
+- type: pipeline
+  severity: notable
+  summary: 'Keep conflicting groups of similar filings for review during ingestion.'
+  details: >
+    Every pair in a proposed group must qualify as duplicates. A match to
+    a third filing no longer suffices to combine two distinct exhibits
+    from one SEC filing. The rule applies within a batch and when comparing
+    new filings with the existing corpus.
+  tables: [agreements]
 
 releases:
 - version: '2026-12-26'

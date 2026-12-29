@@ -17,6 +17,7 @@ from etl.domain.dedupe_signatures import (
     compute_document_signature,
     extract_cover_identity,
 )
+from etl.domain.staging_dedupe import merge_batch_duplicates
 
 _FETCH_SETTINGS = StagingFetchSettings(
     rate_limit_max_requests=10, rate_limit_window_seconds=1.025, max_workers=1, use_keyword_filter=True
@@ -79,6 +80,30 @@ def _candidate(
 
 
 class StagingDedupTests(unittest.TestCase):
+    def test_third_copy_cannot_merge_two_exhibits_from_one_filing(self) -> None:
+        text = _text(0, 2000)
+        candidates = [
+            _candidate(f"https://example.com/{path}", text, filing_date="20210101", page_count=80)
+            for path in ("first/ex2-1.htm", "first/ex2-2.htm", "second/ex2-1.htm")
+        ]
+        for order in itertools.permutations(candidates):
+            survivors = merge_batch_duplicates(order)
+            self.assertEqual([row.candidate for row in survivors], list(order))
+            self.assertEqual([row.group_size for row in survivors], [1, 1, 1])
+            self.assertFalse(any(row.duplicate_urls for row in survivors))
+
+    def test_three_confirmed_copies_still_merge(self) -> None:
+        text = _text(0, 2000)
+        candidates = [
+            _candidate(f"https://example.com/{day}/ex2.htm", text, filing_date=f"2021010{day}", page_count=80)
+            for day in (1, 2, 3)
+        ]
+        for order in itertools.permutations(candidates):
+            survivors = merge_batch_duplicates(order)
+            self.assertEqual(len(survivors), 1)
+            self.assertIs(survivors[0].candidate, candidates[-1])
+            self.assertEqual(survivors[0].group_size, 3)
+
     def test_should_auto_verify_accepts_mixed_case_phrase_in_first_window(self) -> None:
         text = ("x" * 50) + "AgReEmEnT aNd PlAn Of MeRgEr" + (" y" * 600)
         self.assertTrue(should_auto_verify_agreement(text, 15))

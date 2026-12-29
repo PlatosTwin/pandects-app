@@ -85,21 +85,27 @@ describe("agreement contents", () => {
     expect(screen.getByRole("button", { description: "Matched" })).toBe(match);
   });
 
-  it("retains article and region navigation and expands filtered results", () => {
+  it("separates disclosure from navigation and keeps filtered results expanded", () => {
     const onSectionClick = vi.fn();
     const onAnchorClick = vi.fn();
     const props = { xmlContent: XML, onSectionClick, onAnchorClick };
     const { rerender } = render(<TableOfContents {...props} />);
-    const article = screen.getByRole("button", { name: /ARTICLE II EFFECT OF THE MERGER/ });
-    expect(article.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(article);
+    const toggle = screen.getByRole("button", { name: /^Expand ARTICLE II/ });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(onSectionClick).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /^Go to section: ARTICLE II/ }));
     expect(onSectionClick).toHaveBeenCalledWith("a2");
     expect(screen.getByText("Effect of the Merger.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Go to section: Body/ }));
-    expect(onAnchorClick).toHaveBeenCalledWith("agreement-region-body");
+    fireEvent.click(screen.getByRole("button", { name: "Collapse Body" }));
+    expect(onAnchorClick).not.toHaveBeenCalled();
     expect(screen.queryByText("Effect of the Merger.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Go to section: Body" }));
+    expect(onAnchorClick).toHaveBeenCalledWith("agreement-region-body");
     rerender(<TableOfContents {...props} visibleSectionUuids={new Set(["s21"])} />);
     expect(screen.getByText("Effect of the Merger.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^(Expand|Collapse)/ })).toBeNull();
     rerender(<TableOfContents {...props} visibleSectionUuids={new Set()} />);
     expect(screen.getByText("No sections of this type.")).toBeTruthy();
   });
@@ -113,7 +119,7 @@ describe("agreement contents", () => {
     );
     const panel = screen.getByRole("complementary", { name: "Contents" });
     const scroller = panel.lastElementChild as HTMLElement;
-    const article = screen.getByRole("button", { name: /ARTICLE II/ });
+    const article = screen.getByRole("button", { name: /^Go to section: ARTICLE II/ }).parentElement!;
     const section = screen.getByRole("button", { name: /Section 1.07/ });
     // jsdom does not lay out the wrapped heading or apply the Tailwind utilities.
     scroller.style.overflowY = "auto";

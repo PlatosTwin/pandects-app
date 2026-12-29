@@ -11,7 +11,7 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-52 changes: 2 breaking, 28 notable, 22 minor.
+53 changes: 2 breaking, 29 notable, 22 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
@@ -19,7 +19,7 @@ the MCP surface. Machine-readable version:
 | API | 1 | 13 | 9 | 23 |
 | MCP | 1 | 13 | 7 | 21 |
 | Docs | – | – | 4 | 4 |
-| Pipeline | – | 1 | 2 | 3 |
+| Pipeline | – | 2 | 2 | 4 |
 
 ### Breaking (2)
 
@@ -35,7 +35,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (28)
+### Notable (29)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -150,6 +150,12 @@ the MCP surface. Machine-readable version:
 - **Pipeline:** Public SQL exports omit database triggers, routines, and events.
 
   Some triggers referred to the original database or its users and could stop an import into a new database. For earlier downloads, use the import command in the Bulk Data Schema guide to skip these triggers. The tables and their rows are unchanged.
+
+- **Pipeline:** Keep conflicting groups of similar filings for review during ingestion.
+
+  Every pair in a proposed group must qualify as duplicates. A match to a third filing no longer suffices to combine two distinct exhibits from one SEC filing. The rule applies within a batch and when comparing new filings with the existing corpus.
+
+  **Tables:** `agreements`
 
 ### Minor (22)
 

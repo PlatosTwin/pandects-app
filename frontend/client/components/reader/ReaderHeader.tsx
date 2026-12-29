@@ -51,6 +51,7 @@ interface ReaderHeaderProps {
   findButtonRef: Ref<HTMLButtonElement>;
   onOpenFind: () => void;
   contentsOpen: boolean;
+  contentsButtonRef: Ref<HTMLButtonElement>;
   showContentsPanel: boolean;
   onToggleContents: () => void;
   /** Deal details: a popover here on desktop, a sheet (opened from the menu) on phones. */
@@ -91,6 +92,7 @@ export function ReaderHeader({
   findButtonRef,
   onOpenFind,
   contentsOpen,
+  contentsButtonRef,
   showContentsPanel,
   onToggleContents,
   details,
@@ -176,6 +178,7 @@ export function ReaderHeader({
 
           <div hidden={findOnly} className={findOnly ? undefined : "contents"}>
             <Button
+              ref={contentsButtonRef}
               type="button"
               variant="ghost"
               size="sm"
@@ -185,6 +188,7 @@ export function ReaderHeader({
               )}
               onClick={onToggleContents}
               aria-expanded={isDesktopContents ? contentsOpen : undefined}
+              aria-haspopup={isDesktopContents ? undefined : "dialog"}
               aria-label="Contents"
             >
               <ListTree className="h-4 w-4" aria-hidden="true" />

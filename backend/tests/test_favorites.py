@@ -711,6 +711,94 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
         )
         assert_error(self, res, 404, "not_found")
 
+    def test_bulk_actions_batch_queries_and_ignore_duplicate_assignments(self):
+        client = self._client_with_bearer()
+        original = client.get("/v1/me/favorite-projects").get_json()["projects"][0]["id"]
+        first, second = [
+            client.post("/v1/me/favorite-projects", json={"name": name}).get_json()["project"]["id"]
+            for name in ("Review", "Research")
+        ]
+        tag = client.post("/v1/me/tags", json={"name": "Read"}).get_json()["tag"]["id"]
+        ids = [
+            client.post("/v1/me/favorites", json={
+                "item_type": "agreement", "item_uuid": f"11111111-1111-1111-1111-{i:012d}",
+            }).get_json()["favorite"]["id"]
+            for i in range(12)
+        ]
+        with self.app.app_context():
+            engine = db.engines["auth"]
+
+        def bulk(path: str, **params: object):
+            statements: list[str] = []
+
+            def record(_conn: object, _cursor: object, statement: str, *_args: object) -> None:
+                if "favorite" in statement.lower():
+                    statements.append(statement)
+
+            event.listen(engine, "before_cursor_execute", record)
+            try:
+                response = client.post(
+                    f"/v1/me/favorites/bulk-{path}",
+                    json={"favorite_ids": [*ids, ids[0]], **params},
+                )
+            finally:
+                event.remove(engine, "before_cursor_execute", record)
+            self.assertEqual(response.status_code, 200)
+            self.assertLessEqual(len(statements), 6, statements)
+            body = response.get_json()
+            self.assertCountEqual(body["favorite_ids"], ids)
+            return body
+
+        for _ in range(2):
+            copied = bulk("copy", project_ids=[first, original, second, first])
+            self.assertEqual(copied["copied"], len(ids))
+            self.assertEqual(copied["project_ids"], [first, original, second, first])
+        for fav in client.get("/v1/me/favorites").get_json()["favorites"]:
+            self.assertEqual(fav["project_id"], original)
+            self.assertCountEqual(fav["project_ids"], [first, second, original])
+
+        moved = bulk("move", project_id=second)
+        self.assertEqual(moved["moved"], len(ids))
+        self.assertEqual(moved["project_id"], second)
+        for fav in client.get("/v1/me/favorites").get_json()["favorites"]:
+            self.assertEqual(fav["project_id"], second)
+            self.assertEqual(fav["project_ids"], [second])
+
+        for operation in ("add", "add", "remove"):
+            tagged = bulk("tags", action=operation, tag_ids=[tag, tag])
+            self.assertEqual(tagged["updated"], len(ids))
+            self.assertEqual(tagged["tag_ids"], [tag])
+            for favorite_id in ids:
+                tags = tagged["tags_by_favorite"][favorite_id]
+                self.assertEqual([item["id"] for item in tags], [tag] if operation == "add" else [])
+
+    def test_bulk_project_changes_reject_mixed_ownership_before_writing(self):
+        client = self._client_with_bearer()
+        other = self.app.test_client()
+        token = self._create_user_and_bearer(email="other@example.com")
+        other.environ_base["HTTP_AUTHORIZATION"] = f"Bearer {token}"
+        item = {"item_type": "agreement", "item_uuid": "11111111-1111-1111-1111-111111111111"}
+        mine, theirs = [
+            c.post("/v1/me/favorites", json=item).get_json()["favorite"]["id"]
+            for c in (client, other)
+        ]
+        project, foreign = [
+            c.post("/v1/me/favorite-projects", json={"name": "Review"}).get_json()["project"]["id"]
+            for c in (client, other)
+        ]
+        before = client.get("/v1/me/favorites").get_json()
+        for path, favorites, params in (
+            ("copy", [mine, theirs], {"project_ids": [project]}),
+            ("copy", [mine], {"project_ids": [project, foreign]}),
+            ("move", [mine, theirs], {"project_id": project}),
+            ("move", [mine], {"project_id": foreign}),
+        ):
+            res = client.post(
+                f"/v1/me/favorites/bulk-{path}", json={"favorite_ids": favorites, **params}
+            )
+            assert_error(self, res, 404, "not_found")
+            self.assertEqual(client.get("/v1/me/favorites").get_json(), before)
+
     def test_project_crud_filter_and_bulk_move(self):
         client = self._client_with_bearer()
 

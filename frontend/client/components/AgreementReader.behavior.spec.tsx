@@ -1367,6 +1367,40 @@ describe("AgreementReader reading tools", () => {
     await toggleBodyOnly();
     expect(panel.getByRole("button", front)).toBeTruthy();
     await screen.findByText("1 of 1");
+    fireEvent.click(panel.getByRole("button", { name: "Hide contents" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Contents" }));
+  });
+
+  it.each([375, 820])("browses another article in Contents before jumping at %i px", async (width) => {
+    vi.stubGlobal("innerWidth", width);
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width") && width < 768,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    renderReader("/agreements/A", "s1");
+    await documentRendered();
+    await waitFor(() => expect(scrollTops().at(-1)).toBe(TOPS.s1 - LANDING_OFFSET));
+    const trigger = screen.getByRole("button", { name: "Contents" });
+    const openContents = async () => {
+      fireEvent.click(trigger);
+      return within(await screen.findByRole("dialog", { name: "Contents" }));
+    };
+    const sheet = await openContents();
+    const toggle = sheet.getByRole("button", { name: "Expand ARTICLE V COVENANTS" });
+    toggle.focus();
+    fireEvent.click(toggle);
+    expect(document.activeElement).toBe(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(scrollTops().at(-1)).toBe(TOPS.s1 - LANDING_OFFSET);
+    fireEvent.click(sheet.getByRole("button", { name: "Go to section: Section 5.3 Access" }));
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(scrollTops().at(-1)).toBe(TOPS.s53 - LANDING_OFFSET);
+
+    const reopened = await openContents();
+    fireEvent.click(reopened.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(scrollTops().at(-1)).toBe(TOPS.s53 - LANDING_OFFSET);
   });
 
   it("exposes section actions without hover on a touch tablet", async () => {

@@ -41,7 +41,8 @@ export function CheckboxFilter({
   asyncSearch,
 }: CheckboxFilterProps) {
   const labelId = useId();
-  const listId = useId();
+  const triggerId = useId();
+  const valueId = useId();
   const [open, setOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const query = searchTerm.trim();
@@ -111,6 +112,7 @@ export function CheckboxFilter({
     <div className={cn("flex flex-col gap-2", className)}>
       <label
         id={labelId}
+        htmlFor={triggerId}
         className="text-[13px] font-medium text-muted-foreground"
       >
         {label}
@@ -129,11 +131,8 @@ export function CheckboxFilter({
         <PopoverTrigger asChild>
           <button
             type="button"
-            role="combobox"
-            aria-expanded={open}
-            aria-controls={listId}
-            aria-labelledby={labelId}
-            aria-haspopup="listbox"
+            id={triggerId}
+            aria-describedby={valueId}
             aria-disabled={disabled}
             disabled={disabled}
             className={cn(
@@ -142,7 +141,7 @@ export function CheckboxFilter({
               "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-background",
             )}
           >
-            <span className="truncate">{selectedLabel}</span>
+            <span id={valueId} className="truncate">{selectedLabel}</span>
             <ChevronDown
               className={cn(
                 "h-4 w-4 text-muted-foreground transition-transform",
@@ -158,7 +157,11 @@ export function CheckboxFilter({
           aria-labelledby={labelId}
           className="w-(--radix-popover-trigger-width) p-0"
         >
-          <Command className="max-h-(--radix-popover-content-available-height)" shouldFilter={!hideSearch && !asyncSearch}>
+          <Command
+            label={`Search ${label}`}
+            className="max-h-(--radix-popover-content-available-height)"
+            shouldFilter={!hideSearch && !asyncSearch}
+          >
             {!hideSearch && (
               <CommandInput
                 placeholder={`Search ${pluralize(formatFilterOption(label.toLowerCase()))}...`}
@@ -166,7 +169,7 @@ export function CheckboxFilter({
                 onValueChange={setSearchTerm}
               />
             )}
-            <CommandList id={listId}>
+            <CommandList>
               <CommandEmpty>
                 {asyncLoading
                   ? `Loading ${pluralize(formatFilterOption(label.toLowerCase()))}...`

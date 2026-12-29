@@ -208,6 +208,20 @@ describe("SearchSidebar", () => {
     }
   });
 
+  it.each(["Target", "Acquirer Industry", "Target Counsel"])("names the %s search and connects both controls to their popups", async (label) => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    renderRail();
+    if (!label.includes("Counsel")) fireEvent.click(screen.getByRole("button", { name: "Parties" }));
+    const trigger = screen.getByRole("button", { name: label });
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole("dialog", { name: label });
+    expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(document.getElementById(trigger.getAttribute("aria-controls")!)).toBe(dialog);
+    const input = within(dialog).getByRole("combobox", { name: `Search ${label}` });
+    expect(document.getElementById(input.getAttribute("aria-controls")!)).toBe(within(dialog).getByRole("listbox"));
+    await waitFor(() => expect(document.activeElement).toBe(input));
+  });
+
   it("never toggles an old party when Enter arrives before new suggestions", async () => {
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
     onTestFinished(() => { Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"); });
@@ -216,7 +230,7 @@ describe("SearchSidebar", () => {
       filters: { ...createEmptySearchFilters(), target: ["Alpha"] },
       loadTargetOptions: async (query) => query ? ["Beta"] : ["Alpha", "Gamma"],
     });
-    fireEvent.click(screen.getByRole("combobox", { name: "Target" }));
+    fireEvent.click(screen.getByRole("button", { name: "Target", description: "Alpha" }));
     expect(await screen.findByRole("option", { name: "Gamma" })).toBeTruthy();
     const input = screen.getByPlaceholderText("Search Targets...");
     fireEvent.change(input, { target: { value: "Bet" } });

@@ -2,9 +2,10 @@
 """Merge same-batch copies of one agreement before staging. Pure: no I/O."""
 
 import datetime
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import cast
+from itertools import combinations
+from typing import TypeVar, cast
 
 from datasketch import MinHashLSH
 
@@ -20,6 +21,24 @@ from etl.domain.dedupe_signatures import (
     same_edgar_accession,
 )
 from etl.domain.f_xml import get_uuid
+
+_Member = TypeVar("_Member")
+
+
+def first_unconfirmed_pair(
+    group: Sequence[_Member],
+    can_merge: Callable[[_Member, _Member], bool],
+) -> tuple[_Member, _Member] | None:
+    """A chain of confirmed pairs can still join distinct agreements.
+
+    Both staging passes form groups from confirmed pairs. For three or
+    more members, check even the pairs the candidate search did not visit.
+    """
+    if len(group) > 2:
+        for left, right in combinations(group, 2):
+            if not can_merge(left, right):
+                return left, right
+    return None
 
 
 @dataclass
@@ -177,8 +196,14 @@ def merge_batch_duplicates(
             groups[root] = []
         groups[root].append((idx, candidate))
 
-    survivors: list[BatchSurvivor] = []
-    for _, group in groups.items():
+    survivors: dict[int, BatchSurvivor] = {}
+    for root, group in groups.items():
+        if first_unconfirmed_pair(group, lambda a, b: _should_merge_batch_pair(*a, *b)):
+            # Keep every exhibit for corpus review, in its original batch position.
+            for idx, candidate in group:
+                survivors[idx] = BatchSurvivor(candidate=candidate, duplicate_urls=[], group_size=1)
+            continue
+
         # Stable order: filing_date, then original index (.idx file order)
         group.sort(key=lambda x: (x[1].filing_date, x[0]))
 
@@ -199,8 +224,6 @@ def merge_batch_duplicates(
                 c.candidate_url for _, c in group if c.candidate_url != primary.candidate_url
             ]
 
-        survivors.append(
-            BatchSurvivor(candidate=primary, duplicate_urls=other_urls, group_size=len(group))
-        )
+        survivors[root] = BatchSurvivor(candidate=primary, duplicate_urls=other_urls, group_size=len(group))
 
-    return survivors
+    return [survivors[idx] for idx in sorted(survivors)]

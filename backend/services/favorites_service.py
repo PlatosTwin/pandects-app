@@ -20,7 +20,7 @@ from datetime import datetime
 from typing import Any, cast
 
 from marshmallow import Schema
-from sqlalchemy import func
+from sqlalchemy import func, insert
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from backend.services.filtering import agreement_is_public_eligible_expr
@@ -172,15 +172,20 @@ def _owned_favorite(deps: FavoritesDeps, *, user_id: str, favorite_id: str) -> A
     return fav
 
 
-def _owned_favorites_exactly(deps: FavoritesDeps, *, user_id: str, favorite_ids: list[str]) -> list[Any]:
+def _update_owned_favorites(
+    deps: FavoritesDeps, *, user_id: str, favorite_ids: list[str], project_id: str | None = None
+) -> list[str]:
+    """Validate the whole batch before writing. Keep only IDs so commit cannot trigger per-row reloads."""
     favorite = cast(Any, deps.Favorite)
-    rows = cast(
-        list[Any],
-        favorite.query.filter(favorite.user_id == user_id, favorite.id.in_(favorite_ids)).all(),
-    )
-    if {row.id for row in rows} != set(favorite_ids):
+    owned = favorite.query.filter(favorite.user_id == user_id, favorite.id.in_(favorite_ids))
+    ids = [row.id for row in owned.with_entities(favorite.id).all()]
+    if set(ids) != set(favorite_ids):
         raise FavoritesError(404, "One or more favorites not found.")
-    return rows
+    updates: dict[str, object] = {"updated_at": deps._utc_now()}
+    if project_id is not None:
+        updates["project_id"] = project_id
+    owned.update(updates, synchronize_session=False)
+    return ids
 
 
 def _owned_tag_ids_exactly(deps: FavoritesDeps, *, user_id: str, tag_ids: list[str]) -> list[str]:
@@ -724,23 +729,19 @@ def bulk_move_favorites(
     project = _owned_project(deps, user_id=user_id, project_id=project_id)
     if project is None:
         raise FavoritesError(404, "Project not found.")
-    rows = _owned_favorites_exactly(deps, user_id=user_id, favorite_ids=favorite_ids)
-    now = deps._utc_now()
+    project_id = project.id
+    ids = _update_owned_favorites(deps, user_id=user_id, favorite_ids=favorite_ids, project_id=project_id)
     session = db_session(deps)
     assignment_model = cast(Any, deps.FavoriteProjectAssignment)
-    for fav in rows:
-        fav.project_id = project.id
-        fav.updated_at = now
-        session.query(assignment_model).filter_by(favorite_id=fav.id).delete(
-            synchronize_session=False
-        )
-        ensure_favorite_project_assignment(deps, favorite_id=fav.id, project_id=project.id)
+    session.query(assignment_model).filter(assignment_model.favorite_id.in_(ids)).delete(
+        synchronize_session=False
+    )
+    session.execute(
+        insert(assignment_model),
+        [{"favorite_id": favorite_id, "project_id": project_id} for favorite_id in ids],
+    )
     session.commit()
-    return {
-        "project_id": project.id,
-        "favorite_ids": [row.id for row in rows],
-        "moved": len(rows),
-    }
+    return {"project_id": project_id, "favorite_ids": ids, "moved": len(ids)}
 
 
 def bulk_copy_favorites(
@@ -755,20 +756,27 @@ def bulk_copy_favorites(
             project_model.id.in_(project_ids),
         ).all(),
     )
-    if {project.id for project in projects} != set(project_ids):
+    valid_project_ids = {project.id for project in projects}
+    if valid_project_ids != set(project_ids):
         raise FavoritesError(404, "One or more projects not found.")
-    rows = _owned_favorites_exactly(deps, user_id=user_id, favorite_ids=favorite_ids)
+    ids = _update_owned_favorites(deps, user_id=user_id, favorite_ids=favorite_ids)
     session = db_session(deps)
-    for fav in rows:
-        for project_id in project_ids:
-            ensure_favorite_project_assignment(deps, favorite_id=fav.id, project_id=project_id)
-        fav.updated_at = deps._utc_now()
+    assignment = cast(Any, deps.FavoriteProjectAssignment)
+    existing = set(
+        session.query(assignment.favorite_id, assignment.project_id)
+        .filter(assignment.favorite_id.in_(ids), assignment.project_id.in_(valid_project_ids))
+        .all()
+    )
+    missing = [
+        {"favorite_id": favorite_id, "project_id": project_id}
+        for favorite_id in ids
+        for project_id in valid_project_ids
+        if (favorite_id, project_id) not in existing
+    ]
+    if missing:
+        session.execute(insert(assignment), missing)
     session.commit()
-    return {
-        "project_ids": project_ids,
-        "favorite_ids": [row.id for row in rows],
-        "copied": len(rows),
-    }
+    return {"project_ids": project_ids, "favorite_ids": ids, "copied": len(ids)}
 
 
 def bulk_update_favorite_tags(
@@ -780,12 +788,11 @@ def bulk_update_favorite_tags(
     action: str,
 ) -> dict[str, object]:
     """Add (``action == "add"``) or remove ``tag_ids`` on every favorite."""
-    rows = _owned_favorites_exactly(deps, user_id=user_id, favorite_ids=favorite_ids)
     valid_tag_ids = _owned_tag_ids_exactly(deps, user_id=user_id, tag_ids=tag_ids)
+    ids = _update_owned_favorites(deps, user_id=user_id, favorite_ids=favorite_ids)
 
     session = db_session(deps)
     assignment_model = cast(Any, deps.FavoriteTagAssignment)
-    now = deps._utc_now()
     if action == "add":
         existing = {
             (favorite_id, tag_id)
@@ -793,33 +800,31 @@ def bulk_update_favorite_tags(
                 assignment_model.favorite_id,
                 assignment_model.tag_id,
             )
-            .filter(assignment_model.favorite_id.in_(favorite_ids))
+            .filter(assignment_model.favorite_id.in_(ids))
             .filter(assignment_model.tag_id.in_(valid_tag_ids))
             .all()
         }
-        for favorite_id in favorite_ids:
-            for tag_id in valid_tag_ids:
-                if (favorite_id, tag_id) in existing:
-                    continue
-                assignment = assignment_model()
-                assignment.favorite_id = favorite_id
-                assignment.tag_id = tag_id
-                session.add(assignment)
+        missing = [
+            {"favorite_id": favorite_id, "tag_id": tag_id}
+            for favorite_id in ids
+            for tag_id in valid_tag_ids
+            if (favorite_id, tag_id) not in existing
+        ]
+        if missing:
+            session.execute(insert(assignment_model), missing)
     else:
         session.query(assignment_model).filter(
-            assignment_model.favorite_id.in_(favorite_ids),
+            assignment_model.favorite_id.in_(ids),
             assignment_model.tag_id.in_(valid_tag_ids),
         ).delete(synchronize_session=False)
-    for fav in rows:
-        fav.updated_at = now
     session.commit()
-    tag_map = load_tags_for_favorites(deps, favorite_ids=[row.id for row in rows])
+    tag_map = load_tags_for_favorites(deps, favorite_ids=ids)
     return {
         "action": action,
         "tag_ids": valid_tag_ids,
-        "favorite_ids": [row.id for row in rows],
-        "tags_by_favorite": {row.id: tag_map.get(row.id, []) for row in rows},
-        "updated": len(rows),
+        "favorite_ids": ids,
+        "tags_by_favorite": {favorite_id: tag_map.get(favorite_id, []) for favorite_id in ids},
+        "updated": len(ids),
     }
 
 

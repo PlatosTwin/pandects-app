@@ -123,6 +123,7 @@ export function AgreementReader({
   const [, startDocTransition] = useTransition();
 
   const headerRef = useRef<HTMLElement>(null);
+  const contentsButtonRef = useRef<HTMLButtonElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const matchDockRef = useRef<HTMLDivElement>(null);
 
@@ -279,6 +280,7 @@ export function AgreementReader({
     if (isDesktopContents) setContentsOpen(!contentsOpen);
     else setTocSheetOpen(true);
   };
+  const focusContentsButton = () => contentsButtonRef.current?.focus({ preventScroll: true });
 
   // ---- Render ----------------------------------------------------------------
   if (isLoading && !agreement) {
@@ -425,6 +427,7 @@ export function AgreementReader({
         findButtonRef={findButtonRef}
         onOpenFind={openFind}
         contentsOpen={contentsOpen}
+        contentsButtonRef={contentsButtonRef}
         showContentsPanel={showContentsPanel}
         onToggleContents={toggleContents}
         details={details}
@@ -485,7 +488,10 @@ export function AgreementReader({
         )}
       >
         {showContentsPanel ? (
-          <ReaderContentsPanel stickyBottom={stickyBottom} onHide={() => setContentsOpen(false)}>
+          <ReaderContentsPanel stickyBottom={stickyBottom} onHide={() => {
+            setContentsOpen(false);
+            focusContentsButton();
+          }}>
             {contents}
           </ReaderContentsPanel>
         ) : null}
@@ -553,6 +559,10 @@ export function AgreementReader({
         <SheetContent
           side="left"
           className="flex w-[min(356px,100vw)] flex-col gap-0 overflow-hidden p-0"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            focusContentsButton();
+          }}
           onOpenAutoFocus={(event) => {
             const current = (event.target as HTMLElement).querySelector<HTMLElement>('button[aria-current="true"]');
             if (current) {
