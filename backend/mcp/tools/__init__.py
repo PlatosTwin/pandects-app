@@ -241,6 +241,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
             description=(
                 "Search sections by literal text, clause-family taxonomy node (standard_id), or agreement filters. "
                 "Combine text and taxonomy filters to find specific drafting language. "
+                "Find extra fields in results[].metadata, except transaction_price_total, which stays on the result itself. "
                 "`text_query` supports phrase, all-terms, and any-terms matching. Append `*` only to the end of a word for prefix matching. "
                 f"With `text_query`, the last supported page is {MAX_TEXT_SEARCH_PAGE}. For more results, split the search into "
                 "filing date ranges with filed_after (inclusive) and filed_before (exclusive)."

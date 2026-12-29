@@ -287,6 +287,8 @@ the MCP surface. Machine-readable version:
 
 - **MCP:** Clarify what the corpus totals count and where section results report the transaction price.
 
+  The section search tool explains which fields appear under metadata and keeps its input descriptions short enough to display in Codex.
+
 - **Docs:** Clarify when the API returns the release hash.
 
   The API can omit X-Pandects-Dump-Hash and dump_version if the release manifest is unavailable. This corrects the documentation. API behavior is unchanged.

@@ -90,7 +90,7 @@ _PER_TOOL: dict[str, dict[str, str]] = {
             "(max 4, stems of 3+ chars). Not semantic."
         ),
         "text_match_mode": "phrase keeps term order.",
-        "metadata": "Extra fields under results[].metadata. transaction_price_total is always on the result itself.",
+        "metadata": "Additional agreement fields.",
         "include_xml": "Include full section XML (large).",
         "include_snippet": "Add a snippet, matched_terms and monetary_values to each result.",
         "snippet_focus_terms": "Snippet focus terms (default: text_query terms).",
