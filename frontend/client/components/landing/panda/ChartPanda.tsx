@@ -1,36 +1,11 @@
 import { startTransition, useEffect, useRef, useState, type ReactNode } from "react";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { afterPageLoad } from "@/lib/after-page-load";
 import { readLocalStorage, writeLocalStorage } from "@/lib/storage";
 
 const visitKey = "pandects.home.panda";
 const desktop =
   "(min-width: 1024px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)";
-
-// Nothing on the page depends on the panda. Even the storage check can wait.
-function afterPageLoad(visit: () => void) {
-  let cancelIdle: (() => void) | undefined;
-  function schedule() {
-    cancelIdle?.();
-    cancelIdle = undefined;
-    if (document.hidden || document.readyState !== "complete") return;
-    if ("requestIdleCallback" in window) {
-      // No timeout. A busy browser can skip this entirely.
-      const id = window.requestIdleCallback(visit);
-      cancelIdle = () => window.cancelIdleCallback(id);
-    } else {
-      const id = setTimeout(visit, 2500);
-      cancelIdle = () => clearTimeout(id);
-    }
-  }
-  if (document.readyState === "complete") schedule();
-  else window.addEventListener("load", schedule, { once: true });
-  document.addEventListener("visibilitychange", schedule);
-  return () => {
-    window.removeEventListener("load", schedule);
-    document.removeEventListener("visibilitychange", schedule);
-    cancelIdle?.();
-  };
-}
 
 function recordVisit() {
   const saved = readLocalStorage(visitKey);

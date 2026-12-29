@@ -3,7 +3,7 @@ import { StrictMode } from "react";
 import { renderToString } from "react-dom/server";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AboutBamboo } from "./AboutBamboo";
+import { AboutBamboo } from "./LazyAboutBamboo";
 
 function setDesktop(matches: boolean, allowMotion = true) {
   vi.stubGlobal("matchMedia", (query: string) => ({
@@ -13,14 +13,17 @@ function setDesktop(matches: boolean, allowMotion = true) {
   }));
 }
 
-function visit() {
+async function visit() {
   const page = render(<StrictMode><AboutBamboo /></StrictMode>);
-  act(() => vi.advanceTimersToNextFrame());
+  await act(async () => {
+    vi.advanceTimersByTime(2500);
+    await vi.dynamicImportSettled();
+  });
   return page;
 }
 
-function windScene() {
-  const page = visit();
+async function windScene() {
+  const page = await visit();
   const svg = page.container.querySelector("svg")!;
   vi.spyOn(svg, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 240, 610));
   // jsdom has no SVG layout. Put a horizontal blade under the click and
@@ -64,8 +67,32 @@ afterEach(() => {
 });
 
 describe("About bamboo", () => {
-  it("rustles lightly on a mouse pass and settles under a resting pointer", () => {
-    const { angle, hover, click, page } = windScene();
+  it("waits for load and a visible idle period before counting or drawing", async () => {
+    const ready = vi.spyOn(document, "readyState", "get").mockReturnValue("interactive");
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    const idle = vi.fn((_run: () => void) => 9);
+    vi.stubGlobal("requestIdleCallback", idle);
+    vi.stubGlobal("cancelIdleCallback", vi.fn());
+    const page = await visit();
+    ready.mockReturnValue("complete");
+    window.dispatchEvent(new Event("load"));
+    expect(idle).not.toHaveBeenCalled();
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(idle).toHaveBeenCalledWith(expect.any(Function));
+    vi.advanceTimersByTime(5000);
+    expect(localStorage.getItem("pandects.about.bamboo")).toBeNull();
+    expect(page.container.childElementCount).toBe(0);
+    await act(async () => {
+      idle.mock.calls[0][0]();
+      await vi.dynamicImportSettled();
+    });
+    expect(localStorage.getItem("pandects.about.bamboo")).toBe("1");
+    expect(page.container.querySelector("svg")).toBeTruthy();
+  });
+
+  it("rustles lightly on a mouse pass and settles under a resting pointer", async () => {
+    const { angle, hover, click, page } = await windScene();
     hover();
     for (let i = 0; i < 8; i++) {
       hover({ clientX: 220 - i });
@@ -90,8 +117,8 @@ describe("About bamboo", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("ignores dragging, touch, pen and passes outside the leaves", () => {
-    const { hover, leaves } = windScene();
+  it("ignores dragging, touch, pen and passes outside the leaves", async () => {
+    const { hover, leaves } = await windScene();
     const measure = vi.spyOn(leaves[0], "getScreenCTM");
     hover({ buttons: 1 });
     hover({ pointerType: "touch" });
@@ -105,8 +132,8 @@ describe("About bamboo", () => {
     expect(vi.getTimerCount()).toBeGreaterThan(0);
   });
 
-  it("bends an upright blade in the direction of each pass", () => {
-    const { leaves, angle, hover } = windScene();
+  it("bends an upright blade in the direction of each pass", async () => {
+    const { leaves, angle, hover } = await windScene();
     Object.assign(leaves[0], { getScreenCTM: () => ({ a: 0, b: -1, e: 220, f: 350 }) });
     hover({ movementX: 8 });
     vi.advanceTimersByTime(128);
@@ -119,8 +146,8 @@ describe("About bamboo", () => {
     expect(angle(0)).toBeLessThan(0);
   });
 
-  it("moves the closest leaf first, farther and faster, then restores the drawing", () => {
-    const { leaves, angle, click } = windScene();
+  it("moves the closest leaf first, farther and faster, then restores the drawing", async () => {
+    const { leaves, angle, click } = await windScene();
     const transforms = () => leaves.map((leaf) => leaf.getAttribute("transform"));
     const rest = transforms();
     click();
@@ -142,8 +169,8 @@ describe("About bamboo", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("combines rapid clicks, including near misses, without restarting the sketch", () => {
-    const { page, angle, click } = windScene();
+  it("combines rapid clicks, including near misses, without restarting the sketch", async () => {
+    const { page, angle, click } = await windScene();
     click(251);
     vi.advanceTimersByTime(80);
     const initial = angle(0);
@@ -159,8 +186,8 @@ describe("About bamboo", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("pushes an upright blade away from the click and ignores text selection", () => {
-    const { leaves, angle, click } = windScene();
+  it("pushes an upright blade away from the click and ignores text selection", async () => {
+    const { leaves, angle, click } = await windScene();
     Object.assign(leaves[0], { getScreenCTM: () => ({ a: 0, b: -1, e: 100, f: 350 }) });
     const selection = window.getSelection()!;
     const text = document.createElement("span");
@@ -177,8 +204,8 @@ describe("About bamboo", () => {
     expect(angle(0)).toBeLessThan(-10);
   });
 
-  it("ignores empty space, responds to the bare stalk and stops for reduced motion", () => {
-    const { page, angle, click, hover } = windScene();
+  it("ignores empty space, responds to the bare stalk and stops for reduced motion", async () => {
+    const { page, angle, click, hover } = await windScene();
     click(230, 540);
     expect(vi.getTimerCount()).toBe(0);
     click(30, 540);
@@ -192,20 +219,20 @@ describe("About bamboo", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("draws on the first desktop visit and every fifth visit after that per browser", () => {
+  it("draws on the first desktop visit and every fifth visit after that per browser", async () => {
     const shown: number[] = [];
     for (let n = 1; n <= 12; n++) {
-      const page = visit();
+      const page = await visit();
       if (page.container.querySelector('[aria-hidden="true"] svg')) shown.push(n);
       page.unmount();
     }
     expect(shown).toEqual([1, 6, 11]);
     localStorage.clear();
-    expect(visit().container.querySelector("svg")).toBeTruthy();
+    expect((await visit()).container.querySelector("svg")).toBeTruthy();
   });
 
-  it("keeps the same sketch through a temporary change in desktop eligibility", () => {
-    const page = visit();
+  it("keeps the same sketch through a temporary change in desktop eligibility", async () => {
+    const page = await visit();
     const sketch = page.container.querySelector("svg");
     expect(sketch).toBeTruthy();
     setDesktop(false);
@@ -219,8 +246,8 @@ describe("About bamboo", () => {
     expect(localStorage.getItem("pandects.about.bamboo")).toBe("1");
   });
 
-  it("finishes the pencil outline before adding color and ends near 13 seconds", () => {
-    const { container } = visit();
+  it("finishes the pencil outline before adding color and ends near 13 seconds", async () => {
+    const { container } = await visit();
     let pencilEnd = 0;
     let paintStart = Infinity;
     let paintEnd = 0;
@@ -242,42 +269,48 @@ describe("About bamboo", () => {
     expect(paintEnd).toBeLessThan(13_500);
   });
 
-  it("leaves the first visit available after prerender, mobile, and a canceled mount", () => {
+  it("leaves the first visit available after prerender, mobile, and a canceled mount", async () => {
     expect(renderToString(<AboutBamboo />)).toBe("");
     setDesktop(false);
-    const mobile = visit();
+    const mobile = await visit();
     expect(mobile.container.childElementCount).toBe(0);
     mobile.unmount();
     setDesktop(true);
     render(<AboutBamboo />).unmount();
-    expect(visit().container.querySelector("svg")).toBeTruthy();
+    expect((await visit()).container.querySelector("svg")).toBeTruthy();
   });
 
-  it("counts concurrent tabs inside the lock, even at the end of a cycle", () => {
+  it("counts concurrent tabs inside the lock, even at the end of a cycle", async () => {
     localStorage.setItem("pandects.about.bamboo", "4");
     const callbacks = queueBrowserLocks();
-    const first = visit();
-    const second = visit();
+    const first = await visit();
+    const second = await visit();
     expect(callbacks).toHaveLength(2);
-    act(() => callbacks.forEach((callback) => callback()));
+    await act(async () => {
+      callbacks.forEach((callback) => callback());
+      await vi.dynamicImportSettled();
+    });
     expect(first.container.childElementCount).toBe(0);
     expect(second.container.querySelector("svg")).toBeTruthy();
     expect(localStorage.getItem("pandects.about.bamboo")).toBe("1");
   });
 
-  it("does not count a visit that ends before the browser lock is granted", () => {
+  it("does not count a visit that ends before the browser lock is granted", async () => {
     const callbacks = queueBrowserLocks();
-    visit().unmount();
-    const active = visit();
-    act(() => callbacks.forEach((callback) => callback()));
+    (await visit()).unmount();
+    const active = await visit();
+    await act(async () => {
+      callbacks.forEach((callback) => callback());
+      await vi.dynamicImportSettled();
+    });
     expect(active.container.querySelector("svg")).toBeTruthy();
     expect(localStorage.getItem("pandects.about.bamboo")).toBe("1");
   });
 
-  it.each(["getItem", "setItem"] as const)("skips the animation when storage blocks %s", (method) => {
+  it.each(["getItem", "setItem"] as const)("skips the animation when storage blocks %s", async (method) => {
     vi.spyOn(Storage.prototype, method).mockImplementation(() => {
       throw new DOMException("denied", "SecurityError");
     });
-    expect(visit().container.childElementCount).toBe(0);
+    expect((await visit()).container.childElementCount).toBe(0);
   });
 });

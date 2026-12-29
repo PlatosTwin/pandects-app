@@ -28,6 +28,20 @@ describe("scheduleWhenBrowserIdle", () => {
     expect(cancelIdleCallback).toHaveBeenCalledWith(7);
   });
 
+  it("leaves optional work pending without a deadline", () => {
+    const request = vi.fn(() => 8);
+    const cancel = vi.fn();
+    vi.stubGlobal("requestIdleCallback", request);
+    vi.stubGlobal("cancelIdleCallback", cancel);
+    const callback = vi.fn();
+    const stop = scheduleWhenBrowserIdle(callback, null, 2500);
+    expect(request).toHaveBeenCalledWith(callback);
+    vi.advanceTimersByTime(5000);
+    expect(callback).not.toHaveBeenCalled();
+    stop();
+    expect(cancel).toHaveBeenCalledWith(8);
+  });
+
   describe("without requestIdleCallback", () => {
     it("falls back to the smaller of the timeout and 400 ms", () => {
       const callback = vi.fn();
