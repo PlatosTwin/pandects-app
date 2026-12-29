@@ -14,7 +14,9 @@
 }
 
 .landing a[href="#example"] {
-  border-color: transparent;
+  /* Clears the card that the row above raises on hover. */
+  margin-top: 8px;
+  border: 0;
   &:not(:hover, :focus-visible)::before { opacity: 1; background: hsl(var(--search-highlight)); }
 }
 

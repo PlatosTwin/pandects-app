@@ -209,7 +209,11 @@
     &::before { opacity: 1; }
     svg:first-of-type { color: hsl(var(--vermilion)); }
   }
-  .data-access[data-state="inactive"] svg:last-of-type { opacity: .35; }
+  /* Only the chosen way is raised. A second card on hover would touch it. */
+  .data-access[data-state="inactive"] {
+    &::before { display: none; }
+    &:not(:hover) svg:last-of-type { opacity: .35; }
+  }
 }
 
 .example-answer {
