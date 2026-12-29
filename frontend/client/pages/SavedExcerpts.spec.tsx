@@ -199,7 +199,7 @@ describe("Saved excerpts", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save note" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByRole("textbox")).toHaveProperty("value", " Reviewed ");
-    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
     expect(await screen.findByText("Reviewed")).toBeTruthy();
     expect(api.patchFavorite).toHaveBeenCalledWith("f1", { note: "Reviewed" });
     expect(client.getQueryData(keys.favorites.list("reader"))).toEqual([updated]);

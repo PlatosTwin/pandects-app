@@ -9,7 +9,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Textarea } from "@/components/ui/textarea";
+import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import {
   Select,
   SelectContent,
@@ -380,18 +380,14 @@ function StarControl({
           ) : (
             <fieldset disabled={savingNote} className="min-w-0 space-y-2">
               <div className="text-sm font-medium">Add a note</div>
-              <Textarea
+              <NoteTextarea
                 autoFocus
                 aria-label="Favorite note"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    if (canSaveNote) void handleSaveNote();
-                  }
-                }}
-                placeholder="Why is this interesting? Anything to remember… (Enter to save, Shift+Enter for newline)"
+                onSave={handleSaveNote}
+                disabled={!canSaveNote}
+                placeholder="Why is this interesting? Anything to remember…"
                 rows={4}
               />
               <div className="space-y-1">

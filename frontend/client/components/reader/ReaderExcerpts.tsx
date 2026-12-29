@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Bookmark, Pin, PinOff, X } from "lucide-react";
@@ -8,7 +8,7 @@ import { useSavedExcerpts } from "@/hooks/use-saved-excerpts";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import { ApiError } from "@/lib/api/client";
 import { MAX_EXCERPT_LENGTH } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
@@ -53,6 +53,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
   const [draft, setDraft] = useState<ExcerptDraft | null>(null);
   const { data: saved } = useSavedExcerpts(userId, agreementUuid);
   const savedDraft = draft && saved?.find(item => item.item_uuid === draft.id);
+  const noteId = useId();
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -201,10 +202,16 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
           ) : tooLong ? (
             <p role="alert" className="text-sm text-destructive">Select up to {MAX_EXCERPT_LENGTH.toLocaleString("en-US")} characters to save.</p>
           ) : (
-            <label className="grid gap-1.5 text-sm font-medium">
-              Note (optional)
-              <Textarea value={note} onChange={event => setNote(event.target.value)} disabled={saving} className="font-normal" />
-            </label>
+            <div className="grid gap-1.5">
+              <label htmlFor={noteId} className="text-sm font-medium">Note (optional)</label>
+              <NoteTextarea
+                id={noteId}
+                value={note}
+                onChange={event => setNote(event.target.value)}
+                onSave={save}
+                disabled={saving}
+              />
+            </div>
           )}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex flex-wrap items-center justify-end gap-2">

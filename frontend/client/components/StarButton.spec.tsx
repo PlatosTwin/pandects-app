@@ -111,7 +111,9 @@ it("clears an existing note only on request and leaves the project and tags unto
   editStar();
   const note = await screen.findByDisplayValue(existing.note!);
   fireEvent.change(note, { target: { value: "" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(fireEvent.keyDown(note, { key: "Enter", shiftKey: true })).toBe(true);
+  expect(api.patchFavorite).not.toHaveBeenCalled();
+  fireEvent.keyDown(note, { key: "Enter" });
   await waitFor(() => expect(api.patchFavorite).toHaveBeenCalledWith("f", { note: null }));
   expect(api.setFavoriteTags).not.toHaveBeenCalled();
 });
