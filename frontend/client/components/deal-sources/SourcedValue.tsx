@@ -6,6 +6,8 @@ const loadCard = () => import("./SourceCard");
 const SourceCard = lazy(loadCard);
 const OPEN_MS = 120;
 const CLOSE_MS = 180;
+/** Closes the card that is open now: only one shows at a time. */
+let closeOpenCard: (() => void) | null = null;
 
 interface SourcedValueProps {
   /** Names the card: "Price sources". */
@@ -20,6 +22,18 @@ export function SourcedValue({ label, sources, children }: SourcedValueProps) {
   const button = useRef<HTMLButtonElement>(null);
   const timer = useRef(0);
   useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(() => {
+    if (!open) return;
+    closeOpenCard?.();
+    const close = () => {
+      if (document.activeElement?.closest(".source-card")) button.current?.focus({ preventScroll: true });
+      setOpen(false);
+    };
+    closeOpenCard = close;
+    return () => {
+      if (closeOpenCard === close) closeOpenCard = null;
+    };
+  }, [open]);
   if (!sources.length) return children;
 
   // Moving from the value to its card crosses a gap, so closing waits a moment.
@@ -53,7 +67,7 @@ export function SourcedValue({ label, sources, children }: SourcedValueProps) {
         }}
       >
         {children}
-        <span className="sr-only">, show sources</span>
+        <span className="sr-only select-none">, show sources</span>
       </button>
       {open ? (
         <ErrorBoundary scope="deal sources" fallback={() => null}>
@@ -64,6 +78,8 @@ export function SourcedValue({ label, sources, children }: SourcedValueProps) {
               anchor={button}
               pressed={open === "press"}
               onClose={close}
+              // Selecting a quote can leave the card, so a press inside keeps it open.
+              onPointerDown={() => setOpen("press")}
               onPointerEnter={(event) => hover(event, true)}
               onPointerLeave={(event) => hover(event, false)}
             />

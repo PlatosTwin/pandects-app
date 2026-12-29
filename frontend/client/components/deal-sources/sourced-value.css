@@ -7,12 +7,12 @@
     color: inherit;
     text-align: inherit;
     overflow-wrap: anywhere;
-    text-decoration: underline dotted 1px hsl(var(--primary) / .45);
+    text-decoration: underline dotted 1px hsl(var(--primary) / .6);
     text-underline-offset: 4px;
     border-radius: 3px;
     &:is(:hover, [aria-expanded="true"]) { text-decoration-color: hsl(var(--primary)); }
     &:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
     /* A finger needs more height than the line has. */
-    @media (pointer: coarse) { padding-block: 8px; margin-block: -8px; }
+    @media (pointer: coarse) { padding-block: 6px; margin-block: -6px; }
   }
 }

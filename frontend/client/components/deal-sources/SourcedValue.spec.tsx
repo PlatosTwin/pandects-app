@@ -80,6 +80,36 @@ describe("deal sources", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it("shows one card at a time, and gives focus back to the value whose card it closes", async () => {
+    render(
+      <>
+        <SourcedValue label="Price" sources={[release]}>$28.0 billion</SourcedValue>
+        <SourcedValue label="Consideration" sources={[filing]}>All cash</SourcedValue>
+      </>,
+    );
+    const value = screen.getByRole("button", { name: /28\.0 billion/ });
+    fireEvent.click(value);
+    const card = await screen.findByRole("dialog", { name: "Price sources" });
+    await waitFor(() => expect(document.activeElement).toBe(card));
+    const hover = new MouseEvent("pointerover", { bubbles: true });
+    Object.defineProperty(hover, "pointerType", { value: "mouse" });
+    fireEvent(screen.getByRole("button", { name: /All cash/ }), hover);
+    await screen.findByRole("dialog", { name: "Consideration sources" });
+    await waitFor(() => expect(screen.getAllByRole("dialog")).toHaveLength(1));
+    expect(document.activeElement).toBe(value);
+  });
+
+  it("names the part of a price that a source supports", async () => {
+    render(<SourcedValue label="Value" sources={[{ ...release, part: "Cash" }]}>$28B</SourcedValue>);
+    fireEvent.click(screen.getByRole("button", { name: /28B/ }));
+    expect((await screen.findByRole("dialog")).querySelector("p")?.textContent).toMatch(/^Cash/);
+  });
+
+  it("leaves out a source with a malformed link, and keeps the others", () => {
+    const broken = { ...release, url: "https://6-9-14.11:09am.example.com/x" };
+    expect(sourcesFor([broken, release], [release.field])).toEqual([release]);
+  });
+
   it("orders sources by field and drops a source that two fields share", () => {
     const shared = { ...release, field: "transaction_price_total" };
     expect(sourcesFor([filing, release, shared], ["transaction_price_total", "transaction_price_cash", "transaction_consideration"]))

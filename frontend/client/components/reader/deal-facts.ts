@@ -6,25 +6,38 @@ import {
   formatEnumValue,
   formatTextValue,
 } from "@/lib/format-utils";
-import { sourcesFor } from "@/lib/deal-sources";
+import { sourcesFor, type DealSource } from "@/lib/deal-sources";
 import { formatIndustry } from "@/lib/naics";
 import type { ReaderDetailItem } from "./ReaderDetails";
 import { PE_LABELS } from "@/lib/private-equity";
 
-const PRICE_FIELDS = [
-  "transaction_price_total",
-  "transaction_price_cash",
-  "transaction_price_stock",
-  "transaction_price_assets",
-  "transaction_price_rollover",
-  "transaction_price_buyer_owned",
+const PRICE_PARTS = [
+  ["transaction_price_cash", "Cash"],
+  ["transaction_price_stock", "Stock"],
+  ["transaction_price_assets", "Assets"],
+  ["transaction_price_rollover", "Rollover"],
+  ["transaction_price_buyer_owned", "Buyer-owned"],
 ] as const;
+
+/** Sources of the total and its parts. In a mixed price, a source of a part names it. */
+function priceSources(agreement: Agreement): DealSource[] {
+  if (agreement.transaction_price_total == null) return [];
+  const parts = PRICE_PARTS.filter(([field]) => agreement[field]);
+  const found = sourcesFor(agreement.sources, ["transaction_price_total", ...parts.map(([field]) => field)]);
+  if (parts.length < 2) return found;
+  return found.map((source) => {
+    if (source.field === "transaction_price_total") return source;
+    const same = (agreement.sources ?? []).filter(({ url, quote }) => url === source.url && quote === source.quote);
+    const names = parts.filter(([field]) => same.some((other) => other.field === field)).map(([, name]) => name);
+    return { ...source, part: names.join(", ") };
+  });
+}
 
 /** Every metadata field, for the Deal details panel. */
 export function dealMetadata(agreement: Agreement): ReaderDetailItem[] {
   // A source can outlive a value that was later cleared.
-  const sources = (...fields: (keyof Agreement)[]) =>
-    sourcesFor(agreement.sources, fields.filter((field) => agreement[field] != null));
+  const sources = (field: keyof Agreement) =>
+    agreement[field] == null ? [] : sourcesFor(agreement.sources, [field]);
   const targetIndustryDisplay = formatIndustry(
     agreement.target_industry,
     agreement.target_industry_label,
@@ -44,7 +57,7 @@ export function dealMetadata(agreement: Agreement): ReaderDetailItem[] {
     { label: "Attitude", value: formatEnumValue(agreement.attitude), sources: sources("attitude") },
     { label: "Purpose", value: formatEnumValue(agreement.purpose), sources: sources("purpose") },
     { label: "Consideration", value: formatEnumValue(agreement.transaction_consideration), sources: sources("transaction_consideration") },
-    { label: "Value", value: formatCompactCurrencyValue(agreement.transaction_price_total), sources: agreement.transaction_price_total == null ? [] : sources(...PRICE_FIELDS) },
+    { label: "Value", value: formatCompactCurrencyValue(agreement.transaction_price_total), sources: priceSources(agreement) },
     { label: "Target industry", value: formatTextValue(targetIndustryDisplay), sources: sources("target_industry") },
     { label: "Acquirer industry", value: formatTextValue(acquirerIndustryDisplay), sources: sources("acquirer_industry") },
     { label: PE_LABELS.target_pe, value: formatBooleanValue(agreement.target_pe), sources: sources("target_pe") },

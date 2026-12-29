@@ -419,6 +419,9 @@ it.each(["u2", "u1", "anonymous"])("keeps reader Find only for its owner after s
   await act(async () => changeTab(next === "anonymous" ? "logout" : "login"));
   await screen.findByText(next);
   await screen.findByText("Hello world.");
+  expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).toContainEqual(
+    expect.stringMatching(/\/agreements\/A\?include_sources=true$/),
+  );
   if (!screen.queryByRole("searchbox", find)) fireEvent.keyDown(window, { key: "f", ctrlKey: true });
   expect((await screen.findByRole<HTMLInputElement>("searchbox", find)).value)
     .toBe(next === "u1" ? "unsent personal query" : "");

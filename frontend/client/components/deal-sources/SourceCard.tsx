@@ -12,6 +12,7 @@ interface SourceCardProps {
   /** Opened by a click, tap or key, so it takes focus and stays open. */
   pressed: boolean;
   onClose: () => void;
+  onPointerDown: PointerEventHandler;
   onPointerEnter: PointerEventHandler;
   onPointerLeave: PointerEventHandler;
 }
@@ -39,6 +40,10 @@ export default function SourceCard({ label, sources, anchor, pressed, onClose, .
         onEscapeKeyDown={() => {
           if (card.current?.contains(document.activeElement)) anchor.current?.focus();
         }}
+        // Focus never entered a hover card, so focus moving elsewhere does not close it.
+        onFocusOutside={(event) => {
+          if (!pressed) event.preventDefault();
+        }}
         // The value toggles the card itself.
         onInteractOutside={(event) => {
           if (anchor.current?.contains(event.target as Node)) event.preventDefault();
@@ -50,6 +55,7 @@ export default function SourceCard({ label, sources, anchor, pressed, onClose, .
             <li key={source.url + source.quote}>
               {source.quote ? <blockquote cite={source.url}>{source.quote}</blockquote> : null}
               <p>
+                {source.part ? <span>{source.part}</span> : null}
                 <ExternalLink href={source.url}>{publisher(source.url)}</ExternalLink>
                 {source.published_at ? <span>{formatDateValue(source.published_at)}</span> : null}
               </p>
