@@ -12,14 +12,22 @@ vi.mock("@/hooks/use-insights", () => ({
     });
     // The first firm gets 40 of 239 credits, including firms in the Other band.
     const ranked = firms([40, 17, ...Array(13).fill(14)], [60, 30, ...Array(13).fill(10)]);
-    const buy_side = { top_by_count: ranked, top_by_value: ranked, annual: [] };
+    const annual = ranked.map(({ counsel, deal_count, total_transaction_value }) =>
+      ({ counsel, deal_count, total_transaction_value }));
+    const buy_side = {
+      top_by_count: ranked, top_by_value: ranked,
+      annual: [{ year: 2026, top_by_count: annual, top_by_value: annual }],
+    };
     const small = firms([3, 2, 1], [70, 20, 10]);
     const sell_side = { top_by_count: small, top_by_value: small, annual: [] };
     return { data: { buy_side, sell_side } };
   },
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 it("explains how agreements for the same deal and missing prices affect rankings", () => {
   render(<Leaderboards />);
@@ -27,6 +35,31 @@ it("explains how agreements for the same deal and missing prices affect rankings
   expect(screen.getByText(/Agreements without a reported price contribute only to the count/)).toBeTruthy();
   expect(screen.getAllByRole("columnheader", { name: /Agreements/ })).toHaveLength(2);
   expect(screen.getAllByRole("columnheader", { name: "Reported value" })).toHaveLength(2);
+});
+
+it("keeps the rankings on phones and offers annual shares of the all-time leaders without a chart", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(max-width: 767px)",
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  render(<Leaderboards />);
+  const buy = within(screen.getByRole("region", { name: "Buy-Side Counsel" }));
+  expect(buy.queryByRole("radio", { name: "Chart" })).toBeNull();
+  fireEvent.click(buy.getByRole("radio", { name: "2026" }));
+  expect(buy.getByRole("table", { name: "Buy-Side Counsel, 2026" })).toBeTruthy();
+  fireEvent.click(buy.getByText("View annual values and shares"));
+  const annual = within(await buy.findByRole("table", { name: /top 15 firms by all-time agreement count/ }));
+  expect(annual.getByRole("columnheader", { name: "Other (ranks 8–15)" })).toBeTruthy();
+  expect(annual.getByRole("cell", { name: "40 (16.7%)" })).toBeTruthy();
+  expect(annual.getByRole("cell", { name: "112 (46.9%)" })).toBeTruthy();
+  fireEvent.click(buy.getByRole("radio", { name: "Value" }));
+  expect(buy.getByRole("table", { name: /top 15 firms by all-time transaction value/ })).toBeTruthy();
+  expect(buy.getByRole("cell", { name: "$60 (27.3%)" })).toBeTruthy();
+  const sell = within(screen.getByRole("region", { name: "Sell-Side Counsel" }));
+  fireEvent.click(sell.getByText("View annual values and shares"));
+  expect(await sell.findByRole("cell", { name: "3 (50.0%)" })).toBeTruthy();
+  expect(screen.queryByRole("application")).toBeNull();
 });
 
 it.each([

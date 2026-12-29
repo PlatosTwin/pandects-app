@@ -5,7 +5,7 @@
  * them. `api_error` endpoint labels match the request paths ("v1/...").
  */
 import type { SearchResult, SectionResultMetadata } from "@shared/sections";
-import { sortFieldsForMode, type SearchMode } from "@shared/search";
+import { KEYWORD_SEARCH_SUPPORT, sortFieldsForMode, type SearchMode } from "@shared/search";
 import type { TaxClauseSearchResult } from "@shared/tax-clauses";
 import type { TransactionSearchResult } from "@shared/transactions";
 import { csvEscape } from "@/lib/csv-export";
@@ -22,18 +22,7 @@ export const SECTION_RESULT_METADATA_FIELDS = [
   "purpose",
 ] as const satisfies readonly (keyof SectionResultMetadata)[];
 
-/**
- * Which modes send the keyword (`text_query` + `text_match_mode`) to the API.
- * The query bar disables the keyword input in the other modes.
- *
- * Sections and deals (`GET /v1/search/agreements`) take the same keyword params.
- * Tax clauses have no keyword support in the API; flip `tax` once it does.
- */
-export const KEYWORD_SEARCH_SUPPORT: Readonly<Record<SearchMode, boolean>> = {
-  sections: true,
-  transactions: true,
-  tax: false,
-};
+export { KEYWORD_SEARCH_SUPPORT };
 
 /** Backend limit: keyword searches can page up to this page number. */
 export const MAX_KEYWORD_SEARCH_PAGE = 100;

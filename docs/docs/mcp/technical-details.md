@@ -62,11 +62,11 @@ Look in `results` for `agreement_uuid`, `section_uuid`, `section_title`, `snippe
 
 Read the transaction price from `results[].transaction_price_total`. Even if you request this field in `metadata`, the tool returns it only once, directly on the result.
 
-To find sandbagging language, try `{"text_query":"sandbag*","text_match_mode":"all_terms","year_min":2020}`. Leave out `standard_id` to include sections without taxonomy labels.
+To find sandbagging language, try `{"text_query":"sandbag*","text_match_mode":"all_terms","year_min":2020,"include_snippet":true}`. Leave out `standard_id` to include sections without taxonomy labels.
 
 With `text_query`, page 100 is the last page you can request. For larger searches, split the results by filing date. For example, `"filed_after": "2024-01-01"` and `"filed_before": "2024-04-01"` cover January through March. The first date is inclusive and the second is exclusive.
 
-- **Wording.** Choose `phrase`, `all_terms`, or `any_terms`. A trailing asterisk matches a word prefix, as in `sandbag*`. By default, `search_sections` centers each excerpt on a match and returns the source wording in `matched_terms`. For example, `sandbag*` can return `sandbagging`. Set `snippet_focus_terms` to center excerpts on other terms without changing which sections match.
+- **Wording.** Choose `phrase`, `all_terms`, or `any_terms`. A trailing asterisk matches a word prefix, as in `sandbag*`. Set `include_snippet` to `true` for excerpts centered on a match. The `matched_terms` field preserves the source wording, even when a printed ligature matches two letters. For example, `sandbag*` can return `sandbagging`. Set `snippet_focus_terms` to center excerpts on other terms without changing which sections match. With explicit focus terms, `matched_terms` returns the requested terms found in the section, spelled as you supplied them.
 - **Apostrophes.** Straight and curly apostrophes match as written. In `all_terms` and `any_terms`, each word needs an indexed part. Use `phrase` with another indexed word for short contractions such as `it's`.
 - **Concepts.** Use `suggest_clause_families` to map a description to candidate IDs and `get_clause_taxonomy` to inspect the hierarchy. Check `coverage` and each match’s `fit` before passing a `standard_id` array to a search. Taxonomy filters only find labeled records. Check `interpretation.unrecognized_standard_ids` if an old query stops working. An unrecognized ID stays in the filter. If none of the supplied IDs match, the search returns no rows.
 - **Context.** Browse headings with `list_agreement_sections` or `list_agreement_sections_batch`. Both lists use the same current XML as section retrieval and break ties by section UUID. A `standard_id` filter matches the labels on those sections, even if the search index is still updating. Fetch one complete section with `get_section` or several with `get_sections_batch`. Check `sections_truncated` for outlines and `xml_truncated` for section text.
@@ -79,6 +79,10 @@ The section tools and search excerpts use the same rules for amounts. A comma an
 
 | Section text | Extracted amounts |
 | --- | --- |
+| `$1, 500,000 representing 5% of the price` | `$1, 500,000` |
+| `$1, 500,000 individually or in the aggregate` | `$1, 500,000` |
+| `$1, 500,000 individually and $5,000,000 in total` | `$1, 500,000`, `$5,000,000` |
+| `$2, 125,000 adjusted for working capital` | `$2, 125,000` |
 | `$15, 000,000` | `$15, 000,000` |
 | `$2, 500,000 termination fee` | `$2, 500,000` |
 | `$10, 500,000 immediately` | `$10, 500,000` |
@@ -90,6 +94,8 @@ The section tools and search excerpts use the same rules for amounts. A comma an
 | `March 30, 150 million dollars` | `150 million dollars` |
 | `$1,000, 100 newly issued shares` | `$1,000` |
 | `$250,000, 100,000 of Parent’s common shares` | `$250,000` |
+| `$3,000,000, 100,000 each of Class A and Class B shares` | `$3,000,000` |
+| `$500,000, 100,000 8.5% Series A preferred shares` | `$500,000` |
 | `above $250,000, 100 percent` | `$250,000` |
 
 See the [worked covenant comparison](./examples/research-examples.mdx) for a taxonomy search with source checks.
@@ -102,7 +108,7 @@ To filter `search_tax_clauses` by filing date, pass a list of years in `year`. T
 
 Counsel filters match canonical firm names. Tax search results show the extracted counsel text, which can be blank even for a matching firm. Use `get_agreement` for canonical names by side.
 
-For a known record, use `get_agreement_tax_clauses` or `get_section_tax_clauses`. Both tools count and return clauses from the latest verified XML. The `extraction_status` and `extraction_note` describe the whole record before filtering or pagination. A record with `found` can have an empty page. With `not_extracted`, coverage is unknown. Inspect the source before concluding that a provision is absent.
+For a known record, use `get_agreement_tax_clauses` or `get_section_tax_clauses`. Both tools count and return clauses from the latest verified XML. The `extraction_status` and `extraction_note` describe the whole record before filtering or pagination. A record with `found` can have an empty page. With `not_extracted`, coverage is unknown. The same status can appear for an unknown ID. Verify it with `get_agreement` or `get_section` first. Inspect the source before concluding that a provision is absent.
 
 ## Counting search results
 

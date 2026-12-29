@@ -97,16 +97,15 @@ export default {
           },
         },
       },
-      // Closed radius scale, all derived from --radius (0.375rem):
-      // sm 2px < md 4px < lg 6px (buttons, inputs) < xl 10px (cards) < 2xl 14px.
+      // Small details, compact items, controls, panels, dialogs.
       borderRadius: {
-        "2xl": "calc(var(--radius) + 8px)",
-        xl: "calc(var(--radius) + 4px)",
+        "2xl": "calc(var(--radius-panel) + 5px)",
+        xl: "var(--radius-panel)",
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
+        sm: "calc(var(--radius) - 5px)",
       },
-      // Elevation scale (values per theme in global.css): raised for resting
+      // Elevation scale (values in branding/surfaces.css): raised for resting
       // surfaces, lifted for hovered or selected ones, overlay for popovers,
       // menus and dialogs. Use these, not shadow-sm/md/lg.
       boxShadow: {

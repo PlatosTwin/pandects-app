@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { DraftOwnerContext } from "@/hooks/use-draft-owner";
 import { toast } from "@/hooks/use-toast";
 import { isApiError } from "@/lib/api/client";
 import { writeLocalStorage } from "@/lib/storage";
@@ -52,6 +53,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     transport === "cookie" || initialToken ? "loading" : "anonymous",
   );
   const [user, setUser] = useState<AuthUser | null>(null);
+  // Preserve typing during the initial check and same-account recovery.
+  const owner = status === "anonymous" ? null : user?.id;
+  const [drafts, setDrafts] = useState({ owner, key: 0 });
+  if (owner !== undefined && owner !== drafts.owner) {
+    setDrafts({ owner, key: drafts.owner === undefined ? drafts.key : drafts.key + 1 });
+  }
   const [session_token, setSessionTokenState] = useState<string | null>(
     initialToken,
   );
@@ -194,6 +201,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (transport !== "cookie") return;
     const changed = (event: StorageEvent) => {
       if (event.key !== SESSION_CHANGE) return;
+      // Another tab can change the cookie before the first check ever succeeds.
+      setDrafts((old) => old.owner === undefined ? { ...old, key: old.key + 1 } : old);
       if (event.newValue?.startsWith("logout:")) {
         clearSession();
         resetAccessQueries();
@@ -257,7 +266,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const paused = Boolean(user && tabCheck);
   return (
     <AuthContext.Provider value={value}>
-      <Activity mode={paused ? "hidden" : "visible"}>{children}</Activity>
+      <DraftOwnerContext.Provider value={drafts.key}>
+        <Activity mode={paused ? "hidden" : "visible"}>{children}</Activity>
+      </DraftOwnerContext.Provider>
       {paused && (
         <div className="app-frame grid justify-items-start gap-4 py-10">
           {tabCheck === "failed" ? (

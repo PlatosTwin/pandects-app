@@ -923,17 +923,15 @@ class WebsiteAuthService:
                 synchronize_session=False
             )
             user.email = f"deleted+{uuid.uuid4().hex}@deleted.invalid"
+            user.email_verified_at = None
             user.password_hash = None
-            deps.AuthSession.query.filter_by(user_id=user.id, revoked_at=None).update(
-                {"revoked_at": now}, synchronize_session=False
-            )
-            deps.ApiKey.query.filter_by(user_id=user.id, revoked_at=None).update(
-                {"revoked_at": now}, synchronize_session=False
-            )
-            # Revoke MCP refresh tokens too, so a connected AI client cannot
-            # mint new access tokens for the deleted account.
-            deps.AuthOAuthRefreshToken.query.filter_by(user_id=user.id, revoked_at=None).update(
-                {"revoked_at": now}, synchronize_session=False
+            for model in (deps.AuthSession, deps.ApiKey, deps.AuthOAuthUserGrant, deps.AuthOAuthRefreshToken):
+                model.query.filter_by(user_id=user.id, revoked_at=None).update(
+                    {"revoked_at": now}, synchronize_session=False
+                )
+            # Consume outstanding codes using the same flag as the atomic exchange.
+            deps.AuthOAuthAuthorizationCode.query.filter_by(user_id=user.id, used_at=None).update(
+                {"used_at": now}, synchronize_session=False
             )
             deps.db.session.commit()
         except SQLAlchemyError:

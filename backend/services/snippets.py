@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import re
+import unicodedata
+from bisect import bisect_right
+from collections.abc import Iterable
 from html import unescape
 
 from backend.core.text_search import parse_text_search_terms
@@ -30,10 +33,7 @@ def extract_text_from_xml(xml: object) -> str:
 
 def strip_xml_snippet(xml_value: object, *, max_chars: int = 220) -> str | None:
     """Leading excerpt of a section, or None when it has no text."""
-    if not isinstance(xml_value, str) or not xml_value.strip():
-        return None
-    text_only = _strip_tags(xml_value)
-    normalized = _WHITESPACE_RE.sub(" ", text_only).strip()
+    normalized = extract_text_from_xml(xml_value)
     if not normalized:
         return None
     if len(normalized) <= max_chars:
@@ -48,43 +48,26 @@ def focused_snippet(
 
     Falls back to the leading excerpt when no focus term occurs in the text.
     """
-    cleaned_text = _WHITESPACE_RE.sub(" ", text_content).strip()
-    if cleaned_text == "":
-        return "", []
-
-    lowered_text = cleaned_text.lower()
-    matched_terms: list[str] = []
-    best_index: int | None = None
-    for term in focus_terms:
-        normalized_term = term.strip().lower()
-        if normalized_term == "":
-            continue
-        index = lowered_text.find(normalized_term)
-        if index >= 0:
-            matched_terms.append(term)
-            if best_index is None or index < best_index:
-                best_index = index
-
-    return _snippet_window(cleaned_text, best_index, max_chars), matched_terms
+    patterns = (
+        (re.compile(re.escape(_index_form(term.strip())), re.IGNORECASE), term)
+        for term in focus_terms if term.strip()
+    )
+    return _matched_excerpt(text_content, patterns, max_chars)
 
 
 def _snippet_window(cleaned_text: str, focus_index: int | None, max_chars: int) -> str:
-    if focus_index is None:
-        snippet = cleaned_text[:max_chars].rstrip()
-        if len(cleaned_text) > len(snippet):
-            snippet = snippet.rstrip(" .,;:") + "..."
-        return snippet
+    if len(cleaned_text) <= max_chars:
+        return cleaned_text
 
-    start = max(focus_index - (max_chars // 3), 0)
-    end = min(start + max_chars, len(cleaned_text))
-    if end - start < max_chars and start > 0:
-        start = max(end - max_chars, 0)
-    snippet = cleaned_text[start:end].strip()
-    if start > 0:
-        snippet = "..." + snippet
-    if end < len(cleaned_text):
-        snippet = snippet.rstrip(" .,;:") + "..."
-    return snippet
+    start = max((focus_index or 0) - max_chars // 3, 0)
+    start = min(start, len(cleaned_text) - max_chars)
+    end = start + max_chars
+    prefix = "..." if start > 0 else ""
+    suffix = "..." if end < len(cleaned_text) else ""
+    snippet = cleaned_text[start + len(prefix) : end - len(suffix)].strip()
+    if suffix:
+        snippet = snippet.rstrip(" .,;:")
+    return prefix + snippet + suffix
 
 
 def _term_pattern(term: str) -> str:
@@ -109,6 +92,23 @@ def text_match_patterns(text_query: str, match_mode: str) -> list[re.Pattern[str
     ]
 
 
+def _index_form(text: str) -> str:
+    return unicodedata.normalize("NFKC", text).casefold()
+
+
+def _source_span(text: str, start: int, end: int) -> tuple[int, int]:
+    """Locate a normalized match in the original spelling, including expansions like ﬁ."""
+    def prefix_length(position: int) -> int:
+        return len(_index_form(text[:position]))
+
+    # The rightmost prefix includes any composing marks. A match ending
+    # partway through a ligature must include that entire source character.
+    positions = range(len(text) + 1)
+    left = bisect_right(positions, start, key=prefix_length) - 1
+    right = bisect_right(positions, end, lo=left, key=prefix_length) - 1
+    return left, right + int(prefix_length(right) < end)
+
+
 def text_match_snippet(
     text_content: str, *, patterns: list[re.Pattern[str]], max_chars: int
 ) -> tuple[str, list[str]]:
@@ -117,20 +117,34 @@ def text_match_snippet(
     ``matched_terms`` holds the distinct spans as they appear in the text (for example
     ``"Termination Fee"``), so a client can highlight them without re-tokenizing.
     """
-    cleaned_text = _WHITESPACE_RE.sub(" ", text_content).strip()
+    return _matched_excerpt(text_content, ((pattern, None) for pattern in patterns), max_chars)
+
+
+def _matched_excerpt(
+    text_content: str, patterns: Iterable[tuple[re.Pattern[str], str | None]], max_chars: int
+) -> tuple[str, list[str]]:
+    cleaned_text = unicodedata.normalize("NFC", _WHITESPACE_RE.sub(" ", text_content).strip())
     if cleaned_text == "":
         return "", []
+    indexed = cleaned_text if cleaned_text.isascii() else _index_form(cleaned_text)
+    # Equal total lengths alone do not imply equal offsets. A contraction
+    # elsewhere in the section can cancel an expansion in a matched word.
+    remap = len(indexed) != len(cleaned_text) or not unicodedata.is_normalized("NFKC", cleaned_text)
     best_index: int | None = None
     matched_terms: list[str] = []
-    for pattern in patterns:
-        found = pattern.search(cleaned_text)
+    for pattern, label in patterns:
+        found = pattern.search(indexed)
         if found is None:
             continue
-        span = found.group(0)
-        if span not in matched_terms:
+        start, end = found.span()
+        if remap:
+            start, end = _source_span(cleaned_text, start, end)
+        # Focus terms echo the supplied labels. Text queries return the actual source spans.
+        span = label if label is not None else cleaned_text[start:end]
+        if label is not None or span not in matched_terms:
             matched_terms.append(span)
-        if best_index is None or found.start() < best_index:
-            best_index = found.start()
+        if best_index is None or start < best_index:
+            best_index = start
     return _snippet_window(cleaned_text, best_index, max_chars), matched_terms
 
 

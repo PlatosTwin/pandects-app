@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FlagAsInaccurateButton } from "./FlagAsInaccurateButton";
 import { ApiError } from "@/lib/api/client";
+import { DraftOwnerContext } from "@/hooks/use-draft-owner";
 
 const state = vi.hoisted(() => ({
   status: "anonymous",
@@ -19,6 +20,16 @@ vi.mock("@/lib/auth-api", () => ({ flagAsInaccurate: state.submit }));
 
 const path = "/search?year=2024#section";
 
+function report(owner: number) {
+  return (
+    <MemoryRouter initialEntries={[path]}>
+      <DraftOwnerContext.Provider value={owner}>
+        <FlagAsInaccurateButton source="search_result" agreement_uuid="deal" section_uuid="part" />
+      </DraftOwnerContext.Provider>
+    </MemoryRouter>
+  );
+}
+
 function openReport(status: string, mobile: boolean) {
   vi.stubGlobal("ResizeObserver", class {
     observe() {}
@@ -27,14 +38,10 @@ function openReport(status: string, mobile: boolean) {
   });
   state.status = status;
   state.mobile = mobile;
-  render(
-    <MemoryRouter initialEntries={[path]}>
-      <FlagAsInaccurateButton source="search_result" agreement_uuid="deal" section_uuid="part" />
-    </MemoryRouter>,
-  );
+  const page = render(report(0));
   const trigger = screen.getByRole("button", { name: "Report an issue" });
   fireEvent.click(trigger);
-  return trigger;
+  return { trigger, page };
 }
 
 afterEach(() => {
@@ -44,6 +51,16 @@ afterEach(() => {
 });
 
 describe.each([true, false])("report an issue (mobile=%s)", (mobile) => {
+  it("discards an unsent report when the account changes", () => {
+    const { page } = openReport("authenticated", mobile);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "personal notes" } });
+    page.rerender(report(1));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Report an issue" }));
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("");
+    expect(state.submit).not.toHaveBeenCalled();
+  });
+
   it("offers a session check instead of a blank form while identity is unknown", () => {
     openReport("unavailable", mobile);
     fireEvent.click(screen.getByRole("button", {name: "Retry session check"}));
@@ -64,7 +81,7 @@ describe.each([true, false])("report an issue (mobile=%s)", (mobile) => {
   });
 
   it("requires sign-in before composing and returns focus on Escape", async () => {
-    const trigger = openReport("anonymous", mobile);
+    const { trigger } = openReport("anonymous", mobile);
     const dialog = screen.getByRole("dialog", { name: "Report an issue" });
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("checkbox")).toBeNull();
@@ -114,7 +131,7 @@ describe.each([true, false])("report an issue (mobile=%s)", (mobile) => {
   });
 
   it("clears a dismissed draft and restores focus to the report button", async () => {
-    const trigger = openReport("authenticated", mobile);
+    const { trigger } = openReport("authenticated", mobile);
     fireEvent.click(screen.getByRole("checkbox", { name: "Incorrect metadata" }));
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Draft" } });
     fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" });

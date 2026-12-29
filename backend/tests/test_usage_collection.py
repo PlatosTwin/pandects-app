@@ -5,10 +5,14 @@ attribution, coarse geo, and raw-event retention."""
 import os
 import unittest
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from threading import Barrier
+from typing import Any
 from unittest.mock import patch
 
 from flask import Response
+from sqlalchemy import event
 from sqlalchemy.exc import IntegrityError
 
 _USAGE_ENV = {
@@ -28,6 +32,9 @@ from backend.extensions import db  # noqa: E402
 from backend.models import (  # noqa: E402
     ApiKey,
     ApiRequestEvent,
+    ApiUsageDaily,
+    ApiUsageDailyIp,
+    ApiUsageHourly,
     AuthSignonEvent,
     AuthSignupAttribution,
     AuthUser,
@@ -45,8 +52,10 @@ from backend.services.usage import (  # noqa: E402
     HourlyRollupAggregate,
     HourlyRollupBuffer,
     UsageBuffer,
+    UsageEvent,
     _commit_rollup_pending,
     _init_latency_buckets,
+    _persist_usage_event,
     record_mcp_tool_usage,
     record_web_session_usage,
     request_country,
@@ -452,6 +461,87 @@ class UsageCollectionTests(AuthDbTestCase):
         with self.app.test_request_context("/"):
             self.assertIsNone(request_country())
 
+    def test_concurrent_api_usage_writers_preserve_the_whole_batch(self) -> None:
+        user_id = self._create_user()
+        with self.app.app_context():
+            key = ApiKey()
+            key.user_id = user_id
+            key.prefix = "pdcts_concurrent"
+            key.key_hash = "hash"
+            db.session.add(key)
+            db.session.commit()
+            key_id = key.id
+            engine = db.engines["auth"]
+
+        models: dict[str, Any] = dict(
+            db=db,
+            ApiUsageDaily=ApiUsageDaily,
+            ApiUsageHourly=ApiUsageHourly,
+            ApiUsageDailyIp=ApiUsageDailyIp,
+            ApiRequestEvent=ApiRequestEvent,
+            latency_bucket_bounds=LATENCY_BUCKET_BOUNDS_MS,
+        )
+        buffers = [
+            UsageBuffer(app=self.app, flush_interval_seconds=3600, max_pending_events=1000, **models)
+            for _ in range(2)
+        ]
+        for buffer in buffers:
+            self.addCleanup(buffer._thread.join, 5)
+            self.addCleanup(buffer.stop)
+
+        def request(hour: datetime, latency: int) -> UsageEvent:
+            return UsageEvent(
+                api_key_id=key_id, day=hour.date(), hour=hour, occurred_at=hour,
+                route="/v1/agreements", method="GET", status_code=200, status_class=2,
+                latency_ms=latency, request_bytes=3, response_bytes=7,
+                ip_hash="shared", user_agent=None, include_request_event=True,
+            )
+
+        # Synchronize the two readers if a read-before-write path is reintroduced.
+        start = Barrier(2, timeout=10)
+        readers = Barrier(2, timeout=10)
+
+        def after_execute(_conn: Any, _cursor: Any, sql: str, *_args: Any) -> None:
+            if sql.startswith("SELECT") and "FROM api_usage_daily " in sql:
+                _ = readers.wait()
+
+        def write(worker: int, hour: datetime, count: int) -> None:
+            item = request(hour, 20 if worker == 0 else 60)
+            _ = start.wait()
+            if count == 1:
+                with self.app.app_context():
+                    _persist_usage_event(event=item, **models)
+            else:
+                for _ in range(count):
+                    buffers[worker].enqueue(item)
+                buffers[worker].flush()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            for day, (initial, left, right) in enumerate(((10, 3, 5), (0, 1, 4), (0, 1, 1)), start=1):
+                hour = datetime(2026, 1, day)
+                for _ in range(initial):
+                    buffers[0].enqueue(request(hour, 20))
+                buffers[0].flush()
+                event.listen(engine, "after_cursor_execute", after_execute)
+                try:
+                    a = pool.submit(write, 0, hour, left)
+                    b = pool.submit(write, 1, hour, right)
+                    a.result()
+                    b.result()
+                finally:
+                    event.remove(engine, "after_cursor_execute", after_execute)
+                total = initial + left + right
+                with self.app.app_context():
+                    self.assertEqual(ApiUsageDaily.query.filter_by(day=hour.date()).one().count, total)
+                    row = ApiUsageHourly.query.filter_by(hour=hour).one()
+                    self.assertEqual(row.count, total)
+                    self.assertEqual(row.total_ms, (initial + left) * 20 + right * 60)
+                    self.assertEqual(row.max_ms, 60)
+                    self.assertEqual(row.latency_buckets[:3], [initial + left, 0, right])
+                    self.assertEqual((row.request_bytes, row.response_bytes), (total * 3, total * 7))
+                    self.assertEqual(ApiUsageDailyIp.query.filter_by(day=hour.date()).count(), 1)
+                    self.assertEqual(ApiRequestEvent.query.filter_by(occurred_at=hour).count(), total)
+
     # ── raw event retention ─────────────────────────────────────────────
 
     def test_usage_buffer_prunes_old_request_events(self) -> None:
@@ -482,8 +572,6 @@ class UsageCollectionTests(AuthDbTestCase):
             fresh_event.latency_ms = 10
             db.session.add_all([old_event, fresh_event])
             db.session.commit()
-
-        from backend.models import ApiUsageDaily, ApiUsageDailyIp, ApiUsageHourly
 
         buffer = UsageBuffer(
             app=self.app,

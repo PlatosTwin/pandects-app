@@ -126,7 +126,7 @@ export function ReaderHeader({
   return (
     <header
       ref={headerRef}
-      className="sticky top-16 z-30 border-b border-border bg-background print:hidden [@media(height<32rem)]:top-0"
+      className="sticky top-16 z-30 border-b border-border bg-background shadow-raised print:hidden [@media(height<32rem)]:top-0"
     >
       <div className="app-frame">
         <div className={cn("flex items-center gap-1 sm:gap-2", findOpen ? "min-h-12 py-1 sm:min-h-14" : "h-12 sm:h-14")}>

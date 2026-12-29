@@ -327,6 +327,8 @@ describe("Account page", () => {
     fireEvent.click(screen.getByRole("link", { name: "Settings" }));
     expect(screen.getByText("person@example.com")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2, name: "Profile" })).toBeTruthy();
+    expect(screen.getByText(/revokes your API keys and MCP access/)).toBeTruthy();
+    expect(screen.getByText(/retains usage records, projects, favorites, and notes/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
     await flush();
     const dialog = screen.getByRole("alertdialog");

@@ -90,23 +90,17 @@ function devSecurityHeadersPlugin(): Plugin {
 }
 
 function criticalCssPlugin(): Plugin {
-  const criticalPath = path.resolve(__dirname, "client/critical.css");
-  const criticalCss = fs.existsSync(criticalPath)
-    ? fs.readFileSync(criticalPath, "utf8").trim()
-    : "";
+  // Both the app and the docs use the same surfaces. Ship these tokens
+  // with the first paint, without duplicating them in the main stylesheet.
+  const surfaces = fs.readFileSync(path.resolve(__dirname, "../branding/surfaces.css"), "utf8");
+  const critical = fs.readFileSync(path.resolve(__dirname, "client/critical.css"), "utf8");
 
   return {
     name: "critical-css",
-    apply: "build",
-    transformIndexHtml(html) {
-      let nextHtml = html;
-
-      if (criticalCss) {
-        nextHtml = nextHtml.replace(
-          "</head>",
-          `<style>${criticalCss}</style></head>`,
-        );
-      }
+    transformIndexHtml(html, { server }) {
+      const css = server ? surfaces : critical + surfaces;
+      const nextHtml = html.replace("</head>", `<style>${css}</style></head>`);
+      if (server) return nextHtml;
 
       return nextHtml.replace(
         /<script\s+type="module"/g,

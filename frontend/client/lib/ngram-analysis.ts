@@ -1,4 +1,5 @@
-import { escapeRegExp, splitFindSegments, type TextSegment } from "@/lib/text-utils";
+import { expandLigatures, sourceMatches } from "@/lib/normalized-matches";
+import { escapeRegExp, splitTextMatches, type TextSegment } from "@/lib/text-utils";
 
 export interface PhraseFrequency {
   phrase: string;
@@ -53,7 +54,7 @@ const STOP_BOUNDARY = new Set([
 ]);
 
 export function tokenize(text: string): string[] {
-  return text
+  return expandLigatures(text)
     .toLowerCase()
     .replace(/[^a-z0-9\s-]/g, " ")
     .split(/\s+/)
@@ -142,5 +143,6 @@ export function highlightPhrase(text: string, phrase: string): TextSegment[] {
   const tokens = tokenize(phrase);
   if (!tokens.length) return [{ text, hit: false }];
   const pattern = tokens.map(escapeRegExp).join("[^a-z0-9-]+");
-  return splitFindSegments(text, new RegExp(`(?<![a-z0-9-])${pattern}(?![a-z0-9-])`, "gi"));
+  const regex = new RegExp(`(?<![a-z0-9-])${pattern}(?![a-z0-9-])`, "gi");
+  return splitTextMatches(text, sourceMatches(text, regex));
 }

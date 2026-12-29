@@ -11,15 +11,15 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-75 changes: 2 breaking, 38 notable, 35 minor.
+78 changes: 2 breaking, 41 notable, 35 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
 | API | 1 | 15 | 11 | 27 |
-| MCP | 1 | 15 | 15 | 31 |
+| MCP | 1 | 17 | 15 | 33 |
 | Docs | – | 1 | 5 | 6 |
-| Pipeline | – | 6 | 4 | 10 |
+| Pipeline | – | 7 | 4 | 11 |
 
 ### Breaking (2)
 
@@ -35,7 +35,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (38)
+### Notable (41)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -167,6 +167,14 @@ the MCP surface. Machine-readable version:
 
   For example, “above $250,000, 100 percent” now yields $250,000. The parser also checks the unit after a scale or issuer name before treating a comma as a thousands separator.
 
+- **MCP:** Section excerpts preserve printed ligatures and handle more amounts split across pages.
+
+  REST and MCP center excerpts on normalized matches while preserving the source spelling. Excerpt limits include ellipses. MCP recognizes a dollar amount split before a percentage explanation, such as "$1, 500,000 representing 5% of the price", an adjustment, or an individual limit. It separates cash from security counts followed by a coupon rate or "each of" in a share list. Check amounts against the original section.
+
+- **MCP:** Deleting a Pandects account ends its MCP access.
+
+  Existing connections, refresh tokens, and pending authorization codes stop working. The same access checks cover previously deleted accounts.
+
 - **Docs:** Distinguish sponsor control of a target from the role of a private equity buyer.
 
   The app, REST API, and MCP descriptions now distinguish the two flags. A sponsor must own a majority of the target or control it for target_pe. For acquirer_pe, the buyer must be a sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name has acquirer_pe set to zero. This clarification leaves the data and filters unchanged.
@@ -202,6 +210,12 @@ the MCP surface. Machine-readable version:
 - **Pipeline:** Keep numbers in company names when checking for duplicate agreements.
 
   When similar filings differ, the pipeline now requires evidence of two shared parties before it removes a copy automatically. It sends uncertain matches to review. Exact copies retain the existing checks.
+
+  **Tables:** `agreements`
+
+- **Pipeline:** New mixed-deal price calculations distinguish missing amounts from zero.
+
+  A zero means a payment type is absent. It cannot complete a price when another amount is unknown. New deal reviews require a value or a cited zero for cash, stock, and assets before calculating a mixed price, even if the reviewer leaves the payment type blank. This change does not recalculate stored prices or earlier releases.
 
   **Tables:** `agreements`
 
@@ -303,7 +317,7 @@ the MCP surface. Machine-readable version:
 
 - **MCP:** submit_feedback is now user-initiated: the server asks the agent to send feedback only when the user asks or agrees; the tool's inputs and outputs are unchanged.
 
-  The server instructions, the submit_feedback description and selection hint, the feedback_note and feedback workflow in get_server_capabilities, and the result message no longer ask the agent to report friction as it happens or to file a session-end wrap-up. They now ask the agent to send a note when the user asks to report something, or after the user agrees to the agent's offer. The feedback workflow is renamed "report friction or gaps when the user asks", and the result message is now "Feedback recorded. Thank you." The tool's arguments, output schema and scope are unchanged. MCP access also ends at once when a user deletes their Pandects account.
+  The server instructions, the submit_feedback description and selection hint, the feedback_note and feedback workflow in get_server_capabilities, and the result message no longer ask the agent to report friction as it happens or to file a session-end wrap-up. They now ask the agent to send a note when the user asks to report something, or after the user agrees to the agent's offer. The feedback workflow is renamed "report friction or gaps when the user asks", and the result message is now "Feedback recorded. Thank you." The tool's arguments, output schema and scope are unchanged.
 
 - **Docs:** Clarify when the API returns the release hash.
 

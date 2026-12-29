@@ -34,6 +34,7 @@ const mocks = vi.hoisted(() => ({
   matchStatus: "idle" as "idle" | "loading" | "error",
   refetchMatches: vi.fn(),
   redacted: false,
+  withToc: false,
   fetchNextPage: vi.fn(),
   isFetchingNextPage: false,
   useReaderIndex: vi.fn(),
@@ -127,10 +128,17 @@ const INDEX: ReaderIndex = {
 };
 
 const NO_SECTIONS: never[] = [];
+const WITH_TOC = {
+  ...AGREEMENT,
+  xml: XML.replace(
+    "<body>",
+    "<tableOfContents><text>ARTICLE V COVENANTS        4</text><text>5.2   Conduct        5</text></tableOfContents><body>",
+  ),
+};
 
 vi.mock("@/hooks/use-agreement", () => ({
   useAgreementQuery: () => ({
-    agreement: mocks.redacted ? { ...AGREEMENT, is_redacted: true } : AGREEMENT,
+    agreement: mocks.withToc ? WITH_TOC : mocks.redacted ? { ...AGREEMENT, is_redacted: true } : AGREEMENT,
     isLoading: false,
     error: null,
     query: { error: null, refetch: () => Promise.resolve() },
@@ -216,6 +224,7 @@ beforeEach(() => {
   mocks.matchStatus = "idle";
   mocks.refetchMatches.mockReset();
   mocks.redacted = false;
+  mocks.withToc = false;
   mocks.fetchNextPage.mockReset();
   mocks.isFetchingNextPage = false;
   mocks.useReaderIndex.mockReset().mockReturnValue(INDEX);
@@ -1303,6 +1312,109 @@ describe("AgreementReader deep links", () => {
 });
 
 describe("AgreementReader cross-references", () => {
+  it("restores the citing link's viewport offset when an earlier section expands", async () => {
+    mocks.useReaderIndex.mockReturnValue({
+      ...INDEX,
+      xrefs: [...INDEX.xrefs, {
+        at: { s: "s53", t: 1 }, span: [0, 15], text: "Notice to Buyer",
+        status: "resolved", target: "s1.1",
+      }],
+    });
+    renderReader("/agreements/A");
+    await documentRendered();
+    const first = document.querySelector<HTMLElement>('[data-section-uuid="s1"]')!;
+    fireEvent.click(within(first).getByRole("button", { name: "Collapse section" }));
+    const expanded = () => !!first.querySelector('[data-anchor="s1/0"]');
+    expect(expanded()).toBe(false);
+    const link = document.querySelector<HTMLElement>('[data-xref-index="1"]')!;
+    window.scrollY = 700;
+    vi.spyOn(link, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, 900 + (expanded() ? 3200 : 0) - window.scrollY, 100, 20),
+    );
+    fireEvent.click(link);
+    await waitFor(() => expect(expanded()).toBe(true));
+    window.scrollY = 100;
+    scrollTo.mockImplementation(({ top }: ScrollToOptions) => { window.scrollY = top ?? 0; });
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Back to Section 5.3" }));
+      await act(async () => {});
+      expect(seen.location?.hash).toBe("");
+      // Native history restores its old absolute offset after the POP handler.
+      window.scrollY = 700;
+      await act(async () => { await vi.advanceTimersByTimeAsync(32); });
+      expect(link.getBoundingClientRect().top).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("cancels a pending jump into a collapsed target when going Back immediately", async () => {
+    renderReader("/agreements/A");
+    await documentRendered();
+    const target = document.querySelector<HTMLElement>('[data-section-uuid="s52"]')!;
+    fireEvent.click(within(target).getByRole("button", { name: "Collapse section" }));
+    expect(target.querySelector('[data-anchor="s52/1"]')).toBeNull();
+    window.scrollY = 300;
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(document.querySelector('[data-xref-index="0"]')!);
+      await act(async () => {});
+      fireEvent.click(screen.getByRole("button", { name: "Back to Section 1.1" }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+      expect(seen.location?.hash).toBe("");
+      expect(scrollTops().at(-1)).toBe(300);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("returns to the citing paragraph when active Find has replaced the inline links", async () => {
+    renderReader("/agreements/A");
+    await documentRendered();
+    window.scrollY = 300;
+    fireEvent.click(document.querySelector('[data-xref-index="0"]')!);
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const input = await screen.findByRole("searchbox", { name: "Find in agreement" });
+    fireEvent.change(input, { target: { value: "meanings" } });
+    await waitFor(() => expect(document.querySelector('[data-xref-index="0"]')).toBeNull());
+    const paragraph = document.querySelector<HTMLElement>('[data-anchor="s1/0"]')!;
+    vi.spyOn(paragraph, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 1300, 100, 20));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Section 1.1" }));
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ top: 1600 }));
+  });
+
+  it("moves keyboard focus to the linked subsection without adding a tab stop", async () => {
+    renderReader("/agreements/A");
+    await documentRendered();
+    const link = document.querySelector<HTMLElement>('[data-xref-index="0"]')!;
+    await act(async () => link.focus());
+    expect(document.activeElement).toBe(link);
+    fireEvent.click(link, { detail: 0 });
+    await waitFor(() => expect(seen.location?.hash).toBe("#s5.2(c)"));
+    await waitFor(() => expect(document.activeElement?.getAttribute("data-anchor")).toBe("s52/1"));
+    expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
+    const back = screen.getByRole("button", { name: "Back to Section 1.1" });
+    await act(async () => back.focus());
+    fireEvent.click(back, { detail: 0 });
+    await waitFor(() => expect(document.activeElement === link).toBe(true));
+  });
+
+  it("follows a printed table of contents link to the section itself", async () => {
+    mocks.withToc = true;
+    renderReader("/agreements/A");
+    await documentRendered();
+    const link = document.querySelector<HTMLElement>('[data-outline-id="s5.2"]')!;
+    await act(async () => link.focus());
+    fireEvent.click(link, { detail: 0 });
+    await waitFor(() => expect(document.activeElement?.getAttribute("data-section-uuid")).toBe("s52"));
+    const other = document.querySelector<HTMLElement>('[data-xref-index="0"]')!;
+    await act(async () => other.focus());
+    fireEvent.click(screen.getByRole("button", { name: "Back to Table of Contents" }));
+    await waitFor(() => expect(seen.location?.hash).toBe(""));
+    expect(document.activeElement === other).toBe(true);
+  });
+
   it("pushes a history entry for the target, and Back returns to the citing text", async () => {
     renderReader("/agreements/A");
     await documentRendered();

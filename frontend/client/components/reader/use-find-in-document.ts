@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { RefObject } from "react";
 import { prefersReducedMotion, readerViewport } from "@/lib/scroll";
+import { expandLigatures } from "@/lib/normalized-matches";
 import {
+  FIND_CONTINUATION_ATTR,
   FIND_CURRENT_ATTR,
   FIND_HIT_ATTR,
   findColorNames,
@@ -25,7 +27,7 @@ interface UseFindInDocumentOptions {
 export type FindInDocumentState = ReturnType<typeof useFindInDocument>;
 
 function normalize(query: string) {
-  return query.trim().replace(/\s+/g, " ").toLowerCase();
+  return expandLigatures(query).trim().replace(/\s+/g, " ").toLowerCase();
 }
 
 function isDuplicate(term: FindTerm, terms: FindTerm[]) {
@@ -114,7 +116,7 @@ export function useFindInDocument({
   const applied = appliedTerms[0]?.id === activeId ? appliedTerms[0] : undefined;
   const key = applied ? applied.id + ":" + normalize(applied.query) : "";
   const [tally, setTally] = useState({ key: "", count: 0, index: -1 });
-  const current = useRef<HTMLElement | null>(null);
+  const current = useRef<HTMLElement[]>([]);
   const topOffsetRef = useRef(topOffset);
   const cursor = useRef({ key: "", index: -1 });
 
@@ -122,20 +124,25 @@ export function useFindInDocument({
     topOffsetRef.current = topOffset;
   }, [topOffset]);
 
-  const getHits = useCallback((): HTMLElement[] => {
+  const getHits = useCallback((): HTMLElement[][] => {
     const container = containerRef.current;
     if (!container || !applied) return [];
     const selector = `mark[${FIND_HIT_ATTR}="${applied.id}"]`;
-    return Array.from(container.querySelectorAll<HTMLElement>(selector));
+    const hits: HTMLElement[][] = [];
+    for (const mark of container.querySelectorAll<HTMLElement>(selector)) {
+      const previous = hits.at(-1);
+      if (previous && mark.hasAttribute(FIND_CONTINUATION_ATTR)) previous.push(mark);
+      else hits.push([mark]);
+    }
+    return hits;
   }, [applied, containerRef]);
 
-  const moveTo = useCallback((hits: HTMLElement[], index: number, scroll: boolean) => {
-    const hit = hits[index] ?? null;
-    if (hit !== current.current) {
-      current.current?.removeAttribute(FIND_CURRENT_ATTR);
-      hit?.setAttribute(FIND_CURRENT_ATTR, "");
-      current.current = hit;
-    }
+  const moveTo = useCallback((hits: HTMLElement[][], index: number, scroll: boolean) => {
+    const fragments = hits[index] ?? [];
+    const hit = fragments[0];
+    for (const mark of current.current) mark.removeAttribute(FIND_CURRENT_ATTR);
+    for (const mark of fragments) mark.setAttribute(FIND_CURRENT_ATTR, "");
+    current.current = fragments;
     cursor.current = { key, index };
     setTally((old) =>
       old.key === key && old.count === hits.length && old.index === index
@@ -160,7 +167,7 @@ export function useFindInDocument({
       if (!hits.length) index = -1;
       else if (initial) {
         const { top } = readerViewport(topOffsetRef.current, 0);
-        const visible = hits.findIndex((hit) => hit.getBoundingClientRect().top >= top);
+        const visible = hits.findIndex(([hit]) => hit.getBoundingClientRect().top >= top);
         index = Math.max(0, visible);
       } else if (index >= hits.length) index = 0;
       moveTo(hits, index, initial);
@@ -170,7 +177,7 @@ export function useFindInDocument({
       childList: true,
       subtree: true,
       characterData: true,
-      attributeFilter: [FIND_HIT_ATTR],
+      attributeFilter: [FIND_HIT_ATTR, FIND_CONTINUATION_ATTR],
     });
     sync();
     return () => observer.disconnect();

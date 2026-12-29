@@ -3,8 +3,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
+import { buildAgreementHref, parseAgreementOrigin } from "@/lib/agreement-links";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { AgreementReader } from "@/components/AgreementReader";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { useAgreementQuery, useReaderIndex } from "@/hooks/use-agreement";
 import { useAuth } from "@/hooks/use-auth";
@@ -12,6 +15,8 @@ import { ApiError } from "@/lib/api/client";
 import { keys } from "@/lib/query-keys";
 import { useSearchState } from "@/pages/search/use-search-state";
 import { loadRecentSearches } from "@/pages/search/search-ui";
+import Search from "@/pages/Search";
+import { FavoritesProvider } from "@/contexts/FavoritesContext";
 import { AuthProvider } from "./AuthContext";
 
 const api = vi.hoisted(() => ({ fetchMe: vi.fn(), logoutSession: vi.fn() }));
@@ -306,4 +311,195 @@ it.each(["sign out", "delete account"])("refreshes the agreement and index after
     expect(result.current.text).toBe("preview");
     expect(result.current.index).toMatchObject({ redacted: true });
   });
+});
+
+it.each([
+  { next: "u1", committed: "" },
+  { next: "u2", committed: "", offline: true },
+  { next: "u2", committed: "" },
+  { next: "anonymous", committed: "" },
+  { next: "u2", committed: "merger" },
+])("keeps an unsent keyword only for its owner after switching to $next with query '$committed' ($#)", async ({ next, committed, offline }) => {
+  if (offline) api.fetchMe.mockRejectedValueOnce(new TypeError("offline"));
+  else api.fetchMe.mockResolvedValueOnce({ user });
+  if (next !== "anonymous") {
+    api.fetchMe.mockRejectedValueOnce(new TypeError("offline")).mockResolvedValueOnce({ user: { ...user, id: next } });
+  }
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    results: [], access: { tier: "user" }, page: 1, page_size: 25, total_count: 0, total_pages: 0,
+  })));
+  vi.stubGlobal("scrollTo", vi.fn());
+  function Identity() {
+    const auth = useAuth();
+    return <output>{auth.user?.id ?? auth.status}</output>;
+  }
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AuthProvider>
+        <FavoritesProvider>
+          <MemoryRouter initialEntries={[committed ? `/search?q=${committed}` : "/search"]}>
+            <Identity />
+            <Search />
+          </MemoryRouter>
+        </FavoritesProvider>
+      </AuthProvider>
+    </QueryClientProvider>,
+  );
+  await screen.findByText(offline ? "unavailable" : "u1");
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "private acquisition" } });
+  await act(async () => changeTab(next === "anonymous" ? "logout" : "login"));
+  if (next !== "anonymous") {
+    if (offline) await screen.findByText("unavailable");
+    else await screen.findByRole("button", { name: "Try again" });
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+  }
+  await screen.findByText(next);
+  expect(loadRecentSearches(next === "anonymous" ? null : next)).toEqual([]);
+  expect(screen.getByRole<HTMLInputElement>("searchbox").value).toBe(next === "u1" ? "private acquisition" : committed);
+});
+
+it.each(["u1", "u2"])("restores a dormant keyword after Tax only for its owner (%s)", async (next) => {
+  api.fetchMe.mockResolvedValueOnce({ user }).mockResolvedValueOnce({ user: { ...user, id: next } });
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    results: [], access: { tier: "user" }, page: 1, page_size: 25, total_count: 0, total_pages: 0,
+  })));
+  const { result } = renderHook(() => ({ auth: useAuth(), search: useSearchState({}, false) }), {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthProvider><MemoryRouter>{children}</MemoryRouter></AuthProvider>
+      </QueryClientProvider>
+    ),
+  });
+  await waitFor(() => expect(result.current.auth.user?.id).toBe(user.id));
+  act(() => result.current.search.onKeywordSubmit("private", "all_terms"));
+  act(() => result.current.search.onModeChange("tax"));
+  await act(async () => changeTab());
+  expect(result.current.auth.user?.id).toBe(next);
+  act(() => result.current.search.onModeChange("sections"));
+  expect(result.current.search.filters.text_query).toBe(next === "u1" ? "private" : undefined);
+  expect(result.current.search.filters.text_match_mode).toBe(next === "u1" ? "all_terms" : undefined);
+});
+
+it.each(["u2", "u1", "anonymous"])("keeps reader Find only for its owner after switching to %s", async (next) => {
+  api.fetchMe.mockResolvedValueOnce({ user });
+  if (next !== "anonymous") api.fetchMe.mockResolvedValueOnce({ user: { ...user, id: next } });
+  vi.stubGlobal("scrollTo", vi.fn());
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  vi.stubGlobal("fetch", vi.fn(async (url) => {
+    if (String(url).endsWith("/reader-index")) return new Response(null, { status: 404 });
+    if (String(url).endsWith("/agreements/A")) {
+      return Response.json({
+        xml: '<document><body><article uuid="a" title="Article I"><section uuid="s" title="Section 1"><text>Hello world.</text></section></article></body></document>',
+        target: "Acme Corp", acquirer: "Buyer Inc", is_redacted: false, year: 2020,
+      });
+    }
+    return Response.json({ results: [], favorites: [], projects: [], tags: [] });
+  }));
+  function Identity() {
+    const auth = useAuth();
+    return <output>{auth.user?.id ?? auth.status}</output>;
+  }
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AuthProvider>
+        <FavoritesProvider>
+          <MemoryRouter initialEntries={["/agreements/A"]}>
+            <Identity />
+            <AgreementReader agreementUuid="A" />
+          </MemoryRouter>
+        </FavoritesProvider>
+      </AuthProvider>
+    </QueryClientProvider>,
+  );
+  await screen.findByText("u1");
+  await screen.findByText("Hello world.");
+  const find = { name: "Find in agreement" };
+  fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+  fireEvent.change(await screen.findByRole("searchbox", find), { target: { value: "unsent personal query" } });
+  await act(async () => changeTab(next === "anonymous" ? "logout" : "login"));
+  await screen.findByText(next);
+  await screen.findByText("Hello world.");
+  if (!screen.queryByRole("searchbox", find)) fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+  expect((await screen.findByRole<HTMLInputElement>("searchbox", find)).value)
+    .toBe(next === "u1" ? "unsent personal query" : "");
+});
+
+it.each([
+  { back: "History", next: "u2", viaTax: false },
+  { back: "Back to Search", next: "u2", viaTax: false },
+  { back: "History", next: null, viaTax: false },
+  { back: "Back to Search", next: null, viaTax: false },
+  { back: "History", next: null, viaTax: true },
+  { back: "Back to Search", next: "u2", viaTax: true },
+])("keeps prior keywords out of history for $next via $back (Tax $viaTax)", async ({ back, next, viaTax }) => {
+  api.fetchMe.mockResolvedValueOnce({ user });
+  if (next) api.fetchMe.mockResolvedValueOnce({ user: { ...user, id: next } });
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    results: [], access: { tier: "user" }, page: 1, page_size: 25, total_count: 0, total_pages: 0,
+  })));
+  function Results() {
+    const { onKeywordSubmit, filters, onModeChange, mode } = useSearchState({}, false);
+    const location = useLocation();
+    return (
+      <>
+        <button onClick={() => onKeywordSubmit("acquisition", "phrase")}>Submit</button>
+        <button onClick={() => onModeChange(mode === "tax" ? "sections" : "tax")}>
+          {mode === "tax" ? "Sections" : "Tax"}
+        </button>
+        <Link to={buildAgreementHref({ agreementUuid: "A", from: location })}>{filters.text_query ?? "Reader"}</Link>
+      </>
+    );
+  }
+  function Reader() {
+    const navigate = useNavigate();
+    const from = new URLSearchParams(useLocation().search).get("from");
+    return (
+      <>
+        <button onClick={() => navigate(-1)}>History</button>
+        <ReaderBackLink origin={parseAgreementOrigin(from)} compact={false} />
+      </>
+    );
+  }
+  function Identity() {
+    const auth = useAuth();
+    return <output>{auth.user?.id ?? auth.status}</output>;
+  }
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AuthProvider>
+        <MemoryRouter initialEntries={[viaTax ? "/search?year=2024" : "/search"]}>
+          <Identity />
+          <Routes>
+            <Route path="/search" element={<Results />} />
+            <Route path="/agreements/:id" element={<Reader />} />
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>
+    </QueryClientProvider>,
+  );
+  await screen.findByText("u1");
+  fireEvent.click(screen.getByText("Submit"));
+  await waitFor(() => expect(screen.getByText("acquisition").getAttribute("href")).toContain("q%3Dacquisition"));
+  expect(loadRecentSearches("u1")[0].search).toContain("q=acquisition");
+  if (viaTax) {
+    fireEvent.click(screen.getByText("Tax"));
+    await waitFor(() => expect(screen.getByText("acquisition").getAttribute("href")).toContain("mode%3Dtax"));
+  }
+  fireEvent.click(screen.getByText("acquisition"));
+  await screen.findByText("History");
+  const prior = loadRecentSearches("u1");
+  await act(async () => changeTab(next ? "login" : "logout"));
+  await screen.findByText(next ?? "anonymous");
+  expect(loadRecentSearches(next)).toEqual([]);
+  fireEvent.click(screen.getByText(back));
+  if (viaTax) {
+    fireEvent.click(await screen.findByText("Sections"));
+    await waitFor(() => expect(loadRecentSearches(next)).toHaveLength(1));
+    expect(loadRecentSearches(next)[0].search).toBe("year=2024");
+    expect(screen.getByText("Reader").getAttribute("href")).not.toContain("acquisition");
+  } else {
+    await screen.findByText("acquisition");
+    expect(loadRecentSearches(next)).toEqual([]);
+  }
+  expect(loadRecentSearches("u1")).toEqual(prior);
 });

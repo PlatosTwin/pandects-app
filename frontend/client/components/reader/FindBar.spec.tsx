@@ -9,6 +9,7 @@ import { FindBar } from "./FindBar";
 import { useFindInDocument } from "./use-find-in-document";
 import { ReaderBackLink } from "./ReaderBackLink";
 import { parseAgreementOrigin } from "@/lib/agreement-links";
+import { keywordHighlightPattern } from "@/pages/search/Highlight";
 
 afterEach(cleanup);
 
@@ -19,14 +20,25 @@ const XML =
   '<section title="1.3 Claims" uuid="s3"><text>Each indemnified party may claim.</text></section>' +
   "</article></body></document>";
 
-function Harness({ onClose = () => {} }: { onClose?: () => void }) {
+function Harness({ onClose = () => {}, xml = XML, mobile = false, searchPattern }: {
+  onClose?: () => void;
+  xml?: string;
+  mobile?: boolean;
+  searchPattern?: RegExp;
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const find = useFindInDocument({ containerRef, topOffset: 0, debounceMs: 0 });
   return (
     <>
       <FindBar onClose={onClose} find={find} />
       <div ref={containerRef}>
-        <XMLRenderer xmlContent={XML} findTerms={find.appliedTerms} />
+        <XMLRenderer
+          xmlContent={xml}
+          isMobile={mobile}
+          findTerms={find.appliedTerms}
+          searchPattern={searchPattern}
+          currentMatchUuid={searchPattern ? "s1" : null}
+        />
       </div>
     </>
   );
@@ -37,6 +49,79 @@ function currentHitText(container: HTMLElement) {
 }
 
 describe("find in agreement", () => {
+  it("keeps printed ligatures and source offsets from search through Find", async () => {
+    window.scrollTo = vi.fn();
+    const xml = '<document><body><section uuid="s1" title="1.1 Terms">' +
+      '<text>Oﬃce. Conﬁdential</text><page>42</page><text>Inﬂuence. Confidential Influence.</text>' +
+      '</section></body></document>';
+    const query = "confidential influence";
+    const { container } = render(<Harness xml={xml} searchPattern={keywordHighlightPattern(query)!} />);
+    const marked = (selector: string) => Array.from(container.querySelectorAll(selector), m => m.textContent);
+    const printed = ["Conﬁdential", "Inﬂuence", "Confidential Influence"];
+    expect(marked("mark.search-hit")).toEqual(printed);
+    const input = screen.getByRole("searchbox");
+    for (const value of [query, "Conﬁdential Inﬂuence"]) {
+      fireEvent.change(input, { target: { value } });
+      await screen.findByText("1 of 2");
+      expect(marked("mark[data-find-hit]")).toEqual(printed);
+    }
+    fireEvent.change(input, { target: { value: "f" } });
+    await screen.findByText("1 of 5");
+    expect(marked("mark[data-find-hit]")).toEqual(["ﬃ", "ﬁ", "ﬂ", "f", "f"]);
+    fireEvent.change(input, { target: { value: "" } });
+    expect(marked("mark.search-hit")).toEqual(printed);
+  });
+
+  it("keeps the saved collapse state while Find holds every section open", async () => {
+    render(<Harness />);
+    const input = screen.getByRole("searchbox");
+    const toggles = screen.getAllByRole<HTMLButtonElement>("button", { name: "Collapse section" });
+    fireEvent.click(toggles[1]);
+    fireEvent.change(input, { target: { value: "claims" } });
+    await screen.findByText("1 of 1");
+    expect(toggles.every(button => button.disabled && button.getAttribute("aria-expanded") === "true")).toBe(true);
+    fireEvent.click(toggles[0]);
+    fireEvent.change(input, { target: { value: "" } });
+    expect(toggles.every(button => !button.disabled)).toBe(true);
+    expect(toggles.map(button => button.getAttribute("aria-expanded"))).toEqual(["true", "false", "true", "true"]);
+  });
+
+  it.each([false, true])("counts a phrase across filing pages once and keeps both fragments active (mobile %s)", async (mobile) => {
+    window.scrollTo = vi.fn();
+    const xml = '<document><body><section uuid="s1" title="1.1 Fee">' +
+      '<text>Pay the reverse</text><pageUUID>p1</pageUUID><page>42</page>' +
+      '<text>termination fee. Reverse termination fee. Reverse</text>' +
+      '</section><section uuid="s2" title="1.2 Other"><text>termination fee.</text></section>' +
+      '</body></document>';
+    const { container } = render(<Harness xml={xml} mobile={mobile} searchPattern={/Pay/gi} />);
+    expect(container.querySelector("mark.search-hit")?.textContent).toBe("Pay");
+    const input = screen.getByRole("searchbox");
+    const active = () => Array.from(container.querySelectorAll("mark[data-find-current]"), m => m.textContent);
+    const type = (value: string) => fireEvent.change(input, { target: { value } });
+    type("reverse termination fee");
+    await screen.findByText("1 of 2");
+    expect(container.querySelector("mark.search-hit")).toBeNull();
+    expect(active()).toEqual(["reverse", "termination fee"]);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(active()).toEqual(["Reverse termination fee"]);
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    expect(active()).toEqual(["reverse", "termination fee"]);
+    fireEvent.click(screen.getByRole("button", { name: "Add term" }));
+    type("termination");
+    await screen.findByText("1 of 3");
+    expect(active()).toEqual(["termination"]);
+    expect(container.querySelectorAll("mark[data-find-hit='1']")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "reverse termination fee" }));
+    await screen.findByText("1 of 2");
+    expect(active()).toEqual(["reverse", "termination fee"]);
+    type("absent");
+    await screen.findByText("No results");
+    expect(container.querySelectorAll("mark[data-find-hit='1']")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Remove termination" }));
+    type("");
+    await waitFor(() => expect(container.querySelector("mark.search-hit")?.textContent).toBe("Pay"));
+  });
+
   it("wraps every hit in <mark>, counts them, and steps with Enter / Shift+Enter", async () => {
     window.scrollTo = vi.fn();
     const { container } = render(<Harness />);
@@ -214,6 +299,9 @@ describe("find in agreement", () => {
     fireEvent.click(add);
     fireEvent.change(input, { target: { value: " Indemnified   PARTY " } });
     await screen.findByText("Duplicate");
+    expect(add.disabled).toBe(true);
+    fireEvent.change(input, { target: { value: "indemniﬁed party" } });
+    expect(screen.getByText("Duplicate")).toBeTruthy();
     expect(add.disabled).toBe(true);
     expect(container.querySelectorAll("mark")).toHaveLength(3);
     expect(currentHitText(container)).toBeNull();

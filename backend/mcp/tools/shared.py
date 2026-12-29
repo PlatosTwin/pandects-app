@@ -677,18 +677,24 @@ _PAYMENT_CLAUSE = rf"""
         | to | into | (?:prior|pursuant|subsequent|subject|equal)\s+to
         | (?:net|inclusive|exclusive|free|in\s+respect|in\s+lieu)\s+of
         | (?:together|along)\s+with | without | including | excluding
-        | of\s+(?:the\s+)?(?:total\s+|aggregate\s+)?(?:consideration|price|amount|payment|proceeds)
+        | of\s+(?:the\s+)?(?:total\s+|aggregate\s+)?(?:consideration|price|amount|payment|proceeds|cash|debt|indebtedness)
+        | worth\s+of | (?:multiplied|divided|reduced|increased)\s+by
+        | adjusted\s+(?:for|by|pursuant\s+to|in\s+accordance\s+with)
+        | (?:set\s+forth|specified|described)\s+in
+        | held\s+by | outstanding\s+(?:as\s+of|at|under|on)
+        | except\s+as | regardless\s+of
         | (?:no|not)\s+later\s+than
     ) \b (?!{_HYPHEN})
 """
-# A schedule can follow a payment, but "immediately exercisable" and
-# "immediately in the money" describe a separate option count.
-_PAYMENT_TIMING = rf"""
-    (?:immediately|promptly|initially|concurrently|simultaneously|subsequently
+# A qualifier can end a payment or introduce another limit. "Immediately
+# exercisable" and "individually numbered" describe a separate quantity.
+_PAYMENT_QUALIFIER = rf"""
+    (?:(?:either|both)\s+)?
+    (?:individually|immediately|promptly|initially|concurrently|simultaneously|subsequently
        |annually|semiannually|quarterly|monthly|weekly|daily|yearly|hourly)
     (?=\s*(?: $ | [.,;:]
         | {_PAYMENT_CLAUSE} | (?:payable|due) \b (?!{_HYPHEN})
-        | (?:and|or) \s+ (?:[A-Z]{{0,3}}\$|\d)
+        | (?:and|or) \s+ (?:[A-Z]{{0,3}}\$|\d|in\s+the\s+aggregate\b)
     ))
 """
 _MONEY_CONTINUATION = rf"""
@@ -696,10 +702,15 @@ _MONEY_CONTINUATION = rf"""
         # "solely in cash" continues the amount, "fully vested shares" does not.
         (?:[a-z]{{2,24}}ly\s+)? {_PAYMENT_CLAUSE}
         | as | for | from | with | under | plus | less | minus
-        | and | or | but | if | when | unless | which | that | each | per(?!\s+cent\b)
+        | and | or | but | if | when | unless | which | that | per(?!\s+cent\b)
+        # "each" can end a price, but "100 each of Class A and B" is a quantity.
+        | each(?!\s+of\b)
+        | otherwise\s+(?:due|payable) | aggregate\s+amount
         | is | are | was | were | has | have | shall | will | may | must | would | can
         | cash(?!\s+settled\b) | value | paid(?!\s+up\b) | payable | received | due | deposited
-        | {_PAYMENT_TIMING}
+        | (?:representing|constituting|equall?ing)
+          (?=\s+(?:approximately\s+)?\d+(?:\.\d+)?\s*(?:%|percent\b))
+        | {_PAYMENT_QUALIFIER}
         # Keep a wrapped amount before "reverse break-up fee", but don't
         # read across a preposition in a separate quantity like "shares as payment".
         | (?:(?!(?:of|as|for|and|or|in|to|by|on|with|from)\b)[^\W\d_]++(?:{_HYPHEN}[^\W\d_]++)*+\s+){{0,3}}
@@ -717,11 +728,12 @@ _OTHER_QUANTITY = rf"""
         | \s+\$\s*[\d.]+\s+(?i:par\s+value|shares?|units?|notes?|warrants?)\b
         | \s+(?:\([^()]{{1,160}}\)\s+)?(?!{_MONEY_CONTINUATION})["'“‘]?[^\W\d_])
 """
+_COUPON_SUFFIX = rf"{_SCALE_SUFFIX}?+\s+\d+(?:\.\d+)?\s*(?:%|(?i:percent)\b)"
 _MONEY_GROUP = rf"""
     (?: ,\d{{3}}
-        # After a complete thousands group, a comma followed by an explicit
-        # dollar expression starts a new amount. Keep "$1, 250 million" intact.
-        | (?! (?<=[,\s]\d{{3}}) \s*,\s+ {_POSSIBLE_QUANTITY} {_DOLLAR_SUFFIX} )
+        # Require a complete thousands group before splitting off a second
+        # dollar amount or security count. Keep "$1, 250,000,000 6% notes" intact.
+        | (?! (?<=[,\s]\d{{3}}) \s*,\s+ {_POSSIBLE_QUANTITY} (?:{_DOLLAR_SUFFIX}|{_COUPON_SUFFIX}) )
           (?:\s*,\s+|\s+,?) (?!{_OTHER_QUANTITY}) \d{{3}} (?!\d)
     )
 """

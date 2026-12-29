@@ -567,6 +567,32 @@ unreleased:
     identifies summary fields that require unpublished source tables.
     The data is unchanged.
 - type: mcp
+  severity: notable
+  summary: 'Section excerpts preserve printed ligatures and handle more amounts split across pages.'
+  details: >
+    REST and MCP center excerpts on normalized matches while preserving the
+    source spelling. Excerpt limits include ellipses. MCP recognizes a dollar
+    amount split before a percentage explanation, such as "$1, 500,000
+    representing 5% of the price", an adjustment, or an individual limit.
+    It separates cash from security counts followed by a coupon rate or
+    "each of" in a share list. Check amounts against the original section.
+- type: mcp
+  severity: notable
+  summary: 'Deleting a Pandects account ends its MCP access.'
+  details: >
+    Existing connections, refresh tokens, and pending authorization codes
+    stop working. The same access checks cover previously deleted accounts.
+- type: pipeline
+  severity: notable
+  summary: 'New mixed-deal price calculations distinguish missing amounts from zero.'
+  details: >
+    A zero means a payment type is absent. It cannot complete a price when
+    another amount is unknown. New deal reviews require a value or a cited
+    zero for cash, stock, and assets before calculating a mixed price,
+    even if the reviewer leaves the payment type blank.
+    This change does not recalculate stored prices or earlier releases.
+  tables: [agreements]
+- type: mcp
   severity: minor
   summary: "submit_feedback is now user-initiated: the server asks the agent to send feedback only when the user asks or agrees; the tool's inputs and outputs are unchanged."
   details: >
@@ -576,8 +602,7 @@ unreleased:
     wrap-up. They now ask the agent to send a note when the user asks to report something,
     or after the user agrees to the agent's offer. The feedback workflow is renamed "report
     friction or gaps when the user asks", and the result message is now "Feedback recorded.
-    Thank you." The tool's arguments, output schema and scope are unchanged. MCP access
-    also ends at once when a user deletes their Pandects account.
+    Thank you." The tool's arguments, output schema and scope are unchanged.
   refs: []
 
 releases:
