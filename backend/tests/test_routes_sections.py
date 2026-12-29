@@ -287,8 +287,8 @@ class SectionRoutesTests(MainRoutesTestCase):
                 body, statements = self._capture_statements(
                     f"/v1/search/agreements?standard_id=s1&sort_by={sort_by}&page=1&page_size=25"
                 )
-                aggregate = [s for s in statements if "match_count" in s]
-                self.assertTrue(aggregate)
+                aggregate = [s for s in statements if "latest_sections_search_standard_ids." in s and "preview_rank" not in s]
+                self.assertTrue(aggregate, statements)
                 for statement in aggregate:
                     self.assertRegex(statement, r"FROM (\w+\.)?latest_sections_search_standard_ids ")
                     self.assertNotIn("latest_sections_search.", statement)
@@ -298,18 +298,24 @@ class SectionRoutesTests(MainRoutesTestCase):
                     {r["agreement_uuid"]: r["match_count"] for r in by_target["results"]},
                 )
 
-    def test_filtered_clause_deal_search_aggregates_without_section_rows(self):
+    def test_filtered_clause_deal_search_pages_ids_before_counting_sections(self):
         path = "/v1/search/agreements?standard_id=s1&standard_id=s2&deal_type=merger&count_mode=exact"
         for filters in ("", "&year=2020", "&sort_by=value&year_min=2020&target_pe=false"):
             with self.subTest(filters=filters):
                 body, statements = self._capture_statements(path + filters)
                 self.assertEqual(body["total_count"], 1)
-                aggregate = [s for s in statements if "match_count" in s]
+                aggregate = [s for s in statements if "latest_sections_search_standard_ids." in s and "preview_rank" not in s]
                 self.assertEqual(len(aggregate), 2, statements)  # Page and uncached count.
                 for statement in aggregate:
-                    self.assertIn("latest_sections_search_standard_ids.", statement)
+                    self.assertRegex(statement, r"latest_sections_search_standard_ids.agreement_uuid = (\w+\.)?agreements.agreement_uuid")
+                    self.assertRegex(statement, r"LIMIT [^)]*\) IS NOT NULL")
+                    self.assertNotIn("latest_sections_search_standard_ids.section_uuid", statement)
                     self.assertIn("agreements.deal_type", statement)
                     self.assertNotIn("latest_sections_search.", statement)
+                previews = [s for s in statements if "preview_rank" in s]
+                self.assertEqual(len(previews), 1)
+                self.assertIn("latest_sections_search_standard_ids.agreement_uuid IN", previews[0])
+                self.assertIn("match_count", previews[0])
 
     def test_search_returns_exact_total_count_for_filtered_first_page(self):
         with self.app.app_context():
