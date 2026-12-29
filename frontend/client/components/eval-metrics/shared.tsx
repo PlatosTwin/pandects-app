@@ -255,24 +255,14 @@ export function ConfusionMatrixPanel({
   );
 }
 
-export type PerClassMetricRow = {
-  /** Stable row key (the raw class label). */
-  id: string;
-  /** Display label shown in the Class column. */
-  label: string;
-  acc: number;
-  p: number;
-  r: number;
-  f1: number;
-};
-
-/** Per-class Acc/P/R/F1 table with F1-status dots. */
 export function PerClassMetricsPanel({
   caption,
-  rows,
+  labels,
+  matrix,
 }: {
   caption: string;
-  rows: PerClassMetricRow[];
+  labels: string[];
+  matrix: number[][];
 }) {
   return (
     <EvalPanel title="Per-class Metrics">
@@ -285,13 +275,13 @@ export function PerClassMetricsPanel({
                 Class
               </th>
               <th scope="col" className="pb-2 pr-3 text-right">
-                Acc
+                Actual
               </th>
               <th scope="col" className="pb-2 pr-3 text-right">
-                P
+                Precision
               </th>
               <th scope="col" className="pb-2 pr-3 text-right">
-                R
+                Recall
               </th>
               <th scope="col" className="pb-2 text-right">
                 F1
@@ -299,15 +289,19 @@ export function PerClassMetricsPanel({
             </tr>
           </thead>
           <tbody className="font-mono text-muted-foreground">
-            {rows.map((row) => {
+            {matrix.map((row, index) => {
+              const actual = row.reduce((sum, count) => sum + count, 0);
+              const predicted = matrix.reduce((sum, counts) => sum + counts[index], 0);
+              const correct = row[index];
+              const f1 = actual || predicted ? (2 * correct) / (actual + predicted) : null;
               const statusClass =
-                row.f1 >= 0.95
+                f1 !== null && f1 >= 0.95
                   ? "bg-success"
-                  : row.f1 < 0.9
+                  : f1 !== null && f1 < 0.9
                     ? "bg-warning"
                     : "bg-muted-foreground/40";
               return (
-                <tr key={row.id} className="border-b border-border/50">
+                <tr key={labels[index]} className="border-b border-border/50">
                   <th
                     scope="row"
                     className="py-2 pr-3 text-left text-foreground font-normal"
@@ -315,18 +309,18 @@ export function PerClassMetricsPanel({
                     <span
                       className={`mr-2 inline-flex h-2 w-2 rounded-full ${statusClass}`}
                     />
-                    {row.label}
+                    {labels[index]}
                   </th>
                   <td className="py-2 pr-3 text-right">
-                    {formatEvalMetric(row.acc)}
+                    {actual.toLocaleString("en-US")}
                   </td>
                   <td className="py-2 pr-3 text-right">
-                    {formatEvalMetric(row.p)}
+                    {predicted ? formatEvalMetric(correct / predicted) : "—"}
                   </td>
                   <td className="py-2 pr-3 text-right">
-                    {formatEvalMetric(row.r)}
+                    {actual ? formatEvalMetric(correct / actual) : "—"}
                   </td>
-                  <td className="py-2 text-right">{formatEvalMetric(row.f1)}</td>
+                  <td className="py-2 text-right">{f1 === null ? "—" : formatEvalMetric(f1)}</td>
                 </tr>
               );
             })}

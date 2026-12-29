@@ -23,7 +23,6 @@ export type NerEvalData = {
 };
 
 export type ClassifierEvalData = {
-  labels: string[];
   abbreviations: string[];
   models: Array<{
     id: string;
@@ -37,13 +36,6 @@ export type ClassifierEvalData = {
       f1: number;
     };
     confusionMatrix: number[][];
-    perClass: Array<{
-      label: string;
-      acc: number;
-      p: number;
-      r: number;
-      f1: number;
-    }>;
     matrixCaption: string;
     perClassCaption: string;
   }>;
@@ -58,11 +50,4 @@ export type ExhibitEvalData = {
     roc_auc: number;
   };
   confusionMatrix: number[][];
-  perClass: Array<{
-    label: string;
-    accuracy: number;
-    precision: number;
-    recall: number;
-    f1: number;
-  }>;
 };

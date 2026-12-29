@@ -42,6 +42,7 @@ _STRUCTURED_FILTER_ARRAY_FIELDS = (
     "acquirer_type",
     "target_counsel",
     "acquirer_counsel",
+    "any_counsel",
     "target_industry",
     "acquirer_industry",
     "deal_status",

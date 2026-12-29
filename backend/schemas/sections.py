@@ -6,7 +6,13 @@ from typing import TypedDict, cast
 from marshmallow import Schema, ValidationError, fields, post_dump, validate, validates_schema
 
 from backend.services.filtering import TRANSACTION_PRICE_BUCKETS
-from backend.schemas.labels import IndustryLabelsSchema, StandardIdLabelsSchema, pe_flag_field
+from backend.schemas.labels import (
+    IndustryLabelsSchema,
+    PeSide,
+    StandardIdLabelsSchema,
+    pe_flag_description,
+    pe_flag_field,
+)
 from backend.core.text_search import compile_boolean_text_query, validate_text_query_syntax
 
 
@@ -46,6 +52,12 @@ def validate_filter_id(value: str) -> None:
         raise ValidationError("Provide a nonblank ID or omit this filter.")
 
 
+def taxonomy_id_field() -> fields.Str:
+    # The database matches case-insensitively. Tree expansion and MCP diagnostics
+    # also need the canonical lowercase IDs before they look up a branch.
+    return fields.Str(validate=validate_filter_id, post_load=str.lower)
+
+
 def validate_filing_date(value: str) -> None:
     # fromisoformat also accepts compact and week dates, which the SQL range filters cannot use.
     try:
@@ -73,7 +85,14 @@ def filing_date_field(*, inclusive: bool) -> fields.Str:
     )
 
 
-def pe_filter_list_field() -> fields.List[str]:
+def counsel_list_field() -> fields.List[str]:
+    return fields.List(
+        fields.Str(validate=validate.Regexp(r"\s*\S", error="Provide a firm name or omit this filter.")),
+        load_default=[],
+    )
+
+
+def pe_filter_list_field(side: PeSide) -> fields.List[str]:
     """Reject invalid PE flags before a search can silently drop a filter."""
     return fields.List(
         fields.Str(
@@ -83,6 +102,7 @@ def pe_filter_list_field() -> fields.List[str]:
             )
         ),
         load_default=[],
+        metadata={"description": pe_flag_description(side, as_filter=True)},
     )
 
 
@@ -185,7 +205,7 @@ class SectionsArgsSchema(Schema):
         },
     )
     standard_id = fields.List(
-        fields.Str(validate=validate_filter_id),
+        taxonomy_id_field(),
         load_default=[],
         metadata={
             "description": (
@@ -211,16 +231,16 @@ class SectionsArgsSchema(Schema):
     transaction_consideration = fields.List(fields.Str(), load_default=[])
     target_type = fields.List(fields.Str(), load_default=[])
     acquirer_type = fields.List(fields.Str(), load_default=[])
-    target_counsel = fields.List(fields.Str(), load_default=[])
-    acquirer_counsel = fields.List(fields.Str(), load_default=[])
+    target_counsel = counsel_list_field()
+    acquirer_counsel = counsel_list_field()
     target_industry = fields.List(fields.Str(), load_default=[])
     acquirer_industry = fields.List(fields.Str(), load_default=[])
     deal_status = fields.List(fields.Str(), load_default=[])
     attitude = fields.List(fields.Str(), load_default=[])
     deal_type = fields.List(fields.Str(), load_default=[])
     purpose = fields.List(fields.Str(), load_default=[])
-    target_pe = pe_filter_list_field()
-    acquirer_pe = pe_filter_list_field()
+    target_pe = pe_filter_list_field("target")
+    acquirer_pe = pe_filter_list_field("acquirer")
     metadata = fields.List(
         fields.Str(validate=validate.OneOf(SECTIONS_RESULT_METADATA_FIELDS)),
         load_default=[],
@@ -375,8 +395,8 @@ class SectionsResultMetadataSchema(IndustryLabelsSchema):
     attitude = fields.Str(allow_none=True)
     deal_type = fields.Str(allow_none=True)
     purpose = fields.Str(allow_none=True)
-    target_pe = pe_flag_field()
-    acquirer_pe = pe_flag_field()
+    target_pe = pe_flag_field("target")
+    acquirer_pe = pe_flag_field("acquirer")
     url = fields.Str(allow_none=True)
 
 

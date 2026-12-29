@@ -147,10 +147,10 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
       });
   }, [chartRows, chartFirms, metric]);
   const activeView: LeaderboardView = isMobile || !live ? "table" : view;
-  const metricLabel = metric === "deal_count" ? "deal count" : "transaction value";
+  const metricLabel = metric === "deal_count" ? "agreement count" : "transaction value";
 
   const metricOptions = [
-    { value: "deal_count", label: "Deal count" },
+    { value: "deal_count", label: "Count" },
     { value: "total_transaction_value", label: "Value", disabled: !live },
   ] as const;
   const viewOptions = [
@@ -167,7 +167,7 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
           {activeView === "chart" && chartData.length > 0 ? (
             <>
               Shares use the combined annual total for the top {chartRows.length} firms by all-time {metricLabel}.
-              Each firm gets full credit for shared deals.
+              Each firm gets full credit for shared agreements.
               {chartFirms.other.length > 0 && (
                 <span className="sr-only"> Other combines ranks {chartFirms.named.length + 1} through {chartRows.length}.</span>
               )}
@@ -230,10 +230,11 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
                 <TableHead className="w-8 text-right sm:w-12" aria-label="Rank">#</TableHead>
                 <TableHead className="sm:w-[52%]">Firm</TableHead>
                 <TableHead className="text-right" aria-sort={metric === "deal_count" ? "descending" : undefined}>
-                  Deals
+                  <span className="sm:hidden">Count</span>
+                  <span className="hidden sm:inline">Agreements</span>
                 </TableHead>
                 <TableHead className="text-right" aria-sort={metric === "total_transaction_value" ? "descending" : undefined}>
-                  Total value
+                  Reported value
                 </TableHead>
               </TableRow>
             </TableHeader>
@@ -304,8 +305,9 @@ export default function Leaderboards() {
       title="Leaderboards"
       description={
         <span className="prose-copy">
-          Compare law firms advising buyers and targets in SEC-filed M&amp;A agreements.
-          Each table ranks up to 15 firms by agreement count or total transaction value.
+          Rank up to 15 law firms on each side by agreement count or reported value.
+          Each agreement counts separately, so one deal’s value can appear more than once.
+          Agreements without a reported price contribute only to the count.
         </span>
       }
     >

@@ -21,7 +21,7 @@ import { useFilterOptions, useFilterOptionSearch } from "@/hooks/use-filter-opti
 import { describeSearchError } from "@/hooks/use-search";
 import { trackEvent } from "@/lib/analytics";
 import { isApiError } from "@/lib/api/client";
-import { buildAccountPathWithNext } from "@/lib/auth-next";
+import { buildLoginPathWithNext } from "@/lib/auth-next";
 import { buildAgreementHref } from "@/lib/agreement-links";
 import {
   indexClauseTypePaths,
@@ -122,7 +122,7 @@ export default function Search() {
 
   const currentUrl = `${location.pathname}${location.search}`;
   const signInHref = useMemo(
-    () => buildAccountPathWithNext(`${location.pathname}${location.search}${location.hash}`),
+    () => buildLoginPathWithNext(`${location.pathname}${location.search}${location.hash}`),
     [location.hash, location.pathname, location.search],
   );
 
@@ -140,9 +140,9 @@ export default function Search() {
   const sectionTree = filterOptions.clause_types;
   const {
     active, mode, sectionSearch, dealSearch, taxSearch, filters, currentSort, sortDirection,
-    editingQuery, setEditingQuery, recentSearches, taxTree, clauseTree, clauseTypeLabelById,
+    editingQuery, setEditingQuery, draftRevision, recentSearches, taxTree, clauseTree, clauseTypeLabelById,
     isLoadingTaxonomy, taxTaxonomy, runSearch, patchFilters, onToggleFilterValue, clearAll, onModeChange,
-    onKeywordSubmit, goToPage, changePageSize, sortResults, toggleSortDirection, onTableSort, beyondGuestLimit,
+    onKeywordSubmit, goToPage, changePageSize, sortResults, toggleSortDirection, onTableSort, beyondGuestLimit, resultsStale,
   } = useSearchState(sectionTree, filterOptions.isLoading);
   const returnPoint = useSearchReturn();
   const compact = mobile && active.hasSearched && !editingQuery;
@@ -320,6 +320,7 @@ export default function Search() {
   const sidebarProps = {
     mode,
     filters,
+    taxTree,
     target_counsels: filterOptions.target_counsels,
     acquirer_counsels: filterOptions.acquirer_counsels,
     target_industries: filterOptions.target_industries,
@@ -424,6 +425,7 @@ export default function Search() {
         onClearClauseTypes={() => patchFilters({ clauseType: [] })}
         isLoadingTaxonomy={isLoadingTaxonomy}
         keyword={filters.text_query ?? ""}
+        draftRevision={draftRevision}
         matchMode={filters.text_match_mode ?? "phrase"}
         keywordSupported={KEYWORD_SEARCH_SUPPORT[mode]}
         onSubmit={onKeywordSubmit}
@@ -471,7 +473,7 @@ export default function Search() {
           hasSearched={active.hasSearched}
           isSearching={active.isSearching}
           isPaused={active.isPaused}
-          isPlaceholderData={active.isPlaceholderData}
+          resultsStale={resultsStale}
           isSlow={isSlow}
           isFirstLoad={active.isSearching && active.results.length === 0}
           error={error}
@@ -565,7 +567,7 @@ export default function Search() {
           <div className="border-t border-border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
             <Button type="button" className="h-11 w-full" onClick={() => setMobileFiltersOpen(false)}>
               {active.hasSearched && !active.isSearching && !active.isPaused && !error && !active.totalUnavailable
-                ? `Show ${active.totalCountIsApproximate ? "about " : ""}${formatCount(active.totalCount)} results`
+                ? `Show ${active.totalCountIsApproximate ? "about " : ""}${formatCount(active.totalCount)} ${active.totalCount === 1 ? "result" : "results"}`
                 : "Show results"}
             </Button>
           </div>

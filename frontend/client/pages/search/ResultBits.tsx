@@ -5,15 +5,15 @@ import { cn } from "@/lib/utils";
 import type { SavedSpan } from "./saved-passages";
 import { Highlight } from "./Highlight";
 
-/** "Target ← Acquirer", with the relationship spelled out for screen readers. */
+/** "Target ← Acquirer", with the party role spelled out for screen readers. */
 export function Parties({ target, acquirer }: { target?: string | null; acquirer?: string | null }) {
   const t = target?.trim() || "Unknown target";
   const a = acquirer?.trim() || "Unknown acquirer";
   return (
-    <span className="min-w-0 max-w-full wrap-anywhere" title={`${t}, acquired by ${a}`}>
+    <span className="min-w-0 max-w-full wrap-anywhere" title={`${t}, Acquirer: ${a}`}>
       <span className="font-medium text-foreground">{t}</span>
-      <span aria-hidden="true"> ← </span>
-      <span className="sr-only">, acquired by </span>
+      <span aria-hidden="true"> ←</span>
+      <span className="sr-only">, Acquirer:</span>{" "}
       <span>{a}</span>
     </span>
   );

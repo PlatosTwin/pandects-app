@@ -129,6 +129,8 @@ A judgment step is a review contract in `etl/src/etl/agent/review/`: one file fo
 .venv/bin/python -m etl.agent review metadata apply --dir RUN --apply
 ```
 
+Staging compares full fingerprints before using similarity scores. For two different filings with the same agreement date, a score alone cannot distinguish a second copy from a similar purchase. An in-memory comparison can verify the complete text of a shorter agreement inside a larger filing. Persisted signatures have no comparison text, so corpus reconciliation sends these nonidentical pairs to `duplicates` for review. A confirmed amendment and restatement with its own date has a separate rule.
+
 | Contract | Gate or step | What apply writes |
 |---|---|---|
 | `validity` | `agreements.status` is NULL | `agreements.status` (verified or invalid), high-confidence verdicts only |

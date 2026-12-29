@@ -2,22 +2,22 @@
 import { useActiveChips } from "./SearchActiveFilters";
 import { afterEach, describe, expect, it } from "vitest";
 import type { SearchResult } from "@shared/sections";
-import { createEmptySearchFilters } from "@/lib/url-params";
+import { buildTaxClauseParams, createEmptySearchFilters, parseSearchFilters } from "@/lib/url-params";
+import { buildStarterQueries } from "./SearchEmptyState";
 import { keywordHighlightPattern, literalTermsPattern } from "./Highlight";
 import { validateKeywordQuery } from "./keyword-query";
 import { savedSpans } from "./saved-passages";
 import { previewStart } from "./ResultBits";
 import {
   FACET_GROUP_FIELDS,
-  RECENT_SEARCHES_KEY,
   bucketsBetween,
+  clearUnscopedSearches,
   cleanSnippet,
   collapseTaxonomyPath,
   countActiveFilters,
   countRailFilters,
   describeSearch,
   filtersForModeSwitch,
-  findClauseTypeIds,
   formatBucketRange,
   groupSectionResults,
   hasAnySearchFilter,
@@ -81,6 +81,17 @@ describe("facet group counts and reset", () => {
     const advanced = { ...filters, ...resetFieldsPatch(FACET_GROUP_FIELDS.advanced) };
     expect(advanced.agreement_uuid).toBeUndefined();
     expect(advanced.deal_status).toEqual(["pending", "complete"]);
+  });
+
+  it("counts an explicit tax exclusion and lets the user reset it to the automatic default", () => {
+    const excluded = { include_rep_warranty: false };
+    expect(hasAnySearchFilter(excluded, "tax")).toBe(true);
+    expect(countRailFilters(excluded, "tax")).toBe(1);
+    expect(countRailFilters(excluded, "sections")).toBe(0);
+    const chips = useActiveChips(excluded, "tax", {});
+    expect(chips).toMatchObject([{ label: "Excludes", value: "Reps & warranties" }]);
+    expect(hasAnySearchFilter({ ...excluded, ...chips[0].remove }, "tax")).toBe(false);
+    expect(useActiveChips(excluded, "sections", {})).toEqual([]);
   });
 
   it("knows when anything narrows the search", () => {
@@ -236,23 +247,51 @@ describe("keyword helpers", () => {
 });
 
 describe("taxonomy lookups", () => {
-  const tree = {
-    Termination: {
-      id: "t",
-      children: {
-        "Termination Economics": {
-          id: "te",
-          children: { "Termination Fee / Reverse Termination Fee": { id: "fee" } },
+  it("links tax starters to the named group or provision even when a child shares its label", () => {
+    const tax = {
+      "Transfer Taxes": {
+        id: "tax.nav.transfer_withholding.transfer",
+        children: {
+          "Transfer Tax Allocation": "tax.transfer.allocation",
+          "Transfer Tax Return Filing Responsibility": "tax.transfer.return_filing",
         },
       },
-    },
-    "Legacy group": { "Specific Performance": "sp" },
-  };
+      "Purchase Price Allocation": {
+        id: "tax.nav.deal.allocation",
+        children: {
+          "Purchase Price Allocation": "tax.allocation.purchase_price",
+          "Purchase Price Allocation Methodology / Schedule": "tax.allocation.methodology",
+        },
+      },
+      "Straddle Period Allocation Rules": { id: "tax.nav.indemnity.straddle" },
+      "Section 338 / 336 / Similar Elections": "tax.election.338h10",
+      "Tax Indemnity Obligation": "tax.indemnity.obligation",
+    };
+    const starters = buildStarterQueries("tax", {}, tax);
+    const queries = starters.map(({ label, href }) => {
+      const params = new URL(href, "https://pandects.org").searchParams;
+      expect(params.get("mode")).toBe("tax");
+      return [label, ...buildTaxClauseParams(parseSearchFilters(params)).getAll("tax_standard_id")];
+    });
+    expect(queries).toEqual([
+      ["Sections 338, 336, and similar elections", "tax.election.338h10"],
+      ["Purchase price allocation", "tax.nav.deal.allocation"],
+      ["Tax indemnity obligation", "tax.indemnity.obligation"],
+      ["Straddle period allocation", "tax.nav.indemnity.straddle"],
+      ["Transfer taxes", "tax.nav.transfer_withholding.transfer"],
+    ]);
+    expect(buildStarterQueries("tax", {}, tax["Transfer Taxes"].children)).toEqual([]);
+  });
 
-  it("finds clause types by label, leaves first, in every tree shape", () => {
-    expect(findClauseTypeIds(tree, /termination fee/i)).toEqual(["fee"]);
-    expect(findClauseTypeIds(tree, /specific performance/i)).toEqual(["sp"]);
-    expect(findClauseTypeIds(tree, /^termination/i)).toEqual(["fee", "t", "te"]);
+  it("keeps section shortcuts tied to their IDs even when similar labels come first", () => {
+    const tree = {
+      "Termination Fee as Exclusive Remedy": "ma.termination.fee.exclusive_remedy",
+      "Target Termination Fee": "ma.termination.fee.target",
+    };
+    const fees = buildStarterQueries("sections", tree, {}).filter(({ key }) => key === "termination-fee");
+    expect(fees).toHaveLength(1);
+    const params = new URL(fees[0].href, "https://pandects.org").searchParams;
+    expect(parseSearchFilters(params).clauseType).toEqual(["ma.termination.fee.target"]);
   });
 
   it("labels a search without raw ids", () => {
@@ -266,23 +305,45 @@ describe("taxonomy lookups", () => {
 });
 
 describe("recent searches", () => {
-  afterEach(() => window.localStorage.clear());
+  afterEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  it("drops both shared histories and keeps each account and guest separate within this tab", () => {
+    const entry = { search: "q=fee", label: "Fee", mode: "sections" } as const;
+    for (const version of ["v1", "v2"]) {
+      localStorage.setItem(`pandects.recentSearches.${version}`, JSON.stringify([entry]));
+    }
+    expect(loadRecentSearches(null)).toEqual([]);
+    expect(loadRecentSearches("member")).toEqual([]);
+    clearUnscopedSearches();
+    saveRecentSearch("member", entry);
+    saveRecentSearch(null, { ...entry, search: "q=guest" });
+    expect(loadRecentSearches("member")).toEqual([entry]);
+    expect(loadRecentSearches(null).map(item => item.search)).toEqual(["q=guest"]);
+    expect(loadRecentSearches("guest")).toEqual([]);
+    expect(localStorage.length).toBe(0);
+    sessionStorage.clear();
+    expect(loadRecentSearches("member")).toEqual([]);
+    expect(loadRecentSearches(null)).toEqual([]);
+  });
 
   it("keeps the newest five, deduplicated, and survives bad storage", () => {
     for (let i = 0; i < 7; i += 1) {
-      saveRecentSearch({ search: `q=${i}`, label: `#${i}`, mode: "sections" });
+      saveRecentSearch("u1", { search: `q=${i}`, label: `#${i}`, mode: "sections" });
     }
-    saveRecentSearch({ search: "q=3", label: "#3 again", mode: "sections" });
-    const list = loadRecentSearches();
+    saveRecentSearch("u1", { search: "q=3", label: "#3 again", mode: "sections" });
+    const list = loadRecentSearches("u1");
     expect(list.map((entry) => entry.search)).toEqual(["q=3", "q=6", "q=5", "q=4", "q=2"]);
-    window.localStorage.setItem(RECENT_SEARCHES_KEY, "{not json");
-    expect(loadRecentSearches()).toEqual([]);
+    sessionStorage.setItem(sessionStorage.key(0)!, "{not json");
+    expect(loadRecentSearches("u1")).toEqual([]);
   });
 
   it("replaces the newest entry while a search is being refined", () => {
-    saveRecentSearch({ search: "a", label: "A", mode: "sections" });
-    saveRecentSearch({ search: "b", label: "B", mode: "sections" });
-    saveRecentSearch({ search: "b2", label: "B2", mode: "sections" }, { replaceNewest: true });
-    expect(loadRecentSearches().map((entry) => entry.search)).toEqual(["b2", "a"]);
+    saveRecentSearch(null, { search: "a", label: "A", mode: "sections" });
+    saveRecentSearch(null, { search: "b", label: "B", mode: "sections" });
+    saveRecentSearch(null, { search: "b2", label: "B2", mode: "sections" }, { replaceNewest: true });
+    expect(loadRecentSearches(null).map((entry) => entry.search)).toEqual(["b2", "a"]);
   });
 });

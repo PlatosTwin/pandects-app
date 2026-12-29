@@ -1,16 +1,17 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { NoteTextarea } from "@/components/favorites/NoteTextarea";
+import { useNoteDraft } from "@/components/favorites/use-note-draft";
 import { useFavorites } from "@/contexts/FavoritesContext";
-import { patchFavorite, type Favorite } from "@/lib/favorites-api";
-import { keys } from "@/lib/query-keys";
+import type { Favorite } from "@/lib/favorites-api";
+import { updateFavoriteInLists } from "./update-favorite-in-lists";
 import { cn } from "@/lib/utils";
 
-export function ExcerptActions({ fav, userId, source, quote, reader = false, pinAction, openAction, onDeleted }: {
+export function ExcerptActions({ fav, userId, source, quote, reader = false, pinAction, openAction, onDeleted, pendingNote }: {
   fav: Favorite;
   userId: string;
   source: string;
@@ -19,61 +20,60 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
   pinAction?: ReactNode;
   openAction?: ReactNode;
   onDeleted?: () => void;
+  pendingNote?: string;
 }) {
   const client = useQueryClient();
   const { deleteFavorite } = useFavorites();
-  const [draft, setDraft] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const change = useMutation({
+  const note = useNoteDraft(userId, fav);
+  // The first read can find a saved passage while the user is typing.
+  // Keep both notes for review. Only an explicit save changes the favorite.
+  const combined = useRef(false);
+  useLayoutEffect(() => {
+    if (!pendingNote?.trim() || combined.current || note.saving) return;
+    combined.current = true;
+    const prior = note.draft?.text ?? fav.note;
+    note.edit(prior ? `${prior}\n\n${pendingNote}` : pendingNote);
+  }, [pendingNote, note, fav.note]);
+  const remove = useMutation({
     gcTime: 0,
-    mutationFn: async (action: "save" | "remove") => {
-      if (action === "remove") {
-        await deleteFavorite("excerpt", fav.item_uuid, fav.id);
-        return null;
-      }
-      return (await patchFavorite(fav.id, { note: draft?.trim() || null })).favorite;
-    },
-    onSuccess: (updated) => {
-      // Both the full Favorites list and this account's excerpts share this prefix.
-      client.setQueriesData<Favorite[]>({ queryKey: keys.favorites.list(userId) }, (items) =>
-        updated
-          ? items?.map((item) => item.id === fav.id ? updated : item)
-          : items?.filter((item) => item.id !== fav.id),
-      );
-      setDraft(null);
+    // Fail offline so the dialog can close instead of queuing a delete.
+    networkMode: "always",
+    mutationFn: () => deleteFavorite("excerpt", fav.item_uuid, fav.id),
+    onSuccess: () => {
+      updateFavoriteInLists(client, userId, fav, null);
       setConfirming(false);
-      if (!updated) onDeleted?.();
+      onDeleted?.();
     },
   });
 
-  const saveNote = () => {
-    if (!change.isPending) change.mutate("save");
-  };
-
   return (
     <>
-      {draft !== null ? (
+      {note.draft ? (
         <form
           className="space-y-2"
           onSubmit={(event) => {
             event.preventDefault();
-            saveNote();
+            note.save();
           }}
         >
+          {pendingNote?.trim() && (
+            <p role="status" className="text-sm">This passage was already saved. Review your note before saving.</p>
+          )}
           <NoteTextarea
-            autoFocus
+            autoFocus={note.autoFocus}
             aria-label={`Note for ${source}`}
-            value={draft}
-            onSave={saveNote}
-            saving={change.isPending}
-            onChange={(event) => setDraft(event.target.value)}
+            value={note.draft.text}
+            onSave={note.save}
+            saving={note.saving}
+            onChange={(event) => note.edit(event.target.value)}
           />
-          {change.isError && (
+          {note.draft.status === "failed" && (
             <p role="alert" className="text-sm text-destructive">Couldn’t save the note. Try again.</p>
           )}
           <div className="flex gap-2">
-            <Button size="sm" disabled={change.isPending}>{change.isPending ? "Saving…" : "Save note"}</Button>
-            <Button type="button" variant="ghost" size="sm" disabled={change.isPending} onClick={() => setDraft(null)}>
+            <Button size="sm" disabled={note.saving}>{note.saving ? "Saving…" : "Save note"}</Button>
+            <Button type="button" variant="ghost" size="sm" disabled={note.saving} onClick={note.cancel}>
               Cancel
             </Button>
           </div>
@@ -101,10 +101,7 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
               size="sm"
               variant="ghost"
               className={cn("px-2", !reader && "max-sm:h-10")}
-              onClick={() => {
-                change.reset();
-                setDraft(fav.note ?? "");
-              }}
+              onClick={() => note.edit(fav.note ?? "")}
             >
               {fav.note ? "Edit note" : "Add note"}
             </Button>
@@ -117,7 +114,7 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
               aria-label={reader ? "Delete" : "Remove"}
               title={reader ? undefined : "Remove excerpt"}
               onClick={() => {
-                change.reset();
+                remove.reset();
                 setConfirming(true);
               }}
             >
@@ -130,22 +127,22 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
         <ConfirmDeleteDialog
           open
           onOpenChange={(open) => {
-            if (!change.isPending) setConfirming(open);
+            if (!remove.isPending) setConfirming(open);
           }}
           title={reader ? "Delete this excerpt?" : "Remove this excerpt?"}
           description={
             <>
               This also removes the excerpt and its note from Favorites.
-              {change.isError && (
+              {remove.isError && (
                 <span role="alert" className="mt-2 block text-destructive">
                   Couldn’t remove this excerpt. Try again.
                 </span>
               )}
             </>
           }
-          confirmLabel={change.isPending ? "Removing…" : reader ? "Delete excerpt" : "Remove excerpt"}
-          pending={change.isPending}
-          onConfirm={() => change.mutate("remove")}
+          confirmLabel={remove.isPending ? "Removing…" : reader ? "Delete excerpt" : "Remove excerpt"}
+          pending={remove.isPending}
+          onConfirm={() => remove.mutate()}
         />
       )}
     </>

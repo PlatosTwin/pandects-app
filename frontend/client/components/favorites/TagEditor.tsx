@@ -11,14 +11,16 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { type FavoriteTag, type TagColor } from "@/lib/favorites-api";
+import { CatalogStatus } from "./CatalogStatus";
 import { ColorPicker } from "./ColorPicker";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 import { TagPill } from "./TagPill";
 
 interface TagEditorProps {
   selectedTagIds: string[];
-  onChange: (tagIds: string[]) => void;
-  onTagDeleted?: (tagId: string) => void;
+  onTagChange: (tag: FavoriteTag, selected: boolean) => void;
+  onTagDeleted: (tagId: string) => void;
+  onCreatingChange?: (creating: boolean) => void;
   showSelectedTags?: boolean;
   triggerLabel?: string;
   helperText?: string;
@@ -26,8 +28,9 @@ interface TagEditorProps {
 
 export function TagEditor({
   selectedTagIds,
-  onChange,
+  onTagChange,
   onTagDeleted,
+  onCreatingChange,
   showSelectedTags = true,
   triggerLabel,
   helperText = "Select a tag to attach it now.",
@@ -52,23 +55,14 @@ export function TagEditor({
     [tags, selectedTagIds],
   );
 
-  const toggle = (tagId: string) => {
-    if (selectedTagIds.includes(tagId)) {
-      onChange(selectedTagIds.filter((id) => id !== tagId));
-    } else {
-      onChange([...selectedTagIds, tagId]);
-    }
-  };
-
   const handleCreate = async () => {
     const name = newName.trim();
     if (!name) return;
     setCreating(true);
+    onCreatingChange?.(true);
     try {
       const tag = await createTag(name, newColor);
-      if (!selectedTagIds.includes(tag.id)) {
-        onChange([...selectedTagIds, tag.id]);
-      }
+      onTagChange(tag, true);
       setNewName("");
     } catch {
       toast({
@@ -78,6 +72,7 @@ export function TagEditor({
       });
     } finally {
       setCreating(false);
+      onCreatingChange?.(false);
     }
   };
 
@@ -87,10 +82,8 @@ export function TagEditor({
     setDeleting(true);
     try {
       await removeTag(tag.id);
-      if (selectedTagIds.includes(tag.id)) {
-        onChange(selectedTagIds.filter((id) => id !== tag.id));
-      }
-      onTagDeleted?.(tag.id);
+      // Deleting a tag already detaches it from every saved favorite.
+      onTagDeleted(tag.id);
       setTagPendingDelete(null);
     } catch {
       toast({
@@ -111,7 +104,7 @@ export function TagEditor({
               key={t.id}
               name={t.name}
               color={t.color}
-              onRemove={() => toggle(t.id)}
+              onRemove={() => onTagChange(t, false)}
             />
           ))
         : null}
@@ -134,7 +127,8 @@ export function TagEditor({
           className="max-h-[var(--radix-popover-content-available-height)] w-[min(18rem,calc(100vw-2rem))] space-y-2 overflow-y-auto overscroll-contain"
           onClick={(e) => e.stopPropagation()}
         >
-          {tags.length > 0 ? (
+          <CatalogStatus name="tags" empty="No tags yet." />
+          {tags.length > 0 && (
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <div className="text-[11px] text-muted-foreground">
@@ -169,15 +163,13 @@ export function TagEditor({
                       name={t.name}
                       color={t.color}
                       selected={selectedTagIds.includes(t.id)}
-                      onClick={() => toggle(t.id)}
+                      onClick={() => onTagChange(t, !selectedTagIds.includes(t.id))}
                       className="max-w-52 justify-self-start"
                     />
                   </div>
                 ))}
               </div>
             </div>
-          ) : (
-            <div className="text-xs text-muted-foreground">No tags yet.</div>
           )}
           <div className="space-y-2 border-t pt-2">
             <div className="text-xs font-medium">New tag</div>

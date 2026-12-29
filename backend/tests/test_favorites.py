@@ -10,6 +10,7 @@ from flask import Flask
 from sqlalchemy import event, text
 
 from backend.tests.support.app_case import AuthDbTestCase, MainDbTestCase
+from backend.tests.support.main_dataset import MainRoutesTestCase
 from backend.tests.support.assertions import assert_error
 from backend.auth.session_runtime import AccessContext
 from backend.extensions import db
@@ -400,6 +401,22 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
         self.assertEqual(len(client.get("/v1/me/favorites?item_type=excerpt").get_json()["favorites"]), 2)
         self.assertEqual(client.get("/v1/me/favorites?excerpt_agreement_uuid=x").status_code, 400)
 
+    def test_excerpt_accepts_short_hex_only_for_the_section(self):
+        client = self._client_with_bearer()
+        context = {"agreement_uuid": "11111111-1111-1111-1111-111111111111", "quote": "Text"}
+        for i, short in enumerate(("0123456789abcdef", "0123456789ABCDEF")):
+            payload = {"item_type": "excerpt", "item_uuid": f"22222222-2222-2222-2222-22222222222{i}"}
+            for invalid in (
+                {**payload, "item_uuid": short, "context": context},
+                {**payload, "context": {**context, "agreement_uuid": short}},
+                {**payload, "context": {**context, "section_uuid": short + "\n"}},
+            ):
+                assert_error(self, client.post("/v1/me/favorites", json=invalid), 400, "validation_error")
+            result = client.post("/v1/me/favorites?view=minimal", json={
+                **payload, "context": {**context, "section_uuid": short},
+            })
+            self.assertEqual(result.status_code, 201)
+
     def test_excerpt_requires_a_valid_source_and_bounded_quote(self):
         client = self._client_with_bearer()
         context = {"agreement_uuid": "11111111-1111-1111-1111-111111111111", "quote": "Text"}
@@ -694,6 +711,94 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
         )
         assert_error(self, res, 404, "not_found")
 
+    def test_bulk_actions_batch_queries_and_ignore_duplicate_assignments(self):
+        client = self._client_with_bearer()
+        original = client.get("/v1/me/favorite-projects").get_json()["projects"][0]["id"]
+        first, second = [
+            client.post("/v1/me/favorite-projects", json={"name": name}).get_json()["project"]["id"]
+            for name in ("Review", "Research")
+        ]
+        tag = client.post("/v1/me/tags", json={"name": "Read"}).get_json()["tag"]["id"]
+        ids = [
+            client.post("/v1/me/favorites", json={
+                "item_type": "agreement", "item_uuid": f"11111111-1111-1111-1111-{i:012d}",
+            }).get_json()["favorite"]["id"]
+            for i in range(12)
+        ]
+        with self.app.app_context():
+            engine = db.engines["auth"]
+
+        def bulk(path: str, **params: object):
+            statements: list[str] = []
+
+            def record(_conn: object, _cursor: object, statement: str, *_args: object) -> None:
+                if "favorite" in statement.lower():
+                    statements.append(statement)
+
+            event.listen(engine, "before_cursor_execute", record)
+            try:
+                response = client.post(
+                    f"/v1/me/favorites/bulk-{path}",
+                    json={"favorite_ids": [*ids, ids[0]], **params},
+                )
+            finally:
+                event.remove(engine, "before_cursor_execute", record)
+            self.assertEqual(response.status_code, 200)
+            self.assertLessEqual(len(statements), 6, statements)
+            body = response.get_json()
+            self.assertCountEqual(body["favorite_ids"], ids)
+            return body
+
+        for _ in range(2):
+            copied = bulk("copy", project_ids=[first, original, second, first])
+            self.assertEqual(copied["copied"], len(ids))
+            self.assertEqual(copied["project_ids"], [first, original, second, first])
+        for fav in client.get("/v1/me/favorites").get_json()["favorites"]:
+            self.assertEqual(fav["project_id"], original)
+            self.assertCountEqual(fav["project_ids"], [first, second, original])
+
+        moved = bulk("move", project_id=second)
+        self.assertEqual(moved["moved"], len(ids))
+        self.assertEqual(moved["project_id"], second)
+        for fav in client.get("/v1/me/favorites").get_json()["favorites"]:
+            self.assertEqual(fav["project_id"], second)
+            self.assertEqual(fav["project_ids"], [second])
+
+        for operation in ("add", "add", "remove"):
+            tagged = bulk("tags", action=operation, tag_ids=[tag, tag])
+            self.assertEqual(tagged["updated"], len(ids))
+            self.assertEqual(tagged["tag_ids"], [tag])
+            for favorite_id in ids:
+                tags = tagged["tags_by_favorite"][favorite_id]
+                self.assertEqual([item["id"] for item in tags], [tag] if operation == "add" else [])
+
+    def test_bulk_project_changes_reject_mixed_ownership_before_writing(self):
+        client = self._client_with_bearer()
+        other = self.app.test_client()
+        token = self._create_user_and_bearer(email="other@example.com")
+        other.environ_base["HTTP_AUTHORIZATION"] = f"Bearer {token}"
+        item = {"item_type": "agreement", "item_uuid": "11111111-1111-1111-1111-111111111111"}
+        mine, theirs = [
+            c.post("/v1/me/favorites", json=item).get_json()["favorite"]["id"]
+            for c in (client, other)
+        ]
+        project, foreign = [
+            c.post("/v1/me/favorite-projects", json={"name": "Review"}).get_json()["project"]["id"]
+            for c in (client, other)
+        ]
+        before = client.get("/v1/me/favorites").get_json()
+        for path, favorites, params in (
+            ("copy", [mine, theirs], {"project_ids": [project]}),
+            ("copy", [mine], {"project_ids": [project, foreign]}),
+            ("move", [mine, theirs], {"project_id": project}),
+            ("move", [mine], {"project_id": foreign}),
+        ):
+            res = client.post(
+                f"/v1/me/favorites/bulk-{path}", json={"favorite_ids": favorites, **params}
+            )
+            assert_error(self, res, 404, "not_found")
+            self.assertEqual(client.get("/v1/me/favorites").get_json(), before)
+
     def test_project_crud_filter_and_bulk_move(self):
         client = self._client_with_bearer()
 
@@ -806,6 +911,57 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
         assert_error(self, res, 400, "validation_error")
 
 
+class SectionFavoriteTests(_BearerClientMixin, MainRoutesTestCase):
+    def test_saved_section_tracks_reader_visibility_without_losing_the_note(self):
+        client = self._client_with_bearer()
+        section_id = "00000000-0000-0000-0000-000000000001"
+        saved = client.post("/v1/me/favorites", json={
+            "item_type": "section", "item_uuid": section_id, "note": "Review later",
+        })
+        self.assertEqual(saved.status_code, 201)
+        for verified in (0, 1):
+            with self.subTest(verified=verified):
+                with self.app.app_context(), db.engine.begin() as conn:
+                    conn.execute(text(
+                        "UPDATE agreements SET gated=1, verified=:verified WHERE agreement_uuid='a1'"
+                    ), {"verified": verified})
+                reader = client.get(f"/v1/sections/{section_id}")
+                self.assertEqual(reader.status_code, 200 if verified else 404)
+                details = client.post("/v1/me/favorites/section-details", json={"section_uuids": [section_id]})
+                self.assertEqual(details.status_code, 200)
+                sections = details.get_json()["sections"]
+                if verified:
+                    self.assertEqual(sections[section_id]["xml"], reader.get_json()["xml"])
+                else:
+                    self.assertEqual(sections, {})
+                favorite, = client.get("/v1/me/favorites").get_json()["favorites"]
+                self.assertEqual(favorite["agreement_uuid"], "a1" if verified else None)
+                self.assertEqual(favorite["note"], "Review later")
+
+
+class TaxClauseFavoriteTests(_BearerClientMixin, MainRoutesTestCase):
+    def test_legacy_stars_resolve_to_their_section_without_mutating_saved_context(self):
+        client = self._client_with_bearer()
+        clause = "11111111-1111-1111-1111-111111111111"
+        with self.app.app_context(), db.engine.begin() as conn:
+            conn.execute(text("UPDATE clauses SET clause_uuid=:id WHERE clause_uuid='clause-a1-1'"), {"id": clause})
+        response = client.post("/v1/me/favorites", json={
+            "item_type": "tax_clause", "item_uuid": clause, "context": {"target": "Example"},
+        })
+        self.assertEqual(response.status_code, 201)
+        saved = client.get("/v1/me/favorites").get_json()["favorites"][0]
+        self.assertEqual(saved["agreement_uuid"], "a1")
+        self.assertEqual(saved["context"]["target"], "Example")
+        self.assertEqual(saved["context"]["section_uuid"], "00000000-0000-0000-0000-000000000001")
+        self.assertEqual(saved["context"]["section_title"], "Section 1")
+        self.assertEqual(saved["context"]["anchor_label"], "(a)")
+        self.assertIn("transfer taxes", saved["context"]["clause_text"])
+        with self.app.app_context(), db.engine.begin() as conn:
+            conn.execute(text("UPDATE clauses SET xml_version=1 WHERE clause_uuid=:id"), {"id": clause})
+        stale = client.get("/v1/me/favorites").get_json()["favorites"][0]
+        self.assertEqual(stale["context"], {"target": "Example"})
+
+
 class FavoritesAgreementMetadataTests(_BearerClientMixin, MainDbTestCase):
     """Batch metadata endpoint against a sqlite stand-in for the main DB."""
 
@@ -848,7 +1004,7 @@ class FavoritesAgreementMetadataTests(_BearerClientMixin, MainDbTestCase):
         assert_error(self, res, 401, "unauthorized")
 
     def test_year_follows_the_shared_filing_date_rule(self):
-        # filing_date is TEXT; the year rule trims it, as every other payload does.
+        # The SQLite fixture stores dates as text. MariaDB uses DATE.
         res = self._client_with_bearer().post(
             "/v1/me/favorites/agreement-metadata",
             json={"agreement_uuids": ["fav-meta-5"]},
@@ -920,6 +1076,10 @@ class FavoritesSectionDetailsTests(_BearerClientMixin, MainDbTestCase):
         super().setUpClass()
         with cls.app.app_context():
             with db.engine.begin() as conn:
+                conn.execute(text(
+                    "INSERT INTO agreements (agreement_uuid, verified, gated) VALUES "
+                    "('fav-sec-ag-1', 1, 0), ('fav-sec-ag-2', 1, 0)"
+                ))
                 conn.execute(
                     text(
                         "INSERT INTO xml (agreement_uuid, version, status, latest) VALUES "

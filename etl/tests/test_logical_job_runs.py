@@ -4,15 +4,19 @@
 from __future__ import annotations
 
 import ast
+import sqlite3
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
+from unittest.mock import Mock, patch
 
 from dagster import AssetExecutionContext
-from sqlalchemy import create_engine, event, text
+from sqlalchemy import Connection, create_engine, event, text
 
+from etl.defs.a_staging_asset import regular_ingest_staging_asset
 from etl.defs.resources import DBResource, PipelineConfig
+from etl.domain.a_staging import FilingMetadata, StagedFiling
 from etl.utils.logical_job_runs import (
     LOGICAL_RUN_STATUS_ABANDONED,
     LOGICAL_RUN_STATUS_COMPLETED,
@@ -21,6 +25,7 @@ from etl.utils.logical_job_runs import (
     MANAGED_JOB_STAGE_SEQUENCE,
     _claim_logical_run_row,  # pyright: ignore[reportPrivateUsage]
     _insert_agreement_scope,  # pyright: ignore[reportPrivateUsage]
+    checkpoint_staging_scope,
     load_active_logical_run,
     load_active_scope_for_job,
     mark_logical_run_failed,
@@ -39,7 +44,7 @@ _LOG_LEVELS: tuple[LogLevel, ...] = ("info", "warning")
 class _FakeDB:
     def __init__(self) -> None:
         self.database = "pdx"
-        self._engine = create_engine("sqlite:///:memory:")
+        self._engine = create_engine("sqlite:///:memory:", connect_args={"detect_types": sqlite3.PARSE_DECLTYPES})
         with self._engine.begin() as conn:
             _ = conn.execute(
                 text(
@@ -155,6 +160,107 @@ def _status_for_run(db: "_FakeDB", logical_run_id: str) -> str:
             {"id": logical_run_id},
         ).scalar()
     return str(row)
+
+
+class StagingCheckpointTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.db = _FakeDB()
+        self.db.database = "main"
+        with self.db.get_engine().begin() as conn:
+            driver = cast(sqlite3.Connection, conn.connection.driver_connection)
+            driver.create_function("UTC_TIMESTAMP", 0, lambda: "2026-03-13 00:00:00")
+            _ = conn.execute(text("""
+                CREATE TABLE pipeline_runs (
+                    run_id INTEGER PRIMARY KEY, run_time TEXT, last_pulled_from TIMESTAMP,
+                    last_pulled_to TIMESTAMP, rows_inserted INTEGER, status TEXT
+                )
+            """))
+            _ = conn.execute(text("INSERT INTO pipeline_runs (last_pulled_to) VALUES ('2026-03-10 00:00:00')"))
+            _ = conn.execute(text("CREATE TABLE agreements (agreement_uuid TEXT PRIMARY KEY)"))
+            _ = conn.execute(text("INSERT INTO agreements VALUES ('old')"))
+
+    @staticmethod
+    def _filing(uid: str) -> StagedFiling:
+        return StagedFiling(
+            metadata=FilingMetadata(agreement_uuid=uid, url=f"https://example.invalid/{uid}"),
+            signature=None, cover_identity=None,
+        )
+
+    def _stage(self, run_id: str, fetch: Mock, reconcile: Mock) -> list[str]:
+        def insert(rows: list[FilingMetadata], _schema: str, conn: Connection) -> None:
+            for row in rows:
+                _ = conn.execute(text("INSERT OR IGNORE INTO agreements VALUES (:uid)"), {"uid": row.agreement_uuid})
+
+        with (
+            patch("etl.defs.a_staging_asset.sec_user_agent", return_value="test"),
+            patch("etl.defs.a_staging_asset.assert_tables_exist"),
+            patch("etl.defs.a_staging_asset.ExhibitClassifier.load"),
+            patch("etl.defs.a_staging_asset.fetch_new_filings_sec_index", fetch),
+            patch("etl.defs.a_staging_asset.upsert_agreements", side_effect=insert),
+            patch("etl.defs.a_staging_asset._persist_staged_signatures"),
+            patch("etl.defs.a_staging_asset._retry_pending_signatures"),
+            patch("etl.defs.a_staging_asset._reconcile_corpus_duplicates", reconcile),
+        ):
+            stage = getattr(regular_ingest_staging_asset.op.compute_fn, "decorated_fn")
+            return stage(
+                SimpleNamespace(run_id=run_id, log=Mock()),
+                self.db,
+                PipelineConfig(staging_target_date="2026-03-12"),
+            )
+
+    def test_empty_scope_finishes_without_blocking_the_next_ingest(self) -> None:
+        scope = self._stage("empty", Mock(return_value=[self._filing("old")]), Mock(return_value=(0, set())))
+        self.assertEqual(scope, [])
+        with self.db.get_engine().begin() as conn:
+            self.assertEqual(conn.execute(text("SELECT status FROM pipeline_job_runs")).scalar(), LOGICAL_RUN_STATUS_COMPLETED)
+
+    def test_resumes_committed_days_and_recounts_after_duplicate_removal(self) -> None:
+        fetch = Mock(side_effect=[
+            [self._filing(uid) for uid in ("a", "old", "b")], RuntimeError("day two"),
+            [self._filing("c")],
+        ])
+        with self.assertRaisesRegex(RuntimeError, "day two"):
+            _ = self._stage("first", fetch, Mock())
+        with self.assertRaisesRegex(RuntimeError, "reconcile"):
+            _ = self._stage("second", fetch, Mock(side_effect=RuntimeError("reconcile")))
+
+        def remove_duplicate(_context: object, conn: Connection, _schema: str) -> tuple[int, set[str]]:
+            # The deletion helper removes both the filing and its logical scope row.
+            _ = conn.execute(text("DELETE FROM pipeline_job_run_agreements WHERE agreement_uuid = 'b'"))
+            _ = conn.execute(text("DELETE FROM agreements WHERE agreement_uuid = 'b'"))
+            return 1, {"b"}
+
+        scope = self._stage("third", fetch, Mock(side_effect=remove_duplicate))
+        self.assertEqual(scope, ["a", "c"])
+        self.assertEqual(fetch.call_count, 3)
+        with self.db.get_engine().begin() as conn:
+            row = conn.execute(text("SELECT scope_size, dagster_run_id, completed_stages_json FROM pipeline_job_runs")).one()
+            self.assertEqual(tuple(row), (2, "third", '["regular_ingest_staging"]'))
+
+    def test_failed_cursor_write_rolls_back_both_filing_and_scope(self) -> None:
+        with (
+            patch("etl.defs.a_staging_asset._update_pipeline_run_progress", side_effect=RuntimeError("cursor")),
+            self.assertRaisesRegex(RuntimeError, "cursor"),
+        ):
+            _ = self._stage("first", Mock(return_value=[self._filing("a")]), Mock())
+        with self.db.get_engine().begin() as conn:
+            self.assertEqual(conn.execute(text("SELECT agreement_uuid FROM agreements")).scalars().all(), ["old"])
+            self.assertEqual(conn.execute(text("SELECT COUNT(*) FROM pipeline_job_run_agreements")).scalar(), 0)
+            self.assertEqual(conn.execute(text("SELECT scope_size FROM pipeline_job_runs")).scalar(), 0)
+
+    def test_previous_owner_cannot_append_to_reclaimed_run(self) -> None:
+        with self.assertRaisesRegex(RuntimeError, "day two"):
+            _ = self._stage("first", Mock(side_effect=[[self._filing("a")], RuntimeError("day two")]), Mock())
+        with self.assertRaisesRegex(RuntimeError, "day two"):
+            _ = self._stage("second", Mock(side_effect=RuntimeError("day two")), Mock())
+        with self.assertRaisesRegex(RuntimeError, "Lost ownership"), self.db.get_engine().begin() as conn:
+            run_id = conn.execute(text("SELECT logical_run_id FROM pipeline_job_runs")).scalar_one()
+            checkpoint_staging_scope(
+                conn, schema="main", logical_run_id=run_id, dagster_run_id="first", new_uuids=["late"]
+            )
+        with self.db.get_engine().begin() as conn:
+            rows = conn.execute(text("SELECT agreement_uuid FROM pipeline_job_run_agreements")).scalars().all()
+            self.assertEqual(rows, ["a"])
 
 
 class LogicalJobRunTests(unittest.TestCase):

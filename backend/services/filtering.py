@@ -20,9 +20,8 @@ from sqlalchemy import (
     Numeric,
     and_,
     cast as sql_cast,
-    exists,
     func,
-    literal,
+    not_,
     or_,
     select,
     true,
@@ -140,50 +139,58 @@ class _PublicEligibleAgreementModel(Protocol):
 def agreement_is_public_eligible_expr(
     agreements: _PublicEligibleAgreementModel,
 ) -> ColumnElement[bool]:
-    """Agreement rows the public surfaces may return: not gated, or gated but verified.
+    """Use the same agreement exclusions as the ETL summaries."""
+    columns = agreements.__table__.c
+    status = columns.get("status")
+    valid = func.coalesce(func.lower(status), "") != "invalid" if status is not None else true()
+    gated = columns.get("gated")
+    if gated is None:
+        return valid
+    return and_(valid, or_(func.coalesce(gated, 0) != 1, func.coalesce(agreements.verified, 0) == 1))
 
-    Use when the ``agreements`` table is already part of the query.
-    """
-    gated_col = agreements.__table__.c.get("gated")
-    if gated_col is None:
-        return true()
-    return or_(
-        func.coalesce(gated_col, 0) != 1,
-        func.coalesce(agreements.verified, 0) == 1,
+
+def join_indexed_label_sections(query: Any, labels: Any, latest: Any, *, isouter: bool = False) -> Any:
+    """Match a label only if the index still has that section under the same owner."""
+    query = query.join(
+        latest,
+        (latest.section_uuid == labels.section_uuid)
+        & (latest.agreement_uuid == labels.agreement_uuid),
+        isouter=isouter,
     )
+    # InnoDB stores the section primary key in the agreement index. It covers
+    # both join keys and avoids a wide search-table row read per label.
+    if any(idx.name == "idx_lss_agreement" for idx in latest.__table__.indexes):
+        query = query.with_hint(latest, "FORCE INDEX (idx_lss_agreement)", dialect_name="mysql")
+    return query
 
 
 def ineligible_agreement_uuids_query(
     agreement_uuid_column: Any,
     agreements: _PublicEligibleAgreementModel,
-) -> Any | None:
-    """Gated-and-unverified agreements that have rows in ``agreement_uuid_column``'s table.
+) -> Any:
+    """Probe for unserved agreements still present in the section or label index.
 
-    Section-level queries read the denormalized ``latest_sections_search``, which is
-    built from eligible agreements, so this set is normally empty. Callers run it
-    once per request and exclude the returned uuids with a literal ``NOT IN``.
-
-    Do not inline it as an ``agreement_uuid NOT IN (subquery)`` predicate instead:
-    that forces a row lookup for ``agreement_uuid`` on every candidate row, which
-    turns covering-index counts (price buckets, deal-type filters) into full table
-    scans (on the local DB, ~0.05-0.3s became ~2s per uncached ``/v1/sections``
-    request). The probe here walks the gated set
-    (a few thousand rows) against the ``agreement_uuid`` index and costs ~10ms.
-
-    Returns None when the ``agreements`` model has no ``gated`` column.
+    Keep the XML join out of section counts. Checking each candidate section
+    against a subquery prevents covering-index counts in MariaDB.
     """
-    gated_col = agreements.__table__.c.get("gated")
-    if gated_col is None:
-        return None
-    keyed_table = agreement_uuid_column.table
-    return select(agreements.agreement_uuid).where(
-        func.coalesce(gated_col, 0) == 1,
-        func.coalesce(agreements.verified, 0) != 1,
-        exists(
-            select(literal(1))
-            .select_from(keyed_table)
-            .where(agreement_uuid_column == agreements.agreement_uuid)
-        ),
+    # Request schemas also import the filter constants before database setup.
+    from backend.models.main_db import XML, agreement_latest_xml_join_condition
+
+    # MariaDB materializes the entire section index for EXISTS here. A
+    # single-row lookup can stop at the first match for each excluded ID.
+    indexed = (
+        select(agreement_uuid_column)
+        .where(agreement_uuid_column == agreements.agreement_uuid)
+        .limit(1)
+        .scalar_subquery()
+    )
+    return (
+        select(agreements.agreement_uuid)
+        .outerjoin(XML, agreement_latest_xml_join_condition())
+        .where(
+            or_(not_(agreement_is_public_eligible_expr(agreements)), XML.agreement_uuid.is_(None)),
+            indexed.is_not(None),
+        )
     )
 
 
@@ -429,6 +436,7 @@ __all__ = [
     "has_agreement_filters",
     "ineligible_agreement_uuids_query",
     "is_filing_year_query",
+    "join_indexed_label_sections",
     "numeric_transaction_price",
     "pe_flag_values",
 ]

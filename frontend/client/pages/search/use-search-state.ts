@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useAuth } from "@/hooks/use-auth";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useSearch, type SortDirection, type SearchSnapshot } from "@/hooks/use-search";
 import { useTaxonomy } from "@/hooks/use-taxonomy";
@@ -25,6 +26,7 @@ import {
 } from "@shared/search";
 import type { SearchFilters } from "@shared/sections";
 import {
+  clearUnscopedSearches,
   describeSearch,
   filtersForModeSwitch,
   hasAnySearchFilter,
@@ -97,10 +99,19 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
   const currentSort: SortField = sortBy ?? "year";
 
   const [editingQuery, setEditingQuery] = useState(false);
-  const [savedRecentSearches, setRecentSearches] = useState<RecentSearch[] | null>(null);
-  const storedRecentSearches = useMemo(() => (hydrated ? loadRecentSearches() : []), [hydrated]);
-  const recentSearches = savedRecentSearches ?? storedRecentSearches;
-  const lastRecordAtRef = useRef(0);
+  // Navigation and Clear all replace an unsent draft even when both searches have no keyword.
+  const [draftRevision, resetDraft] = useReducer((revision: number) => revision + 1, 0);
+  const { status, user } = useAuth();
+  // A pending session is not a guest. Never show or save its query under another identity.
+  const owner = !hydrated || status === "loading" ? undefined : status === "anonymous" ? null : user?.id;
+  const history = useMemo(() => owner === undefined ? null : {
+    owner, items: loadRecentSearches(owner),
+  }, [owner]);
+  const [saved, setSaved] = useState<{ history: typeof history; items: RecentSearch[] } | null>(null);
+  const recentSearches = saved?.history === history ? saved.items : history?.items ?? [];
+  const recording = useRef({ history, lastRecordAt: 0 });
+  useEffect(clearUnscopedSearches, []);
+  useEffect(() => { recording.current = { history, lastRecordAt: 0 }; }, [history]);
 
   const taxTaxonomy = useTaxonomy({ kind: "tax", enabled: hydrated && mode === "tax" });
   const taxTree = taxTaxonomy.taxonomyTree ?? EMPTY_TREE;
@@ -140,7 +151,7 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
         ...snapshot,
         markAsSearched: options.markAsSearched ?? false,
       });
-      if (options.markAsSearched && hasAnySearchFilter(nextFilters, targetMode)) {
+      if (history && history === recording.current.history && options.markAsSearched && hasAnySearchFilter(nextFilters, targetMode)) {
         const params = buildSearchStateParams({
           filters: { ...nextFilters, page: 1 },
           mode: targetMode,
@@ -148,17 +159,17 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
           sortDirection: nextDirection,
         });
         const now = Date.now();
-        const refine = now - lastRecordAtRef.current < RECENT_REFINE_WINDOW_MS;
-        lastRecordAtRef.current = now;
+        const refine = now - recording.current.lastRecordAt < RECENT_REFINE_WINDOW_MS;
+        recording.current.lastRecordAt = now;
         const entry: RecentSearch = {
           search: params.toString(),
           label: describeSearch(targetMode, nextFilters, clauseTypeLabelById),
           mode: targetMode,
         };
-        setRecentSearches(saveRecentSearch(entry, { replaceNewest: refine }));
+        setSaved({ history, items: saveRecentSearch(history.owner, entry, { replaceNewest: refine }) });
       }
     },
-    [currentSort, sortDirection, clauseTypeLabelById],
+    [currentSort, sortDirection, clauseTypeLabelById, history],
   );
 
   // --- URL <-> state -----------------------------------------------------------
@@ -186,6 +197,7 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
     setSortDirection(sort.sortDirection);
     activateMode(nextMode);
     setEditingQuery(false);
+    resetDraft();
 
     const shouldSearch =
       nextMode === "transactions" || searchParams.has("page") || hasAnySearchFilter(nextFilters, nextMode);
@@ -227,6 +239,12 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
     () => applyKeyFor(mode, { filters, sortBy: currentSort, sortDirection }),
     [mode, filters, currentSort, sortDirection],
   );
+  // Facets change the URL before the debounce commits them. Guard old rows
+  // through that delay and the fetch. Unsubmitted keywords stay in the bar.
+  const resultsStale = useMemo(
+    () => active.isPlaceholderData || (active.committed !== null && applyKeyFor(mode, active.committed) !== applyKey),
+    [active.isPlaceholderData, active.committed, mode, applyKey],
+  );
 
   // A shorter guest page changes the first result on every page after the first.
   // Compare the response to its request, even if the draft has since changed.
@@ -264,7 +282,10 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
       runSearch(mode, filters, { markAsSearched: true });
     }, LIVE_APPLY_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [applyKey, mode, filters, runSearch]);
+    // Bind a pending facet edit to the account that made it. An account
+    // switch alone must not reschedule the edit under the next user.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [applyKey, mode, filters]);
 
   // --- Handlers ----------------------------------------------------------------
   const patchFilters = useCallback(
@@ -296,6 +317,7 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
 
   const clearAll = () => {
     trackEvent("sections_filters_cleared", { filter_count: Object.values(filters).flat().length });
+    resetDraft();
     hydrateFilters({ ...blankFilters(), page_size: filters.page_size });
   };
 
@@ -354,8 +376,8 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
       : sortResults(field, field === "year" || field === "value" ? "desc" : "asc");
 
   return {
-    active, mode, sectionSearch, dealSearch, taxSearch, filters, currentSort, sortDirection, beyondGuestLimit,
-    editingQuery, setEditingQuery, recentSearches, taxTree, clauseTree, clauseTypeLabelById,
+    active, mode, sectionSearch, dealSearch, taxSearch, filters, currentSort, sortDirection, beyondGuestLimit, resultsStale,
+    editingQuery, setEditingQuery, draftRevision, recentSearches, taxTree, clauseTree, clauseTypeLabelById,
     isLoadingTaxonomy, taxTaxonomy, runSearch, patchFilters, onToggleFilterValue, clearAll, onModeChange,
     onKeywordSubmit, goToPage, changePageSize, sortResults, toggleSortDirection, onTableSort,
   };

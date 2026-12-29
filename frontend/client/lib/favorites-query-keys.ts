@@ -6,6 +6,7 @@ export const favoriteKeys = {
   byType: (userId: string, itemType: string) => ["favorites", "list", userId, itemType] as const,
   excerpts: (userId: string | null) => ["favorites", "list", userId, "excerpt"] as const,
   tags: (userId: string | null) => ["favorites", "tags", userId] as const,
+  swatches: (userId: string | null) => ["favorites", "swatches", userId] as const,
   projects: (userId: string | null) => ["favorites", "projects", userId] as const,
   /** Batched agreement metadata for the Favorites page. */
   agreementMetadata: (agreementUuids: readonly string[]) =>

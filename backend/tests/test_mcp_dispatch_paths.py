@@ -12,6 +12,8 @@ import unittest
 from typing import cast
 from unittest.mock import patch
 
+from sqlalchemy.exc import SQLAlchemyError
+
 import backend.tests.test_mcp as mcp_fixture
 
 _ALL_SCOPES = "sections:search agreements:search agreements:read"
@@ -82,6 +84,27 @@ class McpDispatchPathTests(mcp_fixture.McpFixtureCase):
             "get_section", {"section_uuid": "00000000-0000-0000-0000-0000000000ff"}, code=-32002
         )
         self.assertEqual(error["data"], {"category": "not_found", "status_code": 404})
+
+    def test_database_failure_ends_the_progress_stream_with_the_json_error(self):
+        with (
+            patch("backend.mcp.routes.call_tool", side_effect=SQLAlchemyError("private details")),
+            patch("backend.mcp.routes.helpers.call_tool", side_effect=SQLAlchemyError("private details")),
+            patch.object(self.app_module.db.session, "rollback") as rollback,
+            self.assertLogs("backend.mcp.routes", level="ERROR"),
+        ):
+            error = self._assert_same_error("search_sections", {}, code=-32004, json_status=503)
+        self.assertEqual(rollback.call_count, 2)
+        self.assertEqual(error["message"], "Database is unavailable.")
+        self.assertEqual(error["data"], {"category": "database", "status_code": 503})
+
+    def test_unexpected_tool_failure_returns_an_opaque_internal_error(self):
+        with (
+            patch("backend.mcp.routes.call_tool", side_effect=RuntimeError("private details")),
+            patch("backend.mcp.routes.helpers.call_tool", side_effect=RuntimeError("private details")),
+            self.assertLogs("backend.mcp.routes", level="ERROR"),
+        ):
+            error = self._assert_same_error("search_tax_clauses", {}, code=-32603)
+        self.assertEqual(error, {"code": -32603, "message": "Internal server error."})
 
     def test_missing_scope_logs_and_maps_to_authorization_error(self):
         with self.assertLogs("backend.mcp.routes", level="WARNING") as json_logs:

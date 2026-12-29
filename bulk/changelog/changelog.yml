@@ -271,6 +271,267 @@ unreleased:
   details: >
     The search finds matching agreements first, then counts matching
     sections and loads previews only for agreements on the requested page.
+- type: api
+  severity: notable
+  summary: 'REST rejects misplaced search parameters and blank counsel names.'
+  details: >
+    Search endpoints and the section and tax clause lists for individual
+    records return HTTP 422 when a filter or pagination option belongs to
+    another search endpoint. For filtered lists, use the search endpoints
+    with agreement_uuid or section_uuid. Omit unused counsel parameters.
+    Repeat the exact parameter name for lists. Bracketed filters and
+    website shortcuts such as q and match also return HTTP 422, as do
+    conflicting values for single-value parameters such as agreement_uuid.
+- type: mcp
+  severity: notable
+  summary: 'Agreement search reports any_counsel in its applied filters.'
+  details: >
+    The field inventory identifies the tools that support each counsel
+    filter. Omit unused filters or pass empty lists. A blank name in a
+    counsel list now returns a validation error.
+- type: api
+  severity: notable
+  summary: 'REST and MCP searches normalize taxonomy IDs to lowercase.'
+  details: >
+    Mixed-case IDs now select the same descendants and tax representations
+    as the IDs from the taxonomy. MCP recognizes them in its search notes.
+- type: mcp
+  severity: notable
+  summary: 'Agreement tools check taxonomy matches against the current XML.'
+  details: >
+    If a page includes an agreement whose matching labels have no section
+    in both the search index and the current XML, search_agreements and
+    list_agreements return a retryable error. Retry the page with the same filters.
+- type: api
+  severity: minor
+  summary: 'Agreement search checks all matched sections on the page, including those beyond the three previews.'
+  details: >
+    GET /v1/search/agreements returns HTTP 503 if a matched section is outdated,
+    missing from the search index, or linked to the wrong agreement.
+    Retry the page after the index refreshes.
+- type: api
+  severity: minor
+  summary: 'Tax search and taxonomy counts require a current parent section.'
+  details: >
+    GET /v1/tax-clauses, tax taxonomy counts, and MCP search_tax_clauses
+    exclude clauses whose parent section belongs to another agreement or
+    XML version, or is missing.
+
+- type: docs
+  severity: minor
+  summary: 'Trends and counsel rankings count agreements separately, including agreements for the same deal.'
+  details: >
+    The charts and bulk schema guide now explain that deal_count counts agreements.
+    A transaction price can appear more than once. Column names and data are unchanged.
+- type: pipeline
+  severity: minor
+  summary: 'Release checks reject section labels without a matching section and agreement in the search index.'
+- type: pipeline
+  severity: minor
+  summary: 'All-time buyer medians include positive prices even if the filing year is missing.'
+  details: >
+    The next summary refresh will use all reported positive prices in each
+    buyer and target group. Annual charts still require a filing year.
+- type: mcp
+  severity: minor
+  summary: 'Agreement outlines distinguish available agreements with zero sections from missing agreements.'
+  details: >
+    list_agreement_sections and list_agreement_sections_batch return an empty
+    list for an available agreement with no headings. The tax search reference
+    also specifies how to supply filing years.
+- type: api
+  severity: minor
+  summary: 'Section search and its exact totals require each label to match both the section and its agreement.'
+- type: api
+  severity: notable
+  summary: 'Industry charts combine codes that share a label.'
+  details: >
+    REST and MCP now add the agreement counts and transaction values for
+    each industry name within a year or an industry pairing. For example,
+    codes 22 and 221 both contribute to Utilities. As in agreement search,
+    a code missing from the catalog uses its two-digit sector when available.
+- type: api
+  severity: minor
+  summary: 'The agreement detail schema allows missing years and party names.'
+  details: >
+    The OpenAPI specification for GET /v1/agreements/{agreement_uuid} now
+    accepts null for year, target, and acquirer. These fields remain required.
+    The API response is unchanged.
+- type: mcp
+  severity: notable
+  summary: 'Agreement lists keep requested XML and section amounts preserve currency and scale.'
+  details: >
+    In list_agreements, selecting metadata fields no longer removes XML
+    requested with include_xml. Full text still requires the same scope.
+    Section tools distinguish amounts such as C$5 million and US$5 million
+    and retain abbreviated units such as mn.
+- type: api
+  severity: minor
+  summary: 'Article text found in section search opens in the agreement reader.'
+  details: >
+    REST and MCP now recognize focus_section_uuid for text indexed directly
+    under an article. The reader index follows the same window. Other
+    article introductions stay hidden in redacted responses.
+- type: api
+  severity: minor
+  summary: 'REST and MCP exclude agreements marked invalid even if a verified XML version remains.'
+- type: mcp
+  severity: minor
+  summary: 'The tool catalog labels response examples as excerpts. Use output_schema for required fields.'
+
+- type: mcp
+  severity: notable
+  summary: 'Section tools preserve amounts that start with a decimal point, such as $.50 million.'
+- type: docs
+  severity: minor
+  summary: 'Explain how to match API eligibility and industry grouping when analyzing the bulk tables.'
+  tables: [xml, latest_sections_search, agreement_index_summary, agreement_target_industry_summary, agreement_industry_pairing_summary]
+- type: pipeline
+  severity: notable
+  summary: 'Keep conflicting groups of similar filings for review during ingestion.'
+  details: >
+    Every pair in a proposed group must qualify as duplicates. A match to
+    a third filing no longer suffices to combine two distinct exhibits
+    from one SEC filing. The rule applies within a batch and when comparing
+    new filings with the existing corpus.
+    The import excludes invalid filings and manually retired copies from
+    automatic matching. It preserves both sides of open reviews and sends
+    proposed removals of verified or processed agreements to review.
+    Daily staging keeps each candidate until the full comparison. Filings
+    with existing secondary links also stay available for review.
+  tables: [agreements]
+- type: api
+  severity: notable
+  summary: 'The Agreement Index and its count check each filing against current eligibility.'
+  details: >
+    A filing can become ineligible between index refreshes. The API excludes
+    it immediately. Publication and restore checks now require the index
+    to contain exactly the eligible agreements with current verified XML.
+  tables: [agreement_index_summary, agreements, xml]
+- type: docs
+  severity: notable
+  summary: 'Distinguish sponsor control of a target from the role of a private equity buyer.'
+  details: >
+    The app, REST API, and MCP descriptions now distinguish the two flags.
+    A sponsor must own a majority of the target or control it for target_pe.
+    For acquirer_pe, the buyer must be a sponsor, its fund, or its acquisition
+    vehicle. A portfolio company buying in its own name has acquirer_pe set
+    to zero. This clarification leaves the data and filters unchanged.
+  tables: [agreements]
+- type: pipeline
+  severity: notable
+  summary: 'Keep new filings in the processing queue when regular ingestion resumes.'
+  details: >
+    Each day's filings, processing list, and progress date now commit
+    together. After a retry, processing includes surviving agreements
+    from earlier days even if no further SEC indexes remain to read.
+  tables: [agreements]
+- type: mcp
+  severity: notable
+  summary: 'Keep dollar amounts together across spaces and line breaks in section text.'
+  details: >
+    The monetary_values field keeps groups of three digits when a line
+    break interrupts an amount. It also recognizes Canadian dollar prefixes
+    such as Cdn.$. Earlier versions could report only the leading digits
+    or omit the currency prefix. Dates and separate share counts no
+    longer become part of the dollar amount.
+- type: api
+  severity: notable
+  summary: 'Exclude agreements without current verified XML before counting search results.'
+  details: >
+    REST and MCP searches check agreement eligibility before pagination.
+    This keeps a pending document on a later page from inflating the exact
+    total on the first page while the search index updates.
+  tables: [agreements, xml, latest_sections_search]
+- type: api
+  severity: minor
+  summary: 'Taxonomy counts use the same section and agreement checks as section search.'
+  details: >
+    While an index updates, a label with no matching section in that
+    agreement no longer inflates the totals for its category or its parents.
+- type: mcp
+  severity: minor
+  summary: 'Separate dollar amounts from nearby dates and share counts.'
+  details: >
+    For example, in “March 30, 150 million dollars” the monetary_values
+    field now returns “150 million dollars.”
+- type: pipeline
+  severity: notable
+  summary: 'Recognize more candidate agreements in SEC filing indexes.'
+  details: >
+    New scans read exhibit types even when descriptions only give a title.
+    They also distinguish company names from adjacent CIKs in fixed-width
+    form indexes. This change does not add filings to earlier releases.
+- type: mcp
+  severity: notable
+  summary: 'Keep percentages and share quantities separate from dollar amounts in MCP results.'
+  details: >
+    For example, “above $250,000, 100 percent” now yields $250,000.
+    The parser also checks the unit after a scale or issuer name before
+    treating a comma as a thousands separator.
+- type: mcp
+  severity: minor
+  summary: 'Report database failures to MCP clients that request progress events.'
+  details: >
+    If the database becomes unavailable after a progress event, the
+    response ends with JSON-RPC error -32004 and the original request ID.
+- type: pipeline
+  severity: minor
+  summary: 'Skip article rows that contain only page numbers or page identifiers.'
+  details: >
+    During section extraction, an article heading at the bottom of a page
+    no longer adds an empty section before the first numbered section.
+  tables: [sections]
+- type: pipeline
+  severity: notable
+  summary: 'Keep both filings for review when their covers identify different counterparties.'
+  details: >
+    A buyer can sign several agreements on one date using the same form.
+    When each cover names a party missing from the other, new scans flag
+    the pair for review even if the two parties have unrelated names.
+    This change does not restore or revise previous releases.
+  tables: [agreements]
+- type: mcp
+  severity: minor
+  summary: 'Recognize separate equity quantities with descriptive wording in MCP excerpts.'
+  details: >
+    For example, in “$1,000, 100 newly issued shares” the dollar amount
+    is $1,000. The check also covers quoted share classes, cash-settled
+    awards, and in-the-money options. Search, snippets, and full section
+    batches use the same check. They also keep all digits in a fee
+    split across lines, such as “$2, 500,000 termination fee”, and
+    retain the scale in “US$10-million”.
+- type: mcp
+  severity: minor
+  summary: 'Distinguish cash from other consideration without relying on a list of share classes.'
+  details: >
+    When a comma and space precede a second quantity, the section tools
+    check whether the wording continues the dollar amount. Check the
+    original text when punctuation or line breaks leave the amount unclear.
+- type: pipeline
+  severity: notable
+  summary: 'Keep numbers in company names when checking for duplicate agreements.'
+  details: >
+    When similar filings differ, the pipeline now requires evidence of
+    two shared parties before it removes a copy automatically. It sends
+    uncertain matches to review. Exact copies retain the existing checks.
+  tables: [agreements]
+
+- type: pipeline
+  severity: minor
+  summary: 'Check the full text before merging same-day copies of an agreement.'
+  details: >
+    The duplicate check sends a similar filing to review when the complete
+    text of the shorter copy cannot be confirmed inside the longer one.
+    A legal description such as “a Delaware Corporation” no longer supplies
+    a second party name.
+  tables: [agreements]
+- type: mcp
+  severity: minor
+  summary: 'Clarify what the corpus totals count and where section results report the transaction price.'
+  details: >
+    The section search tool explains which fields appear under metadata
+    and keeps its input descriptions short enough to display in Codex.
 - type: mcp
   severity: minor
   summary: "submit_feedback is now user-initiated: the server asks the agent to send feedback only when the user asks or agrees; the tool's inputs and outputs are unchanged."

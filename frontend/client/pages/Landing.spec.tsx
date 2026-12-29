@@ -52,8 +52,8 @@ describe("Daylight homepage", () => {
   it("reveals each loaded section independently without exposing placeholder data", async () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     renderPage();
-    client.setQueryData(keys.agreements.statusSummary, {
-      years: [{ year: 2025, color: "green", count: 43 }],
+    client.setQueryData(keys.agreements.dealTypesSummary, {
+      years: [{ year: 2025, deal_type: "merger", count: 43 }],
     });
     const chart = await screen.findByRole("figure", { name: "Agreements by year", busy: false });
     expect(within(chart).getByRole("slider").getAttribute("aria-valuetext")).toBe("2025, 43 agreements this year, 43 total");
@@ -69,8 +69,16 @@ describe("Daylight homepage", () => {
     client.setQueryData(keys.agreements.statusSummary, {
       years: [
         { year: 2025, color: "green", count: 274 },
-        { year: 2024, color: "green", count: 1020 },
+        { year: 2024, color: "green", count: 1019 },
+        { year: 2024, color: "yellow", count: 1 },
         { year: 2024, color: "gray", count: 50 },
+      ],
+    });
+    client.setQueryData(keys.agreements.dealTypesSummary, {
+      years: [
+        { year: 2025, deal_type: "merger", count: 274 },
+        { year: 2024, deal_type: "merger", count: 1019 },
+        { year: 2024, deal_type: "unknown", count: 1 },
       ],
     });
     client.setQueryData(keys.dumps, []);
@@ -94,8 +102,8 @@ describe("Daylight homepage", () => {
   });
 
   it("keeps the selected filing year through gaps and follows new data at the latest position", async () => {
-    const update = (years: number[]) => client.setQueryData(keys.agreements.statusSummary, {
-      years: years.map((year) => ({ year, color: "green", count: 20 })),
+    const update = (years: number[]) => client.setQueryData(keys.agreements.dealTypesSummary, {
+      years: years.map((year) => ({ year, deal_type: "merger", count: 20 })),
     });
     update([2020, 2023, 2025]);
     client.setQueryData(keys.dumps, []);
@@ -115,7 +123,7 @@ describe("Daylight homepage", () => {
   });
 
   it("pairs the three newest versions with immutable manifests and tolerates missing counts", () => {
-    client.setQueryData(keys.agreements.statusSummary, { years: [] });
+    client.setQueryData(keys.agreements.dealTypesSummary, { years: [] });
     client.setQueryData(keys.dumps, [
       { timestamp: "latest", size_bytes: 3842424090, sha256: "abc", manifest: "/latest" },
       { timestamp: "public_2026-12-26", sha256: "abc", manifest: "/dated" },

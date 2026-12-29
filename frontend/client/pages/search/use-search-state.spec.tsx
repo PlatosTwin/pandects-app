@@ -1,23 +1,33 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { authFetch } from "@/lib/auth-fetch";
+import { SearchActiveFilters, useActiveChips } from "./SearchActiveFilters";
+import { loadRecentSearches, saveRecentSearch } from "./search-ui";
 import { useSearchState } from "./use-search-state";
 
+const session = vi.hoisted(() => ({ owner: null as string | null | undefined, unavailable: false }));
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({
+  status: session.unavailable ? "unavailable" : session.owner === undefined ? "loading" : session.owner === null ? "anonymous" : "authenticated",
+  user: session.owner ? { id: session.owner } : null,
+}) }));
 vi.mock("@/lib/auth-fetch", () => ({ authFetch: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ trackEvent: vi.fn() }));
 vi.mock("@/hooks/use-taxonomy", () => ({ useTaxonomy: () => ({ isLoading: false }) }));
 
 afterEach(() => {
   cleanup();
+  session.owner = null;
+  session.unavailable = false;
   localStorage.clear();
+  sessionStorage.clear();
   vi.clearAllMocks();
 });
 
-function renderSearch(url: string, tier: "user" | "anonymous" = "user") {
+function searchWrapper(url: string, tier: "user" | "anonymous" = "user") {
   const client = new QueryClient();
   vi.mocked(authFetch).mockImplementation(async (input) => {
     const params = new URL(String(input), "http://localhost").searchParams;
@@ -35,14 +45,101 @@ function renderSearch(url: string, tier: "user" | "anonymous" = "user") {
       has_prev: page > 1,
     });
   });
-  return renderHook(() => ({ ...useSearchState({}, false), url: useLocation().search }), {
-    wrapper: ({ children }: { children: ReactNode }) => (
+  return function SearchWrapper({ children }: { children: ReactNode }) {
+    return (
       <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={[url]}>{children}</MemoryRouter>
       </QueryClientProvider>
-    ),
-  }).result;
+    );
+  };
 }
+
+function mountSearch(url: string, tier: "user" | "anonymous" = "user") {
+  return renderHook(() => ({ ...useSearchState({}, false), url: useLocation().search }), {
+    wrapper: searchWrapper(url, tier),
+  });
+}
+
+function renderSearch(url: string, tier: "user" | "anonymous" = "user") {
+  return mountSearch(url, tier).result;
+}
+
+it("keeps keyboard focus when removing one or all filters changes the URL", async () => {
+  function Filters() {
+    const { filters, mode, clauseTypeLabelById, patchFilters, clearAll } = useSearchState({}, false);
+    const chips = useActiveChips(filters, mode, clauseTypeLabelById);
+    const location = useLocation();
+    return (
+      <section id="search-results" tabIndex={-1} aria-label="Results">
+        <output>{location.search}</output>
+        <SearchActiveFilters chips={chips} onRemove={patchFilters} onClearAll={clearAll} />
+      </section>
+    );
+  }
+  const view = render(<Filters />, { wrapper: searchWrapper("/search?year=2024&target=Acme") });
+  const year = view.getByRole("button", { name: "Remove Year filter: 2024" });
+  year.focus();
+  fireEvent.click(year);
+  await view.findByText("?target=Acme");
+  const target = view.getByRole("button", { name: "Remove Target filter: Acme" });
+  await waitFor(() => expect(document.activeElement).toBe(target));
+
+  const clear = view.getByRole("button", { name: "Clear all" });
+  clear.focus();
+  fireEvent.click(clear);
+  const results = view.getByRole("region", { name: "Results" });
+  await waitFor(() => expect(document.activeElement).toBe(results));
+});
+
+it("hides recent searches until sign-in resolves and switches histories without replaying the URL", async () => {
+  session.owner = undefined;
+  localStorage.setItem("pandects.recentSearches.v2", "legacy");
+  const entry = { search: "q=acquisition", label: "Acquisition", mode: "sections" } as const;
+  saveRecentSearch(null, entry);
+  saveRecentSearch("second", entry);
+  const { result, rerender } = mountSearch("/search?q=merger");
+  await waitFor(() => expect(result.current.active.results).toHaveLength(1));
+  expect(result.current.recentSearches).toEqual([]);
+  expect(localStorage.getItem("pandects.recentSearches.v2")).toBeNull();
+  expect(loadRecentSearches(null)).toEqual([entry]);
+  session.owner = "first";
+  rerender();
+  act(() => result.current.onKeywordSubmit("private", "phrase"));
+  expect(result.current.recentSearches[0]?.search).toBe("q=private");
+  session.owner = "second";
+  rerender();
+  expect(result.current.url).toBe("?q=private");
+  expect(result.current.recentSearches).toEqual([entry]);
+  act(() => result.current.onKeywordSubmit("other", "phrase"));
+  expect(result.current.recentSearches.map(item => item.search)).toEqual(["q=other", entry.search]);
+  session.owner = null;
+  rerender();
+  expect(result.current.recentSearches).toEqual([entry]);
+  session.owner = "first";
+  rerender();
+  expect(result.current.recentSearches.map(item => item.search)).toEqual(["q=private"]);
+});
+
+it("does not put a signed-in query into guest history when a session check fails", async () => {
+  session.unavailable = true;
+  const result = renderSearch("/search");
+  act(() => result.current.onKeywordSubmit("private", "phrase"));
+  await waitFor(() => expect(result.current.active.results).toHaveLength(1));
+  expect(result.current.recentSearches).toEqual([]);
+  expect(loadRecentSearches(null)).toEqual([]);
+});
+
+it("runs a pending filter change without copying it to another account's history", async () => {
+  session.owner = "first";
+  const { result, rerender } = mountSearch("/search");
+  act(() => result.current.patchFilters({ target: ["Acme"] }));
+  session.owner = "second";
+  rerender();
+  await waitFor(() => expect(result.current.active.results).toHaveLength(1));
+  expect(result.current.url).toBe("?target=Acme");
+  expect(result.current.recentSearches).toEqual([]);
+  expect(loadRecentSearches("second")).toEqual([]);
+});
 
 it("keeps every clause change in a single picker action", () => {
   const state = renderSearch("/search");
@@ -183,6 +280,33 @@ it("drops an in-flight Sections request before it can change the Deals page", as
   expect(result.current.sectionSearch.committed).toBeNull();
 });
 
+it.each(["sections", "transactions", "tax"])("guards %s results from the first facet edit until the new page arrives", async (mode) => {
+  const result = renderSearch(`/search?year=2024&mode=${mode}`);
+  await waitFor(() => expect(result.current.active.results).toHaveLength(1));
+  expect(result.current.resultsStale).toBe(false);
+  act(() => result.current.patchFilters({ year: ["2023"] }));
+  expect(result.current.resultsStale).toBe(true);
+  expect(result.current.active.isSearching).toBe(false);
+  act(() => result.current.patchFilters({ year: ["2024"] }));
+  expect(result.current.resultsStale).toBe(false);
+  expect(authFetch).toHaveBeenCalledOnce();
+
+  let finish!: (response: Response) => void;
+  vi.mocked(authFetch).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  act(() => result.current.onToggleFilterValue("deal_status", "pending"));
+  expect(result.current.resultsStale).toBe(true);
+  await waitFor(() => expect(result.current.active.isPlaceholderData).toBe(true));
+  expect(result.current.resultsStale).toBe(true);
+  finish(Response.json({
+    results: [{ id: "new", agreement_uuid: "new" }], page: 1, page_size: 25, access: { tier: "user" },
+    total_count: 1, total_pages: 1, has_next: false, has_prev: false,
+  }));
+  await waitFor(() => expect(result.current.resultsStale).toBe(false));
+  expect(result.current.active.results[0]?.agreement_uuid).toBe("new");
+  act(() => result.current.clearAll());
+  expect(result.current.resultsStale).toBe(true);
+});
+
 it("keeps a new filter on page one when the old page finishes during the debounce", async () => {
   let resolvePage!: (response: Response) => void;
   vi.mocked(authFetch).mockImplementationOnce(() => new Promise<Response>((resolve) => {
@@ -263,4 +387,21 @@ it.each(["", "year=2024&"])("keeps reps and warranties in the recent Tax search 
   const query = prefix + "mode=tax&include_rep_warranty=true";
   const result = renderSearch("/search?" + query);
   await waitFor(() => expect(result.current.recentSearches[0]?.search).toBe(query));
+});
+
+it("keeps a tax representation exclusion in the request, shared link and recent search until reset", async () => {
+  const base = "standard_id=tax.nav.reps&mode=tax";
+  const result = renderSearch("/search?standard_id=TAX.NAV.REPS&mode=tax&include_rep_warranty=true");
+  await waitFor(() => expect(result.current.active.results).toHaveLength(1));
+  act(() => result.current.patchFilters({ include_rep_warranty: false }));
+  const excluded = base + "&include_rep_warranty=false";
+  await waitFor(() => expect(result.current.recentSearches[0]?.search).toBe(excluded));
+  expect(result.current.url).toBe("?" + excluded);
+  const request = () => new URL(String(vi.mocked(authFetch).mock.calls.at(-1)?.[0]), "http://localhost").searchParams;
+  expect(request().get("tax_standard_id")).toBe("tax.nav.reps");
+  expect(request().get("include_rep_warranty")).toBe("false");
+  act(() => result.current.patchFilters({ include_rep_warranty: undefined }));
+  await waitFor(() => expect(result.current.recentSearches[0]?.search).toBe(base));
+  expect(result.current.url).toBe("?" + base);
+  expect(request().has("include_rep_warranty")).toBe(false);
 });

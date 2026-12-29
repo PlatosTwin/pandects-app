@@ -126,11 +126,11 @@ const ROUTE_MANIFEST = [
   }),
   defineRoute({
     pathname: "/leaderboards",
-    title: "M&A Law Firm Rankings by Deal Count and Value | Pandects",
+    title: "M&A Law Firm Rankings by Agreement Count and Value | Pandects",
     description:
       "Compare law firms advising buyers and targets in SEC-filed M&A agreements. Rank counsel by number of agreements or total transaction value by filing year.",
     pageType: "CollectionPage",
-    pageName: "M&A Law Firm Rankings by Deal Count and Value",
+    pageName: "M&A Law Firm Rankings by Agreement Count and Value",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "leaderboards.html",

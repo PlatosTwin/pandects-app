@@ -22,7 +22,7 @@ from etl.models.page_classifier_revamp.inference import (
     AgreementReviewSummary,
     build_agreement_review_summary,
 )
-from etl.utils.sec_fetch import pull_agreement_content as pull_agreement_content
+from etl.utils.sec_fetch import pull_agreement_content as pull_agreement_content, raise_if_sec_refused
 
 # The pagination gate. Owner ruling; do not change, and do not ingest what it skips,
 # without the owner. A filing with this many pages or fewer is treated as not paginated,
@@ -307,6 +307,7 @@ def pre_process(
         try:
             content = pull_agreement_content(raw_url)
         except requests.exceptions.RequestException as exc:
+            raise_if_sec_refused(raw_url, exc)
             log.info(
                 f"Failed to fetch agreement {agreement['agreement_uuid']} from {raw_url} "
                 f"after SEC retries: {exc}. Skipping for now."

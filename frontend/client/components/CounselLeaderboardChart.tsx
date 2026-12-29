@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
+import { ChartDataTable } from "@/components/ChartDataTable";
 import {
   Area,
   AreaChart,
@@ -8,6 +9,7 @@ import {
 } from "recharts";
 
 import { cn } from "@/lib/utils";
+import { annualShares } from "@/lib/chart-shares";
 import {
   CHART_GRID_STROKE,
   YEAR_GRID_MAJOR_STROKE,
@@ -57,6 +59,7 @@ export function CounselLeaderboardChart({
   series,
   valueFormatter,
 }: CounselLeaderboardChartProps) {
+  const tableId = useId();
   const chartConfig = useMemo<ChartConfig>(
     () =>
       series.reduce<ChartConfig>((acc, item) => {
@@ -74,21 +77,7 @@ export function CounselLeaderboardChart({
     [data],
   );
 
-  const percentData = useMemo(() => {
-    return data.map((row) => {
-      const total = series.reduce(
-        (sum, item) => sum + Number(row[item.key] ?? 0),
-        0,
-      );
-      const nextRow: CounselLeaderboardChartRow = { year: row.year };
-      series.forEach((item) => {
-        const value = Number(row[item.key] ?? 0);
-        nextRow[item.key] =
-          total > 0 ? Math.round((value / total) * 1000) / 10 : 0;
-      });
-      return nextRow;
-    });
-  }, [data, series]);
+  const percentData = useMemo(() => data.map(row => annualShares(row, series)), [data, series]);
   const yearAxisGuides = useMemo(
     () => buildYearAxisGuides(percentData),
     [percentData],
@@ -106,7 +95,7 @@ export function CounselLeaderboardChart({
         config={chartConfig}
         role="img"
         aria-label={`100 percent stacked area chart showing ${metricLabel} share by filing year for the top-ranked law firms.`}
-        aria-describedby={describedBy}
+        aria-describedby={`${describedBy} ${tableId}`}
       >
         <AreaChart data={percentData} margin={{ top: 6, right: 24, left: 8, bottom: 0 }}>
           <CartesianGrid vertical={false} stroke={CHART_GRID_STROKE} />
@@ -215,6 +204,18 @@ export function CounselLeaderboardChart({
           ))}
         </AreaChart>
       </ChartContainer>
+      <ChartDataTable
+        id={tableId}
+        summary="View annual values and shares"
+        caption={`Annual ${metricLabel} and share of the top ${firmCount} firms by filing year`}
+        columns={["Filing year", ...series.map(item => item.label)]}
+        rows={data.map((row, i) => ({
+          label: row.year,
+          values: series.map(({ key }) =>
+            `${valueFormatter(row[key] ?? 0)} (${percentData[i][key].toFixed(1)}%)`
+          ),
+        }))}
+      />
     </div>
   );
 }

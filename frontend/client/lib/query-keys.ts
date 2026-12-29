@@ -80,6 +80,7 @@ export const keys = {
   dumps: ["dumps"] as const,
   changelog: ["changelog"] as const,
   sections: {
+    detail: (uuid: string | undefined) => ["sections", "detail", uuid] as const,
     search: (params: Record<string, unknown>) =>
       ["sections", "search", params] as const,
   },

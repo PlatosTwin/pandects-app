@@ -18,7 +18,7 @@ import { fetchMe, logoutSession } from "@/lib/auth-api";
 import { authSessionTransport } from "@/lib/auth-transport";
 import { isAuthWakeupError, withAuthWakeRetry } from "@/lib/auth-wake";
 
-type AuthStatus = "loading" | "anonymous" | "authenticated";
+type AuthStatus = "loading" | "unavailable" | "anonymous" | "authenticated";
 
 // Only a change signal crosses tabs. Each tab checks the cookie with the server.
 const SESSION_CHANGE = "pandects:session-change";
@@ -29,6 +29,7 @@ interface AuthContextValue {
   session_token: string | null;
   wakePending: boolean;
   refresh: () => Promise<void>;
+  retrySession: () => Promise<void>;
   logout: (reason?: "account-deleted") => void;
 }
 
@@ -70,7 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // and re-render it from scratch. Explicit refresh() calls (after sign-in)
   // apply immediately, so the page they navigate to sees the new status.
   const load = useCallback(
-    async (apply: (update: () => void) => void) => {
+    async (apply: (update: () => void) => void, afterLogin = false) => {
       const current = Symbol();
       request.current = current;
       const token = transport === "bearer" ? getSessionToken() : null;
@@ -92,15 +93,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             throw error;
           }
         });
-        if (current !== request.current) return;
+        if (current !== request.current) {
+          if (afterLogin) throw new Error("Session changed.");
+          return;
+        }
         apply(() => {
           setUser(me.user);
           setStatus("authenticated");
           setWakePending(false);
         });
-      } catch {
-        if (current !== request.current) return;
-        apply(clearSession);
+      } catch (error) {
+        // A failed connection says nothing about who owns this tab. Only a
+        // confirmed 401 may discard a bearer token or enable guest history.
+        if (current === request.current) {
+          if (isApiError(error) && error.status === 401) apply(clearSession);
+          else apply(() => {
+            setStatus("unavailable");
+            setWakePending(false);
+          });
+        }
+        if (afterLogin) throw error;
       }
     },
     [clearSession, transport],
@@ -116,14 +128,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [transport]);
 
   const refresh = useCallback(async () => {
+    // The login response has already set the cookie, even if our check fails.
     notifyTabs("login");
-    await reload();
-  }, [notifyTabs, reload]);
+    try {
+      await load((update) => update(), true);
+    } finally {
+      resetAccessQueries();
+    }
+  }, [load, notifyTabs, resetAccessQueries]);
 
   // Background checks keep the current account mounted. A loading state here
   // would discard unsaved notes and one-time key dialogs on browser Back.
   const recheck = useCallback(async () => {
-    if (status === "loading") return reload();
+    if (status === "loading" || status === "unavailable") return reload();
     const current = Symbol();
     request.current = current;
     try {
@@ -198,8 +215,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clearSession, transport, resetAccessQueries, notifyTabs]);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status, user, session_token, wakePending, refresh, logout }),
-    [status, user, session_token, wakePending, refresh, logout],
+    () => ({ status, user, session_token, wakePending, refresh, retrySession: reload, logout }),
+    [status, user, session_token, wakePending, refresh, reload, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

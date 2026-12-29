@@ -14,7 +14,7 @@ type ExhibitEvalMetricsProps = {
 const CLASS_LABELS = ["Not M&A", "M&A"];
 
 export function ExhibitEvalMetrics({ data }: ExhibitEvalMetricsProps) {
-  const { summary, confusionMatrix, perClass } = data;
+  const { summary, confusionMatrix } = data;
 
   return (
     <EvalModelCard badge="Binary Classifier" title="Model Metrics">
@@ -37,14 +37,8 @@ export function ExhibitEvalMetrics({ data }: ExhibitEvalMetricsProps) {
         />
         <PerClassMetricsPanel
           caption="Exhibit classifier per-class metrics"
-          rows={perClass.map((metric) => ({
-            id: metric.label,
-            label: metric.label === "class_0" ? "Not M&A" : "M&A",
-            acc: metric.accuracy,
-            p: metric.precision,
-            r: metric.recall,
-            f1: metric.f1,
-          }))}
+          labels={CLASS_LABELS}
+          matrix={confusionMatrix}
         />
       </div>
     </EvalModelCard>

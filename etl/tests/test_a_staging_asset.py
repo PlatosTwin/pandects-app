@@ -13,7 +13,7 @@ from requests.exceptions import HTTPError, InvalidURL, MissingSchema, Timeout
 from requests.models import Response
 from sqlalchemy.exc import OperationalError
 
-from etl.defs.a_staging_asset import _latest_sec_index_date_available, staging_asset
+from etl.defs.a_staging_asset import _latest_sec_index_date_available, _run_staging, staging_asset
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.domain.a_staging import (
     FilingMetadata,
@@ -21,6 +21,7 @@ from etl.domain.a_staging import (
     StagingFetchSettings,
     classify_exhibit_candidates,
 )
+from etl.utils.agreement_signature_store import PendingSignature
 from etl.utils.sec_fetch import (
     DailyIndexListing,
     ExhibitCandidate,
@@ -28,6 +29,7 @@ from etl.utils.sec_fetch import (
     SecDailyIndexUnavailable,
     SecIndexListingUnavailable,
     SecIndexUnparseable,
+    SecRateLimiter,
     SecRequestFailed,
     SecRequestRefused,
     check_filing_for_keywords,
@@ -306,6 +308,16 @@ class StagingAssetTests(unittest.TestCase):
         body = "Form Type   Company Name\n" + "-" * 80 + "\n\n"
         self.assertEqual(parse_form_index_text(body), [])
 
+    def test_form_index_keeps_names_that_touch_the_cik(self) -> None:
+        header = f"{'Form Type':<12}{'Company Name':<62}{'CIK':<12}{'Date Filed':<12}File Name"
+        companies = [("ACME INC", "111"), ("B" * 62, "222"), ("C" * 61 + " SERIES 15", "333")]
+        rows = [
+            f"{'8-K':<12}{name:<62}{cik:<12}{'20261207':<12}edgar/data/{cik}/a.txt"
+            for name, cik in companies
+        ]
+        filings = parse_form_index_text("\n".join([header, "-" * 141, *rows]))
+        self.assertEqual([(row["company_name"], row["cik"]) for row in filings], companies)
+
     def test_parse_company_index_text_reads_long_names_and_normalizes_dates(self) -> None:
         long_name = "INTERCONTINENTAL TRANSPORTATION AND LOGISTICS HOLDINGS, INC. / DE"
         self.assertGreater(len(long_name), 62)
@@ -478,6 +490,48 @@ class StagingAssetTests(unittest.TestCase):
         self.assertFalse(check_filing_for_keywords("edgar/data/1/a.txt", "ua", context, _gone))
         self.assertIn("Skipping filing edgar/data/1/a.txt", context.log.warnings[0])
 
+    def test_default_scan_uses_exhibit_types_before_fetching_filing_indexes(self) -> None:
+        filings = [
+            "<DOCUMENT>\n<TYPE>EX-2.1\n<DESCRIPTION>AGREEMENT AND PLAN OF MERGER",
+            b"<DOCUMENT> <TYPE>EX-10.2 <SEQUENCE>3 <DESCRIPTION>AGREEMENT OF PURCHASE AND SALE",
+            "<TYPE>EX-21.1\n<TYPE>EX-101.INS\n<TYPE>EX-20\n<TYPE>EX-100.1\n<TYPE>EX-2A",
+            "<TYPE>8-K\n<TEXT>See EX-2.1 and EX-10.1",
+            "<TYPE>EX-2\n<TYPE>EX-10",
+            "<DESCRIPTION>EXHIBIT 10.1",
+            "ITEM INFORMATION: Entry into a Material Definitive Agreement",
+        ]
+        exhibits = {"1": "EX-2.1", "2": "EX-10.2", "5": "EX-2", "6": "EX-10.1", "7": "EX-10"}
+        index = "---\n" + "\n".join(
+            f"10-Q Example {i} 20260312 edgar/data/{i}/a.txt" for i in range(1, len(filings) + 1)
+        )
+        requests: list[str] = []
+
+        def get(url: str, **_kwargs: object) -> Response:
+            requests.append(url)
+            if url.endswith(".idx"):
+                return _ok_response(text=index)
+            cik = url.split("/data/")[1].split("/")[0]
+            if url.endswith(".txt"):
+                response = MagicMock(spec=Response)
+                response.iter_lines.return_value = filings[int(cik) - 1].splitlines()
+                return cast(Response, response)
+            exhibit = exhibits[cik]
+            return _ok_response(text=(
+                '<table class="tableFile"><tr><th>Seq</th></tr>'
+                f'<tr><td>1</td><td></td><td><a href="doc.htm">doc</a></td><td>{exhibit}</td></tr></table>'
+            ))
+
+        with patch("etl.utils.sec_fetch.Session.get", side_effect=get):
+            candidates = fetch_material_exhibit_links(
+                start_date="2026-03-11", days=1, user_agent="ua", context=_ParseContext(),
+                max_workers=1, rate_limit_max_requests=0,
+            )
+        self.assertEqual(
+            [(c.filing_company_cik, c.exhibit_type) for c in candidates],
+            [("1", "2"), ("2", "10"), ("5", "2"), ("6", "10"), ("7", "10")],
+        )
+        self.assertEqual(len(requests), 1 + len(filings) + len(exhibits))
+
     def test_get_exhibit_links_raises_on_403_and_skips_404(self) -> None:
         path = "edgar/data/1234567/0001234567-26-000001.txt"
 
@@ -638,6 +692,7 @@ class StagingAssetTests(unittest.TestCase):
         listing_get: object = None,
         last_run: datetime.datetime | None = None,
         config_overrides: dict[str, object] | None = None,
+        pending: list[PendingSignature] | None = None,
     ) -> tuple[object, _FakeConn, FakeLog, MagicMock]:
         """Run staging from a cursor at 2026-03-10 (a Tuesday) with fakes.
 
@@ -656,9 +711,10 @@ class StagingAssetTests(unittest.TestCase):
         )
 
         def _listing_factory(
-            staging_context: object, _config: object, user_agent: str
+            user_agent: str, staging_context: object, *, limiter: SecRateLimiter
         ) -> DailyIndexListing:
             self.assertEqual(user_agent, "Pandects sec-test@example.com")
+            self.assertIs(limiter, fetch_new_filings.call_args.kwargs["limiter"])
             if listing_get is None:
                 raise AssertionError("the quarter listing was not expected to be read")
             return DailyIndexListing(
@@ -682,11 +738,11 @@ class StagingAssetTests(unittest.TestCase):
                 side_effect=fetch_side_effect,
             ) as fetch_new_filings,
             patch(
-                "etl.defs.a_staging_asset._make_daily_index_listing",
+                "etl.defs.a_staging_asset.DailyIndexListing",
                 side_effect=_listing_factory,
             ),
             patch("etl.defs.a_staging_asset.assert_tables_exist", return_value=None),
-            patch("etl.defs.a_staging_asset._retry_pending_signatures", return_value=None),
+            patch("etl.defs.a_staging_asset.load_pending", return_value=pending or []),
             patch(
                 "etl.defs.a_staging_asset._reconcile_corpus_duplicates",
                 return_value=(0, set()),
@@ -707,6 +763,66 @@ class StagingAssetTests(unittest.TestCase):
     def _pulled_to(conn: _FakeConn) -> list[object]:
         return [update["pulled_to"] for update in conn.progress_updates]
 
+    def test_one_rate_window_spans_index_days_exhibits_and_pending_signatures(self) -> None:
+        # A missing day uses both index files and the quarter listing.
+        # The next day has one exhibit that needs a retry.
+        index = "---\n8-K COMPANY 1 20260312 edgar/data/1/0000000001-26-000001.txt"
+        links = (
+            '<table class="tableFile"><tr><th>Seq</th></tr>'
+            '<tr><td>1</td><td></td><td><a href="ex2.htm">doc</a></td><td>EX-2</td></tr></table>'
+        )
+        responses = iter([
+            _http_error(404), _http_error(404),
+            _ok_response(payload=_listing_payload("form.20260312.idx")),
+            _ok_response(text=index), _ok_response(text=links),
+            _http_error(503), _http_error(404), _http_error(404),
+        ])
+        now = 0.0
+        attempts: list[float] = []
+
+        def advance(seconds: float) -> None:
+            nonlocal now
+            now += seconds
+
+        def request(*_args: object, **_kwargs: object) -> Response:
+            attempts.append(now)
+            response = next(responses)
+            if isinstance(response, Exception):
+                raise response
+            return response
+
+        limiter = SecRateLimiter(2, 1.0, clock=lambda: now, sleep=advance)
+        conn = _FakeConn(datetime.datetime(2026, 3, 10))
+        pending = PendingSignature("p", "https://example.invalid/p.htm", "missing", 0)
+        with (
+            patch("requests.sessions.Session.request", side_effect=request),
+            patch("etl.utils.sec_fetch.time.sleep") as backoff,
+            patch("etl.domain.a_staging.SecRateLimiter", return_value=limiter) as create,
+            patch("etl.defs.a_staging_asset._today_eastern", return_value=datetime.date(2026, 3, 16)),
+            patch("etl.defs.a_staging_asset.assert_tables_exist"),
+            patch("etl.defs.a_staging_asset.ExhibitClassifier.load"),
+            patch("etl.defs.a_staging_asset.load_pending", return_value=[pending]),
+            patch("etl.defs.a_staging_asset._select_existing_agreement_uuids", return_value={"p"}),
+            patch("etl.defs.a_staging_asset.record_pending") as record,
+            patch("etl.defs.a_staging_asset._reconcile_corpus_duplicates", return_value=(0, set())),
+        ):
+            result = _run_staging(
+                cast(AssetExecutionContext, cast(object, _ParseContext())),
+                cast(DBResource, cast(object, FakeDB(conn))),
+                PipelineConfig(
+                    staging_target_date="2026-03-12",
+                    staging_rate_limit_max_requests=2,
+                    staging_rate_limit_window_seconds=1.0,
+                    staging_max_workers=1,
+                    staging_use_keyword_filter=False,
+                ),
+            )
+        self.assertEqual(result, (0, []))
+        create.assert_called_once_with(2, 1.0)
+        backoff.assert_called_once_with(2.0)
+        record.assert_called_once()
+        self.assertEqual(attempts, [0, 0, 1, 1, 2, 2, 3, 3])
+
     def test_staging_asset_raises_on_refusal_and_keeps_cursor_at_last_good_day(self) -> None:
         refused = SecRequestRefused(f"{_QTR1}/form.20260312.idx", 403)
 
@@ -726,6 +842,54 @@ class StagingAssetTests(unittest.TestCase):
         self.assertTrue(conn.failed)
         self.assertIsNone(conn.success_update)
 
+    def test_pending_signature_stops_after_recording_an_sec_failure(self) -> None:
+        pending = [PendingSignature(str(i), f"https://example.com/{i}.htm", "missing", 0) for i in range(2)]
+        for error, expected in (
+            (_http_error(403), SecRequestRefused),
+            (_http_error(429), SecRequestRefused),
+            (_http_error(503), SecRequestFailed),
+            (Timeout("slow"), SecRequestFailed),
+            (SecRequestRefused(pending[0].url, 403), SecRequestRefused),
+        ):
+            with (
+                self.subTest(error=error),
+                patch("etl.defs.a_staging_asset._select_existing_agreement_uuids", return_value={"0", "1"}),
+                patch("etl.defs.a_staging_asset.fetch_document_signature", side_effect=error) as fetch,
+                patch("etl.defs.a_staging_asset.record_pending") as record,
+                patch("etl.defs.a_staging_asset.clear_pending") as clear,
+            ):
+                outcome, conn, _, discover = self._run_asset(
+                    target_date="2026-03-11", fetch_side_effect=[[]], pending=pending
+                )
+                self.assertIsInstance(outcome, expected)
+                fetch.assert_called_once_with(
+                    pending[0].url, user_agent="Pandects sec-test@example.com", limiter=discover.call_args.kwargs["limiter"]
+                )
+                record.assert_called_once_with(
+                    conn, "pdx", agreement_uuid="0", url=pending[0].url, reason="missing", error=str(outcome)
+                )
+                clear.assert_not_called()
+                self.assertTrue(conn.failed)
+                self.assertIsNone(conn.success_update)
+                self.assertEqual(self._pulled_to(conn), [datetime.datetime(2026, 3, 11)])
+
+    def test_missing_or_unreadable_pending_document_does_not_stop_the_queue(self) -> None:
+        errors = [_http_error(404), _http_error(410), InvalidURL("bad link"), ValueError("bad document")]
+        pending = [PendingSignature(str(i), f"https://example.com/{i}.htm", "missing", 0) for i in range(len(errors))]
+        with (
+            patch(
+                "etl.defs.a_staging_asset._select_existing_agreement_uuids",
+                return_value={e.agreement_uuid for e in pending},
+            ),
+            patch("etl.defs.a_staging_asset.fetch_document_signature", side_effect=errors) as fetch,
+            patch("etl.defs.a_staging_asset.record_pending") as record,
+        ):
+            outcome, conn, _, _ = self._run_asset(target_date="2026-03-10", fetch_side_effect=[], pending=pending)
+        self.assertEqual(outcome, 0)
+        self.assertIsNotNone(conn.success_update)
+        self.assertEqual(fetch.call_count, len(pending))
+        self.assertEqual(record.call_count, len(pending))
+
     def test_staging_asset_skips_weekend_days_without_fetching(self) -> None:
         # 2026-03-14 and 2026-03-15 are Saturday and Sunday.
         outcome, conn, _, fetch_new_filings = self._run_asset(
@@ -734,6 +898,8 @@ class StagingAssetTests(unittest.TestCase):
 
         self.assertEqual(outcome, 0)
         self.assertEqual(fetch_new_filings.call_count, 4)
+        for call in fetch_new_filings.call_args_list:
+            self.assertIs(call.kwargs["defer_dedupe"], True)
         fetched_starts = [
             call.kwargs["start_date"] for call in fetch_new_filings.call_args_list
         ]

@@ -22,6 +22,7 @@ from bulk_common import (
     ProgressPrinter,
     mariadb_client_option_text,
     mydumper_option_text,
+    section_search_integrity_failures,
     sha256_file,
     write_private_file,
 )
@@ -312,6 +313,12 @@ def restore_backup():
     if not db_name:
         raise Exception("Missing MARIADB_DATABASE")
 
+    expected_sha = os.environ.get("EXPECTED_PUBLIC_SHA256")
+    host = db_host.strip().rstrip(".").lower()
+    if host in ("pandects-db", "pandects-db.internal") or host.endswith(".pandects-db.internal"):
+        if not re.fullmatch(r"[a-f0-9]{64}", expected_sha or ""):
+            raise ValueError("Production restores require a valid EXPECTED_PUBLIC_SHA256.")
+
     print("✅ R2 credentials found", flush=True)
 
     # Probe the installed myloader before anything destructive: an unknown
@@ -332,7 +339,6 @@ def restore_backup():
     )
 
     manifest = get_restore_target_manifest(client, R2_BUCKET_NAME)
-    expected_sha = os.environ.get("EXPECTED_PUBLIC_SHA256")
     if expected_sha and manifest.get("public_dump_sha256") != expected_sha:
         raise ValueError("Promoted logical backup changed after restore preflight.")
     key = manifest["logical_key"]
@@ -613,25 +619,12 @@ def load_and_verify(
         ]
         if len(integrity_values) != len(SECTION_TEXT_SEARCH_INTEGRITY_COLUMNS):
             raise Exception("Could not parse restored section_text_search integrity result.")
-        source_count, target_count, missing, extra, version_mismatch, hash_mismatch = (
-            integrity_values
-        )
-        if source_count != target_count or any(
-            (missing, extra, version_mismatch, hash_mismatch)
-        ):
+        counts = dict(zip(SECTION_TEXT_SEARCH_INTEGRITY_COLUMNS, integrity_values))
+        failures = section_search_integrity_failures(counts)
+        if failures:
             raise Exception(
-                "Restored section_text_search failed source integrity validation: "
-                + json.dumps(
-                    {
-                        "source_count": source_count,
-                        "target_count": target_count,
-                        "missing_count": missing,
-                        "extra_count": extra,
-                        "version_mismatch_count": version_mismatch,
-                        "source_hash_mismatch_count": hash_mismatch,
-                    },
-                    sort_keys=True,
-                )
+                "Restored section search indexes failed integrity validation: "
+                + json.dumps(failures, sort_keys=True)
             )
 
 

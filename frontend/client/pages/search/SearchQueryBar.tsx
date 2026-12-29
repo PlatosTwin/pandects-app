@@ -33,6 +33,7 @@ export interface SearchQueryBarProps {
   isLoadingTaxonomy: boolean;
   /** The applied keyword (from the URL / last submit). */
   keyword: string;
+  draftRevision: number;
   matchMode: TextMatchMode;
   keywordSupported: boolean;
   /** Apply the keyword and match mode and run the search. */
@@ -58,6 +59,7 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
     onClearClauseTypes,
     isLoadingTaxonomy,
     keyword,
+    draftRevision,
     matchMode,
     keywordSupported,
     onSubmit,
@@ -78,10 +80,9 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
   const [draft, setDraft] = useState(keyword);
   const [draftMatch, setDraftMatch] = useState<TextMatchMode>(matchMode);
   const [error, setError] = useState<string | null>(null);
-  const [synced, setSynced] = useState({ keyword, matchMode });
-  // Pick up keyword changes from outside (URL, starter query, Clear all).
-  if (synced.keyword !== keyword || synced.matchMode !== matchMode) {
-    setSynced({ keyword, matchMode });
+  const [synced, setSynced] = useState({ keyword, matchMode, draftRevision });
+  if (synced.keyword !== keyword || synced.matchMode !== matchMode || synced.draftRevision !== draftRevision) {
+    setSynced({ keyword, matchMode, draftRevision });
     setDraft(keyword);
     setDraftMatch(matchMode);
     setError(null);

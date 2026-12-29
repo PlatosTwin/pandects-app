@@ -9,8 +9,7 @@ import {
   finalizeZitadelWebsiteAuth,
 } from "@/lib/auth-api";
 import { navigateToNextPath, nextPathRequiresDocumentNavigation, safeNextPath } from "@/lib/auth-next";
-import { setSessionToken } from "@/lib/auth-session";
-import { authSessionTransport } from "@/lib/auth-transport";
+import { useFinishSession } from "@/components/auth/SessionRecovery";
 import { errorMessage } from "@/lib/api/client";
 
 type VerifyState =
@@ -19,7 +18,8 @@ type VerifyState =
   | { kind: "done" };
 
 export default function VerifyEmail() {
-  const { status, refresh } = useAuth();
+  const { status } = useAuth();
+  const { finishSession, recovery } = useFinishSession();
   const navigate = useNavigate();
   const location = useLocation();
   const params = useMemo(() => new URLSearchParams(location.search), [location.search]);
@@ -29,6 +29,9 @@ export default function VerifyEmail() {
   );
   const userId = params.get("user_id") ?? params.get("userID") ?? "";
   const code = params.get("code") ?? "";
+  // An existing cookie can belong to a different account. A complete
+  // verification link must finish its own exchange before we redirect.
+  const useExistingSession = status === "authenticated" && !(userId && code);
 
   const [state, setState] = useState<VerifyState>({ kind: "loading" });
   const [error, setError] = useState<string | null>(null);
@@ -37,27 +40,14 @@ export default function VerifyEmail() {
   const [legalCheckedAtMs, setLegalCheckedAtMs] = useState<number | null>(null);
   const exchangeStartedRef = useRef(false);
 
-  const finishSession = async (payload: {
-    next_path: string;
-    session_token?: string;
-  }) => {
-    if (authSessionTransport() === "bearer") {
-      if (!payload.session_token) {
-        throw new Error("Missing session token.");
-      }
-      setSessionToken(payload.session_token);
-    }
-    await refresh();
-    navigateToNextPath(navigate, payload.next_path, { replace: true });
-  };
   const finishSessionAfterExchange = useEffectEvent(finishSession);
 
   useEffect(() => {
-    if (status !== "authenticated" || !nextPathRequiresDocumentNavigation(nextPath)) {
+    if (recovery || !useExistingSession || !nextPathRequiresDocumentNavigation(nextPath)) {
       return;
     }
     navigateToNextPath(navigate, nextPath, { replace: true });
-  }, [navigate, nextPath, status]);
+  }, [recovery, navigate, nextPath, useExistingSession]);
 
   useEffect(() => {
     // The verification code is single-use; guard against StrictMode's
@@ -110,7 +100,8 @@ export default function VerifyEmail() {
     }
   };
 
-  if (status === "authenticated") {
+  if (recovery) return recovery;
+  if (useExistingSession) {
     if (nextPathRequiresDocumentNavigation(nextPath)) {
       return null;
     }
@@ -124,6 +115,14 @@ export default function VerifyEmail() {
       layout="form"
     >
       <div className="grid gap-6">
+        {error && (
+          <Alert variant="destructive">
+            <AlertTitle as="h2">
+              {state.kind === "legal" ? "Could not finish sign-in" : "Could not verify email"}
+            </AlertTitle>
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
         {state.kind === "legal" ? (
           <LegalAcceptancePrompt
             email={state.email}
@@ -139,17 +138,12 @@ export default function VerifyEmail() {
         ) : (
           <div className="border-t border-border pt-6">
             <div className="grid gap-4">
-              {!error ? (
+              {!error && (
                 <Alert>
                   <AlertTitle as="h2">Verifying your email</AlertTitle>
                   <AlertDescription>
                     Please wait while Pandects completes your email verification.
                   </AlertDescription>
-                </Alert>
-              ) : (
-                <Alert variant="destructive">
-                  <AlertTitle as="h2">Could not verify email</AlertTitle>
-                  <AlertDescription>{error}</AlertDescription>
                 </Alert>
               )}
               <div className="text-sm text-muted-foreground">

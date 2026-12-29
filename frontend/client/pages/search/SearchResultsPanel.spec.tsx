@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
+import { buildLoginPathWithNext } from "@/lib/auth-next";
 import { SearchResultsPanel, type SearchResultsPanelProps } from "./SearchResultsPanel";
 import { describeEmptyClauseTypeSearch } from "./search-ui";
 import { SearchReturn } from "./search-return";
@@ -27,11 +28,11 @@ function renderPanel(
       hasSearched
       isSearching={false}
       isPaused={false}
-      isPlaceholderData={false}
+      resultsStale={false}
       isSlow={false}
       isFirstLoad={false}
       error={null}
-      signInHref="/account"
+      signInHref="/login"
       totalCount={unknownTotal ? 51 : 0}
       totalCountIsApproximate={unknownTotal}
       totalUnavailable={unknownTotal}
@@ -55,12 +56,33 @@ function renderPanel(
 }
 
 it.each(["transactions", "sections", "tax"] as const)("offers sign-in instead of unrelated %s results past the guest limit", (mode) => {
-  const signInHref = `/account?next=${encodeURIComponent(`/search?mode=${mode}&page=2&page_size=50`)}`;
+  const path = `/search?mode=${mode}&page=2&page_size=50`;
   renderPanel([], LABELS, false, {
-    mode, beyondGuestLimit: true, resultsLength: 10, results: "Wrong page", signInHref,
+    mode, beyondGuestLimit: true, resultsLength: 10, results: "Wrong page", signInHref: buildLoginPathWithNext(path),
   });
   expect(screen.queryByText("Wrong page")).toBeNull();
-  expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe(signInHref);
+  const signIn = screen.getByRole("link", { name: "Sign in" });
+  expect(signIn.getAttribute("href")).toBe(`/login?next=${encodeURIComponent(path)}`);
+});
+
+it.each([[1, "1 agreement"], [2, "2 agreements"]] as const)("reports %i agreement rows in the Deals tab", (count, expected) => {
+  renderPanel([], LABELS, false, { mode: "transactions", totalCount: count, resultsLength: count });
+  expect(screen.getByText(expected)).toBeTruthy();
+});
+
+it("keeps full-result CSV export available on phones even with a row selected", async () => {
+  const onDownloadAll = vi.fn();
+  const onDownloadSelected = vi.fn();
+  renderPanel([], LABELS, false, {
+    totalCount: 73, resultsLength: 25, selectedSize: 1, onDownloadAll, onDownloadSelected,
+  });
+  const trigger = screen.getByRole("button", { name: "More result actions" });
+  // jsdom does not apply Tailwind's responsive utilities.
+  expect(trigger.closest(".hidden, .max-sm\\:hidden, .max-md\\:hidden")).toBeNull();
+  fireEvent.keyDown(trigger, { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Download CSV (all results)" }));
+  expect(onDownloadAll).toHaveBeenCalledOnce();
+  expect(onDownloadSelected).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -78,19 +100,42 @@ it.each([
   expect(onDownloadAll).toHaveBeenCalledOnce();
 });
 
-it.each([true, false])("only guards placeholder rows during a fetch (placeholder %s)", (isPlaceholderData) => {
+it.each(["sections", "transactions", "tax"] as const)("guards %s rows and exports before the fetch starts", async (mode) => {
+  const onDownloadAll = vi.fn();
+  const onToggle = vi.fn();
+  renderPanel([], LABELS, false, {
+    mode, resultsStale: true, selectedSize: 2, resultsLength: 2, totalCount: 2,
+    onCompare: vi.fn(), onDownloadAll,
+    results: <a href="/agreements/A">Read agreement</a>,
+    pagination: <button>Next page</button>,
+    selectPage: { checked: true, onToggle, label: "Select page" },
+  });
+  expect(screen.getByText("Read agreement").closest("[inert]")).toBeTruthy();
+  expect(screen.getByText("Next page").closest("[inert]")).toBeTruthy();
+  expect(screen.queryByText("Searching…")).toBeNull();
+  expect(screen.queryByRole("region", { name: "Selected results" })).toBeNull();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select page" }));
+  expect(onToggle).not.toHaveBeenCalled();
+  fireEvent.keyDown(screen.getByRole("button", { name: "More result actions" }), { key: "ArrowDown" });
+  const download = await screen.findByRole("menuitem", { name: "Download CSV (all results)" });
+  expect(download.getAttribute("aria-disabled")).toBe("true");
+  fireEvent.click(download);
+  expect(onDownloadAll).not.toHaveBeenCalled();
+});
+
+it.each([true, false])("only guards stale rows during a fetch (stale %s)", (resultsStale) => {
   const onToggle = vi.fn();
   renderPanel([], LABELS, false, {
     isSearching: true,
-    isPlaceholderData,
+    resultsStale,
     resultsLength: 1,
     totalCount: 1,
     results: <a href="/agreements/A">Read agreement</a>,
     selectPage: { checked: false, onToggle, label: "Select all sections on this page" },
   });
   fireEvent.click(screen.getByRole("checkbox", { name: "Select all sections on this page" }));
-  expect(onToggle).toHaveBeenCalledTimes(isPlaceholderData ? 0 : 1);
-  expect(Boolean(screen.getByText("Read agreement").closest("[inert]"))).toBe(isPlaceholderData);
+  expect(onToggle).toHaveBeenCalledTimes(resultsStale ? 0 : 1);
+  expect(Boolean(screen.getByText("Read agreement").closest("[inert]"))).toBe(resultsStale);
 });
 
 it("restores the reader link on Back while cached rows refresh in the background", async () => {
@@ -100,7 +145,7 @@ it("restores the reader link on Back while cached rows refresh in the background
   const point = { key: "last", search, reader: "/agreements/A", index: 0, top: 200, expanded: new Set<string>() };
   renderPanel([], LABELS, false, {
     isSearching: true,
-    isPlaceholderData: false,
+    resultsStale: false,
     resultsLength: 1,
     totalCount: 1,
     results: (
@@ -120,7 +165,7 @@ it("restores the reader link on Back while cached rows refresh in the background
 it.each([0, 10])("waits for a connection instead of reporting results from %i old rows", (resultsLength) => {
   renderPanel([], LABELS, false, {
     isPaused: true,
-    isPlaceholderData: resultsLength > 0,
+    resultsStale: resultsLength > 0,
     resultsLength,
     totalCount: resultsLength,
     results: <a href="/agreements/A">Old agreement</a>,

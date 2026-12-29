@@ -3,14 +3,16 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FlagAsInaccurateButton } from "./FlagAsInaccurateButton";
+import { ApiError } from "@/lib/api/client";
 
 const state = vi.hoisted(() => ({
   status: "anonymous",
   mobile: false,
   submit: vi.fn(),
   toast: vi.fn(),
+  retrySession: vi.fn(),
 }));
-vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ status: state.status }) }));
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ status: state.status, retrySession: state.retrySession }) }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => state.mobile }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: state.toast }) }));
 vi.mock("@/lib/auth-api", () => ({ flagAsInaccurate: state.submit }));
@@ -42,13 +44,32 @@ afterEach(() => {
 });
 
 describe.each([true, false])("report an issue (mobile=%s)", (mobile) => {
+  it("offers a session check instead of a blank form while identity is unknown", () => {
+    openReport("unavailable", mobile);
+    fireEvent.click(screen.getByRole("button", {name: "Retry session check"}));
+    expect(state.retrySession).toHaveBeenCalledOnce();
+    expect(state.submit).not.toHaveBeenCalled();
+  });
+
+  it("lets the reporter sign back in without navigating away from their draft", async () => {
+    state.submit.mockRejectedValueOnce(new ApiError({status: 401, message: "Sign in required."}));
+    openReport("authenticated", mobile);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Incorrect metadata" }));
+    fireEvent.change(screen.getByRole("textbox"), {target: {value: "My notes"}});
+    fireEvent.click(screen.getByRole("button", {name: "Submit"}));
+    const link = await screen.findByRole("link", {name: /Sign in again/});
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("href")).toBe(`/login?next=${encodeURIComponent(path)}`);
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("My notes");
+  });
+
   it("requires sign-in before composing and returns focus on Escape", async () => {
     const trigger = openReport("anonymous", mobile);
     const dialog = screen.getByRole("dialog", { name: "Report an issue" });
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("checkbox")).toBeNull();
     const link = screen.getByRole("link", { name: "Sign in to continue" });
-    expect(link.getAttribute("href")).toBe(`/account?next=${encodeURIComponent(path)}`);
+    expect(link.getAttribute("href")).toBe(`/login?next=${encodeURIComponent(path)}`);
     fireEvent.keyDown(dialog, { key: "Escape" });
     await waitFor(() => expect(document.activeElement).toBe(trigger));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -72,6 +93,24 @@ describe.each([true, false])("report an issue (mobile=%s)", (mobile) => {
       request_follow_up: true,
       message: "Check the year.",
     });
+  });
+
+  it("keeps the full report available for an explicit retry when delivery fails", async () => {
+    state.submit.mockRejectedValueOnce(new Error("Please try again.")).mockResolvedValueOnce({});
+    openReport("authenticated", mobile);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Incorrect metadata" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Request follow-up" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Wrong year" } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Please try again.");
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("Wrong year");
+    expect(state.submit).toHaveBeenCalledTimes(1);
+    expect(state.toast).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(state.submit).toHaveBeenCalledTimes(2);
+    expect(state.submit.mock.calls[1]).toEqual(state.submit.mock.calls[0]);
+    expect(state.toast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: "Flag submitted" }));
   });
 
   it("clears a dismissed draft and restores focus to the report button", async () => {

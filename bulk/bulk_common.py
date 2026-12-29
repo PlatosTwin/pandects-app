@@ -14,6 +14,7 @@ import hashlib
 import os
 import sys
 import threading
+from collections.abc import Mapping
 from pathlib import Path
 
 R2_BUCKET_NAME = "pandects-bulk"
@@ -46,7 +47,8 @@ def fulltext_settings_ok(
 
 # Both indexes can agree on a superseded section. Check the source version
 # against the reader's latest verified XML as well, before publication and
-# after restore. The columns come back in this order.
+# after restore. Label-only counts read the mapping directly, so every
+# mapping must point to an indexed section of the same agreement.
 SECTION_TEXT_SEARCH_INTEGRITY_COLUMNS = (
     "source_count",
     "target_count",
@@ -54,6 +56,11 @@ SECTION_TEXT_SEARCH_INTEGRITY_COLUMNS = (
     "extra_count",
     "version_mismatch_count",
     "source_hash_mismatch_count",
+    "invalid_label_parent_count",
+    "section_summary_mismatch",
+    "stale_label_count",
+    "label_count_mismatch",
+    "agreement_index_mismatch",
 )
 SECTION_TEXT_SEARCH_INTEGRITY_SQL = """
     SELECT
@@ -69,6 +76,7 @@ SECTION_TEXT_SEARCH_INTEGRITY_SQL = """
             LEFT JOIN latest_sections_search indexed_section
               ON indexed_section.section_uuid = s.section_uuid
             WHERE indexed_section.section_uuid IS NULL
+              AND COALESCE(LOWER(a.status), '') <> 'invalid'
               AND (COALESCE(a.gated, 0) <> 1 OR a.verified = 1)
         ) + (
             SELECT COUNT(*)
@@ -113,8 +121,64 @@ SECTION_TEXT_SEARCH_INTEGRITY_SQL = """
                    target.source_xml_sha256
                    <=> UNHEX(SHA2(source_section.xml_content, 256))
                )
-        ) AS source_hash_mismatch_count
+        ) AS source_hash_mismatch_count,
+        (
+            SELECT COUNT(*)
+            FROM latest_sections_search_standard_ids labels
+            LEFT JOIN latest_sections_search indexed_section
+              ON indexed_section.section_uuid = labels.section_uuid
+             AND indexed_section.agreement_uuid = labels.agreement_uuid
+            WHERE indexed_section.section_uuid IS NULL
+        ) AS invalid_label_parent_count,
+        (
+            SELECT COUNT(*)
+            FROM latest_sections_search indexed_section
+            JOIN agreements a ON a.agreement_uuid = indexed_section.agreement_uuid
+            WHERE COALESCE(LOWER(a.status), '') <> 'invalid'
+              AND NOT (COALESCE(a.gated, 0) = 1 AND COALESCE(a.verified, 0) = 0)
+        ) <> (SELECT COALESCE(SUM(count_sections), 0) FROM summary_data) AS section_summary_mismatch,
+        (
+            SELECT COUNT(*) FROM latest_sections_search indexed_section
+            JOIN sections s ON s.section_uuid = indexed_section.section_uuid
+            WHERE NOT (indexed_section.section_standard_ids <=>
+                       COALESCE(s.section_standard_id_gold_label, s.section_standard_id))
+        ) + (
+            SELECT COUNT(*) FROM latest_sections_search_standard_ids labels
+            JOIN latest_sections_search indexed_section ON indexed_section.section_uuid = labels.section_uuid
+            WHERE COALESCE(JSON_CONTAINS(indexed_section.section_standard_ids, JSON_QUOTE(labels.standard_id)), 0) <> 1
+        ) AS stale_label_count,
+        (SELECT COUNT(*) FROM latest_sections_search_standard_ids) <>
+        (SELECT COALESCE(SUM(JSON_LENGTH(section_standard_ids)), 0) FROM latest_sections_search)
+        AS label_count_mismatch,
+        (
+            SELECT COUNT(*) FROM (
+                SELECT agreement_uuid FROM (
+                    SELECT agreement_uuid, 1 AS in_index, 0 AS in_corpus FROM agreement_index_summary
+                    UNION ALL
+                    SELECT a.agreement_uuid, 0, 1 FROM agreements a
+                    JOIN xml x ON x.agreement_uuid = a.agreement_uuid
+                              AND x.latest = 1 AND x.status = 'verified'
+                    WHERE COALESCE(LOWER(a.status), '') <> 'invalid'
+                      AND NOT (COALESCE(a.gated, 0) = 1 AND COALESCE(a.verified, 0) = 0)
+                ) AS memberships
+                GROUP BY agreement_uuid
+                HAVING SUM(in_index) <> 1 OR SUM(in_corpus) <> 1
+            ) AS mismatched_agreements
+        ) AS agreement_index_mismatch
 """
+
+
+def section_search_integrity_failures(counts: Mapping[str, int]) -> dict[str, int]:
+    """The first two counts must agree. Every other count must be zero."""
+    failures = {
+        key: int(counts[key])
+        for key in SECTION_TEXT_SEARCH_INTEGRITY_COLUMNS[2:]
+        if int(counts[key]) != 0
+    }
+    delta = int(counts["target_count"]) - int(counts["source_count"])
+    if delta:
+        failures["row_count_delta"] = delta
+    return failures
 
 
 def sha256_file(path: Path) -> str:

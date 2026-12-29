@@ -8,6 +8,7 @@ from typing import cast
 from unittest.mock import MagicMock, patch
 
 from dagster import AssetExecutionContext
+from requests import HTTPError, Response
 
 import etl.tools.backfill_auto_verify_edgar as backfill
 from etl.defs.a_staging_asset import _run_staging
@@ -18,7 +19,7 @@ from etl.domain.a_staging import (
     fetch_document_signature,
 )
 from etl.models.exhibit_classifier import create_agreement_data
-from etl.utils.sec_fetch import pull_agreement_content
+from etl.utils.sec_fetch import SecRequestRefused, pull_agreement_content
 from etl.utils.sec_utils import SEC_CONTACT_EMAIL_ENV, SecContactMissing, sec_user_agent
 
 _URL = "https://www.sec.gov/Archives/edgar/data/1/2/ex2.htm"
@@ -164,13 +165,24 @@ class NoRequestWithoutContactTests(unittest.TestCase):
 
 
 class ContactInRequestTests(unittest.TestCase):
+    def test_training_data_fetch_stops_on_a_refusal(self) -> None:
+        response = Response()
+        response.status_code = 403
+        with (
+            patch.dict(os.environ, _SET),
+            patch.object(create_agreement_data, "_REQUESTS_GET", side_effect=HTTPError(response=response)) as get,
+            self.assertRaises(SecRequestRefused),
+        ):
+            _ = create_agreement_data._fetch_texts_from_links([_URL, _URL + ".txt"], "positive")
+        self.assertEqual(get.call_count, 1)
+
     def test_document_signature_sends_the_contact_user_agent(self) -> None:
         with (
             patch.dict(os.environ, _SET),
             patch("etl.domain.a_staging._fetch_exhibit_content", return_value=None) as fetch,
         ):
             self.assertIsNone(fetch_document_signature(_URL))
-        fetch.assert_called_once_with(_URL, user_agent="Pandects sec-test@example.com")
+        fetch.assert_called_once_with(_URL, user_agent="Pandects sec-test@example.com", limiter=None)
 
     def test_training_data_fetch_sends_the_contact_user_agent(self) -> None:
         response = SimpleNamespace(

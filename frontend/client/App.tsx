@@ -4,7 +4,6 @@ import { installGlobalErrorTracking } from "@/lib/analytics";
 import { scheduleWhenBrowserIdle } from "@/lib/idle";
 import { AppLayout } from "@/components/AppLayout";
 import { AppProviders } from "@/components/AppProviders";
-import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { createQueryClient } from "@/lib/query-client";
 import { ROUTES } from "@/lib/routes";
 
@@ -28,22 +27,9 @@ export const App = () => {
       <BrowserRouter>
         <Routes>
           <Route element={<AppLayout />}>
-            {ROUTES.map((route) => {
-              const element = createElement(route.component);
-              return (
-                <Route
-                  key={route.path}
-                  path={route.path}
-                  element={
-                    route.protected ? (
-                      <ProtectedRoute>{element}</ProtectedRoute>
-                    ) : (
-                      element
-                    )
-                  }
-                />
-              );
-            })}
+            {ROUTES.map(({ path, component }) => (
+              <Route key={path} path={path} element={createElement(component)} />
+            ))}
           </Route>
         </Routes>
       </BrowserRouter>

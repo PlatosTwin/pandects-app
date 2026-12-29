@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 from sqlalchemy import bindparam, text
+from sqlalchemy.engine import Connection
 
 from etl.utils.logical_job_runs.stages import (
     _decode_completed_stages,
@@ -43,6 +44,7 @@ def _insert_agreement_scope(
     schema: str,
     logical_run_id: str,
     agreement_uuids: list[str],
+    start_position: int = 0,
 ) -> None:
     table_name = qualified_table(schema, "pipeline_job_run_agreements", conn)
     if is_sqlite(conn):
@@ -82,10 +84,50 @@ def _insert_agreement_scope(
             "agreement_uuid": agreement_uuid,
             "scope_position": idx,
         }
-        for idx, agreement_uuid in enumerate(agreement_uuids)
+        for idx, agreement_uuid in enumerate(agreement_uuids, start=start_position)
     ]
     for start in range(0, len(rows), _SCOPE_INSERT_CHUNK_SIZE):
         _ = conn.execute(insert_sql, rows[start : start + _SCOPE_INSERT_CHUNK_SIZE])
+
+
+def checkpoint_staging_scope(
+    conn: Connection,
+    *,
+    schema: str,
+    logical_run_id: str,
+    dagster_run_id: str,
+    new_uuids: list[str],
+) -> None:
+    """Save new filings in the caller's transaction and recount after duplicate removal."""
+    scope = qualified_table(schema, "pipeline_job_run_agreements", conn)
+    runs = qualified_table(schema, "pipeline_job_runs", conn)
+    if new_uuids:
+        # Deleting a duplicate can leave gaps in a resumed run's positions.
+        position = conn.execute(
+            text(f"SELECT COALESCE(MAX(scope_position), -1) + 1 FROM {scope} WHERE logical_run_id = :id"),
+            {"id": logical_run_id},
+        ).scalar_one()
+        _insert_agreement_scope(
+            conn,
+            schema=schema,
+            logical_run_id=logical_run_id,
+            agreement_uuids=new_uuids,
+            start_position=int(position),
+        )
+    result = conn.execute(
+        text(
+            f"""
+            UPDATE {runs}
+            SET scope_size = (SELECT COUNT(*) FROM {scope} WHERE logical_run_id = :id),
+                updated_at = CURRENT_TIMESTAMP
+            WHERE logical_run_id = :id AND job_name = 'regular_ingest'
+              AND dagster_run_id = :owner AND status = :running
+            """
+        ),
+        {"id": logical_run_id, "owner": dagster_run_id, "running": LOGICAL_RUN_STATUS_RUNNING},
+    )
+    if result.rowcount != 1:
+        raise RuntimeError(f"Lost ownership of regular ingest run {logical_run_id} while staging.")
 
 
 def assert_logical_job_run_tables_exist(conn: Any, *, schema: str) -> None:

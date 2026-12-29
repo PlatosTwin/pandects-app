@@ -94,6 +94,8 @@ export function AgreementReader({
   const origin = useMemo(() => parseAgreementOrigin(backTo), [backTo]);
   const matchesQuery = useReaderMatches(origin, agreementUuid);
   const isMobile = useIsMobile();
+  const noHover = useMediaQuery("(hover: none)");
+  const useActionMenu = isMobile || noHover;
   const isDesktopContents = useMediaQuery(DESKTOP_CONTENTS_QUERY);
   const { user } = useAuth();
   const pins = useExcerptPins(user?.id, agreementUuid);
@@ -121,6 +123,7 @@ export function AgreementReader({
   const [, startDocTransition] = useTransition();
 
   const headerRef = useRef<HTMLElement>(null);
+  const contentsButtonRef = useRef<HTMLButtonElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const matchDockRef = useRef<HTMLDivElement>(null);
 
@@ -166,8 +169,9 @@ export function AgreementReader({
   }, [ensureLoaded, sectionIndex, user]);
 
   // ---- Matches from the originating search ---------------------------------
-  const { docSections, matchedUuids, matchedSet, searchPattern } =
-    useSearchMatches(xml, matchesQuery.data, focusSectionUuid, origin);
+  const { docSections, matchedUuids, matchedSet, searchPattern, definitions } =
+    useSearchMatches(xml, matchesQuery.data, focusSectionUuid, origin, agreementUuid, sectionIndex);
+  const focusReady = !!focusSectionUuid && docSections.has(focusSectionUuid);
   const currentMatchIndex = currentMatchUuid ? matchedUuids.indexOf(currentMatchUuid) : -1;
 
   // ---- Jumping and history ------------------------------------------------
@@ -193,6 +197,7 @@ export function AgreementReader({
   const { historyState, restoredPositionRef, followOutline, followXref, goBack } = useReaderHistory({
     overlay,
     docReady,
+    focusSectionUuid,
     jumpToOutline,
   });
 
@@ -210,14 +215,14 @@ export function AgreementReader({
   useEffect(() => {
     if (!focusSectionUuid || !docReady) return;
     const frame = window.requestAnimationFrame(() => {
-      if (restoredPositionRef.current) {
+      if (!focusReady || restoredPositionRef.current) {
         setJumpingUuid(null);
         return;
       }
       scrollToSection(focusSectionUuid, { instant: true, preferHit: true });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [docReady, focusSectionUuid, restoredPositionRef, scrollToSection, searchPattern, setJumpingUuid]);
+  }, [docReady, focusReady, focusSectionUuid, restoredPositionRef, scrollToSection, searchPattern, setJumpingUuid]);
 
   const goToMatch = useCallback(
     (index: number) => {
@@ -261,10 +266,10 @@ export function AgreementReader({
           acquirer,
           section_title: section.title,
         }}
-        isMobile={isMobile}
+        isMobile={useActionMenu}
       />
     ),
-    [acquirer, agreementUuid, isMobile, target, xml],
+    [acquirer, agreementUuid, useActionMenu, target, xml],
   );
 
   // ---- Panels ----------------------------------------------------------------
@@ -275,6 +280,7 @@ export function AgreementReader({
     if (isDesktopContents) setContentsOpen(!contentsOpen);
     else setTocSheetOpen(true);
   };
+  const focusContentsButton = () => contentsButtonRef.current?.focus({ preventScroll: true });
 
   // ---- Render ----------------------------------------------------------------
   if (isLoading && !agreement) {
@@ -319,7 +325,8 @@ export function AgreementReader({
     : undefined;
   const matchTotal = matchedUuids.length;
   const moreMatches = matchesQuery.data?.hasMore;
-  const showMatchStrip = matchStripOpen && (matchTotal > 0 || matchesQuery.hasNextPage);
+  const firstPage = matchesQuery.isLoading || matchesQuery.isLoadingError;
+  const showMatchStrip = matchStripOpen && (firstPage || matchTotal > 0 || matchesQuery.hasNextPage);
   const matchStrip = showMatchStrip ? (
     <MatchStrip
       label={
@@ -330,9 +337,12 @@ export function AgreementReader({
       index={currentMatchIndex}
       total={matchTotal}
       hasMore={moreMatches}
-      onLoadMore={matchesQuery.hasNextPage ? () => void matchesQuery.fetchNextPage() : undefined}
-      loadingMore={matchesQuery.isFetchingNextPage}
-      loadMoreFailed={matchesQuery.isFetchNextPageError}
+      load={firstPage || matchesQuery.hasNextPage ? {
+        firstPage,
+        pending: matchesQuery.isLoading || matchesQuery.isFetchingNextPage,
+        failed: matchesQuery.isLoadingError || matchesQuery.isFetchNextPageError,
+        request: () => void (firstPage ? matchesQuery.refetch() : matchesQuery.fetchNextPage()),
+      } : undefined}
       onPrevious={() => goToMatch(currentMatchIndex <= 0 ? -1 : currentMatchIndex - 1)}
       onNext={() => goToMatch(currentMatchIndex + 1)}
       onDismiss={() => setMatchStripOpen(false)}
@@ -361,6 +371,7 @@ export function AgreementReader({
   const contents = (
     <ReaderContents
       xmlContent={agreement.xml}
+      showBodyOnly={showBodyOnly}
       activeItemId={spyActiveId}
       targetSectionUuid={currentMatchUuid ?? undefined}
       onSectionClick={(uuid) => {
@@ -416,6 +427,7 @@ export function AgreementReader({
         findButtonRef={findButtonRef}
         onOpenFind={openFind}
         contentsOpen={contentsOpen}
+        contentsButtonRef={contentsButtonRef}
         showContentsPanel={showContentsPanel}
         onToggleContents={toggleContents}
         details={details}
@@ -476,7 +488,10 @@ export function AgreementReader({
         )}
       >
         {showContentsPanel ? (
-          <ReaderContentsPanel stickyBottom={stickyBottom} onHide={() => setContentsOpen(false)}>
+          <ReaderContentsPanel stickyBottom={stickyBottom} onHide={() => {
+            setContentsOpen(false);
+            focusContentsButton();
+          }}>
             {contents}
           </ReaderContentsPanel>
         ) : null}
@@ -498,6 +513,7 @@ export function AgreementReader({
               {docReady && renderedXml !== null ? (
                 <XMLRenderer
                   xmlContent={renderedXml}
+                  definitions={definitions}
                   isMobile={isMobile}
                   className={cn(
                     // No leading-*: each text size brings its own line height.
@@ -543,6 +559,10 @@ export function AgreementReader({
         <SheetContent
           side="left"
           className="flex w-[min(356px,100vw)] flex-col gap-0 overflow-hidden p-0"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            focusContentsButton();
+          }}
           onOpenAutoFocus={(event) => {
             const current = (event.target as HTMLElement).querySelector<HTMLElement>('button[aria-current="true"]');
             if (current) {

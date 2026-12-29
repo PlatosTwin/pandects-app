@@ -22,8 +22,8 @@ export interface SearchResultsPanelProps {
   hasSearched: boolean;
   isSearching: boolean;
   isPaused: boolean;
-  /** Another query's rows are still visible while its replacement loads. */
-  isPlaceholderData: boolean;
+  /** The visible rows belong to a different search than the active filters. */
+  resultsStale: boolean;
   /** The search has been running for a while (shows "Still searching…"). */
   isSlow: boolean;
   /** A commit is in flight and no rows from any earlier commit are on screen. */
@@ -131,7 +131,7 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
     hasSearched,
     isSearching,
     isPaused,
-    isPlaceholderData,
+    resultsStale,
     isSlow,
     isFirstLoad,
     error,
@@ -183,7 +183,7 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
           {props.selectPage && showRows ? (
             <Checkbox
               checked={props.selectPage.checked}
-              disabled={isPlaceholderData}
+              disabled={resultsStale}
               onCheckedChange={props.selectPage.onToggle}
               aria-label={props.selectPage.label}
               className="hidden md:inline-flex"
@@ -195,7 +195,7 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
             aria-live="polite"
             className={cn(
               "flex min-w-0 items-center gap-2 text-sm font-medium leading-tight tabular-nums sm:text-base",
-              hasSearched && "max-md:-order-1 max-md:flex-1 max-md:text-[13px]",
+              hasSearched && "max-md:-order-1 max-md:min-w-min max-md:flex-1 max-md:text-[13px]",
               showRows ? "tracking-tight text-vermilion" : "text-foreground",
             )}
           >
@@ -211,11 +211,11 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
           <div className={cn("ml-auto flex shrink-0 items-center gap-1", !hasSearched && "hidden")}>
             {props.sortControls}
             <DropdownMenu>
-              <DropdownMenuTrigger asChild className="hidden sm:inline-flex">
+              <DropdownMenuTrigger asChild>
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-9 w-9 p-0 sm:h-8 sm:w-8"
+                  className="h-11 w-9 p-0 md:h-8 md:w-8"
                   aria-label="More result actions"
                   title="More"
                 >
@@ -223,7 +223,7 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem disabled={!showRows || isPlaceholderData} onSelect={props.onDownloadAll}>
+                <DropdownMenuItem disabled={!showRows || resultsStale} onSelect={props.onDownloadAll}>
                   <Download className="mr-2 h-4 w-4" aria-hidden="true" />
                   Download CSV ({csvScope})
                 </DropdownMenuItem>
@@ -279,16 +279,16 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
         ) : (
           <>
             <div
-              aria-busy={isSearching}
-              inert={isPlaceholderData}
-              className={cn("transition-opacity", isPlaceholderData && "opacity-60")}
+              aria-busy={isSearching || resultsStale}
+              inert={resultsStale}
+              className={cn("transition-opacity", resultsStale && "opacity-60")}
             >
               {props.results}
             </div>
-            <div className="mt-6">{props.pagination}</div>
+            <div className="mt-6" inert={resultsStale}>{props.pagination}</div>
           </>
         )}
-        {selectedSize > 0 && showRows ? (
+        {selectedSize > 0 && showRows && !resultsStale ? (
           <SelectionBar
             mode={mode}
             selectedSize={selectedSize}

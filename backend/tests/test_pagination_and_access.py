@@ -85,6 +85,15 @@ class PaginationAndAccessTests(AuthDbTestCase):
         with self.app.test_request_context("/v1/auth/logout", method="POST"):
             self.assertFalse(backend_app._csrf_required("/v1/auth/logout"))
 
+    def test_return_fragments_belong_only_to_search_and_reader_pages(self):
+        reader = "/agreements/e6ef8e96-61a9-57cf-b90f-0f57cf7e7d12"
+        for path in ("/search?q=test#results", reader + "?from=%2Fsearch#s5.2(c)",
+                     reader + "/transaction-structure?view=figures#figure-heading"):
+            self.assertEqual(backend_app._safe_next_path(path), path)
+        for path in ("/account#frag", "/v1/auth/oauth/authorize#frag", "/agreements/../account#frag",
+                     "/searching#frag", "//example.com/search#frag", "https://example.com/search#frag"):
+            self.assertIsNone(backend_app._safe_next_path(path))
+
     def test_safe_next_path_rejects_malformed_values(self):
         self.assertEqual(backend_app._safe_next_path("/account"), "/account")
         self.assertEqual(backend_app._safe_next_path("/account?x=1"), "/account?x=1")

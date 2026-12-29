@@ -8,8 +8,10 @@ from datetime import datetime, timezone
 from unittest.mock import patch
 
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.caching import clear_all_ttl_caches
+from backend.schemas.public_api import AgreementResponseSchema
 
 from backend.tests.support.main_dataset import MainRoutesTestCase
 from backend.tests.support.assertions import assert_error
@@ -42,6 +44,37 @@ class AgreementRoutesTests(MainRoutesTestCase):
         self.assertEqual(body.get("total_count"), 2)
         self.assertEqual(body.get("total_pages"), 1)
         self.assertEqual(len(body.get("results", [])), 2)
+
+    def test_agreements_index_rechecks_eligibility_before_counting_or_paging(self):
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text("UPDATE agreements SET gated = 1 WHERE agreement_uuid IN ('a2', 'a3')"))
+            conn.execute(text("UPDATE agreement_index_summary SET verified = 1 - verified"))
+        # The unverified row sorts first and would displace the eligible verified row.
+        page = self.client.get("/v1/agreements-index?sort_direction=asc&page_size=1").get_json()
+        self.assertEqual(page["total_count"], 1)
+        self.assertFalse(page["has_next"])
+        self.assertEqual([row["agreement_uuid"] for row in page["results"]], ["a3"])
+        self.assertTrue(page["results"][0]["verified"])
+        self.assertEqual(page["results"][0]["consideration_type"], "assets")
+        for query in ("2021", "Target B", "Acquirer B"):
+            with self.subTest(query=query):
+                filtered = self.client.get("/v1/agreements-index", query_string={"query": query}).get_json()
+                self.assertEqual(filtered["total_count"], 0)
+                self.assertEqual(filtered["results"], [])
+        self.assertEqual(self.client.get("/v1/agreements-summary").get_json()["processed_agreements"], 1)
+
+    def test_agreements_index_excludes_invalid_or_superseded_records(self):
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text("UPDATE agreements SET status = 'invalid' WHERE agreement_uuid = 'a2'"))
+            conn.execute(text("UPDATE xml SET latest = 0 WHERE agreement_uuid = 'a3'"))
+            conn.execute(text(
+                "INSERT INTO xml (agreement_uuid, xml, version, status, latest) "
+                "VALUES ('a3', '<document/>', 2, NULL, 1)"
+            ))
+        page = self.client.get("/v1/agreements-index").get_json()
+        self.assertEqual(page["total_count"], 0)
+        self.assertEqual(page["results"], [])
+        self.assertEqual(self.client.get("/v1/agreements-summary").get_json()["processed_agreements"], 0)
 
     def test_empty_page_past_the_end_does_not_inflate_exact_pagination(self):
         for path in ("/v1/sections", "/v1/search/agreements", "/v1/agreements-index"):
@@ -126,6 +159,16 @@ class AgreementRoutesTests(MainRoutesTestCase):
         # Every eligible agreement ingested vs. the browsable rows in agreement_index_summary.
         self.assertEqual(body.get("agreements"), 4)
         self.assertEqual(body.get("processed_agreements"), 2)
+
+    def test_agreements_summary_still_serves_ingested_totals_when_index_is_unavailable(self):
+        with (
+            patch("backend.services.agreements.summaries.indexed_agreements_query", side_effect=SQLAlchemyError),
+            self.assertLogs("backend.services.agreements.summaries", level="WARNING"),
+        ):
+            response = self.client.get("/v1/agreements-summary")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["agreements"], 4)
+        self.assertIsNone(response.get_json()["processed_agreements"])
 
     def test_agreements_bulk_cursor_pagination(self):
         client = self.app.test_client()
@@ -298,6 +341,15 @@ class AgreementRoutesTests(MainRoutesTestCase):
         res = client.get("/v1/agreements?standard_id=s1")
         assert_error(self, res, 400, "bad_request")
 
+    def test_sections_and_deals_normalize_taxonomy_id_case(self):
+        client = self.app.test_client()
+        for route in ("/v1/sections", "/v1/search/agreements"):
+            with self.subTest(route=route):
+                lower = client.get(route + "?standard_id=s1&count_mode=exact").get_json()
+                mixed = client.get(route + "?standard_id=S1&count_mode=exact").get_json()
+                self.assertGreater(lower["total_count"], 0)
+                self.assertEqual(mixed["total_count"], lower["total_count"])
+
     def test_search_agreements_returns_aggregated_matches(self):
         client = self.app.test_client()
         res = client.get("/v1/search/agreements?standard_id=s1&page=1&page_size=10")
@@ -361,7 +413,8 @@ class AgreementRoutesTests(MainRoutesTestCase):
                 "INSERT INTO latest_sections_search_standard_ids (agreement_uuid, section_uuid, "
                 "standard_id) VALUES ('a1', :id, 'example')"
             ), rows)
-        response = self.client.get("/v1/search/agreements?standard_id=example&deal_type=merger")
+        path = "/v1/search/agreements?standard_id=example&deal_type=merger"
+        response = self.client.get(path)
         self.assertEqual(response.status_code, 200)
         result, = response.get_json()["results"]
         self.assertEqual(result["match_count"], 4)
@@ -369,6 +422,62 @@ class AgreementRoutesTests(MainRoutesTestCase):
             [row["section_uuid"] for row in result["matched_sections"]],
             ["example-1", "example-2", "example-3"],
         )
+
+        # The fourth section still has current XML and a label, but section
+        # search cannot return it once the search row belongs elsewhere or is gone.
+        for change in ("UPDATE latest_sections_search SET agreement_uuid='a2'", "DELETE FROM latest_sections_search"):
+            with self.subTest(change=change):
+                with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                    conn.execute(text(f"{change} WHERE section_uuid='example-4'"))
+                assert_error(self, self.client.get(path), 503, "service_unavailable")
+
+    def test_agreement_search_rejects_stale_matches_beyond_the_preview_limit(self):
+        self._seed_text_search_rows()
+        self.addCleanup(self._clear_text_search_rows)
+        rows = [{"id": f"extra-{n}", "position": n} for n in (2, 3, 4)]
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text(
+                "INSERT INTO sections (agreement_uuid, section_uuid, xml_version, article_order, "
+                "section_order, xml_content) VALUES ('a1', :id, 2, 1, :position, '<section>Termination fee</section>')"
+            ), rows)
+            conn.execute(text(
+                "INSERT INTO latest_sections_search (agreement_uuid, section_uuid, filing_date, target, "
+                "acquirer, verified, url, section_standard_ids) VALUES "
+                "('a1', :id, '2020-01-01', 'T', 'A', 1, 'http://x', '[\"s1\"]')"
+            ), rows)
+            conn.execute(text(
+                "INSERT INTO latest_sections_search_standard_ids (agreement_uuid, section_uuid, "
+                "standard_id) VALUES ('a1', :id, 's1')"
+            ), rows)
+            conn.execute(text(
+                "INSERT INTO section_text_search (section_uuid, agreement_uuid, xml_version, "
+                "normalized_text, updated_at) VALUES (:id, 'a1', 2, 'termination fee', '2026-10-01')"
+            ), rows)
+
+        with self._sqlite_text_search():
+            for state in ("current", "superseded", "missing"):
+                with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                    if state == "superseded":
+                        # The section and text index agree with each other, but not with the reader.
+                        conn.execute(text("UPDATE sections SET xml_version = 1 WHERE section_uuid = 'extra-4'"))
+                        conn.execute(text("UPDATE section_text_search SET xml_version = 1 WHERE section_uuid = 'extra-4'"))
+                    elif state == "missing":
+                        conn.execute(text("DELETE FROM sections WHERE section_uuid = 'extra-4'"))
+                for query in ("standard_id=s1", "text_query=termination+fee", "text_query=fee&text_match_mode=all_terms"):
+                    with self.subTest(state=state, query=query):
+                        path = f"/v1/search/agreements?{query}&page_size=1&count_mode=exact"
+                        first = self.client.get(path)
+                        self.assertEqual(first.status_code, 200)
+                        self.assertEqual(first.get_json()["total_count"], 2)
+                        self.assertEqual(first.get_json()["results"][0]["agreement_uuid"], "a2")
+                        second = self.client.get(path + "&page=2")
+                        if state == "current":
+                            result, = second.get_json()["results"]
+                            self.assertEqual(result["match_count"], 4)
+                            self.assertEqual(len(result["matched_sections"]), 3)
+                            self.assertEqual(result["matched_sections"][-1]["section_uuid"], "extra-3")
+                        else:
+                            assert_error(self, second, 503, "service_unavailable")
 
     def test_search_agreements_section_uuid_filter(self):
         client = self.app.test_client()
@@ -577,6 +686,23 @@ class AgreementRoutesTests(MainRoutesTestCase):
         res = client.get("/v1/agreements/a4")
         assert_error(self, res, 404, "not_found")
 
+    def test_agreement_detail_allows_missing_parties_and_filing_date(self):
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text(
+                "UPDATE agreements SET target = NULL, acquirer = NULL, filing_date = NULL "
+                "WHERE agreement_uuid = 'a1'"
+            ))
+        for headers, expected_text in (({}, "[REDACTED]"), (self._api_key_headers(), "KEEP")):
+            with self.subTest(expected_text=expected_text):
+                response = self.client.get("/v1/agreements/a1", headers=headers)
+                self.assertEqual(response.status_code, 200)
+                body = response.get_json()
+                for field in ("target", "acquirer", "filing_date", "year"):
+                    self.assertIsNone(body[field])
+                self.assertEqual(body["url"], "http://example.com/a1")
+                self.assertIn(expected_text, body["xml"])
+                self.assertEqual(AgreementResponseSchema().validate(body), {})
+
     def test_agreement_redaction_for_anonymous(self):
         client = self.app.test_client()
         res = client.get(
@@ -727,9 +853,9 @@ class AgreementRoutesTests(MainRoutesTestCase):
         self.assertTrue(body["outline"][0]["children"][0]["inferred"])
         self.assertNotIn("HIDE", res.get_data(as_text=True))
         # the redacted variant has its own validator: redaction rules version and window
-        self.assertEqual(res.headers["ETag"], f'W/"2-0.4.0-r3-{self._KEEP}-0"')
+        self.assertEqual(res.headers["ETag"], f'W/"2-0.4.0-r4-{self._KEEP}-0"')
         self.assertEqual(
-            client.get("/v1/agreements/a1/reader-index").headers["ETag"], 'W/"2-0.4.0-r3--1"'
+            client.get("/v1/agreements/a1/reader-index").headers["ETag"], 'W/"2-0.4.0-r4--1"'
         )
 
         wide = client.get(f"/v1/agreements/a1/reader-index?focus_section_uuid={self._KEEP}&neighbor_sections=1")
@@ -910,6 +1036,74 @@ class AgreementRoutesTests(MainRoutesTestCase):
                     response = self.client.get(path, query_string={field: " "})
                     assert_error(self, response, 422, "validation_error")
                     self.assertIn(field, response.get_json()["message"])
+
+    def test_counsel_filters_reject_empty_names_including_mixed_lists(self):
+        for path in ("/v1/agreements", "/v1/search/agreements", "/v1/sections", "/v1/tax-clauses"):
+            for field in ("target_counsel", "acquirer_counsel"):
+                for values in ([""], ["  "], ["Example LLP", ""]):
+                    with self.subTest(path=path, field=field, values=values):
+                        response = self.client.get(path, query_string={field: values})
+                        assert_error(self, response, 422, "validation_error")
+                        self.assertIn(field, response.get_json()["message"])
+
+    def test_search_rejects_alternate_spellings_instead_of_dropping_filters(self):
+        for path in ("/v1/agreements", "/v1/search/agreements", "/v1/sections", "/v1/tax-clauses"):
+            for key, hint in (
+                ("year[]", "year"), ("year[1]", "year"), ("Year", "year"),
+                ("target_counsel[]", "target_counsel"), ("targetCounsel", "target_counsel"),
+                ("q", "text_query"), ("match", "text_match_mode"),
+            ):
+                with self.subTest(path=path, key=key):
+                    response = self.client.get(path, query_string={"year": "2021", key: "2020"})
+                    assert_error(self, response, 422, "validation_error")
+                    self.assertIn(hint, response.get_json()["message"])
+            valid = self.client.get(path + "?year=2020&year=2021&utm_source=example")
+            self.assertEqual(valid.status_code, 200, valid.get_json())
+
+    def test_conflicting_single_value_filters_never_silently_pick_the_first(self):
+        for path in ("/v1/agreements", "/v1/search/agreements", "/v1/sections", "/v1/tax-clauses"):
+            for field, values in (("agreement_uuid", ["a1", "a2"]), ("page_size", ["10", "25"])):
+                with self.subTest(path=path, field=field):
+                    response = self.client.get(path, query_string={field: values})
+                    assert_error(self, response, 422, "validation_error")
+                    self.assertIn(field, response.get_json()["message"])
+            same = self.client.get(path + "?agreement_uuid=a1&agreement_uuid=a1")
+            self.assertEqual(same.status_code, 200)
+
+    def test_agreement_index_rejects_search_filters_but_accepts_query(self):
+        response = self.client.get("/v1/agreements-index?year=2020")
+        assert_error(self, response, 422, "validation_error")
+        self.assertIn("query", response.get_json()["message"])
+        self.assertEqual(self.client.get("/v1/agreements-index?query=2020").status_code, 200)
+
+    def test_wrong_search_route_never_drops_a_known_filter(self):
+        for path in ("/v1/agreements", "/v1/search/agreements", "/v1/sections", "/v1/tax-clauses"):
+            fields = {"any_counsel": "target_counsel"}
+            if path != "/v1/tax-clauses":
+                fields.update(clause_uuid="/v1/tax-clauses", include_rep_warranty="/v1/tax-clauses")
+            else:
+                fields.update(text_match_mode="/v1/sections")
+            for field, hint in fields.items():
+                with self.subTest(path=path, field=field):
+                    response = self.client.get(path, query_string={field: "1", "year": "2021"})
+                    assert_error(self, response, 422, "validation_error")
+                    self.assertIn(field, response.get_json()["message"])
+                    self.assertIn(hint, response.get_json()["message"])
+
+    def test_detail_lists_direct_filtered_or_paginated_requests_to_search(self):
+        for path, hint, field in (
+            ("/v1/agreements/a1/sections", "/v1/sections?agreement_uuid=", "standard_id"),
+            ("/v1/agreements/a1/tax-clauses", "/v1/tax-clauses?agreement_uuid=", "tax_standard_id"),
+            ("/v1/sections/00000000-0000-0000-0000-000000000001/tax-clauses",
+             "/v1/tax-clauses?section_uuid=", "tax_standard_id"),
+        ):
+            self.assertEqual(self.client.get(path + "?utm_source=docs").status_code, 200)
+            for param in (field, "page", "page_size", "year", "target_counsel"):
+                with self.subTest(path=path, param=param):
+                    response = self.client.get(path, query_string={param: "1"})
+                    assert_error(self, response, 422, "validation_error")
+                    self.assertIn(param, response.get_json()["message"])
+                    self.assertIn(hint, response.get_json()["message"])
 
     def test_invalid_pe_filters_do_not_return_unfiltered_results(self):
         client = self.app.test_client()
@@ -1329,15 +1523,39 @@ class AgreementRoutesTests(MainRoutesTestCase):
                     stale = self.client.get(path + "superseded")
                     assert_error(self, stale, 503, "service_unavailable")
 
-    def test_deal_previews_reject_unserved_xml_only_on_the_affected_page(self):
+    def test_search_excludes_pending_xml_before_counting_and_paging(self):
+        self._seed_text_search_rows()
+        self.addCleanup(self._clear_text_search_rows)
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            # The old version is verified, but the new one is still pending.
+            conn.execute(text("UPDATE xml SET status = NULL WHERE agreement_uuid = 'a1' AND version = 2"))
+        with self._sqlite_text_search():
+            for endpoint in ("search/agreements", "sections"):
+                for query in ("standard_id=s1", "text_query=termination+fee", "text_query=fee&text_match_mode=all_terms"):
+                    with self.subTest(endpoint=endpoint, query=query):
+                        path = f"/v1/{endpoint}?{query}&page_size=1&count_mode=exact"
+                        for direction in ("asc", "desc"):
+                            first = self.client.get(f"{path}&sort_direction={direction}")
+                            body = first.get_json()
+                            self.assertEqual(first.status_code, 200, body)
+                            self.assertEqual([row["agreement_uuid"] for row in body["results"]], ["a2"])
+                            self.assertEqual(body["total_count"], 1)
+                            self.assertFalse(body["has_next"])
+                        second = self.client.get(f"{path}&page=2")
+                        body = second.get_json()
+                        self.assertEqual(second.status_code, 200, body)
+                        self.assertEqual(body["results"], [])
+                        self.assertEqual(body["total_count"], 1)
+                        if endpoint == "sections":
+                            self.assertEqual(body["total_agreement_count"], 1)
+
+    def test_deal_previews_reject_stale_sections_only_on_the_affected_page(self):
         self._seed_text_search_rows()
         self.addCleanup(self._clear_text_search_rows)
         with self._sqlite_text_search():
-            for state in ("pending", "superseded", "missing"):
+            for state in ("superseded", "missing"):
                 with self.app.app_context(), self.app_module.db.engine.begin() as conn:
-                    if state == "pending":
-                        conn.execute(text("UPDATE xml SET status = NULL WHERE agreement_uuid = 'a1' AND version = 2"))
-                    elif state == "superseded":
+                    if state == "superseded":
                         conn.execute(text("UPDATE xml SET latest = 0, status = 'verified' WHERE agreement_uuid = 'a1'"))
                         conn.execute(text(
                             "INSERT INTO xml (agreement_uuid, xml, version, status, latest) "

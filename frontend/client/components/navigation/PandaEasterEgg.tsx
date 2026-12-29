@@ -25,13 +25,6 @@ type Shard = {
 
 type EndStyle = "shatter" | "fade";
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  const tagName = target.tagName.toLowerCase();
-  return tagName === "input" || tagName === "textarea" || tagName === "select";
-}
-
 function prefersReducedMotion(): boolean {
   return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 }
@@ -84,7 +77,9 @@ function parseEndStyle(value: unknown): EndStyle {
 
 export default function PandaEasterEgg({
   containerRef,
+  toggleRef,
 }: {
+  toggleRef: React.RefObject<(() => void) | null>;
   containerRef: React.RefObject<HTMLElement | null>;
 }) {
   const ballRef = useRef<HTMLDivElement | null>(null);
@@ -92,17 +87,12 @@ export default function PandaEasterEgg({
   const isActiveRef = useRef(false);
   const phaseRef = useRef<"idle" | "ball" | "shatter">("idle");
   const rafIdRef = useRef<number | null>(null);
-  const matchIndexRef = useRef(0);
-  const matchTimerRef = useRef<number | null>(null);
   const ballStateRef = useRef<BallState | null>(null);
   const shardsRef = useRef<Shard[]>([]);
   const platformsRef = useRef<Rect[]>([]);
   const lastShatterTimestampMsRef = useRef<number | null>(null);
 
   useEffect(() => {
-    const disabled = import.meta.env.VITE_DISABLE_PANDA_EASTER_EGG === "1";
-    if (disabled) return;
-
     const container = containerRef.current;
     const ball = ballRef.current;
     const shardLayer = shardLayerRef.current;
@@ -112,12 +102,6 @@ export default function PandaEasterEgg({
 
     const endStyle = parseEndStyle(import.meta.env.VITE_PANDA_END_STYLE);
 
-    const resetMatch = () => {
-      matchIndexRef.current = 0;
-      if (matchTimerRef.current !== null) window.clearTimeout(matchTimerRef.current);
-      matchTimerRef.current = null;
-    };
-
     const clearShards = () => {
       for (const shard of shardsRef.current) {
         shard.element.remove();
@@ -126,6 +110,7 @@ export default function PandaEasterEgg({
       lastShatterTimestampMsRef.current = null;
     };
 
+    let hideTimer: number | undefined;
     const stop = () => {
       isActiveRef.current = false;
       phaseRef.current = "idle";
@@ -134,7 +119,8 @@ export default function PandaEasterEgg({
       ballStateRef.current = null;
       clearShards();
       ball.style.opacity = "0";
-      window.setTimeout(() => {
+      window.clearTimeout(hideTimer);
+      hideTimer = window.setTimeout(() => {
         if (!isActiveRef.current) ball.style.display = "none";
       }, 220);
     };
@@ -601,43 +587,14 @@ export default function PandaEasterEgg({
       );
     };
 
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
-      if (isEditableTarget(event.target)) return;
-      if (event.repeat) return;
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-
-      const key = event.key.toLowerCase();
-      if (key.length !== 1 || key < "a" || key > "z") return;
-
-      const secret = "panda";
-      const nextExpected = secret[matchIndexRef.current];
-
-      if (key === nextExpected) {
-        matchIndexRef.current += 1;
-        if (matchTimerRef.current !== null) window.clearTimeout(matchTimerRef.current);
-        matchTimerRef.current = window.setTimeout(resetMatch, 1000);
-      } else if (key === secret[0]) {
-        matchIndexRef.current = 1;
-        if (matchTimerRef.current !== null) window.clearTimeout(matchTimerRef.current);
-        matchTimerRef.current = window.setTimeout(resetMatch, 1000);
-      } else {
-        resetMatch();
-      }
-
-      if (matchIndexRef.current === secret.length) {
-        resetMatch();
-        toggle();
-      }
-    };
-
-    window.addEventListener("keydown", onKeyDown, { capture: true });
+    toggleRef.current = toggle;
+    toggle();
     return () => {
-      resetMatch();
+      toggleRef.current = null;
       stop();
-      window.removeEventListener("keydown", onKeyDown, { capture: true });
+      window.clearTimeout(hideTimer);
     };
-  }, [containerRef]);
+  }, [containerRef, toggleRef]);
 
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0">

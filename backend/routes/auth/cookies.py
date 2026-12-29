@@ -1,18 +1,21 @@
-"""Signed-cookie helpers for the auth blueprint.
+"""Short-lived cookies for the auth blueprint.
 
-Five short-lived signed cookies are used by the auth flows. Each has its own
-serializer (distinct itsdangerous salt) so a cookie issued for one purpose
-cannot be replayed as another.
+Each flow has its own purpose. The verification return is encrypted because
+the destination can include a search query or an OAuth authorization URL.
 """
 
 from __future__ import annotations
 
 import os
+from base64 import urlsafe_b64encode
 
-from flask import abort, request
+from cryptography.fernet import Fernet, InvalidToken
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from flask import Response, abort, request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-from backend.auth.session_runtime import cookie_settings
+from backend.auth.session_runtime import cookie_settings, safe_next_path
 
 
 _ZITADEL_LINK_COOKIE_NAME = "pdcts_zitadel_link"
@@ -22,6 +25,9 @@ _ZITADEL_WEB_COOKIE_MAX_AGE = 60 * 10
 _ZITADEL_PENDING_COOKIE_NAME = "pdcts_zitadel_pending"
 _ZITADEL_PENDING_COOKIE_MAX_AGE = 60 * 20
 _OAUTH_AUTHORIZE_COOKIE_NAME = "pdcts_oauth_authorize"
+_VERIFY_RETURN_NAME = "pdcts_verify_return"
+_VERIFY_RETURN_PATH = "/v1/auth/email/verify/confirm"
+_VERIFY_RETURN_TTL = 15 * 60
 
 
 _ZITADEL_LINK_COOKIE_SALT = "pandects-zitadel-link-cookie"
@@ -87,6 +93,47 @@ def _clear_signed_cookie(*, name: str, path: str, resp) -> None:
         secure=secure,
         samesite=samesite.capitalize() if samesite != "none" else "None",
     )
+
+
+def _return_cipher(user_id: str) -> Fernet:
+    secret = os.environ.get("AUTH_SECRET_KEY")
+    if not secret:
+        abort(503, description="Auth is not configured (missing AUTH_SECRET_KEY).")
+    # Bind the destination to the local account. Only the server resolves
+    # this ID, after the provider has accepted the verification code.
+    key = HKDF(
+        algorithm=hashes.SHA256(), length=32, salt=None,
+        info=b"pandects:verification-return:v1:" + user_id.encode(),
+    ).derive(secret.encode())
+    return Fernet(urlsafe_b64encode(key))
+
+
+def clear_verification_return(resp: Response) -> None:
+    _clear_signed_cookie(name=_VERIFY_RETURN_NAME, path=_VERIFY_RETURN_PATH, resp=resp)
+
+
+def set_verification_return(resp: Response, user_id: str, next_path: str) -> None:
+    path = safe_next_path(next_path)
+    # Leave room in a 4 KiB cookie for the encrypted envelope and attributes.
+    if not path or path == "/account" or len(path.encode()) > 2600:
+        clear_verification_return(resp)
+        return
+    samesite, secure = cookie_settings()
+    resp.set_cookie(
+        _VERIFY_RETURN_NAME, _return_cipher(user_id).encrypt(path.encode()).decode("ascii"),
+        max_age=_VERIFY_RETURN_TTL, httponly=True, secure=secure,
+        samesite=samesite.capitalize(), path=_VERIFY_RETURN_PATH,
+    )
+
+
+def verification_return(user_id: str) -> str | None:
+    raw = request.cookies.get(_VERIFY_RETURN_NAME)
+    if not raw:
+        return None
+    try:
+        return safe_next_path(_return_cipher(user_id).decrypt(raw, ttl=_VERIFY_RETURN_TTL).decode())
+    except InvalidToken:
+        return None
 
 
 def _set_zitadel_link_cookie(resp, payload: dict[str, str]) -> None:

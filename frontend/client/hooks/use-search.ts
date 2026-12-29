@@ -351,14 +351,9 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
     setFilters((prev) => ({ ...prev, [field as TextFilterField]: trimmed || undefined }));
   }, []);
 
-  const setIncludeRepWarranty = useCallback((value: boolean) => {
-    setFilters((prev) => {
-      if (value) return { ...prev, include_rep_warranty: true };
-      const { include_rep_warranty: _omit, ...rest } = prev;
-      void _omit;
-      return rest;
-    });
-  }, []);
+  const setIncludeRepWarranty = useCallback((value: boolean | undefined) => {
+    updateFilter("include_rep_warranty", value);
+  }, [updateFilter]);
 
   const toggleSortDirection = useCallback(() => {
     setSortDirection((d) => (d === "asc" ? "desc" : "asc"));

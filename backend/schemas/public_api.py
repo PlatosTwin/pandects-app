@@ -14,9 +14,11 @@ from backend.schemas.sections import (
     AccessInfoSchema,
     DumpVersionInfoSchema,
     SectionsArgsSchema,
+    counsel_list_field,
     filing_date_field,
     pe_filter_list_field,
     price_bucket_list_field,
+    taxonomy_id_field,
     validate_filter_id,
 )
 
@@ -85,16 +87,16 @@ class AgreementsBulkArgsSchema(Schema):
     transaction_consideration = fields.List(fields.Str(), load_default=[])
     target_type = fields.List(fields.Str(), load_default=[])
     acquirer_type = fields.List(fields.Str(), load_default=[])
-    target_counsel = fields.List(fields.Str(), load_default=[])
-    acquirer_counsel = fields.List(fields.Str(), load_default=[])
+    target_counsel = counsel_list_field()
+    acquirer_counsel = counsel_list_field()
     target_industry = fields.List(fields.Str(), load_default=[])
     acquirer_industry = fields.List(fields.Str(), load_default=[])
     deal_status = fields.List(fields.Str(), load_default=[])
     attitude = fields.List(fields.Str(), load_default=[])
     deal_type = fields.List(fields.Str(), load_default=[])
     purpose = fields.List(fields.Str(), load_default=[])
-    target_pe = pe_filter_list_field()
-    acquirer_pe = pe_filter_list_field()
+    target_pe = pe_filter_list_field("target")
+    acquirer_pe = pe_filter_list_field("acquirer")
     agreement_uuid = fields.Str(load_default=None, allow_none=True, validate=validate_filter_id)
     section_uuid = fields.Str(load_default=None, allow_none=True, validate=validate_filter_id)
     include_dump = fields.Bool(
@@ -107,7 +109,7 @@ class AgreementsBulkArgsSchema(Schema):
         },
     )
     standard_id = fields.List(
-        fields.Str(validate=validate_filter_id),
+        taxonomy_id_field(),
         load_default=[],
         metadata={
             "description": (
@@ -211,9 +213,9 @@ class AgreementsBulkArgsPayload(TypedDict):
 
 class AgreementResponseSchema(IndustryLabelsSchema):
     agreement_uuid = fields.Str(required=True)
-    year = fields.Int(required=True)
-    target = fields.Str(required=True)
-    acquirer = fields.Str(required=True)
+    year = fields.Int(allow_none=True, required=True)
+    target = fields.Str(allow_none=True, required=True)
+    acquirer = fields.Str(allow_none=True, required=True)
     filing_date = fields.Str(allow_none=True, required=True)
     prob_filing = fields.Float(allow_none=True, required=True)
     filing_company_name = fields.Str(allow_none=True, required=True)
@@ -237,8 +239,8 @@ class AgreementResponseSchema(IndustryLabelsSchema):
     attitude = fields.Str(allow_none=True, required=True)
     deal_type = fields.Str(allow_none=True, required=True)
     purpose = fields.Str(allow_none=True, required=True)
-    target_pe = pe_flag_field(required=True)
-    acquirer_pe = pe_flag_field(required=True)
+    target_pe = pe_flag_field("target", required=True)
+    acquirer_pe = pe_flag_field("acquirer", required=True)
     url = fields.Str(required=True)
     xml = fields.Str(required=True)
     is_redacted = fields.Bool(required=False)
@@ -272,8 +274,8 @@ class AgreementListItemSchema(IndustryLabelsSchema):
     attitude = fields.Str(allow_none=True, required=True)
     deal_type = fields.Str(allow_none=True, required=True)
     purpose = fields.Str(allow_none=True, required=True)
-    target_pe = pe_flag_field(required=True)
-    acquirer_pe = pe_flag_field(required=True)
+    target_pe = pe_flag_field("target", required=True)
+    acquirer_pe = pe_flag_field("acquirer", required=True)
     url = fields.Str(allow_none=True, required=True)
     xml = fields.Str(allow_none=True, required=False)
 
@@ -356,8 +358,8 @@ class AgreementSearchResultSchema(IndustryLabelsSchema):
     attitude = fields.Str(allow_none=True, required=True)
     deal_type = fields.Str(allow_none=True, required=True)
     purpose = fields.Str(allow_none=True, required=True)
-    target_pe = pe_flag_field(required=True)
-    acquirer_pe = pe_flag_field(required=True)
+    target_pe = pe_flag_field("target", required=True)
+    acquirer_pe = pe_flag_field("acquirer", required=True)
     url = fields.Str(allow_none=True, required=True)
     match_count = fields.Int(required=True)
     matched_sections = fields.List(

@@ -24,6 +24,7 @@ function renderHeader(desktop: boolean) {
         session_token: null,
         wakePending: false,
         refresh: async () => undefined,
+        retrySession: async () => undefined,
         logout,
       }}
     >
@@ -86,6 +87,9 @@ describe("Header first interaction", () => {
     fireEvent.keyDown(data, { key: "ArrowDown" });
     const bulk = await screen.findByRole("menuitem", { name: "Bulk Data" });
     expect(bulk.getAttribute("href")).toBe("/bulk-data");
+    const sources = screen.getByRole("menuitem", { name: "Sources & Methods" });
+    expect(sources.nextElementSibling?.getAttribute("role")).toBe("separator");
+    expect(sources.nextElementSibling?.nextElementSibling?.textContent).toMatch(/^Changelog/);
     fireEvent.keyDown(bulk, { key: "Escape" });
     await waitFor(() => {
       expect(document.activeElement).toBe(screen.getByRole("button", { name: "Data" }));
@@ -120,6 +124,9 @@ describe("Header first interaction", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
     const link = await screen.findByRole("link", { name: "Sign in" });
     expect(link.getAttribute("href")).toBe("/account");
+    const sources = screen.getByRole("link", { name: "Sources & Methods" });
+    expect(sources.nextElementSibling?.tagName).toBe("HR");
+    expect(sources.nextElementSibling?.nextElementSibling?.textContent).toMatch(/^Changelog/);
     authenticate();
     expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
     expect(screen.getByRole("link", { name: "Favorites" }).getAttribute("href")).toBe("/favorites");

@@ -6,26 +6,24 @@ export const TOUCH_LONG_PRESS_MS = 550;
 /**
  * Click, double-click, touch long-press and keyboard gestures for the star.
  *
- * - A single click toggles, after DOUBLE_CLICK_MS so a double-click can cancel it.
+ * - A single click saves or edits after DOUBLE_CLICK_MS so a double-click can cancel it.
  * - A double-click, a touch long-press, Shift+Enter or ArrowDown opens the editor.
  * - Signed out, a click asks the user to sign in.
  */
 export function useStarGestures({
   signedIn,
-  onToggle,
+  onSingleClick,
   onOpenEditor,
   onSignInRequired,
 }: {
   signedIn: boolean;
-  onToggle: () => void;
+  onSingleClick: () => void;
   onOpenEditor: () => void;
   onSignInRequired: () => void;
 }) {
   const clickTimerRef = useRef<number | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
-  const pendingClickRef = useRef<boolean>(false);
-  const ignoreSingleRef = useRef<boolean>(false);
-  const suppressNextClickRef = useRef<boolean>(false);
+  const longPressFired = useRef(false);
 
   useEffect(
     () => () => {
@@ -44,7 +42,6 @@ export function useStarGestures({
       window.clearTimeout(clickTimerRef.current);
       clickTimerRef.current = null;
     }
-    pendingClickRef.current = false;
   }, []);
 
   const cancelLongPress = useCallback(() => {
@@ -58,9 +55,10 @@ export function useStarGestures({
     (event: React.MouseEvent) => {
       event.preventDefault();
       event.stopPropagation();
-      if (suppressNextClickRef.current) {
-        suppressNextClickRef.current = false;
-        return;
+      if (longPressFired.current) {
+        longPressFired.current = false;
+        // Keyboard and assistive clicks have no preceding pointer gesture.
+        if (event.detail > 0) return;
       }
       if (!signedIn) {
         onSignInRequired();
@@ -70,20 +68,13 @@ export function useStarGestures({
         cancelPendingClick();
         return;
       }
-      if (ignoreSingleRef.current) {
-        // The second click of a double-click landed; the editor is already open.
-        ignoreSingleRef.current = false;
-        return;
-      }
-      if (pendingClickRef.current) return;
-      pendingClickRef.current = true;
+      if (clickTimerRef.current !== null) return;
       clickTimerRef.current = window.setTimeout(() => {
-        pendingClickRef.current = false;
         clickTimerRef.current = null;
-        onToggle();
+        onSingleClick();
       }, DOUBLE_CLICK_MS);
     },
-    [cancelPendingClick, onSignInRequired, onToggle, signedIn],
+    [cancelPendingClick, onSignInRequired, onSingleClick, signedIn],
   );
 
   const onDoubleClick = useCallback(
@@ -91,7 +82,6 @@ export function useStarGestures({
       event.preventDefault();
       event.stopPropagation();
       cancelPendingClick();
-      ignoreSingleRef.current = true;
       onOpenEditor();
     },
     [cancelPendingClick, onOpenEditor],
@@ -99,12 +89,14 @@ export function useStarGestures({
 
   const onPointerDown = useCallback(
     (event: React.PointerEvent) => {
+      // A long press may end without a click. A new press starts fresh.
+      longPressFired.current = false;
+      cancelLongPress();
       if (event.pointerType !== "touch") return;
       event.stopPropagation();
-      cancelLongPress();
       longPressTimerRef.current = window.setTimeout(() => {
         longPressTimerRef.current = null;
-        suppressNextClickRef.current = true;
+        longPressFired.current = true;
         cancelPendingClick();
         onOpenEditor();
       }, TOUCH_LONG_PRESS_MS);

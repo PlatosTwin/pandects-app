@@ -40,7 +40,7 @@ class ServingVersionTests(unittest.TestCase):
         self.logical = json.loads(_GOLDEN_LOGICAL_MANIFEST)
         self.sha = self.public["sha256"]
         self.snapshot = {"timestamp": f"public_{_TS}", "sha256": self.sha}
-        self.state: dict[str, str] = {}
+        self.state: dict[str, str] = {"state": "active"}
         self.objects = {
             "dumps/latest.json": self.public,
             "logical_backups/latest.json": self.logical,
@@ -59,31 +59,66 @@ class ServingVersionTests(unittest.TestCase):
         self.state.update(json.loads(kwargs["Body"]))
 
     def test_activation_uses_the_verified_release_even_after_a_new_promotion(self) -> None:
-        sha = serving_version.prepare(self.client, self.snapshot)
+        sha = serving_version.prepare(self.client, self.snapshot, "one")
+        self.assertEqual(self.client.put_object.call_args.kwargs["IfMatch"], '"v1"')
         self.assertEqual(sha, self.sha)
         self.assertNotIn("sha256", self.state)
         self.assertEqual(self.state["state"], "restoring")
         self.sleep.assert_called_once_with(40)
         self.public.update(sha256="f" * 64, timestamp="later")
-        serving_version.activate(self.client, sha)
+        serving_version.activate(self.client, sha, "one")
         self.assertEqual(self.client.put_object.call_args.kwargs["IfMatch"], '"v1"')
         self.assertEqual(self.state, {
-            "state": "active", "sha256": sha, "timestamp": "2026-12-14T15:00:00Z",
+            "state": "active", "sha256": sha, "timestamp": "2026-12-14T15:00:00Z", "attempt": "one",
         })
-        serving_version.activate(self.client, sha)
+        serving_version.activate(self.client, sha, "one")
         self.assertEqual(self.client.put_object.call_count, 2)
+
+    def test_first_restore_cannot_replace_a_concurrent_claim(self) -> None:
+        class MissingKey(Exception):
+            pass
+
+        self.client.exceptions.NoSuchKey = MissingKey
+        self.client.get_object.side_effect = [
+            {"Body": Mock(read=Mock(return_value=json.dumps(self.public).encode()))},
+            {"Body": Mock(read=Mock(return_value=json.dumps(self.logical).encode()))},
+            MissingKey(),
+        ]
+        self.client.put_object.side_effect = RuntimeError("precondition failed")
+        with self.assertRaisesRegex(RuntimeError, "precondition failed"):
+            serving_version.prepare(self.client, self.snapshot, "two")
+        self.assertEqual(self.client.put_object.call_args.kwargs["IfNoneMatch"], "*")
+        self.sleep.assert_not_called()
+
+    def test_pending_restore_excludes_competitors_and_stale_same_release_retries(self) -> None:
+        sha = serving_version.prepare(self.client, self.snapshot, "one")
+        with self.assertRaisesRegex(ValueError, "one is pending"):
+            serving_version.prepare(self.client, self.snapshot, "two")
+        self.assertEqual(self.client.put_object.call_count, 1)
+        serving_version.abandon(self.client, "one")
+        self.assertEqual(self.client.put_object.call_args.kwargs["IfMatch"], '"v1"')
+        self.assertNotIn("sha256", self.state)
+        serving_version.prepare(self.client, self.snapshot, "two")
+        with self.assertRaisesRegex(ValueError, "restore changed"):
+            serving_version.activate(self.client, sha, "one")
+        with self.assertRaisesRegex(ValueError, "restore changed"):
+            serving_version.abandon(self.client, "one")
+        self.assertEqual(self.state["state"], "restoring")
+        self.assertEqual(self.state["attempt"], "two")
+        serving_version.activate(self.client, sha, "two")
+        self.assertEqual(self.state["state"], "active")
 
     def test_mismatched_release_cannot_replace_the_serving_version(self) -> None:
         self.logical["public_dump_sha256"] = "a" * 64
         with self.assertRaisesRegex(ValueError, "disagree"):
-            serving_version.prepare(self.client, self.snapshot)
+            serving_version.prepare(self.client, self.snapshot, "one")
         self.client.put_object.assert_not_called()
         self.sleep.assert_not_called()
 
     def test_retry_cannot_activate_a_different_pending_release(self) -> None:
-        self.state.update(state="restoring", target="f" * 64)
+        self.state.update(state="restoring", attempt="one", target="f" * 64)
         with self.assertRaisesRegex(ValueError, "pending restore changed"):
-            serving_version.activate(self.client, self.sha)
+            serving_version.activate(self.client, self.sha, "one")
         self.client.put_object.assert_not_called()
 
 
@@ -176,6 +211,16 @@ class _FakeR2Client:
         self.calls: list[tuple[Any, ...]] = []
         self.files: dict[str, bytes] = {}
 
+    def get_paginator(self, operation_name: str) -> Mock:
+        assert operation_name == "list_objects_v2"
+        paginator = Mock()
+        # One object per page so checks must read the entire listing.
+        paginator.paginate.return_value = [
+            {"Contents": [{"Key": key, "Size": len(body)}]}
+            for key, body in self.files.items() if key.startswith("dumps/")
+        ]
+        return paginator
+
     def upload_file(
         self,
         Filename: str,
@@ -252,7 +297,21 @@ def _write_artifacts(folder: Path, *, private: bool) -> Namespace:
     )
 
 
-class UploadTests(unittest.TestCase):
+class PublishedSnapshotCase(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = self.enterContext(TemporaryDirectory())
+        self.published = Path(folder) / "published-dumps.json"
+        self.published.write_text("[]")
+        self.enterContext(patch.object(checks, "_PUBLISHED_DUMPS", self.published))
+
+    def remember(self, name: str, size: int) -> None:
+        self.published.write_text(json.dumps([{
+            "timestamp": name.removesuffix(".sql.gz"), "size_bytes": size,
+            "sha256": json.loads(_GOLDEN_DUMP_MANIFEST)["sha256"],
+        }]))
+
+
+class UploadTests(PublishedSnapshotCase):
     def _upload(self, *, private: bool) -> tuple[_FakeR2Client, Path]:
         tmpdir = TemporaryDirectory()
         self.addCleanup(tmpdir.cleanup)
@@ -337,6 +396,66 @@ class UploadTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "HTTP 403"):
                     r2_publish.upload(args, client=client)
             self.assertFalse(any("/latest." in key for key in client.files))
+
+    def test_incomplete_prior_upload_blocks_new_publish_before_any_write(self) -> None:
+        with TemporaryDirectory() as tmpdir, patch("sys.stdout"):
+            args = _write_artifacts(Path(tmpdir), private=True)
+            older = "dumps/public_2025-12-14_15-00-00.sql.gz"
+            for parts in (("",), ("", ".sha256"), ("", ".manifest.json"), (".sha256", ".manifest.json")):
+                with self.subTest(parts=parts):
+                    client = _FakeR2Client()
+                    client.files = {"dumps/latest.json": b"prior", "logical_backups/latest.json": b"prior"}
+                    client.files.update({older + part: b"partial" for part in parts})
+                    before = client.files.copy()
+                    with patch.object(checks, "_read", side_effect=client.read_public):
+                        with self.assertRaisesRegex(ValueError, "Incomplete prior upload.*public_2025"):
+                            r2_publish.upload(args, client=client)
+                    self.assertEqual(client.files, before)
+                    self.assertEqual(client.calls, [])
+
+    def test_missing_release_blocks_upload_even_when_only_the_latest_copy_remains(self) -> None:
+        with TemporaryDirectory() as tmpdir, patch("sys.stdout"):
+            args = _write_artifacts(Path(tmpdir), private=True)
+            name = "public_2025-12-14_15-00-00.sql.gz"
+            client = _FakeR2Client()
+            client.files["dumps/latest.sql.gz"] = b"last copy"
+            self.remember(name, len(b"last copy"))
+            with patch.object(checks, "_read", side_effect=client.read_public):
+                with self.assertRaisesRegex(ValueError, "public_2025"):
+                    r2_publish.upload(args, client=client)
+            self.assertEqual(client.calls, [])
+            self.assertEqual(client.files, {"dumps/latest.sql.gz": b"last copy"})
+
+    def test_empty_prior_file_blocks_new_publish(self) -> None:
+        with TemporaryDirectory() as tmpdir, patch("sys.stdout"):
+            args = _write_artifacts(Path(tmpdir), private=True)
+            older = "dumps/public_2025-12-14_15-00-00.sql.gz"
+            keys = [older + part for part in ("", ".sha256", ".manifest.json")]
+            for empty in keys:
+                with self.subTest(empty=empty):
+                    client = _FakeR2Client()
+                    client.files = {key: b"" if key == empty else b"prior" for key in keys}
+                    with patch.object(checks, "_read", side_effect=client.read_public):
+                        with self.assertRaisesRegex(ValueError, "Incomplete prior upload") as error:
+                            r2_publish.upload(args, client=client)
+                    self.assertIn(empty.removeprefix("dumps/"), str(error.exception))
+                    self.assertEqual(client.calls, [])
+
+    def test_retry_repairs_pending_timestamp_and_preserves_complete_prior_downloads(self) -> None:
+        with TemporaryDirectory() as tmpdir, patch("sys.stdout"):
+            args = _write_artifacts(Path(tmpdir), private=True)
+            self.remember(args.sql_dump.name, args.sql_dump.stat().st_size)
+            client = _FakeR2Client()
+            older = "dumps/public_2025-12-14_15-00-00.sql.gz"
+            prior = {older + part: b"prior" for part in ("", ".sha256", ".manifest.json")}
+            client.files.update(prior)
+            client.files["dumps/" + args.sql_dump.name] = args.sql_dump.read_bytes()
+            client.files["dumps/latest.sql.gz.sha256"] = b"interrupted pointer update"
+            with patch.object(checks, "_read", side_effect=client.read_public):
+                r2_publish.upload(args, client=client)
+            self.assertEqual({key: client.files[key] for key in prior}, prior)
+            self.assertEqual(json.loads(client.files["dumps/latest.json"])["filename"], args.sql_dump.name)
+            self.assertIn("dumps/" + args.sql_dump.name + ".sha256", client.files)
 
     def test_path_in_checksum_never_reaches_public_bucket(self) -> None:
         with TemporaryDirectory() as tmpdir, patch("sys.stdout"):
@@ -431,6 +550,11 @@ class _FakeCursor:
             "extra_count": 0,
             "version_mismatch_count": 0,
             "source_hash_mismatch_count": 0,
+            "invalid_label_parent_count": 0,
+            "section_summary_mismatch": 0,
+            "stale_label_count": 0,
+            "label_count_mismatch": 0,
+            "agreement_index_mismatch": 0,
         }
         self.settings_ok = settings_ok
         self._row: dict[str, Any] | None = None
@@ -571,15 +695,26 @@ class ValidatePrivateTests(unittest.TestCase):
             "extra_count": 0,
             "version_mismatch_count": 0,
             "source_hash_mismatch_count": 2,
+            "invalid_label_parent_count": 0,
+            "section_summary_mismatch": 0,
+            "stale_label_count": 0,
+            "label_count_mismatch": 0,
+            "agreement_index_mismatch": 0,
         }
         with self.assertRaisesRegex(
             RuntimeError,
-            r'does not exactly cover latest_sections_search: \{"missing_count": 1, '
+            r'failed integrity validation: \{"missing_count": 1, '
             r'"row_count_delta": -1, "source_hash_mismatch_count": 2\}',
         ):
             self._run(
                 _FakeCursor(coverage=coverage), restore_tables="pdx.section_text_search"
             )
+
+    def test_rejects_invalid_label_parents_even_when_text_counts_match(self) -> None:
+        cursor = _FakeCursor()
+        cursor.coverage["invalid_label_parent_count"] = 1
+        with self.assertRaisesRegex(RuntimeError, '"invalid_label_parent_count": 1'):
+            self._run(cursor, restore_tables="pdx.section_text_search")
 
     def test_rejects_unsafe_table_names(self) -> None:
         with self.assertRaisesRegex(RuntimeError, "Unsafe table identifier"):
@@ -606,12 +741,25 @@ class IntegritySqlTests(unittest.TestCase):
 
         self.db.create_function("SHA2", 2, sha2)
         self.db.create_function("UNHEX", 1, unhex)
+        self.db.create_function("JSON_LENGTH", 1, lambda raw: len(json.loads(raw)) if raw else None)
+        self.db.create_function("JSON_QUOTE", 1, json.dumps)
+        self.db.create_function(
+            "JSON_CONTAINS", 2, lambda raw, value: json.loads(value) in json.loads(raw) if raw else None,
+        )
         self.db.executescript(
             """
-            CREATE TABLE latest_sections_search (section_uuid TEXT, agreement_uuid TEXT);
-            CREATE TABLE agreements (agreement_uuid TEXT, gated INT, verified INT);
-            INSERT INTO agreements VALUES ('a', 0, 1);
-            CREATE TABLE sections (section_uuid TEXT, agreement_uuid TEXT, xml_version INT, xml_content TEXT);
+            CREATE TABLE latest_sections_search (section_uuid TEXT, agreement_uuid TEXT, section_standard_ids TEXT);
+            CREATE TABLE latest_sections_search_standard_ids (
+                standard_id TEXT, section_uuid TEXT, agreement_uuid TEXT
+            );
+            CREATE TABLE agreements (agreement_uuid TEXT, gated INT, verified INT, status TEXT);
+            INSERT INTO agreements VALUES ('a', 0, 1, NULL);
+            CREATE TABLE agreement_index_summary (agreement_uuid TEXT PRIMARY KEY);
+            INSERT INTO agreement_index_summary VALUES ('a');
+            CREATE TABLE summary_data (count_sections INT);
+            INSERT INTO summary_data VALUES (1);
+            CREATE TABLE sections (section_uuid TEXT, agreement_uuid TEXT, xml_version INT, xml_content TEXT,
+                                   section_standard_id TEXT, section_standard_id_gold_label TEXT);
             CREATE TABLE xml (agreement_uuid TEXT, version INT, latest INT, status TEXT);
             INSERT INTO xml VALUES ('a', 1, 1, 'verified');
             CREATE TABLE section_text_search (
@@ -621,16 +769,18 @@ class IntegritySqlTests(unittest.TestCase):
         )
 
     def _add(self, uuid: str, xml: str | None, stored_hash: bytes | None) -> None:
-        self.db.execute("INSERT INTO latest_sections_search VALUES (?, 'a')", (uuid,))
-        self.db.execute("INSERT INTO sections VALUES (?, 'a', 1, ?)", (uuid, xml))
+        self.db.execute("INSERT INTO latest_sections_search VALUES (?, 'a', NULL)", (uuid,))
+        self.db.execute("INSERT INTO sections VALUES (?, 'a', 1, ?, NULL, NULL)", (uuid, xml))
         self.db.execute(
             "INSERT INTO section_text_search VALUES (?, 'a', 1, ?)", (uuid, stored_hash)
         )
 
     def _counts(self) -> dict[str, int]:
         sql = bulk_common.SECTION_TEXT_SEARCH_INTEGRITY_SQL.replace("<=>", "IS")
-        row = self.db.execute(sql).fetchone()
-        return dict(zip(bulk_common.SECTION_TEXT_SEARCH_INTEGRITY_COLUMNS, row))
+        cursor = self.db.execute(sql)
+        columns = tuple(column[0] for column in cursor.description)
+        self.assertEqual(columns, bulk_common.SECTION_TEXT_SEARCH_INTEGRITY_COLUMNS)
+        return dict(zip(columns, cursor.fetchone()))
 
     def test_clean_rows_pass(self) -> None:
         self._add("s1", "<x/>", hashlib.sha256(b"<x/>").digest())
@@ -643,17 +793,90 @@ class IntegritySqlTests(unittest.TestCase):
                 "extra_count": 0,
                 "version_mismatch_count": 0,
                 "source_hash_mismatch_count": 0,
+                "invalid_label_parent_count": 0,
+                "section_summary_mismatch": 0,
+                "stale_label_count": 0,
+                "label_count_mismatch": 0,
+                "agreement_index_mismatch": 0,
             },
         )
 
+    def test_index_membership_must_match_even_when_totals_agree(self) -> None:
+        self.db.execute("UPDATE agreement_index_summary SET agreement_uuid = 'b'")
+        self.assertEqual(self._counts()["agreement_index_mismatch"], 2)
+        self.db.execute("DELETE FROM agreement_index_summary")
+        self.assertEqual(self._counts()["agreement_index_mismatch"], 1)
+        self.db.execute("UPDATE agreements SET status = 'Invalid'")
+        self.assertEqual(self._counts()["agreement_index_mismatch"], 0)
+
+    def test_index_requires_current_verified_xml(self) -> None:
+        self.db.execute("UPDATE xml SET latest = 0")
+        self.db.execute("INSERT INTO xml VALUES ('a', 2, 1, 'pending')")
+        self.assertEqual(self._counts()["agreement_index_mismatch"], 1)
+        self.db.execute("UPDATE xml SET status = 'verified' WHERE latest = 1")
+        self.assertEqual(self._counts()["agreement_index_mismatch"], 0)
+
+    def test_summary_counts_eligible_indexed_rows_not_superseded_sections(self) -> None:
+        self._add("s1", "<x/>", hashlib.sha256(b"<x/>").digest())
+        self.db.execute("INSERT INTO sections VALUES ('old', 'a', 0, '<old/>', NULL, NULL)")
+        self.assertEqual(bulk_common.section_search_integrity_failures(self._counts()), {})
+        self.db.execute("UPDATE agreements SET gated = 1, verified = 0")
+        self.assertEqual(
+            bulk_common.section_search_integrity_failures(self._counts()),
+            {"section_summary_mismatch": 1, "agreement_index_mismatch": 1},
+        )
+        self.db.execute("UPDATE summary_data SET count_sections = 0")
+        self.assertEqual(self._counts()["section_summary_mismatch"], 0)
+        self.db.execute("UPDATE agreements SET verified = 1")
+        self.assertEqual(self._counts()["section_summary_mismatch"], 1)
+        self.db.execute("UPDATE agreements SET status = 'Invalid'")
+        self.assertEqual(self._counts()["section_summary_mismatch"], 0)
+
+    def test_each_label_needs_its_section_in_the_same_agreement(self) -> None:
+        self._add("s1", "<x/>", hashlib.sha256(b"<x/>").digest())
+        ids = json.dumps(["ma.one", "ma.two"])
+        self.db.execute("UPDATE sections SET section_standard_id = ?", (ids,))
+        self.db.execute("UPDATE latest_sections_search SET section_standard_ids = ?", (ids,))
+        self.db.execute(
+            "INSERT INTO latest_sections_search_standard_ids VALUES "
+            "('ma.one', 's1', 'a'), ('ma.two', 's1', 'a')"
+        )
+        self.assertEqual(bulk_common.section_search_integrity_failures(self._counts()), {})
+        for section, agreement in (("missing", "a"), ("s1", "b")):
+            with self.subTest(section=section, agreement=agreement):
+                self.db.execute(
+                    "UPDATE latest_sections_search_standard_ids "
+                    "SET section_uuid = ?, agreement_uuid = ? WHERE standard_id = 'ma.one'",
+                    (section, agreement),
+                )
+                self.assertEqual(
+                    bulk_common.section_search_integrity_failures(self._counts()),
+                    {"invalid_label_parent_count": 1},
+                )
+
+    def test_mapping_must_match_the_current_labels_even_on_the_same_xml(self) -> None:
+        self._add("s1", "<x/>", hashlib.sha256(b"<x/>").digest())
+        ids = json.dumps(["ma.one"])
+        self.db.execute("UPDATE sections SET section_standard_id = ?", (ids,))
+        self.assertEqual(self._counts()["stale_label_count"], 1)
+        self.db.execute("UPDATE latest_sections_search SET section_standard_ids = ?", (ids,))
+        self.assertEqual(self._counts()["label_count_mismatch"], 1)
+        self.db.execute("INSERT INTO latest_sections_search_standard_ids VALUES ('ma.two', 's1', 'a')")
+        self.assertEqual(bulk_common.section_search_integrity_failures(self._counts()), {"stale_label_count": 1})
+        self.db.execute("UPDATE latest_sections_search_standard_ids SET standard_id = 'ma.one'")
+        self.assertEqual(bulk_common.section_search_integrity_failures(self._counts()), {})
+
     def test_both_indexes_missing_a_readable_section(self) -> None:
         self._add("s1", "<x/>", hashlib.sha256(b"<x/>").digest())
-        self.db.execute("INSERT INTO sections VALUES ('s2', 'a', 1, '<y/>')")
+        self.db.execute("INSERT INTO sections VALUES ('s2', 'a', 1, '<y/>', NULL, NULL)")
         self.assertEqual(self._counts()["missing_count"], 1)
         self.db.execute("UPDATE agreements SET gated = 1, verified = 0")
         self.assertEqual(self._counts()["missing_count"], 0)
         self.db.execute("UPDATE agreements SET verified = 1")
         self.assertEqual(self._counts()["missing_count"], 1)
+        self.db.execute("UPDATE agreements SET status = 'invalid'")
+        self.assertEqual(self._counts()["missing_count"], 0)
+        self.db.execute("UPDATE agreements SET status = NULL")
         self.db.execute("UPDATE xml SET latest = 0")
         self.assertEqual(self._counts()["missing_count"], 0)
 
@@ -684,7 +907,7 @@ class IntegritySqlTests(unittest.TestCase):
 
     def test_missing_extra_and_version_rows_are_counted(self) -> None:
         self._add("s1", "<x/>", hashlib.sha256(b"<x/>").digest())
-        self.db.execute("INSERT INTO latest_sections_search VALUES ('missing', 'a')")
+        self.db.execute("INSERT INTO latest_sections_search VALUES ('missing', 'a', NULL)")
         self.db.execute(
             "INSERT INTO section_text_search VALUES ('extra', 'a', 1, NULL)"
         )
@@ -763,8 +986,9 @@ class OptionFileTests(unittest.TestCase):
                 bulk_common.write_private_file(path, "y")
 
 
-class VerifyPublicTests(unittest.TestCase):
+class VerifyPublicTests(PublishedSnapshotCase):
     def setUp(self) -> None:
+        super().setUp()
         self.client = Mock()
         self.files = _FakeR2Client()
         self.manifest = json.loads(_GOLDEN_DUMP_MANIFEST)
@@ -812,6 +1036,32 @@ class VerifyPublicTests(unittest.TestCase):
         self.files.files[f"dumps/{self.older}.sha256"] = b"wrong\n"
         with self.assertRaisesRegex(ValueError, "2025"):
             self.verify()
+
+    def test_verification_cannot_drop_a_release_older_than_the_changelog(self) -> None:
+        self.remember(self.older, 18)
+        prior = self.published.read_bytes()
+        pages = self.client.get_paginator.return_value.paginate.return_value
+        pages.pop(0)
+        with self.assertRaisesRegex(ValueError, "public_2025"):
+            self.verify(self.published)
+        self.assertEqual(self.published.read_bytes(), prior)
+
+    def test_check_published_sizes_and_allow_a_newer_unlisted_release(self) -> None:
+        self.remember(self.older, 18)
+        self.verify()
+        self.remember(self.older, 19)
+        with self.assertRaisesRegex(ValueError, "resized published download"):
+            self.verify()
+
+    def test_recovered_metadata_cannot_rewrite_a_pre_changelog_hash(self) -> None:
+        self.remember(self.older, 18)
+        prior = self.published.read_bytes()
+        for suffix in (".manifest.json", ".sha256"):
+            key = f"dumps/{self.older}{suffix}"
+            self.files.files[key] = self.files.files[key].replace(self.manifest["sha256"].encode(), b"0" * 64)
+        with self.assertRaisesRegex(ValueError, "published checksum.*public_2025"):
+            self.verify(self.published)
+        self.assertEqual(self.published.read_bytes(), prior)
 
     def test_stale_alias_fails_even_with_a_matching_size(self) -> None:
         self.files.files["dumps/latest.json"] = self.files.files[f"dumps/{self.older}.manifest.json"]

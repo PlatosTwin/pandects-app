@@ -1,9 +1,8 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
-import { keys } from "@/lib/query-keys";
-import { IS_SERVER_RENDER } from "@/lib/query-client";
+import { useCaptcha } from "@/hooks/use-captcha";
 import { PageShell } from "@/components/PageShell";
 import { cn } from "@/lib/utils";
 import { eyebrowClassName } from "@/components/ui/eyebrow";
@@ -15,7 +14,6 @@ import { Label } from "@/components/ui/label";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { useAuth } from "@/hooks/use-auth";
 import {
-  fetchCaptchaSiteKey,
   signupWithPassword,
   finalizeZitadelWebsiteAuth,
   loginWithPassword,
@@ -23,8 +21,7 @@ import {
   startZitadelGoogleWebsiteAuth,
 } from "@/lib/auth-api";
 import { navigateToNextPath, nextPathRequiresDocumentNavigation, safeNextPath } from "@/lib/auth-next";
-import { setSessionToken } from "@/lib/auth-session";
-import { authSessionTransport } from "@/lib/auth-transport";
+import { useFinishSession } from "@/components/auth/SessionRecovery";
 import { prewarmAuthBackend, withAuthWakeRetry } from "@/lib/auth-wake";
 import { errorMessage } from "@/lib/api/client";
 
@@ -57,7 +54,14 @@ function GoogleMark() {
 }
 
 export function AccountAccess({ signup }: { signup: boolean }) {
-  const { status, refresh } = useAuth();
+  // Returning to /login after a declined session starts a fresh form.
+  const location = useLocation();
+  return <AccessForm key={location.key} signup={signup} />;
+}
+
+function AccessForm({ signup }: { signup: boolean }) {
+  const { status, user } = useAuth();
+  const { finishSession, recovery } = useFinishSession();
   const navigate = useNavigate();
   const location = useLocation();
   const nextPath = useMemo(
@@ -73,23 +77,12 @@ export function AccountAccess({ signup }: { signup: boolean }) {
   const [password, setPassword] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
-  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
-  const [captchaReset, setCaptchaReset] = useState(0);
-  const captcha = useQuery({
-    queryKey: keys.captchaSiteKey,
-    queryFn: () => withAuthWakeRetry(fetchCaptchaSiteKey),
-    enabled: signup && !IS_SERVER_RENDER && state.kind === "form" && status !== "authenticated",
-  });
-  const captchaPending = signup && (!captcha.data || (captcha.data.enabled && !captchaToken));
-  const { mutateAsync: register } = useMutation({
-    mutationFn: () => signupWithPassword({
-      email,
-      password,
-      first_name: firstName.trim() || undefined,
-      last_name: lastName.trim() || undefined,
-      next: nextPath,
-      captcha_token: captchaToken ?? undefined,
-    }),
+  const captcha = useCaptcha(signup && !recovery && state.kind === "form" && status !== "authenticated");
+  // Bind the values at submit without putting passwords in serializable
+  // mutation variables. A failed request must never replay on reconnect.
+  const { mutateAsync: register, reset: clearRegistration } = useMutation({
+    mutationFn: (send: () => ReturnType<typeof signupWithPassword>) => send(),
+    networkMode: "always",
     retry: false,
     gcTime: 0,
   });
@@ -115,44 +108,40 @@ export function AccountAccess({ signup }: { signup: boolean }) {
     };
   }, []);
 
+  const useExistingSession = status === "authenticated" && !submitting &&
+    (state.kind === "form" || state.email === user?.email);
   useEffect(() => {
-    if (status !== "authenticated" || !nextPathRequiresDocumentNavigation(nextPath)) {
+    if (recovery || !useExistingSession || !nextPathRequiresDocumentNavigation(nextPath)) {
       return;
     }
     navigateToNextPath(navigate, nextPath, { replace: true });
-  }, [navigate, nextPath, status]);
+  }, [navigate, nextPath, recovery, useExistingSession]);
 
-  if (status === "authenticated") {
+  if (recovery) return recovery;
+  if (useExistingSession) {
     if (nextPathRequiresDocumentNavigation(nextPath)) {
       return null;
     }
     return <Navigate to={nextPath} replace />;
   }
 
-  const finishSession = async (payload: {
-    next_path: string;
-    session_token?: string;
-  }) => {
-    if (authSessionTransport() === "bearer") {
-      if (!payload.session_token) {
-        throw new Error("Missing session token.");
-      }
-      setSessionToken(payload.session_token);
-    }
-    await refresh();
-    navigateToNextPath(navigate, payload.next_path, { replace: true });
-  };
-
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (captchaPending || submitting || googleSubmitting) return;
+    if (captcha.pending || submitting || googleSubmitting) return;
     setSubmitting(true);
     setError(null);
     try {
       const result = signup
-        ? await register()
+        ? await register(() => signupWithPassword({
+            email,
+            password,
+            first_name: firstName.trim() || undefined,
+            last_name: lastName.trim() || undefined,
+            next: nextPath,
+            captcha_token: captcha.token,
+          }))
         : await loginWithPassword({ email, password, next: nextPath });
-      if (signup) setPassword("");
+      setPassword("");
       if (result.status === "legal_required") {
         setState({
           kind: "legal",
@@ -169,13 +158,10 @@ export function AccountAccess({ signup }: { signup: boolean }) {
       }
       await finishSession(result);
     } catch (err) {
-      // A failed request can still consume the single-use Turnstile token.
-      if (signup && captchaToken) {
-        setCaptchaToken(null);
-        setCaptchaReset((value) => value + 1);
-      }
+      if (signup) captcha.reset();
       setError(errorMessage(err, String(err)));
     } finally {
+      if (signup) clearRegistration();
       setSubmitting(false);
     }
   };
@@ -432,26 +418,11 @@ export function AccountAccess({ signup }: { signup: boolean }) {
                     Use 8 to 128 characters. Next, accept the terms and verify your email.
                   </p>
                 )}
-                {signup && captcha.isError && (
-                  <Alert variant="destructive">
-                    <AlertTitle as="h2">Could not load CAPTCHA</AlertTitle>
-                    <Button type="button" variant="link" onClick={() => void captcha.refetch()}>
-                      Try again
-                    </Button>
-                  </Alert>
-                )}
-                {signup && captcha.data?.enabled && (
-                  <TurnstileWidget
-                    siteKey={captcha.data.site_key}
-                    onToken={setCaptchaToken}
-                    onError={setError}
-                    resetSignal={captchaReset}
-                  />
-                )}
+                {signup && <TurnstileWidget {...captcha.field} />}
                 <div className="pt-1">
                   <Button
                     type="submit"
-                    disabled={submitting || googleSubmitting || captchaPending}
+                    disabled={submitting || googleSubmitting || captcha.pending}
                     className="h-11 w-full"
                   >
                     {submitting ? (

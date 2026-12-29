@@ -10,6 +10,7 @@ from backend.core.pagination import clamp_page_size, search_max_page_size
 from backend.services.agreements.listing import served_agreements_query
 from backend.services.filtering import agreement_is_public_eligible_expr, apply_agreement_filters
 from backend.models.main_db import (
+    clause_section_join_condition,
     expand_tax_clause_taxonomy_standard_ids_cached,
     tax_clause_standard_id_filter_expr,
     xml_latest_ok_filter,
@@ -33,6 +34,7 @@ class TaxClausesServiceDeps:
     Agreements: Any
     Clauses: Any
     Counsel: Any
+    Sections: Any
     TaxClauseAssignment: Any
     TaxClauseTaxonomyL1: Any
     TaxClauseTaxonomyL2: Any
@@ -90,6 +92,7 @@ def run_tax_clauses(
     q = cast(
         _Query,
         db.session.query(clauses.clause_uuid.label("clause_uuid"))
+        .join(deps.Sections, clause_section_join_condition(clauses, deps.Sections))
         .join(agreements, clauses.agreement_uuid == agreements.agreement_uuid)
         .join(
             xml,
@@ -309,14 +312,9 @@ def _record_clauses(
 ) -> Any:
     sections, clauses = deps.Sections, deps.Clauses
     query = _record_sections(deps, agreement_uuid=agreement_uuid, section_uuid=section_uuid)
-    return query.join(
-        clauses,
-        and_(
-            clauses.section_uuid == sections.section_uuid,
-            clauses.agreement_uuid == sections.agreement_uuid,
-            clauses.xml_version == sections.xml_version,
-        ),
-    ).with_entities(clauses.clause_uuid.label("clause_uuid"))
+    return query.join(clauses, clause_section_join_condition(clauses, sections)).with_entities(
+        clauses.clause_uuid.label("clause_uuid")
+    )
 
 
 def record_has_clause_labels(

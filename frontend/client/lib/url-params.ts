@@ -137,8 +137,9 @@ export function buildTaxClauseParams(
   const params = buildSearchParams(filters, includePagination);
   params.delete("standard_id");
   filters.clauseType?.forEach((id) => params.append("tax_standard_id", id));
-  if (filters.include_rep_warranty) {
-    params.set("include_rep_warranty", "true");
+  // Omission follows the selected taxonomy branch. False always excludes reps.
+  if (filters.include_rep_warranty !== undefined) {
+    params.set("include_rep_warranty", String(filters.include_rep_warranty));
   }
   return params;
 }
@@ -166,6 +167,10 @@ export function parseSearchFilters(
   const filters: ParsedSearchFilters = {};
   ARRAY_FILTER_FIELDS.forEach((entry) => {
     const values = params.getAll(entry.param);
+    if (entry.field === "clauseType") {
+      filters.clauseType = [...new Set(values.map((id) => id.trim().toLowerCase()))];
+      return;
+    }
     filters[entry.field] = entry.param.startsWith("transaction_price_")
       ? upgradeLegacyPriceBuckets(values)
       : values;
@@ -180,8 +185,9 @@ export function parseSearchFilters(
   if (sectionUuid) filters.section_uuid = sectionUuid;
   if (Number.isSafeInteger(page) && page > 0) filters.page = page;
   if (Number.isSafeInteger(pageSize) && pageSize > 0) filters.page_size = pageSize;
-  if (params.get("include_rep_warranty") === "true") {
-    filters.include_rep_warranty = true;
+  const includeReps = params.get("include_rep_warranty");
+  if (includeReps === "true" || includeReps === "false") {
+    filters.include_rep_warranty = includeReps === "true";
   }
   // Keyword search: `q` (for direct links such as /search?q=<text>) and
   // `match` (phrase is the default and is left out of the URL).
@@ -219,8 +225,8 @@ export function buildSearchStateParams({
     params.delete("page_size");
   }
   if (mode !== "sections") params.set("mode", mode);
-  if (mode === "tax" && taxIncludeRepWarranty) {
-    params.set("include_rep_warranty", "true");
+  if (mode === "tax" && taxIncludeRepWarranty !== undefined) {
+    params.set("include_rep_warranty", String(taxIncludeRepWarranty));
   }
   if (sortBy && sortBy !== "year") params.set("sort_by", sortBy);
   if (sortDirection !== "desc") params.set("sort_direction", sortDirection);

@@ -38,52 +38,105 @@ export function pointSelector({ kind, key }: TextPoint) {
   return kind === "document" ? ".xml-renderer" : `[${attributes[kind]}="${CSS.escape(key)}"]`;
 }
 
+// Section offsets use the compact margin number even when Find shows the
+// printed prefix. In "§5.2Expenses", offset 4 ends the number or starts the
+// caption. In "Section 5.2 Expenses" those are two different positions.
+function sectionOffset(block: Element, offset: number, direction: "save" | "restore", end: boolean) {
+  if (!block.hasAttribute("data-prefix-expanded")) return offset;
+  const printed = block.getAttribute("data-printed-prefix");
+  const compact = block.getAttribute("data-compact-prefix");
+  if (!printed || !compact) return offset;
+  const [from, to] = direction === "save" ? [printed, compact] : [compact, printed];
+  if (offset > from.length || (offset === from.length && !end)) return offset + to.length - from.length;
+  const number = compact.slice(1);
+  const within = offset - from.indexOf(number);
+  if (direction === "save" && end && within > number.length) return compact.length;
+  return within >= 0 && within <= number.length ? to.indexOf(number) + within : offset;
+}
+
 // Find, reading options and collapsing sections all replace text nodes. Keep
 // character offsets within the original paragraph instead of live DOM ranges.
-function textPoint(root: Element, node: Node, offset: number): TextPoint {
+function textPoint(root: Element, range: Range, end: boolean, trim: number): TextPoint {
+  const node = end ? range.endContainer : range.startContainer;
+  const offset = end ? range.endOffset : range.startOffset;
   const element = node instanceof Element ? node : node.parentElement;
   const block = element?.closest("[data-anchor], [data-section-uuid], [data-reader-region]") ?? root;
   const kind = (["paragraph", "section", "region"] as const).find(k => block.hasAttribute(attributes[k]));
   const prefix = document.createRange();
   prefix.selectNodeContents(block);
   prefix.setEnd(node, offset);
+  const position = Math.max(0, prefix.toString().length + trim);
   return {
     kind: kind ?? "document",
     key: kind ? block.getAttribute(attributes[kind])! : "document",
-    offset: prefix.toString().length,
+    offset: kind === "section" ? sectionOffset(block, position, "save", end) : position,
   };
 }
 
-/** A backward drag may end in the trailing space of the preceding paragraph. */
-export function firstSelectedText(range: Range) {
-  const start = range.startContainer;
-  if (!(start instanceof Text) || start === range.endContainer || start.data.slice(range.startOffset).trim()) return range;
-  const walker = document.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT);
-  walker.currentNode = start;
-  for (let node = walker.nextNode(); node && range.intersectsNode(node); node = walker.nextNode()) {
-    if (!node.textContent?.trim()) continue;
-    const selected = range.cloneRange();
-    selected.setStart(node, 0);
-    return selected;
+const READER_UI = "button, [data-section-actions], [data-reader-ui]";
+
+// Selection.toString() can include match announcements and copy confirmations.
+// Keep the browser's spacing for ordinary selections. Across controls, use the
+// same document text on save and on a later visit with different controls.
+export function selectedPassage(range: Range, nativeText: string) {
+  const root = range.commonAncestorContainer;
+  const element = root instanceof Element ? root : root.parentElement;
+  if (!element || element.closest(READER_UI)) return null;
+  if (root instanceof Text) return { range, quote: nativeText.trim() };
+
+  let crossedUI = false;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, node => {
+    if (!range.intersectsNode(node)) return NodeFilter.FILTER_REJECT;
+    if (node instanceof Text) return NodeFilter.FILTER_ACCEPT;
+    if (node instanceof Element && node.matches(READER_UI)) {
+      crossedUI = true;
+      return NodeFilter.FILTER_REJECT;
+    }
+    return NodeFilter.FILTER_SKIP;
+  });
+  // Either end of a drag can land in whitespace or on a control.
+  const selected = range.cloneRange();
+  let started = false;
+  let previous: Element | null | undefined;
+  let text = "";
+  for (let node = walker.nextNode(); node instanceof Text; node = walker.nextNode()) {
+    const start = node === range.startContainer ? range.startOffset : 0;
+    const end = node === range.endContainer ? range.endOffset : node.length;
+    const part = node.data.slice(start, end);
+    const block = node.parentElement!.closest("[data-anchor], h2, h3, h3 > [aria-hidden], [role=listitem]");
+    if (previous !== undefined && previous !== block) text += "\n";
+    previous = block;
+    if (part.trim()) {
+      if (!started) selected.setStart(node, start);
+      started = true;
+      selected.setEnd(node, end);
+    }
+    text += part;
   }
-  return range;
+  if (!started) return null;
+  return { range: selected, quote: (crossedUI ? text : nativeText).trim() };
 }
 
 export function locateExcerpt(root: Element, range: Range, region: string): ExcerptLocation {
-  const start = textPoint(root, range.startContainer, range.startOffset);
-  const end = textPoint(root, range.endContainer, range.endOffset);
   // Match the trimmed quote even when the drag includes an adjacent space.
   const selected = range.toString();
-  start.offset += selected.length - selected.trimStart().length;
-  end.offset = Math.max(0, end.offset - (selected.length - selected.trimEnd().length));
+  const start = textPoint(root, range, false, selected.length - selected.trimStart().length);
+  const end = textPoint(root, range, true, selected.trimEnd().length - selected.length);
   return { region, start, end };
 }
 
-function resolvePoint(block: Element, offset: number, end: boolean) {
+function resolvePoint(block: Element, point: TextPoint, end: boolean) {
+  let offset = point.kind === "section" ? sectionOffset(block, point.offset, "restore", end) : point.offset;
   const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const length = (node as Text).length;
-    if (offset < length || (end && offset === length)) return { node, offset };
+    if (offset < length || (end && offset === length)) {
+      // A shorter heading must never move an old offset into a control or
+      // paragraph, even if the same word occurs there.
+      if (node.parentElement?.closest(READER_UI)) return null;
+      if (point.kind === "section" && node.parentElement?.closest("[data-anchor]")) return null;
+      return { node, offset };
+    }
     offset -= length;
   }
   return null;
@@ -98,20 +151,50 @@ function samePassage(text: string, quote: string, spansBlocks: boolean) {
   return spansBlocks && spaces(text.replaceAll("\n", "")) === spaces(quote.replaceAll("\n", ""));
 }
 
+// The printed prefix and the margin number are two renderings of the same
+// heading. Only substitute the selected prefix at its exact stored position.
+function sameHeadingPassage(
+  block: Element, { start, end }: ExcerptLocation, text: string, quote: string, spansBlocks: boolean,
+) {
+  if (start.kind !== "section") return false;
+  const printed = block.getAttribute("data-printed-prefix");
+  const compact = block.getAttribute("data-compact-prefix");
+  if (!printed || !compact || start.offset >= compact.length || (!spansBlocks && end.offset < compact.length)) return false;
+  const number = compact.slice(1);
+  const numberStart = printed.indexOf(number);
+  const printedStart = start.offset === 0 ? 0 : numberStart + start.offset - 1;
+  const numberOnly = !spansBlocks && end.offset === compact.length;
+  const printedPart = printed.slice(printedStart, numberOnly ? numberStart + number.length : undefined);
+  const marginPart = compact.slice(start.offset);
+  const visible = block.hasAttribute("data-prefix-expanded") ? printedPart : marginPart;
+  if (!text.startsWith(visible)) return false;
+  const rest = text.slice(visible.length);
+  // A grid column break may contribute whitespace to Selection.toString().
+  return [printed.slice(printedStart), marginPart, marginPart + " "].some(prefix =>
+    samePassage(prefix + rest, quote, spansBlocks)
+  ) || (numberOnly && samePassage(printedPart, quote, false));
+}
+
 export function excerptRange(root: Element, block: Element, location: ExcerptLocation, quote?: string): Range | null {
-  const start = resolvePoint(block, location.start.offset, false);
+  const start = resolvePoint(block, location.start, false);
   if (!start) return null;
   const endBlock = location.start.kind === location.end.kind && location.start.key === location.end.key
     ? block
     : root.querySelector(pointSelector(location.end));
-  const end = endBlock && resolvePoint(endBlock, location.end.offset, true);
+  const end = endBlock && resolvePoint(endBlock, location.end, true);
   if (quote !== undefined && !end) return null;
   const range = document.createRange();
   range.selectNodeContents(block);
   range.setStart(start.node, start.offset);
   if (end) range.setEnd(end.node, end.offset);
   if (range.collapsed) return null;
-  if (quote !== undefined && !samePassage(range.toString(), quote, block !== endBlock)) return null;
+  if (quote !== undefined) {
+    const spansBlocks = block !== endBlock;
+    const raw = range.toString();
+    const text = spansBlocks ? selectedPassage(range, raw)?.quote : raw;
+    if (!text) return null;
+    if (!samePassage(text, quote, spansBlocks) && !sameHeadingPassage(block, location, text, quote, spansBlocks)) return null;
+  }
   return range;
 }
 

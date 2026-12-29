@@ -1,9 +1,9 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { FileSearch } from "lucide-react";
 import type { Agreement } from "@shared/agreement";
 import { dealFacts } from "@/components/reader/deal-facts";
 import { ExternalLink } from "@/components/ui/external-link";
-import { buildAccountPathWithNext } from "@/lib/auth-next";
+import { buildLoginPathWithNext } from "@/lib/auth-next";
 import { cn } from "@/lib/utils";
 
 interface ReaderFactsProps {
@@ -21,12 +21,13 @@ export function ReaderFacts({
   showAcquirer,
   focusSectionUuid,
 }: ReaderFactsProps) {
+  const location = useLocation();
   const facts = dealFacts(agreement);
   return (
     <div className="mb-5 flex flex-col gap-2 border-b border-border pb-5 empty:hidden print:hidden">
       {showAcquirer ? (
         <p className="wrap-anywhere text-sm text-muted-foreground lg:hidden">
-          Acquired by {acquirerName}
+          Acquirer: {acquirerName}
         </p>
       ) : null}
       {facts.length > 0 || agreement.url ? (
@@ -64,8 +65,8 @@ export function ReaderFacts({
               ? "Full text is limited in anonymous mode; text around your matched section may be redacted."
               : "Full text is limited in anonymous mode; some text may be redacted."}{" "}
             <Link
-              to={buildAccountPathWithNext(
-                `${window.location.pathname}${window.location.search}`,
+              to={buildLoginPathWithNext(
+                `${location.pathname}${location.search}${location.hash}`,
               )}
               className="font-medium underline underline-offset-2"
             >

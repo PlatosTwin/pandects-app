@@ -107,28 +107,43 @@ restore on the target machine.
 `restore_from_r2.py` on a temporary `pandects-bulk` machine (with
 `MYLOADER_THREADS=4` for the larger VM), verifies row counts, the FULLTEXT
 index, and a boolean-mode smoke query against the live database, and scales
-`pandects-db` back to its recorded size on exit — on failure too. If the
-restore is still running when the script is interrupted or times out, it
-leaves the restore machine and the scaled-up DB alone and prints how to finish
-by hand. Expect it to run for hours: the 2026-09 restore took 4h13m, most
+`pandects-db` back to its recorded size after the worker stops. Once the
+launch starts, an interruption, a missing machine ID, or a timeout can leave
+the worker's status unknown. The script then leaves both machines alone
+and prints recovery instructions. Check the worker by name or ID before
+you scale down the database or retry. Expect the load to run for hours.
+The 2026-09 restore took 4h13m, most
 of it building the `section_text_search` FULLTEXT index during load,
 because the image's mydumper 0.10.0 cannot defer key creation.
+
+For a test restore, set `DB_APP` to a separate database app. Changing
+`BULK_APP` alone still targets production, so the script refuses that
+combination. Only `pandects-bulk` can run a scripted restore to
+`pandects-db`, regardless of the capitalization of the database name.
 
 For a monthly release, run the restore in the same checkout as the publish.
 Keep the publisher's R2 credentials in `bulk/.env` or the shell on that machine.
 The production script checks the local download snapshot against the public
-and logical manifests. It marks `serving/active.json` as restoring and waits
-40 seconds for the API's 30-second version cache to expire before scaling.
-The restore machine checks the pinned public SHA-256 before downloading the
+and logical manifests. It claims `serving/active.json` with the unique
+restore machine name and waits 40 seconds for the API's 30-second version
+cache to expire before scaling. A second restore cannot claim a pending run.
+The restore machine requires `EXPECTED_PUBLIC_SHA256` for the production
+host and checks it against the logical manifest before downloading the
 archive. It still needs only read access to R2.
 
 The API omits the hash during restore. The script marks the release active
 only after the machine exits successfully and the database smoke test passes.
 If verification is inconclusive, inspect the machine logs before proceeding.
 Exit 4 means the restore passed but the marker update failed. Retry only the
-printed activation and capture commands with the verified hash. Never use
-the newest download as a substitute for the verified hash.
+printed activation and capture commands with the verified hash and the same
+restore ID. Never use the newest download as a substitute for the verified hash.
 
+If a run failed, check that the original script has exited and the named
+worker has stopped or never launched. Check its logs and the database size.
+Only after confirming the restore failed, release its claim with
+`bulk/.venv/bin/python3 bulk/serving_version.py abandon <restore-ID> --confirmed-stopped`.
+Use the exact `restore-…` name printed by the script. The API continues to
+omit the hash until a subsequent restore passes verification.
 
 After verification and machine cleanup, the script runs `npm run capture:insights`
 in `frontend/` for the production apps. Use Node.js 24 with npm. No frontend
@@ -231,16 +246,33 @@ bulk/.venv/bin/python3 bulk/r2_publish.py verify-public
   the error, run only `npm --prefix frontend run capture:insights` from the
   release checkout. Do not repeat the upload or database restore.
 
-- Push fails **before pointer promotion**. Check the dated files if uploads
-  already started. Fix the cause and rerun the script.
+- Push fails **before pointer promotion**. Before uploading anything, the
+  publisher checks that each earlier dated SQL download, checksum, and manifest
+  exists and has a nonzero size. It compares the storage listing with
+  `frontend/scripts/published-dumps.json` so a missing release or a changed
+  archive size stops publication even for downloads older than the changelog.
+  Before replacing the snapshot, verification repeats this check and compares
+  each existing release’s manifest checksum with its published checksum.
+  If the check reports an incomplete upload,
+  find the original session folder for that timestamp. Restore the missing
+  or empty files under `dumps/` from that release. Check the SQL against its
+  original checksum and manifest. If you cannot establish which files belong
+  to that release, stop and investigate. A new push uses a new timestamp
+  and cannot repair an older download. After repairing the older download,
+  rerun the push.
+  If the interrupted upload is still the release you intend to promote,
+  you can instead resume step 3 with the original timestamp and artifacts.
+  That step rewrites all three files for its timestamp and moves the
+  pointers. Continue with the changelog and verification steps below.
 - Push fails **while it updates the `latest.*` pointers** (end of step 3):
   every dated artifact is already uploaded. The script promotes the pointers
   in this order and prints each step:
   `logical_backups/latest.tar.gz`, `logical_backups/latest.tar.gz.sha256`,
   `logical_backups/latest.json`, `dumps/latest.sql.gz`,
-  `dumps/latest.sql.gz.sha256`, then `dumps/latest.json`. The backend reads
-  `dumps/latest.json`, so the public dump version changes only at the last
-  copy. Finish the remaining pointers by hand from the keys in the log
+  `dumps/latest.sql.gz.sha256`, then `dumps/latest.json`. The last copy
+  updates the download manifest. The API release hash changes separately
+  after a verified restore. Finish the remaining pointers by hand from
+  the keys in the log
   (`logical_backups/` pointers private, `dumps/` pointers public-read).
   For `dumps/latest.sql.gz.sha256` write the same digest as the dated
   checksum, two spaces, `latest.sql.gz` and a newline. Then

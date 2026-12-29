@@ -28,7 +28,7 @@ from etl.domain.a_staging import (
     should_auto_verify_agreement,
 )
 from etl.utils.db_env import ETL_ENV_PATH, db_resource_from_env, load_env_file
-from etl.utils.sec_fetch import SecRateLimiter, sec_get
+from etl.utils.sec_fetch import SecRateLimiter, SecRequestRefused, raise_if_sec_refused, sec_get
 from etl.utils.sec_utils import sec_user_agent
 
 
@@ -168,10 +168,11 @@ def collect_matching_agreement_uuids(
 
     try:
         def scan_candidate(candidate: AgreementCandidate) -> tuple[str, bool]:
-            is_match = agreement_matches_auto_verify_rule(
-                candidate.url,
-                rate_limited_get,
-            )
+            try:
+                is_match = agreement_matches_auto_verify_rule(candidate.url, rate_limited_get)
+            except (requests.exceptions.RequestException, SecRequestRefused) as exc:
+                raise_if_sec_refused(candidate.url, exc, limiter=limiter)
+                raise
             return candidate.agreement_uuid, is_match
 
         if max_workers <= 1:
@@ -179,9 +180,8 @@ def collect_matching_agreement_uuids(
                 resolved_stats.scanned += 1
                 try:
                     agreement_uuid, is_match = scan_candidate(candidate)
-                except requests.exceptions.RequestException as exc:
+                except requests.exceptions.RequestException:
                     resolved_stats.skipped_fetch_failures += 1
-                    _ = exc
                     continue
                 if is_match:
                     matched_uuids.append(agreement_uuid)
@@ -191,17 +191,19 @@ def collect_matching_agreement_uuids(
         else:
             with ThreadPoolExecutor(max_workers=max_workers) as executor:
                 futures = {
-                    executor.submit(scan_candidate, candidate): candidate
+                    executor.submit(scan_candidate, candidate)
                     for candidate in candidates
                 }
                 for future in as_completed(futures):
-                    candidate = futures[future]
                     resolved_stats.scanned += 1
                     try:
                         agreement_uuid, is_match = future.result()
-                    except requests.exceptions.RequestException as exc:
+                    except SecRequestRefused:
+                        for pending in futures:
+                            _ = pending.cancel()
+                        raise
+                    except requests.exceptions.RequestException:
                         resolved_stats.skipped_fetch_failures += 1
-                        _ = exc
                         continue
                     if is_match:
                         matched_uuids.append(agreement_uuid)

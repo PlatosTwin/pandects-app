@@ -21,8 +21,16 @@ vi.mock("@/hooks/use-insights", () => ({
 
 afterEach(cleanup);
 
+it("explains how agreements for the same deal and missing prices affect rankings", () => {
+  render(<Leaderboards />);
+  expect(screen.getByText(/Each agreement counts separately/)).toBeTruthy();
+  expect(screen.getByText(/Agreements without a reported price contribute only to the count/)).toBeTruthy();
+  expect(screen.getAllByRole("columnheader", { name: /Agreements/ })).toHaveLength(2);
+  expect(screen.getAllByRole("columnheader", { name: "Reported value" })).toHaveLength(2);
+});
+
 it.each([
-  ["Buy-Side Counsel", "Deal count", "deal count", "16.7% of top 15", 15],
+  ["Buy-Side Counsel", "Count", "agreement count", "16.7% of top 15", 15],
   ["Sell-Side Counsel", "Value", "transaction value", "70.0% of top 3", 3],
 ] as const)("identifies the firms behind each annual share in %s by %s", async (name, metric, label, share, count) => {
   render(<ResponsiveContainer width={960} height={380}><Leaderboards /></ResponsiveContainer>);
@@ -35,4 +43,10 @@ it.each([
   const basis = panel.getByText(new RegExp(`top ${count} firms by all-time ${label}`));
   expect(basis.closest(".sr-only")).toBeNull();
   expect(panel.getByRole("img").getAttribute("aria-describedby")?.split(" ")).toContain(basis.id);
+  fireEvent.click(panel.getByText("View annual values and shares"));
+  const annual = within(await panel.findByRole("table"));
+  expect(annual.getByRole("rowheader", { name: "2026" })).toBeTruthy();
+  expect(annual.getByRole("columnheader", { name: "Firm 1" })).toBeTruthy();
+  expect(annual.getByRole("cell", { name: new RegExp(share.split(" ")[0]) })).toBeTruthy();
+  expect(Boolean(annual.queryByRole("columnheader", { name: /Other/ }))).toBe(count === 15);
 });

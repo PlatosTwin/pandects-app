@@ -5,7 +5,7 @@
  * sign-out reset.
  */
 import { createElement, type ReactNode } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -28,8 +28,7 @@ vi.mock("@/lib/favorites-api", async (importOriginal) => {
     createTag: vi.fn(),
     patchTag: vi.fn(),
     deleteTag: vi.fn(),
-    getFavoriteTags: vi.fn(),
-    setFavoriteTags: vi.fn(),
+    bulkUpdateFavoriteTags: vi.fn(),
   };
 });
 
@@ -46,6 +45,7 @@ import {
 import { keys } from "@/lib/query-keys";
 
 const api = vi.mocked(favoritesApi);
+const swatchKey = [...keys.favorites.swatches("user-1"), "fav-1"];
 
 function makeFavorite(overrides: Partial<Favorite> = {}): Favorite {
   return {
@@ -90,36 +90,82 @@ beforeEach(() => {
 });
 
 describe("FavoritesContext star flow", () => {
+  it("does not continue a split tag edit after switching accounts", async () => {
+    const client = new QueryClient();
+    const { result, rerender } = renderHook(() => useFavorites(), { wrapper: createWrapper(client) });
+    const { updateFavoriteTags } = result.current;
+    let finish!: () => void;
+    api.bulkUpdateFavoriteTags.mockReturnValueOnce(new Promise(resolve => {
+      finish = () => resolve({
+        action: "add", favorite_ids: ["fav-1"], tag_ids: ["tag-1"], updated: 1,
+        tags_by_favorite: { "fav-1": [makeTag()] },
+      });
+    }));
+    const adding = updateFavoriteTags("fav-1", ["tag-1"], "add");
+    mockUseAuth.mockReturnValue({ user: { id: "user-2" } });
+    rerender();
+    finish();
+    await adding;
+    await updateFavoriteTags("fav-1", ["old"], "remove");
+    expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledExactlyOnceWith(["fav-1"], ["tag-1"], "add");
+    expect(client.getQueryData(swatchKey)).toBeUndefined();
+  });
+
+  it.each(["list", "excerpts"] as const)("shows a new excerpt after navigation to %s during save", async (view) => {
+    const client = new QueryClient();
+    const { result } = renderHook(() => useFavorites(), { wrapper: createWrapper(client) });
+    const favorite = makeFavorite({ item_type: "excerpt", agreement_uuid: "a1" });
+    api.upsertFavorite.mockResolvedValue({ favorite, created: true });
+    const queryKey = keys.favorites[view]("user-1");
+    let finish!: (rows: Favorite[]) => void;
+    const first = new Promise<Favorite[]>((resolve) => { finish = resolve; });
+    const queryFn = vi.fn().mockReturnValueOnce(first).mockResolvedValue([favorite]);
+    const observer = new QueryObserver(client, { queryKey, queryFn });
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+      expect(queryFn).toHaveBeenCalledOnce();
+      await act(async () => {
+        await result.current.upsertFavorite({ item_type: "excerpt", item_uuid: favorite.item_uuid });
+        finish([]);
+      });
+      await waitFor(() => expect(client.getQueryData(queryKey)).toEqual([favorite]));
+    } finally {
+      unsubscribe();
+    }
+  });
+
   it("upsertFavorite marks the item starred and caches its tags", async () => {
-    api.upsertFavorite.mockResolvedValue({
-      favorite: makeFavorite({ tags: [makeTag()] }),
-      created: true,
-    });
+    const favorite = makeFavorite({ tags: [makeTag()], note: "Keep this note" });
+    api.upsertFavorite.mockResolvedValue({ favorite, created: true });
+    const client = new QueryClient();
     const { result } = renderHook(() => useFavorites(), {
-      wrapper: createWrapper(),
+      wrapper: createWrapper(client),
     });
 
     expect(result.current.isStarred("section", "uuid-1")).toBe(false);
 
     await act(async () => {
-      await result.current.upsertFavorite({
+      const saved = await result.current.upsertFavorite({
         item_type: "section",
         item_uuid: "uuid-1",
+        note: favorite.note,
       });
+      expect(saved).toEqual({ ...favorite, created: true });
     });
 
     expect(result.current.isStarred("section", "uuid-1")).toBe(true);
     expect(result.current.favoriteIdFor("section", "uuid-1")).toBe("fav-1");
-    expect(result.current.tagsForFavorite("fav-1")).toEqual([makeTag()]);
+    expect(client.getQueryData(swatchKey)).toEqual([makeTag()]);
   });
 
   it("deleteFavorite unstars optimistically and rolls back on API failure", async () => {
+    const client = new QueryClient();
     api.upsertFavorite.mockResolvedValue({
       favorite: makeFavorite({ tags: [makeTag()] }),
       created: true,
     });
     const { result } = renderHook(() => useFavorites(), {
-      wrapper: createWrapper(),
+      wrapper: createWrapper(client),
     });
     await act(async () => {
       await result.current.upsertFavorite({
@@ -134,6 +180,7 @@ describe("FavoritesContext star flow", () => {
       await result.current.deleteFavorite("section", "uuid-1", "fav-1");
     });
     expect(result.current.isStarred("section", "uuid-1")).toBe(false);
+    expect(client.getQueryData(swatchKey)).toBeUndefined();
 
     // Failure path: re-star, then fail the delete; star and tags come back.
     await act(async () => {
@@ -150,7 +197,7 @@ describe("FavoritesContext star flow", () => {
     ).rejects.toThrow("boom");
     expect(result.current.isStarred("section", "uuid-1")).toBe(true);
     expect(result.current.favoriteIdFor("section", "uuid-1")).toBe("fav-1");
-    expect(result.current.tagsForFavorite("fav-1")).toEqual([makeTag()]);
+    expect(client.getQueryData(swatchKey)).toEqual([makeTag()]);
   });
 
   it("ensureLoaded requests each uuid once and re-requests after a failure", async () => {
@@ -193,6 +240,54 @@ describe("FavoritesContext star flow", () => {
       expect(result.current.isStarred("section", "uuid-3")).toBe(true),
     );
     expect(api.favoritesExists).toHaveBeenCalledTimes(3);
+  });
+
+  it("batches stars from a results page per type, including overlapping requests", async () => {
+    api.favoritesExists.mockResolvedValue({});
+    const { result } = renderHook(() => useFavorites(), { wrapper: createWrapper() });
+    const ids = Array.from({ length: 100 }, (_, i) => `id-${i}`);
+    await act(async () => {
+      for (const id of ids) result.current.ensureLoaded("agreement", [id]);
+      result.current.ensureLoaded("section", ["id-0", "id-0", "", "id-1"]);
+      result.current.ensureLoaded("agreement", ids);
+    });
+    expect(api.favoritesExists).toHaveBeenCalledTimes(2);
+    expect(api.favoritesExists).toHaveBeenCalledWith("agreement", ids);
+    expect(api.favoritesExists).toHaveBeenCalledWith("section", ["id-0", "id-1"]);
+    expect(result.current.favoriteIdFor("agreement", "id-99")).toBeNull();
+  });
+
+  it("drops queued and in-flight lookups from the previous account", async () => {
+    let finish!: (found: Record<string, string>) => void;
+    api.favoritesExists.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const { result, rerender } = renderHook(() => useFavorites(), { wrapper: createWrapper() });
+    await act(async () => result.current.ensureLoaded("section", ["shared"]));
+    result.current.ensureLoaded("section", ["queued"]);
+    mockUseAuth.mockReturnValue({ user: { id: "user-2" } });
+    rerender();
+    api.favoritesExists.mockResolvedValue({ shared: "new" });
+    await act(async () => {
+      result.current.ensureLoaded("section", ["shared"]);
+      finish({ shared: "old" });
+    });
+    expect(api.favoritesExists).toHaveBeenCalledTimes(2);
+    expect(result.current.favoriteIdFor("section", "queued")).toBeUndefined();
+    expect(result.current.favoriteIdFor("section", "shared")).toBe("new");
+  });
+
+  it("keeps a new star when an older batch reports it missing", async () => {
+    let finish!: (found: Record<string, string>) => void;
+    api.favoritesExists.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const { result } = renderHook(() => useFavorites(), { wrapper: createWrapper() });
+    await act(async () => result.current.ensureLoaded("section", ["uuid-1", "uuid-2"]));
+    await act(async () => {
+      result.current.ensureLoaded("section", ["uuid-1"]);
+      result.current.cacheFavorite(makeFavorite());
+      finish({ "uuid-2": "fav-2" });
+    });
+    expect(api.favoritesExists).toHaveBeenCalledOnce();
+    expect(result.current.favoriteIdFor("section", "uuid-1")).toBe("fav-1");
+    expect(result.current.favoriteIdFor("section", "uuid-2")).toBe("fav-2");
   });
 
   it("does not resurrect a removed favorite when a pending lookup finishes", async () => {
@@ -239,16 +334,16 @@ describe("FavoritesContext star flow", () => {
     api.listFavoriteProjects.mockResolvedValue([{
       id: "p", name: "Private", color: "blue", is_default: false, sort_order: 1, created_at: null,
     }]);
-    await act(async () => { await result.current.reloadProjects(); });
+    act(() => result.current.ensureProjectsLoaded());
     await waitFor(() => expect(result.current.projects).toHaveLength(1));
-    let pending!: Promise<void>;
-    act(() => { pending = result.current.reloadTags(); });
+    act(() => result.current.ensureTagsLoaded());
+    await waitFor(() => expect(api.listTags).toHaveBeenCalledTimes(1));
     mockUseAuth.mockReturnValue({ user: { id: "user-2" } });
     rerender();
     expect(result.current.projects).toEqual([]);
     await act(async () => {
       finish([makeTag()]);
-      await pending;
+      await Promise.resolve();
     });
     api.listTags.mockResolvedValue([]);
     act(() => result.current.ensureTagsLoaded());
@@ -257,7 +352,8 @@ describe("FavoritesContext star flow", () => {
   });
 
   it("does not restore the previous account's star or tags when deletion fails", async () => {
-    const { result, rerender } = renderHook(() => useFavorites(), { wrapper: createWrapper() });
+    const client = new QueryClient();
+    const { result, rerender } = renderHook(() => useFavorites(), { wrapper: createWrapper(client) });
     act(() => result.current.cacheFavorite(makeFavorite({ tags: [makeTag()] })));
     let reject!: (error: Error) => void;
     api.deleteFavorite.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
@@ -270,16 +366,18 @@ describe("FavoritesContext star flow", () => {
       await expect(pending).rejects.toThrow("offline");
     });
     expect(result.current.favoriteIdFor("section", "uuid-1")).toBeUndefined();
-    expect(result.current.tagsForFavorite("fav-1")).toBeUndefined();
+    expect(client.getQueryData(swatchKey)).toBeUndefined();
+    expect(client.getQueryData([...keys.favorites.swatches("user-2"), "fav-1"])).toBeUndefined();
   });
 
   it("clears the star when another device has already removed the favorite", async () => {
-    const { result } = renderHook(() => useFavorites(), { wrapper: createWrapper() });
+    const client = new QueryClient();
+    const { result } = renderHook(() => useFavorites(), { wrapper: createWrapper(client) });
     act(() => result.current.cacheFavorite(makeFavorite({ tags: [makeTag()] })));
     api.deleteFavorite.mockRejectedValueOnce(new ApiError({ status: 404, message: "Favorite not found." }));
     await act(async () => result.current.deleteFavorite("section", "uuid-1", "fav-1"));
     expect(result.current.favoriteIdFor("section", "uuid-1")).toBeNull();
-    expect(result.current.tagsForFavorite("fav-1")).toBeUndefined();
+    expect(client.getQueryData(swatchKey)).toBeUndefined();
   });
   it("drops the Favorites page's batched queries when the user changes", async () => {
     const queryClient = new QueryClient();
@@ -301,7 +399,82 @@ describe("FavoritesContext star flow", () => {
 });
 
 describe("FavoritesContext catalogs", () => {
+  it("restarts pending swatches on a tag rename and updates cached swatches in place", async () => {
+    const client = new QueryClient();
+    const { result } = renderHook(() => useFavorites(), { wrapper: createWrapper(client) });
+    const otherKey = [...keys.favorites.swatches("user-1"), "fav-2"];
+    client.setQueryData(otherKey, [makeTag()]);
+    const updated = makeTag({ name: "Edited" });
+    api.patchTag.mockResolvedValue(updated);
+    let finish!: () => void;
+    const first = new Promise<FavoriteTag[]>((resolve) => { finish = () => resolve([makeTag()]); });
+    const queryFn = vi.fn().mockReturnValueOnce(first).mockResolvedValue([updated]);
+    const observer = new QueryObserver(client, { queryKey: swatchKey, queryFn });
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+      await act(async () => {
+        await result.current.updateTag(updated.id, { name: updated.name });
+        finish();
+      });
+      await waitFor(() => expect(client.getQueryData(swatchKey)).toEqual([updated]));
+      expect(client.getQueryData(otherKey)).toEqual([updated]);
+      expect(queryFn).toHaveBeenCalledTimes(2);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it("keeps project and tag changes when a stale refresh finishes last", async () => {
+    const project = {
+      id: "p", name: "Old", color: "blue", is_default: false, sort_order: 1, created_at: null,
+    } satisfies favoritesApi.FavoriteProject;
+    const client = new QueryClient();
+    api.listFavoriteProjects.mockResolvedValue([project]);
+    api.listTags.mockResolvedValue([makeTag()]);
+    const { result } = renderHook(() => useFavorites(), { wrapper: createWrapper(client) });
+    act(() => {
+      result.current.ensureProjectsLoaded();
+      result.current.ensureTagsLoaded();
+    });
+    await waitFor(() => expect(result.current.projects).toHaveLength(1));
+    await waitFor(() => expect(result.current.tags).toHaveLength(1));
+    let finish!: () => void;
+    const delayed = new Promise<void>((resolve) => { finish = resolve; });
+    api.listFavoriteProjects.mockReturnValueOnce(delayed.then(() => [project]));
+    api.listTags.mockReturnValueOnce(delayed.then(() => [makeTag()]));
+    const refresh = client.refetchQueries({ queryKey: keys.favorites.all });
+    expect(client.isFetching()).toBe(2);
+    api.patchProject.mockResolvedValue({ ...project, name: "New" });
+    api.deleteTag.mockResolvedValue(undefined);
+    await act(async () => {
+      await result.current.updateProject("p", { name: "New" });
+      await result.current.removeTag("tag-1");
+      finish();
+      await refresh;
+    });
+    expect(client.getQueryData(keys.favorites.projects("user-1"))).toEqual([{ ...project, name: "New" }]);
+    expect(client.getQueryData(keys.favorites.tags("user-1"))).toEqual([]);
+  });
+
+  it("retains the rest of the catalog when a tag is created during initial loading", async () => {
+    const existing = makeTag();
+    const created = { ...makeTag({ id: "b", name: "beta" }), created_at: null };
+    let finish!: (tags: FavoriteTag[]) => void;
+    api.listTags.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }))
+      .mockResolvedValue([existing, created]);
+    api.createTag.mockResolvedValue({ tag: created, created: true });
+    const { result } = renderHook(() => useFavorites(), { wrapper: createWrapper() });
+    act(() => result.current.ensureTagsLoaded());
+    await waitFor(() => expect(api.listTags).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await result.current.createTag("beta", "slate");
+      finish([existing]);
+    });
+    await waitFor(() => expect(result.current.tags).toEqual([existing, created]));
+  });
+
   it("createTag inserts into the sorted tag catalog; removeTag also strips per-favorite caches", async () => {
+    const client = new QueryClient();
     api.listTags.mockResolvedValue([makeTag({ id: "tag-b", name: "beta" })]);
     api.upsertFavorite.mockResolvedValue({
       favorite: makeFavorite({
@@ -310,7 +483,7 @@ describe("FavoritesContext catalogs", () => {
       created: true,
     });
     const { result } = renderHook(() => useFavorites(), {
-      wrapper: createWrapper(),
+      wrapper: createWrapper(client),
     });
 
     act(() => {
@@ -337,7 +510,7 @@ describe("FavoritesContext catalogs", () => {
         item_uuid: "uuid-1",
       });
     });
-    expect(result.current.tagsForFavorite("fav-1")).toHaveLength(1);
+    expect(client.getQueryData(swatchKey)).toHaveLength(1);
 
     api.deleteTag.mockResolvedValue(undefined);
     await act(async () => {
@@ -346,7 +519,7 @@ describe("FavoritesContext catalogs", () => {
     await waitFor(() =>
       expect(result.current.tags.map((t) => t.name)).toEqual(["alpha"]),
     );
-    expect(result.current.tagsForFavorite("fav-1")).toEqual([]);
+    expect(client.getQueryData(swatchKey)).toEqual([]);
   });
 
   it("project create/update/remove keep the catalog sorted and consistent", async () => {

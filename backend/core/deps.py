@@ -124,7 +124,7 @@ class SendFlagNotificationEmailProtocol(Protocol):
         message: str | None,
         request_follow_up: bool,
         issue_types: list[str],
-    ) -> None: ...
+    ) -> bool: ...
 
 
 class SetAuthCookiesProtocol(Protocol):

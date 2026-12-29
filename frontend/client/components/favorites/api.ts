@@ -3,8 +3,8 @@ import { apiPost } from "@/lib/api/client";
 
 import type { AgreementMetadata, SectionDetails } from "./types";
 
-/** Server-side cap on uuids per batch request. */
-const BATCH_LIMIT = 500;
+/** The favorites endpoints accept at most 500 IDs per read or write. */
+export const FAVORITES_BATCH_LIMIT = 500;
 
 /**
  * Looks up each unique uuid in one request per 500 uuids. Uuids the server
@@ -16,8 +16,8 @@ async function fetchInChunks<T>(
 ): Promise<Record<string, T | null>> {
   const unique = Array.from(new Set(uuids.filter(Boolean)));
   const out: Record<string, T | null> = {};
-  for (let i = 0; i < unique.length; i += BATCH_LIMIT) {
-    const chunk = unique.slice(i, i + BATCH_LIMIT);
+  for (let i = 0; i < unique.length; i += FAVORITES_BATCH_LIMIT) {
+    const chunk = unique.slice(i, i + FAVORITES_BATCH_LIMIT);
     let found: Record<string, T> = {};
     try {
       found = (await fetchChunk(chunk)) ?? {};

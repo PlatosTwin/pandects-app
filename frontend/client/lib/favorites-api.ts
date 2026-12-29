@@ -1,5 +1,5 @@
 import type { components } from "@shared/api.gen";
-import { apiDelete, apiGet, apiPatch, apiPost, apiPut, apiRequest } from "@/lib/api/client";
+import { apiDelete, apiGet, apiPatch, apiPost, apiRequest } from "@/lib/api/client";
 
 // Response types are generated from the backend spec (shared/api.gen.ts).
 type Schemas = components["schemas"];
@@ -196,17 +196,6 @@ export async function patchTag(
 
 export async function deleteTag(id: string): Promise<void> {
   await apiDelete<Schemas["FavoriteDeletedResponse"]>(`v1/me/tags/${id}`);
-}
-
-export async function setFavoriteTags(
-  favoriteId: string,
-  tagIds: string[],
-): Promise<FavoriteTag[]> {
-  const res = await apiPut<Schemas["FavoriteTagsResponse"]>(
-    `v1/me/favorites/${favoriteId}/tags`,
-    { tag_ids: tagIds },
-  );
-  return res.tags;
 }
 
 export async function getFavoriteTags(favoriteId: string): Promise<FavoriteTag[]> {

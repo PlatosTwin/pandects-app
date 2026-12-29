@@ -69,6 +69,8 @@ An internal apostrophe is part of the spelling. For example, `borrower's` requir
 
 For a company, use the exact name in `target` or `acquirer`. The [MCP tool](../mcp/technical-details.md#find-agreements) `search_agreements` also accepts a name prefix in `query`. On these REST endpoints, `query` or `sort_dir` returns HTTP 422. Use `sort_direction=asc` or `sort_direction=desc` to control the order.
 
+Use `target_counsel` or `acquirer_counsel` with a canonical law firm name. Omit the parameter if you have no name. A blank name returns HTTP 422. To find either side in REST, run one search per side and deduplicate the results by ID. The MCP agreement tools also accept `any_counsel`.
+
 ## Search by year and clause type
 
 Look up the `standard_id` in the [taxonomy](https://pandects.org/taxonomy) or call `/v1/taxonomy`. This request finds sections labeled Governing Law in 2023 filings.
@@ -79,12 +81,24 @@ curl -G "https://api.pandects.org/v1/sections" \
   -d page=1 -d page_size=10
 ```
 
-Add `-d year=2024` alongside `-d year=2023` to include both filing years. An unknown ID matches nothing. Only some agreements have taxonomy labels, so an empty result does not rule out the clause. To search the text across labeled and unlabeled agreements, leave out `standard_id`.
+Add `-d year=2024` alongside `-d year=2023` to include both filing years. For lists, repeat the exact parameter name for each value. Array keys such as `year[]` and `year[0]` return HTTP 422. Use a single value for `agreement_uuid`, `section_uuid`, and other scalar parameters. Conflicting values return HTTP 422.
+
+For keyword searches, use `text_query` and `text_match_mode`. The website's `q` and `match` keys return HTTP 422.
+
+An unknown ID matches nothing. Only some agreements have taxonomy labels, so an empty result does not rule out the clause. To search the text across labeled and unlabeled agreements, leave out `standard_id`.
 
 ```bash
 curl -G "https://api.pandects.org/v1/sections" \
   --data-urlencode "text_query=governing law" -d year=2023
 ```
+
+## Filter by private equity involvement
+
+Use `target_pe=true` for targets where a named private equity buyout sponsor holds a majority stake or controls the company. A minority investment alone does not qualify.
+
+Use `acquirer_pe=true` when the buyer is a sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name has `acquirer_pe=0`, even if its sponsor controls it.
+
+Both filters accept `true` and `false`. Responses use `1` for yes, `0` for no, and `null` for unknown. Omit the filter to include unknowns.
 
 ## Pagination and counts
 
@@ -92,13 +106,20 @@ Use `page` on both search endpoints. To search tax clauses, use `/v1/tax-clauses
 
 Keep the filters, sort order, and page size fixed. While `has_next` is true, pass `next_num` as `page`. With `text_query`, page 100 is the last page you can request. If more results remain, split the search into filing date ranges or use the [bulk download](https://pandects.org/bulk-data). Each range includes `filed_after` and excludes `filed_before`.
 
-`total_count` counts agreements on `/v1/search/agreements` and sections on `/v1/sections`. Even with `count_mode=exact`, check `total_count_is_approximate`. If `count_metadata.method` is `filtered_lower_bound`, report the total as a minimum.
+`total_count` counts agreements on `/v1/search/agreements` and sections on `/v1/sections`. Both searches require the agreement's latest XML to be verified. Even with `count_mode=exact`, check `total_count_is_approximate`. If `count_metadata.method` is `filtered_lower_bound`, report the total as a minimum.
 
 For a [list of agreements](../pandects/list-agreements.api.mdx) without a clause or text search, use `/v1/agreements`. Pass `next_cursor` as `cursor` while `has_next` is true. This endpoint accepts up to 100 rows per page. Use `/v1/search/agreements` for `standard_id` or `text_query`.
+
+The section list for one agreement and the tax clause lists for one agreement or section return the full list. For filtering or pagination, use the corresponding search endpoint. A misplaced filter or page parameter returns HTTP 422.
+
+- For sections, use `/v1/sections?agreement_uuid=<id>`.
+- For tax clauses, use `/v1/tax-clauses?agreement_uuid=<id>&include_rep_warranty=true` or `/v1/tax-clauses?section_uuid=<id>&include_rep_warranty=true`. Keep the flag to include representations and warranties, which the full lists include by default.
 
 ## Drill into an agreement
 
 Replace `<agreement_uuid>` with the `agreement_uuid` from a result to [retrieve the agreement](../pandects/get-agreement.api.mdx). Use an [API key](./getting-started.md#api-keys-and-access) for the full XML.
+
+The response always includes `year`, `target`, and `acquirer`. Each can be `null` when the filing date or a party name is unknown. Use `agreement_uuid` to join records.
 
 ```bash
 curl -H "X-API-Key: $PANDECTS_API_KEY" \
@@ -126,6 +147,8 @@ curl -fsS -D - -o /dev/null \
 Pass the hash to `GET /v1/changelog?dump_sha256=<hash>` to see the [changes for that release](./changelog.md). The hash identifies a release. It does not pin future API requests to it. For a reproducible local analysis, use the matching [dated database download](https://pandects.org/bulk-data).
 
 ## Taxonomy bootstrap
+
+Searches accept `standard_id` and `tax_standard_id` in any letter case. Selecting the tax representations branch or a node under it includes representations and warranties automatically. Pass `include_rep_warranty=false` to exclude them.
 
 ```bash
 curl "https://api.pandects.org/v1/taxonomy"

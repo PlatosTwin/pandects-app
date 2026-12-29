@@ -117,7 +117,7 @@ def register_agreements_routes(
         "agreements_search",
         "agreements_search",
         url_prefix="/v1/search/agreements",
-        description="Search agreements and return one result per deal with matched section previews.",
+        description="Return one result per agreement with previews of matching sections.",
     )
 
     @agreements_blp.route("")
@@ -139,6 +139,7 @@ def register_agreements_routes(
             if "standard_id" in request.args:
                 abort(400, description="The standard_id filter is not supported on /v1/agreements.")
             reject_unsupported_params(
+                args,
                 query="Use target or acquirer for parties.",
                 text_query="Use /v1/search/agreements for full-text search.",
                 page="Use the next_cursor from the previous response as cursor.",
@@ -171,6 +172,7 @@ def register_agreements_routes(
         @agreement_search_blp.response(200, AgreementSearchResponseSchema)
         def get(self, args: dict[str, object]) -> dict[str, object]:
             reject_unsupported_params(
+                args,
                 metadata="Omit metadata. Each result already includes the full agreement metadata.",
                 query="Use target or acquirer for an exact company name, or text_query for section text.",
                 sort_dir="Use sort_direction=asc or sort_direction=desc.",
@@ -225,6 +227,7 @@ def register_agreements_routes(
         )
         @agreements_blp.response(200, AgreementSectionIndexResponseSchema)
         def get(self, agreement_uuid: str) -> dict[str, object]:
+            reject_unsupported_params({}, alternative="For filtered or paginated sections, use /v1/sections?agreement_uuid=<id>.")
             payload = reads.list_agreement_sections(deps, agreement_uuid)
             if payload is None:
                 abort(404)
@@ -337,6 +340,9 @@ def register_agreements_routes(
         )
         @agreements_blp.response(200, TaxClauseListResponseSchema)
         def get(self, agreement_uuid: str) -> dict[str, object]:
+            reject_unsupported_params(
+                {}, alternative="For all clauses with pagination, use /v1/tax-clauses?agreement_uuid=<id>&include_rep_warranty=true."
+            )
             agreement_uuid = agreement_uuid.strip()
             if agreement_uuid == "":
                 abort(400, description="Invalid agreement_uuid.")
@@ -351,6 +357,9 @@ def register_agreements_routes(
         )
         @sections_blp.response(200, TaxClauseListResponseSchema)
         def get(self, section_uuid: str) -> dict[str, object]:
+            reject_unsupported_params(
+                {}, alternative="For all clauses with pagination, use /v1/tax-clauses?section_uuid=<id>&include_rep_warranty=true."
+            )
             section_uuid = section_uuid.strip()
             if not SECTION_ID_RE.match(section_uuid):
                 abort(400, description="Invalid section_uuid.")
@@ -359,6 +368,10 @@ def register_agreements_routes(
     def get_agreements_index() -> dict[str, object]:
         ctx = deps._current_access_context()
         args = deps._load_query(AgreementsIndexQueryArgsSchema())
+        reject_unsupported_params(
+            args,
+            alternative="Use query for a year or party name, or /v1/search/agreements for structured filters.",
+        )
         # `sort_direction` matches every other endpoint; `sort_dir` is the deprecated
         # spelling this endpoint used to require, and still works when it is the only one.
         sort_direction = args.get("sort_direction") or args.get("sort_dir") or "desc"

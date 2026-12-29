@@ -75,6 +75,7 @@ export default function TaxClauseCompare() {
   }
 
   const backRef = useRef<HTMLAnchorElement>(null);
+  const typeFilterRef = useRef<HTMLButtonElement>(null);
   const removeRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const removedIndex = useRef<number | null>(null);
   useLayoutEffect(() => {
@@ -96,12 +97,18 @@ export default function TaxClauseCompare() {
     replaceClauses([]);
   };
 
+  const showAllClauses = () => {
+    setTypeFilter("all");
+    typeFilterRef.current?.focus();
+  };
+
   const removeClause = (id: string, index: number) => {
     if (clauses.length === 1) return clearAll();
-    removedIndex.current = index;
     const next = clauses.filter((c) => c.id !== id);
     if (typeFilter !== "all" && !next.some((clause) => clause.tax_standard_ids.includes(typeFilter))) {
-      setTypeFilter("all");
+      showAllClauses();
+    } else {
+      removedIndex.current = index;
     }
     replaceClauses(next);
   };
@@ -186,7 +193,7 @@ export default function TaxClauseCompare() {
         <div className="flex min-w-0 flex-1 items-center gap-2 sm:max-w-64">
           <Filter className="hidden size-4 shrink-0 text-muted-foreground sm:block" aria-hidden="true" />
           <Select value={typeFilter} onValueChange={setTypeFilter}>
-            <SelectTrigger className="h-9 min-w-0" aria-label="Filter by tax type">
+            <SelectTrigger ref={typeFilterRef} className="h-9 min-w-0" aria-label="Filter by tax type">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -272,7 +279,7 @@ export default function TaxClauseCompare() {
       ) : (
         <p className="pt-4 text-sm text-muted-foreground">
           {clauses.length > 1 ? (
-            <button className="text-primary hover:underline" onClick={() => setTypeFilter("all")}>
+            <button type="button" className="text-primary hover:underline" onClick={showAllClauses}>
               Show all {clauses.length} clauses to compare
             </button>
           ) : "Select at least two clauses in tax search to find shared phrases."}

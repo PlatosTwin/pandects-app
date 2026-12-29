@@ -1,11 +1,12 @@
 import { Suspense, useId, useMemo, useState } from "react";
 
 import type { TrendsChartSeries } from "@/components/AgreementTrendsCharts";
+import { ChartDataTable } from "@/components/ChartDataTable";
 import { ChartPanel } from "@/components/ChartPanel";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { OWNERSHIP_SERIES_COLORS } from "@/lib/chart-palette";
-import { formatCount } from "@/lib/format-utils";
+import { annualShares } from "@/lib/chart-shares";
+import { formatCount, formatPercent } from "@/lib/format-utils";
 import type { AgreementTrendsResponse } from "@shared/insights";
 import { TrendsHeatmapTable } from "./TrendsHeatmapTable";
 import {
@@ -100,7 +101,7 @@ export function OwnershipStructurePanel({
         id={mixDescriptionId}
         title="Public vs. Private Target Mix Over Time"
         description={
-          <span className="prose-copy">Share of public vs. private targets by filing year.</span>
+          <span className="prose-copy">Share of {mixMetric === "deal_count" ? "agreements" : "reported value"} by target type and filing year.</span>
         }
         controls={
           <MetricSwitch<OwnershipMetric>
@@ -113,37 +114,21 @@ export function OwnershipStructurePanel({
         }
         mobileExpand={() => mixChart(true)}
       >
-        <p id={mixTableId} className="sr-only">
-          100 percent stacked area chart showing public-target and private-target share by filing
-          year.
-        </p>
         {mixChart(false)}
-        <details className="text-sm">
-          <summary className="w-fit cursor-pointer py-2 font-medium text-primary">
-            View annual {mixMetric === "deal_count" ? "deal counts" : "transaction values"}
-          </summary>
-          <Table className="tabular-nums">
-            <caption className="sr-only">
-              {mixMetric === "deal_count" ? "Deal count" : "Total transaction value in USD"} by target type and filing year
-            </caption>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Filing year</TableHead>
-                <TableHead className="text-right">Public targets</TableHead>
-                <TableHead className="text-right">Private targets</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {mixChartData.map(row => (
-                <TableRow key={row.year}>
-                  <TableCell>{row.year}</TableCell>
-                  <TableCell className="text-right">{formatMix(row.public)}</TableCell>
-                  <TableCell className="text-right">{formatMix(row.private)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </details>
+        <ChartDataTable
+          id={mixTableId}
+          prerender
+          summary={`View annual ${mixMetric === "deal_count" ? "agreement counts" : "transaction values"} by target type`}
+          caption={`${mixMetric === "deal_count" ? "Agreement count" : "Total transaction value in USD"} and share by target type and filing year`}
+          columns={["Filing year", "Public targets", "Public share", "Private targets", "Private share"]}
+          rows={mixChartData.map(row => {
+            const shares = annualShares(row, OWNERSHIP_SERIES);
+            return {
+              label: row.year,
+              values: [formatMix(row.public), formatPercent(shares.public), formatMix(row.private), formatPercent(shares.private)],
+            };
+          })}
+        />
       </ChartPanel>
 
       <ChartPanel
@@ -151,16 +136,29 @@ export function OwnershipStructurePanel({
         title="Public vs. Private Deal Size"
         description={
           <span className="prose-copy">
-            Median deal value by year; shaded bands show the 25th to 75th percentile range.
+            The line shows the median positive price by filing year. Shading covers the 25th to 75th percentiles.
           </span>
         }
         mobileExpand={() => dealSizeChart(true)}
       >
-        <p id={dealSizeTableId} className="sr-only">
-          Line chart showing median reported deal size with 25th to 75th percentile bands for
-          public and private targets by filing year.
-        </p>
         {dealSizeChart(false)}
+        <ChartDataTable
+          id={dealSizeTableId}
+          summary="View annual medians and percentiles by target type"
+          caption="Positive transaction prices in USD by target type and filing year"
+          columns={[
+            "Filing year", "Public 25th percentile", "Public median", "Public 75th percentile",
+            "Private 25th percentile", "Private median", "Private 75th percentile",
+          ]}
+          rows={ownership.deal_size_by_year.map(row => ({
+            label: row.year,
+            // Plotting a band uses zero for a missing bound. Keep the actual observations here.
+            values: [
+              row.public_p25_transaction_value, row.public_median_transaction_value, row.public_p75_transaction_value,
+              row.private_p25_transaction_value, row.private_median_transaction_value, row.private_p75_transaction_value,
+            ].map(value => value === null ? null : formatMoney(value)),
+          }))}
+        />
       </ChartPanel>
 
       <ChartPanel
@@ -168,7 +166,7 @@ export function OwnershipStructurePanel({
         title="Target Type by Buyer Type"
         description={
           <span className="prose-copy">
-            Deal count or median deal value for each pairing of target type and buyer type.
+            Agreement count or median positive price by target and buyer type.
           </span>
         }
         controls={
@@ -180,7 +178,7 @@ export function OwnershipStructurePanel({
             ariaLabel="Target type by buyer type metric"
           />
         }
-        footnote="Private targets include PE-backed targets. Private-equity buyers are broken out separately from private strategic buyers."
+        footnote="Private targets include PE-controlled companies. Private equity buyers include sponsors, their funds, and their acquisition vehicles. A portfolio company buying in its own name counts under its own company type."
       >
         <TrendsHeatmapTable
           caption="Target type by buyer type heatmap"
@@ -188,7 +186,7 @@ export function OwnershipStructurePanel({
           rowLabel="Target type"
           columns={matrixRows.columns.map((item) => item.label)}
           formatterLabel={
-            matrixMetric === "deal_count" ? "Deal count" : "Median value"
+            matrixMetric === "deal_count" ? "Agreement count" : "Median value"
           }
           getCell={(rowLabel, columnLabel) => {
             const rowKey = matrixRows.rows.find((item) => item.label === rowLabel)?.key ?? "";

@@ -13,8 +13,6 @@ import { lazy, type LazyExoticComponent, type ComponentType } from "react";
 export interface RouteEntry {
   path: string;
   component: LazyExoticComponent<ComponentType<unknown>>;
-  /** When true, wrap the element in <ProtectedRoute>. */
-  protected?: boolean;
   /** When true, this is the catch-all; placed last regardless of array order. */
   catchAll?: boolean;
   /**
@@ -44,6 +42,17 @@ export type RouteShell =
 const lazyPage = <T extends ComponentType<unknown>>(
   loader: () => Promise<{ default: T }>,
 ) => lazy(loader) as LazyExoticComponent<ComponentType<unknown>>;
+
+// Load the session guard alongside the private page that needs it.
+// Public routes can skip both downloads.
+const protectedPage = (load: () => Promise<{ default: ComponentType }>) =>
+  lazyPage(async () => {
+    const [{ ProtectedRoute }, { default: Page }] = await Promise.all([
+      import("@/components/auth/ProtectedRoute"),
+      load(),
+    ]);
+    return { default: () => <ProtectedRoute><Page /></ProtectedRoute> };
+  });
 
 export const ROUTES: ReadonlyArray<RouteEntry> = [
   {
@@ -136,26 +145,22 @@ export const ROUTES: ReadonlyArray<RouteEntry> = [
   },
   {
     path: "/account",
-    component: lazyPage(() => import("@/pages/Account")),
-    protected: true,
+    component: protectedPage(() => import("@/pages/Account")),
     shell: "settings",
   },
   {
     path: "/account/settings",
-    component: lazyPage(() => import("@/pages/AccountSettings")),
-    protected: true,
+    component: protectedPage(() => import("@/pages/AccountSettings")),
     shell: "settings",
   },
   {
     path: "/account/excerpts",
-    component: lazyPage(() => import("@/pages/SavedExcerpts")),
-    protected: true,
+    component: protectedPage(() => import("@/pages/SavedExcerpts")),
     shell: "settings",
   },
   {
     path: "/favorites",
-    component: lazyPage(() => import("@/pages/Favorites")),
-    protected: true,
+    component: protectedPage(() => import("@/pages/Favorites")),
   },
   {
     path: "/privacy-policy",
@@ -189,9 +194,8 @@ export const ROUTES: ReadonlyArray<RouteEntry> = [
   },
   {
     path: "/oauth/consent",
-    component: lazyPage(() => import("@/pages/OAuthConsent")),
+    component: protectedPage(() => import("@/pages/OAuthConsent")),
     shell: "form",
-    protected: true,
   },
   {
     path: "*",

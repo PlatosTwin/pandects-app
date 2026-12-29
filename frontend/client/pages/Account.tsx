@@ -38,10 +38,10 @@ function AccountPage() {
     keyFilter: selectedUsageKey,
   });
   const { apiKeys, usageByDay, usageTotal, usageKeyFilter } = account;
-  const accountDataError = account.error;
+  const accountDataError = account.keysError;
   const accountDataLoading = account.loading;
   const reloadAccountData = account.reload;
-  const refreshAccountData = account.invalidate;
+  const { reloadAfterKeyChange } = account;
 
   const [newKeyName, setNewKeyName] = useState("");
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
@@ -61,12 +61,12 @@ function AccountPage() {
 
   const redactedReminder = useMemo(() => {
     if (status !== "authenticated") return null;
-    if (hasAnyKey) return null;
+    if (!account.keysLoaded || accountDataError || hasAnyKey) return null;
     return "Create an API key to use the API programmatically.";
-  }, [status, hasAnyKey]);
+  }, [status, account.keysLoaded, accountDataError, hasAnyKey]);
 
-  const accountDataBootstrapping = !!user && !account.loaded && !accountDataError;
-  const accountWakeLoading = account.wakePending && !account.loaded && !accountDataError;
+  const accountDataBootstrapping = !!user && !account.keysLoaded && !accountDataError;
+  const accountWakeLoading = account.wakePending && accountDataBootstrapping;
   const activeApiKeys = useMemo(() => apiKeys.filter((key) => !key.revoked_at), [apiKeys]);
   const revokedApiKeys = useMemo(() => apiKeys.filter((key) => !!key.revoked_at), [apiKeys]);
   const usageKeyOptions = useMemo(() => {
@@ -101,7 +101,7 @@ function AccountPage() {
     setApiKeysPending(true);
     try {
       await revokeApiKey(revokeTargetKey.id);
-      await refreshAccountData();
+      await reloadAfterKeyChange();
       setRevokeDialogOpen(false);
       setRevokeTargetKey(null);
       toast({ title: "API key revoked" });
@@ -113,7 +113,7 @@ function AccountPage() {
     } finally {
       setApiKeysPending(false);
     }
-  }, [refreshAccountData, revokeTargetKey]);
+  }, [reloadAfterKeyChange, revokeTargetKey]);
 
   const openPermanentDeleteDialog = useCallback((key: ApiKeySummary) => {
     setPermanentDeleteTargetKey(key);
@@ -129,7 +129,7 @@ function AccountPage() {
     setApiKeysPending(true);
     try {
       await permanentlyDeleteApiKey(permanentDeleteTargetKey.id);
-      await refreshAccountData();
+      await reloadAfterKeyChange();
       setPermanentDeleteDialogOpen(false);
       setPermanentDeleteTargetKey(null);
       toast({ title: "API key deleted" });
@@ -141,7 +141,7 @@ function AccountPage() {
     } finally {
       setApiKeysPending(false);
     }
-  }, [refreshAccountData, permanentDeleteTargetKey]);
+  }, [reloadAfterKeyChange, permanentDeleteTargetKey]);
 
   const submitNewApiKey = useCallback(async () => {
     trackEvent("api_key_new_click", { from_path: "/account" });
@@ -152,7 +152,7 @@ function AccountPage() {
       setCreateKeyDialogOpen(false);
       setNewKeyName("");
       setRevealedKey(created.api_key_plaintext);
-      await refreshAccountData();
+      await reloadAfterKeyChange();
     } catch (err) {
       toast({
         title: "Failed to create API key",
@@ -161,7 +161,7 @@ function AccountPage() {
     } finally {
       setApiKeysPending(false);
     }
-  }, [refreshAccountData, newKeyName]);
+  }, [reloadAfterKeyChange, newKeyName]);
 
   return (
     <AccountShell
@@ -191,6 +191,7 @@ function AccountPage() {
             apiKeysPending={apiKeysPending}
             setApiKeysPending={setApiKeysPending}
             reloadAccountData={reloadAccountData}
+            keysLoaded={account.keysLoaded}
             accountDataLoading={accountDataLoading}
             accountDataBootstrapping={accountDataBootstrapping}
             accountWakeLoading={accountWakeLoading}
@@ -210,13 +211,15 @@ function AccountPage() {
             setUsagePeriod={setUsagePeriod}
             usageKeyFilter={usageKeyFilter}
             setUsageKeyFilter={setUsageKeyFilter}
-            usageTotal={usageTotal}
+            usageTotal={account.loaded ? usageTotal : null}
+            usageError={account.error}
+            onRetry={account.invalidate}
             selectedUsageKeyLabel={selectedUsageKeyLabel}
             usageKeyOptions={usageKeyOptions}
             usageChartData={usageChartData}
             usageXAxisIncludesYear={usageXAxisIncludesYear}
             accountDataBootstrapping={accountDataBootstrapping}
-            accountWakeLoading={accountWakeLoading}
+            accountWakeLoading={account.wakePending}
           />
         </div>
       )}

@@ -52,6 +52,18 @@ case "$1 $2" in
     if [ "$3 $4" = "--app ${DB_APP:-pandects-db}" ]; then
       echo '[{"id": "db1", "region": "iad", "config": {"guest": {"cpu_kind": "shared", "cpus": 2, "memory_mb": 1024}}}]'
     elif [ -s "$STUB_LOG.machine" ]; then
+      if [ -n "$FAKE_MACHINE_STATES" ]; then
+        poll=$(grep -c "^fly machine list --app $4 " "$STUB_LOG")
+        state=$(printf '%s\\n' "$FAKE_MACHINE_STATES" | sed -n "${poll}p")
+        case "$state" in
+          missing) echo '[]'; exit 0 ;;
+          error) exit 1 ;;
+          started|stopped)
+            printf '[{"id":"restore1","name":"%s","state":"%s"}]\\n' "$(cat "$STUB_LOG.machine")" "$state"
+            exit 0
+            ;;
+        esac
+      fi
       printf '[{"id":"restore1","name":"%s","state":"stopped","events":[{"type":"exit","request":{"exit_event":{"exit_code":%s}}}]}]\\n' "$(cat "$STUB_LOG.machine")" "${FAKE_EXIT:-0}"
     else
       echo '[]'
@@ -396,7 +408,48 @@ class RestoreProdGuardTests(unittest.TestCase):
         self.assertNotIn("local-shell-password", result.stdout + result.stderr)
         self.assertIn("is not used", result.stdout)
         self.assertIn("fly scale vm performance-2x", s.stub_log())
+        self.assertNotIn("fly scale vm shared-cpu-2x", s.stub_log())
+        self.assertRegex(result.stderr, r"Look for restore-[a-f0-9]{32} by name")
         self.assertNotIn("serving activate", s.stub_log())
+
+    def test_unconfirmed_restore_preserves_the_machine_and_db_size(self) -> None:
+        for overrides in (
+            {"FAKE_MACHINE_STATES": "missing"},
+            {"FAKE_MACHINE_STATES": "error"},
+            {"RESTORE_TIMEOUT_SECS": "0"},
+        ):
+            with self.subTest(overrides=overrides):
+                s = self._scratch()
+                s.env.update(FAKE_RESTORE="yes", **overrides)
+                result = self._restore(s, f"registry.fly.io/pandects-bulk:bulk-{s.commits['main']}")
+                self.assertNotEqual(result.returncode, 0)
+                log = s.stub_log()
+                self.assertEqual(log.count("fly machine run"), 1)
+                self.assertNotIn("fly machine destroy", log)
+                self.assertNotIn("fly scale vm shared-cpu-2x", log)
+                self.assertNotIn("serving activate", log)
+                self.assertNotIn("npm ", log)
+                self.assertIn("Do not repeat the restore or upload", result.stderr)
+                if "FAKE_MACHINE_STATES" in overrides:
+                    self.assertRegex(result.stderr, r"Look for restore-[a-f0-9]{32} by name")
+                    self.assertIn("fly machine list --app pandects-bulk", result.stderr)
+                else:
+                    self.assertIn("fly logs --app pandects-bulk --machine restore1", result.stderr)
+
+    def test_polling_resumes_if_the_machine_reappears_or_is_still_running(self) -> None:
+        # The first lookup gets the ID. After the sequence the stub reports exit 0.
+        for state in ("missing", "stopped"):
+            with self.subTest(state=state):
+                s = self._scratch()
+                states = ["started", state] + ["started"] * 7
+                s.env.update(FAKE_RESTORE="yes", FAKE_MACHINE_STATES="\n".join(states))
+                result = self._restore(s, f"registry.fly.io/pandects-bulk:bulk-{s.commits['main']}")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                log = s.stub_log()
+                self.assertEqual(log.count("fly machine list --app pandects-bulk"), len(states) + 1)
+                self.assertLess(log.rindex("fly machine list"), log.index("fly machine destroy"))
+                self.assertLess(log.index("fly machine destroy"), log.index("fly scale vm shared-cpu-2x"))
+                self.assertEqual(log.count("serving activate"), 1)
 
     def test_db_sql_keeps_the_password_off_the_mariadb_command_line(self) -> None:
         script = (_BULK / "restore_prod.sh").read_text()
@@ -419,7 +472,10 @@ class RestoreProdGuardTests(unittest.TestCase):
         self.assertEqual(log.count("serving prepare"), 1)
         self.assertLess(log.index("serving prepare"), log.index("fly scale vm performance-2x"))
         self.assertIn(f"--env EXPECTED_PUBLIC_SHA256={_PUBLIC_SHA} ", self._run_lines(s)[0])
-        activation = f"serving activate {_PUBLIC_SHA}"
+        attempt = log.split("serving prepare ")[1].splitlines()[0]
+        self.assertRegex(attempt, r"^restore-[a-f0-9]{32}$")
+        self.assertIn(f"--name {attempt} ", self._run_lines(s)[0])
+        activation = f"serving activate {_PUBLIC_SHA} {attempt}"
         self.assertEqual(log.count(activation), 1)
         scale_down = log.index("fly scale vm shared-cpu-2x")
         self.assertLess(log.index("ticking"), scale_down)
@@ -434,8 +490,9 @@ class RestoreProdGuardTests(unittest.TestCase):
         self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
         self.assertIn("Database restore succeeded", result.stderr)
         self.assertIn("Do not repeat the restore or upload", result.stderr)
+        attempt = s.stub_log().split("serving prepare ")[1].splitlines()[0]
         self.assertIn(
-            f"bulk/.venv/bin/python3 bulk/serving_version.py activate {_PUBLIC_SHA} "
+            f"bulk/.venv/bin/python3 bulk/serving_version.py activate {_PUBLIC_SHA} {attempt} "
             "&& npm --prefix frontend run capture:insights",
             result.stderr,
         )
@@ -475,20 +532,32 @@ class RestoreProdGuardTests(unittest.TestCase):
                 self.assertIn("serving prepare", s.stub_log())
                 self.assertNotIn("serving activate", s.stub_log())
                 self.assertNotIn("npm ", s.stub_log())
+                self.assertIn("fly scale vm shared-cpu-2x", s.stub_log())
                 if overrides.get("FAKE_EXIT") == "null":
                     self.assertNotIn("fly machine destroy", s.stub_log())
                     self.assertIn("Do not repeat the restore or upload", result.stderr)
                     self.assertNotIn("fix and rerun", result.stdout)
                     self.assertEqual(s.stub_log().splitlines().count("5"), 6)
 
+    def test_alternate_worker_cannot_target_production(self) -> None:
+        for overrides in ({"BULK_APP": "test-bulk"}, {"DB_APP": "Pandects-DB", "BULK_APP": "test-bulk"}):
+            with self.subTest(overrides=overrides):
+                s = self._scratch()
+                s.env.update(overrides)
+                result = self._restore(s, f"registry.fly.io/test-bulk:bulk-{s.commits['main']}")
+                self._assert_refused_before_scaling(s, result)
+                self.assertIn("Production restores require BULK_APP=pandects-bulk", result.stderr)
+                self.assertEqual(s.stub_log(), "")
+
     def test_nonproduction_restore_skips_release_marker_and_capture(self) -> None:
-        for overrides in ({"DB_APP": "test-db"}, {"BULK_APP": "test-bulk"}):
+        for overrides in ({"DB_APP": "test-db"}, {"DB_APP": "test-db", "BULK_APP": "test-bulk"}):
             with self.subTest(overrides=overrides):
                 s = self._scratch()
                 s.env.update(FAKE_RESTORE="yes", EXPECTED_PUBLIC_SHA256=_PUBLIC_SHA)
                 s.env.update(overrides)
                 result = self._restore(s, f"registry.fly.io/pandects-bulk:bulk-{s.commits['main']}")
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("--env MARIADB_HOST=test-db.internal ", self._run_lines(s)[0])
                 self.assertIn("--env EXPECTED_PUBLIC_SHA256= ", self._run_lines(s)[0])
                 self.assertNotIn("serving ", s.stub_log())
                 self.assertNotIn("npm ", s.stub_log())

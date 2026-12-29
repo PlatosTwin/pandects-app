@@ -15,7 +15,9 @@ import { usePipelineProgress } from "./sources-methods/use-pipeline-progress";
 
 const NAV_ITEMS = [
   { id: "overview", label: "Overview" },
-  { id: "data-pipeline-architecture", label: "Data Pipeline Architecture" },
+  { id: "gaps-and-callouts", label: "Coverage and limitations" },
+  { id: "data-pipeline-architecture", label: "Pipeline Architecture" },
+  { id: "validations", label: "Validations" },
   { id: "ml-models", label: "ML Models" },
   {
     id: "exhibit-model",
@@ -28,8 +30,6 @@ const NAV_ITEMS = [
     indent: true,
   },
   { id: "tagging-model", label: "Tagging Model", indent: true },
-  { id: "gaps-and-callouts", label: "Gaps and Other Call Outs" },
-  { id: "validations", label: "Validations" },
 ];
 
 export default function SourcesMethods() {
@@ -105,6 +105,8 @@ export default function SourcesMethods() {
       <article className="min-w-0 space-y-12 leading-relaxed wrap-anywhere">
         <OverviewSection />
 
+        <GapsSection />
+
         <PipelineSection
           pipelineRef={pipelineRef}
           progressRef={progressRef}
@@ -113,11 +115,9 @@ export default function SourcesMethods() {
           pipelineLine={pipelineLine}
         />
 
-        <MlModelsSection metricsRef={metricsRef} metricsData={metricsData} />
-
-        <GapsSection />
-
         <ValidationsSection />
+
+        <MlModelsSection metricsRef={metricsRef} metricsData={metricsData} />
       </article>
     </PageShell>
   );

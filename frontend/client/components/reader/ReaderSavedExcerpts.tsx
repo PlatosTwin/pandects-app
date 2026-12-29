@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { Link } from "react-router-dom";
 import { ArrowRight, Bookmark, Pin, PinOff } from "lucide-react";
 import { ExcerptActions } from "@/components/favorites/ExcerptActions";
 import { contextString } from "@/components/favorites/helpers";
@@ -69,7 +70,7 @@ export function ReaderSavedExcerpts({ pins, userId, agreementUuid, requestedId, 
         const { favorite, quote, title } = passage;
         const location = favorite.context?.location;
         const canPin = isExcerptLocation(location);
-        const pinned = canPin && pins.find(location);
+        const pinned = canPin && pins.find({ quote, location });
         const pinLabel = pinned ? "Unpin from top" : "Pin to top";
         return (
           <li key={favorite.id} className="space-y-2 px-4 py-3 wrap-anywhere">
@@ -128,7 +129,7 @@ export function ReaderSavedExcerpts({ pins, userId, agreementUuid, requestedId, 
         <PopoverContent align="end" collisionPadding={12} aria-label="Saved in this agreement" className={panel}>
           <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
             <h2 className="font-medium">Saved in this agreement</h2>
-            <a href="/account/excerpts" className="text-primary hover:underline">All excerpts</a>
+            <Link to="/account/excerpts" className="text-primary hover:underline">All excerpts</Link>
           </div>
           {excerpts.isError && <p role="alert" className="p-4">
             Couldn’t load excerpts. <button className="text-primary underline" onClick={() => void excerpts.refetch()}>Retry</button>

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 import type { ChangelogResponse } from "../shared/insights";
+import { filingYearTotals } from "../shared/filing-years.ts";
 import index from "../client/data/agreement-index.json" with { type: "json" };
 import dumps from "./published-dumps.json" with { type: "json" };
 
@@ -29,13 +30,7 @@ const recent = releases.slice(0, 3).map(({ version, stats, dump_key, dump_sha256
 });
 const { agreement_index_summary: count, sections } = recent[0].stats.row_counts;
 // Send only the chart points to the homepage. Keep the full index in its lazy route.
-const processed = new Map<number, number>();
-if (index.sha256 === dumps[0].sha256) {
-  for (const { year, color, count } of index.status.years) {
-    processed.set(year, (processed.get(year) ?? 0) + (color === "green" ? count : 0));
-  }
-}
-const filingYears = [...processed].sort(([a], [b]) => a - b);
+const filingYears = index.sha256 === dumps[0].sha256 ? filingYearTotals(index.dealTypes.years) : [];
 const snapshot = {
   count, sections, filingYears,
   summary: index.sha256 === dumps[0].sha256 ? index.summary : null,

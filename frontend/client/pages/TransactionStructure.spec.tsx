@@ -234,17 +234,22 @@ describe("TransactionStructure page", () => {
       `the other ${steps.length - 1} steps and the structure after the closing`,
     );
     const signIn = screen.getByRole("link", { name: "Sign in" });
-    expect(signIn.getAttribute("href")).toMatch(/^\/account/);
+    const path = `/agreements/${VMWARE}/transaction-structure`;
+    expect(signIn.getAttribute("href")).toBe(`/login?next=${encodeURIComponent(path)}`);
   });
 
   it("keeps the preview to one figure in the figures view", () => {
     served.current = previewOf(chart);
-    renderPage("?view=figures");
+    const view = "?view=figures#figure-heading";
+    renderPage(view);
 
     expect(drawings()).toHaveLength(1);
     press("ArrowRight");
     expect(figureHeading()).toBe(steps[0].title);
     expect(screen.getByRole("complementary", { name: "Preview" })).toBeTruthy();
+    const signIn = screen.getByRole("link", { name: "Sign in" });
+    const path = `/agreements/${VMWARE}/transaction-structure${view}`;
+    expect(signIn.getAttribute("href")).toBe(`/login?next=${encodeURIComponent(path)}`);
   });
 
   it("lets a wide drawing keep the arrow keys while it has focus", () => {

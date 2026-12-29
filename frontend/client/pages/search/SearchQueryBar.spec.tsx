@@ -106,6 +106,14 @@ it("uses the starter query after leaving an unfinished draft", async () => {
   expect(screen.getByDisplayValue("reverse termination fee")).toBeTruthy();
 });
 
+it("discards an unsubmitted keyword when a starter has no keyword", async () => {
+  showSearch("/search", false);
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "indemnity" } });
+  fireEvent.click(await screen.findByRole("link", { name: /^Deals from 2025/ }));
+  expect(await screen.findByText("0 agreements")).toBeTruthy();
+  expect(screen.getByRole<HTMLInputElement>("searchbox").value).toBe("");
+});
+
 it("keeps the editor open for invalid input and folds it only on a valid submit", async () => {
   showSearch("/search");
   const input = screen.getByRole("searchbox");

@@ -4,15 +4,13 @@ import { PageShell } from "@/components/PageShell";
 import { Button } from "@/components/ui/button";
 import { LegalAcceptancePrompt } from "@/components/auth/LegalAcceptancePrompt";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
-import { useAuth } from "@/hooks/use-auth";
 import {
   completeZitadelWebsiteAuth,
   finalizeZitadelWebsiteAuth,
   type McpTokenResult,
 } from "@/lib/auth-api";
-import { setSessionToken } from "@/lib/auth-session";
-import { authSessionTransport } from "@/lib/auth-transport";
-import { navigateToNextPath, safeNextPath } from "@/lib/auth-next";
+import { useFinishSession } from "@/components/auth/SessionRecovery";
+import { safeNextPath } from "@/lib/auth-next";
 import { navigateToMcpTokenResult } from "@/lib/mcp-token-result";
 import {
   AUTH_WAKEUP_MESSAGE,
@@ -30,7 +28,7 @@ type CallbackState =
 
 export default function AuthZitadelCallback() {
   const navigate = useNavigate();
-  const { refresh } = useAuth();
+  const { finishSession, recovery } = useFinishSession();
   const [state, setState] = useState<CallbackState>({ kind: "working" });
   const [legalAccepted, setLegalAccepted] = useState(false);
   const [legalCheckedAtMs, setLegalCheckedAtMs] = useState<number | null>(null);
@@ -45,20 +43,6 @@ export default function AuthZitadelCallback() {
     // double-invoked effects consuming it twice in dev.
     if (exchangeStartedRef.current) return;
     exchangeStartedRef.current = true;
-
-    const finishSession = async (payload: {
-      next_path: string;
-      session_token?: string;
-    }) => {
-      if (authSessionTransport() === "bearer") {
-        if (!payload.session_token) {
-          throw new Error("Missing session token.");
-        }
-        setSessionToken(payload.session_token);
-      }
-      await refresh();
-      navigateToNextPath(navigate, payload.next_path, { replace: true });
-    };
 
     const finishMcpToken = async (payload: McpTokenResult) => {
       navigateToMcpTokenResult(navigate, payload);
@@ -136,7 +120,7 @@ export default function AuthZitadelCallback() {
     };
 
     void handleCallback();
-  }, [navigate, refresh, search]);
+  }, [finishSession, navigate, search]);
 
   const submitLegal = async () => {
     if (state.kind !== "legal" || !legalCheckedAtMs) return;
@@ -159,14 +143,7 @@ export default function AuthZitadelCallback() {
         throw new Error("Could not finish sign-in.");
       }
       setWakePending(false);
-      if (authSessionTransport() === "bearer") {
-        if (!result.session_token) {
-          throw new Error("Missing session token.");
-        }
-        setSessionToken(result.session_token);
-      }
-      await refresh();
-      navigateToNextPath(navigate, result.next_path, { replace: true });
+      await finishSession(result);
     } catch (err) {
       const message = errorMessage(err, String(err));
       setWakePending(false);
@@ -176,6 +153,7 @@ export default function AuthZitadelCallback() {
     }
   };
 
+  if (recovery) return recovery;
   return (
     <PageShell
       layout="form"

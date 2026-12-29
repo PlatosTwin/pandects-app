@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link, MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("@/components/StarButton", () => ({ StarButton: () => <span data-testid="star" /> }));
-vi.mock("@/components/FlagAsInaccurateButton", () => ({
-  FlagAsInaccurateButton: () => <span data-testid="flag" />,
-}));
+const submitFlag = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ status: "authenticated" }) }));
+vi.mock("@/lib/auth-api", () => ({ flagAsInaccurate: submitFlag }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 
 import { SearchResultsTable, type SearchResultsTableProps } from "@/components/search/SearchResultsTable";
@@ -18,6 +18,8 @@ import {
   type TransactionResultsListProps,
 } from "@/components/search/TransactionResultsList";
 import { createEmptySearchFilters } from "@/lib/url-params";
+import { TRANSACTION_PRICE_OPTIONS } from "@/lib/constants";
+import { ValueRangeFilter, YearRangeFilter } from "./RangeFacets";
 import { SearchReturn, useSearchReturn } from "./search-return";
 import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
 import { parseAgreementOrigin } from "@/lib/agreement-links";
@@ -28,6 +30,7 @@ import type { TransactionSearchResult } from "@shared/transactions";
 
 afterEach(() => {
   cleanup();
+  submitFlag.mockClear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -40,10 +43,72 @@ function wrap(children: ReactNode) {
   );
 }
 
+describe("range resets", () => {
+  function renderRanges(initial = createEmptySearchFilters()) {
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+    onTestFinished(() => { Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"); });
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    const change = vi.fn();
+    function Filters() {
+      const [filters, setFilters] = useState(initial);
+      const apply = (field: string, values: string[]) => {
+        change(field, values);
+        setFilters((current) => ({ ...current, [field]: values }));
+      };
+      return <>
+        <YearRangeFilter years={filters.year ?? []} onChange={(years) => apply("year", years)} />
+        <ValueRangeFilter filters={filters} onChange={apply} />
+      </>;
+    }
+    render(<Filters />);
+    return change;
+  }
+
+  async function choose(control: string, choice: string | RegExp) {
+    fireEvent.keyDown(screen.getByRole("combobox", { name: control }), { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name: choice }));
+  }
+
+  it.each(["from", "to"])("clears a one-sided year range when Year %s returns to Any", async (bound) => {
+    const change = renderRanges();
+    await choose(`Year ${bound}`, "2021");
+    await choose(`Year ${bound}`, "Any");
+    expect(change).toHaveBeenLastCalledWith("year", []);
+  });
+
+  it("drops an implicit minimum but keeps an explicit $0 when removing a price ceiling", async () => {
+    const change = renderRanges();
+    await choose("Total value to", "$1B");
+    await choose("Total value to", "Max");
+    expect(change).toHaveBeenLastCalledWith("transaction_price_total", []);
+    await choose("Total value from", "$0");
+    await choose("Total value to", "$1B");
+    await choose("Deal value component", "Cash value");
+    await choose("Cash value to", "$1B");
+    await choose("Cash value to", "Max");
+    expect(change).toHaveBeenLastCalledWith("transaction_price_cash", []);
+    await choose("Deal value component", /^Total deal value/);
+    await choose("Total value to", "Max");
+    expect(change).toHaveBeenLastCalledWith("transaction_price_total", TRANSACTION_PRICE_OPTIONS);
+  });
+
+  it("can clear one-sided ranges after reopening filters from a link", async () => {
+    const change = renderRanges({
+      year: ["2000", "2001"],
+      transaction_price_cash: TRANSACTION_PRICE_OPTIONS.slice(0, 3),
+    });
+    await choose("Year to", "Any");
+    expect(change).toHaveBeenLastCalledWith("year", []);
+    await choose("Cash value to", "Max");
+    expect(change).toHaveBeenLastCalledWith("transaction_price_cash", []);
+  });
+});
+
 describe("SearchSidebar", () => {
   function renderRail(overrides: Partial<SearchSidebarProps> = {}) {
     const props: SearchSidebarProps = {
       mode: "sections",
+      taxTree: {},
       filters: {
         ...createEmptySearchFilters(),
         year: ["2022", "2023"],
@@ -64,6 +129,30 @@ describe("SearchSidebar", () => {
     wrap(<SearchSidebar {...props} />);
     return props;
   }
+
+  it("links the desktop and mobile triggers to their own filter groups", () => {
+    renderRail({ variant: "rail" });
+    renderRail({ variant: "sheet" });
+    const panels = screen.getAllByRole("region", { name: "Search filters" });
+    expect(panels).toHaveLength(2);
+    for (const panel of panels) {
+      const trigger = within(panel).getByRole("button", { name: "Parties" });
+      fireEvent.click(trigger);
+      const target = document.getElementById(trigger.getAttribute("aria-controls")!);
+      expect(panel.contains(target)).toBe(true);
+    }
+  });
+
+  it("distinguishes sponsor control of a target from a sponsor buying directly", () => {
+    const props = renderRail();
+    fireEvent.click(screen.getByRole("button", { name: "Parties" }));
+    const target = screen.getByRole("group", { name: "PE-controlled target" });
+    const buyer = screen.getByRole("group", { name: "PE sponsor buyer" });
+    fireEvent.click(within(target).getByRole("checkbox", { name: "Yes" }));
+    fireEvent.click(within(buyer).getByRole("checkbox", { name: "No" }));
+    expect(props.onToggleFilterValue).toHaveBeenCalledWith("target_pe", "true");
+    expect(props.onToggleFilterValue).toHaveBeenCalledWith("acquirer_pe", "false");
+  });
 
   it("shows each group's active count and resets just that group", () => {
     const props = renderRail();
@@ -102,6 +191,48 @@ describe("SearchSidebar", () => {
     expect(screen.getByRole("checkbox", { name: /Include reps & warranties clauses/ })).toBeTruthy();
   });
 
+  it.each([
+    ["tax.nav.reps", undefined, true, false],
+    ["tax.example.leaf", undefined, true, false],
+    ["tax.example.leaf", false, false, undefined],
+    ["tax.transfer.allocation", undefined, false, true],
+    ["tax.transfer.allocation", true, true, undefined],
+  ] as const)("shows the effective inclusion for %s with override %s", (id, override, checked, nextOverride) => {
+    const props = renderRail({
+      mode: "tax",
+      filters: { clauseType: [id], include_rep_warranty: override },
+      taxTree: {
+        Representations: {
+          id: "tax.nav.reps",
+          children: { Returns: { id: "tax.nav.returns", children: { Filing: "tax.example.leaf" } } },
+        },
+        Transfer: "tax.transfer.allocation",
+      },
+    });
+    const box = screen.getByRole<HTMLInputElement>("checkbox", { name: /Include reps & warranties clauses/ });
+    expect(box.checked).toBe(checked);
+    fireEvent.click(box);
+    expect(props.onPatchFilters).toHaveBeenCalledWith({ include_rep_warranty: nextOverride });
+    if (override !== undefined) {
+      fireEvent.click(screen.getByRole("button", { name: "Reset Tax clauses filters" }));
+      expect(props.onPatchFilters).toHaveBeenLastCalledWith({ include_rep_warranty: undefined });
+    }
+  });
+
+  it.each(["Target", "Acquirer Industry", "Target Counsel"])("names the %s search and connects both controls to their popups", async (label) => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    renderRail();
+    if (!label.includes("Counsel")) fireEvent.click(screen.getByRole("button", { name: "Parties" }));
+    const trigger = screen.getByRole("button", { name: label });
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole("dialog", { name: label });
+    expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(document.getElementById(trigger.getAttribute("aria-controls")!)).toBe(dialog);
+    const input = within(dialog).getByRole("combobox", { name: `Search ${label}` });
+    expect(document.getElementById(input.getAttribute("aria-controls")!)).toBe(within(dialog).getByRole("listbox"));
+    await waitFor(() => expect(document.activeElement).toBe(input));
+  });
+
   it("never toggles an old party when Enter arrives before new suggestions", async () => {
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
     onTestFinished(() => { Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"); });
@@ -110,7 +241,7 @@ describe("SearchSidebar", () => {
       filters: { ...createEmptySearchFilters(), target: ["Alpha"] },
       loadTargetOptions: async (query) => query ? ["Beta"] : ["Alpha", "Gamma"],
     });
-    fireEvent.click(screen.getByRole("combobox", { name: "Target" }));
+    fireEvent.click(screen.getByRole("button", { name: "Target", description: "Alpha" }));
     expect(await screen.findByRole("option", { name: "Gamma" })).toBeTruthy();
     const input = screen.getByPlaceholderText("Search Targets...");
     fireEvent.change(input, { target: { value: "Bet" } });
@@ -171,6 +302,8 @@ describe("SearchResultsTable (sections)", () => {
     expect(screen.getByText("§7.08")).toBeTruthy();
     expect(screen.getByText("$185M")).toBeTruthy();
     expect(screen.getByText("Cancelled")).toBeTruthy();
+    const parties = screen.getByTitle("Custom Health, Inc., Acquirer: Berenson Acquisition Corp.");
+    expect(within(parties).getByText(", Acquirer:")).toBeTruthy();
     // Repeated taxonomy segments appear once; no rank numbers.
     expect(screen.getByText("Other / Unclassified")).toBeTruthy();
     expect(screen.queryByText(/#1/)).toBeNull();
@@ -355,6 +488,27 @@ describe("TransactionResultsList (deals table)", () => {
     return props;
   }
 
+  it.each([true, false])("reports the entire agreement from Deals (phone=%s)", async (phone) => {
+    vi.stubGlobal("matchMedia", () => ({ matches: phone, addEventListener() {}, removeEventListener() {} }));
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    renderDeals({ results: [deal({ agreement_uuid: "deal-1", deal_status: "cancelled", acquirer: "Buyer Inc" })] });
+    expect(screen.getByRole("checkbox", { name: "Select Target Co, Acquirer: Buyer Inc" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open agreement: Target Co, Acquirer: Buyer Inc" })).toBeTruthy();
+    if (phone) {
+      expect(screen.getByRole("button", {
+        name: "Show details for Target Co", description: /Acquirer: Buyer Inc.*Cancelled/,
+      })).toBeTruthy();
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Report an issue" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Incorrect metadata" }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(submitFlag).toHaveBeenCalledExactlyOnceWith({
+      source: "agreement_view", agreement_uuid: "deal-1", issue_types: ["Incorrect metadata"],
+      request_follow_up: false, message: undefined,
+    });
+  });
+
   it("sorts from the column headers and reports the active sort", () => {
     const props = renderDeals();
     const yearHeader = screen.getByRole("columnheader", { name: "Year" });
@@ -370,6 +524,13 @@ describe("TransactionResultsList (deals table)", () => {
     expect(header.getAttribute("aria-sort")).toBe("ascending");
     fireEvent.click(within(header).getByRole("button", { name: "Value" }));
     expect(props.onSort).toHaveBeenCalledWith("value");
+  });
+
+  it("reports control and buyer role separately in expanded deal facts", () => {
+    renderDeals({ results: [deal({ target_pe: 1, acquirer_pe: 0 })] });
+    fireEvent.click(screen.getByRole("button", { name: "Show details for Target Co" }));
+    expect(screen.getByText("PE-controlled target").nextElementSibling?.textContent).toBe("Yes");
+    expect(screen.getByText("PE sponsor buyer").nextElementSibling?.textContent).toBe("No");
   });
 
   it("uses an em dash for a missing value and expands a row to show why it matched", () => {

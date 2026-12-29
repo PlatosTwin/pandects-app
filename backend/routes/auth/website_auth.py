@@ -22,7 +22,12 @@ from werkzeug.security import check_password_hash
 
 from backend.auth import identity_links
 from backend.auth.mcp_runtime import ExternalIdentity, mcp_oidc_issuer
-from backend.routes.auth.cookies import _set_zitadel_pending_cookie
+from backend.routes.auth.cookies import (
+    _set_zitadel_pending_cookie,
+    clear_verification_return,
+    set_verification_return,
+    verification_return,
+)
 from backend.routes.auth.zitadel_api import (
     ZitadelApiClient,
     ZitadelEmailVerificationRequiredError,
@@ -60,11 +65,13 @@ def _user_payload(user: Any) -> dict[str, object]:
 
 
 def _verification_required_payload(*, next_path: str, user: dict[str, object]) -> Response:
-    return no_store(
+    resp = no_store(
         make_response(
             jsonify({"status": "verification_required", "next_path": next_path, "user": user})
         )
     )
+    set_verification_return(resp, str(user["id"]), next_path)
+    return resp
 
 
 class WebsiteAuthService:
@@ -281,11 +288,14 @@ class WebsiteAuthService:
         next_path: str,
         provider_name: str,
         notification_provider: str | None = None,
+        email_verification: bool = False,
     ) -> Response:
         deps = self.deps
         action, user = identity_links.resolve_user_from_external_identity(
             deps, external_identity=external_identity
         )
+        if email_verification and next_path == "/account":
+            next_path = verification_return(user.id) or next_path
         claims = getattr(external_identity, "claims", None)
         signup_first_name = claims.get("given_name") if isinstance(claims, dict) else None
         signup_last_name = claims.get("family_name") if isinstance(claims, dict) else None
@@ -364,11 +374,14 @@ class WebsiteAuthService:
                     token=token,
                 )
             external_identity = self.zitadel_api.user_identity(user_id=user_id)
-            return self.complete_website_auth_for_identity(
+            resp = self.complete_website_auth_for_identity(
                 external_identity=external_identity,
                 next_path=next_path,
                 provider_name="zitadel",
+                email_verification=True,
             )
+            clear_verification_return(resp)
+            return resp
         except HTTPException:
             deps.db.session.rollback()
             raise

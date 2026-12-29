@@ -20,6 +20,7 @@ import { TagPill } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { CURRENT_YEAR, FIRST_FILTERABLE_YEAR } from "@/lib/constants";
 
+import { CatalogStatus } from "./CatalogStatus";
 import { hasActiveFilters } from "./helpers";
 import {
   ANY_SIZE_VALUE,
@@ -104,6 +105,7 @@ export function FilterBar({
             </div>
           ) : null}
           <div className="space-y-3">
+            <CatalogStatus name="tags" />
             {tags.length > 0 ? (
               <div className="space-y-1">
                 <div className="text-xs text-muted-foreground">Tags</div>

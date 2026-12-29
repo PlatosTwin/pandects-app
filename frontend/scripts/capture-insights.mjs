@@ -21,11 +21,97 @@ function rankings({ annual, top_by_count }) {
   return { years, top_by_count: rows };
 }
 
+function readCount(row, field) {
+  assert(Number.isSafeInteger(row[field]) && row[field] >= 0, `Invalid ${field}`);
+  return row[field];
+}
+
 function total(rows, field = "count") {
-  return rows.reduce((sum, row) => {
-    assert(Number.isSafeInteger(row[field]) && row[field] >= 0, `Invalid ${field}`);
-    return sum + row[field];
-  }, 0);
+  return rows.reduce((sum, row) => sum + readCount(row, field), 0);
+}
+
+function byYear(rows, field = "count") {
+  const years = new Map();
+  for (const row of rows) {
+    assert(Number.isInteger(row.year), "Missing filing year");
+    years.set(row.year, (years.get(row.year) ?? 0) + readCount(row, field));
+  }
+  return years;
+}
+
+function checkReports(counts, summary, status, dealTypes, { ownership, industries }) {
+  const count = counts.agreement_index_summary;
+  assert.equal(summary.processed_agreements, count);
+  // The release includes raw rows, then a latest-XML index. The API counts
+  // only eligible agreements. Publish and restore check that exact subset.
+  const indexed = readCount(counts, "latest_sections_search");
+  assert(readCount(summary, "sections") <= indexed && indexed <= counts.sections,
+    "Inconsistent section totals");
+  assert.equal(status.latest_filing_date, summary.latest_filing_date);
+  assert(status.years.every(row => ["gray", "red", "yellow", "green"].includes(row.color)));
+  assert.equal(status.years.length, counts.agreement_status_summary, "Missing status rows");
+  assert.equal(dealTypes.years.length, counts.agreement_deal_type_summary, "Missing deal type rows");
+
+  // Pairings include every processed agreement, even with no filing year or
+  // ownership category. Annual industry and deal type totals omit undated rows.
+  assert.equal(total(industries.pairings, "deal_count"), count, "Inconsistent all-time industry count");
+  const annual = byYear(dealTypes.years);
+  assert.deepEqual(byYear(industries.target_industries_by_year, "deal_count"), annual,
+    "Inconsistent totals by filing year");
+  // Verified XML can be searchable before the last processing stage finishes.
+  const complete = byYear(status.years.filter(row => row.color === "green"));
+  const ingested = byYear(status.years);
+  for (const year of new Set([...annual.keys(), ...ingested.keys()])) {
+    const searchable = annual.get(year) ?? 0;
+    assert((complete.get(year) ?? 0) <= searchable && searchable <= (ingested.get(year) ?? 0),
+      `Inconsistent totals for processed agreements in ${year}`);
+  }
+  const undated = count - total(dealTypes.years);
+  assert(undated >= 0 && readCount(summary, "agreements") - total(status.years) >= undated,
+    "Inconsistent totals for undated agreements");
+  const coverage = status.metadata_field_coverage.find(row => row.field === "target_type");
+  assert.equal(coverage?.processed_eligible_agreements, count, "Missing target coverage");
+  assert.equal(coverage.ingested_eligible_agreements, summary.agreements);
+  checkOwnership(counts, coverage, ownership, annual, undated);
+}
+
+function checkOwnership(counts, coverage, ownership, annual, undated) {
+  // The matrix includes undated agreements. PE-backed targets can be classified
+  // even without target_type, so field coverage sets a lower bound.
+  const count = counts.agreement_index_summary;
+  const matrix = ownership.buyer_type_matrix;
+  assert.equal(matrix.length, 8, "Incomplete buyer matrix");
+  const classified = total(matrix, "deal_count");
+  assert(readCount(coverage, "processed_covered_agreements") <= classified && classified <= count,
+    "Inconsistent classified target count");
+  assert.equal(matrix.filter(row => row.deal_count > 0).length, counts.agreement_buyer_type_matrix_summary,
+    "Missing buyer type rows");
+
+  const mix = ownership.mix_by_year;
+  const sizes = ownership.deal_size_by_year;
+  assert.equal(new Set(mix.map(row => row.year)).size, mix.length, "Duplicate ownership year");
+  assert.deepEqual(sizes.map(row => row.year), mix.map(row => row.year));
+  let dated = 0;
+  let groups = 0;
+  for (const bucket of ["public", "private"]) {
+    const field = `${bucket}_deal_count`;
+    assert.deepEqual(sizes.map(row => row[field]), mix.map(row => row[field]), "Inconsistent deal size counts");
+    const subtotal = total(mix, field);
+    const buyers = matrix.filter(row => row.target_bucket === bucket);
+    assert.deepEqual(buyers.map(row => row.buyer_bucket).sort(),
+      ["other", "private_equity", "private_strategic", "public_buyer"], "Incomplete buyer matrix");
+    assert(subtotal <= total(buyers, "deal_count"), `Missing ${bucket} targets in buyer matrix`);
+    dated += subtotal;
+    groups += mix.filter(row => row[field] > 0).length;
+  }
+  // The API combines public and private rows into a single row per year.
+  assert.equal(groups, counts.agreement_ownership_mix_summary, "Missing ownership rows");
+  assert.equal(groups, counts.agreement_ownership_deal_size_summary, "Missing deal size rows");
+  assert(classified - dated <= undated, "Missing dated ownership counts");
+  for (const row of mix) {
+    assert(row.public_deal_count + row.private_deal_count <= annual.get(row.year),
+      `Inconsistent totals in ${row.year}`);
+  }
 }
 
 export async function capture(request = fetch) {
@@ -52,28 +138,14 @@ export async function capture(request = fetch) {
     }
     return response.json();
   }
-  const [summary, status, dealTypes, { ownership }, counsel] = await Promise.all([
+  const [summary, status, dealTypes, trends, counsel] = await Promise.all([
     read("agreements-summary"), read("agreements-status-summary"), read("agreements-deal-types-summary"),
     read("agreement-trends"), read("counsel-leaderboards"),
   ]);
-  assert.equal(summary.processed_agreements, count);
-  assert.equal(summary.sections, sections);
-  assert.equal(status.latest_filing_date, summary.latest_filing_date);
-  assert(status.years.every(row => ["gray", "red", "yellow", "green"].includes(row.color)));
-  assert.equal(total(status.years), summary.agreements);
-  assert.equal(total(status.years.filter(row => row.color === "green")), count);
-  assert.equal(total(dealTypes.years), count);
-  assert.equal(total(ownership.buyer_type_matrix, "deal_count"), count);
-  const mix = ownership.mix_by_year;
-  assert.equal(total(mix, "public_deal_count") + total(mix, "private_deal_count"), count);
-  assert.deepEqual(ownership.deal_size_by_year.map(row => row.year), mix.map(row => row.year));
-  for (const row of mix) {
-    assert.equal(total(dealTypes.years.filter(item => item.year === row.year)),
-      row.public_deal_count + row.private_deal_count, `Inconsistent totals in ${row.year}`);
-  }
+  checkReports(release.stats.row_counts, summary, status, dealTypes, trends);
   return {
     "agreement-index": { sha256, summary, status, dealTypes },
-    ownership: { sha256, ownership },
+    ownership: { sha256, ownership: trends.ownership },
     leaderboards: { sha256, buy_side: rankings(counsel.buy_side), sell_side: rankings(counsel.sell_side) },
   };
 }

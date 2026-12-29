@@ -16,6 +16,7 @@ from backend.services.filtering import (
     apply_agreement_filters,
     has_agreement_filters,
     ineligible_agreement_uuids_query,
+    join_indexed_label_sections,
 )
 from backend.core.deps import AccessContextProtocol, AgreementsDeps, SectionsServiceDeps
 from backend.services.search_counts import build_search_count_cache_key, known_exact_count
@@ -51,13 +52,8 @@ from backend.core.runtime_utils import (
 )
 
 
-# The gated-and-unverified agreements that still have latest_sections_search rows
-# change only when the data is rebuilt, so the probe (a full scan of the wide
-# agreements table: no index covers COALESCE(gated)) is cached per database and
-# data dump instead of running on every /v1/sections request. The dump hash tracks
-# the published dump, not the live tables, so a direct data fix is picked up
-# within the TTL; latest_sections_search is built from eligible agreements, so
-# this exclusion is defense in depth.
+# Cache the exclusion probe by database and release. It scans agreements
+# and can find rows invalidated since the last section index rebuild.
 _INELIGIBLE_UUIDS_TTL_SECONDS = 60
 
 
@@ -80,8 +76,6 @@ def _ineligible_section_agreement_uuids(
     scope: tuple[str, str], db: Any, agreements: Any, latest: Any
 ) -> tuple[str, ...]:
     ineligible_query = ineligible_agreement_uuids_query(latest.agreement_uuid, agreements)
-    if ineligible_query is None:
-        return ()
     return tuple(row[0] for row in db.session.execute(ineligible_query))
 
 
@@ -106,20 +100,12 @@ def _clause_only_count_query(
     ineligible_uuids: tuple[str, ...],
     column: str = "section_uuid",
 ) -> Any:
-    """Distinct sections (or ``column="agreement_uuid"``: their agreements) tagged with
-    any of the ids, read from the mapping alone.
-
-    When a clause type is the only filter, the matching sections are exactly the
-    mapping's rows for those ids (the mapping is built from latest_sections_search,
-    as /v1/taxonomy/counts also relies on). Counting through latest_sections_search
-    instead visits all 1.1M of its rows: a correlated EXISTS probe per row read
-    3.3M InnoDB pages, and a materialized IN took 8s for a broad clause type, where
-    this reads a few thousand index pages.
-    """
+    """Count distinct sections or agreements whose labels match the page query."""
     mapping = deps.LatestSectionsSearchStandardId
-    query = deps.db.session.query(getattr(mapping, column)).filter(
-        mapping.standard_id.in_(expanded_standard_ids)
-    )
+    latest = deps.LatestSectionsSearch
+    query = join_indexed_label_sections(
+        deps.db.session.query(getattr(mapping, column)), mapping, latest
+    ).filter(mapping.standard_id.in_(expanded_standard_ids))
     if ineligible_uuids:
         query = query.filter(mapping.agreement_uuid.notin_(list(ineligible_uuids)))
     return query.distinct()

@@ -20,6 +20,7 @@ from backend.mcp.tools.schema_utils import (
     _object_schema,
     _pagination_response_properties,
 )
+from backend.schemas.labels import pe_flag_description
 
 
 def _empty_schema() -> dict[str, object]:
@@ -105,8 +106,8 @@ def _agreement_metadata_properties() -> dict[str, object]:
         "attitude": {"type": ["string", "null"]},
         "deal_type": {"type": ["string", "null"]},
         "purpose": {"type": ["string", "null"]},
-        "target_pe": {"type": ["integer", "null"]},
-        "acquirer_pe": {"type": ["integer", "null"]},
+        "target_pe": {"type": ["integer", "null"], "description": pe_flag_description("target")},
+        "acquirer_pe": {"type": ["integer", "null"], "description": pe_flag_description("acquirer")},
         "url": {"type": ["string", "null"]},
         "target_counsel": _array_of({"type": "string"}),
         "acquirer_counsel": _array_of({"type": "string"}),

@@ -126,8 +126,8 @@ export function navigateToNextPath(
   navigate(nextPathHref(value), options);
 }
 
-export function buildAccountPathWithNext(nextPath: string): string {
+export function buildLoginPathWithNext(nextPath: string): string {
   const safeNext = safeNextPath(nextPath);
-  if (safeNext === "/account") return "/account";
-  return `/account?next=${encodeURIComponent(safeNext)}`;
+  if (safeNext === "/account") return "/login";
+  return `/login?next=${encodeURIComponent(safeNext)}`;
 }
