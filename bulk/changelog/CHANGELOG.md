@@ -11,12 +11,12 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-32 changes: 2 breaking, 20 notable, 10 minor.
+34 changes: 2 breaking, 21 notable, 11 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
-| API | 1 | 9 | 2 | 12 |
+| API | 1 | 10 | 3 | 14 |
 | MCP | 1 | 9 | 6 | 16 |
 | Docs | – | – | 2 | 2 |
 | Pipeline | – | 1 | – | 1 |
@@ -35,7 +35,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (20)
+### Notable (21)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -81,6 +81,10 @@ the MCP surface. Machine-readable version:
 
   In all_terms and any_terms, a base word alone no longer matches a requested possessive. Each term needs an indexed part. Use phrase mode with an indexed word to search for short contractions in context.
 
+- **API:** Guest reader links now accept uppercase and lowercase section IDs.
+
+  Agreement XML and the reader index show the same focus section and neighbors regardless of capitalization in focus_section_uuid.
+
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 
   The default is the same as in GET /v1/tax-clauses. When a value of tax_standard_id is tax.nav.reps or a type below it, the search includes clauses inside representations and warranties for the whole request. An explicit include_rep_warranty always applies.
@@ -121,7 +125,7 @@ the MCP surface. Machine-readable version:
 
   Some triggers referred to the original database or its users and could stop an import into a new database. For earlier downloads, use the import command in the Bulk Data Schema guide to skip these triggers. The tables and their rows are unchanged.
 
-### Minor (10)
+### Minor (11)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -130,6 +134,10 @@ the MCP surface. Machine-readable version:
 - **API:** GET /v1/search/agreements accepts sort_by=value to sort by total deal value.
 
   Results sort by the numeric transaction_price_total, largest first by default. Set sort_direction=asc for the smallest first. Missing values come last in both directions.
+
+- **API:** Agreement searches with both taxonomy and deal filters avoid a slow section scan.
+
+  When sorting by filing year or deal value, the search counts matching sections from the taxonomy mapping and loads previews for the requested page.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 

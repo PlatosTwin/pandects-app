@@ -259,6 +259,18 @@ unreleased:
 - type: docs
   severity: minor
   summary: 'The API and bulk data references use consistent punctuation in lists.'
+- type: api
+  severity: notable
+  summary: 'Guest reader links now accept uppercase and lowercase section IDs.'
+  details: >
+    Agreement XML and the reader index show the same focus section and
+    neighbors regardless of capitalization in focus_section_uuid.
+- type: api
+  severity: minor
+  summary: 'Agreement searches with both taxonomy and deal filters avoid a slow section scan.'
+  details: >
+    When sorting by filing year or deal value, the search counts matching
+    sections from the taxonomy mapping and loads previews for the requested page.
 - type: mcp
   severity: minor
   summary: "submit_feedback is now user-initiated: the server asks the agent to send feedback only when the user asks or agrees; the tool's inputs and outputs are unchanged."

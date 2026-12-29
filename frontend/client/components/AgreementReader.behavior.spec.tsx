@@ -795,8 +795,8 @@ describe("AgreementReader deep links", () => {
     );
   });
 
-  it("scrolls to a focus section and marks it as the current match", async () => {
-    renderReader("/agreements/A", "s53");
+  it.each(["s53", "S53"])("scrolls to focus %s and marks it as the current match", async (focus) => {
+    renderReader("/agreements/A", focus);
     await documentRendered();
     await waitFor(() =>
       expect(scrollTo).toHaveBeenCalledWith({ top: TOPS.s53 - LANDING_OFFSET, behavior: "auto" }),

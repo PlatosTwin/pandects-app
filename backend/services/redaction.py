@@ -36,9 +36,11 @@ def _allowed_section_uuids(
     ]
     if not focus_section_uuid:
         return set()
-    try:
-        focus_index = ordered_uuids.index(focus_section_uuid)
-    except ValueError:
+    # Hex identifiers accept either case. Keep the original spelling in
+    # the window so the XML and reader-index anchors still match.
+    focus = focus_section_uuid.lower()
+    focus_index = next((i for i, uid in enumerate(ordered_uuids) if uid.lower() == focus), None)
+    if focus_index is None:
         return set()
     lo = max(0, focus_index - neighbor_sections)
     hi = min(len(ordered_uuids) - 1, focus_index + neighbor_sections)
@@ -119,7 +121,7 @@ def redact_agreement_xml(
 
 # Bump when the reader-index redaction rules change, so clients holding an older
 # anonymous payload refetch it instead of revalidating it with a 304.
-READER_INDEX_REDACTION_VERSION = 2
+READER_INDEX_REDACTION_VERSION = 3
 
 
 def _visible_text_anchors(root: ET.Element, allowed: set[str]) -> set[str]:

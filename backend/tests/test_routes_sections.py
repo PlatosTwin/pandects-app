@@ -298,6 +298,19 @@ class SectionRoutesTests(MainRoutesTestCase):
                     {r["agreement_uuid"]: r["match_count"] for r in by_target["results"]},
                 )
 
+    def test_filtered_clause_deal_search_aggregates_without_section_rows(self):
+        path = "/v1/search/agreements?standard_id=s1&standard_id=s2&deal_type=merger&count_mode=exact"
+        for filters in ("", "&year=2020", "&sort_by=value&year_min=2020&target_pe=false"):
+            with self.subTest(filters=filters):
+                body, statements = self._capture_statements(path + filters)
+                self.assertEqual(body["total_count"], 1)
+                aggregate = [s for s in statements if "match_count" in s]
+                self.assertEqual(len(aggregate), 2, statements)  # Page and uncached count.
+                for statement in aggregate:
+                    self.assertIn("latest_sections_search_standard_ids.", statement)
+                    self.assertIn("agreements.deal_type", statement)
+                    self.assertNotIn("latest_sections_search.", statement)
+
     def test_search_returns_exact_total_count_for_filtered_first_page(self):
         with self.app.app_context():
             engine = self.app_module.db.engine
