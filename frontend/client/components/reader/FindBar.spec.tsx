@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useRef } from "react";
 import { MemoryRouter } from "react-router-dom";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { XMLRenderer } from "@/components/XMLRenderer";
@@ -112,6 +112,55 @@ describe("find in agreement", () => {
     expect(currentHitText(container)).toBe("Other");
     expect(marks()).toHaveLength(1);
     expect(screen.queryByRole("group", { name: "Search terms" })).toBeNull();
+  });
+
+  it("shows each query once and switches in place, including after a draft is cancelled", async () => {
+    const { container } = render(<Harness />);
+    const input = screen.getByRole<HTMLInputElement>("searchbox");
+    const type = (value: string) => fireEvent.change(input, { target: { value } });
+    const add = () => fireEvent.keyDown(input, { key: "Enter", metaKey: true });
+    type("party");
+    add();
+    type("other");
+    add();
+    type("claims");
+    await screen.findByText("1 of 1");
+    const terms = screen.getByRole("group", { name: "Search terms" });
+    expect(within(terms).queryByRole("button", { name: "claims" })).toBeNull();
+    input.blur();
+    fireEvent.click(within(terms).getByRole("button", { name: "party" }));
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe("party");
+    expect(input.selectionEnd).toBe(5);
+    expect(currentHitText(container)).toBe("Party");
+    add();
+    fireEvent.keyDown(input, { key: "Backspace" });
+    expect(input.value).toBe("claims");
+    expect(within(terms).getAllByRole("button", { name: /^Remove / })).toHaveLength(3);
+  });
+
+  it("switches and removes terms from the compact list without closing Find", async () => {
+    const onClose = vi.fn();
+    render(<Harness onClose={onClose} />);
+    const input = screen.getByRole<HTMLInputElement>("searchbox");
+    for (const value of ["party", "other", "claims"]) {
+      fireEvent.change(input, { target: { value } });
+      fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+    }
+    fireEvent.change(input, { target: { value: "notify" } });
+    const more = () => fireEvent.click(screen.getByRole("button", { name: "3 more search terms" }));
+    more();
+    const list = () => within(screen.getByRole("dialog", { name: "Other search terms" }));
+    expect(list().queryByRole("button", { name: "notify" })).toBeNull();
+    fireEvent.click(list().getByRole("button", { name: "other" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(input.value).toBe("other");
+    more();
+    fireEvent.click(list().getByRole("button", { name: "Remove party" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "2 more search terms" })).toBeTruthy();
+    expect(input.value).toBe("other");
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("changes only the selected term's color without moving the current match", async () => {

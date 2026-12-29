@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
-import { Textarea } from "@/components/ui/textarea";
+import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { patchFavorite, type Favorite } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
@@ -46,6 +46,10 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
     },
   });
 
+  const saveNote = () => {
+    if (!change.isPending) change.mutate("save");
+  };
+
   return (
     <>
       {draft !== null ? (
@@ -53,14 +57,15 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
           className="space-y-2"
           onSubmit={(event) => {
             event.preventDefault();
-            change.mutate("save");
+            saveNote();
           }}
         >
-          <Textarea
+          <NoteTextarea
             autoFocus
             aria-label={`Note for ${source}`}
             value={draft}
-            disabled={change.isPending}
+            onSave={saveNote}
+            saving={change.isPending}
             onChange={(event) => setDraft(event.target.value)}
           />
           {change.isError && (
