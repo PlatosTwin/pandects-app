@@ -1,5 +1,7 @@
 import { Link } from "react-router-dom";
 
+import { SourcedValue } from "@/components/deal-sources/SourcedValue";
+import type { DealSource } from "@/lib/deal-sources";
 import { ExternalLink } from "@/components/ui/external-link";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -7,6 +9,7 @@ import { cn } from "@/lib/utils";
 export interface ReaderDetailItem {
   label: string;
   value: string;
+  sources?: DealSource[];
 }
 
 /** Full deal metadata, shown in the Details popover (desktop) or sheet (mobile). */
@@ -31,7 +34,9 @@ export function ReaderDetails({
             <dt className="text-sm text-muted-foreground">
               {item.label}
             </dt>
-            <dd className="wrap-anywhere font-medium tabular-nums text-foreground">{item.value}</dd>
+            <dd className="wrap-anywhere font-medium tabular-nums text-foreground">
+              <SourcedValue label={item.label} sources={item.sources ?? []}>{item.value}</SourcedValue>
+            </dd>
           </div>
         ))}
       </dl>
