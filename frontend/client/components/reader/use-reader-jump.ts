@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { anchorKey, type ReaderOverlay } from "@/lib/reader-index";
-import { prefersReducedMotion, readerViewport, READER_JUMP_GAP } from "@/lib/scroll";
+import { clearTop, prefersReducedMotion, readerViewport, READER_JUMP_GAP } from "@/lib/scroll";
 import { excerptRange, pointSelector, type ExcerptLocation } from "./excerpt-location";
 
 /** Containers that are regions, not sections; the scroll-spy ids them by element id. */
@@ -40,6 +40,8 @@ interface UseReaderJumpOptions {
   contentRef: RefObject<HTMLElement | null>;
   measureBottom: () => number;
   matchDockRef: RefObject<HTMLElement | null>;
+  /** The open Find panel floats over the text; jumps land below it. */
+  findPanelRef: RefObject<HTMLElement | null>;
   overlay: ReaderOverlay | null;
   /** Tells the scroll-spy which id a jump is heading for. */
   notifyJump: (id: string) => void;
@@ -58,6 +60,7 @@ export function useReaderJump({
   contentRef,
   measureBottom,
   matchDockRef,
+  findPanelRef,
   overlay,
   notifyJump,
   onJump,
@@ -106,7 +109,10 @@ export function useReaderJump({
 
   const scrollToElement = useCallback(
     (element: Element, instant: boolean, preferHit = false, range?: Range | null) => {
-      const viewport = readerViewport(measureBottom(), matchDockRef.current?.offsetHeight ?? 0);
+      const viewport = readerViewport(
+        clearTop(element.getBoundingClientRect(), measureBottom(), findPanelRef.current),
+        matchDockRef.current?.offsetHeight ?? 0,
+      );
       const header = viewport.top + READER_JUMP_GAP;
       let target = range?.getClientRects()[0]?.top ?? element.getBoundingClientRect().top;
       // Keep the heading in view unless the hit would fall below the fold
@@ -131,7 +137,7 @@ export function useReaderJump({
       if (jumpTimerRef.current !== null) window.clearTimeout(jumpTimerRef.current);
       jumpTimerRef.current = window.setTimeout(finishJump, smooth ? 700 : 150);
     },
-    [finishJump, matchDockRef, measureBottom],
+    [findPanelRef, finishJump, matchDockRef, measureBottom],
   );
 
   const flashElement = useCallback((element: Element, range?: Range | null) => {

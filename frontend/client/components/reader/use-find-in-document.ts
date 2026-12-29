@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { RefObject } from "react";
-import { readerViewport } from "@/lib/scroll";
+import { clearTop, readerViewport } from "@/lib/scroll";
 import { expandLigatures } from "@/lib/normalized-matches";
 import {
   FIND_CONTINUATION_ATTR,
@@ -12,6 +12,7 @@ import {
 } from "@/components/reader/find-highlight";
 
 const DEBOUNCE_MS = 200;
+const HIT_MARGIN = 8;
 const FIRST_TERM: FindTerm = { id: 1, query: "", color: "Gold" };
 
 interface UseFindInDocumentOptions {
@@ -39,10 +40,8 @@ function isDuplicate(term: FindTerm, terms: FindTerm[]) {
 
 function scrollHitIntoView(element: HTMLElement, topOffset: number, bottomOffset: number, panel?: HTMLElement | null) {
   const rect = element.getBoundingClientRect();
-  const cover = panel?.getBoundingClientRect();
-  const beside = !cover || rect.right <= cover.left || rect.left >= cover.right;
-  const { top, bottom } = readerViewport(beside ? topOffset : Math.max(topOffset, cover.bottom), bottomOffset);
-  const visible = rect.top >= top + 8 && rect.bottom <= bottom - 8;
+  const { top, bottom } = readerViewport(clearTop(rect, topOffset, panel), bottomOffset);
+  const visible = rect.top >= top + HIT_MARGIN && rect.bottom <= bottom - HIT_MARGIN;
   if (visible) return;
   // Put the hit a third of the way down the area below the sticky chrome.
   const target = window.scrollY + rect.top - top - Math.max(0, bottom - top) / 3;
@@ -170,9 +169,13 @@ export function useFindInDocument({
       let index = cursor.current.index;
       if (!hits.length) index = -1;
       else if (initial) {
-        const { top } = readerViewport(topOffsetRef.current, 0);
-        const visible = hits.findIndex(([hit]) => hit.getBoundingClientRect().top >= top);
-        index = Math.max(0, visible);
+        // Start from the first match in view. One behind the panel would scroll
+        // the text back, a little further with each letter typed.
+        index = Math.max(0, hits.findIndex(([hit]) => {
+          const rect = hit.getBoundingClientRect();
+          const { top } = readerViewport(clearTop(rect, topOffsetRef.current, panelRef?.current), 0);
+          return rect.top >= top + HIT_MARGIN;
+        }));
       } else if (index >= hits.length) index = 0;
       moveTo(hits, index, initial);
     };
@@ -185,7 +188,7 @@ export function useFindInDocument({
     });
     sync();
     return () => observer.disconnect();
-  }, [containerRef, contentKey, getHits, key, moveTo]);
+  }, [containerRef, contentKey, getHits, key, moveTo, panelRef]);
 
   const isPending = terms !== settled || isRendering || tally.key !== key;
   const step = (delta: 1 | -1) => {

@@ -158,6 +158,9 @@ export function ReaderHeader({
               findOpen && "bg-primary/10 text-primary",
             )}
             onClick={onToggleFind}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && findOpen) onToggleFind();
+            }}
             aria-expanded={findOpen}
             aria-controls={findOpen ? "reader-find" : undefined}
             aria-label={isMobile ? "Find in agreement" : undefined}

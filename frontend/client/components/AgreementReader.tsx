@@ -126,6 +126,7 @@ export function AgreementReader({
   const contentsButtonRef = useRef<HTMLButtonElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const matchDockRef = useRef<HTMLDivElement>(null);
+  const findPanelRef = useRef<HTMLDivElement>(null);
 
   const xml = agreement?.xml ?? null;
   const docReady = xml !== null && renderedXml === xml;
@@ -190,6 +191,7 @@ export function AgreementReader({
     contentRef,
     measureBottom,
     matchDockRef,
+    findPanelRef,
     overlay,
     notifyJump,
     onJump: closeTocSheet,
@@ -243,12 +245,12 @@ export function AgreementReader({
     find,
     openFind,
     closeFind,
-    findPanelRef,
     findInputRef,
     findButtonRef,
   } = useReaderFind({
     containerRef: contentRef,
     matchDockRef,
+    panelRef: findPanelRef,
     topOffset: stickyBottom,
     contentKey: docReady ? renderedXml : null,
   });

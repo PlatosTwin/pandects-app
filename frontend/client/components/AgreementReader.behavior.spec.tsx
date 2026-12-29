@@ -1796,6 +1796,36 @@ describe("AgreementReader find shortcut", () => {
     expect(scrollTo).toHaveBeenCalledOnce();
   });
 
+  it("lands a section jump below the open find panel", async () => {
+    const { rerenderWithFocus } = renderReader("/agreements/A");
+    await documentRendered();
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const panel = await screen.findByRole("search", { name: "Find in agreement" });
+    panel.getBoundingClientRect = () => new DOMRect(-100, 130, 380, 200);
+    scrollTo.mockClear();
+    rerenderWithFocus("s53");
+    await waitFor(() => expect(scrollTops()).toContain(TOPS.s53 - 330 - 28));
+  });
+
+  it("starts a new search from a match in view, not one behind the find panel", async () => {
+    vi.stubGlobal("innerHeight", 900);
+    const rects = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute("role") === "search") return new DOMRect(300, 130, 380, 200);
+      if (!this.hasAttribute("data-find-hit")) return new DOMRect(0, 0, 0, 0);
+      const marks = [...document.querySelectorAll("mark[data-find-hit]")];
+      return new DOMRect(500, marks.indexOf(this) ? 500 : 250, 40, 20);
+    });
+    renderReader("/agreements/A");
+    await documentRendered();
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const input = await screen.findByRole("searchbox", { name: "Find in agreement" });
+    scrollTo.mockClear();
+    fireEvent.change(input, { target: { value: "Notice" } });
+    await screen.findByText("2 of 2");
+    expect(scrollTo).not.toHaveBeenCalled();
+    rects.mockRestore();
+  });
+
   it.each([false, true])("keeps the whole header while Find is open, and toggles from its button (mobile %s)", async (mobile) => {
     if (mobile) vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query.includes("max-width"),

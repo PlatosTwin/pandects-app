@@ -10,6 +10,13 @@ export function readerViewport(header: number, dock: number) {
   return { top, bottom };
 }
 
+/** Where text starts being visible: below the header, and below `panel` if it floats over this text. */
+export function clearTop(text: DOMRect, header: number, panel?: Element | null) {
+  const cover = panel?.getBoundingClientRect();
+  if (!cover || text.right <= cover.left || text.left >= cover.right) return header;
+  return Math.max(header, cover.bottom);
+}
+
 export function prefersReducedMotion() {
   return (
     typeof window !== "undefined" &&

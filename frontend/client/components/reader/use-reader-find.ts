@@ -8,6 +8,7 @@ interface UseReaderFindOptions {
   /** Bottom of the sticky header, so a hit never lands under it. */
   topOffset: number;
   matchDockRef: RefObject<HTMLElement | null>;
+  panelRef: RefObject<HTMLDivElement | null>;
   /** Changes when the rendered document changes; null while it renders. */
   contentKey: string | null;
 }
@@ -18,9 +19,8 @@ interface UseReaderFindOptions {
  * elsewhere) opens it; a second press while the input has focus falls
  * through to the browser's own find.
  */
-export function useReaderFind({ containerRef, topOffset, matchDockRef, contentKey }: UseReaderFindOptions) {
+export function useReaderFind({ containerRef, topOffset, matchDockRef, panelRef, contentKey }: UseReaderFindOptions) {
   const [findOpen, setFindOpen] = useState(false);
-  const findPanelRef = useRef<HTMLDivElement>(null);
   const findInputRef = useRef<HTMLInputElement>(null);
   const findButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -28,7 +28,7 @@ export function useReaderFind({ containerRef, topOffset, matchDockRef, contentKe
     containerRef,
     topOffset,
     matchDockRef,
-    panelRef: findPanelRef,
+    panelRef,
     contentKey,
   });
 
@@ -69,7 +69,6 @@ export function useReaderFind({ containerRef, topOffset, matchDockRef, contentKe
     find,
     openFind,
     closeFind,
-    findPanelRef,
     findInputRef,
     findButtonRef,
   };

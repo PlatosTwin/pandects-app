@@ -16,6 +16,7 @@
   @media (width >= 701px) { width: 2rem; }
   /* Each click on the home link plays this from the start. */
   @media (prefers-reduced-motion: no-preference) { animation: nav-logo-press .4s both paused; }
+  @media (prefers-reduced-motion: reduce) { a:active > & { opacity: .6; } }
 }
 
 @keyframes nav-logo-press {

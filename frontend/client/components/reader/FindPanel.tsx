@@ -146,30 +146,6 @@ export function FindPanel({ id, panelRef, inputRef, onClose, find, className }: 
           {findStatusText(find)}
           {activeTerm.query.trim() && find.isPending && !find.duplicate ? <span className="sr-only">Searching</span> : null}
         </span>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className={stepButton}
-          onClick={find.previous}
-          disabled={!find.count}
-          aria-label="Previous match"
-          title="Previous match (Shift+Enter)"
-        >
-          <ChevronUp aria-hidden="true" />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className={stepButton}
-          onClick={find.next}
-          disabled={!find.count}
-          aria-label="Next match"
-          title="Next match (Enter)"
-        >
-          <ChevronDown aria-hidden="true" />
-        </Button>
       </div>
       {multiple && <RemoveTerm term={activeTerm} onRemove={remove} />}
     </div>
@@ -224,6 +200,32 @@ export function FindPanel({ id, panelRef, inputRef, onClose, find, className }: 
           <Plus className="size-4" aria-hidden="true" />
           Add term
         </Button>
+        <div className="reader-find-steps">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className={stepButton}
+            onClick={find.previous}
+            disabled={!find.count}
+            aria-label="Previous match"
+            title="Previous match (Shift+Enter)"
+          >
+            <ChevronUp aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className={stepButton}
+            onClick={find.next}
+            disabled={!find.count}
+            aria-label="Next match"
+            title="Next match (Enter)"
+          >
+            <ChevronDown aria-hidden="true" />
+          </Button>
+        </div>
         <Button
           type="button"
           variant="ghost"
