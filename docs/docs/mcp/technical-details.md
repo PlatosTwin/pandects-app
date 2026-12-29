@@ -82,7 +82,9 @@ The section tools and search excerpts use the same rules for amounts. A comma an
 | `$15, 000,000` | `$15, 000,000` |
 | `$2, 500,000 termination fee` | `$2, 500,000` |
 | `$10, 500,000 immediately` | `$10, 500,000` |
+| `$3, 500,000 within ten business days` | `$3, 500,000` |
 | `$500,000, 100 million dollars in stock` | `$500,000` and `100 million dollars` |
+| `$500,000, 200 thousand US dollars` | `$500,000` and `200 thousand US dollars` |
 | `US$10-million cap` | `US$10-million` |
 | `March 30, 150 million dollars` | `150 million dollars` |
 | `$1,000, 100 newly issued shares` | `$1,000` |

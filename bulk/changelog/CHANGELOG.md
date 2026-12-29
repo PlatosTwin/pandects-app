@@ -245,7 +245,7 @@ the MCP surface. Machine-readable version:
 
 - **API:** List dated public downloads only after all three files are available.
 
-  GET /v1/dumps waits for the SQL archive, checksum, and manifest before listing a new public release. The latest entry links to the dated files named by the release manifest. Cached responses keep the same URLs and checksum together even when a new release goes live.
+  GET /v1/dumps waits for the SQL archive, checksum, and manifest before listing a new public release. The latest entry links to the dated files named by the release manifest. Cached responses keep the same URLs and checksum together even when a new release goes live. If the latest manifest is unavailable, choose a dated download.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 
@@ -295,7 +295,7 @@ the MCP surface. Machine-readable version:
 
 - **MCP:** Distinguish input filters from returned fields in the MCP field inventory.
 
-  The inventory includes tax clause search and batch results. Section tools also preserve amounts split across lines before timing words and separate adjacent dollar amounts in lists of consideration.
+  The inventory includes tax clause search and batch results. Section tools also preserve amounts split across lines before payment deadlines and separate adjacent dollar amounts in lists of consideration.
 
 - **MCP:** Separate clause examples from counts in the MCP research prompts.
 

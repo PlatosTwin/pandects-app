@@ -199,7 +199,7 @@ def dump_list_cached(deps: ReferenceDataDeps) -> list[dict[str, object]]:
                 break
 
     dump_list: list[dict[str, object]] = []
-    latest_filename: str | None = None
+    rolling: tuple[str, dict[str, object]] | None = None
     for prefix, files in sorted(dumps_map.items(), reverse=True):
         # The publisher uploads these files separately. Check after all pages
         # so a page boundary cannot hide a complete dated download.
@@ -214,6 +214,7 @@ def dump_list_cached(deps: ReferenceDataDeps) -> list[dict[str, object]]:
         if "sha256" in files:
             entry["sha256_url"] = f"{deps.PUBLIC_BULK_BASE_URL}/{files['sha256']}"
 
+        data: dict[str, object] = {}
         if "manifest" in files:
             entry["manifest"] = f"{deps.PUBLIC_BULK_BASE_URL}/{files['manifest']}"
             manifest_key = files["manifest"]
@@ -229,24 +230,27 @@ def dump_list_cached(deps: ReferenceDataDeps) -> list[dict[str, object]]:
                 # The exception text can carry R2 endpoint and key details; keep it in the logs.
                 logger.exception("dump_manifest_read_failed key=%s", manifest_key)
                 entry["warning"] = "couldn't read manifest"
-                data = {}
             if "size_bytes" in data:
                 entry["size_bytes"] = data["size_bytes"]
             if "sha256" in data:
                 entry["sha256"] = data["sha256"]
             if "changelog_url" in data:
                 entry["changelog_url"] = data["changelog_url"]
-            if prefix == "latest" and isinstance(data.get("filename"), str):
-                latest_filename = str(data["filename"])
 
+        if prefix == "latest":
+            if not entry.get("sha256"):
+                continue
+            filename = data.get("filename")
+            if isinstance(filename, str) and filename.startswith("public_"):
+                rolling = (filename, entry)
         dump_list.append(entry)
 
     # The three rolling files change separately and this listing is cached.
     # Use the dated release named by latest.json, even if a newer one exists.
-    if latest_filename and latest_filename.startswith("public_"):
+    if rolling:
+        latest_filename, latest = rolling
         target = f"{deps.PUBLIC_BULK_BASE_URL}/dumps/{latest_filename}"
         dated = next((row for row in dump_list if row.get("sql") == target), None)
-        latest = next(row for row in dump_list if row["timestamp"] == "latest")
         if not dated or not dated.get("sha256") or dated["sha256"] != latest.get("sha256"):
             dump_list.remove(latest)
         else:

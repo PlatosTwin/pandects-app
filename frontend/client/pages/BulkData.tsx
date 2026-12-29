@@ -334,7 +334,11 @@ export default function BulkData() {
                 onRetry={() => void refetchDumps()}
               />
             ) : (
-              <p className="text-sm text-muted-foreground">No dumps found.</p>
+              <p className="text-sm text-muted-foreground">
+                {historyDumps.length
+                  ? "The latest release could not be verified. Choose a dated download below."
+                  : "No dumps found."}
+              </p>
             )}
           </div>
         </SplitIntro>

@@ -84,9 +84,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (apply: (update: () => void) => void, afterLogin = false) => {
       const current = Symbol();
       request.current = current;
-      markTab(null);
       const token = transport === "bearer" ? getSessionToken() : null;
       apply(() => {
+        markTab(null);
         setSessionTokenState(token);
         setUser(null);
         setStatus("loading");

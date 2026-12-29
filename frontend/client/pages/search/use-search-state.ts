@@ -277,10 +277,16 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
   // search it (or, with nothing selected in Sections/Tax, show the starters).
   // Keep the draft's original owner even if an account check suspends the
   // timer and React restarts its effect after a different user signs in.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const applyDraft = useMemo(() => runSearch, [applyKey, mode, filters]);
+  const pendingDraft = useRef<{ mode: SearchMode; key: string; run: typeof runSearch } | null>(null);
   useEffect(() => {
-    if (appliedKeyRef.current[mode] === applyKey) return;
+    if (appliedKeyRef.current[mode] === applyKey) {
+      pendingDraft.current = null;
+      return;
+    }
+    if (pendingDraft.current?.key !== applyKey || pendingDraft.current.mode !== mode) {
+      pendingDraft.current = { mode, key: applyKey, run: runSearch };
+    }
+    const applyDraft = pendingDraft.current.run;
     const timer = window.setTimeout(() => {
       if (mode !== "transactions" && !hasAnySearchFilter(filters, mode)) {
         appliedKeyRef.current[mode] = applyKey;
@@ -290,7 +296,7 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
       applyDraft(mode, filters, { markAsSearched: true });
     }, LIVE_APPLY_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [applyKey, mode, filters, applyDraft]);
+  }, [applyKey, mode, filters, runSearch]);
 
   // --- Handlers ----------------------------------------------------------------
   const patchFilters = useCallback(

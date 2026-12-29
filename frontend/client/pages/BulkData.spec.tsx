@@ -75,6 +75,14 @@ describe("BulkData", () => {
     expect(usage.textContent).toContain("skip triggers");
   });
 
+  it("directs visitors to dated downloads when latest cannot be verified", () => {
+    const sql = "https://bulk.example/public_2026-12-26_21-31-56.sql.gz";
+    mocks.dumps = [{ timestamp: "public_2026-12-26_21-31-56", sha256: SHA, sql }];
+    renderPage();
+    expect(screen.getByText(/Choose a dated download below/)).toBeTruthy();
+    expect(screen.getAllByRole("link").some(link => link.getAttribute("href") === sql)).toBe(true);
+  });
+
   it("keeps the latest actions visible but disabled while awaiting the dump", () => {
     mocks.loading = true;
     mocks.dumps = [];

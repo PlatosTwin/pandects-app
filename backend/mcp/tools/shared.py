@@ -667,21 +667,30 @@ _AMOUNT_SCALE = r"(?i:billion|million|trillion|thousand|bn|mn|tn|mm|bln|mln|trn|
 # default. Enumerating every possible share class or asset is unreliable.
 _HYPHEN = r"[-‐‑‒–]"
 _SCALE_SUFFIX = rf"(?:\s*{_AMOUNT_SCALE}|{_HYPHEN}(?i:thousand|million|billion|trillion)\b)"
-_DOLLAR_SUFFIX = r"\s+(?i:(?:billion|million|trillion|thousand)\s+dollars?)\b"
+_DOLLAR_UNIT = r"(?:U\.?S\.?\s+)?dollars?"
+_DOLLAR_SUFFIX = rf"\s+(?i:(?:billion|million|trillion|thousand)\s+{_DOLLAR_UNIT})\b"
+# A deadline or destination can follow the amount directly or after an
+# adverb. Keep option modifiers such as "at the money" out of both cases.
+_PAYMENT_CLAUSE = rf"""
+    (?: (?:in|at|within)(?!\s+the\s+money\b)
+        | (?:after|before)(?!\s+tax\b) | during | following | upon | on | by
+        | (?:directly\s+)?(?:to|into) | (?:prior|pursuant|subsequent)\s+to
+        | (?:no|not)\s+later\s+than
+    ) \b (?!{_HYPHEN})
+"""
 # A schedule can follow a payment, but "immediately exercisable" and
 # "immediately in the money" describe a separate option count.
 _PAYMENT_TIMING = rf"""
     (?:immediately|promptly|initially|concurrently|simultaneously|subsequently
        |annually|semiannually|quarterly|monthly|weekly|daily|yearly|hourly)
     (?=\s*(?: $ | [.,;:]
-        | (?:after|before|following|prior\s+to|upon|on|by|to|payable|due
-            |(?:in|at)(?!\s+the\s+money\b)) \b (?!{_HYPHEN})
+        | {_PAYMENT_CLAUSE} | (?:payable|due) \b (?!{_HYPHEN})
         | (?:and|or) \s+ (?:[A-Z]{{0,3}}\$|\d)
     ))
 """
 _MONEY_CONTINUATION = rf"""
     (?i:
-        (?:in|at)(?!\s+the\s+money\b) | as | to | for | by | on | from | with | under | upon | plus | less | minus
+        {_PAYMENT_CLAUSE} | as | for | from | with | under | plus | less | minus
         | and | or | but | if | when | unless | which | that | each | per(?!\s+cent\b)
         | is | are | was | were | has | have | shall | will | may | must | would | can
         | cash(?!\s+settled\b) | value | paid(?!\s+up\b) | payable | received | due | deposited
@@ -691,7 +700,7 @@ _MONEY_CONTINUATION = rf"""
         | (?:(?!(?:of|as|for|and|or|in|to|by|on|with|from)\b)[^\W\d_]++(?:{_HYPHEN}[^\W\d_]++)*+\s+){{0,3}}
           (?:fees?|price|deposit|premium|deductible|threshold|balance|cap|fine|penalty|budget|limit|
              consideration|reimbursement|bonus|allowance|installment|loan|payment|principal\s+amount)
-        | (?:U\.?S\.?\s+)?dollars? | USD | CAD | AUD
+        | {_DOLLAR_UNIT} | USD | CAD | AUD
     )\b(?!{_HYPHEN}[^\W\d_])
 """
 _POSSIBLE_QUANTITY = r"[1-9]\d{2}(?:,\d{3}|[,\s]+0\d{2})*+(?:\.\d+)?+"

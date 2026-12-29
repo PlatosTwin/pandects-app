@@ -38,7 +38,8 @@ export function useTransactionChart(
       !IS_SERVER_RENDER &&
       enabled &&
       Boolean(agreementUuid) &&
-      status !== "loading",
+      (signedIn || status === "anonymous"),
+    meta: { dependsOnAccess: true },
     staleTime: STALE_TIME_MS,
     retry: false,
   });

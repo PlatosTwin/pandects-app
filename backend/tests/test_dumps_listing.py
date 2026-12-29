@@ -169,6 +169,22 @@ class DumpListingTests(unittest.TestCase):
         client.empty.add(f"dumps/{releases[1]['filename']}.sha256")
         self.assertFalse(any(entry["timestamp"] == "latest" for entry in dumps.dump_list_cached(_deps(client))))
 
+    def test_unverified_latest_never_hides_dated_downloads(self) -> None:
+        name = "public_2026-12-26_21-31-56"
+        sql = f"dumps/{name}.sql.gz"
+        keys: list[tuple[str, str | None]] = [
+            (sql, None), (sql + ".sha256", None), (sql + ".manifest.json", None),
+            ("dumps/latest.sql.gz", None), ("dumps/latest.sql.gz.sha256", None),
+        ]
+        for manifest in (None, OSError("offline"), {}, {"filename": name + ".sql.gz"}):
+            with self.subTest(manifest=manifest):
+                client = _FakeR2(
+                    keys + ([] if manifest is None else [("dumps/latest.json", None)]),
+                    {sql + ".manifest.json": {"sha256": "dated"}, "dumps/latest.json": manifest},
+                )
+                rows = dumps.dump_list_cached.__wrapped__(_deps(client))
+                self.assertEqual([row["timestamp"] for row in rows], [name])
+
     def test_manifest_with_an_etag_is_read_once_until_the_etag_changes(self) -> None:
         key = "dumps/db_dump_2026-01-01.sql.gz.manifest.json"
         client = _FakeR2([(key, '"m1"')], {key: {"size_bytes": 1}})

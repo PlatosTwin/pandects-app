@@ -3077,6 +3077,8 @@ class McpTests(McpFixtureCase):
             ("$250,000, 100 immediately in the money options", ["$250,000"]),
             ("$1,000, 100 Lilly and 200 Pfizer shares", ["$1,000"]),
             ("$500,000, 100 million dollars in stock", ["$500,000", "100 million dollars"]),
+            ("A deposit of $500,000, 200 thousand US dollars.", ["$500,000", "200 thousand US dollars"]),
+            ("$3,000, 150 million U.S. dollars in escrow", ["$3,000", "150 million U.S. dollars"]),
             ("$2,000,000, 150 million dollars in escrow", ["$2,000,000", "150 million dollars"]),
             ("CAD $4,500, 125.5 thousand dollars", ["CAD $4,500", "125.5 thousand dollars"]),
             ("$2, 000, 150 million dollars", ["$2, 000", "150 million dollars"]),
@@ -3100,6 +3102,8 @@ class McpTests(McpFixtureCase):
                     "preferred interests of an acquired entity", "acres of land",
                     "in-the-money options", "at‑the‑money options", "cash-settled awards",
                     "paid-up shares", "cash settled restricted stock units", "“Class A” shares",
+                    "directly held shares", "within-the-money options", "within the money options",
+                    "at the money options", "after-tax shares", "immediately at-the-money options",
                     '"Series A" shares', "‘Parent’ shares", "in the money options",
                     "(vested) shares", "(non-voting) Class B shares", "shares as payment",
                 ):
@@ -3115,6 +3119,9 @@ class McpTests(McpFixtureCase):
                 "in the aggregate", "paid in cash", "cash payment", "in the escrow account",
                 "termination fee", "reverse break-up fee", "purchase price", "escrow deposit",
                 "aggregate principal amount", "principal amount of outstanding notes",
+                "within ten business days", "directly to Parent", "into an escrow account",
+                "no later than April 1", "pursuant to Section 9.1", "during any fiscal year",
+                "prior to Closing", "after Closing", "before the Effective Time", "promptly upon receipt",
             ):
                 with self.subTest(cash=cash, continuation=continuation):
                     self.assertEqual(amounts(f"Pay {cash} {continuation}."), ([cash], False))
@@ -3132,7 +3139,9 @@ class McpTests(McpFixtureCase):
             "Buyer shall deliver $250,000, 100,000 fully paid and nonassessable shares, and $15, 000,000. "
             "A $2,\n500,000 termination fee, a US$10-million cap, and US$10 per share. "
             "Pay $500,000, 100,000 (one hundred thousand) shares. "
-            "Pay $10,\n500,000 immediately. Deposit $2,000,000, 150 million dollars in escrow.</section>"
+            "Pay $10,\n500,000 immediately. Deposit $2,000,000, 150 million dollars in escrow. "
+            "Pay $3,\n500,000 within ten days, then $1,\n250,000 directly to Parent. "
+            "A deposit of $500,000, 200 thousand US dollars.</section>"
         )
         calls: dict[str, dict[str, object]] = {
             "get_section_snippet": {"section_uuid": section},
@@ -3147,6 +3156,7 @@ class McpTests(McpFixtureCase):
                 self.assertEqual(row["monetary_values"], [
                     "$1,000", "$250,000", "$15, 000,000", "$2, 500,000", "US$10-million", "US$10", "$500,000",
                     "$10, 500,000", "$2,000,000", "150 million dollars",
+                    "$3, 500,000", "$1, 250,000", "200 thousand US dollars",
                 ])
                 self.assertFalse(row["monetary_values_truncated"])
 

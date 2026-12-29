@@ -540,12 +540,13 @@ unreleased:
     listing a new public release. The latest entry links to the dated
     files named by the release manifest. Cached responses keep the same
     URLs and checksum together even when a new release goes live.
+    If the latest manifest is unavailable, choose a dated download.
 - type: mcp
   severity: minor
   summary: 'Distinguish input filters from returned fields in the MCP field inventory.'
   details: >
     The inventory includes tax clause search and batch results. Section
-    tools also preserve amounts split across lines before timing words
+    tools also preserve amounts split across lines before payment deadlines
     and separate adjacent dollar amounts in lists of consideration.
 - type: mcp
   severity: minor
