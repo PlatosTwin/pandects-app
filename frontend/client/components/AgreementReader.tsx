@@ -148,9 +148,26 @@ export function AgreementReader({
 
   const { stickyBottom, measureBottom } = useStickyBottom(headerRef, agreement);
 
+  // ---- Find in agreement ----------------------------------------------------
+  const {
+    findOpen,
+    textTop,
+    find,
+    openFind,
+    closeFind,
+    findInputRef,
+    findButtonRef,
+  } = useReaderFind({
+    containerRef: contentRef,
+    matchDockRef,
+    panelRef: findPanelRef,
+    topOffset: stickyBottom,
+    contentKey: docReady ? renderedXml : null,
+  });
+
   const { activeId: spyActiveId, notifyJump } = useScrollSpy({
     containerRef: contentRef,
-    topOffset: stickyBottom,
+    topOffset: textTop,
     contentKey: docReady ? renderedXml : null,
     enabled: docReady,
   });
@@ -238,22 +255,6 @@ export function AgreementReader({
     },
     [matchedUuids, scrollToSection],
   );
-
-  // ---- Find in agreement ----------------------------------------------------
-  const {
-    findOpen,
-    find,
-    openFind,
-    closeFind,
-    findInputRef,
-    findButtonRef,
-  } = useReaderFind({
-    containerRef: contentRef,
-    matchDockRef,
-    panelRef: findPanelRef,
-    topOffset: stickyBottom,
-    contentKey: docReady ? renderedXml : null,
-  });
 
   // ---- Section actions ------------------------------------------------------
   const target = agreement?.target ?? null;

@@ -1807,6 +1807,36 @@ describe("AgreementReader find shortcut", () => {
     await waitFor(() => expect(scrollTops()).toContain(TOPS.s53 - 330 - 28));
   });
 
+  it("reads the section marker below the find panel while it is open", async () => {
+    vi.stubGlobal("innerHeight", 900);
+    const lines: string[] = [];
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(_: unknown, options?: IntersectionObserverInit) {
+        if (/^-\d+px 0px -\d+px 0px$/.test(options?.rootMargin ?? "")) lines.push(options!.rootMargin!.split(" ")[0]);
+      }
+      observe() {}
+      disconnect() {}
+    });
+    vi.stubGlobal("ResizeObserver", class {
+      callback: () => void;
+      constructor(callback: () => void) { this.callback = callback; }
+      observe() { this.callback(); }
+      disconnect() {}
+    });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute("role") === "search") return new DOMRect(-100, 130, 380, 200);
+      return new DOMRect(0, 0, 0, this.tagName === "HEADER" ? 48 : 10);
+    });
+    renderReader("/agreements/A");
+    await documentRendered();
+    const closed = lines.at(-1);
+    const toggle = screen.getByRole("button", { name: /^Find/ });
+    fireEvent.click(toggle);
+    await waitFor(() => expect(lines.at(-1)).toBe("-366px"));
+    fireEvent.click(toggle);
+    await waitFor(() => expect(lines.at(-1)).toBe(closed));
+  });
+
   it("starts a new search from a match in view, not one behind the find panel", async () => {
     vi.stubGlobal("innerHeight", 900);
     const rects = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
