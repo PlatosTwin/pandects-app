@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-74 changes: 2 breaking, 38 notable, 34 minor.
+76 changes: 2 breaking, 40 notable, 34 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
 | API | 1 | 15 | 11 | 27 |
-| MCP | 1 | 15 | 14 | 30 |
+| MCP | 1 | 17 | 14 | 32 |
 | Docs | – | 1 | 5 | 6 |
 | Pipeline | – | 6 | 4 | 10 |
 
@@ -35,7 +35,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (38)
+### Notable (40)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -166,6 +166,14 @@ the MCP surface. Machine-readable version:
 - **MCP:** Keep percentages and share quantities separate from dollar amounts in MCP results.
 
   For example, “above $250,000, 100 percent” now yields $250,000. The parser also checks the unit after a scale or issuer name before treating a comma as a thousands separator.
+
+- **MCP:** Section excerpts preserve printed ligatures and handle more amounts split across pages.
+
+  REST and MCP center excerpts on normalized matches while preserving the source spelling. Excerpt limits include ellipses. MCP recognizes a dollar amount split before a percentage explanation, such as "$1, 500,000 representing 5% of the price". Check amounts against the original section.
+
+- **MCP:** Deleting a Pandects account ends its MCP access.
+
+  Existing connections, refresh tokens, and pending authorization codes stop working. The same access checks cover previously deleted accounts.
 
 - **Docs:** Distinguish sponsor control of a target from the role of a private equity buyer.
 

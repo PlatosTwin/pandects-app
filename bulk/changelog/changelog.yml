@@ -566,6 +566,20 @@ unreleased:
     agreement_counsel and counsel for individual firms. The guide also
     identifies summary fields that require unpublished source tables.
     The data is unchanged.
+- type: mcp
+  severity: notable
+  summary: 'Section excerpts preserve printed ligatures and handle more amounts split across pages.'
+  details: >
+    REST and MCP center excerpts on normalized matches while preserving the
+    source spelling. Excerpt limits include ellipses. MCP recognizes a dollar
+    amount split before a percentage explanation, such as "$1, 500,000
+    representing 5% of the price". Check amounts against the original section.
+- type: mcp
+  severity: notable
+  summary: 'Deleting a Pandects account ends its MCP access.'
+  details: >
+    Existing connections, refresh tokens, and pending authorization codes
+    stop working. The same access checks cover previously deleted accounts.
 
 releases:
 - version: '2026-12-26'
