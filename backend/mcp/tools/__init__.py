@@ -34,6 +34,7 @@ from backend.mcp.tools.constants import (
     _CAPABILITIES_SECTIONS_DEFAULT,
     _COUNT_MODE_VALUES,
     _SECTION_LIST_SORT_FIELDS,
+    _STRUCTURED_FILTER_ARRAY_FIELDS,
     _YEAR_RANGE_OVERRIDES,
 )
 from backend.mcp.tools.dispatch import (
@@ -656,7 +657,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
                 "The default call returns a compact index: server info, auth help, the changelog summary, "
                 "a one-line tool_index (when to use each tool, scopes, pagination), research workflows, and "
                 "sections_available describing every other section. Request field_inventory (which fields "
-                "each tool accepts), concept_notes (how M&A concepts such as no-shop or MAE carveouts map "
+                "each tool accepts or returns), concept_notes (how M&A concepts such as no-shop or MAE carveouts map "
                 "onto tools, plus corpus caveats), tool_limitations, or tools (full per-tool schemas) by "
                 "name in `sections`, and narrow the per-tool sections with `tool_names`. Not required "
                 "before other tools: every tool's own description already says when to use it."
@@ -939,96 +940,59 @@ def _tool_spec_map() -> dict[str, McpToolSpec]:
     return {spec.name: spec for spec in _tool_specs()}
 
 
+def _record_fields(schema: dict[str, object]) -> set[str]:
+    # Inspect only data rows, not counts, filter options, or echoed arguments.
+    properties = cast(dict[str, dict[str, object]], schema.get("properties", {}))
+    fields: set[str] = set()
+    if "agreement_uuid" in properties or "section_uuid" in properties:
+        fields.update(properties)
+        if "section_uuid" not in properties:
+            fields.discard("xml")  # The inventory describes section XML, not agreement XML.
+        if "metadata" in properties:
+            fields.update(SECTIONS_RESULT_METADATA_FIELDS)
+        if "tax_standard_ids" in properties or "standard_ids" in properties:
+            fields.add("tax_standard_id")
+    for key in ("results", "sections", "clauses"):
+        if key in properties and "items" in properties[key]:
+            fields.update(_record_fields(cast(dict[str, object], properties[key]["items"])))
+    return fields
+
+
 def _field_inventory_payload() -> dict[str, object]:
+    specs = _tool_spec_map()
+    inputs = {name: cast(dict[str, object], spec.input_schema["properties"]) for name, spec in specs.items()}
+    outputs = {name: _record_fields(spec.output_schema) for name, spec in specs.items()}
+    # Taxonomy trees use "id". Suggestions use "standard_id" for either taxonomy.
+    outputs["get_clause_taxonomy"].add("standard_id")
+    outputs["get_tax_clause_taxonomy"].add("tax_standard_id")
+    outputs["suggest_clause_families"].update(("standard_id", "tax_standard_id"))
+
+    def field(name: str, source: str, representation: str) -> dict[str, object]:
+        return {
+            "name": name,
+            "applies_to_tools": [tool for tool in specs if name in inputs[tool] or name in outputs[tool]],
+            "accepted_by_tools": [tool for tool in specs if name in inputs[tool]],
+            "returned_by_tools": [tool for tool in specs if name in outputs[tool]],
+            "source_table_or_surface": source,
+            "representation": representation,
+        }
+
     return {
         "agreement_fields": [
-            {
-                "name": field_name,
-                "applies_to_tools": ["search_agreements", "list_agreements", "get_agreement", "search_sections"],
-                "source_table_or_surface": "agreements",
-                "representation": "first_class_agreement_field",
-            }
-            for field_name in (
-                "year",
-                "target",
-                "acquirer",
-                "transaction_consideration",
-                "target_type",
-                "acquirer_type",
-                "target_industry",
-                "acquirer_industry",
-                "deal_status",
-                "attitude",
-                "deal_type",
-                "purpose",
-                "target_pe",
-                "acquirer_pe",
-                "agreement_uuid",
-                "filing_date",
-                "announce_date",
-                "close_date",
-                "url",
+            field(
+                name,
+                "agreement_counsel/counsel" if name.endswith("_counsel") else "agreements",
+                "first_class_agreement_field",
             )
-        ]
-        + [
-            {
-                "name": field_name,
-                "applies_to_tools": [
-                    "search_agreements",
-                    "list_agreements",
-                    "get_agreement",
-                    "get_agreements_batch",
-                    "search_sections",
-                    "search_tax_clauses",
-                ],
-                "source_table_or_surface": "agreement_counsel/counsel",
-                "representation": "first_class_agreement_field",
-            }
-            for field_name in ("target_counsel", "acquirer_counsel")
-        ]
-        + [
-            {
-                "name": "any_counsel",
-                "applies_to_tools": ["search_agreements", "list_agreements"],
-                "source_table_or_surface": "agreement_counsel/counsel",
-                "representation": "first_class_agreement_field",
-            }
+            for name in (*_STRUCTURED_FILTER_ARRAY_FIELDS, "agreement_uuid", "filing_date", "announce_date", "close_date", "url")
         ],
         "section_fields": [
-            {
-                "name": field_name,
-                "applies_to_tools": ["search_sections", "get_section", "get_section_snippet", "list_agreement_sections"],
-                "source_table_or_surface": "sections/latest_sections_search",
-                "representation": "first_class_section_field",
-            }
-            for field_name in (
-                "section_uuid",
-                "article_title",
-                "section_title",
-                "xml",
-            )
-        ]
-        + [
-            {
-                "name": "text_query",
-                "applies_to_tools": ["search_sections"],
-                "source_table_or_surface": "section_text_search",
-                "representation": "derived_from_text",
-            }
-        ],
+            field(name, "sections/latest_sections_search", "first_class_section_field")
+            for name in ("section_uuid", "article_title", "section_title", "xml")
+        ] + [field("text_query", "section_text_search", "derived_from_text")],
         "taxonomy_assignment_fields": [
-            {
-                "name": "standard_id",
-                "applies_to_tools": ["search_sections", "search_agreements", "get_section", "suggest_clause_families", "get_clause_taxonomy"],
-                "source_table_or_surface": "latest_sections_search_standard_ids",
-                "representation": "taxonomy_assignment",
-            },
-            {
-                "name": "tax_standard_id",
-                "applies_to_tools": ["search_tax_clauses", "get_agreement_tax_clauses", "get_section_tax_clauses", "suggest_clause_families", "get_tax_clause_taxonomy"],
-                "source_table_or_surface": "tax_clause_assignments",
-                "representation": "taxonomy_assignment",
-            },
+            field("standard_id", "latest_sections_search_standard_ids", "taxonomy_assignment"),
+            field("tax_standard_id", "tax_clause_assignments", "taxonomy_assignment"),
         ],
     }
 

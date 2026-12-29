@@ -531,7 +531,10 @@ describe("AgreementReader excerpts", () => {
     expect(screen.queryByRole("button", { name: "Saved excerpts (1)" })).toBeNull();
   });
 
-  it("groups bookmarks on one line and gives the Account excerpt priority over section focus", async () => {
+  it.each([
+    { arrival: "same tab", entry: { pathname: "/agreements/A", state: { readerExcerpt: "8" } } },
+    { arrival: "new tab", entry: "/agreements/A#excerpt=8" },
+  ])("groups bookmarks on one line and gives the Account excerpt priority over section focus ($arrival)", async ({ entry }) => {
     mocks.user = { id: "reader" };
     measureSavedLine();
     const point = { kind: "paragraph", key: "s53/2" };
@@ -542,7 +545,7 @@ describe("AgreementReader excerpts", () => {
       } },
     })));
     const highlights = mockHighlights();
-    renderReader({ pathname: "/agreements/A", state: { readerExcerpt: "8" } }, "s52");
+    renderReader(entry, "s52");
     const group = await screen.findByRole("button", { name: "View 2 saved excerpts" });
     // The excerpt is near the top, so keep its heading in view as well.
     await waitFor(() => expect(scrollTops().at(-1)).toBe(TOPS.s53 - LANDING_OFFSET));
@@ -557,6 +560,13 @@ describe("AgreementReader excerpts", () => {
     expect(await screen.findByText("At 8")).toBeTruthy();
     expect(screen.queryByText("At 4")).toBeNull();
     expect(screen.queryByText("Go to passage")).toBeNull();
+  });
+
+  it("keeps section focus when the linked excerpt is missing from the reader's account", async () => {
+    mocks.user = { id: "another-reader" };
+    renderReader("/agreements/A#excerpt=missing", "s52");
+    await waitFor(() => expect(scrollTops().at(-1)).toBe(TOPS.s52 - LANDING_OFFSET));
+    expect(mocks.listFavorites).toHaveBeenCalledWith("excerpt", "A");
   });
 
   it("saves only the third of nine identical words and restores it on a fresh visit", async () => {

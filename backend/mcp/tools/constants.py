@@ -78,7 +78,7 @@ _CAPABILITIES_SECTION_DESCRIPTIONS: dict[str, str] = {
     "auth_help": "What to do when the bearer token is missing or expired, and which scope unlocks full text.",
     "changelog": "Latest dataset/schema release, whether it was breaking, and where the full changelog lives.",
     "tool_index": "One line per tool: name, title, when to use it, required scopes, pagination, read-only flag.",
-    "field_inventory": "Which agreement, section and taxonomy fields exist and which tools accept each one.",
+    "field_inventory": "Which tools accept each field as a named argument or return it in records or taxonomy results.",
     "concept_notes": "How common M&A concepts (no-shop, fiduciary out, MAE carveouts, ...) map onto tools, plus corpus provenance caveats.",
     "tool_limitations": "Every tool's negative guidance as a flat list (the same text each tool description carries).",
     "workflows": "Ready-made multi-step research recipes as tool sequences.",

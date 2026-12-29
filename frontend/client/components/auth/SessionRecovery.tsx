@@ -7,6 +7,8 @@ import { isApiError } from "@/lib/api/client";
 import { buildLoginPathWithNext, navigateToNextPath, safeNextPath } from "@/lib/auth-next";
 import { setSessionToken } from "@/lib/auth-session";
 import { authSessionTransport } from "@/lib/auth-transport";
+import type { McpTokenResult } from "@/lib/auth-api";
+import { navigateToMcpTokenResult } from "@/lib/mcp-token-result";
 
 interface SessionCheck {
   nextPath: string;
@@ -47,6 +49,10 @@ export function useFinishSession() {
     return verify(safeNextPath(payload.next_path));
   }, [verify]);
 
+  const finishMcpToken = useCallback((result: McpTokenResult) => {
+    if (active.current) navigateToMcpTokenResult(navigate, result);
+  }, [navigate]);
+
   const recovery = check && (
     <PageShell layout="form" title="Finish signing in">
       <div className="grid gap-4 border-t pt-6">
@@ -68,5 +74,5 @@ export function useFinishSession() {
       </div>
     </PageShell>
   );
-  return { finishSession, recovery };
+  return { finishSession, finishMcpToken, recovery };
 }

@@ -566,7 +566,7 @@ export default function Search() {
           </div>
           <div className="border-t border-border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
             <Button type="button" className="h-11 w-full" onClick={() => setMobileFiltersOpen(false)}>
-              {active.hasSearched && !active.isSearching && !active.isPaused && !error && !active.totalUnavailable
+              {active.hasSearched && !resultsStale && !active.isSearching && !active.isPaused && !error && !active.totalUnavailable
                 ? `Show ${active.totalCountIsApproximate ? "about " : ""}${formatCount(active.totalCount)} ${active.totalCount === 1 ? "result" : "results"}`
                 : "Show results"}
             </Button>

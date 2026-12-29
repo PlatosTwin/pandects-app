@@ -126,7 +126,8 @@ describe("Daylight homepage", () => {
     client.setQueryData(keys.agreements.dealTypesSummary, { years: [] });
     client.setQueryData(keys.dumps, [
       { timestamp: "latest", size_bytes: 3842424090, sha256: "abc", manifest: "/latest" },
-      { timestamp: "public_2026-12-26", sha256: "abc", manifest: "/dated" },
+      { timestamp: "public_2026-12-27", sha256: "abc", manifest: "/incomplete", sql: "/partial.sql.gz" },
+      { timestamp: "public_2026-12-26", sha256: "abc", manifest: "/dated", sql: "/dated.sql.gz", sha256_url: "/sum" },
     ]);
     client.setQueryData(keys.changelog, {
       releases: [2026, 2025, 2024, 2023].map((year) => ({
@@ -142,6 +143,7 @@ describe("Daylight homepage", () => {
     expect(screen.getByText("Free · MariaDB · 3.84 GB compressed")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Agreements by year" }).getAttribute("href")).toBe("/agreement-index");
     const table = within(screen.getByRole("table", { name: "Bulk releases" }));
+    expect(table.getByRole("columnheader", { name: "Raw section rows" })).toBeTruthy();
     expect(table.getAllByRole("row")).toHaveLength(4);
     expect(table.getByRole("link").getAttribute("href")).toBe("/dated");
     expect(table.getByText("Dec 26, 2026 (v2)")).toBeTruthy();

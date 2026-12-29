@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { outlineNodeName } from "@/components/reader/ReaderOverlayLayer";
+import { excerptIdFromHash } from "@/lib/agreement-links";
 import type { ReaderOutlineNode, ReaderOverlay, ReaderXref } from "@/lib/reader-index";
 
 /** History state the smart reader puts on entries it creates or leaves. */
@@ -59,6 +60,9 @@ export function useReaderHistory({ overlay, docReady, focusSectionUuid, jumpToOu
   const location = useLocation();
   const navigationType = useNavigationType();
   const historyState = readHistoryState(location.state);
+  const excerptId = excerptIdFromHash(location.hash);
+  const outlineHash = excerptId ? "" : location.hash;
+  const requestedExcerpt = historyState?.readerExcerpt ?? excerptId;
   const handledLocationKeyRef = useRef<string | null>(null);
   // A queued focus jump must yield to a position restored before the next frame.
   const restoredPositionRef = useRef(false);
@@ -121,7 +125,7 @@ export function useReaderHistory({ overlay, docReady, focusSectionUuid, jumpToOu
     if (handledLocationKeyRef.current === location.key) return;
     restoredPositionRef.current = false;
     const savedY = navigationType === "POP" ? historyState?.readerY : undefined;
-    if (location.hash && !overlay && savedY == null) return;
+    if (outlineHash && !overlay && savedY == null) return;
     const isFirst = handledLocationKeyRef.current === null;
     handledLocationKeyRef.current = location.key;
     // An incoming link can be a PUSH or REPLACE, including a sign-in return.
@@ -132,7 +136,7 @@ export function useReaderHistory({ overlay, docReady, focusSectionUuid, jumpToOu
       window.scrollTo({ top: savedY });
       return;
     }
-    const hash = location.hash.slice(1);
+    const hash = outlineHash.slice(1);
     if (!hash) return;
     let id = hash;
     try {
@@ -145,7 +149,7 @@ export function useReaderHistory({ overlay, docReady, focusSectionUuid, jumpToOu
     docReady,
     historyState,
     jumpToOutline,
-    location.hash,
+    outlineHash,
     location.key,
     navigationType,
     overlay,
@@ -153,5 +157,5 @@ export function useReaderHistory({ overlay, docReady, focusSectionUuid, jumpToOu
 
   const goBack = useCallback(() => navigate(-1), [navigate]);
 
-  return { historyState, restoredPositionRef, followOutline, followXref, goBack };
+  return { historyState, requestedExcerpt, restoredPositionRef, followOutline, followXref, goBack };
 }

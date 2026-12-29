@@ -2971,6 +2971,24 @@ class McpTests(McpFixtureCase):
             with self.subTest(cash=cash):
                 self.assertEqual(amounts(f"{cash} in cash and shares."), ([cash], False))
 
+    def test_money_groups_before_adverbs_and_separate_dollar_amounts(self):
+        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
+
+        for text_value, expected in (
+            ("Pay $10, 500,000 immediately", ["$10, 500,000"]),
+            ("Pay $3, 125,000 promptly after closing.", ["$3, 125,000"]),
+            ("$3, 125,000 immediately payable", ["$3, 125,000"]),
+            ("$3,000, 125 immediately exercisable options", ["$3,000"]),
+            ("$1,000, 100 Lilly and 200 Pfizer shares", ["$1,000"]),
+            ("$500,000, 100 million dollars in stock", ["$500,000", "100 million dollars"]),
+            ("$2,000,000, 150 million dollars in escrow", ["$2,000,000", "150 million dollars"]),
+            ("CAD $4,500, 125.5 thousand dollars", ["CAD $4,500", "125.5 thousand dollars"]),
+            ("$2, 000, 150 million dollars", ["$2, 000", "150 million dollars"]),
+            ("Pay $1, 250 million dollars.", ["$1, 250 million"]),
+        ):
+            with self.subTest(source=text_value):
+                self.assertEqual(amounts(text_value), (expected, False))
+
     def test_cash_and_equity_lists_do_not_depend_on_exact_modifier_phrasing(self):
         from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
 
@@ -3016,7 +3034,8 @@ class McpTests(McpFixtureCase):
             "<section>For each $1,000, 100 newly issued shares are issuable. "
             "Buyer shall deliver $250,000, 100,000 fully paid and nonassessable shares, and $15, 000,000. "
             "A $2,\n500,000 termination fee, a US$10-million cap, and US$10 per share. "
-            "Pay $500,000, 100,000 (one hundred thousand) shares.</section>"
+            "Pay $500,000, 100,000 (one hundred thousand) shares. "
+            "Pay $10,\n500,000 immediately. Deposit $2,000,000, 150 million dollars in escrow.</section>"
         )
         calls: dict[str, dict[str, object]] = {
             "get_section_snippet": {"section_uuid": section},
@@ -3030,6 +3049,7 @@ class McpTests(McpFixtureCase):
                 row = data if tool == "get_section_snippet" else data["results"][0]
                 self.assertEqual(row["monetary_values"], [
                     "$1,000", "$250,000", "$15, 000,000", "$2, 500,000", "US$10-million", "US$10", "$500,000",
+                    "$10, 500,000", "$2,000,000", "150 million dollars",
                 ])
                 self.assertFalse(row["monetary_values_truncated"])
 
@@ -3327,6 +3347,38 @@ class McpTests(McpFixtureCase):
         workflow_names = [workflow["name"] for workflow in payload["workflows"]]
         self.assertIn("discover agreements by counsel", workflow_names)
         self.assertIn("map a plain-English concept to clause samples", workflow_names)
+
+    def test_field_inventory_distinguishes_arguments_from_results(self):
+        payload = self._call_tool(
+            "get_server_capabilities", {"sections": ["field_inventory", "tools"]}
+        ).get_json()["result"]["structuredContent"]
+        fields = {
+            field["name"]: field
+            for group in payload["field_inventory"].values()
+            for field in group
+        }
+        tools = {tool["name"]: tool for tool in payload["tools"]}
+        for name, field in fields.items():
+            with self.subTest(field=name):
+                accepted = {tool for tool, spec in tools.items() if name in spec["input_schema"]["properties"]}
+                returned = set(field["returned_by_tools"])
+                self.assertCountEqual(field["accepted_by_tools"], accepted)
+                self.assertCountEqual(field["applies_to_tools"], accepted | returned)
+                self.assertTrue(returned.issubset(tools))
+
+        for name in ("year", "target_pe", "transaction_price_total"):
+            self.assertIn("search_tax_clauses", fields[name]["accepted_by_tools"])
+            self.assertIn("get_agreements_batch", fields[name]["returned_by_tools"])
+        self.assertIn("search_tax_clauses", fields["year"]["returned_by_tools"])
+        self.assertNotIn("search_tax_clauses", fields["target_pe"]["returned_by_tools"])
+        self.assertIn("search_sections", fields["target_pe"]["returned_by_tools"])
+        self.assertIn("list_agreement_sections_batch", fields["year"]["returned_by_tools"])
+        self.assertEqual(fields["filing_date"]["accepted_by_tools"], [])
+        self.assertEqual(fields["any_counsel"]["returned_by_tools"], [])
+        self.assertCountEqual(fields["xml"]["returned_by_tools"], ["search_sections", "get_section", "get_sections_batch"])
+        self.assertIn("get_section_tax_clauses", fields["tax_standard_id"]["returned_by_tools"])
+        self.assertIn("get_tax_clause_taxonomy", fields["tax_standard_id"]["returned_by_tools"])
+        self.assertNotIn("get_section_tax_clauses", fields["standard_id"]["returned_by_tools"])
 
     def test_server_metrics_tool(self):
         self._call_tool("search_agreements", {"query": "Target"})

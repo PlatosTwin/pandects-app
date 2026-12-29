@@ -12,6 +12,8 @@ For a first search, [connect your client](./setup.md) and try an [example prompt
 
 For the full response contract, request `{"sections":["tools"]}` from `get_server_capabilities` and use each tool’s `output_schema`. The `response_examples` show excerpts and can omit required fields.
 
+Request `{"sections":["field_inventory"]}` to look up a field. `accepted_by_tools` lists tools that take that exact argument name. `returned_by_tools` lists tools that can return the field, including optional metadata and taxonomy IDs. `applies_to_tools` combines both lists. For example, `search_tax_clauses` accepts `year` and `target_pe` but returns only `year` of the two. `get_agreements_batch` returns both and takes `agreement_uuids` as its only argument.
+
 ## Find agreements
 
 | Task | Tool | How to use it |
@@ -75,10 +77,12 @@ With `text_query`, page 100 is the last page you can request. For larger searche
 
 The section tools and search excerpts use the same rules for amounts. A comma and space can mark either a line break or a new quantity. The parser uses the words that follow the digits to distinguish them. Unusual spacing or wording can still produce a partial match.
 
-| Section text | Extracted amount |
+| Section text | Extracted amounts |
 | --- | --- |
 | `$15, 000,000` | `$15, 000,000` |
 | `$2, 500,000 termination fee` | `$2, 500,000` |
+| `$10, 500,000 immediately` | `$10, 500,000` |
+| `$500,000, 100 million dollars in stock` | `$500,000` and `100 million dollars` |
 | `US$10-million cap` | `US$10-million` |
 | `March 30, 150 million dollars` | `150 million dollars` |
 | `$1,000, 100 newly issued shares` | `$1,000` |

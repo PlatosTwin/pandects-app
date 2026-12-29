@@ -67,6 +67,7 @@ class DumpVersionInfo(TypedDict):
 class S3ListObject(TypedDict, total=False):
     Key: str
     ETag: str
+    Size: int
 
 
 class S3ListPage(TypedDict, total=False):
@@ -185,6 +186,11 @@ def dump_list_cached(deps: ReferenceDataDeps) -> list[dict[str, object]]:
             for suffix, role in _DUMP_FILE_ROLES:
                 if not filename.endswith(suffix):
                     continue
+                # Only the rolling alias and legacy dumps use plain JSON.
+                if filename.startswith("public_") and (
+                    suffix == ".json" or key != f"dumps/{filename}" or obj.get("Size") == 0
+                ):
+                    break
                 files = dumps_map.setdefault(filename[: -len(suffix)], {})
                 files[role] = key
                 # Only the listing's ETag of a .sql.gz.manifest.json keys the manifest cache.
@@ -194,6 +200,10 @@ def dump_list_cached(deps: ReferenceDataDeps) -> list[dict[str, object]]:
 
     dump_list: list[dict[str, object]] = []
     for prefix, files in sorted(dumps_map.items(), reverse=True):
+        # The publisher uploads these files separately. Check after all pages
+        # so a page boundary cannot hide a complete dated download.
+        if prefix.startswith("public_") and not {"sql", "sha256", "manifest"}.issubset(files):
+            continue
         label = prefix.replace("db_dump_", "")
         entry: dict[str, object] = {"timestamp": label}
 

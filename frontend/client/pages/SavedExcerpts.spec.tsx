@@ -8,6 +8,7 @@ import { fetchAgreementMetadataBatch, fetchSectionDetailsBatch } from "@/compone
 import { FavoritesProvider } from "@/contexts/FavoritesContext";
 import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
 import { parseAgreementOrigin } from "@/lib/agreement-links";
+import { sanitizeAnalyticsPath } from "@/lib/analytics";
 import { useSavedExcerpts } from "@/hooks/use-saved-excerpts";
 import * as api from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
@@ -117,7 +118,7 @@ describe("Saved excerpts", () => {
       fireEvent.click(screen.getByRole("button", { name: "Done (1)" }));
       fireEvent.change(screen.getByRole("searchbox"), { target: { value: "dates" } });
       const link = screen.getByRole("link", { name: "Open passage" });
-      expect(link.getAttribute("href")).toBe("/agreements/a1?from=%2Faccount%2Fexcerpts&focusSectionUuid=s1");
+      expect(link.getAttribute("href")).toBe("/agreements/a1?from=%2Faccount%2Fexcerpts&focusSectionUuid=s1#excerpt=f1");
       vi.spyOn(link, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 175, 80, 25));
       fireEvent.click(link);
       const back = await screen.findByRole("link", { name: "Back to Saved excerpts" });
@@ -236,9 +237,13 @@ describe("Saved excerpts", () => {
     vi.stubGlobal("navigator", { clipboard: { writeText } });
     renderPage();
     const source = await screen.findByRole("link", { name: "Acme — Buyer Survival" });
-    expect(source.getAttribute("href")).toBe(
-      "/agreements/a1?from=%2Faccount%2Fexcerpts&focusSectionUuid=s1",
-    );
+    const path = "/agreements/a1?from=%2Faccount%2Fexcerpts&focusSectionUuid=s1";
+    const links = [source, screen.getByTitle("Go to saved passage"), screen.getByRole("link", { name: "Open passage" })];
+    for (const link of links) {
+      const href = link.getAttribute("href")!;
+      expect(href).toBe(`${path}#excerpt=f1`);
+      expect(sanitizeAnalyticsPath(href)).toBe(path);
+    }
     expect(screen.getByRole("blockquote").textContent).toBe(quote);
     fireEvent.click(screen.getByRole("button", { name: "Copy text" }));
     expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();

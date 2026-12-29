@@ -5,6 +5,25 @@ import { organizeDumps } from "./use-insights";
 const dump = (overrides: Partial<DumpInfo>) => ({ timestamp: "odd", ...overrides }) as DumpInfo;
 
 describe("organizeDumps", () => {
+  it("hides partial public uploads from both download views, including cached lists", () => {
+    const complete = dump({
+      timestamp: "public_2026-12-26_21-31-56",
+      sql: "/dated.sql.gz",
+      sha256_url: "/dated.sql.gz.sha256",
+      manifest: "/dated.sql.gz.manifest.json",
+    });
+    const latest = dump({ timestamp: "latest", sql: "/latest.sql.gz" });
+    const legacy = dump({ timestamp: "2025-12-01", sql: "/old.sql.gz", manifest: "/old.json" });
+    const { dumps } = organizeDumps([
+      { ...complete, sql: null },
+      { ...complete, sha256_url: null },
+      { ...complete, manifest: null },
+      dump({ timestamp: "public_2027-01-01_12-00-00", sql: "/new.sql.gz" }),
+      complete, latest, legacy,
+    ]);
+    expect(dumps).toEqual([latest, complete, legacy]);
+  });
+
   it("takes the checksum and SQL link from the latest dump", () => {
     const result = organizeDumps([
       dump({ timestamp: "public_2026-09-09", sha256: "old", sql: "old.sql" }),

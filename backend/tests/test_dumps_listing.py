@@ -17,6 +17,7 @@ class _FakeR2:
         self.keys = keys
         self.manifests = manifests
         self.reads: list[str] = []
+        self.empty: set[str] = set()
 
     def get_paginator(self, _operation: str) -> "_FakeR2":
         return self
@@ -25,7 +26,7 @@ class _FakeR2:
         del Bucket, Prefix
         contents: list[dict[str, object]] = []
         for key, etag in self.keys:
-            obj: dict[str, object] = {"Key": key}
+            obj: dict[str, object] = {"Key": key, "Size": 0 if key in self.empty else 10}
             if etag is not None:
                 obj["ETag"] = etag
             contents.append(obj)
@@ -100,6 +101,38 @@ class DumpListingTests(unittest.TestCase):
                 },
             ],
         )
+
+    def test_interrupted_public_upload_stays_hidden_until_all_three_files_exist(self) -> None:
+        timestamp = "public_2026-12-26_21-31-56"
+        sql = f"dumps/{timestamp}.sql.gz"
+        checksum = f"{sql}.sha256"
+        manifest = f"{sql}.manifest.json"
+        latest: list[tuple[str, str | None]] = [("dumps/latest.sql.gz", None), ("dumps/latest.json", None)]
+        client = _FakeR2([], {"dumps/latest.json": {"sha256": "old"}, manifest: {"sha256": "new"}})
+        for parts in (
+            [sql], [checksum], [manifest], [sql, checksum], [sql, manifest], [checksum, manifest],
+            [sql, checksum, f"dumps/{timestamp}.json"],
+            [sql, checksum, f"dumps/staging/{timestamp}.sql.gz.manifest.json"],
+        ):
+            with self.subTest(parts=parts):
+                client.keys = latest + [(key, None) for key in parts]
+                listing = dumps.dump_list_cached.__wrapped__(_deps(client))
+                self.assertEqual([entry["timestamp"] for entry in listing], ["latest"])
+                self.assertEqual(listing[0]["sha256"], "old")
+        client.keys = latest + [(sql, None), (checksum, None), (manifest, None)]
+        for empty in (sql, checksum, manifest):
+            with self.subTest(empty=empty):
+                client.empty = {empty}
+                listing = dumps.dump_list_cached.__wrapped__(_deps(client))
+                self.assertEqual([entry["timestamp"] for entry in listing], ["latest"])
+        self.assertNotIn(manifest, client.reads)
+        client.empty.clear()
+        listing = dumps.dump_list_cached.__wrapped__(_deps(client))
+        self.assertEqual([entry["timestamp"] for entry in listing], [timestamp, "latest"])
+        self.assertEqual(listing[0]["sql"], f"{_BASE}/{sql}")
+        self.assertEqual(listing[0]["sha256_url"], f"{_BASE}/{checksum}")
+        self.assertEqual(listing[0]["manifest"], f"{_BASE}/{manifest}")
+        self.assertEqual(listing[0]["sha256"], "new")
 
     def test_manifest_with_an_etag_is_read_once_until_the_etag_changes(self) -> None:
         key = "dumps/db_dump_2026-01-01.sql.gz.manifest.json"

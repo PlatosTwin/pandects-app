@@ -1,4 +1,4 @@
-import { buildAgreementHref } from "@/lib/agreement-links";
+import { buildAgreementHref, withExcerpt } from "@/lib/agreement-links";
 import type { Favorite } from "@/lib/favorites-api";
 
 import type { AgreementMetadata, FavoriteFilters, Filter } from "./types";
@@ -98,7 +98,7 @@ export function hasActiveFilters(f: FavoriteFilters): boolean {
 export function favoriteHref(fav: Favorite, from: string = "/favorites"): string | null {
   const agreementUuid = fav.agreement_uuid;
   if (!agreementUuid) return null;
-  return buildAgreementHref({
+  const href = buildAgreementHref({
     agreementUuid,
     sectionUuid:
       fav.item_type === "section"
@@ -108,6 +108,7 @@ export function favoriteHref(fav: Favorite, from: string = "/favorites"): string
           : null,
     from,
   });
+  return fav.item_type === "excerpt" ? withExcerpt(href, fav.id) : href;
 }
 
 export function favoriteHeading(

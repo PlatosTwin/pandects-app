@@ -57,6 +57,17 @@ export function buildAgreementHref({
   return `/agreements/${encodeURIComponent(agreementUuid)}${query ? `?${query}` : ""}`;
 }
 
+// New tabs lose router state. Keep only the opaque favorite ID in the
+// fragment, which stays out of HTTP requests and page analytics.
+export function withExcerpt(href: string, favoriteId: string): string {
+  return `${href}#excerpt=${encodeURIComponent(favoriteId)}`;
+}
+
+export function excerptIdFromHash(hash: string): string | undefined {
+  if (!hash.startsWith("#excerpt=")) return undefined;
+  return new URLSearchParams(hash.slice(1)).get("excerpt") || undefined;
+}
+
 /** Path-only link to one section, for "copy link to section". */
 export function buildSectionHref(agreementUuid: string, sectionUuid: string): string {
   return buildAgreementHref({ agreementUuid, sectionUuid });

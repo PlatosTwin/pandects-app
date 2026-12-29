@@ -501,7 +501,7 @@ describe("Favorites page", () => {
     expect(screen.getByRole("blockquote").textContent).toBe(quote);
     expect(screen.getByText("Review")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Open" }).getAttribute("href")).toBe(
-      "/agreements/agr-1?from=%2Ffavorites&focusSectionUuid=sec-1",
+      "/agreements/agr-1?from=%2Ffavorites&focusSectionUuid=sec-1#excerpt=excerpt",
     );
     fireEvent.click(screen.getByText("Compare"));
     fireEvent.change(screen.getByRole("textbox", { name: "Note for Acme" }), {

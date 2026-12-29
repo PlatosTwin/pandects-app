@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-70 changes: 2 breaking, 38 notable, 30 minor.
+72 changes: 2 breaking, 38 notable, 32 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
-| API | 1 | 15 | 10 | 26 |
-| MCP | 1 | 15 | 12 | 28 |
+| API | 1 | 15 | 11 | 27 |
+| MCP | 1 | 15 | 13 | 29 |
 | Docs | – | 1 | 4 | 5 |
 | Pipeline | – | 6 | 4 | 10 |
 
@@ -205,7 +205,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (30)
+### Minor (32)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -242,6 +242,10 @@ the MCP surface. Machine-readable version:
 - **API:** Taxonomy counts use the same section and agreement checks as section search.
 
   While an index updates, a label with no matching section in that agreement no longer inflates the totals for its category or its parents.
+
+- **API:** List dated public downloads only after all three files are available.
+
+  GET /v1/dumps waits for the SQL archive, checksum, and manifest before listing a new public release. The latest alias and legacy downloads keep their existing behavior.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 
@@ -288,6 +292,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** Clarify what the corpus totals count and where section results report the transaction price.
 
   The section search tool explains which fields appear under metadata and keeps its input descriptions short enough to display in Codex.
+
+- **MCP:** Distinguish input filters from returned fields in the MCP field inventory.
+
+  The inventory includes tax clause search and batch results. Section tools also preserve amounts split across lines before timing words and separate adjacent dollar amounts in lists of consideration.
 
 - **Docs:** Clarify when the API returns the release hash.
 
