@@ -30,10 +30,7 @@ def extract_text_from_xml(xml: object) -> str:
 
 def strip_xml_snippet(xml_value: object, *, max_chars: int = 220) -> str | None:
     """Leading excerpt of a section, or None when it has no text."""
-    if not isinstance(xml_value, str) or not xml_value.strip():
-        return None
-    text_only = _strip_tags(xml_value)
-    normalized = _WHITESPACE_RE.sub(" ", text_only).strip()
+    normalized = extract_text_from_xml(xml_value)
     if not normalized:
         return None
     if len(normalized) <= max_chars:
@@ -69,22 +66,18 @@ def focused_snippet(
 
 
 def _snippet_window(cleaned_text: str, focus_index: int | None, max_chars: int) -> str:
-    if focus_index is None:
-        snippet = cleaned_text[:max_chars].rstrip()
-        if len(cleaned_text) > len(snippet):
-            snippet = snippet.rstrip(" .,;:") + "..."
-        return snippet
+    if len(cleaned_text) <= max_chars:
+        return cleaned_text
 
-    start = max(focus_index - (max_chars // 3), 0)
-    end = min(start + max_chars, len(cleaned_text))
-    if end - start < max_chars and start > 0:
-        start = max(end - max_chars, 0)
-    snippet = cleaned_text[start:end].strip()
-    if start > 0:
-        snippet = "..." + snippet
-    if end < len(cleaned_text):
-        snippet = snippet.rstrip(" .,;:") + "..."
-    return snippet
+    start = max((focus_index or 0) - max_chars // 3, 0)
+    start = min(start, len(cleaned_text) - max_chars)
+    end = start + max_chars
+    prefix = "..." if start > 0 else ""
+    suffix = "..." if end < len(cleaned_text) else ""
+    snippet = cleaned_text[start + len(prefix) : end - len(suffix)].strip()
+    if suffix:
+        snippet = snippet.rstrip(" .,;:")
+    return prefix + snippet + suffix
 
 
 def _term_pattern(term: str) -> str:

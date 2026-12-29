@@ -243,6 +243,33 @@ class CompileBooleanTextQueryTests(unittest.TestCase):
 class TextMatchSnippetTests(unittest.TestCase):
     """Text search snippets for agreement previews and MCP section results."""
 
+    def test_leading_snippet_decodes_entities_before_truncation(self) -> None:
+        from backend.services.snippets import strip_xml_snippet
+
+        xml = "<section>R&amp;D &#160; costs &lt; $100</section>"
+        expected = "R&D costs < $100"
+        self.assertEqual(strip_xml_snippet(xml, max_chars=len(expected)), expected)
+        self.assertEqual(strip_xml_snippet(xml, max_chars=12), "R&D costs <…")
+
+    def test_focused_snippet_counts_ellipses_toward_the_limit(self) -> None:
+        from backend.services.snippets import focused_snippet
+
+        text = "Opening " + "before " * 30 + "Payment " + "after " * 30 + "Closing"
+        for term, start, end in (
+            ("Opening", "Opening", "..."),
+            ("Payment", "...", "..."),
+            ("Closing", "...", "Closing"),
+            ("Missing", "Opening", "..."),
+        ):
+            with self.subTest(term=term):
+                snippet, matched = focused_snippet(text, focus_terms=[term], max_chars=120)
+                self.assertLessEqual(len(snippet), 120)
+                self.assertTrue(snippet.startswith(start))
+                self.assertTrue(snippet.endswith(end))
+                self.assertEqual(matched, [term] if term in text else [])
+                if matched:
+                    self.assertIn(term, snippet)
+
     def test_snippet_terms_match_the_sanitized_fulltext_query(self) -> None:
         from backend.services.snippets import text_match_patterns, text_match_snippet
 
@@ -267,7 +294,7 @@ class TextMatchSnippetTests(unittest.TestCase):
         )
         self.assertEqual(matched, ["Reverse-Termination Fee"])
         self.assertIn("Reverse-Termination Fee", snippet)
-        self.assertLessEqual(len(snippet), 80 + len("...") * 2)
+        self.assertLessEqual(len(snippet), 80)
         self.assertTrue(snippet.startswith("..."))
 
     def test_term_modes_report_each_distinct_matched_span(self) -> None:

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useId, useMemo, useState } from "react";
 
 import { PageShell } from "@/components/PageShell";
+import { ChartDataTable } from "@/components/ChartDataTable";
 import { ChartPanel } from "@/components/ChartPanel";
 import { EmptyState, ErrorState } from "@/components/StateMessage";
 import { Eyebrow } from "@/components/ui/eyebrow";
@@ -23,7 +24,8 @@ import {
   CHART_NEUTRAL_SERIES_COLOR,
   CHART_SERIES_PALETTE,
 } from "@/lib/chart-palette";
-import { formatCompactCurrencyValue } from "@/lib/format-utils";
+import { annualShares } from "@/lib/chart-shares";
+import { formatCompactCurrencyValue, formatCount } from "@/lib/format-utils";
 import type { CounselLeaderboardSide } from "@shared/insights";
 
 // The charting library is ~105 kB gzipped; load it only when the chart view
@@ -57,16 +59,6 @@ function splitChartFirms<T>(rows: readonly T[]) {
   return { named: rows.slice(0, namedCount), other: rows.slice(namedCount) };
 }
 
-function formatDealCount(value: number) {
-  return new Intl.NumberFormat("en-US", {
-    maximumFractionDigits: 0,
-  }).format(value);
-}
-
-function formatTransactionValue(value: number) {
-  return formatCompactCurrencyValue(value);
-}
-
 function LeaderboardSection({ description, side, title }: CounselSectionProps) {
   const isMobile = useIsMobile();
   const [metric, setMetric] = useState<LeaderboardMetric>("deal_count");
@@ -74,6 +66,7 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
   const [tableYear, setTableYear] = useState<string>("all");
   const descriptionId = useId();
   const basisId = useId();
+  const annualId = useId();
   // The release contains only the default table. Other views require the live series.
   const live = "top_by_value" in side ? side : undefined;
 
@@ -148,6 +141,14 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
   }, [chartRows, chartFirms, metric]);
   const activeView: LeaderboardView = isMobile || !live ? "table" : view;
   const metricLabel = metric === "deal_count" ? "agreement count" : "transaction value";
+  const formatValue = metric === "deal_count" ? formatCount : formatCompactCurrencyValue;
+  const showAnnual = (isMobile || activeView === "chart") && chartData.length > 0;
+  const percentData = useMemo(
+    () => showAnnual ? chartData.map(row => annualShares(row, chartSeries)) : [],
+    [showAnnual, chartData, chartSeries],
+  );
+  const leaders = `top ${chartRows.length} firms by all-time ${metricLabel}`;
+  const shareBasis = `Shares use the combined annual total for the ${leaders}. Each firm gets full credit for shared agreements.`;
 
   const metricOptions = [
     { value: "deal_count", label: "Count" },
@@ -166,8 +167,7 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
         <span id={basisId} className="prose-copy">
           {activeView === "chart" && chartData.length > 0 ? (
             <>
-              Shares use the combined annual total for the top {chartRows.length} firms by all-time {metricLabel}.
-              Each firm gets full credit for shared agreements.
+              {shareBasis}
               {chartFirms.other.length > 0 && (
                 <span className="sr-only"> Other combines ranks {chartFirms.named.length + 1} through {chartRows.length}.</span>
               )}
@@ -246,10 +246,10 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
                   </TableCell>
                   <TableCell className="font-medium [overflow-wrap:anywhere]">{row.counsel}</TableCell>
                   <TableCell className={metric === "deal_count" ? "text-right font-semibold text-primary" : "text-right"}>
-                    {formatDealCount(row.deal_count)}
+                    {formatCount(row.deal_count)}
                   </TableCell>
                   <TableCell className={metric === "total_transaction_value" ? "text-right font-semibold text-primary" : "text-right"}>
-                    {formatTransactionValue(row.total_transaction_value)}
+                    {formatCompactCurrencyValue(row.total_transaction_value)}
                   </TableCell>
                 </TableRow>
               ))}
@@ -266,13 +266,31 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
           >
             <CounselLeaderboardChart
               data={chartData}
-              describedBy={`${descriptionId} ${basisId}`}
+              percentData={percentData}
+              describedBy={`${descriptionId} ${basisId} ${annualId}`}
               firmCount={chartRows.length}
               metricLabel={metricLabel}
               series={chartSeries}
-              valueFormatter={metric === "deal_count" ? formatDealCount : formatTransactionValue}
+              valueFormatter={formatValue}
             />
           </Suspense>
+        )}
+        {showAnnual && (
+          <div className="min-w-0">
+            {isMobile && <p className="text-sm text-muted-foreground">{shareBasis}</p>}
+            <ChartDataTable
+              id={annualId}
+              summary="View annual values and shares"
+              caption={`${title}, values and shares by filing year for the ${leaders}`}
+              columns={["Filing year", ...chartSeries.map(item => item.label)]}
+              rows={chartData.map((row, i) => ({
+                label: row.year,
+                values: chartSeries.map(({ key }) =>
+                  `${formatValue(row[key] ?? 0)} (${percentData[i][key].toFixed(1)}%)`
+                ),
+              }))}
+            />
+          </div>
         )}
       </div>
     </ChartPanel>

@@ -12,9 +12,12 @@ import {
   extractAgreementTocTextChunks,
   normalizeAgreementTableOfContentsText,
 } from "@/lib/agreement-toc-text";
-import { createSectionMatcher, markedSlice, type Hit, type SectionHits } from "@/components/reader/search-highlights";
+import { createSectionMatcher, mapTextHits, markedSlice, type Hit, type SectionHits } from "@/components/reader/search-highlights";
 import {
   buildFindPatterns,
+  findRanges,
+  renderFindRanges,
+  type FindHit,
   type FindPattern,
   type FindTerm,
   renderFindHighlights,
@@ -99,7 +102,7 @@ interface SharedNodeProps {
   matchSection: ((section: XMLNode) => SectionHits) | null;
   hits?: SectionHits;
   /** Nodes whose subtree contains a hit for `findPatterns` (see collectFindHitNodes). */
-  findHitNodes: ReadonlySet<XMLNode>;
+  findHitNodes: ReadonlyMap<XMLNode, FindHit[]>;
   matchedSectionUuids: ReadonlySet<string>;
   currentMatchUuid: string | null;
   renderSectionActions?: (section: { uuid: string; title: string }) => ReactNode;
@@ -267,7 +270,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
   if (node.type === "text") {
     const marks = hits?.get(node);
     const text = anchorText(node.content);
-    const rendered = marks ? markedSlice(text, marks) : renderFindHighlights(text, findPatterns);
+    const rendered = marks ? markedSlice(text, marks) : renderFindRanges(text, findHitNodes.get(node));
     return (
       <span
         className={cn(
@@ -548,36 +551,44 @@ function renderOverlayText(
   return out;
 }
 
-function hasFindHit(patterns: FindPattern[], text: string): boolean {
-  return patterns.some(({ regex }) => {
-    regex.lastIndex = 0;
-    return regex.test(text);
-  });
-}
+/** Index hits on text leaves and mark their ancestors for memo invalidation. */
+function collectFindHitNodes(nodes: XMLNode[], patterns: FindPattern[] | null) {
+  const hits = new Map<XMLNode, FindHit[]>();
+  if (!patterns) return hits;
 
-const EMPTY_NODE_SET: ReadonlySet<XMLNode> = new Set<XMLNode>();
-
-/** Every node (text leaf or tag) whose rendered subtree contains a find hit. */
-function collectFindHitNodes(
-  nodes: XMLNode[],
-  patterns: FindPattern[] | null,
-): ReadonlySet<XMLNode> {
-  if (!patterns) return EMPTY_NODE_SET;
-  const hits = new Set<XMLNode>();
-  const visit = (node: XMLNode): boolean => {
-    let hit = false;
-    if (node.type === "text") {
-      hit = hasFindHit(patterns, anchorText(node.content));
-    } else {
-      if (node.title && hasFindHit(patterns, decodeXmlEntities(node.title))) hit = true;
-      for (const child of node.children ?? []) {
-        if (visit(child)) hit = true;
+  // Match adjacent paragraphs as one stream, allowing page markers but
+  // stopping at headings, region boundaries, and nested sections.
+  const visit = (siblings: XMLNode[]) => {
+    let run: XMLNode[] = [];
+    const flush = () => {
+      if (!run.length) return;
+      for (const [node, ranges] of mapTextHits(run, text => findRanges(text, patterns))) {
+        hits.set(node, ranges);
+      }
+      run = [];
+    };
+    for (const node of siblings) {
+      if (node.type === "text" || node.tagName === "text") {
+        run.push(node);
+      } else if (node.tagName !== "page" && node.tagName !== "pageUUID") {
+        flush();
+        if (node.tagName !== "metadata" && node.children) visit(node.children);
       }
     }
-    if (hit) hits.add(node);
-    return hit;
+    flush();
   };
-  nodes.forEach(visit);
+  visit(nodes);
+
+  const markParents = (node: XMLNode): boolean => {
+    if (node.type === "text") return hits.has(node);
+    let hit = node.title && findRanges(decodeXmlEntities(node.title), patterns).length > 0;
+    for (const child of node.children ?? []) {
+      if (markParents(child)) hit = true;
+    }
+    if (hit) hits.set(node, []);
+    return !!hit;
+  };
+  nodes.forEach(markParents);
   return hits;
 }
 

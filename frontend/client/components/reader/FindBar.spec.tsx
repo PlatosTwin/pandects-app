@@ -19,14 +19,25 @@ const XML =
   '<section title="1.3 Claims" uuid="s3"><text>Each indemnified party may claim.</text></section>' +
   "</article></body></document>";
 
-function Harness({ onClose = () => {} }: { onClose?: () => void }) {
+function Harness({ onClose = () => {}, xml = XML, mobile = false, searchPattern }: {
+  onClose?: () => void;
+  xml?: string;
+  mobile?: boolean;
+  searchPattern?: RegExp;
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const find = useFindInDocument({ containerRef, topOffset: 0, debounceMs: 0 });
   return (
     <>
       <FindBar onClose={onClose} find={find} />
       <div ref={containerRef}>
-        <XMLRenderer xmlContent={XML} findTerms={find.appliedTerms} />
+        <XMLRenderer
+          xmlContent={xml}
+          isMobile={mobile}
+          findTerms={find.appliedTerms}
+          searchPattern={searchPattern}
+          currentMatchUuid={searchPattern ? "s1" : null}
+        />
       </div>
     </>
   );
@@ -37,6 +48,42 @@ function currentHitText(container: HTMLElement) {
 }
 
 describe("find in agreement", () => {
+  it.each([false, true])("counts a phrase across filing pages once and keeps both fragments active (mobile %s)", async (mobile) => {
+    window.scrollTo = vi.fn();
+    const xml = '<document><body><section uuid="s1" title="1.1 Fee">' +
+      '<text>Pay the reverse</text><pageUUID>p1</pageUUID><page>42</page>' +
+      '<text>termination fee. Reverse termination fee. Reverse</text>' +
+      '</section><section uuid="s2" title="1.2 Other"><text>termination fee.</text></section>' +
+      '</body></document>';
+    const { container } = render(<Harness xml={xml} mobile={mobile} searchPattern={/Pay/gi} />);
+    expect(container.querySelector("mark.search-hit")?.textContent).toBe("Pay");
+    const input = screen.getByRole("searchbox");
+    const active = () => Array.from(container.querySelectorAll("mark[data-find-current]"), m => m.textContent);
+    const type = (value: string) => fireEvent.change(input, { target: { value } });
+    type("reverse termination fee");
+    await screen.findByText("1 of 2");
+    expect(container.querySelector("mark.search-hit")).toBeNull();
+    expect(active()).toEqual(["reverse", "termination fee"]);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(active()).toEqual(["Reverse termination fee"]);
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    expect(active()).toEqual(["reverse", "termination fee"]);
+    fireEvent.click(screen.getByRole("button", { name: "Add term" }));
+    type("termination");
+    await screen.findByText("1 of 3");
+    expect(active()).toEqual(["termination"]);
+    expect(container.querySelectorAll("mark[data-find-hit='1']")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "reverse termination fee" }));
+    await screen.findByText("1 of 2");
+    expect(active()).toEqual(["reverse", "termination fee"]);
+    type("absent");
+    await screen.findByText("No results");
+    expect(container.querySelectorAll("mark[data-find-hit='1']")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Remove termination" }));
+    type("");
+    await waitFor(() => expect(container.querySelector("mark.search-hit")?.textContent).toBe("Pay"));
+  });
+
   it("wraps every hit in <mark>, counts them, and steps with Enter / Shift+Enter", async () => {
     window.scrollTo = vi.fn();
     const { container } = render(<Harness />);

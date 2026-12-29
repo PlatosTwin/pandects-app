@@ -11,7 +11,9 @@ export function createSectionMatcher(pattern: RegExp) {
   return (section: XMLNode) => {
     const existing = cache.get(section);
     if (existing) return existing;
-    const hits = sectionHits(section, pattern);
+    const hits = mapTextHits(section.children ?? [], text =>
+      Array.from(text.matchAll(pattern), match => ({ start: match.index, end: match.index + match[0].length })),
+    );
     cache.set(section, hits);
     return hits;
   };
@@ -21,7 +23,7 @@ export function createSectionMatcher(pattern: RegExp) {
  * Match the same paragraph stream as the result preview, then map each hit
  * back to its text nodes. A page break can fall in the middle of a phrase.
  */
-function sectionHits(section: XMLNode, pattern: RegExp): SectionHits {
+export function mapTextHits<T extends Hit>(nodes: XMLNode[], match: (text: string) => T[]) {
   const leaves: { node: XMLNode; start: number; end: number }[] = [];
   let text = "";
   const visit = (node: XMLNode) => {
@@ -34,19 +36,20 @@ function sectionHits(section: XMLNode, pattern: RegExp): SectionHits {
       node.children?.forEach(visit);
     }
   };
-  section.children?.forEach(visit);
+  nodes.forEach(visit);
 
-  const hits = new Map<XMLNode, Hit[]>();
+  const hits = new Map<XMLNode, (T & { continuation: boolean })[]>();
   let first = 0;
-  for (const match of text.matchAll(pattern)) {
-    const end = match.index + match[0].length;
-    while (first < leaves.length && leaves[first].end <= match.index) first++;
-    for (let i = first; i < leaves.length && leaves[i].start < end; i++) {
+  for (const hit of match(text)) {
+    while (first < leaves.length && leaves[first].end <= hit.start) first++;
+    for (let i = first; i < leaves.length && leaves[i].start < hit.end; i++) {
       const leaf = leaves[i];
       const ranges = hits.get(leaf.node) ?? [];
       ranges.push({
-        start: Math.max(match.index, leaf.start) - leaf.start,
-        end: Math.min(end, leaf.end) - leaf.start,
+        ...hit,
+        start: Math.max(hit.start, leaf.start) - leaf.start,
+        end: Math.min(hit.end, leaf.end) - leaf.start,
+        continuation: i > first,
       });
       hits.set(leaf.node, ranges);
     }
