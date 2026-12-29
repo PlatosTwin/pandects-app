@@ -13,7 +13,7 @@ import { ApiError } from "@/lib/api/client";
 import { MAX_EXCERPT_LENGTH, type Favorite } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
 import { useExcerptSelection, type Passage } from "./use-excerpt-selection";
-import { sameLocation, type ExcerptDraft, type ExcerptPins } from "./use-excerpt-pins";
+import { sameExcerpt, type ExcerptDraft, type ExcerptPins } from "./use-excerpt-pins";
 import { regionNames } from "./excerpt-location";
 import { sectionShortLabel, splitSearchHeading } from "@/lib/section-heading";
 
@@ -52,24 +52,26 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
   }, [firstPin]);
   const [draft, setDraft] = useState<ExcerptDraft | null>(null);
   const excerpts = useSavedExcerpts(userId, agreementUuid);
-  // A save can finish before the first list loads. Keep those confirmations
-  // here until we have the whole list for the pin, margin and Saved editors.
+  // When the first read fails, keep successful saves until the list recovers.
   const [confirmed, setConfirmed] = useState<Favorite[]>([]);
   if (excerpts.data && confirmed.length) setConfirmed([]);
   const saved = excerpts.data ?? confirmed;
-  const savedDraft = draft && saved.find(item => item.item_uuid === draft.id);
+  // A pin made before the first read has a local ID. Prefer the original
+  // favorite when several notes already exist at the same passage.
+  const savedFor = (passage: Passage & { id?: string }) => {
+    const matches = (item: Favorite) =>
+      item.agreement_uuid === agreementUuid && sameExcerpt(item.context, passage);
+    const original = passage.id && saved.find(item => item.item_uuid === passage.id && matches(item));
+    return original || saved.find(matches);
+  };
+  const savedDraft = draft && savedFor(draft);
   const noteId = useId();
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const tooLong = draft && draft.quote.length > MAX_EXCERPT_LENGTH && Array.from(draft.quote).length > MAX_EXCERPT_LENGTH;
-  const draftFor = (passage: Passage): ExcerptDraft => {
-    const pinned = pins.find(passage.location);
-    if (pinned) return pinned;
-    const existing = saved.find(item => item.agreement_uuid === agreementUuid &&
-      item.context?.quote === passage.quote && sameLocation(item.context.location, passage.location));
-    return { ...passage, id: existing?.item_uuid ?? crypto.randomUUID() };
-  };
+  const draftFor = (passage: Passage): ExcerptDraft =>
+    pins.find(passage) ?? { ...passage, id: savedFor(passage)?.item_uuid ?? crypto.randomUUID() };
   const openDraft = (passage: Passage) => {
     clearSelection();
     setDraft(draftFor(passage));
@@ -82,7 +84,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
     clearSelection();
   };
   const save = async () => {
-    if (!draft || savedDraft || saving || tooLong) return;
+    if (!draft || savedDraft || saving || tooLong || excerpts.isLoading) return;
     setSaving(true);
     setError("");
     try {
@@ -129,7 +131,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
         <div role="region" aria-label="Pinned excerpts" className="@container mx-auto min-w-0 w-full max-w-[720px] text-sm max-md:border-t md:pb-1.5">
           <ul ref={pinList} className="max-h-[30dvh] divide-y divide-border overflow-y-auto overscroll-contain">
             {pins.items.map(pin => {
-              const isSaved = saved.some(item => item.item_uuid === pin.id);
+              const isSaved = Boolean(savedFor(pin));
               const source = pin.sectionTitle?.trim() || regionNames[pin.location.region] || "Agreement text";
               const label = splitSearchHeading(source).number || sectionShortLabel(source);
               const description = `${pin.id}-source ${pin.id}`;
@@ -223,6 +225,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
             </>
           ) : savedDraft && draft ? (
             <ExcerptActions reader fav={savedDraft} userId={userId} quote={draft.quote}
+              pendingNote={savedDraft.item_uuid === draft.id ? undefined : note}
               source={draft.sectionTitle ?? "Agreement text"} onDeleted={() => setDraft(null)} />
           ) : tooLong ? (
             <p role="alert" className="text-sm text-destructive">Select up to {MAX_EXCERPT_LENGTH.toLocaleString("en-US")} characters to save.</p>
@@ -244,7 +247,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
               <Button
                 variant="link"
                 size="sm"
-                disabled={saving || Boolean(note.trim())}
+                disabled={saving || (!savedDraft && Boolean(note.trim()))}
                 className="mr-auto min-w-0 max-w-full px-0"
                 onClick={() => {
                   if (!draft.sectionUuid) return;
@@ -255,8 +258,8 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
                 <span className="truncate">Go to {sectionShortLabel(draft.sectionTitle)}</span>
               </Button>
             )}
-            {savedDraft ? savedLink : <Button disabled={saving || Boolean(tooLong)} onClick={() => void save()}>
-              {saving ? "Saving…" : "Save excerpt"}
+            {savedDraft ? savedLink : <Button disabled={saving || Boolean(tooLong) || excerpts.isLoading} onClick={() => void save()}>
+              {saving ? "Saving…" : excerpts.isLoading ? "Checking saved excerpts…" : "Save excerpt"}
             </Button>}
           </div>
         </DialogContent>

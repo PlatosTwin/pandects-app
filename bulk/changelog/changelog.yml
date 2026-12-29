@@ -365,6 +365,13 @@ unreleased:
     requested with include_xml. Full text still requires the same scope.
     Section tools distinguish amounts such as C$5 million and US$5 million
     and retain abbreviated units such as mn.
+- type: api
+  severity: minor
+  summary: 'Article text found in section search opens in the agreement reader.'
+  details: >
+    REST and MCP now recognize focus_section_uuid for text indexed directly
+    under an article. The reader index follows the same window. Other
+    article introductions stay hidden in redacted responses.
 
 releases:
 - version: '2026-12-26'

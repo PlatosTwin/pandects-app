@@ -166,8 +166,9 @@ export function AgreementReader({
   }, [ensureLoaded, sectionIndex, user]);
 
   // ---- Matches from the originating search ---------------------------------
-  const { docSections, matchedUuids, matchedSet, searchPattern } =
-    useSearchMatches(xml, matchesQuery.data, focusSectionUuid, origin);
+  const { docSections, matchedUuids, matchedSet, searchPattern, definitions } =
+    useSearchMatches(xml, matchesQuery.data, focusSectionUuid, origin, agreementUuid, sectionIndex);
+  const focusReady = !!focusSectionUuid && docSections.has(focusSectionUuid);
   const currentMatchIndex = currentMatchUuid ? matchedUuids.indexOf(currentMatchUuid) : -1;
 
   // ---- Jumping and history ------------------------------------------------
@@ -211,14 +212,14 @@ export function AgreementReader({
   useEffect(() => {
     if (!focusSectionUuid || !docReady) return;
     const frame = window.requestAnimationFrame(() => {
-      if (restoredPositionRef.current) {
+      if (!focusReady || restoredPositionRef.current) {
         setJumpingUuid(null);
         return;
       }
       scrollToSection(focusSectionUuid, { instant: true, preferHit: true });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [docReady, focusSectionUuid, restoredPositionRef, scrollToSection, searchPattern, setJumpingUuid]);
+  }, [docReady, focusReady, focusSectionUuid, restoredPositionRef, scrollToSection, searchPattern, setJumpingUuid]);
 
   const goToMatch = useCallback(
     (index: number) => {
@@ -504,6 +505,7 @@ export function AgreementReader({
               {docReady && renderedXml !== null ? (
                 <XMLRenderer
                   xmlContent={renderedXml}
+                  definitions={definitions}
                   isMobile={isMobile}
                   className={cn(
                     // No leading-*: each text size brings its own line height.

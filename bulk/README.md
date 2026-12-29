@@ -107,10 +107,12 @@ restore on the target machine.
 `restore_from_r2.py` on a temporary `pandects-bulk` machine (with
 `MYLOADER_THREADS=4` for the larger VM), verifies row counts, the FULLTEXT
 index, and a boolean-mode smoke query against the live database, and scales
-`pandects-db` back to its recorded size on exit — on failure too. If the
-restore is still running when the script is interrupted or times out, it
-leaves the restore machine and the scaled-up DB alone and prints how to finish
-by hand. Expect it to run for hours: the 2026-09 restore took 4h13m, most
+`pandects-db` back to its recorded size after the worker stops. Once the
+launch starts, an interruption, a missing machine ID, or a timeout can leave
+the worker's status unknown. The script then leaves both machines alone
+and prints recovery instructions. Check the worker by name or ID before
+you scale down the database or retry. Expect the load to run for hours.
+The 2026-09 restore took 4h13m, most
 of it building the `section_text_search` FULLTEXT index during load,
 because the image's mydumper 0.10.0 cannot defer key creation.
 

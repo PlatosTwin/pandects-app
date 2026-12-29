@@ -69,7 +69,7 @@ export function ReaderSavedExcerpts({ pins, userId, agreementUuid, requestedId, 
         const { favorite, quote, title } = passage;
         const location = favorite.context?.location;
         const canPin = isExcerptLocation(location);
-        const pinned = canPin && pins.find(location);
+        const pinned = canPin && pins.find({ quote, location });
         const pinLabel = pinned ? "Unpin from top" : "Pin to top";
         return (
           <li key={favorite.id} className="space-y-2 px-4 py-3 wrap-anywhere">

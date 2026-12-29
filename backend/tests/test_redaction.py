@@ -126,6 +126,26 @@ class TestReaderIndexRedaction(unittest.TestCase):
                 index = redact_reader_index(payload, xml, focus_section_uuid=focus, neighbor_sections=0)
                 self.assertEqual(set(index["uses"]), {"backMatter/0", f"{stored}/0"})
 
+    def test_article_hit_keeps_its_own_text_and_index_but_not_its_children(self) -> None:
+        for neighbors in (0, 1):
+            with self.subTest(neighbors=neighbors):
+                xml = redact_agreement_xml(self.XML, focus_section_uuid="A1", neighbor_sections=neighbors)
+                index = redact_reader_index(self._payload(), self.XML, focus_section_uuid="A1", neighbor_sections=neighbors)
+                self.assertIn("Preamble", xml)
+                self.assertNotIn("HIDE", xml)
+                self.assertNotIn("NESTED", xml)
+                self.assertEqual("KEEP" in xml, bool(neighbors))
+                expected = {"backMatter/0", "a1/0"}
+                if neighbors:
+                    expected.add("s1/0")
+                self.assertEqual(set(index["uses"]), expected)
+
+    def test_article_without_an_indexed_body_does_not_open_a_window(self) -> None:
+        for source in (self.XML.replace("<text>Preamble</text>", ""), self.XML.replace("body>", "frontMatter>")):
+            xml = redact_agreement_xml(source, focus_section_uuid="a1", neighbor_sections=1)
+            self.assertNotIn("KEEP", xml)
+            self.assertNotIn("Preamble", xml)
+
     def test_items_outside_the_visible_text_are_dropped(self) -> None:
         out = redact_reader_index(self._payload(), self.XML, focus_section_uuid="s1", neighbor_sections=0)
         self.assertEqual(sorted(out["uses"]), ["backMatter/0", "s1/0"])
@@ -195,7 +215,7 @@ class TestReaderIndexRedactionAgainstEnricher(unittest.TestCase):
         enricher = _load_enricher()
         payload = enricher.build_reader_index(self.XML)
         texts = {f"{n.s}/{n.t}": n.text.strip() for n in enricher._collect_texts(ET.fromstring(self.XML))[0]}
-        cases = [(None, 1), ("s11", 0), ("s12", 0), ("s21", 0), ("s11", 5)]
+        cases = [(None, 1), ("a1", 0), ("a1", 1), ("s11", 0), ("s12", 0), ("s21", 0), ("s11", 5)]
         for focus, neighbors in cases:
             with self.subTest(focus=focus, neighbors=neighbors):
                 visible = self._visible_texts(focus, neighbors)

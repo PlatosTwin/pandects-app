@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -11,7 +11,7 @@ import type { Favorite } from "@/lib/favorites-api";
 import { updateFavoriteInLists } from "./update-favorite-in-lists";
 import { cn } from "@/lib/utils";
 
-export function ExcerptActions({ fav, userId, source, quote, reader = false, pinAction, openAction, onDeleted }: {
+export function ExcerptActions({ fav, userId, source, quote, reader = false, pinAction, openAction, onDeleted, pendingNote }: {
   fav: Favorite;
   userId: string;
   source: string;
@@ -20,11 +20,21 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
   pinAction?: ReactNode;
   openAction?: ReactNode;
   onDeleted?: () => void;
+  pendingNote?: string;
 }) {
   const client = useQueryClient();
   const { deleteFavorite } = useFavorites();
   const [confirming, setConfirming] = useState(false);
   const note = useNoteDraft(userId, fav);
+  // The first read can find a saved passage while the user is typing.
+  // Keep both notes for review. Only an explicit save changes the favorite.
+  const combined = useRef(false);
+  useLayoutEffect(() => {
+    if (!pendingNote?.trim() || combined.current || note.saving) return;
+    combined.current = true;
+    const prior = note.draft?.text ?? fav.note;
+    note.edit(prior ? `${prior}\n\n${pendingNote}` : pendingNote);
+  }, [pendingNote, note, fav.note]);
   const remove = useMutation({
     gcTime: 0,
     // Fail offline so the dialog can close instead of queuing a delete.
@@ -47,6 +57,9 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
             note.save();
           }}
         >
+          {pendingNote?.trim() && (
+            <p role="status" className="text-sm">This passage was already saved. Review your note before saving.</p>
+          )}
           <NoteTextarea
             autoFocus={note.autoFocus}
             aria-label={`Note for ${source}`}

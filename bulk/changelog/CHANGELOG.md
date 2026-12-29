@@ -11,12 +11,12 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-47 changes: 2 breaking, 27 notable, 18 minor.
+48 changes: 2 breaking, 27 notable, 19 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
-| API | 1 | 13 | 7 | 21 |
+| API | 1 | 13 | 8 | 22 |
 | MCP | 1 | 12 | 6 | 19 |
 | Docs | – | – | 3 | 3 |
 | Pipeline | – | 1 | 2 | 3 |
@@ -149,7 +149,7 @@ the MCP surface. Machine-readable version:
 
   Some triggers referred to the original database or its users and could stop an import into a new database. For earlier downloads, use the import command in the Bulk Data Schema guide to skip these triggers. The tables and their rows are unchanged.
 
-### Minor (18)
+### Minor (19)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -176,6 +176,10 @@ the MCP surface. Machine-readable version:
 - **API:** The agreement detail schema allows missing years and party names.
 
   The OpenAPI specification for GET /v1/agreements/{agreement_uuid} now accepts null for year, target, and acquirer. These fields remain required. The API response is unchanged.
+
+- **API:** Article text found in section search opens in the agreement reader.
+
+  REST and MCP now recognize focus_section_uuid for text indexed directly under an article. The reader index follows the same window. Other article introductions stay hidden in redacted responses.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 

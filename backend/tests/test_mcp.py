@@ -4237,6 +4237,31 @@ class McpTests(McpFixtureCase):
         self.assertTrue(payload["is_redacted"])
         self.assertIn("[REDACTED]", payload["xml"])
 
+    def test_public_article_hit_opens_the_same_text_in_rest_and_scoped_mcp(self):
+        def set_xml(value: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text("UPDATE xml SET xml = :value WHERE agreement_uuid = 'a2'"), {"value": value})
+
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            original = conn.execute(text("SELECT xml FROM xml WHERE agreement_uuid = 'a2'")).scalar_one()
+        self.addCleanup(set_xml, original)
+        focus = "00000000-0000-0000-0000-000000000004"
+        set_xml(
+            f'<document><body><article uuid="{focus}"><text>FOUND</text></article>'
+            '<article uuid="other"><text>UNRELATED</text><section uuid="child">'
+            '<text>OTHER SECTION</text></section></article></body></document>'
+        )
+        args = {"focus_section_uuid": focus, "neighbor_sections": 0}
+        rest = self.app.test_client().get("/v1/agreements/a2", query_string=args).get_json()
+        scoped = self._call_tool(
+            "get_agreement", {"agreement_uuid": "a2", "include_xml": True, **args}, scope="agreements:read"
+        ).get_json()["result"]["structuredContent"]
+        for response in (rest, scoped):
+            self.assertTrue(response["is_redacted"])
+            self.assertIn("FOUND", response["xml"])
+            self.assertNotIn("UNRELATED", response["xml"])
+            self.assertNotIn("OTHER SECTION", response["xml"])
+
     def test_get_agreement_redaction_window_out_of_range_is_invalid_params(self):
         res = self._call_tool(
             "get_agreement",

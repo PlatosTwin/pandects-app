@@ -717,6 +717,77 @@ describe("AgreementReader excerpts", () => {
     expect(mocks.upsertFavorite.mock.calls[0][0].note).toBeNull();
   });
 
+  const accessPoint = { kind: "paragraph", key: "s53/0" };
+  const savedAccess = {
+    id: "existing", item_uuid: "selection", agreement_uuid: "A", note: "Original note",
+    context: { section_uuid: "s53", quote: "Access text.", location: {
+      region: "body", start: { ...accessPoint, offset: 0 }, end: { ...accessPoint, offset: 12 },
+    } },
+  };
+
+  it.each([false, true])("recognizes an existing save after pinning during the first read (typing: %s)", async typing => {
+    mocks.user = { id: "reader" };
+    let finish!: () => void;
+    mocks.listFavorites.mockReturnValue(new Promise(resolve => { finish = () => resolve([savedAccess]); }));
+    renderReader("/agreements/A");
+    await documentRendered();
+    selectReaderText();
+    fireEvent.click(await screen.findByRole("button", { name: "Pin to top" }));
+    if (typing) {
+      fireEvent.click(screen.getByRole("button", { name: "Save pinned excerpt" }));
+      const input = screen.getByRole("textbox");
+      fireEvent.change(input, { target: { value: "New thought" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(screen.getByRole("button", { name: "Checking saved excerpts…" })).toHaveProperty("disabled", true);
+    }
+    await act(async () => finish());
+    if (!typing) fireEvent.click(await screen.findByRole("button", { name: "View saved excerpt" }));
+    await screen.findByRole("dialog", { name: "Saved excerpt" });
+    expect(screen.queryByRole("button", { name: "Save excerpt" })).toBeNull();
+    expect(mocks.upsertFavorite).not.toHaveBeenCalled();
+    expect(mocks.patchFavorite).not.toHaveBeenCalled();
+    if (typing) {
+      const combined = "Original note\n\nNew thought";
+      expect(screen.getByRole("textbox")).toHaveProperty("value", combined);
+      mocks.patchFavorite.mockResolvedValue({ favorite: { ...savedAccess, note: combined } });
+      fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+      await waitFor(() => expect(mocks.patchFavorite).toHaveBeenCalledExactlyOnceWith("existing", { note: combined }));
+    } else {
+      expect(screen.getByText("Original note")).toBeTruthy();
+    }
+  });
+
+  it("keeps a stale pin separate from a current selection at the same offsets", async () => {
+    mocks.user = { id: "reader" };
+    mocks.listFavorites.mockResolvedValue([{ ...savedAccess, context: { ...savedAccess.context, quote: "Wrong quote." } }]);
+    mocks.upsertFavorite.mockImplementation(savedExcerpt);
+    renderReader("/agreements/A");
+    const saved = await screen.findByRole("button", { name: "Saved excerpts (1)" });
+    fireEvent.click(saved);
+    fireEvent.click(await screen.findByRole("button", { name: "Pin to top" }));
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(saved));
+    selectReaderText();
+    fireEvent.click(await screen.findByRole("button", { name: "Pin to top" }));
+    const pins = within(screen.getByRole("region", { name: "Pinned excerpts" }));
+    expect(pins.getByText("Wrong quote.")).toBeTruthy();
+    expect(pins.getByText("Access text.")).toBeTruthy();
+    fireEvent.click(pins.getByRole("button", { name: "Save pinned excerpt" }));
+    expect(screen.getByRole("blockquote").textContent).toBe("Access text.");
+    fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
+    const both = await screen.findByRole("button", { name: "Saved excerpts (2)" });
+    const input = mocks.upsertFavorite.mock.calls[0][0];
+    expect(input.item_uuid).not.toBe(savedAccess.item_uuid);
+    expect(input.context).toMatchObject(savedAccess.context);
+    expect(mocks.patchFavorite).not.toHaveBeenCalled();
+    fireEvent.click(both);
+    const list = within(await screen.findByRole("dialog", { name: "Saved in this agreement" }));
+    const stale = within(list.getByText("Wrong quote.").closest("li")!);
+    fireEvent.click(stale.getByRole("button", { name: "Unpin from top" }));
+    expect(pins.queryByText("Wrong quote.")).toBeNull();
+    expect(pins.getByText("Access text.")).toBeTruthy();
+  });
+
   it("opens the confirmed pin and its note even when the list cannot refresh", async () => {
     mocks.user = { id: "user1" };
     mocks.listFavorites.mockResolvedValue([{ id: "other", item_uuid: "old", agreement_uuid: "A", context: { quote: "Other" } }]);

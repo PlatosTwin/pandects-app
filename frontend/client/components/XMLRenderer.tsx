@@ -38,9 +38,11 @@ import {
   type ReaderOverlay,
 } from "@/lib/reader-index";
 import type { TermHighlightMode } from "@/components/reader/reader-preferences";
+import type { DefinitionBlock } from "@/components/reader/use-search-matches";
 
 interface XMLRendererProps {
   xmlContent: string;
+  definitions?: DefinitionBlock | null;
   className?: string;
   isMobile?: boolean;
   showBodyOnly?: boolean;
@@ -392,6 +394,17 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     );
   }
 
+  if (node.tagName === "readerDefinitions" && node.uuid) {
+    const current = node.uuid === currentMatchUuid;
+    const matched = current || matchedSectionUuids.has(node.uuid);
+    shared.hits = matched ? matchSection?.(node) : undefined;
+    return (
+      <div data-section-uuid={node.uuid} data-matched={current ? "current" : matched ? "true" : undefined}>
+        {renderNodeList(node.children, depth + 1, node.tagName, shared)}
+      </div>
+    );
+  }
+
   if (node.tagName === "article" || node.tagName === "section") {
     const title =
       node.title !== undefined
@@ -406,9 +419,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     const heading = isSection && !(findPatterns && hasFindHit(findPatterns, title))
       ? splitSectionHeading(title)
       : { number: "", title };
-    if (isSection) {
-      shared.hits = isMatched ? matchSection?.(node) : undefined;
-    }
+    shared.hits = isMatched ? matchSection?.(node) : undefined;
 
     return (
       <div
@@ -622,6 +633,7 @@ const XMLNodeView = memo(XMLNodeViewInner, xmlNodeViewPropsEqual);
 
 export function XMLRenderer({
   xmlContent,
+  definitions,
   className,
   isMobile = false,
   showBodyOnly = false,
@@ -637,7 +649,23 @@ export function XMLRenderer({
   onOverlayChange,
 }: XMLRendererProps) {
   const [collapsedTags, setCollapsedTags] = useState<Set<string>>(new Set());
-  const parsedDocument = useMemo(() => parseXMLContent(xmlContent), [xmlContent]);
+  const parsedDocument = useMemo(() => {
+    const document = parseXMLContent(xmlContent);
+    if (definitions) {
+      // A display group, not a section. Paragraphs keep their body/<n> anchors.
+      const children = findFirstTagNode(document, "body")?.children;
+      if (children) {
+        const { start, length, uuid, lastChildCount } = definitions;
+        const block = children.slice(start, start + length);
+        const trailing = lastChildCount === undefined ? [] : block.at(-1)?.children?.splice(lastChildCount) ?? [];
+        children.splice(start, length, {
+          type: "tag", tagName: "readerDefinitions", content: "", uuid,
+          children: block,
+        }, ...trailing);
+      }
+    }
+    return document;
+  }, [xmlContent, definitions]);
   const {
     nodes: parsedXML,
     meta,
