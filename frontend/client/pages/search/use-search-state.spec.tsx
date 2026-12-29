@@ -5,19 +5,27 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { authFetch } from "@/lib/auth-fetch";
+import { loadRecentSearches, saveRecentSearch } from "./search-ui";
 import { useSearchState } from "./use-search-state";
 
+const session = vi.hoisted(() => ({ owner: null as string | null | undefined }));
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({
+  status: session.owner === undefined ? "loading" : session.owner === null ? "anonymous" : "authenticated",
+  user: session.owner ? { id: session.owner } : null,
+}) }));
 vi.mock("@/lib/auth-fetch", () => ({ authFetch: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ trackEvent: vi.fn() }));
 vi.mock("@/hooks/use-taxonomy", () => ({ useTaxonomy: () => ({ isLoading: false }) }));
 
 afterEach(() => {
   cleanup();
+  session.owner = null;
   localStorage.clear();
+  sessionStorage.clear();
   vi.clearAllMocks();
 });
 
-function renderSearch(url: string, tier: "user" | "anonymous" = "user") {
+function mountSearch(url: string, tier: "user" | "anonymous" = "user") {
   const client = new QueryClient();
   vi.mocked(authFetch).mockImplementation(async (input) => {
     const params = new URL(String(input), "http://localhost").searchParams;
@@ -41,8 +49,53 @@ function renderSearch(url: string, tier: "user" | "anonymous" = "user") {
         <MemoryRouter initialEntries={[url]}>{children}</MemoryRouter>
       </QueryClientProvider>
     ),
-  }).result;
+  });
 }
+
+function renderSearch(url: string, tier: "user" | "anonymous" = "user") {
+  return mountSearch(url, tier).result;
+}
+
+it("hides recent searches until sign-in resolves and switches histories without replaying the URL", async () => {
+  session.owner = undefined;
+  localStorage.setItem("pandects.recentSearches.v2", "legacy");
+  const entry = { search: "q=acquisition", label: "Acquisition", mode: "sections" } as const;
+  saveRecentSearch(null, entry);
+  saveRecentSearch("second", entry);
+  const { result, rerender } = mountSearch("/search?q=merger");
+  await waitFor(() => expect(result.current.active.results).toHaveLength(1));
+  expect(result.current.recentSearches).toEqual([]);
+  expect(localStorage.getItem("pandects.recentSearches.v2")).toBeNull();
+  expect(loadRecentSearches(null)).toEqual([entry]);
+  session.owner = "first";
+  rerender();
+  act(() => result.current.onKeywordSubmit("private", "phrase"));
+  expect(result.current.recentSearches[0]?.search).toBe("q=private");
+  session.owner = "second";
+  rerender();
+  expect(result.current.url).toBe("?q=private");
+  expect(result.current.recentSearches).toEqual([entry]);
+  act(() => result.current.onKeywordSubmit("other", "phrase"));
+  expect(result.current.recentSearches.map(item => item.search)).toEqual(["q=other", entry.search]);
+  session.owner = null;
+  rerender();
+  expect(result.current.recentSearches).toEqual([entry]);
+  session.owner = "first";
+  rerender();
+  expect(result.current.recentSearches.map(item => item.search)).toEqual(["q=private"]);
+});
+
+it("runs a pending filter change without copying it to another account's history", async () => {
+  session.owner = "first";
+  const { result, rerender } = mountSearch("/search");
+  act(() => result.current.patchFilters({ target: ["Acme"] }));
+  session.owner = "second";
+  rerender();
+  await waitFor(() => expect(result.current.active.results).toHaveLength(1));
+  expect(result.current.url).toBe("?target=Acme");
+  expect(result.current.recentSearches).toEqual([]);
+  expect(loadRecentSearches("second")).toEqual([]);
+});
 
 it("keeps every clause change in a single picker action", () => {
   const state = renderSearch("/search");

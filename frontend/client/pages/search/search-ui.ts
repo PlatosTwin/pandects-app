@@ -7,7 +7,7 @@ import type { SearchResult } from "@shared/sections";
 import type { SearchMode, SearchQueryFilters } from "@shared/search";
 import { AVAILABLE_YEARS, TRANSACTION_PRICE_OPTIONS } from "@/lib/constants";
 import { KEYWORD_SEARCH_SUPPORT } from "@/lib/search-configs";
-import { readLocalStorage, writeLocalStorage } from "@/lib/storage";
+import { readSessionStorage, removeLocalStorage, writeSessionStorage } from "@/lib/storage";
 import { decodeXmlEntities } from "@/lib/text-utils";
 
 // ---------------------------------------------------------------------------
@@ -334,7 +334,7 @@ export function describeEmptyClauseTypeSearch(
 }
 
 // ---------------------------------------------------------------------------
-// Recent searches (per-browser convenience; storage may be unavailable)
+// Recent searches (one account in this tab, or the guest session)
 // ---------------------------------------------------------------------------
 
 export interface RecentSearch {
@@ -344,8 +344,16 @@ export interface RecentSearch {
   mode: SearchMode;
 }
 
-/** v2: entries saved before taxonomy 2026.2 hold clause-type ids that no longer match. */
-export const RECENT_SEARCHES_KEY = "pandects.recentSearches.v2";
+export function clearUnscopedSearches() {
+  // The old entries have no owner. Never import them into a signed-in history.
+  removeLocalStorage("pandects.recentSearches.v1");
+  removeLocalStorage("pandects.recentSearches.v2");
+}
+
+function historyKey(userId: string | null) {
+  return userId === null ? "pandects.recentSearches.guest" : `pandects.recentSearches.user.${userId}`;
+}
+
 export const MAX_RECENT_SEARCHES = 5;
 
 function isRecentSearch(value: unknown): value is RecentSearch {
@@ -358,8 +366,8 @@ function isRecentSearch(value: unknown): value is RecentSearch {
   );
 }
 
-export function loadRecentSearches(): RecentSearch[] {
-  const raw = readLocalStorage(RECENT_SEARCHES_KEY);
+export function loadRecentSearches(userId: string | null): RecentSearch[] {
+  const raw = readSessionStorage(historyKey(userId));
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -375,13 +383,14 @@ export function loadRecentSearches(): RecentSearch[] {
  * facet tweaks is one search being refined, not five searches.
  */
 export function saveRecentSearch(
+  userId: string | null,
   entry: RecentSearch,
   { replaceNewest = false }: { replaceNewest?: boolean } = {},
 ): RecentSearch[] {
-  const existing = loadRecentSearches();
+  const existing = loadRecentSearches(userId);
   const rest = (replaceNewest ? existing.slice(1) : existing).filter((item) => item.search !== entry.search);
   const next = [entry, ...rest].slice(0, MAX_RECENT_SEARCHES);
-  writeLocalStorage(RECENT_SEARCHES_KEY, JSON.stringify(next));
+  writeSessionStorage(historyKey(userId), JSON.stringify(next));
   return next;
 }
 

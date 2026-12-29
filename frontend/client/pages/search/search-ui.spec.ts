@@ -10,8 +10,8 @@ import { savedSpans } from "./saved-passages";
 import { previewStart } from "./ResultBits";
 import {
   FACET_GROUP_FIELDS,
-  RECENT_SEARCHES_KEY,
   bucketsBetween,
+  clearUnscopedSearches,
   cleanSnippet,
   collapseTaxonomyPath,
   countActiveFilters,
@@ -305,23 +305,45 @@ describe("taxonomy lookups", () => {
 });
 
 describe("recent searches", () => {
-  afterEach(() => window.localStorage.clear());
+  afterEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  it("drops both shared histories and keeps each account and guest separate within this tab", () => {
+    const entry = { search: "q=fee", label: "Fee", mode: "sections" } as const;
+    for (const version of ["v1", "v2"]) {
+      localStorage.setItem(`pandects.recentSearches.${version}`, JSON.stringify([entry]));
+    }
+    expect(loadRecentSearches(null)).toEqual([]);
+    expect(loadRecentSearches("member")).toEqual([]);
+    clearUnscopedSearches();
+    saveRecentSearch("member", entry);
+    saveRecentSearch(null, { ...entry, search: "q=guest" });
+    expect(loadRecentSearches("member")).toEqual([entry]);
+    expect(loadRecentSearches(null).map(item => item.search)).toEqual(["q=guest"]);
+    expect(loadRecentSearches("guest")).toEqual([]);
+    expect(localStorage.length).toBe(0);
+    sessionStorage.clear();
+    expect(loadRecentSearches("member")).toEqual([]);
+    expect(loadRecentSearches(null)).toEqual([]);
+  });
 
   it("keeps the newest five, deduplicated, and survives bad storage", () => {
     for (let i = 0; i < 7; i += 1) {
-      saveRecentSearch({ search: `q=${i}`, label: `#${i}`, mode: "sections" });
+      saveRecentSearch("u1", { search: `q=${i}`, label: `#${i}`, mode: "sections" });
     }
-    saveRecentSearch({ search: "q=3", label: "#3 again", mode: "sections" });
-    const list = loadRecentSearches();
+    saveRecentSearch("u1", { search: "q=3", label: "#3 again", mode: "sections" });
+    const list = loadRecentSearches("u1");
     expect(list.map((entry) => entry.search)).toEqual(["q=3", "q=6", "q=5", "q=4", "q=2"]);
-    window.localStorage.setItem(RECENT_SEARCHES_KEY, "{not json");
-    expect(loadRecentSearches()).toEqual([]);
+    sessionStorage.setItem(sessionStorage.key(0)!, "{not json");
+    expect(loadRecentSearches("u1")).toEqual([]);
   });
 
   it("replaces the newest entry while a search is being refined", () => {
-    saveRecentSearch({ search: "a", label: "A", mode: "sections" });
-    saveRecentSearch({ search: "b", label: "B", mode: "sections" });
-    saveRecentSearch({ search: "b2", label: "B2", mode: "sections" }, { replaceNewest: true });
-    expect(loadRecentSearches().map((entry) => entry.search)).toEqual(["b2", "a"]);
+    saveRecentSearch(null, { search: "a", label: "A", mode: "sections" });
+    saveRecentSearch(null, { search: "b", label: "B", mode: "sections" });
+    saveRecentSearch(null, { search: "b2", label: "B2", mode: "sections" }, { replaceNewest: true });
+    expect(loadRecentSearches(null).map((entry) => entry.search)).toEqual(["b2", "a"]);
   });
 });
