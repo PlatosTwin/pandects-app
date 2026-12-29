@@ -12,7 +12,7 @@ import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import { useNoteDraft } from "@/components/favorites/use-note-draft";
 import { TagEditor } from "@/components/favorites/TagEditor";
 import { ConfirmFavoriteRemoval } from "./ConfirmDeleteDialog";
-import { updateFavoriteInLists } from "@/lib/update-favorite-list";
+import { updateFavoriteInLists } from "./update-favorite-in-lists";
 import { TagPill } from "@/components/favorites/TagPill";
 import { useTaxonomy } from "@/hooks/use-taxonomy";
 import { useToast } from "@/hooks/use-toast";

@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useSyncExternalStore } from "react";
 import { useFavorites, type NoteDraft } from "@/contexts/FavoritesContext";
 import { patchFavorite, type Favorite } from "@/lib/favorites-api";
-import { updateFavoriteInLists } from "@/lib/update-favorite-list";
+import { updateFavoriteInLists } from "./update-favorite-in-lists";
 
 // A passage can have several editors (a pin, a bookmark and each clause group).
 // Keep one draft per favorite until save, cancel or an account change. Only

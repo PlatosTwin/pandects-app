@@ -8,7 +8,7 @@ import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import { useNoteDraft } from "@/components/favorites/use-note-draft";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import type { Favorite } from "@/lib/favorites-api";
-import { updateFavoriteInLists } from "@/lib/update-favorite-list";
+import { updateFavoriteInLists } from "./update-favorite-in-lists";
 import { cn } from "@/lib/utils";
 
 export function ExcerptActions({ fav, userId, source, quote, reader = false, pinAction, openAction, onDeleted }: {
