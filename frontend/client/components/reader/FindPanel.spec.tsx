@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { XMLRenderer } from "@/components/XMLRenderer";
-import { FindBar } from "./FindBar";
+import { FindPanel } from "./FindPanel";
 import { useFindInDocument } from "./use-find-in-document";
 import { ReaderBackLink } from "./ReaderBackLink";
 import { parseAgreementOrigin } from "@/lib/agreement-links";
@@ -30,7 +30,7 @@ function Harness({ onClose = () => {}, xml = XML, mobile = false, searchPattern 
   const find = useFindInDocument({ containerRef, topOffset: 0, debounceMs: 0 });
   return (
     <>
-      <FindBar onClose={onClose} find={find} />
+      <FindPanel onClose={onClose} find={find} />
       <div ref={containerRef}>
         <XMLRenderer
           xmlContent={xml}
@@ -224,28 +224,29 @@ describe("find in agreement", () => {
     expect(within(terms).getAllByRole("button", { name: /^Remove / })).toHaveLength(3);
   });
 
-  it("switches and removes terms from the compact list without closing Find", async () => {
+  it("gives every term its own row, in order, and stays open while they change", () => {
     const onClose = vi.fn();
     render(<Harness onClose={onClose} />);
     const input = screen.getByRole<HTMLInputElement>("searchbox");
     for (const value of ["party", "other", "claims"]) {
       fireEvent.change(input, { target: { value } });
-      fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+      fireEvent.click(screen.getByRole("button", { name: "Add term" }));
+      expect(document.activeElement).toBe(input);
+      expect(input.value).toBe("");
     }
     fireEvent.change(input, { target: { value: "notify" } });
-    const more = () => fireEvent.click(screen.getByRole("button", { name: "3 more search terms" }));
-    more();
-    const list = () => within(screen.getByRole("dialog", { name: "Other search terms" }));
-    expect(list().queryByRole("button", { name: "notify" })).toBeNull();
-    fireEvent.click(list().getByRole("button", { name: "other" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
+    const rows = within(screen.getByRole("group", { name: "Search terms" }));
+    const terms = () => rows.getAllByRole("button", { name: /^Remove / }).map(button => button.title.replace("Remove ", ""));
+    expect(terms()).toEqual(["party", "other", "claims", "notify"]);
+    fireEvent.click(rows.getByRole("button", { name: "other" }));
     expect(input.value).toBe("other");
-    more();
-    fireEvent.click(list().getByRole("button", { name: "Remove party" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("button", { name: "2 more search terms" })).toBeTruthy();
+    expect(terms()).toEqual(["party", "other", "claims", "notify"]);
+    fireEvent.click(rows.getByRole("button", { name: "Remove party" }));
+    expect(terms()).toEqual(["other", "claims", "notify"]);
     expect(input.value).toBe("other");
     expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Close find" }));
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("changes only the selected term's color without moving the current match", async () => {
