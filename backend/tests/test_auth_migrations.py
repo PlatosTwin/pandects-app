@@ -15,11 +15,12 @@ from unittest.mock import patch
 
 from backend.tests.support import env as env  # noqa: F401  (installs the env guard)
 
+from alembic import command  # noqa: E402
 from alembic.autogenerate import compare_metadata  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from alembic.runtime.migration import MigrationContext  # noqa: E402
 from alembic.script import ScriptDirectory  # noqa: E402
-from sqlalchemy import create_engine, inspect  # noqa: E402
+from sqlalchemy import BigInteger, create_engine, inspect, text  # noqa: E402
 
 _ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 
@@ -79,6 +80,40 @@ class AuthMigrationTests(unittest.TestCase):
             context = MigrationContext.configure(connection)
             diffs = compare_metadata(context, db.metadatas["auth"])
         self.assertEqual(diffs, [])
+
+    def test_hourly_byte_totals_can_cross_two_gib_without_losing_existing_usage(self) -> None:
+        command.upgrade(Config(str(_ALEMBIC_INI)), "0003")
+        engine = create_engine(self.db_uri)
+        self.addCleanup(engine.dispose)
+        with engine.begin() as conn:
+            _ = conn.execute(text(
+                "INSERT INTO auth_users (id, email, created_at) VALUES ('u', 'u@example.test', CURRENT_TIMESTAMP)"
+            ))
+            _ = conn.execute(text(
+                "INSERT INTO api_keys (id, user_id, prefix, key_hash, created_at) "
+                "VALUES ('k', 'u', 'test', 'test', CURRENT_TIMESTAMP)"
+            ))
+            _ = conn.execute(text(
+                "INSERT INTO api_usage_hourly (api_key_id, hour, route, method, status_class, "
+                "count, total_ms, max_ms, request_bytes, response_bytes) "
+                "VALUES ('k', CURRENT_TIMESTAMP, '/v1/agreements', 'GET', 2, 100, 300, 5, 250, 2100000000)"
+            ))
+
+        _ = self._upgrade()
+        schema = inspect(engine)
+        for table in ("api_usage_hourly", "web_usage_hourly", "mcp_usage_hourly"):
+            columns = {col["name"]: col for col in schema.get_columns(table)}
+            for name in ("request_bytes", "response_bytes"):
+                # SQLite stores 64-bit values even in INTEGER. Check the declared type too.
+                self.assertIsInstance(columns[name]["type"], BigInteger)
+                self.assertFalse(columns[name]["nullable"])
+            self.assertTrue(schema.get_unique_constraints(table))
+        with engine.begin() as conn:
+            _ = conn.execute(text(
+                "UPDATE api_usage_hourly SET count = count + 1, response_bytes = response_bytes + 100000000"
+            ))
+            row = conn.execute(text("SELECT count, request_bytes, response_bytes FROM api_usage_hourly")).one()
+            self.assertEqual(tuple(row), (101, 250, 2_200_000_000))
 
 
 if __name__ == "__main__":
