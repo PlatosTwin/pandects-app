@@ -76,9 +76,10 @@ const DESKTOP_CONTENTS_QUERY = "(min-width: 1024px)";
 
 export function AgreementReader({
   agreementUuid,
-  focusSectionUuid,
+  focusSectionUuid: requestedFocus,
   backTo,
 }: AgreementReaderProps) {
+  const focusSectionUuid = requestedFocus?.trim().toLowerCase();
   // With a focus section the API redacts around it (focus + neighbors), so
   // each (uuid, focus) pair is its own cached query.
   const {

@@ -112,6 +112,20 @@ class TestReaderIndexRedaction(unittest.TestCase):
             "xrefs": [],
         }
 
+    def test_focus_accepts_either_case_and_preserves_stored_anchors(self) -> None:
+        for stored in ("e091cd8f-d5b6-5294-ba17-f5f136107cf1", "ABCDEF1234567890"):
+            with self.subTest(stored=stored):
+                xml = self.XML.replace('uuid="s1"', f'uuid="{stored}"')
+                payload = self._payload()
+                payload["uses"][f"{stored}/0"] = payload["uses"].pop("s1/0")
+                focus = stored.swapcase()
+                visible = redact_agreement_xml(xml, focus_section_uuid=focus, neighbor_sections=0)
+                self.assertIn("KEEP", visible)
+                self.assertNotIn("HIDE", visible)
+                self.assertNotIn("NESTED", visible)
+                index = redact_reader_index(payload, xml, focus_section_uuid=focus, neighbor_sections=0)
+                self.assertEqual(set(index["uses"]), {"backMatter/0", f"{stored}/0"})
+
     def test_items_outside_the_visible_text_are_dropped(self) -> None:
         out = redact_reader_index(self._payload(), self.XML, focus_section_uuid="s1", neighbor_sections=0)
         self.assertEqual(sorted(out["uses"]), ["backMatter/0", "s1/0"])
