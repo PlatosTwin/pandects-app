@@ -45,14 +45,8 @@ export function ClassifierEvalMetrics({ data }: ClassifierEvalMetricsProps) {
       />
       <PerClassMetricsPanel
         caption={model.perClassCaption}
-        rows={model.perClass.map((metric) => ({
-          id: metric.label,
-          label: data.abbreviations[data.labels.indexOf(metric.label)],
-          acc: metric.acc,
-          p: metric.p,
-          r: metric.r,
-          f1: metric.f1,
-        }))}
+        labels={data.abbreviations}
+        matrix={model.confusionMatrix}
       />
     </div>
   );

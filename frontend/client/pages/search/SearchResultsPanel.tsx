@@ -195,7 +195,7 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
             aria-live="polite"
             className={cn(
               "flex min-w-0 items-center gap-2 text-sm font-medium leading-tight tabular-nums sm:text-base",
-              hasSearched && "max-md:-order-1 max-md:flex-1 max-md:text-[13px]",
+              hasSearched && "max-md:-order-1 max-md:min-w-min max-md:flex-1 max-md:text-[13px]",
               showRows ? "tracking-tight text-vermilion" : "text-foreground",
             )}
           >
@@ -211,11 +211,11 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
           <div className={cn("ml-auto flex shrink-0 items-center gap-1", !hasSearched && "hidden")}>
             {props.sortControls}
             <DropdownMenu>
-              <DropdownMenuTrigger asChild className="hidden sm:inline-flex">
+              <DropdownMenuTrigger asChild>
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-9 w-9 p-0 sm:h-8 sm:w-8"
+                  className="h-11 w-9 p-0 md:h-8 md:w-8"
                   aria-label="More result actions"
                   title="More"
                 >
