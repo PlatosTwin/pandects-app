@@ -56,7 +56,7 @@ export interface paths {
         };
         /**
          * Retrieve agreement text by UUID
-         * @description Returns agreement metadata and XML content. For anonymous callers, XML can be redacted based on `focus_section_uuid` and `neighbor_sections`.
+         * @description Returns agreement metadata and XML content. For anonymous callers, XML can be redacted based on `focus_section_uuid` and `neighbor_sections`. Pass `include_sources=true` to also get the sources recorded for the deal details.
          */
         get: operations["getAgreement"];
         put?: never;
@@ -1459,6 +1459,20 @@ export interface components {
             next_cursor: string | null;
             dump_version?: (Record<string, never> | null) | components["schemas"]["DumpVersionInfo"];
         };
+        AgreementSource: {
+            /** @description Name of the response field that the source supports. */
+            field: string;
+            url: string;
+            /** @description Kind of source, in free text, such as an SEC filing or a press release. */
+            source_type: string | null;
+            published_at: string | null;
+            /** @description Where in the source the support appears. */
+            locator: string | null;
+            /** @description Supporting words, as recorded. They can be shortened. */
+            quote: string | null;
+            /** @description AI model that recorded the source. Null for sources recorded before models were tracked. */
+            model: string | null;
+        };
         AgreementResponse: {
             /** @description NAICS description of `target_industry`. A code with no catalog entry of its own rolls up to its 2-digit sector; null when the value cannot be resolved. */
             target_industry_label?: string | null;
@@ -1504,6 +1518,10 @@ export interface components {
             url: string;
             xml: string;
             is_redacted?: boolean;
+            /** @description Present when `include_sources` is true. A field can have several sources. */
+            sources?: components["schemas"]["AgreementSource"][];
+            /** @description Present when `include_sources` is true. Fields recorded without a source. */
+            uncited_fields?: string[];
         };
         AgreementSectionIndexItem: {
             /** @description Clause-taxonomy label for each id in `standard_id`, keyed by id. */
@@ -2629,6 +2647,8 @@ export interface operations {
                 focus_section_uuid?: string | null;
                 /** @description Number of neighboring sections to include around `focus_section_uuid` when response XML is redacted. */
                 neighbor_sections?: number;
+                /** @description When true, also return `sources`, the citations stored for the deal details (link, source type, publication date, location, and supporting quote for each field), and `uncited_fields`, the fields recorded without one. Defaults to false. */
+                include_sources?: boolean;
             };
             header?: never;
             path: {

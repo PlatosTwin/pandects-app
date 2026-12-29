@@ -897,6 +897,35 @@ class McpTests(McpFixtureCase):
         self.assertEqual(single["acquirer_counsel"], ["Skadden, Arps, Slate, Meagher & Flom LLP"])
         self.assertEqual(single, {**batch["results"][0], "xml_included": False})
 
+    def test_agreement_sources_are_returned_only_on_request(self):
+        client = McpClientHarness(self, scope="agreements:read")
+        client.list_tools()
+        plain = client.call_tool("get_agreement", {"agreement_uuid": "a1"})
+        stored = {"field": "target_public", "url": "https://example.com/release", "excerpt": "NASDAQ: TGT"}
+        with self.app.app_context():
+            with self.app_module.db.engine.begin() as conn:
+                conn.execute(
+                    text("UPDATE agreements SET metadata_sources = :sources WHERE agreement_uuid = 'a1'"),
+                    {"sources": json.dumps({"metadata_sources": {"citations": [stored]}})},
+                )
+        try:
+            self.assertEqual(client.call_tool("get_agreement", {"agreement_uuid": "a1"}), plain)
+            cited = client.call_tool("get_agreement", {"agreement_uuid": "a1", "include_sources": True})
+        finally:
+            with self.app.app_context():
+                with self.app_module.db.engine.begin() as conn:
+                    conn.execute(text("UPDATE agreements SET metadata_sources = NULL WHERE agreement_uuid = 'a1'"))
+        source = {
+            "field": "target_type",
+            "url": "https://example.com/release",
+            "source_type": None,
+            "published_at": None,
+            "locator": None,
+            "quote": "NASDAQ: TGT",
+            "model": None,
+        }
+        self.assertEqual(cited, {**plain, "sources": [source], "uncited_fields": []})
+
     def test_single_reads_apply_public_eligibility(self):
         """a4 is gated and unverified: REST already 404s it, and MCP now matches."""
         gated_section_uuid = "00000000-0000-0000-0000-0000000000a4"

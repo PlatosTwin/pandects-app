@@ -523,6 +523,22 @@ def _get_agreement_output_schema() -> dict[str, object]:
             "xml_included": {"type": "boolean"},
             "xml": {"type": ["string", "null"]},
             "is_redacted": {"type": "boolean"},
+            # Present only when include_sources is requested.
+            "sources": _array_of(
+                _object_schema(
+                    {
+                        "field": {"type": "string"},
+                        "url": {"type": "string"},
+                        "source_type": {"type": ["string", "null"]},
+                        "published_at": {"type": ["string", "null"]},
+                        "locator": {"type": ["string", "null"]},
+                        "quote": {"type": ["string", "null"]},
+                        "model": {"type": ["string", "null"]},
+                    },
+                    required=["field", "url"],
+                )
+            ),
+            "uncited_fields": _array_of({"type": "string"}),
         },
         # get_agreement has no field projection, so every metadata key -- including the
         # two industry labels -- is always present, null when the underlying code is

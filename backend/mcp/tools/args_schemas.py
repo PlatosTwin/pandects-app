@@ -18,7 +18,7 @@ from backend.mcp.tools.constants import (
 )
 from backend.mcp.tools.schema_utils import _merge_schema_instances
 from backend.schemas.public_api import (
-    AgreementArgsSchema,
+    AgreementReadArgsSchema,
     AgreementsBulkArgsSchema,
     AgreementsIndexArgsSchema,
 )
@@ -67,7 +67,7 @@ class McpSectionsArgsSchema(SectionsArgsSchema):
     )
 
 
-class McpAgreementArgsSchema(AgreementArgsSchema):
+class McpAgreementArgsSchema(AgreementReadArgsSchema):
     agreement_uuid = ma_fields.Str(
         required=True,
         validate=validate.Regexp(r"\s*\S", error="Provide a nonblank agreement_uuid."),

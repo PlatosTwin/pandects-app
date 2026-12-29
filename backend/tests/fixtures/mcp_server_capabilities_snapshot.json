@@ -4692,6 +4692,10 @@
           "include_xml": {
             "type": "boolean",
             "description": "When true, include the agreement XML (redacted to headings/structure unless the caller holds the agreements:read_fulltext scope). Defaults to false: metadata only, which keeps the response small. focus_section_uuid and neighbor_sections only take effect when include_xml is true and the response is redacted."
+          },
+          "include_sources": {
+            "description": "When true, also return `sources`, the citations stored for the deal details (link, source type, publication date, location, and supporting quote for each field), and `uncited_fields`, the fields recorded without one. Defaults to false.",
+            "type": "boolean"
           }
         },
         "additionalProperties": false,
@@ -4924,6 +4928,61 @@
               "string",
               "null"
             ]
+          },
+          "sources": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "locator": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "model": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "published_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "quote": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source_type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "field",
+                "url"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "uncited_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "additionalProperties": true,

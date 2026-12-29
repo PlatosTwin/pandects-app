@@ -986,6 +986,16 @@ paths:
           default: 1
           example: 1
         required: false
+      - in: query
+        name: include_sources
+        description: When true, also return `sources`, the citations stored for the
+          deal details (link, source type, publication date, location, and supporting
+          quote for each field), and `uncited_fields`, the fields recorded without
+          one. Defaults to false.
+        schema:
+          type: boolean
+          default: false
+        required: false
       responses:
         '422':
           $ref: '#/components/responses/UNPROCESSABLE_ENTITY'
@@ -1003,6 +1013,8 @@ paths:
       summary: Retrieve agreement text by UUID
       description: Returns agreement metadata and XML content. For anonymous callers,
         XML can be redacted based on `focus_section_uuid` and `neighbor_sections`.
+        Pass `include_sources=true` to also get the sources recorded for the deal
+        details.
     parameters:
     - in: path
       name: agreement_uuid
@@ -2751,6 +2763,44 @@ components:
       - results
       - returned_count
       additionalProperties: false
+    AgreementSource:
+      type: object
+      properties:
+        field:
+          type: string
+          description: Name of the response field that the source supports.
+        url:
+          type: string
+        source_type:
+          type: string
+          description: Kind of source, in free text, such as an SEC filing or a press
+            release.
+          nullable: true
+        published_at:
+          type: string
+          nullable: true
+        locator:
+          type: string
+          description: Where in the source the support appears.
+          nullable: true
+        quote:
+          type: string
+          description: Supporting words, as recorded. They can be shortened.
+          nullable: true
+        model:
+          type: string
+          description: AI model that recorded the source. Null for sources recorded
+            before models were tracked.
+          nullable: true
+      required:
+      - field
+      - locator
+      - model
+      - published_at
+      - quote
+      - source_type
+      - url
+      additionalProperties: false
     AgreementResponse:
       type: object
       properties:
@@ -2870,6 +2920,18 @@ components:
           type: string
         is_redacted:
           type: boolean
+        sources:
+          type: array
+          description: Present when `include_sources` is true. A field can have several
+            sources.
+          items:
+            $ref: '#/components/schemas/AgreementSource'
+        uncited_fields:
+          type: array
+          description: Present when `include_sources` is true. Fields recorded without
+            a source.
+          items:
+            type: string
       required:
       - acquirer
       - acquirer_industry

@@ -79,7 +79,7 @@ from backend.mcp.tools.shared import (
 from backend.models import McpFeedback
 from backend.routes.deps import AgreementsDeps, ReferenceDataDeps, SectionsServiceDeps
 from backend.schemas.public_api import (
-    AgreementArgsPayload,
+    AgreementReadArgsPayload,
     AgreementsBulkArgsPayload,
 )
 from backend.schemas.sections import SectionsArgsPayload
@@ -92,6 +92,7 @@ from backend.services.agreements_service import (
     row_to_agreement_metadata,
 )
 from backend.services.agreements.filter_options import live_filter_options
+from backend.services.agreements.sources import agreement_sources
 from backend.services.dumps import with_dump_version
 from backend.services.reference_labels import industry_labels_from, naics_label_by_code
 from backend.services.redaction import redact_agreement_xml
@@ -558,7 +559,7 @@ def _get_agreement(
 ) -> McpToolResult:
     _require_scope(principal, "agreements:read")
     validated_args = _validate_payload(McpAgreementArgsSchema(), payload)
-    parsed_args = cast(AgreementArgsPayload, cast(object, validated_args))
+    parsed_args = cast(AgreementReadArgsPayload, cast(object, validated_args))
     include_xml = bool(validated_args.get("include_xml", False))
     agreement_uuid = cast(str, validated_args["agreement_uuid"]).strip()
     focus_section_uuid = parsed_args.get("focus_section_uuid")
@@ -570,7 +571,10 @@ def _get_agreement(
     allow_fulltext = "agreements:read_fulltext" in principal.scopes
 
     # Same eligibility gate as the REST getAgreement: a gated, unverified agreement 404s.
-    row_map = get_agreement_row(deps, agreement_uuid, include_xml=include_xml)
+    include_sources = parsed_args["include_sources"]
+    row_map = get_agreement_row(
+        deps, agreement_uuid, include_xml=include_xml, include_sources=include_sources
+    )
     if row_map is None:
         abort(404)
 
@@ -579,6 +583,8 @@ def _get_agreement(
     _decorate_industry_labels(response, label_by_code=naics_label_by_code())
     _attach_pandects_urls([response])
     _attach_counsel([response], deps=deps)
+    if include_sources:
+        response.update(agreement_sources(row_map))
     if include_xml:
         xml_content_obj = row_map.get("xml")
         xml_content = xml_content_obj if isinstance(xml_content_obj, str) else ""
