@@ -34,6 +34,7 @@ const mocks = vi.hoisted(() => ({
   matchStatus: "idle" as "idle" | "loading" | "error",
   refetchMatches: vi.fn(),
   redacted: false,
+  withToc: false,
   fetchNextPage: vi.fn(),
   isFetchingNextPage: false,
   useReaderIndex: vi.fn(),
@@ -127,10 +128,17 @@ const INDEX: ReaderIndex = {
 };
 
 const NO_SECTIONS: never[] = [];
+const WITH_TOC = {
+  ...AGREEMENT,
+  xml: XML.replace(
+    "<body>",
+    "<tableOfContents><text>ARTICLE V COVENANTS        4</text><text>5.2   Conduct        5</text></tableOfContents><body>",
+  ),
+};
 
 vi.mock("@/hooks/use-agreement", () => ({
   useAgreementQuery: () => ({
-    agreement: mocks.redacted ? { ...AGREEMENT, is_redacted: true } : AGREEMENT,
+    agreement: mocks.withToc ? WITH_TOC : mocks.redacted ? { ...AGREEMENT, is_redacted: true } : AGREEMENT,
     isLoading: false,
     error: null,
     query: { error: null, refetch: () => Promise.resolve() },
@@ -216,6 +224,7 @@ beforeEach(() => {
   mocks.matchStatus = "idle";
   mocks.refetchMatches.mockReset();
   mocks.redacted = false;
+  mocks.withToc = false;
   mocks.fetchNextPage.mockReset();
   mocks.isFetchingNextPage = false;
   mocks.useReaderIndex.mockReset().mockReturnValue(INDEX);
@@ -1303,6 +1312,35 @@ describe("AgreementReader deep links", () => {
 });
 
 describe("AgreementReader cross-references", () => {
+  it("moves keyboard focus to the linked subsection without adding a tab stop", async () => {
+    renderReader("/agreements/A");
+    await documentRendered();
+    const link = document.querySelector<HTMLElement>('[data-xref-index="0"]')!;
+    await act(async () => link.focus());
+    expect(document.activeElement).toBe(link);
+    fireEvent.click(link, { detail: 0 });
+    await waitFor(() => expect(seen.location?.hash).toBe("#s5.2(c)"));
+    await waitFor(() => expect(document.activeElement?.getAttribute("data-anchor")).toBe("s52/1"));
+    expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
+    fireEvent.click(screen.getByRole("button", { name: "Back to Section 1.1" }));
+    await waitFor(() => expect(document.activeElement === link).toBe(true));
+  });
+
+  it("follows a printed table of contents link to the section itself", async () => {
+    mocks.withToc = true;
+    renderReader("/agreements/A");
+    await documentRendered();
+    const link = document.querySelector<HTMLElement>('[data-outline-id="s5.2"]')!;
+    await act(async () => link.focus());
+    fireEvent.click(link, { detail: 0 });
+    await waitFor(() => expect(document.activeElement?.getAttribute("data-section-uuid")).toBe("s52"));
+    const other = document.querySelector<HTMLElement>('[data-xref-index="0"]')!;
+    await act(async () => other.focus());
+    fireEvent.click(screen.getByRole("button", { name: "Back to Table of Contents" }));
+    await waitFor(() => expect(seen.location?.hash).toBe(""));
+    expect(document.activeElement === other).toBe(true);
+  });
+
   it("pushes a history entry for the target, and Back returns to the citing text", async () => {
     renderReader("/agreements/A");
     await documentRendered();

@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { outlineNodeName } from "@/components/reader/ReaderOverlayLayer";
 import { excerptIdFromHash } from "@/lib/agreement-links";
 import type { ReaderOutlineNode, ReaderOverlay, ReaderXref } from "@/lib/reader-index";
+import type { OutlineJumpOptions } from "./use-reader-jump";
 
 /** History state the smart reader puts on entries it creates or leaves. */
 interface ReaderHistoryState {
@@ -48,7 +49,7 @@ interface UseReaderHistoryOptions {
   overlay: ReaderOverlay | null;
   docReady: boolean;
   focusSectionUuid?: string;
-  jumpToOutline: (id: string, options?: { instant?: boolean }) => boolean;
+  jumpToOutline: (id: string, options?: OutlineJumpOptions) => boolean;
 }
 
 /**
@@ -64,6 +65,7 @@ export function useReaderHistory({ overlay, docReady, focusSectionUuid, jumpToOu
   const outlineHash = excerptId ? "" : location.hash;
   const requestedExcerpt = historyState?.readerExcerpt ?? excerptId;
   const handledLocationKeyRef = useRef<string | null>(null);
+  const focusedJump = useRef<{ source: HTMLElement; destination: HTMLElement } | null>(null);
   // A queued focus jump must yield to a position restored before the next frame.
   const restoredPositionRef = useRef(false);
 
@@ -103,7 +105,24 @@ export function useReaderHistory({ overlay, docReady, focusSectionUuid, jumpToOu
           } satisfies ReaderHistoryState,
         },
       );
-      jumpToOutline(target);
+      jumpToOutline(target, {
+        onLand(destination) {
+          // A folded section may take several frames to open. Respect intervening Tab presses.
+          if (document.activeElement !== source || !(destination instanceof HTMLElement)) return;
+          const temporary = !destination.hasAttribute("tabindex");
+          if (temporary) destination.tabIndex = -1;
+          destination.focus({ preventScroll: true });
+          if (document.activeElement !== destination) {
+            if (temporary) destination.removeAttribute("tabindex");
+            return;
+          }
+          focusedJump.current = { source, destination };
+          destination.addEventListener("blur", () => {
+            if (temporary) destination.removeAttribute("tabindex");
+            focusedJump.current = null;
+          }, { once: true });
+        },
+      });
     },
     [historyState, jumpToOutline, navigate, overlay],
   );
@@ -134,6 +153,11 @@ export function useReaderHistory({ overlay, docReady, focusSectionUuid, jumpToOu
     if (savedY != null) {
       restoredPositionRef.current = true;
       window.scrollTo({ top: savedY });
+      const jump = focusedJump.current;
+      focusedJump.current = null;
+      if (jump && document.activeElement === jump.destination && jump.source.isConnected) {
+        jump.source.focus({ preventScroll: true });
+      }
       return;
     }
     const hash = outlineHash.slice(1);

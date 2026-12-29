@@ -24,6 +24,11 @@ export function sectionSelector(uuid: string): string {
   return `[data-section-uuid="${CSS.escape(uuid)}"]`;
 }
 
+export interface OutlineJumpOptions {
+  instant?: boolean;
+  onLand?: (destination: Element) => void;
+}
+
 interface UseReaderJumpOptions {
   contentRef: RefObject<HTMLElement | null>;
   measureBottom: () => number;
@@ -123,7 +128,7 @@ export function useReaderJump({
     (
       selector: string,
       container: string,
-      options?: { instant?: boolean; flash?: boolean; preferHit?: boolean; excerpt?: ExcerptLocation; quote?: string },
+      options?: OutlineJumpOptions & { flash?: boolean; preferHit?: boolean; excerpt?: ExcerptLocation; quote?: string },
     ) => {
       // When the exact target never renders (redacted, or outside the
       // body-only view) land on its section or region instead.
@@ -152,11 +157,14 @@ export function useReaderJump({
             return;
           }
           const container = contentRef.current?.querySelector(fallback);
-          if (container) scrollToElement(container, options?.instant ?? false);
-          else finishJump();
+          if (container) {
+            scrollToElement(container, options?.instant ?? false);
+            options?.onLand?.(container);
+          } else finishJump();
           return;
         }
         scrollToElement(element, options?.instant ?? false, options?.preferHit, range);
+        options?.onLand?.(element);
         if (options?.flash) flashElement(element, range);
       };
       attempt(6);
@@ -171,7 +179,7 @@ export function useReaderJump({
   );
 
   const scrollToTextAnchor = useCallback(
-    (key: string, container: string, options?: { instant?: boolean }) =>
+    (key: string, container: string, options?: OutlineJumpOptions) =>
       scrollToTarget(`[data-anchor="${CSS.escape(key)}"]`, container, { ...options, flash: true }),
     [scrollToTarget],
   );
@@ -184,7 +192,7 @@ export function useReaderJump({
 
   /** Jump to an outline node: sections and articles by uuid, subsections by text anchor. */
   const jumpToOutline = useCallback(
-    (id: string, options?: { instant?: boolean }): boolean => {
+    (id: string, options?: OutlineJumpOptions): boolean => {
       const node = overlay?.outlineById.get(id);
       if (!node) return false;
       if (node.anchor.t == null || !overlay?.alignedOutline.has(id)) {
