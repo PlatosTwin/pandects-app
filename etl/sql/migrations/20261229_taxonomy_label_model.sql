@@ -23,11 +23,20 @@
 -- every set. An unchanged file is not loaded again. The loader compares it with
 -- its rows that have no model, and updates only these two columns. label_id, loaded_at
 -- and every other value stay, so `taxonomy publish` need not run again. The dry
--- run gives the counts in `would_fill_models`; after the fill they are 0.
+-- run gives the counts in `would_fill_models`: null while the columns do not
+-- exist, and 0 after the fill. Both commands exit with a failure status even
+-- when the fill is complete, because agreement
+-- aa9c60f0-ffba-5699-ba31-efb7db0d611a has a label file but no current XML and is
+-- listed under `skipped`. Read `filled_models` and `skipped` in the result.
 --
--- section_taxonomy_labels is in the public dump. Document both columns in
--- bulk/schema_docs/table_docs.yml and regenerate the schema docs after this file
--- is applied and before the next push: the push stops on an undocumented column.
+-- Release steps. section_taxonomy_labels is in the public dump, and the push
+-- stops on an undocumented column. After this file is applied and before the
+-- next push, land these together in one commit:
+--
+-- 1. the descriptions of both columns in bulk/schema_docs/table_docs.yml;
+-- 2. the files that bulk/schema_docs/generate_schema_docs.py regenerates;
+-- 3. a `type: schema` entry for the two columns under `unreleased:` in
+--    bulk/changelog/changelog.yml, with the rendered changelog.
 
 ALTER TABLE section_taxonomy_labels
     ADD COLUMN IF NOT EXISTS model VARCHAR(64) NULL AFTER superseded_by,

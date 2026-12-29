@@ -436,7 +436,8 @@ def run_load(
         node_changes = None if missing else _node_changes(conn, schema, nodes)
         # Also for an agreement whose sections changed since: its loaded labels are still these.
         same_file = {u: files[u] for u in uuids if loaded.get(u, ("", ""))[0] == files[u].file_sha256}
-        gaps = {} if missing or no_columns else _model_gaps(conn, schema, same_file)
+        # None: the columns do not exist, so what a fill would write is not known.
+        gaps = None if missing or no_columns else _model_gaps(conn, schema, same_file)
     for uuid in uuids:
         file = files[uuid]
         if uuid not in existing:
@@ -474,10 +475,14 @@ def run_load(
         result["counts"] = _counts(file_count, rejected, skipped, unchanged, to_load, "would_load")
         result["would_load_labels"] = sum(len(files[u].labels) for u in to_load)
         result["would_load_labels_by_source"] = dict(labels_by_source)
-        result["would_fill_models"] = {
-            "agreements": len(gaps),
-            "labels": sum(len(seqs) for groups in gaps.values() for seqs in groups.values()),
-        }
+        result["would_fill_models"] = (
+            None
+            if gaps is None
+            else {
+                "agreements": len(gaps),
+                "labels": sum(len(seqs) for groups in gaps.values() for seqs in groups.values()),
+            }
+        )
         emit(f"PROGRESS taxonomy_load {len(uuids)}/{len(uuids)} dry_run=1")
         return result, not rejected and not skipped, False
 
@@ -503,12 +508,15 @@ def run_load(
                     _load_agreement(conn, schema, files[uuid], current, now)
                 done.append(uuid)
                 emit(f"PROGRESS taxonomy_load {index}/{len(to_load)}")
-            for index, uuid in enumerate(sorted(gaps), start=1):
+            to_fill = gaps or {}
+            for index, uuid in enumerate(sorted(to_fill), start=1):
                 lock.ensure_held()
                 with engine.begin() as conn:
-                    filled[uuid] = _fill_models(conn, schema, files[uuid], gaps[uuid])
-                if index % 100 == 0 or index == len(gaps):
-                    emit(f"PROGRESS taxonomy_fill_models {index}/{len(gaps)}")
+                    changed = _fill_models(conn, schema, files[uuid], to_fill[uuid])
+                if changed:
+                    filled[uuid] = changed
+                if index % 100 == 0 or index == len(to_fill):
+                    emit(f"PROGRESS taxonomy_fill_models {index}/{len(to_fill)}")
         except WriterLockLost as exc:
             aborted = True
             result["aborted"] = str(exc)

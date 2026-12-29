@@ -132,7 +132,8 @@ MIN_PRICE_USD = 1_000
 REASON_MAX_CHARS = 500
 MODEL_MAX_CHARS = 64
 # An exact model ID: words joined by hyphens, with a version number (`claude-opus-5-6`, `gpt-5.4-mini`).
-_MODEL_ID_RE = re.compile(r"(?=.*\d)[a-z]+(?:-[a-z0-9.]+)+")
+# A `-latest` alias names a different model over time, so it is not exact.
+_MODEL_ID_RE = re.compile(r"(?=.*\d)(?!.*-latest$)[a-z]+(?:-[a-z0-9]+(?:\.[a-z0-9]+)*)+")
 # A Claude model's short name, such as `opus-5-6`, is not its ID.
 _CLAUDE_SHORT_NAME_RE = re.compile(r"(?:opus|sonnet|haiku|fable)\b")
 PAGE_CHARS = 5000
@@ -283,7 +284,8 @@ The pipeline's web-search answer, plus `model`, `confidence` and `null_reasons`:
   such as "Opus". Your system prompt states it. If you cannot see it, ask the session that started
   you; never guess. The pipeline records it on every citation of this file.
 - When you correct a file that another model wrote, keep its `model`, and add a `model` key with
-  your own ID to each citation that you add or change.
+  your own ID to each citation that you add or change. When you only confirm a value, add a citation
+  of your own, with your ID, from another source or passage: an exact repeat is dropped.
 - `confidence`: `high` when a primary source states the value; `medium` or `low` otherwise. A value
   with medium or low confidence is not written: the agreement waits for a second reader. If you
   are not sure, prefer null with a reason.

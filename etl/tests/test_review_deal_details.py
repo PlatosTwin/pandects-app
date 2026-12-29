@@ -470,7 +470,8 @@ class ValidateTests(_TempDir):
             _ = C.validate_one(U1, out, _manifest())
         placeholder = "<the exact ID of the model you run as>"
         self.assertIn(f'"model": "{placeholder}"', D._brief())
-        for bad in (None, "", placeholder, "Opus 5.6", "opus-5-6", "claude", "claude-opus-5-6[1m]", "a-1" * 30):
+        aliases = ("claude-opus-5-6.", "gpt-5.", "gpt-5..4", "claude-opus-5-latest", "gpt-5.4-latest")
+        for bad in (None, "", placeholder, "Opus 5.6", "opus-5-6", "claude", "claude-opus-5-6[1m]", "a-1" * 30, *aliases):
             with self.subTest(model=bad), self.assertRaisesRegex(ValueError, "model: .* is not an exact model ID"):
                 _ = C.validate_one(U1, {**_output(), "model": bad}, _manifest())
         for good in ("claude-opus-5-6", "claude-haiku-4-5-20251001", "gpt-5.4-mini"):
