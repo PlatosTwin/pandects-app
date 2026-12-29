@@ -297,7 +297,21 @@ def _write_artifacts(folder: Path, *, private: bool) -> Namespace:
     )
 
 
-class UploadTests(unittest.TestCase):
+class PublishedSnapshotCase(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = self.enterContext(TemporaryDirectory())
+        self.published = Path(folder) / "published-dumps.json"
+        self.published.write_text("[]")
+        self.enterContext(patch.object(checks, "_PUBLISHED_DUMPS", self.published))
+
+    def remember(self, name: str, size: int) -> None:
+        self.published.write_text(json.dumps([{
+            "timestamp": name.removesuffix(".sql.gz"), "size_bytes": size,
+            "sha256": json.loads(_GOLDEN_DUMP_MANIFEST)["sha256"],
+        }]))
+
+
+class UploadTests(PublishedSnapshotCase):
     def _upload(self, *, private: bool) -> tuple[_FakeR2Client, Path]:
         tmpdir = TemporaryDirectory()
         self.addCleanup(tmpdir.cleanup)
@@ -399,6 +413,19 @@ class UploadTests(unittest.TestCase):
                     self.assertEqual(client.files, before)
                     self.assertEqual(client.calls, [])
 
+    def test_missing_release_blocks_upload_even_when_only_the_latest_copy_remains(self) -> None:
+        with TemporaryDirectory() as tmpdir, patch("sys.stdout"):
+            args = _write_artifacts(Path(tmpdir), private=True)
+            name = "public_2025-12-14_15-00-00.sql.gz"
+            client = _FakeR2Client()
+            client.files["dumps/latest.sql.gz"] = b"last copy"
+            self.remember(name, len(b"last copy"))
+            with patch.object(checks, "_read", side_effect=client.read_public):
+                with self.assertRaisesRegex(ValueError, "public_2025"):
+                    r2_publish.upload(args, client=client)
+            self.assertEqual(client.calls, [])
+            self.assertEqual(client.files, {"dumps/latest.sql.gz": b"last copy"})
+
     def test_empty_prior_file_blocks_new_publish(self) -> None:
         with TemporaryDirectory() as tmpdir, patch("sys.stdout"):
             args = _write_artifacts(Path(tmpdir), private=True)
@@ -417,6 +444,7 @@ class UploadTests(unittest.TestCase):
     def test_retry_repairs_pending_timestamp_and_preserves_complete_prior_downloads(self) -> None:
         with TemporaryDirectory() as tmpdir, patch("sys.stdout"):
             args = _write_artifacts(Path(tmpdir), private=True)
+            self.remember(args.sql_dump.name, args.sql_dump.stat().st_size)
             client = _FakeR2Client()
             older = "dumps/public_2025-12-14_15-00-00.sql.gz"
             prior = {older + part: b"prior" for part in ("", ".sha256", ".manifest.json")}
@@ -958,8 +986,9 @@ class OptionFileTests(unittest.TestCase):
                 bulk_common.write_private_file(path, "y")
 
 
-class VerifyPublicTests(unittest.TestCase):
+class VerifyPublicTests(PublishedSnapshotCase):
     def setUp(self) -> None:
+        super().setUp()
         self.client = Mock()
         self.files = _FakeR2Client()
         self.manifest = json.loads(_GOLDEN_DUMP_MANIFEST)
@@ -1006,6 +1035,22 @@ class VerifyPublicTests(unittest.TestCase):
         self.verify()
         self.files.files[f"dumps/{self.older}.sha256"] = b"wrong\n"
         with self.assertRaisesRegex(ValueError, "2025"):
+            self.verify()
+
+    def test_verification_cannot_drop_a_release_older_than_the_changelog(self) -> None:
+        self.remember(self.older, 18)
+        prior = self.published.read_bytes()
+        pages = self.client.get_paginator.return_value.paginate.return_value
+        pages.pop(0)
+        with self.assertRaisesRegex(ValueError, "public_2025"):
+            self.verify(self.published)
+        self.assertEqual(self.published.read_bytes(), prior)
+
+    def test_check_published_sizes_and_allow_a_newer_unlisted_release(self) -> None:
+        self.remember(self.older, 18)
+        self.verify()
+        self.remember(self.older, 19)
+        with self.assertRaisesRegex(ValueError, "resized published download"):
             self.verify()
 
     def test_stale_alias_fails_even_with_a_matching_size(self) -> None:

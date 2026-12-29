@@ -13,6 +13,7 @@ from bulk_common import PUBLIC_DEV_BASE, R2_BUCKET_NAME
 
 _DATED_SQL = re.compile(r"public_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.sql\.gz")
 _BASE = f"{PUBLIC_DEV_BASE}/dumps/"
+_PUBLISHED_DUMPS = Path(__file__).resolve().parents[1] / "frontend/scripts/published-dumps.json"
 
 
 def checksum_line(digest: str, filename: str) -> bytes:
@@ -68,21 +69,34 @@ def verify_dated_dump(filename: str, expected: dict[str, Any] | None = None) -> 
     return manifest
 
 
-def _dump_sizes(client: Any) -> dict[str, int]:
+def _dump_sizes(client: Any, *, incoming: str | None = None) -> dict[str, int]:
     # The public API listing can be cached, and several dumps predate the changelog.
     pages = client.get_paginator("list_objects_v2").paginate(Bucket=R2_BUCKET_NAME, Prefix="dumps/")
-    return {
+    sizes = {
         obj["Key"].removeprefix("dumps/"): obj["Size"]
         for page in pages for obj in page.get("Contents", [])
         if obj["Key"].startswith("dumps/")
     }
+    # A complete dated release can disappear without leaving a manifest or
+    # checksum in the listing. Protect both the last alias and the inventory
+    # used by the next release, including downloads older than the changelog.
+    for release in json.loads(_PUBLISHED_DUMPS.read_bytes()):
+        name = release["timestamp"] + ".sql.gz"
+        if not _DATED_SQL.fullmatch(name):
+            raise ValueError(f"Invalid dated dump name in {_PUBLISHED_DUMPS}: {name!r}")
+        if name != incoming and sizes.get(name) != release["size_bytes"]:
+            raise ValueError(
+                f"Missing or resized published download: dumps/{name}. "
+                "Restore it from the original release. See bulk/README.md (Failure recovery)."
+            )
+    return sizes
 
 
 def preflight_public_dumps(client: Any, incoming: str) -> None:
     """Stop a new publish if a prior upload left an incomplete dated download."""
     if not _DATED_SQL.fullmatch(incoming):
         raise ValueError(f"Invalid dated dump name {incoming!r}")
-    sizes = _dump_sizes(client)
+    sizes = _dump_sizes(client, incoming=incoming)
     suffixes = ("", ".sha256", ".manifest.json")
     dated = {
         name.removesuffix(".sha256").removesuffix(".manifest.json")

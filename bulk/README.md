@@ -248,7 +248,11 @@ bulk/.venv/bin/python3 bulk/r2_publish.py verify-public
 
 - Push fails **before pointer promotion**. Before uploading anything, the
   publisher checks that each earlier dated SQL download, checksum, and manifest
-  exists and has a nonzero size. If the check reports an incomplete upload,
+  exists and has a nonzero size. It compares the storage listing with
+  `frontend/scripts/published-dumps.json` so a missing release or a changed
+  archive size stops publication even for downloads older than the changelog.
+  Verification repeats this check before replacing the snapshot.
+  If the check reports an incomplete upload,
   find the original session folder for that timestamp. Restore the missing
   or empty files under `dumps/` from that release. Check the SQL against its
   original checksum and manifest. If you cannot establish which files belong
