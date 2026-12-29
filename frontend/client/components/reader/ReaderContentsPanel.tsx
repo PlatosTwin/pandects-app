@@ -14,10 +14,10 @@ export function ReaderContentsPanel({ stickyBottom, onHide, children }: ReaderCo
   return (
     <aside
       aria-label="Contents"
-      className="sticky flex min-w-0 flex-col self-start border-r border-border bg-(--toc-surface) [--toc-surface:color-mix(in_srgb,hsl(var(--muted))_30%,hsl(var(--background)))] print:hidden"
+      className="sticky flex min-w-0 flex-col self-start mt-4 rounded-xl bg-(--toc-surface) pb-3 shadow-raised [--toc-surface:var(--surface-mist)] print:hidden"
       style={{
-        top: `${stickyBottom}px`,
-        maxHeight: `calc(100dvh - ${stickyBottom}px)`,
+        top: `calc(${stickyBottom}px + 1rem)`,
+        maxHeight: `calc(100dvh - ${stickyBottom}px - 2rem)`,
       }}
     >
       <div className="flex h-11.5 shrink-0 items-center gap-2 pr-2.5 pl-3.5">

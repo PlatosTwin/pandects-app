@@ -283,7 +283,7 @@ function LeaderboardsSkeleton() {
   return (
     <div className="space-y-8">
       {[0, 1].map((index) => (
-        <div key={index} className="space-y-3 border-t pt-6">
+        <div key={index} className="chart-panel space-y-3">
           <Skeleton className="h-7 w-48" />
           <Skeleton className="h-4 w-full max-w-2xl" />
           <Skeleton className="h-10 w-full max-w-sm" />

@@ -1,3 +1,13 @@
+.search-rail {
+  --rail-top: calc(4rem + var(--search-bar-h, 0px));
+  --rail-gap: 0.75rem;
+  position: sticky;
+  top: calc(var(--rail-top) + var(--rail-gap));
+  height: calc(100dvh - var(--rail-top) - 2 * var(--rail-gap));
+  margin-block: var(--rail-gap);
+  margin-left: var(--rail-gap);
+}
+
 .search-workspace [data-returned] {
   position: relative;
 }

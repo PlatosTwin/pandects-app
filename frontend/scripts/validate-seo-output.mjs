@@ -11,6 +11,7 @@ import { PUBLIC_ORIGIN } from "./public-origin.mjs";
 const spaDir = path.resolve("dist/spa");
 const prerenderDir = path.join(spaDir, "prerender");
 const shellHtml = fs.readFileSync(path.join(spaDir, "index.html"), "utf-8");
+const surfaces = fs.readFileSync(new URL("../../branding/surfaces.css", import.meta.url), "utf8").trim();
 const failures = [];
 const env = loadEnv("production", process.cwd(), "VITE_");
 const apiBase = env.VITE_API_BASE_URL?.trim().replace(/\/+$/, "") || "https://api.pandects.org";
@@ -24,6 +25,7 @@ assert(shellHtml.includes("<!-- SEO:BEGIN -->") && shellHtml.includes("<!-- SEO:
   "dist/spa/index.html is missing SEO block markers.");
 assert(shellHtml.includes('name="robots" content="noindex,follow"') && !shellHtml.includes('rel="canonical"'),
   "The runtime shell should be noindex without a shared canonical URL.");
+assert(shellHtml.includes(surfaces), "The runtime shell is missing first-paint surface styles.");
 // The initial Latin face must be available in one blocking stylesheet, with
 // no follow-up font request or dependency on successful client hydration.
 const brand = shellHtml.match(/<link rel="stylesheet"[^>]*href="(\/assets\/css\/brand-[\w-]+\.css)"/)?.[1];
@@ -50,6 +52,7 @@ for (const route of PRERENDER_ROUTES) {
   }
 
   const html = fs.readFileSync(filePath, "utf-8");
+  assert(html.includes(surfaces), `Missing first-paint surface styles on ${route.pathname}.`);
   const header = html.match(/<header\b[\s\S]*?<\/header>/)?.[0] ?? "";
   assert(header.includes("nav-logo") && !header.includes("animate-pulse") && ["Data", "Explore", "Docs", "About", "Search", "Sign in"]
     .every(label => header.includes(`>${label}<`)), `Incomplete initial navigation on ${route.pathname}.`);

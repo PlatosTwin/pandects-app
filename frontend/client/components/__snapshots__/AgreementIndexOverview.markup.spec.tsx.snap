@@ -2,7 +2,7 @@
 
 exports[`AgreementIndexOverview markup > renders the same markup for data after the split with empty coverage 1`] = `
 "<div class="space-y-8">
-<section aria-labelledby="_r_e_" class="min-w-0 border-t pt-5 sm:pt-6">
+<section aria-labelledby="_r_e_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
 <h2 id="_r_e_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Processing status</h2>
@@ -468,7 +468,7 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 </div>
 </section>
 <div>
-<section aria-labelledby="_r_f_" class="min-w-0 border-t pt-5 sm:pt-6">
+<section aria-labelledby="_r_f_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
 <h2 id="_r_f_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Deal types</h2>
@@ -667,7 +667,7 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 
 exports[`AgreementIndexOverview markup > renders the same markup for data that spans the 2020/2021 source split 1`] = `
 "<div class="space-y-8">
-<section aria-labelledby="_r_4_" class="min-w-0 border-t pt-5 sm:pt-6">
+<section aria-labelledby="_r_4_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
 <h2 id="_r_4_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Processing status</h2>
@@ -1198,7 +1198,7 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 </div>
 </section>
 <div>
-<section aria-labelledby="_r_5_" class="min-w-0 border-t pt-5 sm:pt-6">
+<section aria-labelledby="_r_5_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
 <h2 id="_r_5_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Deal types</h2>
