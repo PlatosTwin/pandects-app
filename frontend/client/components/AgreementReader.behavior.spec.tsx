@@ -1773,24 +1773,113 @@ describe("AgreementReader find shortcut", () => {
     expect(scrollTo).toHaveBeenCalledOnce();
   });
 
-  it("keeps the heading but takes covered controls out of mobile Find", async () => {
-    vi.stubGlobal("matchMedia", (query: string) => ({
+  it("scrolls a match out from behind the find panel, but not one beside it", async () => {
+    vi.stubGlobal("innerHeight", 900);
+    renderReader("/agreements/A");
+    await documentRendered();
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const input = await screen.findByRole("searchbox", { name: "Find in agreement" });
+    const panel = screen.getByRole("search", { name: "Find in agreement" });
+    panel.getBoundingClientRect = () => new DOMRect(1000, 130, 380, 200);
+    fireEvent.change(input, { target: { value: "Notice" } });
+    await screen.findByText("1 of 2");
+    const marks = document.querySelectorAll("mark[data-find-hit]");
+    marks[0].getBoundingClientRect = () => new DOMRect(500, 250, 40, 20);
+    marks[1].getBoundingClientRect = () => new DOMRect(1100, 250, 40, 20);
+    vi.stubGlobal("scrollY", 1000);
+    scrollTo.mockClear();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(scrollTo).toHaveBeenCalledOnce();
+    expect(1250 - scrollTops()[0]).toBeGreaterThan(330);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(scrollTo).toHaveBeenCalledOnce();
+  });
+
+  it("lands a section jump below the open find panel", async () => {
+    const { rerenderWithFocus } = renderReader("/agreements/A");
+    await documentRendered();
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const panel = await screen.findByRole("search", { name: "Find in agreement" });
+    panel.getBoundingClientRect = () => new DOMRect(-100, 130, 380, 200);
+    scrollTo.mockClear();
+    rerenderWithFocus("s53");
+    await waitFor(() => expect(scrollTops()).toContain(TOPS.s53 - 330 - 28));
+  });
+
+  it("reads the section marker below the find panel while it is open", async () => {
+    vi.stubGlobal("innerHeight", 900);
+    const lines: string[] = [];
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(_: unknown, options?: IntersectionObserverInit) {
+        if (/^-\d+px 0px -\d+px 0px$/.test(options?.rootMargin ?? "")) lines.push(options!.rootMargin!.split(" ")[0]);
+      }
+      observe() {}
+      disconnect() {}
+    });
+    vi.stubGlobal("ResizeObserver", class {
+      callback: () => void;
+      constructor(callback: () => void) { this.callback = callback; }
+      observe() { this.callback(); }
+      disconnect() {}
+    });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute("role") === "search") return new DOMRect(-100, 130, 380, 200);
+      return new DOMRect(0, 0, 0, this.tagName === "HEADER" ? 48 : 10);
+    });
+    renderReader("/agreements/A");
+    await documentRendered();
+    const closed = lines.at(-1);
+    const toggle = screen.getByRole("button", { name: /^Find/ });
+    fireEvent.click(toggle);
+    await waitFor(() => expect(lines.at(-1)).toBe("-366px"));
+    fireEvent.click(toggle);
+    await waitFor(() => expect(lines.at(-1)).toBe(closed));
+  });
+
+  it("starts a new search from a match in view, not one behind the find panel", async () => {
+    vi.stubGlobal("innerHeight", 900);
+    const rects = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute("role") === "search") return new DOMRect(300, 130, 380, 200);
+      if (!this.hasAttribute("data-find-hit")) return new DOMRect(0, 0, 0, 0);
+      const marks = [...document.querySelectorAll("mark[data-find-hit]")];
+      return new DOMRect(500, marks.indexOf(this) ? 500 : 250, 40, 20);
+    });
+    renderReader("/agreements/A");
+    await documentRendered();
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const input = await screen.findByRole("searchbox", { name: "Find in agreement" });
+    scrollTo.mockClear();
+    fireEvent.change(input, { target: { value: "Notice" } });
+    await screen.findByText("2 of 2");
+    expect(scrollTo).not.toHaveBeenCalled();
+    rects.mockRestore();
+  });
+
+  it.each([false, true])("keeps the whole header while Find is open, and toggles from its button (mobile %s)", async (mobile) => {
+    if (mobile) vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query.includes("max-width"),
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
     }));
     renderReader("/agreements/A");
     await documentRendered();
-    fireEvent.click(screen.getByRole("button", { name: "Find in agreement" }));
+    const row = screen.getByRole("heading", { level: 1 }).closest("header")!.firstElementChild!;
+    const closed = row.textContent;
+    const controls = row.querySelectorAll("a, button").length;
+    const toggle = screen.getByRole("button", { name: /^Find/ });
+    fireEvent.click(toggle);
     await screen.findByRole("searchbox", { name: "Find in agreement" });
-    expect(screen.getByRole("heading", { level: 1 }).id).toBe("agreement-reader-title");
-    expect(screen.queryByRole("button", { name: "More options" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Close find" }));
-    expect(screen.getByRole("button", { name: "More options" })).toBeTruthy();
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Find in agreement" })));
+    expect(row.textContent).toBe(closed);
+    expect(row.querySelectorAll("a, button")).toHaveLength(controls);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(toggle);
+    expect(screen.queryByRole("search", { name: "Find in agreement" })).toBeNull();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    await waitFor(() => expect(document.activeElement).toBe(toggle));
   });
 
-  it("opens and focuses the find bar on Cmd+F or Ctrl+F", async () => {
+  it("opens and focuses the find panel on Cmd+F or Ctrl+F", async () => {
     renderReader("/agreements/A");
     await documentRendered();
     expect(screen.queryByRole("searchbox", { name: "Find in agreement" })).toBeNull();

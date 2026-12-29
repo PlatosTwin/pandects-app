@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { useFindInDocument } from "@/components/reader/use-find-in-document";
+import { clearTop } from "@/lib/scroll";
 import { useResetDraftOnOwnerChange } from "@/hooks/use-draft-owner";
 
 interface UseReaderFindOptions {
@@ -8,17 +9,18 @@ interface UseReaderFindOptions {
   /** Bottom of the sticky header, so a hit never lands under it. */
   topOffset: number;
   matchDockRef: RefObject<HTMLElement | null>;
+  panelRef: RefObject<HTMLDivElement | null>;
   /** Changes when the rendered document changes; null while it renders. */
   contentKey: string | null;
 }
 
 /**
- * The reader's find bar: open state, terms, the search over the rendered
+ * The reader's find panel: open state, terms, the search over the rendered
  * text, and focus moves between the Find button and the input. Cmd+F (Ctrl+F
  * elsewhere) opens it; a second press while the input has focus falls
  * through to the browser's own find.
  */
-export function useReaderFind({ containerRef, topOffset, matchDockRef, contentKey }: UseReaderFindOptions) {
+export function useReaderFind({ containerRef, topOffset, matchDockRef, panelRef, contentKey }: UseReaderFindOptions) {
   const [findOpen, setFindOpen] = useState(false);
   const findInputRef = useRef<HTMLInputElement>(null);
   const findButtonRef = useRef<HTMLButtonElement>(null);
@@ -27,8 +29,29 @@ export function useReaderFind({ containerRef, topOffset, matchDockRef, contentKe
     containerRef,
     topOffset,
     matchDockRef,
+    panelRef,
     contentKey,
   });
+
+  // Jumps land below the panel where it floats over the text, so the section
+  // marker has to be read there too. The panel grows with each term.
+  const [panelBottom, setPanelBottom] = useState(0);
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!findOpen || !panel) return;
+    const measure = () => {
+      const text = containerRef.current?.getBoundingClientRect();
+      if (text) setPanelBottom(clearTop(text, 0, panel));
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(panel);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+      setPanelBottom(0);
+    };
+  }, [containerRef, contentKey, findOpen, panelRef, topOffset]);
 
   const openFind = useCallback(() => {
     setFindOpen(true);
@@ -64,6 +87,8 @@ export function useReaderFind({ containerRef, topOffset, matchDockRef, contentKe
 
   return {
     findOpen,
+    /** Where the text starts being visible, with the panel open or closed. */
+    textTop: Math.max(topOffset, panelBottom),
     find,
     openFind,
     closeFind,
