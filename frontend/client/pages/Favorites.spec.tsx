@@ -67,8 +67,7 @@ function fav(overrides: Partial<Favorite>): Favorite {
   };
 }
 
-function mountPage(withStar = false) {
-  const client = new QueryClient();
+function mountPage(withStar = false, client = new QueryClient()) {
   render(
     createElement(
       QueryClientProvider,
@@ -118,6 +117,35 @@ afterEach(() => {
 });
 
 describe("Favorites page", () => {
+  it("retries projects and tags separately without losing the selection or claiming the lists are empty", async () => {
+    const work = { id: "p1", name: "Work", color: "blue", sort_order: 0, is_default: true, created_at: null } as const;
+    api.listFavorites.mockResolvedValue([fav({})]);
+    api.listFavoriteProjects.mockClear().mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce([work]);
+    api.listTags.mockClear().mockRejectedValueOnce(new Error("down"))
+      .mockResolvedValueOnce([{ id: "t1", name: "Review", color: "amber" }]);
+    const client = mountPage(false, new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+    await screen.findByText("1 of 1 shown");
+    fireEvent.click(screen.getByLabelText("Select all visible favorites"));
+    expect(screen.getByLabelText("Move selected favorites to project")).toHaveProperty("disabled", true);
+    fireEvent.click(await screen.findByRole("button", { name: "Retry projects" }));
+    await waitFor(() => expect(screen.getByLabelText("Move selected favorites to project")).toHaveProperty("disabled", false));
+    expect(api.listTags).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByLabelText("Open tag manager"));
+    expect(screen.queryByText("No tags yet.")).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Retry tags" }));
+    await screen.findByLabelText("Edit tag Review");
+    expect(api.listFavoriteProjects).toHaveBeenCalledTimes(2);
+    expect(api.listFavorites).toHaveBeenCalledOnce();
+    expect(screen.getByText("1 selected")).toBeTruthy();
+
+    api.listTags.mockRejectedValueOnce(new Error("down"));
+    await act(async () => { await client.invalidateQueries({ queryKey: ["favorites", "tags", "u1"] }); });
+    expect(await screen.findByText("Couldn’t refresh tags.")).toBeTruthy();
+    expect(screen.getByLabelText("Edit tag Review")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Retry tags" }));
+    expect(await screen.findByText("No tags yet.")).toBeTruthy();
+  });
+
   it("counts a favorite in two projects only once in All projects", async () => {
     api.listFavorites.mockResolvedValue([fav({ project_ids: ["p1", "p2"] })]);
     api.listFavoriteProjects.mockResolvedValueOnce(["p1", "p2"].map((id, i) => ({

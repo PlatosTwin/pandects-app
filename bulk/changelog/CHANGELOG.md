@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-48 changes: 2 breaking, 27 notable, 19 minor.
+50 changes: 2 breaking, 27 notable, 21 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
-| API | 1 | 13 | 8 | 22 |
-| MCP | 1 | 12 | 6 | 19 |
+| API | 1 | 13 | 9 | 23 |
+| MCP | 1 | 12 | 7 | 20 |
 | Docs | – | – | 3 | 3 |
 | Pipeline | – | 1 | 2 | 3 |
 
@@ -149,7 +149,7 @@ the MCP surface. Machine-readable version:
 
   Some triggers referred to the original database or its users and could stop an import into a new database. For earlier downloads, use the import command in the Bulk Data Schema guide to skip these triggers. The tables and their rows are unchanged.
 
-### Minor (19)
+### Minor (21)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -181,6 +181,8 @@ the MCP surface. Machine-readable version:
 
   REST and MCP now recognize focus_section_uuid for text indexed directly under an article. The reader index follows the same window. Other article introductions stay hidden in redacted responses.
 
+- **API:** REST and MCP exclude agreements marked invalid even if a verified XML version remains.
+
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 
   suggest_clause_families lists canonical matches before all others, so a match can come before one with a higher score. It knows more common names, such as "choice of law", and it names the other taxonomy when only that one has a direct match. It no longer suggests ma.nav.covenants.tax (Tax Matters), which has no labels.
@@ -204,6 +206,8 @@ the MCP surface. Machine-readable version:
 - **MCP:** Agreement outlines distinguish available agreements with zero sections from missing agreements.
 
   list_agreement_sections and list_agreement_sections_batch return an empty list for an available agreement with no headings. The tax search reference also specifies how to supply filing years.
+
+- **MCP:** The tool catalog labels response examples as excerpts. Use output_schema for required fields.
 
 - **Docs:** Clarify when the API returns the release hash.
 

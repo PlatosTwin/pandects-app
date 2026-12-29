@@ -10,6 +10,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { ConfirmFavoriteRemoval } from "@/components/favorites/ConfirmDeleteDialog";
+import { CatalogStatus } from "@/components/favorites/CatalogStatus";
 import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import {
   Select,
@@ -84,6 +85,7 @@ function StarControl({
     projects,
     ensureProjectsLoaded,
     tags,
+    tagCatalog,
     tagsForFavorite,
     loadTagsForFavorite,
     setFavoriteTags,
@@ -343,6 +345,11 @@ function StarControl({
   ]);
 
   const draftTags = tags.filter((tag) => draftTagIds.includes(tag.id));
+  if (tagCatalog.status !== "success") {
+    for (const tag of original?.tags ?? []) {
+      if (draftTagIds.includes(tag.id) && !draftTags.some(t => t.id === tag.id)) draftTags.push(tag);
+    }
+  }
   const canSaveNote = !savingNote && !creatingTag && Boolean(original);
 
   const removeDraftTag = (id: string) => setDraftTagIds((ids) => ids.filter((value) => value !== id));
@@ -431,6 +438,7 @@ function StarControl({
                     helperText="Select tags, then save."
                   />
                   {creatingTag && <p role="status" className="text-xs text-muted-foreground">Creating tag…</p>}
+                  <CatalogStatus name="tags" />
                   <div className="flex min-h-7 flex-wrap items-center gap-1.5 pt-1">
                     {draftTags.length > 0 ? (
                       draftTags.map((tag) => (
@@ -441,11 +449,11 @@ function StarControl({
                           onRemove={() => removeDraftTag(tag.id)}
                         />
                       ))
-                    ) : (
+                    ) : draftTagIds.length === 0 ? (
                       <span className="text-xs text-muted-foreground">
                         No tags selected.
                       </span>
-                    )}
+                    ) : null}
                   </div>
                 </div>
                 <div className="space-y-1">
@@ -453,6 +461,7 @@ function StarControl({
                     Project
                   </div>
                   <Select
+                    disabled={projects.length === 0}
                     value={draftProjectId ?? ""}
                     onValueChange={(value) => setDraftProjectId(value || null)}
                   >
@@ -470,6 +479,7 @@ function StarControl({
                       ))}
                     </SelectContent>
                   </Select>
+                  <CatalogStatus name="projects" />
                 </div>
                 <div className="flex flex-wrap justify-end gap-2">
                   <Button

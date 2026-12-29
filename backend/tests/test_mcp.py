@@ -3156,6 +3156,9 @@ class McpTests(McpFixtureCase):
         self.assertEqual(search_agreements_tool["limits"]["max_page_size"], 100)
         self.assertEqual(search_agreements_tool["access"]["scope_behavior"], "strict_scope_required")
         self.assertTrue(search_agreements_tool["response_examples"])
+        for tool in payload["tools"]:
+            for example in tool["response_examples"]:
+                self.assertTrue(example["description"].startswith("Response excerpt."), tool["name"])
         self.assertIn("agreements:search", search_agreements_tool["required_scopes"])
         self.assertTrue(search_agreements_tool["examples"])
         self.assertTrue(search_agreements_tool["negative_guidance"])
@@ -3828,18 +3831,24 @@ class McpTests(McpFixtureCase):
         self.addCleanup(_ineligible_section_agreement_uuids.cache_clear)
 
         # A change to an agreement's visibility can precede the next index rebuild.
-        def update_gate(gated: bool, verified: bool) -> None:
+        def update_gate(gated: bool, verified: bool, status: str | None = None) -> None:
             with self.app.app_context(), self.app_module.db.engine.begin() as conn:
                 conn.execute(text(
-                    "UPDATE agreements SET gated = :gated, verified = :verified WHERE agreement_uuid = 'a1'"
-                ), {"gated": gated, "verified": verified})
+                    "UPDATE agreements SET gated = :gated, verified = :verified, status = :status "
+                    "WHERE agreement_uuid = 'a1'"
+                ), {"gated": gated, "verified": verified, "status": status})
 
         self.addCleanup(update_gate, False, True)
         self.enterContext(patch.dict(self.app.config, TTL_CACHE_IN_TESTS=True))
         marker = self.enterContext(patch("backend.services.dumps.fetch_latest_dump_version"))
-        for version, verified, expected in (("a", True, 4), ("a", False, 1), ("b", True, 4)):
-            with self.subTest(verified=verified):
-                update_gate(True, verified)
+        for version, verified, status, expected in (
+            ("a", True, None, 4), ("a", False, None, 1), ("b", True, None, 4),
+            ("c", True, "Invalid", 1), ("d", True, "verified", 4),
+        ):
+            with self.subTest(verified=verified, status=status):
+                update_gate(status is None, verified, status)
+                detail = self.app.test_client().get("/v1/agreements/a1")
+                self.assertEqual(detail.status_code, 200 if expected == 4 else 404)
                 # Simulate expiry of the shorter visibility cache only.
                 if not verified:
                     _ineligible_section_agreement_uuids.cache_clear()

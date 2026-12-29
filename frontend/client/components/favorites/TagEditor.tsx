@@ -11,6 +11,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { type FavoriteTag, type TagColor } from "@/lib/favorites-api";
+import { CatalogStatus } from "./CatalogStatus";
 import { ColorPicker } from "./ColorPicker";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 import { TagPill } from "./TagPill";
@@ -126,7 +127,8 @@ export function TagEditor({
           className="max-h-[var(--radix-popover-content-available-height)] w-[min(18rem,calc(100vw-2rem))] space-y-2 overflow-y-auto overscroll-contain"
           onClick={(e) => e.stopPropagation()}
         >
-          {tags.length > 0 ? (
+          <CatalogStatus name="tags" empty="No tags yet." />
+          {tags.length > 0 && (
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <div className="text-[11px] text-muted-foreground">
@@ -168,8 +170,6 @@ export function TagEditor({
                 ))}
               </div>
             </div>
-          ) : (
-            <div className="text-xs text-muted-foreground">No tags yet.</div>
           )}
           <div className="space-y-2 border-t pt-2">
             <div className="text-xs font-medium">New tag</div>

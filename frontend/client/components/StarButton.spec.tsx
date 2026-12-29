@@ -63,8 +63,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function show(element = <StarButton itemType="section" itemUuid="s" />) {
-  const client = new QueryClient();
+function show(element = <StarButton itemType="section" itemUuid="s" />, client = new QueryClient()) {
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
@@ -80,6 +79,27 @@ function editStar() {
     key: "Enter", shiftKey: true,
   });
 }
+
+it("loads catalogs only on edit and keeps the saved tag and draft note through a retry", async () => {
+  api.listTags.mockRejectedValueOnce(new Error("down"));
+  api.listFavoriteProjects.mockRejectedValueOnce(new Error("down"));
+  show(undefined, new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+  await screen.findByRole("button", { pressed: true });
+  expect(api.listTags).not.toHaveBeenCalled();
+  expect(api.listFavoriteProjects).not.toHaveBeenCalled();
+  editStar();
+  const note = await screen.findByDisplayValue(existing.note!);
+  fireEvent.change(note, { target: { value: "New draft" } });
+  await screen.findByText("Couldn’t load tags.");
+  expect(screen.getByLabelText("Remove tag Compare")).toBeTruthy();
+  expect(screen.queryByText("No tags selected.")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Retry tags" }));
+  await waitFor(() => expect(screen.queryByText("Couldn’t load tags.")).toBeNull());
+  expect(api.listTags).toHaveBeenCalledTimes(2);
+  expect(api.listFavoriteProjects).toHaveBeenCalledOnce();
+  expect(screen.getByRole("button", { name: "Retry projects" })).toBeTruthy();
+  expect(screen.getByDisplayValue("New draft")).toBeTruthy();
+});
 
 it("checks a still-loading star before a click can reset its saved project", async () => {
   api.favoritesExists.mockImplementationOnce(() => new Promise(() => {}));

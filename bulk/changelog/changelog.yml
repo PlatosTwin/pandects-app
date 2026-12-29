@@ -372,6 +372,12 @@ unreleased:
     REST and MCP now recognize focus_section_uuid for text indexed directly
     under an article. The reader index follows the same window. Other
     article introductions stay hidden in redacted responses.
+- type: api
+  severity: minor
+  summary: 'REST and MCP exclude agreements marked invalid even if a verified XML version remains.'
+- type: mcp
+  severity: minor
+  summary: 'The tool catalog labels response examples as excerpts. Use output_schema for required fields.'
 
 releases:
 - version: '2026-12-26'

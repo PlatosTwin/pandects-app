@@ -14,6 +14,7 @@ import { ColorPicker } from "@/components/favorites/ColorPicker";
 import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog";
 import { TagSwatch } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
+import { CatalogStatus } from "./CatalogStatus";
 import { useToast } from "@/hooks/use-toast";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { type FavoriteProject, type TagColor } from "@/lib/favorites-api";
@@ -175,7 +176,7 @@ export function ProjectSidebar({
             Projects
           </h2>
           <div className="flex items-center gap-1">
-            <Badge variant="secondary">{projects.length}</Badge>
+            {projects.length > 0 && <Badge variant="secondary">{projects.length}</Badge>}
             <CollapsibleTrigger asChild>
               <Button
                 type="button"
@@ -193,6 +194,7 @@ export function ProjectSidebar({
           </div>
         </div>
 
+        <CatalogStatus name="projects" />
         <CollapsibleContent className="mt-3 space-y-3">
           <div className="space-y-1.5">
             <button

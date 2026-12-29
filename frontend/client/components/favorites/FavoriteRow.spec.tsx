@@ -14,7 +14,9 @@ const noteDrafts = { items: new Map(), listeners: new Set() };
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast }) }));
 vi.mock("@/hooks/use-taxonomy", () => ({ useTaxonomy: () => ({}) }));
 vi.mock("@/contexts/FavoritesContext", () => ({
-  useFavorites: () => ({ tags: [review, compare], ensureTagsLoaded: vi.fn(), noteDrafts }),
+  useFavorites: () => ({
+    tags: [review, compare], tagCatalog: { status: "success" }, ensureTagsLoaded: vi.fn(), noteDrafts,
+  }),
 }));
 vi.mock("@/lib/favorites-api", async (original) => ({
   ...(await original<typeof import("@/lib/favorites-api")>()),

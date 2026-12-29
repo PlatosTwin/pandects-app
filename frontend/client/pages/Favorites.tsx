@@ -557,7 +557,7 @@ function AccountFavorites() {
                   </span>
                   <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:flex-wrap">
                     <Select
-                      disabled={bulkPending}
+                      disabled={bulkPending || projects.length === 0}
                       value={bulkProjectId}
                       onValueChange={setBulkProjectId}
                     >
@@ -591,7 +591,7 @@ function AccountFavorites() {
                       Move
                     </Button>
                     <Select
-                      disabled={bulkPending}
+                      disabled={bulkPending || projects.length === 0}
                       value={bulkCopyProjectId}
                       onValueChange={setBulkCopyProjectId}
                     >

@@ -261,10 +261,8 @@ def _section_counts_query(*, agreement_uuids: list[str] | None = None) -> Select
 
 
 def _ineligible_agreements_with_sections() -> list[str]:
-    """Gated, unverified agreements that still have rows in the standard-id map."""
+    """Ineligible agreements that still have rows in the standard-id map."""
     assignments = LatestSectionsSearchStandardId
-    if Agreements.__table__.c.get("gated") is None:
-        return []
     ineligible = select(Agreements.agreement_uuid).where(
         not_(agreement_is_public_eligible_expr(cast(Any, Agreements)))
     )
@@ -281,10 +279,9 @@ def taxonomy_section_counts() -> dict[str, int]:
 
     Search expands a parent id to its descendants, so a parent's count is the number
     of distinct sections tagged with it or any descendant. Search also excludes
-    sections of gated, unverified agreements. Filtering every assignment row by
+    sections of ineligible agreements. Filtering every assignment row by
     eligibility costs seconds, so the ineligible agreements that have assignments
-    are found first (a semi-join over the small gated set; normally none, because
-    the map is built from eligible agreements) and their sections are counted
+    are found first and their sections are counted
     separately and subtracted. A section belongs to one agreement, so the two
     distinct counts are disjoint and the difference is exact.
     """

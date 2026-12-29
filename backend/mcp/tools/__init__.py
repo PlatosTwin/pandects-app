@@ -1268,7 +1268,10 @@ def _server_capabilities_payload(
                 "selection_hint": spec.selection_hint,
                 "negative_guidance": list(spec.negative_guidance),
                 "examples": list(spec.examples),
-                "response_examples": list(spec.response_examples),
+                "response_examples": [
+                    {**example, "description": f"Response excerpt. {example['description']}"}
+                    for example in spec.response_examples
+                ],
                 "access": {
                     "scope_behavior": spec.access_behavior,
                     "redaction": spec.redaction_behavior,

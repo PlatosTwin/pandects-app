@@ -73,6 +73,7 @@ SECTION_TEXT_SEARCH_INTEGRITY_SQL = """
             LEFT JOIN latest_sections_search indexed_section
               ON indexed_section.section_uuid = s.section_uuid
             WHERE indexed_section.section_uuid IS NULL
+              AND COALESCE(LOWER(a.status), '') <> 'invalid'
               AND (COALESCE(a.gated, 0) <> 1 OR a.verified = 1)
         ) + (
             SELECT COUNT(*)

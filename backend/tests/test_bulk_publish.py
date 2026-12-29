@@ -740,6 +740,9 @@ class IntegritySqlTests(unittest.TestCase):
         self.assertEqual(self._counts()["missing_count"], 0)
         self.db.execute("UPDATE agreements SET verified = 1")
         self.assertEqual(self._counts()["missing_count"], 1)
+        self.db.execute("UPDATE agreements SET status = 'invalid'")
+        self.assertEqual(self._counts()["missing_count"], 0)
+        self.db.execute("UPDATE agreements SET status = NULL")
         self.db.execute("UPDATE xml SET latest = 0")
         self.assertEqual(self._counts()["missing_count"], 0)
 

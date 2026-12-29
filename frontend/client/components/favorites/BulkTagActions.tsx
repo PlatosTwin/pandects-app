@@ -11,6 +11,7 @@ import {
 import { ColorPicker } from "@/components/favorites/ColorPicker";
 import { TagPill } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
+import { CatalogStatus } from "./CatalogStatus";
 import { useToast } from "@/hooks/use-toast";
 import { type TagColor } from "@/lib/favorites-api";
 
@@ -102,7 +103,8 @@ export function BulkTagActions({
           <div className="text-xs font-medium text-muted-foreground">
             Bulk tags
           </div>
-          {tags.length > 0 ? (
+          <CatalogStatus name="tags" empty="No tags yet." />
+          {tags.length > 0 && (
             <div className="max-h-40 space-y-1 overflow-y-auto pr-1">
               {tags.map((tag) => (
                 <TagPill
@@ -115,8 +117,6 @@ export function BulkTagActions({
                 />
               ))}
             </div>
-          ) : (
-            <div className="text-xs text-muted-foreground">No tags yet.</div>
           )}
         </div>
 

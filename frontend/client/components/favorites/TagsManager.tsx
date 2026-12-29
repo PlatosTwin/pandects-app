@@ -13,6 +13,7 @@ import { ColorPicker } from "@/components/favorites/ColorPicker";
 import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog";
 import { TagPill } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
+import { CatalogStatus } from "./CatalogStatus";
 import { useToast } from "@/hooks/use-toast";
 import { type FavoriteTag, type TagColor } from "@/lib/favorites-api";
 
@@ -24,7 +25,7 @@ export function TagsManager({
   onTagDeleted: (tagId: string) => void;
 }) {
   const { toast } = useToast();
-  const { tags, ensureTagsLoaded, updateTag, removeTag } = useFavorites();
+  const { tags, tagCatalog, ensureTagsLoaded, updateTag, removeTag } = useFavorites();
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState("");
@@ -91,9 +92,11 @@ export function TagsManager({
         >
           <span className="flex items-center gap-1.5 text-sm font-medium text-foreground">
             Tags
-            <Badge variant="muted" className="px-1.5 text-xs tabular-nums">
-              {tags.length}
-            </Badge>
+            {(tags.length > 0 || tagCatalog.status === "success") && (
+              <Badge variant="muted" className="px-1.5 text-xs tabular-nums">
+                {tags.length}
+              </Badge>
+            )}
           </span>
           <span className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground">
             <ChevronDown
@@ -111,9 +114,8 @@ export function TagsManager({
         className="max-h-[var(--radix-popover-content-available-height)] w-[min(calc(100vw-2rem),42rem)] overflow-y-auto p-0"
       >
         <div className="p-3">
-          {tags.length === 0 ? (
-            <div className="text-sm text-muted-foreground">No tags yet.</div>
-          ) : (
+          <CatalogStatus name="tags" empty="No tags yet." />
+          {tags.length > 0 && (
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {tags.map((tag) => {
                 const editing = editingId === tag.id;

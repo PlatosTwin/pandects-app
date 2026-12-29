@@ -51,13 +51,8 @@ from backend.core.runtime_utils import (
 )
 
 
-# The gated-and-unverified agreements that still have latest_sections_search rows
-# change only when the data is rebuilt, so the probe (a full scan of the wide
-# agreements table: no index covers COALESCE(gated)) is cached per database and
-# data dump instead of running on every /v1/sections request. The dump hash tracks
-# the published dump, not the live tables, so a direct data fix is picked up
-# within the TTL; latest_sections_search is built from eligible agreements, so
-# this exclusion is defense in depth.
+# Cache the exclusion probe by database and release. It scans agreements
+# and can find rows invalidated since the last section index rebuild.
 _INELIGIBLE_UUIDS_TTL_SECONDS = 60
 
 

@@ -313,6 +313,7 @@ else:
         Column("acquirer_pe", Integer, nullable=True),
         Column("verified", Integer, nullable=True),
         Column("gated", Integer, nullable=True),
+        Column("status", TEXT, nullable=True),
         Column("metadata", Integer, nullable=True),
         Column("transaction_size", Integer, nullable=True),
         Column("transaction_type", TEXT, nullable=True),
@@ -582,6 +583,7 @@ class Agreements(db.Model):
     acquirer_pe: ClassVar[Mapped[int | None]]
     verified: ClassVar[Mapped[int | None]]
     gated: ClassVar[Mapped[int | None]]
+    status: ClassVar[Mapped[str | None]]
     transaction_size: ClassVar[Mapped[int | None]]
     transaction_type: ClassVar[Mapped[str | None]]
     consideration_type: ClassVar[Mapped[str | None]]

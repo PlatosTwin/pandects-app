@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryKey, type UseQueryResult } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { isApiError } from "@/lib/api/client";
 import { IS_SERVER_RENDER } from "@/lib/query-client";
@@ -50,6 +50,12 @@ export interface NoteDraft {
 const EMPTY_TAGS: FavoriteTag[] = [];
 const EMPTY_PROJECTS: FavoriteProject[] = [];
 
+// Query results change identity on every render. Share only the state the
+// catalog controls need so unrelated renders don't update every star.
+function useCatalogState({ status, fetchStatus, refetch }: UseQueryResult) {
+  return useMemo(() => ({ status, fetchStatus, refetch }), [status, fetchStatus, refetch]);
+}
+
 interface FavoritesContextValue {
   noteDrafts: { items: Map<string, NoteDraft>; listeners: Set<() => void> };
   isStarred: (itemType: FavoriteItemType, itemUuid: string) => boolean;
@@ -73,6 +79,7 @@ interface FavoritesContextValue {
   ) => Promise<void>;
   // Project catalog
   projects: FavoriteProject[];
+  projectCatalog: ReturnType<typeof useCatalogState>;
   ensureProjectsLoaded: () => void;
   createProject: (name: string, color: TagColor) => Promise<FavoriteProject>;
   updateProject: (
@@ -85,6 +92,7 @@ interface FavoritesContextValue {
   ) => Promise<{ reassigned_to_project_id: string; moved: number }>;
   // Tag catalog
   tags: FavoriteTag[];
+  tagCatalog: ReturnType<typeof useCatalogState>;
   ensureTagsLoaded: () => void;
   createTag: (name: string, color: TagColor) => Promise<FavoriteTag>;
   updateTag: (
@@ -175,6 +183,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     staleTime: 5 * 60 * 1000,
   });
   const tags = tagsQuery.data ?? EMPTY_TAGS;
+  const tagCatalog = useCatalogState(tagsQuery);
 
   const projectsQuery = useQuery({
     queryKey: favoriteKeys.projects(userId),
@@ -183,6 +192,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     staleTime: 5 * 60 * 1000,
   });
   const projects = projectsQuery.data ?? EMPTY_PROJECTS;
+  const projectCatalog = useCatalogState(projectsQuery);
 
   // --- Existence map ---
   const ensureLoaded = useCallback(
@@ -475,11 +485,13 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       deleteFavorite,
       patchFavorite,
       projects,
+      projectCatalog,
       ensureProjectsLoaded,
       createProject,
       updateProject,
       removeProject,
       tags,
+      tagCatalog,
       ensureTagsLoaded,
       createTag,
       updateTag,
@@ -499,11 +511,13 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       deleteFavorite,
       patchFavorite,
       projects,
+      projectCatalog,
       ensureProjectsLoaded,
       createProject,
       updateProject,
       removeProject,
       tags,
+      tagCatalog,
       ensureTagsLoaded,
       createTag,
       updateTag,

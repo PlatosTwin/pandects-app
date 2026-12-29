@@ -10,6 +10,8 @@ sidebar_position: 3
 
 For a first search, [connect your client](./setup.md) and try an [example prompt](./using.md#example-prompts). For a programmatic integration, use `tools/list` for current parameter names, types, and limits. Call `get_server_capabilities` with `{"sections":["tool_index"]}` for each tool’s scope and pagination method.
 
+For the full response contract, request `{"sections":["tools"]}` from `get_server_capabilities` and use each tool’s `output_schema`. The `response_examples` show excerpts and can omit required fields.
+
 ## Find agreements
 
 | Task | Tool | How to use it |
@@ -75,6 +77,8 @@ Use `get_tax_clause_taxonomy` or call `suggest_clause_families` with `taxonomy: 
 
 To filter `search_tax_clauses` by filing date, pass a list of years in `year`. This tool does not accept date ranges. Search counts and returns a clause only if its parent section belongs to the same agreement and the same verified XML version. Check `interpretation.unrecognized_tax_standard_ids` when you filter by ID. An unknown ID matches no clauses. If you mix valid and unknown IDs, only the valid IDs can match.
 
+Counsel filters match canonical firm names. Tax search results show the extracted counsel text, which can be blank even for a matching firm. Use `get_agreement` for canonical names by side.
+
 For a known record, use `get_agreement_tax_clauses` or `get_section_tax_clauses`. Both tools count and return clauses from the latest verified XML. The `extraction_status` and `extraction_note` describe the whole record before filtering or pagination. A record with `found` can have an empty page. With `not_extracted`, coverage is unknown. Inspect the source before concluding that a provision is absent.
 
 ## Counting search results
@@ -97,7 +101,7 @@ For a verified release, Pandects reuses section totals and lists of industry cod
 
 | Field | Coverage |
 | --- | --- |
-| `agreements` | Publicly eligible agreements with a retrievable latest XML version. |
+| `agreements` | Agreements with verified current XML. Searches and counts exclude agreements marked invalid and gated agreements awaiting verification. |
 | `sections` | Indexed sections available through `search_sections`. |
 | `pages` | Pages across all ingested filings, including those outside the searchable set. |
 

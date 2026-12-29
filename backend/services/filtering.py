@@ -23,6 +23,7 @@ from sqlalchemy import (
     exists,
     func,
     literal,
+    not_,
     or_,
     select,
     true,
@@ -140,45 +141,34 @@ class _PublicEligibleAgreementModel(Protocol):
 def agreement_is_public_eligible_expr(
     agreements: _PublicEligibleAgreementModel,
 ) -> ColumnElement[bool]:
-    """Agreement rows the public surfaces may return: not gated, or gated but verified.
-
-    Use when the ``agreements`` table is already part of the query.
-    """
-    gated_col = agreements.__table__.c.get("gated")
-    if gated_col is None:
-        return true()
-    return or_(
-        func.coalesce(gated_col, 0) != 1,
-        func.coalesce(agreements.verified, 0) == 1,
-    )
+    """Use the same agreement exclusions as the ETL summaries."""
+    columns = agreements.__table__.c
+    status = columns.get("status")
+    valid = func.coalesce(func.lower(status), "") != "invalid" if status is not None else true()
+    gated = columns.get("gated")
+    if gated is None:
+        return valid
+    return and_(valid, or_(func.coalesce(gated, 0) != 1, func.coalesce(agreements.verified, 0) == 1))
 
 
 def ineligible_agreement_uuids_query(
     agreement_uuid_column: Any,
     agreements: _PublicEligibleAgreementModel,
 ) -> Any | None:
-    """Gated-and-unverified agreements that have rows in ``agreement_uuid_column``'s table.
-
-    Section-level queries read the denormalized ``latest_sections_search``, which is
-    built from eligible agreements, so this set is normally empty. Callers run it
-    once per request and exclude the returned uuids with a literal ``NOT IN``.
+    """Find ineligible agreements that still have rows in the section index.
 
     Do not inline it as an ``agreement_uuid NOT IN (subquery)`` predicate instead:
     that forces a row lookup for ``agreement_uuid`` on every candidate row, which
     turns covering-index counts (price buckets, deal-type filters) into full table
     scans (on the local DB, ~0.05-0.3s became ~2s per uncached ``/v1/sections``
-    request). The probe here walks the gated set
-    (a few thousand rows) against the ``agreement_uuid`` index and costs ~10ms.
-
-    Returns None when the ``agreements`` model has no ``gated`` column.
+    request). Probe once and pass the returned IDs to search as a literal NOT IN.
     """
-    gated_col = agreements.__table__.c.get("gated")
-    if gated_col is None:
+    columns = agreements.__table__.c
+    if columns.get("gated") is None and columns.get("status") is None:
         return None
     keyed_table = agreement_uuid_column.table
     return select(agreements.agreement_uuid).where(
-        func.coalesce(gated_col, 0) == 1,
-        func.coalesce(agreements.verified, 0) != 1,
+        not_(agreement_is_public_eligible_expr(agreements)),
         exists(
             select(literal(1))
             .select_from(keyed_table)
