@@ -24,7 +24,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { FindBar } from "@/components/reader/FindBar";
+import { FindPanel } from "@/components/reader/FindPanel";
 import { MatchStrip } from "@/components/reader/MatchStrip";
 import { ReaderContents } from "@/components/reader/ReaderContents";
 import { ReaderExcerpts } from "@/components/reader/ReaderExcerpts";
@@ -126,6 +126,7 @@ export function AgreementReader({
   const contentsButtonRef = useRef<HTMLButtonElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const matchDockRef = useRef<HTMLDivElement>(null);
+  const findPanelRef = useRef<HTMLDivElement>(null);
 
   const xml = agreement?.xml ?? null;
   const docReady = xml !== null && renderedXml === xml;
@@ -147,9 +148,26 @@ export function AgreementReader({
 
   const { stickyBottom, measureBottom } = useStickyBottom(headerRef, agreement);
 
+  // ---- Find in agreement ----------------------------------------------------
+  const {
+    findOpen,
+    textTop,
+    find,
+    openFind,
+    closeFind,
+    findInputRef,
+    findButtonRef,
+  } = useReaderFind({
+    containerRef: contentRef,
+    matchDockRef,
+    panelRef: findPanelRef,
+    topOffset: stickyBottom,
+    contentKey: docReady ? renderedXml : null,
+  });
+
   const { activeId: spyActiveId, notifyJump } = useScrollSpy({
     containerRef: contentRef,
-    topOffset: stickyBottom,
+    topOffset: textTop,
     contentKey: docReady ? renderedXml : null,
     enabled: docReady,
   });
@@ -190,6 +208,7 @@ export function AgreementReader({
     contentRef,
     measureBottom,
     matchDockRef,
+    findPanelRef,
     overlay,
     notifyJump,
     onJump: closeTocSheet,
@@ -236,21 +255,6 @@ export function AgreementReader({
     },
     [matchedUuids, scrollToSection],
   );
-
-  // ---- Find in agreement ----------------------------------------------------
-  const {
-    findOpen,
-    find,
-    openFind,
-    closeFind,
-    findInputRef,
-    findButtonRef,
-  } = useReaderFind({
-    containerRef: contentRef,
-    matchDockRef,
-    topOffset: stickyBottom,
-    contentKey: docReady ? renderedXml : null,
-  });
 
   // ---- Section actions ------------------------------------------------------
   const target = agreement?.target ?? null;
@@ -401,12 +405,14 @@ export function AgreementReader({
       }
     />
   );
-  const findBar = (
-    <FindBar
-      ref={findInputRef}
+  const findPanel = (
+    <FindPanel
+      id="reader-find"
+      panelRef={findPanelRef}
+      inputRef={findInputRef}
       onClose={closeFind}
       find={find}
-      className={isDesktopContents && find.terms.length === 1 ? "reader-find-single" : "flex-1"}
+      className="reader-find-floating"
     />
   );
 
@@ -424,10 +430,9 @@ export function AgreementReader({
         acquirerName={acquirerName}
         showAcquirer={showAcquirer}
         findOpen={findOpen}
-        multipleTerms={find.terms.length > 1}
-        findBar={findBar}
+        findPanel={findPanel}
         findButtonRef={findButtonRef}
-        onOpenFind={openFind}
+        onToggleFind={findOpen ? closeFind : openFind}
         contentsOpen={contentsOpen}
         contentsButtonRef={contentsButtonRef}
         showContentsPanel={showContentsPanel}

@@ -49,12 +49,17 @@ function NavigationComponent() {
           to="/"
           aria-label="Pandects home"
           className="flex shrink-0 items-center gap-[9px] rounded-md focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-          onClick={() =>
+          onClick={(event) => {
+            const [press] = event.currentTarget.firstElementChild?.getAnimations?.() ?? [];
+            if (press) {
+              press.currentTime = 0;
+              press.play();
+            }
             trackEvent("logo_click", {
               from_path: location.pathname,
               to_path: "/",
-            })
-          }
+            });
+          }}
         >
           <NavLogo pandaTarget="logo" />
           <span
