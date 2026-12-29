@@ -24,6 +24,7 @@ function renderHeader(desktop: boolean) {
         session_token: null,
         wakePending: false,
         refresh: async () => undefined,
+        retrySession: async () => undefined,
         logout,
       }}
     >

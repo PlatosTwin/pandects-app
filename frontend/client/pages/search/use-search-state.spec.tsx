@@ -9,9 +9,9 @@ import { SearchActiveFilters, useActiveChips } from "./SearchActiveFilters";
 import { loadRecentSearches, saveRecentSearch } from "./search-ui";
 import { useSearchState } from "./use-search-state";
 
-const session = vi.hoisted(() => ({ owner: null as string | null | undefined }));
+const session = vi.hoisted(() => ({ owner: null as string | null | undefined, unavailable: false }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({
-  status: session.owner === undefined ? "loading" : session.owner === null ? "anonymous" : "authenticated",
+  status: session.unavailable ? "unavailable" : session.owner === undefined ? "loading" : session.owner === null ? "anonymous" : "authenticated",
   user: session.owner ? { id: session.owner } : null,
 }) }));
 vi.mock("@/lib/auth-fetch", () => ({ authFetch: vi.fn() }));
@@ -21,6 +21,7 @@ vi.mock("@/hooks/use-taxonomy", () => ({ useTaxonomy: () => ({ isLoading: false 
 afterEach(() => {
   cleanup();
   session.owner = null;
+  session.unavailable = false;
   localStorage.clear();
   sessionStorage.clear();
   vi.clearAllMocks();
@@ -117,6 +118,15 @@ it("hides recent searches until sign-in resolves and switches histories without 
   session.owner = "first";
   rerender();
   expect(result.current.recentSearches.map(item => item.search)).toEqual(["q=private"]);
+});
+
+it("does not put a signed-in query into guest history when a session check fails", async () => {
+  session.unavailable = true;
+  const result = renderSearch("/search");
+  act(() => result.current.onKeywordSubmit("private", "phrase"));
+  await waitFor(() => expect(result.current.active.results).toHaveLength(1));
+  expect(result.current.recentSearches).toEqual([]);
+  expect(loadRecentSearches(null)).toEqual([]);
 });
 
 it("runs a pending filter change without copying it to another account's history", async () => {

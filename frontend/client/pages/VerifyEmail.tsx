@@ -9,8 +9,7 @@ import {
   finalizeZitadelWebsiteAuth,
 } from "@/lib/auth-api";
 import { navigateToNextPath, nextPathRequiresDocumentNavigation, safeNextPath } from "@/lib/auth-next";
-import { setSessionToken } from "@/lib/auth-session";
-import { authSessionTransport } from "@/lib/auth-transport";
+import { useFinishSession } from "@/components/auth/SessionRecovery";
 import { errorMessage } from "@/lib/api/client";
 
 type VerifyState =
@@ -19,7 +18,8 @@ type VerifyState =
   | { kind: "done" };
 
 export default function VerifyEmail() {
-  const { status, refresh } = useAuth();
+  const { status } = useAuth();
+  const { finishSession, recovery } = useFinishSession();
   const navigate = useNavigate();
   const location = useLocation();
   const params = useMemo(() => new URLSearchParams(location.search), [location.search]);
@@ -33,39 +33,18 @@ export default function VerifyEmail() {
   const [state, setState] = useState<VerifyState>({ kind: "loading" });
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [finishing, setFinishing] = useState(false);
   const [legalAccepted, setLegalAccepted] = useState(false);
   const [legalCheckedAtMs, setLegalCheckedAtMs] = useState<number | null>(null);
   const exchangeStartedRef = useRef(false);
 
-  const finishSession = async (payload: {
-    next_path: string;
-    session_token?: string;
-  }) => {
-    if (authSessionTransport() === "bearer") {
-      if (!payload.session_token) {
-        throw new Error("Missing session token.");
-      }
-      setSessionToken(payload.session_token);
-    }
-    // Refresh can render the authenticated branch before the navigation below.
-    setFinishing(true);
-    try {
-      await refresh();
-      navigateToNextPath(navigate, payload.next_path, { replace: true });
-    } catch (err) {
-      setFinishing(false);
-      throw err;
-    }
-  };
   const finishSessionAfterExchange = useEffectEvent(finishSession);
 
   useEffect(() => {
-    if (finishing || status !== "authenticated" || !nextPathRequiresDocumentNavigation(nextPath)) {
+    if (recovery || status !== "authenticated" || !nextPathRequiresDocumentNavigation(nextPath)) {
       return;
     }
     navigateToNextPath(navigate, nextPath, { replace: true });
-  }, [finishing, navigate, nextPath, status]);
+  }, [recovery, navigate, nextPath, status]);
 
   useEffect(() => {
     // The verification code is single-use; guard against StrictMode's
@@ -118,8 +97,9 @@ export default function VerifyEmail() {
     }
   };
 
+  if (recovery) return recovery;
   if (status === "authenticated") {
-    if (finishing || nextPathRequiresDocumentNavigation(nextPath)) {
+    if (nextPathRequiresDocumentNavigation(nextPath)) {
       return null;
     }
     return <Navigate to={nextPath} replace />;

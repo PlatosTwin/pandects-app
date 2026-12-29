@@ -21,8 +21,7 @@ import {
   startZitadelGoogleWebsiteAuth,
 } from "@/lib/auth-api";
 import { navigateToNextPath, nextPathRequiresDocumentNavigation, safeNextPath } from "@/lib/auth-next";
-import { setSessionToken } from "@/lib/auth-session";
-import { authSessionTransport } from "@/lib/auth-transport";
+import { useFinishSession } from "@/components/auth/SessionRecovery";
 import { prewarmAuthBackend, withAuthWakeRetry } from "@/lib/auth-wake";
 import { errorMessage } from "@/lib/api/client";
 
@@ -55,7 +54,14 @@ function GoogleMark() {
 }
 
 export function AccountAccess({ signup }: { signup: boolean }) {
-  const { status, refresh } = useAuth();
+  // Returning to /login after a declined session starts a fresh form.
+  const location = useLocation();
+  return <AccessForm key={location.key} signup={signup} />;
+}
+
+function AccessForm({ signup }: { signup: boolean }) {
+  const { status } = useAuth();
+  const { finishSession, recovery } = useFinishSession();
   const navigate = useNavigate();
   const location = useLocation();
   const nextPath = useMemo(
@@ -71,7 +77,7 @@ export function AccountAccess({ signup }: { signup: boolean }) {
   const [password, setPassword] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
-  const captcha = useCaptcha(signup && state.kind === "form" && status !== "authenticated");
+  const captcha = useCaptcha(signup && !recovery && state.kind === "form" && status !== "authenticated");
   // Bind the values at submit without putting passwords in serializable
   // mutation variables. A failed request must never replay on reconnect.
   const { mutateAsync: register, reset: clearRegistration } = useMutation({
@@ -103,32 +109,19 @@ export function AccountAccess({ signup }: { signup: boolean }) {
   }, []);
 
   useEffect(() => {
-    if (status !== "authenticated" || !nextPathRequiresDocumentNavigation(nextPath)) {
+    if (recovery || status !== "authenticated" || !nextPathRequiresDocumentNavigation(nextPath)) {
       return;
     }
     navigateToNextPath(navigate, nextPath, { replace: true });
-  }, [navigate, nextPath, status]);
+  }, [navigate, nextPath, recovery, status]);
 
+  if (recovery) return recovery;
   if (status === "authenticated") {
     if (nextPathRequiresDocumentNavigation(nextPath)) {
       return null;
     }
     return <Navigate to={nextPath} replace />;
   }
-
-  const finishSession = async (payload: {
-    next_path: string;
-    session_token?: string;
-  }) => {
-    if (authSessionTransport() === "bearer") {
-      if (!payload.session_token) {
-        throw new Error("Missing session token.");
-      }
-      setSessionToken(payload.session_token);
-    }
-    await refresh();
-    navigateToNextPath(navigate, payload.next_path, { replace: true });
-  };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -146,7 +139,7 @@ export function AccountAccess({ signup }: { signup: boolean }) {
             captcha_token: captcha.token,
           }))
         : await loginWithPassword({ email, password, next: nextPath });
-      if (signup) setPassword("");
+      setPassword("");
       if (result.status === "legal_required") {
         setState({
           kind: "legal",

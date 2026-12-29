@@ -1,0 +1,70 @@
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { PageShell } from "@/components/PageShell";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/hooks/use-auth";
+import { isApiError } from "@/lib/api/client";
+import { buildLoginPathWithNext, navigateToNextPath, safeNextPath } from "@/lib/auth-next";
+import { setSessionToken } from "@/lib/auth-session";
+import { authSessionTransport } from "@/lib/auth-transport";
+
+interface SessionCheck {
+  nextPath: string;
+  phase: "checking" | "failed" | "declined";
+}
+
+// The account operation succeeded. Keep only its destination for retries.
+export function useFinishSession() {
+  const { refresh } = useAuth();
+  const navigate = useNavigate();
+  const [check, setCheck] = useState<SessionCheck | null>(null);
+  const active = useRef(false);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+
+  const verify = useCallback(async (nextPath: string) => {
+    setCheck({ nextPath, phase: "checking" });
+    try {
+      await refresh();
+    } catch (error) {
+      const declined = isApiError(error) && error.status === 401;
+      if (active.current) setCheck({ nextPath, phase: declined ? "declined" : "failed" });
+      return;
+    }
+    if (active.current) navigateToNextPath(navigate, nextPath, { replace: true });
+  }, [navigate, refresh]);
+
+  const finishSession = useCallback((payload: { next_path: string; session_token?: string }) => {
+    if (!active.current) return;
+    if (authSessionTransport() === "bearer") {
+      if (!payload.session_token) throw new Error("Missing session token.");
+      setSessionToken(payload.session_token);
+    }
+    return verify(safeNextPath(payload.next_path));
+  }, [verify]);
+
+  const recovery = check && (
+    <PageShell layout="form" title="Finish signing in">
+      <div className="grid gap-4 border-t pt-6">
+        {check.phase === "checking" ? (
+          <p role="status">Checking your session…</p>
+        ) : check.phase === "declined" ? (
+          <>
+            <p role="alert">Your session is no longer valid. Please sign in again.</p>
+            <Button asChild>
+              <Link replace to={buildLoginPathWithNext(check.nextPath)}>Back to sign in</Link>
+            </Button>
+          </>
+        ) : (
+          <>
+            <p role="alert">We couldn’t confirm your session. Check your connection and try again.</p>
+            <Button onClick={() => void verify(check.nextPath)}>Retry session check</Button>
+          </>
+        )}
+      </div>
+    </PageShell>
+  );
+  return { finishSession, recovery };
+}

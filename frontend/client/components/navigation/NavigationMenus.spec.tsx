@@ -31,6 +31,7 @@ function authValue(status: AuthStatus) {
     session_token: null,
     wakePending: false,
     refresh: async () => undefined,
+    retrySession: async () => undefined,
     logout: () => undefined,
   };
 }

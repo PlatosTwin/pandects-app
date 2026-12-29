@@ -24,7 +24,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { flagAsInaccurate, type FlagInaccurateSource } from "@/lib/auth-api";
 import { useToast } from "@/hooks/use-toast";
 import { buildLoginPathWithNext } from "@/lib/auth-next";
-import { errorMessage } from "@/lib/api/client";
+import { errorMessage, isApiError } from "@/lib/api/client";
 
 const ISSUE_OPTIONS = [
   "Incorrect tagging (Article/Section)",
@@ -54,12 +54,12 @@ export function FlagAsInaccurateButton({
   tooltipSide = "bottom",
   label = "Report an issue",
 }: FlagAsInaccurateButtonProps) {
-  const { status } = useAuth();
+  const { status, retrySession } = useAuth();
   const location = useLocation();
   const { toast } = useToast();
   const isMobile = useIsMobile();
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<{ message: string; signIn: boolean } | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [request_follow_up, setRequestFollowUp] = useState(false);
@@ -107,7 +107,10 @@ export function FlagAsInaccurateButton({
       });
       handleOpenChange(false);
     } catch (e) {
-      setSubmitError(errorMessage(e, "We couldn’t submit the report. Please try again later."));
+      setSubmitError({
+        message: errorMessage(e, "We couldn’t submit the report. Please try again later."),
+        signIn: isApiError(e) && e.status === 401,
+      });
     } finally {
       setSubmitting(false);
     }
@@ -153,6 +156,8 @@ export function FlagAsInaccurateButton({
           <DialogTitle>Report an issue</DialogTitle>
           {status === "loading" ? (
             <DialogDescription role="status">Checking sign-in…</DialogDescription>
+          ) : status === "unavailable" ? (
+            <DialogDescription role="alert">We couldn’t check your session.</DialogDescription>
           ) : isLoggedIn ? (
             <DialogDescription className="sr-only">
               Select one or more issues to report.
@@ -163,6 +168,9 @@ export function FlagAsInaccurateButton({
             </DialogDescription>
           )}
         </DialogHeader>
+        {status === "unavailable" && (
+          <Button onClick={() => void retrySession()}>Retry session check</Button>
+        )}
         {status === "anonymous" && (
           <Button asChild className="justify-self-center sm:justify-self-start">
             <Link to={signInPath}>Sign in to continue</Link>
@@ -236,7 +244,16 @@ export function FlagAsInaccurateButton({
                 Request follow-up
               </Label>
             </div>
-            {submitError && <p role="alert" className="text-sm text-destructive">{submitError}</p>}
+            {submitError && (
+              <p role="alert" className="text-sm text-destructive">
+                {submitError.message}
+                {submitError.signIn && (
+                  <> <Link className="underline" to={signInPath} target="_blank" rel="noopener noreferrer">
+                    Sign in again (opens in a new tab)
+                  </Link></>
+                )}
+              </p>
+            )}
             <div className="flex justify-center">
               <Button type="submit" disabled={!canSubmit}>
                 {submitting ? "Submitting…" : submitError ? "Try again" : "Submit"}

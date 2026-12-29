@@ -3,6 +3,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { useAgreementQuery, useReaderIndex } from "@/hooks/use-agreement";
 import { useAuth } from "@/hooks/use-auth";
 import { ApiError } from "@/lib/api/client";
@@ -34,6 +37,53 @@ function session() {
 
 const user = { id: "u1", email: "member@example.com" };
 const sessionKey = "pandects:session-change";
+
+it("keeps an unavailable session distinct from a guest and reports failed sign-in checks", async () => {
+  const offline = new TypeError("offline");
+  api.fetchMe.mockRejectedValueOnce(offline);
+  const { result } = session();
+  await waitFor(() => expect(result.current.status).toBe("unavailable"));
+  api.fetchMe.mockRejectedValueOnce(offline);
+  await act(async () => { await expect(result.current.refresh()).rejects.toBe(offline); });
+  expect(result.current.status).toBe("unavailable");
+  expect(localStorage.getItem(sessionKey)).toBeNull();
+  const expired = new ApiError({status: 401, message: "Expired"});
+  api.fetchMe.mockRejectedValueOnce(expired);
+  await act(async () => { await expect(result.current.refresh()).rejects.toBe(expired); });
+  expect(result.current.status).toBe("anonymous");
+});
+
+it("keeps the protected URL on a temporary failure and retries only the session check", async () => {
+  const path = "/account?tab=keys#usage";
+  function Location() {
+    const { pathname, search, hash } = useLocation();
+    return <output>{pathname + search + hash}</output>;
+  }
+  api.fetchMe.mockRejectedValueOnce(new ApiError({ status: 503, message: "Offline" }))
+    .mockResolvedValueOnce({user});
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AuthProvider>
+        <MemoryRouter initialEntries={[path]}>
+          <Location />
+          <Routes>
+            <Route path="/account" element={<ProtectedRoute>Account details</ProtectedRoute>} />
+            <Route path="/login" element="Please sign in" />
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>
+    </QueryClientProvider>,
+  );
+  const retry = await screen.findByRole("button", {name: "Try again"});
+  expect(screen.getByRole("alert").textContent).toMatch(/session/i);
+  expect(screen.queryByText("Account details")).toBeNull();
+  expect(screen.getByText(path)).toBeDefined();
+  fireEvent.click(retry);
+  await screen.findByText("Account details");
+  expect(screen.getByText(path)).toBeDefined();
+  expect(api.fetchMe).toHaveBeenCalledTimes(2);
+  expect(localStorage.getItem(sessionKey)).toBeNull();
+});
 
 it.each(["storage", "pageshow"])("keeps account state mounted while %s rechecks the same user", async (source) => {
   api.fetchMe.mockResolvedValueOnce({ user });
