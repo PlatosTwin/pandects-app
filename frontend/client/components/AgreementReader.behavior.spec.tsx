@@ -1312,6 +1312,52 @@ describe("AgreementReader deep links", () => {
 });
 
 describe("AgreementReader cross-references", () => {
+  it("restores the citing link's viewport offset when an earlier section expands", async () => {
+    mocks.useReaderIndex.mockReturnValue({
+      ...INDEX,
+      xrefs: [...INDEX.xrefs, {
+        at: { s: "s53", t: 1 }, span: [0, 15], text: "Notice to Buyer",
+        status: "resolved", target: "s1.1",
+      }],
+    });
+    renderReader("/agreements/A");
+    await documentRendered();
+    const first = document.querySelector<HTMLElement>('[data-section-uuid="s1"]')!;
+    fireEvent.click(within(first).getByRole("button", { name: "Collapse section" }));
+    const expanded = () => !!first.querySelector('[data-anchor="s1/0"]');
+    expect(expanded()).toBe(false);
+    const link = document.querySelector<HTMLElement>('[data-xref-index="1"]')!;
+    window.scrollY = 700;
+    vi.spyOn(link, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, 900 + (expanded() ? 3200 : 0) - window.scrollY, 100, 20),
+    );
+    fireEvent.click(link);
+    await waitFor(() => expect(expanded()).toBe(true));
+    window.scrollY = 100;
+    fireEvent.click(screen.getByRole("button", { name: "Back to Section 5.3" }));
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ top: 3900 }));
+  });
+
+  it("cancels a pending jump into a collapsed target when going Back immediately", async () => {
+    renderReader("/agreements/A");
+    await documentRendered();
+    const target = document.querySelector<HTMLElement>('[data-section-uuid="s52"]')!;
+    fireEvent.click(within(target).getByRole("button", { name: "Collapse section" }));
+    expect(target.querySelector('[data-anchor="s52/1"]')).toBeNull();
+    window.scrollY = 300;
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(document.querySelector('[data-xref-index="0"]')!);
+      await act(async () => {});
+      fireEvent.click(screen.getByRole("button", { name: "Back to Section 1.1" }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+      expect(seen.location?.hash).toBe("");
+      expect(scrollTops().at(-1)).toBe(300);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("moves keyboard focus to the linked subsection without adding a tab stop", async () => {
     renderReader("/agreements/A");
     await documentRendered();
@@ -1322,7 +1368,9 @@ describe("AgreementReader cross-references", () => {
     await waitFor(() => expect(seen.location?.hash).toBe("#s5.2(c)"));
     await waitFor(() => expect(document.activeElement?.getAttribute("data-anchor")).toBe("s52/1"));
     expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
-    fireEvent.click(screen.getByRole("button", { name: "Back to Section 1.1" }));
+    const back = screen.getByRole("button", { name: "Back to Section 1.1" });
+    await act(async () => back.focus());
+    fireEvent.click(back, { detail: 0 });
     await waitFor(() => expect(document.activeElement === link).toBe(true));
   });
 

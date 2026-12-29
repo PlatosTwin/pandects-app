@@ -29,6 +29,12 @@ export interface OutlineJumpOptions {
   onLand?: (destination: Element) => void;
 }
 
+export interface ReaderSource {
+  kind: "xref" | "outline";
+  id: string;
+  top: number;
+}
+
 interface UseReaderJumpOptions {
   contentRef: RefObject<HTMLElement | null>;
   measureBottom: () => number;
@@ -69,6 +75,25 @@ export function useReaderJump({
     jumpTimerRef.current = null;
     setJumpingUuid(null);
   }, []);
+
+  const restorePosition = useCallback((savedY: number, source?: ReaderSource) => {
+    // Back supersedes even a jump still waiting for a folded target to mount.
+    ++revealSeqRef.current;
+    finishJump();
+    clearFlash.current?.();
+    const link = source && contentRef.current?.querySelector<HTMLElement>(
+      source.kind === "xref"
+        ? `[data-xref-index="${CSS.escape(source.id)}"]`
+        : `[data-outline-id="${CSS.escape(source.id)}"]`,
+    );
+    // Expanding content above the citation changes its absolute document position.
+    const rect = link?.getBoundingClientRect();
+    const top = source && rect?.height
+      ? Math.max(0, window.scrollY + rect.top - source.top)
+      : savedY;
+    window.scrollTo({ top });
+    return link ?? null;
+  }, [contentRef, finishJump]);
 
   const scrollToElement = useCallback(
     (element: Element, instant: boolean, preferHit = false, range?: Range | null) => {
@@ -237,6 +262,7 @@ export function useReaderJump({
     scrollToExcerpt,
     scrollToTextAnchor,
     jumpToOutline,
+    restorePosition,
     scrollToAnchor,
   };
 }

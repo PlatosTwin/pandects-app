@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, type MouseEvent } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { outlineNodeName } from "@/components/reader/ReaderOverlayLayer";
 import { excerptIdFromHash } from "@/lib/agreement-links";
 import type { ReaderOutlineNode, ReaderOverlay, ReaderXref } from "@/lib/reader-index";
-import type { OutlineJumpOptions } from "./use-reader-jump";
+import type { OutlineJumpOptions, ReaderSource } from "./use-reader-jump";
 
 /** History state the smart reader puts on entries it creates or leaves. */
 interface ReaderHistoryState {
@@ -11,6 +11,7 @@ interface ReaderHistoryState {
   readerExcerpt?: string;
   /** Scroll position to restore when the user comes Back to this entry. */
   readerY?: number;
+  readerSource?: ReaderSource;
   /** Set on the entry a cross-reference pushed: the outline id it went to. */
   readerJump?: string;
   /** "Section 5.2(c)": where that cross-reference was. */
@@ -37,7 +38,12 @@ function placeOfAnchor(overlay: ReaderOverlay, key: string): string | null {
  */
 export function readHistoryState(state: unknown): ReaderHistoryState | null {
   if (typeof state !== "object" || state === null) return null;
-  const { readerY, readerJump, readerBack, readerExcerpt } = state as Record<string, unknown>;
+  const { readerY, readerSource, readerJump, readerBack, readerExcerpt } = state as Record<string, unknown>;
+  if (readerSource !== undefined) {
+    if (!readerSource || typeof readerSource !== "object") return null;
+    const { kind, id, top } = readerSource as Record<string, unknown>;
+    if ((kind !== "xref" && kind !== "outline") || typeof id !== "string" || !Number.isFinite(top)) return null;
+  }
   if (readerExcerpt !== undefined && typeof readerExcerpt !== "string") return null;
   if (readerY !== undefined && typeof readerY !== "number") return null;
   if (readerJump !== undefined && typeof readerJump !== "string") return null;
@@ -50,13 +56,14 @@ interface UseReaderHistoryOptions {
   docReady: boolean;
   focusSectionUuid?: string;
   jumpToOutline: (id: string, options?: OutlineJumpOptions) => boolean;
+  restorePosition: (savedY: number, source?: ReaderSource) => HTMLElement | null;
 }
 
 /**
  * Cross-references as browser history, and Back/Forward and deep links
  * resolved through the outline.
  */
-export function useReaderHistory({ overlay, docReady, focusSectionUuid, jumpToOutline }: UseReaderHistoryOptions) {
+export function useReaderHistory({ overlay, docReady, focusSectionUuid, jumpToOutline, restorePosition }: UseReaderHistoryOptions) {
   const navigate = useNavigate();
   const location = useLocation();
   const navigationType = useNavigationType();
@@ -65,7 +72,8 @@ export function useReaderHistory({ overlay, docReady, focusSectionUuid, jumpToOu
   const outlineHash = excerptId ? "" : location.hash;
   const requestedExcerpt = historyState?.readerExcerpt ?? excerptId;
   const handledLocationKeyRef = useRef<string | null>(null);
-  const focusedJump = useRef<{ source: HTMLElement; destination: HTMLElement } | null>(null);
+  const focusedDestination = useRef<HTMLElement | null>(null);
+  const usedBackButton = useRef(false);
   // A queued focus jump must yield to a position restored before the next frame.
   const restoredPositionRef = useRef(false);
 
@@ -88,10 +96,17 @@ export function useReaderHistory({ overlay, docReady, focusSectionUuid, jumpToOu
     (target: string, source: HTMLElement) => {
       if (!target || !overlay?.outlineById.has(target)) return;
       const sourceKey = source.closest("[data-anchor]")?.getAttribute("data-anchor");
+      const { xrefIndex, outlineId } = source.dataset;
+      const id = xrefIndex ?? outlineId;
+      const readerSource: ReaderSource | undefined = id === undefined ? undefined : {
+        kind: xrefIndex === undefined ? "outline" : "xref",
+        id,
+        top: source.getBoundingClientRect().top,
+      };
       const here = { pathname: window.location.pathname, search: window.location.search };
       navigate(
         { ...here, hash: window.location.hash },
-        { replace: true, state: { ...historyState, readerY: window.scrollY } satisfies ReaderHistoryState },
+        { replace: true, state: { ...historyState, readerY: window.scrollY, readerSource } satisfies ReaderHistoryState },
       );
       navigate(
         { ...here, hash: `#${encodeURIComponent(target)}` },
@@ -116,10 +131,10 @@ export function useReaderHistory({ overlay, docReady, focusSectionUuid, jumpToOu
             if (temporary) destination.removeAttribute("tabindex");
             return;
           }
-          focusedJump.current = { source, destination };
+          focusedDestination.current = destination;
           destination.addEventListener("blur", () => {
             if (temporary) destination.removeAttribute("tabindex");
-            focusedJump.current = null;
+            focusedDestination.current = null;
           }, { once: true });
         },
       });
@@ -147,17 +162,16 @@ export function useReaderHistory({ overlay, docReady, focusSectionUuid, jumpToOu
     if (outlineHash && !overlay && savedY == null) return;
     const isFirst = handledLocationKeyRef.current === null;
     handledLocationKeyRef.current = location.key;
+    const restoreFocus = usedBackButton.current || document.activeElement === focusedDestination.current;
+    usedBackButton.current = false;
     // An incoming link can be a PUSH or REPLACE, including a sign-in return.
     // Later non-POP entries are handled directly by followOutline.
     if (!isFirst && navigationType !== "POP") return;
     if (savedY != null) {
       restoredPositionRef.current = true;
-      window.scrollTo({ top: savedY });
-      const jump = focusedJump.current;
-      focusedJump.current = null;
-      if (jump && document.activeElement === jump.destination && jump.source.isConnected) {
-        jump.source.focus({ preventScroll: true });
-      }
+      const source = restorePosition(savedY, historyState?.readerSource);
+      if (restoreFocus) source?.focus({ preventScroll: true });
+      focusedDestination.current = null;
       return;
     }
     const hash = outlineHash.slice(1);
@@ -173,13 +187,17 @@ export function useReaderHistory({ overlay, docReady, focusSectionUuid, jumpToOu
     docReady,
     historyState,
     jumpToOutline,
+    restorePosition,
     outlineHash,
     location.key,
     navigationType,
     overlay,
   ]);
 
-  const goBack = useCallback(() => navigate(-1), [navigate]);
+  const goBack = useCallback((event: MouseEvent<HTMLButtonElement>) => {
+    usedBackButton.current = document.activeElement === event.currentTarget;
+    navigate(-1);
+  }, [navigate]);
 
   return { historyState, requestedExcerpt, restoredPositionRef, followOutline, followXref, goBack };
 }
