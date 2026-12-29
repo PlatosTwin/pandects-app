@@ -1280,7 +1280,7 @@
           {
             "in": "query",
             "name": "include_sources",
-            "description": "When true, also return `sources`, the citations stored for the deal details (link, source type, publication date, location, and supporting quote for each field), and `uncited_fields`, the fields recorded without one. Defaults to false.",
+            "description": "When true, also return `sources`, the citations stored for the deal details (link, publication date, location, and supporting text), and `uncited_fields`, the deal details that have a value but no source. Defaults to false.",
             "schema": {
               "type": "boolean",
               "default": false
@@ -5911,15 +5911,10 @@
         "properties": {
           "field": {
             "type": "string",
-            "description": "Name of the response field that the source supports."
+            "description": "Name of the response field that the source is about. When that field is null, the source shows why no value is recorded."
           },
           "url": {
             "type": "string"
-          },
-          "source_type": {
-            "type": "string",
-            "description": "Kind of source, in free text, such as an SEC filing or a press release.",
-            "nullable": true
           },
           "published_at": {
             "type": "string",
@@ -5932,7 +5927,7 @@
           },
           "quote": {
             "type": "string",
-            "description": "Supporting words, as recorded. They can be shortened.",
+            "description": "Supporting text, as recorded. It can be shortened or paraphrased, or be a comment, so check it against the link before you quote it.",
             "nullable": true
           },
           "model": {
@@ -5947,7 +5942,6 @@
           "model",
           "published_at",
           "quote",
-          "source_type",
           "url"
         ],
         "additionalProperties": false
@@ -6108,7 +6102,7 @@
           },
           "uncited_fields": {
             "type": "array",
-            "description": "Present when `include_sources` is true. Fields recorded without a source.",
+            "description": "Present when `include_sources` is true. Deal details that have a value but no source. `deal_type` is always here when it has a value, and `transaction_price_total` can be here when its parts have sources.",
             "items": {
               "type": "string"
             }

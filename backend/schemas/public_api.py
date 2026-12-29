@@ -53,8 +53,8 @@ class AgreementReadArgsSchema(AgreementArgsSchema):
         metadata={
             "description": (
                 "When true, also return `sources`, the citations stored for the deal details "
-                "(link, source type, publication date, location, and supporting quote for each "
-                "field), and `uncited_fields`, the fields recorded without one. Defaults to false."
+                "(link, publication date, location, and supporting text), and `uncited_fields`, "
+                "the deal details that have a value but no source. Defaults to false."
             )
         },
     )
@@ -63,14 +63,14 @@ class AgreementReadArgsSchema(AgreementArgsSchema):
 class AgreementSourceSchema(Schema):
     field = fields.Str(
         required=True,
-        metadata={"description": "Name of the response field that the source supports."},
+        metadata={
+            "description": (
+                "Name of the response field that the source is about. When that field is null, "
+                "the source shows why no value is recorded."
+            )
+        },
     )
     url = fields.Str(required=True)
-    source_type = fields.Str(
-        allow_none=True,
-        required=True,
-        metadata={"description": "Kind of source, in free text, such as an SEC filing or a press release."},
-    )
     published_at = fields.Str(allow_none=True, required=True)
     locator = fields.Str(
         allow_none=True,
@@ -80,7 +80,12 @@ class AgreementSourceSchema(Schema):
     quote = fields.Str(
         allow_none=True,
         required=True,
-        metadata={"description": "Supporting words, as recorded. They can be shortened."},
+        metadata={
+            "description": (
+                "Supporting text, as recorded. It can be shortened or paraphrased, or be a comment, "
+                "so check it against the link before you quote it."
+            )
+        },
     )
     model = fields.Str(
         allow_none=True,
@@ -302,7 +307,13 @@ class AgreementResponseSchema(IndustryLabelsSchema):
     uncited_fields = fields.List(
         fields.Str(),
         required=False,
-        metadata={"description": "Present when `include_sources` is true. Fields recorded without a source."},
+        metadata={
+            "description": (
+                "Present when `include_sources` is true. Deal details that have a value but no source. "
+                "`deal_type` is always here when it has a value, and `transaction_price_total` can be "
+                "here when its parts have sources."
+            )
+        },
     )
 
 

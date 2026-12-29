@@ -527,18 +527,29 @@ def _get_agreement_output_schema() -> dict[str, object]:
             "sources": _array_of(
                 _object_schema(
                     {
-                        "field": {"type": "string"},
+                        "field": {
+                            "type": "string",
+                            "description": "Name of the response field that the source is about. When that field is null, the source shows why no value is recorded.",
+                        },
                         "url": {"type": "string"},
-                        "source_type": {"type": ["string", "null"]},
                         "published_at": {"type": ["string", "null"]},
                         "locator": {"type": ["string", "null"]},
-                        "quote": {"type": ["string", "null"]},
-                        "model": {"type": ["string", "null"]},
+                        "quote": {
+                            "type": ["string", "null"],
+                            "description": "Supporting text, as recorded. It can be shortened or paraphrased, or be a comment, so check it against the link before you quote it.",
+                        },
+                        "model": {
+                            "type": ["string", "null"],
+                            "description": "AI model that recorded the source. Null when it was not recorded.",
+                        },
                     },
-                    required=["field", "url"],
+                    required=["field", "url", "published_at", "locator", "quote", "model"],
                 )
             ),
-            "uncited_fields": _array_of({"type": "string"}),
+            "uncited_fields": {
+                **_array_of({"type": "string"}),
+                "description": "Deal details that have a value but no source. deal_type is always here when it has a value, and transaction_price_total can be here when its parts have sources.",
+            },
         },
         # get_agreement has no field projection, so every metadata key -- including the
         # two industry labels -- is always present, null when the underlying code is

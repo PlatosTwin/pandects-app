@@ -3,30 +3,41 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping
 from typing import Any, cast
 
 from backend.core.deps import AgreementsDeps
 
-SOURCE_COLUMNS: tuple[str, ...] = ("metadata_sources", "metadata_uncited_fields")
-
-# The ETL cites its own field names. Callers get the names the payload uses.
+# The deal details that the ETL looks up and cites: its own field name, then the payload's.
 _PAYLOAD_FIELDS: dict[str, str] = {
-    "consideration_type": "transaction_consideration",
-    "target_public": "target_type",
-    "acquirer_public": "acquirer_type",
     "purchase_price.total": "transaction_price_total",
     "purchase_price.stock": "transaction_price_stock",
     "purchase_price.cash": "transaction_price_cash",
     "purchase_price.assets": "transaction_price_assets",
     "purchase_price.rollover": "transaction_price_rollover",
     "purchase_price.buyer_owned": "transaction_price_buyer_owned",
+    "consideration_type": "transaction_consideration",
+    "target_public": "target_type",
+    "acquirer_public": "acquirer_type",
+    "target_pe": "target_pe",
+    "acquirer_pe": "acquirer_pe",
+    "target_industry": "target_industry",
+    "acquirer_industry": "acquirer_industry",
+    "announce_date": "announce_date",
+    "close_date": "close_date",
+    "deal_status": "deal_status",
+    "attitude": "attitude",
+    "deal_type": "deal_type",
+    "purpose": "purpose",
 }
+# Refuses the few stored links that have a note after the address, two addresses, or a broken host.
+_LINK = re.compile(r"https?://[\w-]+(\.[\w-]+)+(:\d+)?([/?#]\S*)?")
 
 
-def source_columns(deps: AgreementsDeps) -> list[Any]:
-    """Labeled select columns for ``agreement_sources``."""
-    return [getattr(deps.Agreements, name).label(name) for name in SOURCE_COLUMNS]
+def sources_column(deps: AgreementsDeps) -> Any:
+    """Labeled select column for ``agreement_sources``."""
+    return deps.Agreements.metadata_sources.label("metadata_sources")
 
 
 def _load(value: object) -> object:
@@ -57,38 +68,38 @@ def _text(citation: Mapping[str, object], key: str) -> str | None:
     return value.strip() or None if isinstance(value, str) else None
 
 
-def agreement_sources(row_map: Mapping[str, object]) -> dict[str, object]:
-    """``sources`` and ``uncited_fields`` for a row selected with ``source_columns``."""
+def agreement_sources(stored: object, payload: Mapping[str, object]) -> dict[str, object]:
+    """``sources`` from a ``metadata_sources`` value, and the ``payload`` values that have none.
+
+    The stored source type is left out: it is free text that also holds internal notes.
+    """
     sources: list[dict[str, object]] = []
     seen: set[tuple[object, ...]] = set()
-    for citation in _citations(_load(row_map.get("metadata_sources"))):
+    for citation in _citations(_load(stored)):
         url = _text(citation, "url")
-        if url is None or not url.startswith(("https://", "http://")):
+        if url is None or not _LINK.fullmatch(url):
             continue
         # The oldest citations name several fields at once and hold no quote.
         names = citation.get("fields") or [citation.get("field")]
         for name in cast(list[object], names) if isinstance(names, list) else []:
-            if not isinstance(name, str):
+            if not isinstance(name, str) or name not in _PAYLOAD_FIELDS:
                 continue
             source: dict[str, object] = {
-                "field": _PAYLOAD_FIELDS.get(name, name),
+                "field": _PAYLOAD_FIELDS[name],
                 "url": url,
-                "source_type": _text(citation, "source_type"),
                 "published_at": _text(citation, "published_at"),
                 "locator": _text(citation, "locator"),
                 "quote": _text(citation, "excerpt"),
                 "model": _text(citation, "model"),
             }
-            key = (source["field"], url, source["quote"])
+            key = tuple(source.values())
             if key not in seen:
                 seen.add(key)
                 sources.append(source)
-    uncited = _load(row_map.get("metadata_uncited_fields"))
+    cited = {source["field"] for source in sources}
     return {
         "sources": sources,
         "uncited_fields": [
-            _PAYLOAD_FIELDS.get(name, name)
-            for name in (cast(list[object], uncited) if isinstance(uncited, list) else [])
-            if isinstance(name, str)
+            field for field in _PAYLOAD_FIELDS.values() if field not in cited and payload.get(field) is not None
         ],
     }

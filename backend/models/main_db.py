@@ -316,7 +316,6 @@ else:
         Column("status", TEXT, nullable=True),
         Column("metadata", Integer, nullable=True),
         Column("metadata_sources", TEXT, nullable=True),
-        Column("metadata_uncited_fields", TEXT, nullable=True),
         Column("transaction_size", Integer, nullable=True),
         Column("transaction_type", TEXT, nullable=True),
         Column("consideration_type", TEXT, nullable=True),
@@ -586,7 +585,6 @@ class Agreements(db.Model):
     verified: ClassVar[Mapped[int | None]]
     gated: ClassVar[Mapped[int | None]]
     metadata_sources: ClassVar[Mapped[str | None]]
-    metadata_uncited_fields: ClassVar[Mapped[str | None]]
     status: ClassVar[Mapped[str | None]]
     transaction_size: ClassVar[Mapped[int | None]]
     transaction_type: ClassVar[Mapped[str | None]]
