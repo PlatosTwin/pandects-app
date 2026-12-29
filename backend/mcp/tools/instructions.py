@@ -42,6 +42,11 @@ Typical clause question: suggest_clause_families -> search_sections with the ret
 standard_id, filters from list_filter_options, and include_snippet=true -> get_section \
 for the full text.
 
+Links to give the user: pandects_url opens the agreement on pandects.org, at the section \
+when the row is a section or a tax clause. url is the SEC filing. Link each section you cite \
+to its pandects_url. The two section outline tools return one pandects_url per agreement; \
+append ?focusSectionUuid=<section_uuid> to it for a section.
+
 Every deal has an SEC filer (usually a public party), so deals between two private \
 companies are largely absent, and one deal can appear as several filings, so a filing \
 count is not a deal count. Dataset and schema changes are summarized in the \

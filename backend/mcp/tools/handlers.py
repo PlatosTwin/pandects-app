@@ -55,6 +55,7 @@ from backend.mcp.tools.shared import (
     _build_taxonomy_tree,
     _count_metadata_payload,
     _attach_counsel,
+    _attach_pandects_urls,
     _counsel_payload,
     _decode_list_agreements_cursor,
     _decorate_industry_labels,
@@ -68,6 +69,7 @@ from backend.mcp.tools.shared import (
     _naics_payload,
     _normalized_page,
     _normalized_page_size,
+    _pandects_url,
     _project_result_fields,
     _ranked_taxonomy_matches,
     _taxonomy_coverage,
@@ -322,6 +324,7 @@ def _list_agreements(
         if include_xml:
             item["xml"] = _json_compatible_value(row_map.get("xml"))
         items.append(item)
+    _attach_pandects_urls(items)
     if _needs_counsel(requested_fields):
         _attach_counsel(items, deps=deps)
     results = [_project_result_fields(item, requested_fields=requested_fields) for item in items]
@@ -519,6 +522,7 @@ def _search_agreements(
             "section_count": _json_compatible_value(row_map.get("section_count")),
         }
         page_items.append(item)
+    _attach_pandects_urls(page_items)
     if _needs_counsel(requested_fields):
         _attach_counsel(page_items, deps=deps)
     results = [_project_result_fields(item, requested_fields=requested_fields) for item in page_items]
@@ -573,6 +577,7 @@ def _get_agreement(
     response = row_to_agreement_metadata(row_map, convert=_json_compatible_value)
     response["xml_included"] = include_xml
     _decorate_industry_labels(response, label_by_code=naics_label_by_code())
+    _attach_pandects_urls([response])
     _attach_counsel([response], deps=deps)
     if include_xml:
         xml_content_obj = row_map.get("xml")
@@ -655,6 +660,7 @@ def _get_agreements_batch(
         item = row_to_agreement_metadata(row_by_uuid[uuid], convert=_json_compatible_value)
         _decorate_industry_labels(item, label_by_code=label_by_code)
         results.append(item)
+    _attach_pandects_urls(results)
     _attach_counsel(results, deps=deps)
 
     response: dict[str, object] = {
@@ -699,6 +705,7 @@ def _get_section(
     if section is None:
         abort(404)
     response = {key: value for key, value in section.items() if key != "section_standard_id"}
+    _attach_pandects_urls([response])
     return McpToolResult(
         text=f"Fetched section {section_uuid}.",
         structured_content=response,
@@ -794,6 +801,7 @@ def _get_section_snippet(
         "monetary_values": monetary_values,
         "monetary_values_truncated": monetary_values_truncated,
     }
+    _attach_pandects_urls([response])
     return McpToolResult(
         text=f"Returned a focused snippet for section {section_uuid}.",
         structured_content=response,
@@ -861,6 +869,7 @@ def _get_section_snippets_batch(
                 "monetary_values_truncated": monetary_values_truncated,
             }
         )
+    _attach_pandects_urls(results)
 
     response: dict[str, object] = {
         "results": results,
@@ -964,6 +973,7 @@ def _get_sections_batch(
                 "monetary_values_truncated": monetary_values_truncated,
             }
         )
+    _attach_pandects_urls(results)
 
     response: dict[str, object] = {
         "results": results,
@@ -1078,7 +1088,7 @@ def _list_agreement_sections(
     q, counts = _section_listing_query(deps, [agreement_uuid], parsed_args)
     if not counts:
         abort(404)
-    total_agreement_sections = next(iter(counts.values()))
+    served_agreement_uuid, total_agreement_sections = next(iter(counts.items()))
     offset = (page - 1) * page_size
     standard_ids = cast(list[str], parsed_args["standard_id"])
     if standard_ids:
@@ -1097,6 +1107,9 @@ def _list_agreement_sections(
 
     response = {
         "agreement_uuid": agreement_uuid,
+        # One link for the outline. A copy on every heading would repeat the agreement's
+        # URL up to several hundred times.
+        "pandects_url": _pandects_url(served_agreement_uuid),
         "total_agreement_sections": total_agreement_sections,
         "results": results,
         "returned_count": len(results),
@@ -1142,6 +1155,7 @@ def _list_agreement_sections_batch(
         per_agreement.append(
             {
                 "agreement_uuid": uuid,
+                "pandects_url": _pandects_url(uuid),
                 "total_agreement_sections": unfiltered_counts[uuid],
                 "sections": entries[:max_sections_per_agreement],
                 "section_count": min(len(entries), max_sections_per_agreement),
@@ -1228,6 +1242,7 @@ def _search_sections(
         for item in results:
             item.pop("xml", None)
 
+    _attach_pandects_urls(results)
     # `id` copies `section_uuid` for the web client's list keys; MCP results omit it.
     for item in results:
         item.pop("id", None)
@@ -1325,6 +1340,7 @@ def _search_tax_clauses(
     # omit it, as search_sections omits its copy of section_uuid.
     for result in results:
         _ = result.pop("id", None)
+    _attach_pandects_urls(results)
     return McpToolResult(
         text=f"Returned {len(results)} tax clause(s).",
         structured_content=response,
@@ -1411,6 +1427,7 @@ def _tax_clause_page(
     clauses = tax_clause_rows(
         deps, **record, tax_standard_id=tax_standard_id, limit=page_size, offset=(page - 1) * page_size
     )
+    _attach_pandects_urls(clauses)
     total = tax_clause_count(deps, **record, tax_standard_id=tax_standard_id)
     # Extraction describes the entire record, even for a filter that matches nothing.
     has_tax_clauses = total > 0

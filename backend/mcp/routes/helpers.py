@@ -523,7 +523,8 @@ _PROMPT_TEMPLATES: tuple[dict[str, object], ...] = (
             "   `extraction_status` and follow `next_num` while `has_next` is true. If coverage is unknown,\n"
             "   check the document before drawing conclusions.\n"
             "4. Compare structure, consideration, conditions, covenants, remedies, and the focus area\n"
-            "   in a table. Cite the relevant sections and distinguish facts from possible explanations."
+            "   in a table. Link each section you cite to its `pandects_url`. Distinguish facts\n"
+            "   from possible explanations."
         ),
     },
     {
@@ -552,8 +553,9 @@ _PROMPT_TEMPLATES: tuple[dict[str, object], ...] = (
             "4. Read all pages using `next_num` while `has_next` is true. If a text search has more results\n"
             f"   after page {MAX_TEXT_SEARCH_PAGE}, split it by filing date. Group snippets by wording and verify with `get_section`.\n"
             "   Count each `agreement_uuid` once per variant across all pages. Report each count over the\n"
-            "   labeled denominator, with the IDs, filters, and citations. If you cannot review all matches\n"
-            "   or `dump_version.hash` changes, withhold percentages and describe the sample.\n"
+            "   labeled denominator, with the filters. Link each section you cite to its `pandects_url`.\n"
+            "   If you cannot review all matches or `dump_version.hash` changes, withhold percentages\n"
+            "   and describe the sample.\n"
             "5. If no label fits or the label search finds nothing, search with `text_query` and the same\n"
             "   agreement filters. Omitting `standard_id` can include unlabeled agreements.\n"
             "   Use this search for examples only. Exclude these hits from prevalence."
@@ -580,7 +582,8 @@ _PROMPT_TEMPLATES: tuple[dict[str, object], ...] = (
             "   values, and counsel by side. If you review only a sample, state the sample size and limit\n"
             "   conclusions to it. Restart if the release changes between pages.\n"
             "4. Use `search_sections` with the applicable filters to check examples across filing years.\n"
-            "   Cite sections and distinguish examples from measured trends. Keep the brief to one page."
+            "   Link each section you cite to its `pandects_url`. Distinguish examples from measured trends.\n"
+            "   Keep the brief to one page."
         ),
     },
 )

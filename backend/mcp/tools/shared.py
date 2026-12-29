@@ -10,10 +10,12 @@ from datetime import date, datetime
 from difflib import SequenceMatcher
 from decimal import Decimal
 from typing import Any, NoReturn, cast
+from urllib.parse import quote, urlencode
 
 from sqlalchemy import and_, func, or_, text
 from werkzeug.exceptions import BadRequest
 
+from backend.auth.email_runtime import configured_frontend_base_url
 from backend.core.caching import current_dump_version_token, ttl_cached
 from backend.core.pagination import AUTHENTICATED_MAX_PAGE_SIZE, clamp_page_size
 from backend.mcp.tools.constants import _STRUCTURED_FILTER_ARRAY_FIELDS
@@ -77,6 +79,28 @@ def _project_result_fields(
         return row
     keep = set(requested_fields) | {"agreement_uuid"}
     return {key: value for key, value in row.items() if key in keep}
+
+
+def _pandects_url(agreement_uuid: object, section_uuid: object = None) -> str | None:
+    """Link to the web reader, opened at ``section_uuid`` when one is given.
+
+    Builds the same URL as ``buildAgreementHref`` in
+    frontend/client/lib/agreement-links.ts. Null when the row has no agreement id or
+    the site's base URL is not configured, so a missing link never fails a tool call.
+    """
+    base = configured_frontend_base_url()
+    if base is None or not isinstance(agreement_uuid, str) or not agreement_uuid:
+        return None
+    link = f"{base}/agreements/{quote(agreement_uuid, safe='')}"
+    if isinstance(section_uuid, str) and section_uuid:
+        link += "?" + urlencode({"focusSectionUuid": section_uuid})
+    return link
+
+
+def _attach_pandects_urls(items: list[dict[str, object]]) -> None:
+    """Set ``pandects_url`` on each item, from its agreement_uuid and any section_uuid."""
+    for item in items:
+        item["pandects_url"] = _pandects_url(item.get("agreement_uuid"), item.get("section_uuid"))
 
 
 _LIST_AGREEMENTS_CURSOR_VERSION = 2

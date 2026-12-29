@@ -5,7 +5,7 @@ import unittest
 from collections.abc import Generator
 from contextlib import contextmanager
 from types import ModuleType
-from typing import TYPE_CHECKING, ClassVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from urllib.request import Request, urlopen
@@ -1494,6 +1494,7 @@ class McpTests(McpFixtureCase):
             self.assertIn("verify the returned `url`", comparison)
             self.assertIn("`get_agreement` with the confirmed `agreement_uuid`", comparison)
             self.assertIn("`extraction_status`", comparison)
+            self.assertIn("`pandects_url`", comparison)
 
         with self.subTest(name="clause_family_survey"):
             survey = prompt("clause_family_survey", concept="disproportionate effects")
@@ -1506,6 +1507,7 @@ class McpTests(McpFixtureCase):
             self.assertIn("each `agreement_uuid` once per variant", survey)
             self.assertIn("all pages", survey)
             self.assertIn("withhold percentages", survey)
+            self.assertIn("`pandects_url`", survey)
 
         with self.subTest(name="deal_trend_brief"):
             brief = prompt("deal_trend_brief", slice="2020 mergers")
@@ -1514,6 +1516,7 @@ class McpTests(McpFixtureCase):
             self.assertIn("`next_cursor`", brief)
             self.assertIn("sample size", brief)
             self.assertIn("multiple agreements", brief)
+            self.assertIn("`pandects_url`", brief)
 
     def test_resources_list_and_read(self):
         client = self.app.test_client()
@@ -2368,7 +2371,8 @@ class McpTests(McpFixtureCase):
         self.assertEqual(batch["total_section_count"], 1)
         empty, populated = cast(list[dict[str, object]], batch["results"])
         self.assertEqual(empty, {
-            "agreement_uuid": "a3", "sections": [], "total_agreement_sections": 0,
+            "agreement_uuid": "a3", "pandects_url": "http://localhost:8080/agreements/a3",
+            "sections": [], "total_agreement_sections": 0,
             "section_count": 0, "matched_section_count": 0, "sections_truncated": False,
         })
         self.assertEqual(populated["agreement_uuid"], "a1")
@@ -5181,6 +5185,104 @@ class McpTests(McpFixtureCase):
         self.assertEqual(set(by_uuid.keys()), {"a1", "a2"})
         self.assertEqual(by_uuid["a1"]["target_counsel"], ["Wachtell, Lipton, Rosen & Katz"])
         self.assertEqual(by_uuid["a2"]["acquirer_counsel"], ["Wachtell, Lipton, Rosen & Katz"])
+
+    # -- pandects_url: links into the web reader --
+
+    _READER = "https://pandects.example"
+    _SECTION_A1 = "00000000-0000-0000-0000-000000000001"
+
+    def _structured(self, name: str, arguments: dict[str, object]) -> dict[str, Any]:
+        res = self._call_tool(name, arguments)
+        self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+        return res.get_json()["result"]["structuredContent"]
+
+    def _expected_link(self, row: dict[str, Any]) -> str:
+        # The format of buildAgreementHref in frontend/client/lib/agreement-links.ts.
+        link = f"{self._READER}/agreements/{row['agreement_uuid']}"
+        return f"{link}?focusSectionUuid={row['section_uuid']}" if "section_uuid" in row else link
+
+    def test_records_link_to_the_reader(self):
+        section: dict[str, object] = {"section_uuid": self._SECTION_A1}
+        sections: dict[str, object] = {"section_uuids": [self._SECTION_A1]}
+        # (tool, arguments, key of the rows, or None when the response is the record)
+        cases: tuple[tuple[str, dict[str, object], str | None], ...] = (
+            ("search_agreements", {"query": "Target"}, "results"),
+            ("list_agreements", {}, "results"),
+            ("get_agreement", {"agreement_uuid": "a1"}, None),
+            ("get_agreements_batch", {"agreement_uuids": ["a1", "a2"]}, "results"),
+            ("search_sections", {"agreement_uuid": "a1"}, "results"),
+            ("get_section", section, None),
+            ("get_sections_batch", sections, "results"),
+            ("get_section_snippet", section, None),
+            ("get_section_snippets_batch", sections, "results"),
+            ("search_tax_clauses", {}, "results"),
+            ("get_agreement_tax_clauses", {"agreement_uuid": "a1"}, "clauses"),
+            ("get_section_tax_clauses", section, "clauses"),
+        )
+        with patch.dict(os.environ, {"PUBLIC_FRONTEND_BASE_URL": f"{self._READER}/"}):
+            for tool, arguments, key in cases:
+                with self.subTest(tool=tool):
+                    payload = self._structured(tool, arguments)
+                    rows = payload[key] if key else [payload]
+                    self.assertTrue(rows)
+                    for row in rows:
+                        self.assertEqual(row["pandects_url"], self._expected_link(row))
+
+    def test_pandects_url_edge_cases(self):
+        from backend.mcp.tools.shared import _pandects_url
+
+        with self.app.app_context(), patch.dict(os.environ, {"PUBLIC_FRONTEND_BASE_URL": self._READER}):
+            self.assertIsNone(_pandects_url(None, self._SECTION_A1))
+            self.assertEqual(_pandects_url("a1", None), f"{self._READER}/agreements/a1")
+            self.assertEqual(
+                _pandects_url("a1", "0123456789abcdef"),
+                f"{self._READER}/agreements/a1?focusSectionUuid=0123456789abcdef",
+            )
+            self.assertEqual(_pandects_url("a/1?x", "s&1"), f"{self._READER}/agreements/a%2F1%3Fx?focusSectionUuid=s%261")
+
+    def test_arguments_that_select_fields_tell_the_two_links_apart(self):
+        from backend.mcp.tools import _tool_spec_map
+
+        for tool in ("search_agreements", "list_agreements"):
+            with self.subTest(tool=tool):
+                properties = cast(dict[str, dict[str, str]], _tool_spec_map()[tool].input_schema["properties"])
+                self.assertIn("pandects_url", properties["fields"]["description"])
+                self.assertIn("url: the SEC filing", properties["fields"]["description"])
+
+    def test_section_outlines_carry_one_link_per_agreement(self):
+        link = f"{self._READER}/agreements/a1"
+        with patch.dict(os.environ, {"PUBLIC_FRONTEND_BASE_URL": self._READER}):
+            single = self._structured("list_agreement_sections", {"agreement_uuid": "a1"})
+            batch = self._structured("list_agreement_sections_batch", {"agreement_uuids": ["a1"]})["results"][0]
+        self.assertEqual(single["pandects_url"], link)
+        self.assertEqual(batch["pandects_url"], link)
+        for row in (*single["results"], *batch["sections"]):
+            self.assertNotIn("pandects_url", row)
+
+    def test_pandects_url_can_be_projected(self):
+        for tool in ("search_agreements", "list_agreements"):
+            with self.subTest(tool=tool):
+                rows = self._structured(tool, {"fields": ["pandects_url"]})["results"]
+                self.assertTrue(rows)
+                for row in rows:
+                    self.assertEqual(set(row), {"agreement_uuid", "pandects_url"})
+
+    def test_missing_site_url_leaves_the_link_null(self):
+        with patch.dict(os.environ, {"PUBLIC_FRONTEND_BASE_URL": ""}):
+            self.assertIsNone(self._structured("get_agreement", {"agreement_uuid": "a1"})["pandects_url"])
+            self.assertIsNone(self._structured("get_section", {"section_uuid": self._SECTION_A1})["pandects_url"])
+
+    def test_every_tool_that_returns_a_link_documents_it(self):
+        from backend.mcp.tools import _field_inventory_payload, _tool_specs
+        from backend.mcp.tools.instructions import SERVER_INSTRUCTIONS
+
+        fields = cast(list[dict[str, Any]], _field_inventory_payload()["agreement_fields"])
+        returned_by = next(f for f in fields if f["name"] == "pandects_url")["returned_by_tools"]
+        described = [spec.name for spec in _tool_specs() if "pandects_url" in spec.description]
+        self.assertEqual(len(returned_by), 14)
+        self.assertCountEqual(described, returned_by)
+        self.assertIn("pandects_url", SERVER_INSTRUCTIONS)
+        self.assertIn("?focusSectionUuid=<section_uuid>", SERVER_INSTRUCTIONS)
 
     # -- P1: `fields` projection on both tools --
 
