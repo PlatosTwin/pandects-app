@@ -212,7 +212,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="search_agreements",
             title="Search agreements",
-            description="Find merger agreements by target/acquirer name, year, counsel, industry, deal type, any of the standard M&A filters, or by clause taxonomy (standard_id). Passing standard_id filters to labeled agreements that contain at least one section tagged with that taxonomy node (labels cover part of the agreements) — this is the efficient way to find all deals with a specific clause type without paginating search_sections. Best for exploratory discovery where you may combine a free-text hint with structured filters. For deep pagination or bulk exports of a known filter set, use list_agreements instead. Rows are slim (agreement_uuid, year, target, acquirer, filing_date, url, verified, section_count, target_counsel, acquirer_counsel) — use list_agreements when you need full deal metadata. `verified` is a metadata human-verification flag, distinct from XML-structure verification during ingestion. Every row reports target_counsel/acquirer_counsel (canonical firm names by side) so a counsel filter's match is attributable to a side. Pass fields=[...] to project each row down to only the keys you need.",
+            description="Find merger agreements by target/acquirer name, year, counsel, industry, deal type, any of the standard M&A filters, or by clause taxonomy (standard_id). Passing standard_id filters to labeled agreements that contain at least one section tagged with that taxonomy node (labels cover part of the agreements) — this is the efficient way to find all deals with a specific clause type without paginating search_sections. Best for exploratory discovery where you may combine a free-text hint with structured filters. For deep pagination or bulk exports of a known filter set, use list_agreements instead. Rows are slim (agreement_uuid, year, target, acquirer, filing_date, url, pandects_url, verified, section_count, target_counsel, acquirer_counsel) — use list_agreements when you need full deal metadata. `verified` is a metadata human-verification flag, distinct from XML-structure verification during ingestion. Every row reports target_counsel/acquirer_counsel (canonical firm names by side) so a counsel filter's match is attributable to a side. Pass fields=[...] to project each row down to only the keys you need. `pandects_url` is the agreement's page on pandects.org, a link to give the user; `url` is the SEC filing.",
             input_schema=_schema_input_schema(search_agreements_schema, field_overrides=search_agreements_overrides),
             output_schema=_search_agreements_output_schema(),
             examples=(
@@ -222,7 +222,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
                 {"description": "Project a slim row for bulk scanning.", "arguments": {"query": "Target", "fields": ["agreement_uuid", "url"]}},
             ),
             response_examples=(
-                {"description": "Agreement discovery result page.", "content": {"returned_count": 1, "results": [{"agreement_uuid": "a1", "target": "Target A", "acquirer": "Acquirer A"}]}},
+                {"description": "Agreement discovery result page.", "content": {"returned_count": 1, "results": [{"agreement_uuid": "a1", "target": "Target A", "acquirer": "Acquirer A", "pandects_url": "https://pandects.org/agreements/a1"}]}},
             ),
             scopes=("agreements:search",),
             selection_hint="Use for exploratory lookup when you may combine free-text discovery with filters and only need shallow pagination.",
@@ -243,6 +243,8 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
                 "Search sections by literal text, clause-family taxonomy node (standard_id), or agreement filters. "
                 "Combine text and taxonomy filters to find specific drafting language. "
                 "Find extra fields in results[].metadata, except transaction_price_total, which stays on the result itself. "
+                "Each result's pandects_url opens the agreement on pandects.org at that section: give it to the user when you cite the section. "
+                "For the SEC filing, request metadata=[\"url\"]. "
                 "`text_query` supports phrase, all-terms, and any-terms matching. Append `*` only to the end of a word for prefix matching. "
                 f"With `text_query`, the last supported page is {MAX_TEXT_SEARCH_PAGE}. For more results, split the search into "
                 "filing date ranges with filed_after (inclusive) and filed_before (exclusive)."
@@ -258,7 +260,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
                 {"description": "Count sections and distinct agreements where ticking and fee occur in the same section.", "arguments": {"text_query": "ticking fee", "text_match_mode": "all_terms", "count_mode": "exact", "page_size": 10}},
             ),
             response_examples=(
-                {"description": "Section search result page.", "content": {"results": [{"section_uuid": "00000000-0000-0000-0000-000000000001", "agreement_uuid": "a1", "standard_id": ["ma.governing_law"]}], "access": {"tier": "mcp"}}},
+                {"description": "Section search result page.", "content": {"results": [{"section_uuid": "00000000-0000-0000-0000-000000000001", "agreement_uuid": "a1", "pandects_url": "https://pandects.org/agreements/a1?focusSectionUuid=00000000-0000-0000-0000-000000000001", "standard_id": ["ma.governing_law"]}], "access": {"tier": "mcp"}}},
             ),
             scopes=("sections:search",),
             selection_hint="Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
@@ -280,7 +282,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="search_tax_clauses",
             title="Search tax clauses",
-            description="Search individual tax clauses (clause-level text) across the corpus by tax-clause taxonomy node (tax_standard_id) and filters such as year, parties, counsel, and deal type. For dates, pass a list of filing years in year. This tool does not accept date ranges. This is the corpus-wide entry point for the tax taxonomy: go from a plain-English tax concept to a tax node with suggest_clause_families(taxonomy='tax_clauses') (or browse get_tax_clause_taxonomy), then pass the resulting `tax.*` id here. Returns extracted tax-clause language with agreement context, from labeled agreements only: a missing result does not mean that the clause is absent. Leaves out clauses inside representations & warranties by default, unless tax_standard_id names a tax representation (tax.nav.reps or a type below it); pass include_rep_warranty=true to include them. Use get_agreement_tax_clauses / get_section_tax_clauses when you already have a specific agreement or section UUID.",
+            description="Search individual tax clauses (clause-level text) across the corpus by tax-clause taxonomy node (tax_standard_id) and filters such as year, parties, counsel, and deal type. For dates, pass a list of filing years in year. This tool does not accept date ranges. This is the corpus-wide entry point for the tax taxonomy: go from a plain-English tax concept to a tax node with suggest_clause_families(taxonomy='tax_clauses') (or browse get_tax_clause_taxonomy), then pass the resulting `tax.*` id here. Returns extracted tax-clause language with agreement context and a pandects_url that opens the agreement on pandects.org at the clause's section, from labeled agreements only: a missing result does not mean that the clause is absent. Leaves out clauses inside representations & warranties by default, unless tax_standard_id names a tax representation (tax.nav.reps or a type below it); pass include_rep_warranty=true to include them. Use get_agreement_tax_clauses / get_section_tax_clauses when you already have a specific agreement or section UUID.",
             input_schema=_schema_input_schema(TaxClausesArgsSchema(), field_overrides=tax_clauses_search_overrides),
             output_schema=_search_tax_clauses_output_schema(),
             examples=(
@@ -306,7 +308,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="list_agreements",
             title="List agreements by exact filters",
-            description="Paginate through agreements that match an exact structured filter set, with cursor pagination suitable for exporting or iterating large result sets. Supports standard_id to filter by clause taxonomy — pass a taxonomy node id to get only labeled agreements containing that clause type (labels cover part of the agreements). Use when filters are already known and you expect to scan many pages; use search_agreements for exploratory discovery. Rows are rich (full deal metadata, unlike search_agreements' slim rows) and include target_counsel/acquirer_counsel (canonical firm names by side). Full rows at page_size=100 produce roughly 100k-character responses; pass fields=[...] (e.g. fields=[\"agreement_uuid\", \"url\"] for a bulk-export scan) or keep page_size <= 25 when reading results in-context. sort_by (agreement_uuid default -- the original behavior --, year, target, acquirer, filing_date) and sort_dir control iteration order; a cursor is only valid for the sort_by/sort_dir it was issued under.",
+            description="Paginate through agreements that match an exact structured filter set, with cursor pagination suitable for exporting or iterating large result sets. Supports standard_id to filter by clause taxonomy — pass a taxonomy node id to get only labeled agreements containing that clause type (labels cover part of the agreements). Use when filters are already known and you expect to scan many pages; use search_agreements for exploratory discovery. Rows are rich (full deal metadata, unlike search_agreements' slim rows) and include target_counsel/acquirer_counsel (canonical firm names by side). `pandects_url` is the agreement's page on pandects.org, a link to give the user; `url` is the SEC filing. Full rows at page_size=100 produce roughly 100k-character responses; pass fields=[...] (e.g. fields=[\"agreement_uuid\", \"url\"] for a bulk-export scan) or keep page_size <= 25 when reading results in-context. sort_by (agreement_uuid default -- the original behavior --, year, target, acquirer, filing_date) and sort_dir control iteration order; a cursor is only valid for the sort_by/sort_dir it was issued under.",
             input_schema=_schema_input_schema(list_agreements_schema, field_overrides=agreements_list_overrides),
             output_schema=_list_agreements_output_schema(),
             examples=(
@@ -335,7 +337,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="list_agreement_sections",
             title="List an agreement's sections",
-            description="List the article and section headings inside a single agreement so you can pick which section to fetch. Defaults to document_order sort, which preserves the original article/section sequence. Call after you have an agreement UUID, before get_section or get_section_snippet. An unknown or unavailable agreement returns a not-found error. Check total_agreement_sections to distinguish an empty outline from an empty filtered page. For multiple agreements at once, use list_agreement_sections_batch.",
+            description="List the article and section headings inside a single agreement so you can pick which section to fetch. Defaults to document_order sort, which preserves the original article/section sequence. Call after you have an agreement UUID, before get_section or get_section_snippet. An unknown or unavailable agreement returns a not-found error. Check total_agreement_sections to distinguish an empty outline from an empty filtered page. For multiple agreements at once, use list_agreement_sections_batch. pandects_url is the agreement's page on pandects.org; append ?focusSectionUuid=<section_uuid> to link to a section.",
             input_schema=_schema_input_schema(McpListAgreementSectionsArgsSchema(), field_overrides=list_agreement_sections_overrides),
             output_schema=_list_agreement_sections_output_schema(),
             examples=(
@@ -359,7 +361,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="list_agreement_sections_batch",
             title="List sections for many agreements",
-            description="List article and section headings for up to 20 agreements in a single call, returning one section list per agreement UUID. Eliminates the need for N sequential list_agreement_sections calls when comparing or exploring multiple agreements. Defaults to document_order sort, and to at most 200 sections per agreement (max_sections_per_agreement). Unknown or unavailable agreements appear under unresolved_agreement_uuids. A retrievable agreement with no headings has an empty sections list.",
+            description="List article and section headings for up to 20 agreements in a single call, returning one section list per agreement UUID. Eliminates the need for N sequential list_agreement_sections calls when comparing or exploring multiple agreements. Defaults to document_order sort, and to at most 200 sections per agreement (max_sections_per_agreement). Unknown or unavailable agreements appear under unresolved_agreement_uuids. A retrievable agreement with no headings has an empty sections list. Each agreement has one pandects_url, its page on pandects.org; append ?focusSectionUuid=<section_uuid> to link to a section.",
             input_schema=_schema_input_schema(McpBatchAgreementSectionsArgsSchema(), field_overrides=list_agreement_sections_overrides),
             output_schema=_batch_agreement_sections_output_schema(),
             examples=(
@@ -385,7 +387,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="get_agreement",
             title="Get agreement",
-            description="Fetch one agreement by UUID. Returns metadata (parties, counsel, consideration, deal status) only by default, which keeps the response small. Pass include_xml=true to also return the agreement XML (redacted to headings and structure unless the caller holds the full-text scope). The response always reports xml_included.",
+            description="Fetch one agreement by UUID. Returns metadata (parties, counsel, consideration, deal status, the SEC filing url, and pandects_url, the agreement's page on pandects.org) only by default, which keeps the response small. Pass include_xml=true to also return the agreement XML (redacted to headings and structure unless the caller holds the full-text scope). The response always reports xml_included.",
             input_schema=_schema_input_schema(McpAgreementArgsSchema()),
             output_schema=_get_agreement_output_schema(),
             examples=(
@@ -414,7 +416,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="get_agreements_batch",
             title="Get agreements in batch",
-            description="Fetch metadata for up to 25 known agreement UUIDs in one call. Returns the same metadata as get_agreement, including industry labels and canonical counsel names by side. This tool does not accept include_xml.",
+            description="Fetch metadata for up to 25 known agreement UUIDs in one call. Returns the same metadata as get_agreement, including industry labels, canonical counsel names by side and pandects_url. This tool does not accept include_xml.",
             input_schema=_schema_input_schema(McpBatchAgreementsArgsSchema()),
             output_schema=_batch_agreements_output_schema(),
             examples=(
@@ -440,14 +442,14 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="get_section",
             title="Get section",
-            description="Fetch one section by UUID, returning its article/section titles, taxonomy assignments, and full XML content. Use after search_sections or list_agreement_sections; use get_section_snippet if you only need a short focused excerpt.",
+            description="Fetch one section by UUID, returning its article/section titles, taxonomy assignments, full XML content, and pandects_url, a link that opens the agreement on pandects.org at this section. Use after search_sections or list_agreement_sections; use get_section_snippet if you only need a short focused excerpt.",
             input_schema=_schema_input_schema(McpSectionArgsSchema()),
             output_schema=_get_section_output_schema(),
             examples=(
                 {"description": "Fetch one section after search_sections.", "arguments": {"section_uuid": "00000000-0000-0000-0000-000000000001"}},
             ),
             response_examples=(
-                {"description": "Exact section payload.", "content": {"section_uuid": "00000000-0000-0000-0000-000000000001", "agreement_uuid": "a1", "standard_id": ["ma.governing_law"]}},
+                {"description": "Exact section payload.", "content": {"section_uuid": "00000000-0000-0000-0000-000000000001", "agreement_uuid": "a1", "pandects_url": "https://pandects.org/agreements/a1?focusSectionUuid=00000000-0000-0000-0000-000000000001", "standard_id": ["ma.governing_law"]}},
             ),
             scopes=("sections:search",),
             selection_hint="Use when you already have a section UUID and want the exact section payload.",
@@ -461,7 +463,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="get_agreement_tax_clauses",
             title="Get an agreement's tax clauses",
-            description="Fetch tax clauses and taxonomy assignments from the latest verified XML of one agreement. The default page size is 25. Filter by tax_standard_id to see clauses for specific tax nodes. Unrecognized IDs match no clauses and appear in interpretation.unrecognized_tax_standard_ids. The extraction_status describes the whole agreement before filtering and pagination. A status of found means that it has extracted tax clauses, no_tax_clauses means it was labeled with none, and not_extracted means coverage is unknown.",
+            description="Fetch tax clauses and taxonomy assignments from the latest verified XML of one agreement. The default page size is 25. Filter by tax_standard_id to see clauses for specific tax nodes. Unrecognized IDs match no clauses and appear in interpretation.unrecognized_tax_standard_ids. The extraction_status describes the whole agreement before filtering and pagination. A status of found means that it has extracted tax clauses, no_tax_clauses means it was labeled with none, and not_extracted means coverage is unknown. Each clause has a pandects_url that opens the agreement on pandects.org at the clause's section.",
             input_schema=_schema_input_schema(McpAgreementTaxClausesArgsSchema()),
             output_schema=_get_agreement_tax_clauses_output_schema(),
             examples=(
@@ -486,7 +488,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="get_section_tax_clauses",
             title="Get a section's tax clauses",
-            description="Fetch tax clauses and taxonomy assignments for one section in the latest verified XML. The default page size is 25. As in get_agreement_tax_clauses, extraction_status describes the entire section before filtering and pagination. Unrecognized tax_standard_id values match no clauses and appear in interpretation.unrecognized_tax_standard_ids.",
+            description="Fetch tax clauses and taxonomy assignments for one section in the latest verified XML. The default page size is 25. As in get_agreement_tax_clauses, extraction_status describes the entire section before filtering and pagination. Unrecognized tax_standard_id values match no clauses and appear in interpretation.unrecognized_tax_standard_ids. Each clause has a pandects_url that opens the agreement on pandects.org at the section.",
             input_schema=_schema_input_schema(McpSectionTaxClausesArgsSchema()),
             output_schema=_get_section_tax_clauses_output_schema(),
             examples=(
@@ -559,7 +561,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="get_section_snippet",
             title="Get section snippet",
-            description="Return a short, plain-text excerpt from one section, optionally centered on focus terms. Useful for quoting and side-by-side comparison when the full section XML would be too noisy. Fetch get_section instead when you need the complete, authoritative text.",
+            description="Return a short, plain-text excerpt from one section, optionally centered on focus terms. Useful for quoting and side-by-side comparison when the full section XML would be too noisy. pandects_url opens the agreement on pandects.org at the section, to cite with the quote. Fetch get_section instead when you need the complete, authoritative text.",
             input_schema=_schema_input_schema(section_snippet_schema),
             output_schema=_section_snippet_output_schema(),
             examples=(
@@ -582,7 +584,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="get_section_snippets_batch",
             title="Get section snippets in batch",
-            description="Return focused plain-text excerpts for up to 20 sections in a single call. Eliminates N sequential get_section_snippet calls when comparing clause language across multiple agreements. Accepts the same focus_terms and max_chars as get_section_snippet.",
+            description="Return focused plain-text excerpts for up to 20 sections in a single call. Eliminates N sequential get_section_snippet calls when comparing clause language across multiple agreements. Accepts the same focus_terms and max_chars as get_section_snippet, and returns the same pandects_url for each section.",
             input_schema=_schema_input_schema(McpBatchSectionSnippetsArgsSchema()),
             output_schema=_batch_section_snippet_output_schema(),
             examples=(
@@ -606,7 +608,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="get_sections_batch",
             title="Get sections in batch",
-            description="Fetch full XML content for up to 10 sections in a single call, with inline agreement metadata (target, acquirer, year, filing_date, transaction_price_total) and extracted monetary values. Eliminates N sequential get_section calls when you need the complete authoritative text for multiple sections. XML is capped at max_xml_chars per section (default 10000) to prevent context overload; xml_truncated signals when a result was cut. Pass max_xml_chars=null only if you specifically need uncapped XML. Use get_section_snippets_batch instead when only excerpts are needed.",
+            description="Fetch full XML content for up to 10 sections in a single call, with inline agreement metadata (target, acquirer, year, filing_date, transaction_price_total), extracted monetary values and pandects_url, which opens the agreement on pandects.org at the section. Eliminates N sequential get_section calls when you need the complete authoritative text for multiple sections. XML is capped at max_xml_chars per section (default 10000) to prevent context overload; xml_truncated signals when a result was cut. Pass max_xml_chars=null only if you specifically need uncapped XML. Use get_section_snippets_batch instead when only excerpts are needed.",
             input_schema=_schema_input_schema(McpBatchSectionsArgsSchema()),
             output_schema=_batch_sections_output_schema(),
             examples=(
@@ -985,7 +987,7 @@ def _field_inventory_payload() -> dict[str, object]:
                 "first_class_agreement_field",
             )
             for name in (*_STRUCTURED_FILTER_ARRAY_FIELDS, "agreement_uuid", "filing_date", "announce_date", "close_date", "url")
-        ],
+        ] + [field("pandects_url", "pandects.org agreement page", "first_class_agreement_field")],
         "section_fields": [
             field(name, "sections/latest_sections_search", "first_class_section_field")
             for name in ("section_uuid", "article_title", "section_title", "xml")

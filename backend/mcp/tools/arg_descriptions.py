@@ -64,8 +64,8 @@ _AGREEMENT_STANDARD_ID = (
     "interpretation.unrecognized_standard_ids."
 )
 _AGREEMENT_FIELDS = (
-    'Return only these row keys (agreement_uuid is always kept), e.g. ["agreement_uuid", "url"] '
-    "for a bulk export."
+    "Return only these row keys (agreement_uuid is always kept). pandects_url: the page to link "
+    "the user to. url: the SEC filing."
 )
 
 _PER_TOOL: dict[str, dict[str, str]] = {
@@ -90,7 +90,7 @@ _PER_TOOL: dict[str, dict[str, str]] = {
             "(max 4, stems of 3+ chars). Not semantic."
         ),
         "text_match_mode": "phrase keeps term order.",
-        "metadata": "Additional agreement fields.",
+        "metadata": "Extra fields. url: SEC filing.",
         "include_xml": "Include full section XML (large).",
         "include_snippet": "Add a snippet, matched_terms and monetary_values to each result.",
         "snippet_focus_terms": "Snippet focus terms (default: text_query terms).",

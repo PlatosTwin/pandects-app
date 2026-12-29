@@ -49,12 +49,18 @@ def normalize_email(email: str) -> str:
     return email.strip().lower()
 
 
-def frontend_base_url() -> str:
+def configured_frontend_base_url() -> str | None:
+    """The web app's base URL without a trailing slash, or None when it is not set."""
     base = os.environ.get("PUBLIC_FRONTEND_BASE_URL", "").strip().rstrip("/")
     if base:
         return base
-    if current_app.debug:
-        return "http://localhost:8080"
+    return "http://localhost:8080" if current_app.debug else None
+
+
+def frontend_base_url() -> str:
+    base = configured_frontend_base_url()
+    if base:
+        return base
     abort(503, description="Google auth is not configured (missing PUBLIC_FRONTEND_BASE_URL).")
 
 

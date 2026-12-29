@@ -14,6 +14,27 @@ For the full response contract, request `{"sections":["tools"]}` from `get_serve
 
 Request `{"sections":["field_inventory"]}` to look up a field. `accepted_by_tools` lists tools that take that exact argument name. `returned_by_tools` lists tools that can return the field, including optional metadata and taxonomy IDs. `applies_to_tools` combines both lists. For example, `search_tax_clauses` accepts `year` and `target_pe` but returns only `year` of the two. `get_agreements_batch` returns both and takes `agreement_uuids` as its only argument.
 
+## Link to Pandects or the SEC
+
+Results carry `pandects_url`, a page on pandects.org that you can open or share. The SEC filing is a separate link, `url`.
+
+A person who is not signed in can read the linked section and the ones next to it. They sign in to read the full agreement.
+
+| Result | `pandects_url` opens |
+| --- | --- |
+| An agreement from `search_agreements`, `list_agreements`, `get_agreement`, or `get_agreements_batch` | The agreement |
+| A section from `search_sections`, `get_section`, `get_section_snippet`, or their batch tools | The agreement at that section |
+| A clause from `search_tax_clauses`, `get_agreement_tax_clauses`, or `get_section_tax_clauses` | The agreement at the clause’s section |
+| An outline from `list_agreement_sections` or `list_agreement_sections_batch` | The agreement. Its headings have no links of their own. |
+
+To link to a heading in an outline, add its section ID to the agreement’s `pandects_url`:
+
+```text
+https://pandects.org/agreements/<agreement_uuid>?focusSectionUuid=<section_uuid>
+```
+
+For a long list, pass `"fields": ["pandects_url", "url"]` to `search_agreements` or `list_agreements`. Each row then has only the two links and `agreement_uuid`. Section results leave out the SEC link unless you request `"metadata": ["url"]` in `search_sections`.
+
 ## Find agreements
 
 | Task | Tool | How to use it |
@@ -58,7 +79,7 @@ Pass these arguments to `search_sections` to find sections containing both “ti
 }
 ```
 
-Look in `results` for `agreement_uuid`, `section_uuid`, `section_title`, `snippet`, and `metadata.url`. Several sections can refer to the same agreement. For the exact wording “ticking fee”, switch `text_match_mode` to `phrase`. Read [Counting search results](#counting-search-results) before reporting either total.
+Look in `results` for `agreement_uuid`, `section_uuid`, `section_title`, `snippet`, `pandects_url`, and `metadata.url`. Several sections can refer to the same agreement. For the exact wording “ticking fee”, switch `text_match_mode` to `phrase`. Read [Counting search results](#counting-search-results) before reporting either total.
 
 Read the transaction price from `results[].transaction_price_total`. Even if you request this field in `metadata`, the tool returns it only once, directly on the result.
 
