@@ -41,15 +41,17 @@ export default function ExampleAgreement() {
             Open in the reader <ArrowRight aria-hidden="true" />
           </Link>
         </div>
-        <dl className="example-facts">
-          {facts.map(([label, value]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-        <ExampleViewer index={index} onIndex={setIndex} />
+        <div className="example-record">
+          <dl className="example-facts">
+            {facts.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <ExampleViewer index={index} onIndex={setIndex} />
+        </div>
         <ExampleQueries />
       </div>
     </section>

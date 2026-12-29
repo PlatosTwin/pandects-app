@@ -3,12 +3,12 @@
   scroll-margin-top: 60px;
   /* Skip layout and paint until the section nears the screen. */
   content-visibility: auto;
-  contain-intrinsic-size: auto 1360px;
+  contain-intrinsic-size: auto 1470px;
   font-variant-numeric: tabular-nums;
   outline: none;
 
   h2 {
-    font-size: clamp(21px, 2.1vw, 28px);
+    font-size: clamp(23px, 2.4vw, 32px);
     font-weight: 560;
     letter-spacing: -0.036em;
     line-height: 1.2;
@@ -37,30 +37,36 @@
   gap: 6px 24px;
 }
 
-.example-facts {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.45fr) minmax(0, 1.05fr);
-  gap: 18px 28px;
-  margin-block: 22px 28px;
-  dt { font-size: 13px; color: hsl(var(--muted-foreground)); }
-  dd { margin-top: 2px; font-size: 15.5px; font-weight: 530; letter-spacing: -0.014em; }
-}
-
-/* The panel extends into the gutter so its controls keep the page's edges. */
-.example-viewer {
+/* The record extends into the gutter so its contents keep the page's edges. */
+.example-record {
   --gap: clamp(14px, 1.7vw, 22px);
-  margin-inline: calc(-1 * var(--gap));
-  padding: var(--gap);
+  --rule: 1px solid hsl(var(--border));
+  margin: 20px calc(-1 * var(--gap)) 0;
+  overflow: hidden;
   background: var(--surface-light), var(--surface-mist);
   border-radius: var(--radius-feature);
-  box-shadow: var(--elevation-lifted);
+  box-shadow: 0 0 0 1px hsl(var(--border)), var(--elevation-lifted);
+}
+
+.example-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.45fr) minmax(0, 1.15fr);
+  background: hsl(var(--card));
+  border-bottom: var(--rule);
+  > div { padding: 14px var(--gap) 15px; }
+  > :nth-child(n + 5) { border-top: var(--rule); }
+  > :not(:nth-child(4n + 1)) { border-left: var(--rule); }
+  dt { font-size: 13px; color: hsl(var(--muted-foreground)); }
+  dd { margin-top: 2px; font-size: 15.5px; font-weight: 530; letter-spacing: -0.014em; }
 }
 
 .example-toolbar {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
+  align-items: center;
   gap: 14px 16px;
+  padding: 14px var(--gap);
+  border-bottom: var(--rule);
 }
 
 .example-steps {
@@ -94,7 +100,7 @@
   display: grid;
   grid-template-columns: minmax(220px, 3fr) minmax(0, 8fr);
   gap: var(--gap);
-  margin-top: var(--gap);
+  padding: var(--gap);
 }
 
 .example-topics {
@@ -103,23 +109,21 @@
   min-width: 0;
 
   h4 {
-    margin-bottom: 6px;
-    padding-inline: 10px;
-    font-size: 13px;
-    font-weight: 500;
-    letter-spacing: 0;
-    color: hsl(var(--muted-foreground));
+    padding-bottom: 8px;
+    font-size: 15px;
+    font-weight: 560;
+    letter-spacing: -0.014em;
   }
+  li { border-top: var(--rule); }
   button {
     display: block;
     width: 100%;
-    padding: 8px 10px;
-    border-radius: 7px;
+    padding-block: 11px;
     text-align: left;
     font-size: 14.5px;
     line-height: 1.35;
     color: hsl(var(--foreground) / .82);
-    &:hover { background: hsl(var(--card) / .7); }
+    &:hover { color: hsl(var(--vermilion)); }
     &[aria-pressed="true"] {
       color: hsl(var(--foreground));
       font-weight: 550;
@@ -131,7 +135,7 @@
       }
     }
   }
-  > a { margin-top: auto; padding: 10px 10px 2px; font-size: 14px; }
+  > a { margin-top: auto; padding-top: 11px; border-top: var(--rule); font-size: 14px; }
 }
 
 .example-sheet {
@@ -195,15 +199,27 @@
   grid-template-columns: minmax(270px, 4fr) minmax(0, 8fr);
   align-items: start;
   gap: clamp(28px, 4.4vw, 64px);
-  margin-top: clamp(44px, 5vw, 70px);
+  margin-top: clamp(38px, 4.4vw, 60px);
+  padding-top: clamp(30px, 3.4vw, 46px);
+  border-top: 1px solid hsl(var(--border));
 
-  h2 { margin-bottom: 12px; font-size: 21px; }
+  h2 { margin-bottom: 12px; font-size: clamp(20px, 1.8vw, 24px); }
   .data-access { min-height: 76px; }
   .data-access[data-state="active"] {
+    z-index: 2;
     &::before { opacity: 1; }
     svg:first-of-type { color: hsl(var(--vermilion)); }
   }
-  .data-access[data-state="inactive"] svg:last-of-type { opacity: .35; }
+  .data-access:focus-visible {
+    outline: none;
+    &::before { outline: 2px solid hsl(var(--ring)); }
+  }
+  /* Only the chosen way is raised. A second card on hover would touch it. */
+  .data-access[data-state="inactive"] {
+    border-color: hsl(var(--border));
+    &::before { display: none; }
+    &:not(:hover) svg:last-of-type { opacity: .35; }
+  }
 }
 
 .example-answer {
@@ -245,16 +261,20 @@
 
 /* Forced colors drop the backgrounds that mark a choice. */
 @media (forced-colors: active) {
-  .example-topics button[aria-pressed="true"], .example-queries .data-access[data-state="active"] { outline: 1px solid; outline-offset: -1px; }
+  .example-topics button[aria-pressed="true"], .example-queries .data-access[data-state="active"]:not(:focus-visible)::before { outline: 1px solid; outline-offset: -1px; }
 }
 
 @media (max-width: 1000px) {
-  .example-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .example-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    > :nth-child(n + 3) { border-top: var(--rule); }
+    > :nth-child(odd) { border-left: 0; }
+  }
   .example-queries { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 820px) {
-  .example-viewer { margin-inline: calc(clamp(8px, 2.6vw, 14px) - var(--frame-padding)); }
+  .example-record { margin-inline: calc(clamp(8px, 2.6vw, 14px) - var(--frame-padding)); }
   .example-toolbar { grid-template-columns: auto minmax(0, 1fr); }
   .example-formats {
     grid-column: 1 / -1;
@@ -273,9 +293,9 @@
       overflow-x: auto;
       scrollbar-width: none;
     }
-    li { flex: none; }
-    button { min-height: 40px; white-space: nowrap; background: hsl(var(--card) / .8); }
-    > a { padding: 6px 2px 0; }
+    li { flex: none; border: 0; }
+    button { min-height: 40px; padding: 8px 10px; border-radius: 7px; white-space: nowrap; background: hsl(var(--card)); }
+    > a { padding-top: 6px; border: 0; }
   }
   .example-sheet { height: 380px; padding-inline: 18px; font-size: 15.5px; }
   .example-code { font-size: 12px; }
@@ -283,7 +303,7 @@
 }
 
 @media (max-width: 600px) {
-  .example-facts { gap: 14px 18px; }
+  .example-facts > div { padding-block: 11px 12px; }
   .example-request pre { font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .example-request { padding-left: 4px; }
   .example-answer {

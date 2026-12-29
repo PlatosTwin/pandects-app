@@ -12,6 +12,7 @@ import { filingYearTotals } from "@shared/filing-years";
 import { trackEvent } from "@/lib/analytics";
 import { formatDateValue, formatDumpSize, formatNumber } from "@/lib/format-utils";
 import { published } from "@/lib/published-release";
+import { prefersReducedMotion } from "@/lib/scroll";
 import "./Landing.css";
 
 const integrations = [
@@ -83,7 +84,7 @@ function DataAccess({ size, loading }: { size?: number | null; loading: boolean 
           // With #example in the address, Back from an agreement would return
           // to the top of the example instead of where the visitor left it.
           event.preventDefault();
-          example.scrollIntoView();
+          example.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
           example.focus({ preventScroll: true });
         }}
       >
