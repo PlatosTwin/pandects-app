@@ -532,6 +532,40 @@ unreleased:
   details: >
     The section search tool explains which fields appear under metadata
     and keeps its input descriptions short enough to display in Codex.
+- type: api
+  severity: minor
+  summary: 'List dated public downloads only after all three files are available.'
+  details: >
+    GET /v1/dumps waits for the SQL archive, checksum, and manifest before
+    listing a new public release. The latest entry links to the dated
+    files named by the release manifest. Cached responses keep the same
+    URLs and checksum together even when a new release goes live.
+    If the latest manifest is unavailable, choose a dated download.
+- type: mcp
+  severity: minor
+  summary: 'Distinguish input filters from returned fields in the MCP field inventory.'
+  details: >
+    The inventory includes tax clause search and batch results. Section
+    tools also preserve amounts split across lines before payment terms,
+    such as “solely in cash,” and distinguish share counts from dollar
+    amounts in consideration lists.
+- type: mcp
+  severity: minor
+  summary: 'Separate clause examples from counts in the MCP research prompts.'
+  details: >
+    Prompts distinguish labeled agreements from keyword examples and explain
+    how to confirm identifiers and count filtered filings. The initialization
+    header matches the negotiated version. Subsequent responses honor
+    supported version headers. Unknown versions get the server default.
+    JSON and event streams respect the quality weights in Accept.
+- type: docs
+  severity: minor
+  summary: 'Describe target and acquirer counsel fields as text in the bulk schema.'
+  details: >
+    The guide previously described these fields as JSON arrays. Use
+    agreement_counsel and counsel for individual firms. The guide also
+    identifies summary fields that require unpublished source tables.
+    The data is unchanged.
 
 releases:
 - version: '2026-12-26'

@@ -12,6 +12,7 @@ import { ColorPicker } from "@/components/favorites/ColorPicker";
 import { TagPill } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { CatalogStatus } from "./CatalogStatus";
+import { isNameSubmitKey } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
 import { type TagColor } from "@/lib/favorites-api";
 
@@ -128,7 +129,7 @@ export function BulkTagActions({
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") {
+              if (isNameSubmitKey(e)) {
                 e.preventDefault();
                 if (!creating) void handleCreate();
               }

@@ -95,6 +95,15 @@ it("summarizes a linked phone search, preserves the filters, and focuses the fie
   expect(document.activeElement).toBe(updated);
 });
 
+it("hides the old mobile result count as soon as a filter changes", async () => {
+  showSearch("/search?q=termination&year=2024");
+  fireEvent.click(await screen.findByRole("button", { name: "Filters (1)" }));
+  const button = await screen.findByRole("button", { name: "Show 0 results" });
+  fireEvent.click(screen.getByRole("button", { name: "Remove Year filter: 2024" }));
+  expect(button.textContent).toBe("Show results");
+  expect(await screen.findByRole("button", { name: "Show 0 results" })).toBe(button);
+});
+
 it("uses the starter query after leaving an unfinished draft", async () => {
   showSearch("/search");
   const input = screen.getByRole("searchbox");

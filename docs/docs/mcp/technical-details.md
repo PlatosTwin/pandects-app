@@ -12,6 +12,8 @@ For a first search, [connect your client](./setup.md) and try an [example prompt
 
 For the full response contract, request `{"sections":["tools"]}` from `get_server_capabilities` and use each tool’s `output_schema`. The `response_examples` show excerpts and can omit required fields.
 
+Request `{"sections":["field_inventory"]}` to look up a field. `accepted_by_tools` lists tools that take that exact argument name. `returned_by_tools` lists tools that can return the field, including optional metadata and taxonomy IDs. `applies_to_tools` combines both lists. For example, `search_tax_clauses` accepts `year` and `target_pe` but returns only `year` of the two. `get_agreements_batch` returns both and takes `agreement_uuids` as its only argument.
+
 ## Find agreements
 
 | Task | Tool | How to use it |
@@ -75,10 +77,15 @@ With `text_query`, page 100 is the last page you can request. For larger searche
 
 The section tools and search excerpts use the same rules for amounts. A comma and space can mark either a line break or a new quantity. The parser uses the words that follow the digits to distinguish them. Unusual spacing or wording can still produce a partial match.
 
-| Section text | Extracted amount |
+| Section text | Extracted amounts |
 | --- | --- |
 | `$15, 000,000` | `$15, 000,000` |
 | `$2, 500,000 termination fee` | `$2, 500,000` |
+| `$10, 500,000 immediately` | `$10, 500,000` |
+| `$3, 500,000 within ten business days` | `$3, 500,000` |
+| `$2, 125,000 solely in cash` | `$2, 125,000` |
+| `$500,000, 100 million dollars in stock` | `$500,000` and `100 million dollars` |
+| `$500,000, 200 thousand US dollars` | `$500,000` and `200 thousand US dollars` |
 | `US$10-million cap` | `US$10-million` |
 | `March 30, 150 million dollars` | `150 million dollars` |
 | `$1,000, 100 newly issued shares` | `$1,000` |
@@ -102,6 +109,14 @@ For a known record, use `get_agreement_tax_clauses` or `get_section_tax_clauses`
 `search_sections` counts matching **sections** in `total_count`. Before citing it, check `count_metadata.mode` and `total_count_is_approximate`. Even `count_mode: "exact"` can return an estimate after a timeout. Report `filtered_lower_bound` as a minimum. On an empty page past the end, a minimum of zero tells you nothing about earlier pages.
 
 For **distinct agreements**, request `count_mode: "exact"` and read `total_agreement_count`. If that separate count times out, the field can be absent even when the section count is exact. In that case, count each `agreement_uuid` once across all matching pages. Adding `page_unique_agreement_count` values can double-count agreements that span pages. Multiple agreements can describe one deal.
+
+## Research prompts
+
+Use `prompts/list` to see the available arguments and `prompts/get` to load a research plan. Your client runs the searches.
+
+- **Compare agreements** with `compare_agreements`. Supply two agreement UUIDs or party names. For a name, check the parties, filing date, and returned `url` before using the UUID. An SEC link can confirm a match. The tools have no URL filter.
+- **Survey clause wording** with `clause_family_survey`. To count agreements with any M&A label, pass every top-level `id` from `get_clause_taxonomy` in the `standard_id` array of `search_agreements`. Use its `total_count` as the denominator. Apply the same agreement filters to `search_sections` with the selected labels. Count each agreement once per variant across all pages. Skip percentages if the denominator is zero or the review is incomplete. A text search without labels can find unlabeled agreements, so use those hits only as examples.
+- **Summarize filings** with `deal_trend_brief`. Use the filtered `search_agreements` count and page through `list_agreements` with the same filters for the consideration mix and counsel. If you review a sample, report its size and limit conclusions to that sample.
 
 ## Identify the release
 
@@ -139,7 +154,9 @@ Send JSON-RPC requests to `POST https://api.pandects.org/mcp`. Initialize the co
 
 The text blocks include a summary and a JSON copy of the data. If the JSON exceeds 250,000 characters, a notice replaces the copy. If your client only shows text, request a smaller page, select fewer fields, or omit the XML.
 
-The server uses the first supported media type in `Accept` to choose between JSON and server-sent events (SSE). Authenticated `GET /mcp` returns an SSE retry probe. Authenticated `DELETE /mcp` returns `204`.
+The server honors the quality weights in `Accept` for JSON and server-sent events (SSE). When the weights match, the first supported type wins. A wildcard alone selects JSON. Authenticated `GET /mcp` returns an SSE retry probe. Authenticated `DELETE /mcp` returns `204`.
+
+The `initialize` response reports the same protocol version in its body and `MCP-Protocol-Version` header. For an unrecognized version the server offers its configured version, which defaults to `2025-06-18`. Send the negotiated version in the same header on later requests. The server echoes supported versions in its responses.
 
 ### Progress notifications
 

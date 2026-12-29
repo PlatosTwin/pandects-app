@@ -32,7 +32,13 @@ export function BulkReleases({ dumps }: { dumps: DumpInfo[] }) {
             <tr>
               <th scope="col">Version</th>
               <th scope="col">Agreements</th>
-              <th scope="col">Sections</th>
+              <th
+                scope="col"
+                className="leading-tight"
+                title="All section rows in the dump, including those outside the search index"
+              >
+                Raw section rows
+              </th>
               <th scope="col"><span className="sr-only">Manifest</span></th>
             </tr>
           </thead>

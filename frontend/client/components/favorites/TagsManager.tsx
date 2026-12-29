@@ -14,6 +14,7 @@ import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog"
 import { TagPill } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { CatalogStatus } from "./CatalogStatus";
+import { isNameSubmitKey } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
 import { type FavoriteTag, type TagColor } from "@/lib/favorites-api";
 
@@ -132,7 +133,7 @@ export function TagsManager({
                           value={draftName}
                           onChange={(e) => setDraftName(e.target.value)}
                           onKeyDown={(e) => {
-                            if (e.key === "Enter" && !busy) {
+                            if (isNameSubmitKey(e) && !busy) {
                               e.preventDefault();
                               void handleSave(tag);
                             }

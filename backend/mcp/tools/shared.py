@@ -667,27 +667,64 @@ _AMOUNT_SCALE = r"(?i:billion|million|trillion|thousand|bn|mn|tn|mm|bln|mln|trn|
 # default. Enumerating every possible share class or asset is unreliable.
 _HYPHEN = r"[-‐‑‒–]"
 _SCALE_SUFFIX = rf"(?:\s*{_AMOUNT_SCALE}|{_HYPHEN}(?i:thousand|million|billion|trillion)\b)"
+_DOLLAR_UNIT = r"(?:U\.?S\.?\s+)?dollars?"
+_DOLLAR_SUFFIX = rf"\s+(?i:(?:billion|million|trillion|thousand)\s+{_DOLLAR_UNIT})\b"
+# Payment terms can follow the amount directly or after an adverb.
+# Keep option modifiers such as "at the money" out of both cases.
+_PAYMENT_CLAUSE = rf"""
+    (?: (?:in|at|within)(?!\s+the\s+money\b)
+        | (?:after|before)(?!\s+tax\b) | during | following | upon | on | by
+        | to | into | (?:prior|pursuant|subsequent|subject|equal)\s+to
+        | (?:net|inclusive|exclusive|free|in\s+respect|in\s+lieu)\s+of
+        | (?:together|along)\s+with | without | including | excluding
+        | of\s+(?:the\s+)?(?:total\s+|aggregate\s+)?(?:consideration|price|amount|payment|proceeds)
+        | (?:no|not)\s+later\s+than
+    ) \b (?!{_HYPHEN})
+"""
+# A schedule can follow a payment, but "immediately exercisable" and
+# "immediately in the money" describe a separate option count.
+_PAYMENT_TIMING = rf"""
+    (?:immediately|promptly|initially|concurrently|simultaneously|subsequently
+       |annually|semiannually|quarterly|monthly|weekly|daily|yearly|hourly)
+    (?=\s*(?: $ | [.,;:]
+        | {_PAYMENT_CLAUSE} | (?:payable|due) \b (?!{_HYPHEN})
+        | (?:and|or) \s+ (?:[A-Z]{{0,3}}\$|\d)
+    ))
+"""
 _MONEY_CONTINUATION = rf"""
     (?i:
-        (?:in|at)(?!\s+the\s+money\b) | as | to | for | by | on | from | with | under | upon | plus | less | minus
+        # "solely in cash" continues the amount, "fully vested shares" does not.
+        (?:[a-z]{{2,24}}ly\s+)? {_PAYMENT_CLAUSE}
+        | as | for | from | with | under | plus | less | minus
         | and | or | but | if | when | unless | which | that | each | per(?!\s+cent\b)
         | is | are | was | were | has | have | shall | will | may | must | would | can
         | cash(?!\s+settled\b) | value | paid(?!\s+up\b) | payable | received | due | deposited
+        | {_PAYMENT_TIMING}
         # Keep a wrapped amount before "reverse break-up fee", but don't
         # read across a preposition in a separate quantity like "shares as payment".
         | (?:(?!(?:of|as|for|and|or|in|to|by|on|with|from)\b)[^\W\d_]++(?:{_HYPHEN}[^\W\d_]++)*+\s+){{0,3}}
           (?:fees?|price|deposit|premium|deductible|threshold|balance|cap|fine|penalty|budget|limit|
-             consideration|reimbursement|bonus|allowance|installment|loan|payment)
-        | (?:U\.?S\.?\s+)?dollars? | USD | CAD | AUD
+             consideration|reimbursement|bonus|allowance|installment|loan|payment|principal\s+amount)
+        | {_DOLLAR_UNIT} | USD | CAD | AUD
     )\b(?!{_HYPHEN}[^\W\d_])
 """
+_POSSIBLE_QUANTITY = r"[1-9]\d{2}(?:,\d{3}|[,\s]+0\d{2})*+(?:\.\d+)?+"
 _OTHER_QUANTITY = rf"""
-    [1-9]\d{{2}}(?:,\d{{3}}|[,\s]+0\d{{2}})*+(?:\.\d+)?+
-    {_SCALE_SUFFIX}?+
+    {_POSSIBLE_QUANTITY} {_SCALE_SUFFIX}?+
     # A quoted class or a hyphenated modifier starts a separate quantity.
-    (?:\s*% | {_HYPHEN}[^\W\d_] | \s+(?:\([^()]{{1,160}}\)\s+)?(?!{_MONEY_CONTINUATION})["'“‘]?[^\W\d_])
+    (?:\s*% | {_HYPHEN}[^\W\d_]
+        # A per-unit price follows the number of securities.
+        | \s+\$\s*[\d.]+\s+(?i:par\s+value|shares?|units?|notes?|warrants?)\b
+        | \s+(?:\([^()]{{1,160}}\)\s+)?(?!{_MONEY_CONTINUATION})["'“‘]?[^\W\d_])
 """
-_MONEY_GROUP = rf"(?:,\d{{3}}|(?:\s*,\s+|\s+,?)(?!{_OTHER_QUANTITY})\d{{3}}(?!\d))"
+_MONEY_GROUP = rf"""
+    (?: ,\d{{3}}
+        # After a complete thousands group, a comma followed by an explicit
+        # dollar expression starts a new amount. Keep "$1, 250 million" intact.
+        | (?! (?<=[,\s]\d{{3}}) \s*,\s+ {_POSSIBLE_QUANTITY} {_DOLLAR_SUFFIX} )
+          (?:\s*,\s+|\s+,?) (?!{_OTHER_QUANTITY}) \d{{3}} (?!\d)
+    )
+"""
 # A four-digit year cannot start a grouped number. Possessive repeats
 # prevent a bad suffix from turning "$1 500xyz" into "$1".
 _MONEY_NUMBER = rf"(?:(?:\d{{4,}}+|\d{{1,3}}+(?:{_MONEY_GROUP})*+)(?:\.\d+)?|\.\d+)"
@@ -710,7 +747,7 @@ _MONEY_RE = re.compile(
     |
     # Do not retry long runs of grouped digits from every internal space.
     (?<![\w.,]) (?! (?<=\d\s) \d{{3}} (?!\d) ) {_MONEY_NUMBER}
-    \s+ (?i:(?:billion|million|trillion|thousand)\s+dollars?) \b
+    {_DOLLAR_SUFFIX}
     """,
     re.VERBOSE,
 )

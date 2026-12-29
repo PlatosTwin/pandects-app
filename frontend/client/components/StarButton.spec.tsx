@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState } from "react";
+import { Activity, cloneElement, useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
@@ -87,6 +87,112 @@ function editStar() {
   });
 }
 
+function pauseStar(element = <StarButton itemType="section" itemUuid="s" />) {
+  const client = new QueryClient();
+  const tree = (mode: "visible" | "hidden") => (
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <Activity mode={mode}>
+          <FavoritesProvider>{cloneElement(element)}</FavoritesProvider>
+        </Activity>
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+  const view = render(tree("visible"));
+  return async (whileHidden?: () => void) => {
+    view.rerender(tree("hidden"));
+    if (whileHidden) await act(async () => whileHidden());
+    view.rerender(tree("visible"));
+  };
+}
+
+it("retries only the unsent tag change if the session check interrupts a save", async () => {
+  let finish!: () => void;
+  api.patchFavorite.mockReturnValueOnce(new Promise(resolve => {
+    finish = () => resolve({ favorite: { ...existing, note: "New" } });
+  }));
+  const recheck = pauseStar();
+  editStar();
+  fireEvent.change(await screen.findByLabelText("Favorite note"), { target: { value: "New" } });
+  fireEvent.click(screen.getByLabelText("Remove tag Compare"));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(api.patchFavorite).toHaveBeenCalledOnce());
+  await recheck(finish);
+  expect(api.bulkUpdateFavoriteTags).not.toHaveBeenCalled();
+  expect(mocks.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: "Saved" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.queryByLabelText("Favorite note")).toBeNull());
+  expect(api.patchFavorite).toHaveBeenCalledOnce();
+  expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledExactlyOnceWith(["f"], ["t"], "remove");
+});
+
+it("reloads a star whose first lookup was interrupted by a session check", async () => {
+  let finish!: () => void;
+  api.favoritesExists.mockReturnValueOnce(new Promise(resolve => {
+    finish = () => resolve({ s: "f" });
+  }));
+  const recheck = pauseStar();
+  await waitFor(() => expect(api.favoritesExists).toHaveBeenCalledOnce());
+  await recheck(finish);
+  expect(await screen.findByRole("button", { pressed: true })).toBeTruthy();
+});
+
+it("unlocks a newly saved star when its account resumes", async () => {
+  let finish!: () => void;
+  api.favoritesExists.mockResolvedValueOnce({});
+  api.upsertFavorite.mockImplementationOnce(async () => {
+    await new Promise<void>(resolve => { finish = resolve; });
+    return { favorite: existing, created: true };
+  });
+  const recheck = pauseStar();
+  await waitFor(() => expect(api.favoritesExists).toHaveBeenCalledOnce());
+  fireEvent.click(screen.getByRole("button", { pressed: false }));
+  await waitFor(() => expect(api.upsertFavorite).toHaveBeenCalledOnce());
+  await recheck(finish);
+  await waitFor(() => expect(screen.getByRole("button", { pressed: true })).toHaveProperty("disabled", false));
+});
+
+it("keeps a draft editable through a session check and a failed save", async () => {
+  const recheck = pauseStar();
+  editStar();
+  fireEvent.change(await screen.findByLabelText("Favorite note"), { target: { value: "Keep this draft" } });
+  await recheck();
+  expect(screen.getByDisplayValue("Keep this draft")).toBeTruthy();
+  api.patchFavorite.mockRejectedValueOnce(new Error("offline"));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Couldn't save" })));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.queryByLabelText("Favorite note")).toBeNull());
+  expect(api.patchFavorite).toHaveBeenCalledTimes(2);
+});
+
+it("discards the previous user's editor when the account changes", async () => {
+  const recheck = pauseStar();
+  editStar();
+  fireEvent.change(await screen.findByLabelText("Favorite note"), { target: { value: "Private draft" } });
+  mocks.userId = "u2";
+  await recheck();
+  expect(screen.queryByLabelText("Favorite note")).toBeNull();
+  expect(api.patchFavorite).not.toHaveBeenCalled();
+});
+
+it("lets an interrupted open or click start again after a session check", async () => {
+  let finish!: (rows: favoritesApi.Favorite[]) => void;
+  api.listFavorites.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const recheck = pauseStar();
+  editStar();
+  await screen.findByText("Opening…");
+  await recheck();
+  await act(async () => finish([]));
+  expect(screen.queryByText("Opening…")).toBeNull();
+  expect(api.upsertFavorite).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByLabelText("Edit favorite"));
+  await recheck();
+  fireEvent.click(screen.getByLabelText("Edit favorite"));
+  expect(await screen.findByLabelText("Favorite note")).toBeTruthy();
+  expect(api.listFavorites).toHaveBeenCalledTimes(2);
+});
+
 it("skips hidden swatches and shares one tag read per visible favorite as responses arrive", async () => {
   const reads = new Map<string, () => void>();
   api.favoritesExists.mockResolvedValue({ a: "fa", b: "fb", c: "fc" });
@@ -120,6 +226,23 @@ it("keeps a saved tag removal when a swatch read finishes late", async () => {
   await waitFor(() => expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledWith(["f"], ["t"], "remove"));
   await act(async () => finish());
   expect(client.getQueryData([...keys.favorites.swatches("u1"), "f"])).toEqual([]);
+  expect(screen.queryByLabelText("Tags: Compare")).toBeNull();
+});
+
+it("keeps the tag display in sync if a removal completes during a session check", async () => {
+  let finish!: () => void;
+  api.bulkUpdateFavoriteTags.mockImplementationOnce(async (favorite_ids, tag_ids, action) => {
+    await new Promise<void>(resolve => { finish = resolve; });
+    return { favorite_ids, tag_ids, action, updated: 1, tags_by_favorite: { f: [] } };
+  });
+  const recheck = pauseStar();
+  await screen.findByLabelText("Tags: Compare");
+  editStar();
+  fireEvent.click(await screen.findByLabelText("Remove tag Compare"));
+  fireEvent.click(screen.getByText("Save"));
+  await waitFor(() => expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledOnce());
+  await recheck(finish);
+  await waitFor(() => expect(screen.queryByLabelText("Favorite note")).toBeNull());
   expect(screen.queryByLabelText("Tags: Compare")).toBeNull();
 });
 
@@ -488,7 +611,7 @@ it.each([false, true])("keeps the reader editor open after starring a new sectio
   api.favoritesExists.mockResolvedValue({});
   api.listFavorites.mockResolvedValue([]);
   api.upsertFavorite.mockResolvedValue({ favorite: { ...existing, note: null, tags: [] }, created: true });
-  show(
+  const recheck = pauseStar(
     <div data-section-heading="">
       <SectionActions agreementUuid="a" sectionUuid="s" title="Terms" getText={() => ""}
         starContext={{}} isMobile={isMobile} />
@@ -503,6 +626,8 @@ it.each([false, true])("keeps the reader editor open after starring a new sectio
   await waitFor(() => expect(api.upsertFavorite).toHaveBeenCalledTimes(1));
   const note = await screen.findByRole("textbox", { name: "Favorite note" });
   fireEvent.change(note, { target: { value: "Check this clause." } });
+  await recheck();
+  expect(screen.getByDisplayValue("Check this clause.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(api.patchFavorite).toHaveBeenCalledWith("f", { note: "Check this clause." }));
   await screen.findByRole("button", { name: /^Edit favorite/ });

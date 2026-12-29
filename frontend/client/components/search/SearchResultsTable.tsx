@@ -13,6 +13,7 @@ import { FlagAsInaccurateButton } from "@/components/FlagAsInaccurateButton";
 import { StarButton } from "@/components/StarButton";
 import type { ResultsDensity } from "@/components/search/ResultsToolbar";
 import { useSavedExcerpts } from "@/hooks/use-saved-excerpts";
+import { withExcerpt } from "@/lib/agreement-links";
 import type { Favorite } from "@/lib/favorites-api";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { savedSpans } from "@/pages/search/saved-passages";
@@ -116,7 +117,7 @@ function SavedLinks({ saved, href, onOpen }: {
       <PopoverContent align="start" aria-label="Saved in this section" className="max-h-80 w-88 max-w-[90vw] overflow-y-auto p-0">
         <h4 className="border-b px-4 py-3 font-semibold">Saved in this section</h4>
         {saved.map(fav => (
-          <Link key={fav.id} to={href} state={{ readerExcerpt: fav.id }} onClick={onOpen}
+          <Link key={fav.id} to={withExcerpt(href, fav.id)} state={{ readerExcerpt: fav.id }} onClick={onOpen}
             className="block border-b px-4 py-3 text-sm wrap-anywhere last:border-b-0 hover:bg-muted">
             <span className="line-clamp-4">{String(fav.context?.quote ?? "")}</span>
             {fav.note && <span className="mt-1 line-clamp-2 text-muted-foreground">{fav.note}</span>}

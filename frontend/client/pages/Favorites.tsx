@@ -212,7 +212,7 @@ function AccountFavorites() {
   // Drop selected favorites that a filter change hid (adjusting state while
   // rendering, instead of in an effect).
   const [selectionVisible, setSelectionVisible] = useState(visible);
-  if (selectionVisible !== visible) {
+  if (!loading && selectionVisible !== visible) {
     setSelectionVisible(visible);
     if (selectedIds.size > 0) {
       const visibleIds = new Set(visible.map((fav) => fav.id));
@@ -310,8 +310,8 @@ function AccountFavorites() {
         const result = await send(batch);
         // The same account may have reopened Favorites during this batch.
         apply(result);
-        if (!mounted.current) return false;
         completed += batch.length;
+        if (!mounted.current) return false;
       }
       return true;
     } catch {
@@ -326,16 +326,16 @@ function AccountFavorites() {
       }
       return false;
     } finally {
-      if (mounted.current) {
-        if (completed && (!keepSelection || completed < ids.length)) {
-          setSelectedIds((prev) => {
-            const next = new Set(prev);
-            for (const id of ids.slice(0, completed)) next.delete(id);
-            return next;
-          });
-        }
-        setBulkPending(false);
+      // A session check can hide this page without unmounting it. Finish
+      // local bookkeeping even when the next batch must not be sent.
+      if (completed && (!keepSelection || completed < ids.length)) {
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+          for (const id of ids.slice(0, completed)) next.delete(id);
+          return next;
+        });
       }
+      setBulkPending(false);
     }
   };
   const handleProjectAction = async (

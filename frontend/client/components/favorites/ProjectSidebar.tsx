@@ -15,6 +15,7 @@ import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog"
 import { TagSwatch } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { CatalogStatus } from "./CatalogStatus";
+import { isNameSubmitKey } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { type FavoriteProject, type TagColor } from "@/lib/favorites-api";
@@ -221,7 +222,7 @@ export function ProjectSidebar({
                       value={draftName}
                       onChange={(e) => setDraftName(e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key === "Enter" && !busy) {
+                        if (isNameSubmitKey(e) && !busy) {
                           e.preventDefault();
                           void handleSave(project);
                         }
@@ -306,7 +307,7 @@ export function ProjectSidebar({
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !busy) {
+                if (isNameSubmitKey(e) && !busy) {
                   e.preventDefault();
                   void handleCreate();
                 }

@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/use-auth";
 import { safeNextPath } from "@/lib/auth-next";
@@ -21,7 +21,7 @@ interface ProtectedRouteProps {
  * Pages no longer need their own `<Navigate>` guard.
  */
 export function ProtectedRoute({ children }: ProtectedRouteProps) {
-  const { status, retrySession } = useAuth();
+  const { status, user, retrySession } = useAuth();
   const location = useLocation();
 
   if (status === "unavailable") {
@@ -40,5 +40,5 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
     );
   }
 
-  return <>{children}</>;
+  return <Fragment key={user?.id}>{children}</Fragment>;
 }

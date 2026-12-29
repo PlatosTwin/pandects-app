@@ -1139,10 +1139,15 @@ def _field_inventory_item_schema() -> dict[str, object]:
         {
             "name": {"type": "string"},
             "applies_to_tools": _array_of({"type": "string"}),
+            "accepted_by_tools": _array_of({"type": "string"}),
+            "returned_by_tools": _array_of({"type": "string"}),
             "source_table_or_surface": {"type": "string"},
             "representation": {"type": "string", "enum": list(_FIELD_REPRESENTATION_VALUES)},
         },
-        required=["name", "applies_to_tools", "source_table_or_surface", "representation"],
+        required=[
+            "name", "applies_to_tools", "accepted_by_tools", "returned_by_tools",
+            "source_table_or_surface", "representation",
+        ],
         additional_properties=False,
     )
 

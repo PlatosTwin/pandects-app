@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-70 changes: 2 breaking, 38 notable, 30 minor.
+74 changes: 2 breaking, 38 notable, 34 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
-| API | 1 | 15 | 10 | 26 |
-| MCP | 1 | 15 | 12 | 28 |
-| Docs | – | 1 | 4 | 5 |
+| API | 1 | 15 | 11 | 27 |
+| MCP | 1 | 15 | 14 | 30 |
+| Docs | – | 1 | 5 | 6 |
 | Pipeline | – | 6 | 4 | 10 |
 
 ### Breaking (2)
@@ -205,7 +205,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (30)
+### Minor (34)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -242,6 +242,10 @@ the MCP surface. Machine-readable version:
 - **API:** Taxonomy counts use the same section and agreement checks as section search.
 
   While an index updates, a label with no matching section in that agreement no longer inflates the totals for its category or its parents.
+
+- **API:** List dated public downloads only after all three files are available.
+
+  GET /v1/dumps waits for the SQL archive, checksum, and manifest before listing a new public release. The latest entry links to the dated files named by the release manifest. Cached responses keep the same URLs and checksum together even when a new release goes live. If the latest manifest is unavailable, choose a dated download.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 
@@ -289,6 +293,14 @@ the MCP surface. Machine-readable version:
 
   The section search tool explains which fields appear under metadata and keeps its input descriptions short enough to display in Codex.
 
+- **MCP:** Distinguish input filters from returned fields in the MCP field inventory.
+
+  The inventory includes tax clause search and batch results. Section tools also preserve amounts split across lines before payment terms, such as “solely in cash,” and distinguish share counts from dollar amounts in consideration lists.
+
+- **MCP:** Separate clause examples from counts in the MCP research prompts.
+
+  Prompts distinguish labeled agreements from keyword examples and explain how to confirm identifiers and count filtered filings. The initialization header matches the negotiated version. Subsequent responses honor supported version headers. Unknown versions get the server default. JSON and event streams respect the quality weights in Accept.
+
 - **Docs:** Clarify when the API returns the release hash.
 
   The API can omit X-Pandects-Dump-Hash and dump_version if the release manifest is unavailable. This corrects the documentation. API behavior is unchanged.
@@ -302,6 +314,10 @@ the MCP surface. Machine-readable version:
 - **Docs:** Explain how to match API eligibility and industry grouping when analyzing the bulk tables.
 
   **Tables:** `xml`, `latest_sections_search`, `agreement_index_summary`, `agreement_target_industry_summary`, `agreement_industry_pairing_summary`
+
+- **Docs:** Describe target and acquirer counsel fields as text in the bulk schema.
+
+  The guide previously described these fields as JSON arrays. Use agreement_counsel and counsel for individual firms. The guide also identifies summary fields that require unpublished source tables. The data is unchanged.
 
 - **Pipeline:** Release checks reject section labels without a matching section and agreement in the search index.
 

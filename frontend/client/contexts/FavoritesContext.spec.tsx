@@ -106,7 +106,7 @@ describe("FavoritesContext star flow", () => {
     rerender();
     finish();
     await adding;
-    await updateFavoriteTags("fav-1", ["old"], "remove");
+    await expect(updateFavoriteTags("fav-1", ["old"], "remove")).rejects.toThrow("Session changed");
     expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledExactlyOnceWith(["fav-1"], ["tag-1"], "add");
     expect(client.getQueryData(swatchKey)).toBeUndefined();
   });
