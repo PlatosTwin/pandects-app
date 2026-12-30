@@ -1,4 +1,6 @@
-import { Button } from "@/components/ui/button";
+import type { ReactNode } from "react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import { ReferenceLink } from "@/components/ui/reference-link";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -119,10 +121,11 @@ export function LegalAcceptancePrompt({
   documentsChanged = false,
   pendingDocuments,
   checked,
-  disabled,
+  submitting,
+  error,
+  errorAction,
   onCheckedChange,
   onSubmit,
-  submitLabel,
 }: {
   email: string;
   /** The account accepted an earlier version of the documents. */
@@ -130,10 +133,13 @@ export function LegalAcceptancePrompt({
   /** The documents to accept, with the version the account accepted before. */
   pendingDocuments?: PendingLegalDocument[];
   checked: boolean;
-  disabled: boolean;
+  submitting: boolean;
+  /** Why the last try failed. The list of changes can be long, so this goes next to the button. */
+  error?: string | null;
+  /** The next step after `error`. */
+  errorAction?: ReactNode;
   onCheckedChange: (checked: boolean) => void;
   onSubmit: () => void;
-  submitLabel: string;
 }) {
   const content = legalPromptContent(documentsChanged, pendingDocuments);
   const changes = content.kind === "changes" ? content.changes : [];
@@ -165,7 +171,7 @@ export function LegalAcceptancePrompt({
               aria-label={`${agreement} ${joinTitles(toAccept.map((key) => LEGAL_HISTORY[key].title))}`}
               className="mt-0.5"
               checked={checked}
-              disabled={disabled}
+              disabled={submitting}
               onCheckedChange={(next) => onCheckedChange(next === true)}
             />
             <div className="leading-relaxed">
@@ -175,9 +181,23 @@ export function LegalAcceptancePrompt({
               <DocumentLinks documents={toAccept} />.
             </div>
           </div>
-          <Button disabled={disabled || !checked} onClick={onSubmit} className="w-full sm:w-auto">
-            {submitLabel}
-          </Button>
+          {error ? (
+            <Alert variant="destructive">
+              <AlertTitle as="h2">Could not finish sign-in</AlertTitle>
+              <AlertDescription className="grid gap-3">
+                <p>{error}</p>
+                {errorAction}
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          <FocusableButton
+            disabled={!checked}
+            inactive={submitting}
+            onClick={onSubmit}
+            className="w-full sm:w-auto"
+          >
+            {submitting ? "Finishing sign-in…" : "Continue"}
+          </FocusableButton>
           {content.kind !== "new" ? (
             <p className="text-sm text-muted-foreground">
               Signing in as <span className="font-medium text-foreground">{email}</span>

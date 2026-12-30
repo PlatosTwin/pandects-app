@@ -193,14 +193,10 @@ export default function VerifyEmail() {
       layout="form"
     >
       <div className="grid gap-6">
-        {error && (
+        {error && state.kind !== "legal" && (
           <Alert variant="destructive">
             <AlertTitle as="h2">
-              {state.kind === "legal"
-                ? "Could not finish sign-in"
-                : state.kind === "new-email"
-                  ? "Could not send the email"
-                  : "Could not verify email"}
+              {state.kind === "new-email" ? "Could not send the email" : "Could not verify email"}
             </AlertTitle>
             <AlertDescription>{error}</AlertDescription>
           </Alert>
@@ -211,13 +207,14 @@ export default function VerifyEmail() {
             documentsChanged={state.documentsChanged}
             pendingDocuments={state.pendingDocuments}
             checked={legalAccepted}
-            disabled={submitting}
+            submitting={submitting}
+            error={error}
+            errorAction={<BackToSignIn nextPath={state.nextPath} />}
             onCheckedChange={(checked) => {
               setLegalAccepted(checked);
               setLegalCheckedAtMs(checked ? Date.now() : null);
             }}
             onSubmit={() => void submitLegal()}
-            submitLabel={submitting ? "Finishing sign-in…" : "Continue"}
           />
         ) : state.kind === "password" ? (
           <div className="grid gap-6 border-t border-border pt-6">
@@ -235,7 +232,7 @@ export default function VerifyEmail() {
             />
             <div className="grid gap-3 text-sm text-muted-foreground">
               {newEmail}
-              <BackToSignIn />
+              <BackToSignIn nextPath={nextPath} />
             </div>
           </div>
         ) : state.kind === "new-email" ? (
@@ -263,7 +260,7 @@ export default function VerifyEmail() {
                 </Button>
               </div>
             </form>
-            <BackToSignIn />
+            <BackToSignIn nextPath={nextPath} />
           </div>
         ) : state.kind === "email-sent" ? (
           <div className="grid gap-6 border-t border-border pt-6">
@@ -274,7 +271,7 @@ export default function VerifyEmail() {
                 sent a new link. Earlier links may no longer work.
               </AlertDescription>
             </Alert>
-            <BackToSignIn />
+            <BackToSignIn nextPath={nextPath} />
           </div>
         ) : (
           <div className="border-t border-border pt-6">
@@ -288,7 +285,7 @@ export default function VerifyEmail() {
                 </Alert>
               )}
               {error && newEmail}
-              <BackToSignIn />
+              <BackToSignIn nextPath={nextPath} />
             </div>
           </div>
         )}

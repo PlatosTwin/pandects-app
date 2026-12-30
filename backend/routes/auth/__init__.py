@@ -39,6 +39,7 @@ from backend.routes.auth.website_auth import (
     WebsiteAuthService,
     pending_identity_proven,
     pending_proven_since,
+    terms_prompt_expired_response,
     website_auth_error_response,
 )
 from backend.routes.auth.zitadel_api import ZitadelApiClient
@@ -587,7 +588,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
 
         pending = _load_zitadel_pending_cookie()
         if not pending:
-            abort(400, description="No pending auth flow to complete.")
+            abort(terms_prompt_expired_response())
 
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
@@ -599,7 +600,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         action = pending.get("action") or "login"
         provider_name = pending.get("provider") or "zitadel"
         if not isinstance(user_id, str) or not user_id.strip():
-            resp = website_auth_error_response("No pending auth flow to complete.")
+            resp = terms_prompt_expired_response()
             _clear_zitadel_pending_cookie(resp)
             return resp
 
@@ -612,7 +613,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                 # The sign-up form starts this prompt without proof of who the
                 # caller is. That can lead to a verification email, never to
                 # a session or to terms recorded for the account.
-                abort(400, description="No pending auth flow to complete.")
+                abort(terms_prompt_expired_response())
             if provider_name == TERMS_PROVIDER_SESSION:
                 # The prompt came from a signed-in page. Signing out ends it.
                 ctx = current_access_context()

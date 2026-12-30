@@ -10,6 +10,7 @@ import { LegalAcceptancePrompt } from "@/components/auth/LegalAcceptancePrompt";
 import { legalUpdateTitle, type PendingLegalDocument } from "@/lib/legal-history";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
@@ -22,13 +23,20 @@ import {
   resendEmailVerification,
   startZitadelGoogleWebsiteAuth,
 } from "@/lib/auth-api";
-import { navigateToNextPath, nextPathRequiresDocumentNavigation, safeNextPath } from "@/lib/auth-next";
+import {
+  navigateToNextPath,
+  nextPathHref,
+  nextPathRequiresDocumentNavigation,
+  PROVIDER_NEXT_KEY,
+  safeNextPath,
+} from "@/lib/auth-next";
 import { useFinishSession } from "@/components/auth/SessionRecovery";
 import { prewarmAuthBackend, withAuthWakeRetry } from "@/lib/auth-wake";
-import { errorMessage } from "@/lib/api/client";
+import { errorMessage, isApiError } from "@/lib/api/client";
+import { writeSessionStorage } from "@/lib/storage";
 
 type AuthState =
-  | { kind: "form" }
+  | { kind: "form"; termsExpired?: boolean }
   | { kind: "legal"; email: string; documentsChanged?: boolean; pendingDocuments?: PendingLegalDocument[] }
   | { kind: "verify"; email: string };
 
@@ -208,6 +216,7 @@ function AccessForm({ signup }: { signup: boolean }) {
       const { authorize_url } = await withAuthWakeRetry(() =>
         startZitadelGoogleWebsiteAuth(nextPath),
       );
+      writeSessionStorage(PROVIDER_NEXT_KEY, nextPath);
       openProvider(authorize_url);
     } catch (err) {
       setGoogleSubmitting(false);
@@ -233,7 +242,17 @@ function AccessForm({ signup }: { signup: boolean }) {
       }
       await finishSession(result);
     } catch (err) {
-      setError(errorMessage(err, String(err)));
+      const expired = isApiError(err) && err.code === "terms_prompt_expired";
+      if (expired && signedInTerms) {
+        setError("This page expired.");
+      } else if (expired) {
+        setLegalAccepted(false);
+        setLegalCheckedAtMs(null);
+        setState({ kind: "form", termsExpired: true });
+        setError(`This page expired. Please ${signup ? "create your account" : "sign in"} again.`);
+      } else {
+        setError(errorMessage(err, String(err)));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -289,10 +308,10 @@ function AccessForm({ signup }: { signup: boolean }) {
       layout="form"
     >
       <div className="grid gap-6">
-        {error ? (
+        {error && !legal ? (
           <Alert variant="destructive">
             <AlertTitle as="h2">
-              {signup ? "Could not create account" : state.kind === "form" && !legal ? "Could not sign in" : "Could not finish sign-in"}
+              {signup ? "Could not create account" : state.kind === "form" ? "Could not sign in" : "Could not finish sign-in"}
             </AlertTitle>
             <AlertDescription>
               <div className="grid gap-3">
@@ -320,13 +339,21 @@ function AccessForm({ signup }: { signup: boolean }) {
             documentsChanged={legal.documentsChanged}
             pendingDocuments={legal.pendingDocuments}
             checked={legalAccepted}
-            disabled={submitting}
+            submitting={submitting}
+            error={error}
+            errorAction={
+              signedInTerms ? (
+                // The address that asked for the terms gives this browser a new prompt.
+                <a href={nextPathHref(nextPath)} className="text-primary underline underline-offset-4">
+                  Open the terms again
+                </a>
+              ) : null
+            }
             onCheckedChange={(checked) => {
               setLegalAccepted(checked);
               setLegalCheckedAtMs(checked ? Date.now() : null);
             }}
             onSubmit={() => void submitLegal()}
-            submitLabel={submitting ? "Finishing sign-in…" : "Continue"}
           />
         ) : state.kind === "verify" ? (
           <div className="w-full border-t border-border pt-6">
@@ -460,6 +487,7 @@ function AccessForm({ signup }: { signup: boolean }) {
                     aria-describedby={signup ? "signup-password-help" : undefined}
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
+                    autoFocus={state.kind === "form" && state.termsExpired}
                     required
                     className="h-11 bg-card"
                   />
@@ -471,9 +499,10 @@ function AccessForm({ signup }: { signup: boolean }) {
                 )}
                 {signup && <TurnstileWidget {...captcha.field} />}
                 <div className="pt-1">
-                  <Button
+                  <FocusableButton
                     type="submit"
-                    disabled={submitting || googleSubmitting || captcha.pending}
+                    disabled={googleSubmitting || captcha.pending}
+                    inactive={submitting}
                     className="h-11 w-full"
                   >
                     {submitting ? (
@@ -482,7 +511,7 @@ function AccessForm({ signup }: { signup: boolean }) {
                         {signup ? "Creating account…" : "Signing in…"}
                       </span>
                     ) : signup ? "Create account" : "Sign in"}
-                  </Button>
+                  </FocusableButton>
                 </div>
               </form>
 
