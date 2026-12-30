@@ -4,7 +4,7 @@
  * controls — both are single-expression decisions in the page body that no
  * component-level test would catch if they regressed.
  */
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -109,6 +109,24 @@ describe("Taxonomy page", () => {
   it("resolves a mixed-case taxonomy link to the published node", async () => {
     renderPage(undefined, "/taxonomy?node=L3-AUTH");
     expect(await screen.findByRole("region", { name: "Example section" })).toBeTruthy();
+  });
+
+  it.each([
+    ["after it opened from the tree", "/taxonomy", "Authorized Capital"],
+    ["after a direct visit", "/taxonomy?node=l3-auth", "Authorized Capital"],
+    ["after a link in the sheet showed another entry", "/taxonomy", "Capital Structure"],
+  ])("returns focus from the phone sheet to its entry %s", async (_when, path, last) => {
+    renderPage(undefined, path);
+    if (path === "/taxonomy") {
+      const opener = await screen.findByRole("button", { name: "Authorized Capital" }, { timeout: 4000 });
+      opener.focus();
+      fireEvent.click(opener);
+    }
+    const sheet = await screen.findByRole("dialog");
+    await waitFor(() => expect(document.querySelector('[id="taxonomy-l3-l3-auth"]')).toBeTruthy(), { timeout: 4000 });
+    if (last === "Capital Structure") fireEvent.click(within(sheet).getByRole("button", { name: last }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: last })));
   });
 
   it("opens in tree view rather than tile view", () => {
@@ -301,7 +319,7 @@ describe("a level 2 entry without children", () => {
 
   it("links to search in both views and has no empty accordion", async () => {
     renderPage({ taxonomyTree: shallowTree, isLoading: false });
-    expect(screen.getByText("1 categories · 0 groups · 1 types")).toBeTruthy();
+    expect(screen.getByText("1 category · 0 groups · 1 type")).toBeTruthy();
     const link = await screen.findByRole(
       "link",
       { name: "Find Timely Payment in search" },

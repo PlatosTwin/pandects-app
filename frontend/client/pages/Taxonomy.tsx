@@ -37,7 +37,8 @@ import {
   normalizeForTaxonomySearch,
   groupTaxonomyResults,
 } from "@/lib/taxonomy-search";
-import { formatTaxonomyTreeText, taxonomyTextFileName } from "@/lib/taxonomy-export";
+import { countOf, formatTaxonomyTreeText, taxonomyTextFileName } from "@/lib/taxonomy-export";
+import { restoreFocus } from "@/lib/restore-focus";
 import { cn } from "@/lib/utils";
 import { highlightTaxonomyLabel } from "./taxonomy/highlight";
 import { TileAccordionHeader } from "./taxonomy/TileAccordionHeader";
@@ -105,7 +106,9 @@ export default function Taxonomy() {
     setFoldedFamilies(new Set());
   };
   const sheetBody = useRef<HTMLDivElement>(null);
+  const lastEntry = useRef<string | null>(null);
   useEffect(() => {
+    if (selectedId) lastEntry.current = selectedId;
     // Following a parent or child replaces the focused link with a new node.
     if (!selectedId || !sheetBody.current) return;
     sheetBody.current.scrollTop = 0;
@@ -282,6 +285,7 @@ export default function Taxonomy() {
           onClick={() => selectNode(id)}
           aria-label={resultLabel(id)}
           aria-pressed={isSelected}
+          data-taxonomy-entry={id}
           className={cn(
             "grid min-h-11 min-w-0 flex-1 content-center items-baseline gap-x-3 rounded-sm py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring md:min-h-9",
             includeId && "@min-[40rem]:grid-cols-[minmax(0,1fr)_15rem]",
@@ -314,6 +318,7 @@ export default function Taxonomy() {
       onClick={() => selectNode(id)}
       aria-pressed={selectedId === id}
       aria-label={resultLabel(id)}
+      data-taxonomy-entry={id}
     >
       View
     </button>
@@ -336,6 +341,7 @@ export default function Taxonomy() {
           onClick={() => selectNode(id)}
           aria-pressed={isSelected}
           aria-label={resultLabel(id)}
+          data-taxonomy-entry={id}
           className="min-w-0 flex-1 rounded-md px-2 py-1.5 text-left hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className={cn("block wrap-anywhere text-sm font-medium", isSelected && "font-semibold text-primary")}>{renderHighlighted(label)}</span>
@@ -433,7 +439,7 @@ export default function Taxonomy() {
                         {searchResults.length} {searchResults.length === 1 ? "match" : "matches"}
                       </span>
                     ) : (
-                      <>{totals.categories} categories · {totals.groups} groups · {totals.types} types</>
+                      <>{countOf(totals.categories, "category", "categories")} · {countOf(totals.groups, "group")} · {countOf(totals.types, "type")}</>
                     )}
                   </p>
                 ) : null}
@@ -524,9 +530,9 @@ export default function Taxonomy() {
                           {hasQuery ? (resultById.has(entry.id) ? inspectMatch(entry.id) : null) : (
                             <div className="flex items-center gap-2">
                               {entry.groupCount > 0 ? (
-                                <Badge variant="count">{entry.groupCount} Groups</Badge>
+                                <Badge variant="count">{countOf(entry.groupCount, "Group")}</Badge>
                               ) : null}
-                              <Badge variant="count">{entry.typeCount} Types</Badge>
+                              <Badge variant="count">{countOf(entry.typeCount, "Type")}</Badge>
                             </div>
                           )}
                         </div>
@@ -576,7 +582,7 @@ export default function Taxonomy() {
                                       ) : null}
                                     </div>
                                     {hasQuery ? (resultById.has(child.id) ? inspectMatch(child.id) : null) : (
-                                      <Badge variant="count">{child.children.length} Types</Badge>
+                                      <Badge variant="count">{countOf(child.children.length, "Type")}</Badge>
                                     )}
                                   </div>
                                 </TileAccordionHeader>
@@ -660,6 +666,18 @@ export default function Taxonomy() {
             side="bottom"
             className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden rounded-t-2xl p-0"
             aria-describedby={undefined}
+            // The address opens the sheet, so it can have no opener, and a link
+            // in the sheet can show another entry than the one that opened it.
+            onCloseAutoFocus={(event) => {
+              const entry = Array.from(document.querySelectorAll<HTMLElement>("[data-taxonomy-entry]"))
+                .find((button) => button.dataset.taxonomyEntry === lastEntry.current);
+              if (entry) {
+                event.preventDefault();
+                entry.focus({ preventScroll: true });
+              } else {
+                restoreFocus(() => document.getElementById("main-content"));
+              }
+            }}
           >
             <SheetTitle className="shrink-0 border-b px-5 py-4 pr-14 text-base">Taxonomy</SheetTitle>
             <div
