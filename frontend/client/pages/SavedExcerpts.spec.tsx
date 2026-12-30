@@ -361,12 +361,16 @@ describe("Saved excerpts", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save note" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "First, then more" } });
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
     fireEvent.click(screen.getByRole("button", { name: "Save note" }));
     expect(await screen.findByText("First, then more", { ignore: "textarea" })).toBeTruthy();
     expect(vi.mocked(api.patchFavorite).mock.calls.at(-1)).toEqual(
       ["f1", { note: "First, then more", base_note: "First" }],
     );
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit note" })));
+    // The user can have scrolled on while the save ran.
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+    focus.mockRestore();
   });
 
   it("requires confirmation and removes the favorite only after the server succeeds", async () => {

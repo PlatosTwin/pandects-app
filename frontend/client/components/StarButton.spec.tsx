@@ -668,6 +668,26 @@ it("does not warn about this tab's own note after its answer was lost", async ()
   expect(api.patchFavorite).toHaveBeenLastCalledWith("f", { note: "First, then more", base_note: "First" });
 });
 
+it.each([
+  ["the server refused that save", [new ApiError({ message: "Sign in again.", status: 401 })]],
+  ["a newer note was shown since then", [new Error("offline"), changedNote("Theirs")]],
+])("warns about a note equal to an earlier save when %s", async (_, failures) => {
+  show();
+  editStar();
+  fireEvent.change(await screen.findByLabelText("Favorite note"), { target: { value: "First" } });
+  for (const failure of failures) {
+    api.patchFavorite.mockRejectedValueOnce(failure);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toHaveProperty("disabled", false));
+  }
+  const saves = api.patchFavorite.mock.calls.length;
+  api.patchFavorite.mockRejectedValueOnce(changedNote("First"));
+  fireEvent.change(screen.getByLabelText("Favorite note"), { target: { value: "Second" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("First"));
+  expect(api.patchFavorite).toHaveBeenCalledTimes(saves + 1);
+});
+
 it("warns when an unsaved Favorites draft started from an older note than the star just read", async () => {
   showBothEditors();
   fireEvent.click(screen.getByText("Reader"));

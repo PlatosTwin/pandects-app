@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useSyncExternalStore } from "react";
 import { useFavorites, type NoteDraft, type NoteDraftStore } from "@/contexts/FavoritesContext";
+import { isApiError } from "@/lib/api/client";
 import { patchFavorite, type Favorite } from "@/lib/favorites-api";
 import { noteConflict, restoreFocus } from "./helpers";
 import { updateFavoriteInLists } from "./update-favorite-in-lists";
@@ -9,6 +10,12 @@ export function updateNoteDraft(store: NoteDraftStore, id: string, next?: NoteDr
   if (next) store.items.set(id, next);
   else store.items.delete(id);
   store.listeners.forEach(notify => notify());
+}
+
+/** A failed save can still have reached the server, unless the server refused it. */
+export function noteAfterFailure(pending: NoteDraft, error: unknown, note: string | null): NoteDraft {
+  const refused = isApiError(error) && error.status >= 400 && error.status < 500;
+  return { ...pending, sent: refused ? pending.sent : note, status: "failed" };
 }
 
 /** Save over the note that the draft started from, or over this tab's own earlier save whose answer was lost. */
@@ -57,8 +64,9 @@ export function useNoteDraft(userId: string, fav: Favorite) {
       if (saved) updateFavoriteInLists(client, userId, fav, { note: saved.note, updated_at: saved.updated_at });
       if (current() !== pending) return;
       // Keep the text. The next save replaces the note that the message shows.
-      const sent = pending.text.trim() || null;
-      update(saved ? { ...pending, base: saved.note, status: "conflict" } : { ...pending, sent, status: "failed" });
+      update(saved
+        ? { ...pending, base: saved.note, sent: undefined, status: "conflict" }
+        : noteAfterFailure(pending, error, pending.text.trim() || null));
     },
   });
 

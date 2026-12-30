@@ -16,7 +16,7 @@ import { NoteSaveError } from "@/components/favorites/NoteSaveError";
 import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import { noteConflict } from "@/components/favorites/helpers";
 import { updateFavoriteInLists } from "@/components/favorites/update-favorite-in-lists";
-import { patchNote, updateNoteDraft } from "@/components/favorites/use-note-draft";
+import { noteAfterFailure, patchNote, updateNoteDraft } from "@/components/favorites/use-note-draft";
 import {
   Select,
   SelectContent,
@@ -296,7 +296,9 @@ function StarControl({
       if (draft && draft.base !== details.note) {
         // The draft started from an older note. Show the newer one before a save replaces it.
         // This tab's own save, whose answer was lost, is not news.
-        draft = { ...draft, base: details.note, status: details.note === draft.sent ? draft.status : "conflict" };
+        draft = details.note === draft.sent
+          ? { ...draft, base: details.note }
+          : { ...draft, base: details.note, sent: undefined, status: "conflict" };
         updateNoteDraft(noteDrafts, details.id, draft);
       }
       setOriginal({ ...details, request, draft });
@@ -391,8 +393,8 @@ function StarControl({
           if (saved) updateFavoriteInLists(client, userId, saved, { note: saved.note, updated_at: saved.updated_at });
           if (pending?.status === "saving" && noteDrafts.items.get(original.id) === pending) {
             const failed: NoteDraft = saved
-              ? { ...pending, base: saved.note, status: "conflict" }
-              : { ...pending, sent: patch.note, status: "failed" };
+              ? { ...pending, base: saved.note, sent: undefined, status: "conflict" }
+              : noteAfterFailure(pending, error, patch.note ?? null);
             updateNoteDraft(noteDrafts, original.id, failed);
             if (original.request === openRequest.current) {
               setOriginal({ ...original, note: failed.base, draft: failed });
