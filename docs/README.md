@@ -40,7 +40,7 @@ Build the docs site:
 yarn build
 ```
 
-When the backend OpenAPI changes, run both commands below or use `make regen-api` from the repository root. The generator skips existing pages, so a regular build alone can leave old parameter descriptions in the API reference.
+When the backend OpenAPI changes, run both commands below or use `make regen-api` from the repository root. The docs build regenerates the pages too, and CI fails when the committed copies differ.
 
 ```bash
 yarn clean-api
