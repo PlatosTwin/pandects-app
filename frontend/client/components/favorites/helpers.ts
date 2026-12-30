@@ -3,6 +3,7 @@ import type { components } from "@shared/api.gen";
 import { buildAgreementHref, withExcerpt } from "@/lib/agreement-links";
 import { isApiError } from "@/lib/api/client";
 import type { Favorite, FavoriteTag } from "@/lib/favorites-api";
+import { searchText } from "@/lib/normalized-matches";
 
 import type { AgreementMetadata, FavoriteFilters, Filter } from "./types";
 
@@ -71,8 +72,8 @@ export function filterFavorites(
   const yearMax = filters.yearMax.trim() ? Number(filters.yearMax) : null;
   const sizeMin = filters.sizeMinUsd.trim() ? Number(filters.sizeMinUsd) : null;
   const sizeMax = filters.sizeMaxUsd.trim() ? Number(filters.sizeMaxUsd) : null;
-  const targetQ = filters.target.trim().toLowerCase();
-  const acquirerQ = filters.acquirer.trim().toLowerCase();
+  const targetQ = searchText(filters.target);
+  const acquirerQ = searchText(filters.acquirer);
 
   return favorites.filter((fav) => {
     if (activeProjectId !== null && !belongsToProject(fav, activeProjectId)) return false;
@@ -85,21 +86,10 @@ export function filterFavorites(
     const agreement = fav.agreement_uuid
       ? (agreementByUuid[fav.agreement_uuid] ?? null)
       : null;
-    const ctxTarget = (
-      agreement?.target ??
-      (typeof fav.context?.target === "string" ? (fav.context.target as string) : "")
-    )
-      .toString()
-      .toLowerCase();
-    const ctxAcquirer = (
-      agreement?.acquirer ??
-      (typeof fav.context?.acquirer === "string" ? (fav.context.acquirer as string) : "")
-    )
-      .toString()
-      .toLowerCase();
-
-    if (targetQ && !ctxTarget.includes(targetQ)) return false;
-    if (acquirerQ && !ctxAcquirer.includes(acquirerQ)) return false;
+    const target = agreement?.target ?? contextString(fav, "target") ?? "";
+    const acquirer = agreement?.acquirer ?? contextString(fav, "acquirer") ?? "";
+    if (targetQ && !searchText(target).includes(targetQ)) return false;
+    if (acquirerQ && !searchText(acquirer).includes(acquirerQ)) return false;
 
     if (yearMin !== null || yearMax !== null) {
       const year = agreement?.year ?? null;

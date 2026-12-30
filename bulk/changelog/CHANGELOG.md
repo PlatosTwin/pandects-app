@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-102 changes: 2 breaking, 48 notable, 52 minor.
+103 changes: 2 breaking, 48 notable, 53 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
-| API | 1 | 19 | 16 | 36 |
+| API | 1 | 19 | 17 | 37 |
 | MCP | 1 | 19 | 23 | 43 |
 | Docs | – | 1 | 7 | 8 |
 | Pipeline | – | 7 | 5 | 12 |
@@ -260,7 +260,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (52)
+### Minor (53)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -327,6 +327,10 @@ the MCP surface. Machine-readable version:
 - **API:** A phrase search is faster when its sort changes from date to target, acquirer, or value.
 
   This applies to GET /v1/sections and GET /v1/search/agreements with a phrase in text_query, and to the MCP tool search_sections. Agreement search is the only one with a sort by value. Such a request can now return an exact total_count where it returned an approximate one before. A very common phrase can still take long or return 422.
+
+- **API:** GET /v1/agreements/{agreement_uuid}/reader-index gives anonymous callers the use count of each term.
+
+  When is_redacted is true, each term has a new field, use_count: how often the whole agreement uses the term. The uses map still lists only the uses in visible text.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 

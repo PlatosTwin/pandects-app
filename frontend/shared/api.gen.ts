@@ -1631,6 +1631,8 @@ export interface components {
             decls: components["schemas"]["ReaderTermDecl"][];
             /** @description `high`, or `low` for common words like "Law". */
             confidence: string;
+            /** @description With `is_redacted`: how often the whole agreement uses the term, hidden text included. */
+            use_count?: number;
         };
         ReaderXref: {
             at: components["schemas"]["ReaderAnchor"];
