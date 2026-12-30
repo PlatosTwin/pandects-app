@@ -749,6 +749,24 @@ describe("Favorites page", () => {
     expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledOnce();
   });
 
+  it("offers another destination when a project to delete lost its first one", async () => {
+    const project = { id: "p1", name: "Gone", color: "blue", sort_order: 0, is_default: false, created_at: null } as const;
+    const work = { ...project, id: "p2", name: "Work", sort_order: 1 };
+    const other = { ...project, id: "p3", name: "Other", sort_order: 2 };
+    api.listFavorites.mockResolvedValue([fav({ project_id: "p2" })]);
+    api.listFavoriteProjects.mockResolvedValueOnce([project, work, other]).mockResolvedValueOnce([work, other]);
+    api.deleteProject.mockReset().mockRejectedValueOnce(gone("projects"))
+      .mockResolvedValueOnce({ deleted: true, reassigned_to_project_id: "p3", moved: 1 });
+    await renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Delete project Work" }));
+    expect(screen.getByRole("alertdialog").textContent).toContain('moves its favorites to "Gone"');
+    fireEvent.click(screen.getByRole("button", { name: "Delete project" }));
+    await waitFor(() => expect(screen.getByRole("alertdialog").textContent).toContain('moves its favorites to "Other"'));
+    fireEvent.click(screen.getByRole("button", { name: "Delete project" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(api.deleteProject.mock.calls).toEqual([["p2", "p1"], ["p2", "p3"]]);
+  });
+
   it("shows the items again when another device removed the tag of a filter", async () => {
     const tag = { id: "t", name: "Review", color: "amber" } as const;
     api.listTags.mockResolvedValueOnce([tag]);

@@ -92,10 +92,12 @@ export function ProjectSidebar({
   const stacked = useMediaQuery("(max-width: 1023px)");
   const [expanded, setOpen] = useState<boolean>();
   const open = expanded ?? !stacked;
-  const [pendingDelete, setPendingDelete] = useState<{
-    project: FavoriteProject;
-    target: FavoriteProject;
-  } | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  // Another device can remove either project while the dialog is open. The dialog
+  // names the destination that is left, or closes.
+  const deletingProject = projects.find(({ id }) => id === deleting);
+  const destination = projects.find(({ id }) => id !== deleting);
+  const pendingDelete = deletingProject && destination ? { project: deletingProject, target: destination } : null;
 
   const allProjects = useRef<HTMLButtonElement>(null);
 
@@ -148,8 +150,7 @@ export function ProjectSidebar({
   };
 
   const requestDelete = (project: FavoriteProject) => {
-    const target = projects.find((candidate) => candidate.id !== project.id);
-    if (!target) {
+    if (projects.length < 2) {
       toast({
         title: "Create another project first",
         description:
@@ -158,7 +159,7 @@ export function ProjectSidebar({
       });
       return;
     }
-    setPendingDelete({ project, target });
+    setDeleting(project.id);
   };
 
   const handleConfirmDelete = async () => {
@@ -171,7 +172,7 @@ export function ProjectSidebar({
       if (activeProjectId === project.id) {
         onSelectProject(result.reassigned_to_project_id);
       }
-      setPendingDelete(null);
+      setDeleting(null);
     } catch (error) {
       refreshSavedIfGone(client, error);
       toast({ title: "Couldn't delete project", description: errorMessage(error, "Please try again."), variant: "destructive" });
@@ -350,7 +351,7 @@ export function ProjectSidebar({
       <ConfirmDeleteDialog
         open={pendingDelete !== null}
         onOpenChange={(nextOpen) => {
-          if (!nextOpen && !busy) setPendingDelete(null);
+          if (!nextOpen && !busy) setDeleting(null);
         }}
         title="Delete project?"
         description={

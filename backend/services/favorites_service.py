@@ -573,7 +573,9 @@ def delete_project(
         raise FavoritesError(404, "Project not found.")
     if reassign_project_id:
         target = _owned_project(deps, user_id=user_id, project_id=reassign_project_id)
-        if target is None or target.id == project.id:
+        if target is None:
+            raise FavoritesError(404, "Project not found.")
+        if target.id == project.id:
             raise FavoritesError(400, "Choose a different project to reassign favorites.")
     else:
         default_project = ensure_default_project(deps, user_id=user_id)

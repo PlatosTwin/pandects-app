@@ -983,6 +983,16 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
         ).get_json()["favorites"]
         self.assertEqual({fav["id"] for fav in favs}, set(fav_ids))
 
+    def test_deleting_a_project_tells_a_missing_destination_from_a_wrong_one(self):
+        client = self._client_with_bearer()
+        created = client.post("/v1/me/favorite-projects", json={"name": "Diligence"})
+        path = f"/v1/me/favorite-projects/{created.get_json()['project']['id']}"
+        gone = "11111111-1111-1111-1111-111111111111"
+        # The site reads its lists again after a 404, and then offers another destination.
+        self.assertEqual(client.delete(f"{path}?reassign_project_id={gone}").status_code, 404)
+        self.assertEqual(client.delete(f"{path}?reassign_project_id={path[-36:]}").status_code, 400)
+        self.assertEqual(client.delete(path).status_code, 200)
+
     def test_project_user_isolation(self):
         client_a = self._client_with_bearer()
         token_b = self._create_user_and_bearer(email="b@example.com")
