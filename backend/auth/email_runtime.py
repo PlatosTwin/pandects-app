@@ -17,7 +17,7 @@ from urllib.request import Request
 from flask import abort, current_app
 
 from backend.core.config import SUPPORT_CONTACT_EMAIL
-from backend.core.runtime_utils import urlopen_read_bytes as _urlopen_read_bytes
+from backend.core.runtime_utils import http_error_body, urlopen_read_bytes as _urlopen_read_bytes
 
 
 def is_deleted_account_email(email: object) -> bool:
@@ -292,12 +292,8 @@ def _send_resend_email(
         _ = _urlopen_read_bytes(req, timeout=15)
         return True
     except HTTPError as e:
-        try:
-            details = e.read().decode("utf-8", errors="replace")
-        except Exception:
-            details = ""
         current_app.logger.error(
-            "Resend email delivery failed (HTTP %s): %s", e.code, details
+            "Resend email delivery failed (HTTP %s): %s", e.code, http_error_body(e)
         )
         if raise_on_error:
             raise
