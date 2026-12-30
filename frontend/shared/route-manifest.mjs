@@ -24,7 +24,7 @@ const ROUTE_MANIFEST = [
     pathname: "/",
     title: "Free merger agreement database from SEC filings | Pandects",
     description:
-      "Search a free M&A database of merger and acquisition agreements filed with the SEC since 2000. Read deal terms and clauses, use the API, or download it all.",
+      "A free M&A database of agreements filed with the SEC since 2000. Search deal terms and clauses on the site, by MCP, or by REST API, or download the database.",
     pageType: "WebSite",
     pageName: "Pandects",
     sitemap: true,
@@ -64,9 +64,9 @@ const ROUTE_MANIFEST = [
     pathname: "/bulk-data",
     title: "Merger agreement dataset: free SQL download | Pandects",
     description:
-      "Download a free dataset of M&A agreements filed with the SEC since 2000: full text, sections, deal terms, and counsel, as MariaDB dumps under the ODbL.",
+      "Download a free dataset of M&A agreements filed with the SEC since 2000: full text, sections, deal terms, and counsel, as MariaDB dumps with checksums.",
     pageType: "WebPage",
-    pageName: "Merger agreement dataset: free SQL download",
+    pageName: "Merger agreement dataset",
     sitemap: true,
     releaseData: true,
     renderStrategy: "prerender",
@@ -163,6 +163,7 @@ const ROUTE_MANIFEST = [
     pageType: "AboutPage",
     pageName: "About the Pandects M&A database",
     sitemap: true,
+    releaseData: true,
     renderStrategy: "prerender",
     prerenderFilename: "about.html",
     changefreq: "monthly",

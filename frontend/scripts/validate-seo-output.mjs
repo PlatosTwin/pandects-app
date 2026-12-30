@@ -44,12 +44,14 @@ for (const route of SITEMAP_ROUTES) {
     `Invalid or missing sitemap URL for ${route.pathname}.`);
 }
 
-const releaseDate = dumps[0].timestamp.slice(7, 17);
+// Listed here apart from the manifest, so that a wrong flag there fails.
+const releasePages = ["/", "/about", "/agreement-index", "/bulk-data", "/leaderboards", "/trends-analyses"];
+const [, releaseDate] = dumps[0].timestamp.match(/^public_(\d{4}-\d{2}-\d{2})_/);
 for (const entry of sitemap.match(/<url>[\s\S]*?<\/url>/g) ?? []) {
   const loc = entry.match(/<loc>(.*?)<\/loc>/)[1];
   const lastmod = entry.match(/<lastmod>(.*?)<\/lastmod>/)?.[1];
-  const route = SITEMAP_ROUTES.find(({ pathname }) => PUBLIC_ORIGIN + pathname === loc);
-  assert(lastmod === (route?.releaseData ? releaseDate : undefined), `Wrong sitemap date for ${loc}.`);
+  const dated = releasePages.some((pathname) => PUBLIC_ORIGIN + pathname === loc);
+  assert(lastmod === (dated ? releaseDate : undefined), `Wrong sitemap date for ${loc}.`);
 }
 const titles = PRERENDER_ROUTES.filter((route) => route.indexable).map((route) => route.title);
 assert(new Set(titles).size === titles.length, "Two indexable pages share a title.");
