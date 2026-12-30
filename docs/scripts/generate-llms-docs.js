@@ -257,7 +257,7 @@ for (const g of GUIDES) {
   llmsTxt.push(`- [${g.title}](${guideUrl(g.relPath)})${desc}`);
 }
 llmsTxt.push("");
-llmsTxt.push("## API Reference");
+llmsTxt.push("## API reference");
 llmsTxt.push("");
 llmsTxt.push(`- [OpenAPI spec](${SPEC_URL})`);
 for (const ep of endpoints) {

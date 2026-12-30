@@ -11,6 +11,7 @@ import {
   PROJECT_LINKS,
   SEARCH_LINK,
   linkKey,
+  trackedName,
   type InternalNavLink,
   type NavLinkItem,
 } from "@/components/navigation-links";
@@ -65,7 +66,7 @@ function NavigationMobileMenuComponent({ trigger, open, onOpenChange }: MenuProp
         active={isActive(link)}
         onClick={() =>
           trackEvent(event, {
-            nav_item: link.label,
+            nav_item: trackedName(link),
             from_path: location.pathname,
             to_path: linkKey(link),
           })

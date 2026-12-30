@@ -22,7 +22,6 @@ from backend.core.deps import AccessContextProtocol, AgreementsDeps, SectionsSer
 from backend.services.search_counts import build_search_count_cache_key, known_exact_count, remember_exact_count
 from backend.services.dumps import current_dump_version_token
 from backend.services.search_count_policy import (
-    estimated_query_row_count,
     sections_total_count_metadata,
 )
 from backend.services.text_search_plans import (
@@ -34,6 +33,7 @@ from backend.services.text_search_plans import (
     build_section_text_phrase_expression,
     fetch_with_text_plan_race,
     is_text_plan_exhausted_error,
+    text_plan_cache_key,
 )
 from backend.schemas.sections import SectionsArgsPayload
 from backend.models.main_db import (
@@ -240,31 +240,6 @@ def _sections_interpretation_payload(
         "heuristics_used": [],
         "notes": notes,
     }
-
-
-def _count_with_timeout_fallback(
-    deps: SectionsServiceDeps,
-    *,
-    query: Any,
-    cache_key: str | None,
-) -> tuple[int | None, bool]:
-    """Exact COUNT(*) when it fits the budget, otherwise an optimizer estimate.
-
-    A common phrase can match a sixth of the corpus, where an exact count costs
-    far more than the page it accompanies. Returns (count, is_exact); the count
-    is None only when the estimate is also unavailable.
-    """
-    counted = budgeted_exact_count(
-        deps.db,
-        cached_exact_query_count=deps._cached_exact_query_count,
-        query=query,
-        cache_key=cache_key,
-    )
-    if counted is not None:
-        return counted, True
-    # EXPLAIN reports rows=1 for a FULLTEXT plan, so this is None for exactly the
-    # phrases that need it most; callers fall back to a page-derived lower bound.
-    return estimated_query_row_count(deps, query), False
 
 
 class _SectionQueries(NamedTuple):
@@ -480,14 +455,15 @@ def _section_total_count(
     # For an empty page beyond the end, the offset is an upper bound. A count
     # of broader phrase candidates can exceed it, so count actual matches.
     use_candidates = count_mode == "auto" and has_next
-    counted, counted_exactly = _count_with_timeout_fallback(
-        deps,
+    counted = budgeted_exact_count(
+        deps.db,
+        cached_exact_query_count=deps._cached_exact_query_count,
         query=queries.text_count_query if use_candidates else queries.count_query,
         cache_key=f"{count_cache_key}:fulltext-candidates" if use_candidates else count_cache_key,
     )
-    if counted_exactly:
+    if counted is not None:
         if use_candidates and queries.phrase_mode:
-            if cast(int, counted) <= _PHRASE_RECOUNT_MAX_CANDIDATES:
+            if counted <= _PHRASE_RECOUNT_MAX_CANDIDATES:
                 phrase_total = budgeted_exact_count(
                     deps.db,
                     cached_exact_query_count=deps._cached_exact_query_count,
@@ -497,12 +473,9 @@ def _section_total_count(
                 )
                 if phrase_total is not None:
                     return phrase_total, False, "query_count"
-            return cast(int, counted), True, "fulltext_candidate_count"
-        return cast(int, counted), False, "query_count"
+            return counted, True, "fulltext_candidate_count"
+        return counted, False, "query_count"
 
-    # EXPLAIN can report one row for a FULLTEXT plan despite a full page.
-    if counted is not None and (counted > page_end) == has_next:
-        return counted, True, "table_estimate"
     return (page_end + 1 if has_next else 0), True, "filtered_lower_bound"
 
 
@@ -635,7 +608,10 @@ def _select_section_page(
             fulltext_query=queries.page_query,
             date_scan_query=queries.alternate_query,
             filtered_terms=not queries.phrase_mode,
-            cache_key=count_cache_key,
+            # The filtered term plan reads every match for its total in any order.
+            cache_key=text_plan_cache_key(
+                count_cache_key, sort_by=parsed_args["sort_by"], sort_direction=parsed_args["sort_direction"]
+            ) if queries.phrase_mode else count_cache_key,
             offset=offset,
             limit=page_size + 1,
         )

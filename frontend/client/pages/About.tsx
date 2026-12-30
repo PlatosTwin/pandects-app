@@ -140,7 +140,7 @@ export default function About() {
           >
             <span>
               <span className="font-medium tracking-tight underline-offset-4 group-hover:underline">
-                Agreement Index
+                Agreement index
               </span>
               <span className="block text-sm text-muted-foreground">
                 Browse by filing year, deal type, or processing status.

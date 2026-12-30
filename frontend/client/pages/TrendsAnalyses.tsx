@@ -34,7 +34,7 @@ export default function TrendsAnalyses() {
   return (
     <PageShell
       layout="data"
-      title="Trends & Analyses"
+      title="Trends & analyses"
       description={
         <span className="prose-copy">
           Compare public and private targets, buyer types, and industry pairings in
@@ -51,8 +51,8 @@ export default function TrendsAnalyses() {
         {!loading && !error && ownership ? (
           <Tabs defaultValue="ownership">
             <TabsList className="flex w-fit gap-4 rounded-none border-0 bg-transparent p-0 sm:gap-7">
-              <TabsTrigger className={tabClassName} value="ownership">Ownership Structure</TabsTrigger>
-              <TabsTrigger className={tabClassName} value="industry" disabled={!data}>Industry Dynamics</TabsTrigger>
+              <TabsTrigger className={tabClassName} value="ownership">Ownership structure</TabsTrigger>
+              <TabsTrigger className={tabClassName} value="industry" disabled={!data}>Industry dynamics</TabsTrigger>
             </TabsList>
             <TabsContent value="ownership" className="mt-4">
               <OwnershipStructurePanel ownership={ownership} />

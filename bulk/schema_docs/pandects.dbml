@@ -7,7 +7,7 @@ Project pandects {
   Note: '''
     Schema of the Pandects public bulk dump — every table in
     https://bulk.pandects.org/dumps/latest.sql.gz.
-    Full column reference: https://pandects.org/docs (Bulk Data Schema guide).
+    Full column reference: https://pandects.org/docs (Bulk data schema guide).
   '''
 }
 

@@ -1,7 +1,7 @@
 ---
 id: technical-details
 title: Pandects MCP tools and technical reference
-sidebar_label: Technical Details
+sidebar_label: Technical details
 description: Choose a Pandects MCP tool, filter SEC filings, interpret counts, and troubleshoot OAuth or JSON-RPC errors.
 sidebar_position: 3
 ---
@@ -163,7 +163,7 @@ For a verified release, Pandects reuses section totals and lists of industry cod
 | `sections` | Indexed sections available through `search_sections`. |
 | `pages` | Pages across eligible ingested filings, including those without verified current XML. Invalid filings and unverified gated agreements are excluded. |
 
-The page and agreement counts cover different populations. Dividing them would give a misleading average. The [Agreement Index](https://pandects.org/agreement-index) distinguishes searchable and ingested agreements. Use `get_agreement_trends` for aggregate analysis.
+The page and agreement counts cover different populations. Dividing them would give a misleading average. The [Agreement index](https://pandects.org/agreement-index) distinguishes searchable and ingested agreements. Use `get_agreement_trends` for aggregate analysis.
 
 `get_agreement_trends` groups industries by name. For example, NAICS codes 22 and 221 both appear as Utilities. Their agreement counts and reported values add together within each year and each target and acquirer pairing. If a code has no entry in the catalog, Pandects uses its two-digit sector. If the sector is also missing, the report keeps the original code.
 

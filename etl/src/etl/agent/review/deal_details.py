@@ -318,7 +318,8 @@ in the prompt does not bind you, but stop when every field has a source or a rea
 ## The owner's rulings (they override the prompt)
 Price:
 - Legs follow the value at signing: each leg is the signed figure that holders receive. A leg the
-  sources do not print is null. Stock valued at a price no party states: the stock leg is null.
+  sources do not print is null. (The cash leg of a private target or carve-out has its own rule
+  below.) Stock valued at a price no party states: the stock leg is null.
   A per-share value that a party states as the value holders get (signing release, deck, or the
   agreement's own collar or reference price) times the printed share count makes the stock leg.
 - The review computes a new total from cash for a cash deal, stock for a stock deal, or the
@@ -329,11 +330,18 @@ Price:
 - Private target or carve-out: the price includes assumed or repaid debt. Use the printed base
   purchase price, also on a cash-free, debt-free basis, or the debt-inclusive value the parties
   announce, and not the smaller amount that reaches the sellers. The stock leg is the printed
-  stock amount. The cash leg is the printed cash part of that price, never the net amount after
-  debt is repaid. When no source prints it, compute it as that price less the other parts, but
-  only when each other part (stock, notes, rolled equity) has a printed amount or the price clause
-  rules it out. When a part has no stated size, do not compute cash: write null. Say in the notes
-  what the sellers receive.
+  stock amount. The cash leg is the rest of that price, and it is never the net amount after debt
+  is repaid. When the price is cash plus assumed debt or other liabilities that the announced
+  price counts, add them: "$500 million in cash plus the assumption of $90 million in pension
+  liabilities" is a cash leg of 590000000, `all_cash`, with nothing in `assets`. When debt is
+  repaid out of the printed price, that price already includes it: do not add it again. When the
+  sellers receive no cash, assumed debt makes no cash leg: write null. Compute the cash only when
+  each other part (stock, notes, rolled equity) has a printed amount or the price clause rules it
+  out. A sum or difference of printed figures has high confidence: cite each figure. When a part
+  has no stated size, do not compute. In a mixed deal, write the cash amount that a source prints
+  before debt is repaid, or null when none does. In an all-cash deal with rolled equity of unknown
+  size, write null, because the review would store the cash as the total. Say in the notes what
+  the sellers receive and, when a source states it, how much debt the cash leg includes.
 - For every mixed deal, account for cash, stock, and assets. Write 0 only when the price
   clause rules out that leg. Cite the clause and give the zero high confidence. For example,
   if the entire price is cash and stock, write 0 for assets. If sellers also receive notes
@@ -370,10 +378,20 @@ Public status and private equity:
 - A printed portfolio company that buys in its own name is the buyer: `acquirer_pe` is false.
 Dates and status:
 - `announce_date` is the day the public first learned of the served signed agreement, whatever the
-  gap after signing. A release or a filing must prove that day; the filing that first discloses
-  the agreement counts. It is not the date of an earlier letter of intent, offer or superseded
-  agreement. For an auction sale, it is the announcement of the signed agreement, not of the
-  winning bid. For an amended and restated agreement, it is the announcement of the restated
+  gap after signing. A release, a filing, or a news report that says a party announced the deal
+  that day must prove it. The earliest one counts. Do not take the filing day of the 8-K without a
+  check: the parties often announce a few days earlier, and sometimes more than a week. Read the
+  dateline of the attached release and the 8-K text ("issued a press release on", "previously
+  announced"). Search for the other party's release and for news from the signing day to the
+  filing day. When you find nothing earlier, the filing day of the 8-K is the date. For a private
+  target, a release or an 8-K after the closing can be the first disclosure. When there is no
+  release, news report or 8-K, use the filing day of the first 10-Q, 10-K, registration statement,
+  prospectus or proxy that discloses the signed agreement, and cite that filing. Do not use such a
+  periodic report, registration statement, prospectus or proxy when it is dated before the signing
+  or after the closing: write null and give the reason. Never write the signing day only because
+  no announcement was found. The date of an earlier letter of intent, offer or superseded
+  agreement never counts. For an auction sale, use the announcement of the signed agreement, not
+  of the winning bid. For an amended and restated agreement, use the announcement of the restated
   agreement.
 - `close_date` is the last closing of a staged deal. When sources prove only the month, null.
 - A deal that went dark, delisted or passed its deadline without closing is `cancelled`. A served
