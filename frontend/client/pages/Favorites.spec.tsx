@@ -740,6 +740,18 @@ describe("Favorites page", () => {
     expect(api.bulkMoveFavorites).toHaveBeenCalledOnce();
   });
 
+  it("shows a new project whose answer was lost", async () => {
+    const project = { id: "p1", name: "Work", color: "blue", sort_order: 0, is_default: true, created_at: null } as const;
+    api.listFavorites.mockResolvedValue([fav({})]);
+    api.listFavoriteProjects.mockResolvedValueOnce([project]).mockResolvedValueOnce([project, { ...project, id: "p2", name: "New" }]);
+    api.createProject.mockRejectedValueOnce(new ApiError({ status: 0, code: "network", message: "Unable to reach the server." }));
+    await renderPage();
+    const input = screen.getByLabelText("New project name");
+    fireEvent.change(input, { target: { value: "New" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(await screen.findByRole("button", { name: "Edit project New" })).toBeTruthy();
+  });
+
   it("loads current rows when a tag is renamed before the initial list arrives", async () => {
     const original = { id: "t", name: "Review", color: "amber" } as const;
     const updated = { ...original, name: "Reviewed" };

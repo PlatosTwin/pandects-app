@@ -21,7 +21,7 @@ import { refreshSavedIfGone } from "./refresh-saved";
 import { restoreFocus } from "@/lib/restore-focus";
 import { changedLabel, isNameSubmitKey, MAX_PROJECT_NAME_LENGTH } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
-import { errorMessage } from "@/lib/api/client";
+import { errorMessage, isApiError } from "@/lib/api/client";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { type FavoriteProject, type TagColor } from "@/lib/favorites-api";
 
@@ -82,7 +82,7 @@ export function ProjectSidebar({
 }) {
   const { toast } = useToast();
   const client = useQueryClient();
-  const { createProject, updateProject, removeProject } = useFavorites();
+  const { createProject, updateProject, removeProject, projectCatalog } = useFavorites();
   const [newName, setNewName] = useState("");
   const [newColor, setNewColor] = useState<TagColor>("blue");
   const [editing, setEditing] = useState<FavoriteProject | null>(null);
@@ -122,6 +122,8 @@ export function ProjectSidebar({
       setNewName("");
       setNewColor("blue");
     } catch (error) {
+      // The project can exist although its answer was lost. Show it before a second try.
+      if (isApiError(error) && error.isNetworkError) void projectCatalog.refetch();
       toast({ title: "Couldn't create project", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setBusy(false);
