@@ -57,6 +57,7 @@ import { useExcerptPins } from "@/components/reader/use-excerpt-pins";
 import { useReaderFind } from "@/components/reader/use-reader-find";
 import { useReaderHistory } from "@/components/reader/use-reader-history";
 import { decodeXmlEntities } from "@/lib/text-utils";
+import { useKeepPlace } from "@/components/reader/use-keep-place";
 import { useReaderJump } from "@/components/reader/use-reader-jump";
 import { useSearchMatches } from "@/components/reader/use-search-matches";
 import { useSectionTypeFilter } from "@/components/reader/use-section-type-filter";
@@ -236,6 +237,8 @@ export function AgreementReader({
     currentPosition,
     holdsFocus,
   });
+
+  useKeepPlace({ contentRef, measureBottom, docReady });
 
   // A new focus (e.g. a pasted section link within the same agreement)
   // becomes the current match.
