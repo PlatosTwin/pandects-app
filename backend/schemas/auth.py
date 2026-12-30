@@ -35,6 +35,14 @@ class AuthPasswordResetConfirmSchema(Schema):
     user_id = fields.Str(required=True)
     code = fields.Str(required=True)
     password = fields.Str(required=True)
+    sign_out_only = fields.Bool(
+        metadata={
+            "description": (
+                "Send true after a `sign_out_incomplete` error to repeat only the sign-out. "
+                "The password does not change again."
+            )
+        }
+    )
 
 
 class AuthExternalSubjectLinkSchema(Schema):

@@ -158,12 +158,12 @@ describe("Header first interaction", () => {
     await waitFor(() => expect(document.activeElement).toBe(menuButton()));
   });
 
-  it("moves focus to the page after a link in the Data menu", async () => {
-    renderHeader(true);
-    const data = screen.getByRole("button", { name: "Data" });
-    data.focus();
-    fireEvent.keyDown(data, { key: "ArrowDown" });
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Bulk Data" }));
+  it.each([["Data", "Bulk Data"], ["Account menu for member@example.org", "Favorites"]])("moves focus to the page after a link in the menu %s", async (menu, link) => {
+    renderHeader(true).authenticate();
+    const button = screen.getByRole("button", { name: menu });
+    button.focus();
+    fireEvent.keyDown(button, { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: link }));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("main")));
   });
 });
