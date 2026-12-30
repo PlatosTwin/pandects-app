@@ -149,14 +149,16 @@ for (const route of PRERENDER_ROUTES) {
     const dataset = JSON.parse(json)["@graph"].find((node) => node["@type"] === "Dataset");
     assert(Boolean(dataset) === (route.pathname === "/bulk-data"), `Wrong dataset markup on ${route.pathname}.`);
     if (dataset) {
-      const files = dataset.distribution.map((file) => file.contentUrl);
-      assert(dataset.version === releaseDate && dataset.dateModified === releaseDate
+      const example = html.match(/href="(\/sample\/[a-z0-9-]+\.csv)"/)?.[1];
+      assert(dataset.version === releases[0].version && dataset.dateModified === releaseDate
         && dataset.temporalCoverage === "2000/.." && dataset.isAccessibleForFree
         && dataset.license === `${PUBLIC_ORIGIN}/license/data`
+        && JSON.parse(json)["@graph"].some((node) => node.mainEntity?.["@id"] === dataset["@id"])
         && dataset.description.includes(index.summary.processed_agreements.toLocaleString("en-US")),
         "Wrong dataset release facts on Bulk Data.");
-      assert(files[0] === "https://bulk.pandects.org/dumps/latest.sql.gz"
-        && fs.existsSync(path.join(spaDir, new URL(files[1]).pathname)), "Wrong dataset files on Bulk Data.");
+      const files = dataset.distribution.map((file) => file.contentUrl);
+      assert(files.join() === [`https://bulk.pandects.org/dumps/${dumps[0].timestamp}.sql.gz`, PUBLIC_ORIGIN + example].join(),
+        "Wrong dataset files on Bulk Data.");
     }
     assert(ids.every(Boolean) && new Set(ids).size === ids.length, `Invalid JSON-LD IDs for ${route.pathname}.`);
   }

@@ -61,7 +61,11 @@ for (const route of PRERENDER_ROUTES) {
   const template = pageTemplate(route.pathname);
   let seo = buildSeoPage(route.pathname, "", PUBLIC_ORIGIN);
   // The page links to the example file, so the two cannot name different ones.
-  if (route.pathname === "/bulk-data") seo = withDataset(seo, rendered.match(/href="(\/sample\/[^"]+\.csv)"/)[1]);
+  if (route.pathname === "/bulk-data") {
+    const example = rendered.match(/href="(\/sample\/[^"]+\.csv)"/)?.[1];
+    if (!example) throw new Error("No /sample/*.csv link on /bulk-data.");
+    seo = withDataset(seo, example);
+  }
   const html = injectSeoDocument(injectRootHtml(template, rendered), seo);
   fs.writeFileSync(path.join(outDir, route.prerenderFilename), html, "utf-8");
 }

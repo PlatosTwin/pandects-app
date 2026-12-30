@@ -1,12 +1,17 @@
+import fs from "node:fs";
+import { parse } from "yaml";
 import index from "../client/data/agreement-index.json" with { type: "json" };
 import dumps from "./published-dumps.json" with { type: "json" };
+
+const { releases } = parse(fs.readFileSync(new URL("../../bulk/changelog/changelog.yml", import.meta.url), "utf8"));
 
 // Google Dataset Search reads this from the served page. It is added in the
 // build, because the release facts are known there and a browser has no use
 // for them.
 export function withDataset(seo, exampleCsv) {
   const origin = new URL(seo.canonical).origin;
-  const released = dumps[0].timestamp.slice(7, 17);
+  // The example file keeps its own release when a newer one is out.
+  const exampleRelease = exampleCsv.match(/\d{4}-\d{2}-\d{2}/)[0];
   const data = JSON.parse(seo.jsonLd);
   const page = data["@graph"].find((node) => node["@id"] === `${seo.canonical}#webpage`);
   const id = `${seo.canonical}#dataset`;
@@ -29,8 +34,8 @@ export function withDataset(seo, exampleCsv) {
     isBasedOn: "https://www.sec.gov/edgar/search/",
     isAccessibleForFree: true,
     temporalCoverage: "2000/..",
-    version: released,
-    dateModified: released,
+    version: releases[0].version,
+    dateModified: dumps[0].timestamp.slice(7, 17),
     variableMeasured: [
       "Target",
       "Acquirer",
@@ -49,11 +54,11 @@ export function withDataset(seo, exampleCsv) {
         "@type": "DataDownload",
         name: "Full database, MariaDB SQL dump (gzip)",
         encodingFormat: "application/gzip",
-        contentUrl: "https://bulk.pandects.org/dumps/latest.sql.gz",
+        contentUrl: `https://bulk.pandects.org/dumps/${dumps[0].timestamp}.sql.gz`,
       },
       {
         "@type": "DataDownload",
-        name: "Example: deal facts for a small set of agreements (CSV)",
+        name: `Example: deal facts for a small set of agreements, ${exampleRelease} release (CSV)`,
         encodingFormat: "text/csv",
         contentUrl: `${origin}${exampleCsv}`,
       },
