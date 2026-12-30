@@ -15,6 +15,7 @@ export interface RouteDefinition {
   indexable: boolean;
   queryRobots: string;
   sitemap: boolean;
+  releaseData?: boolean;
   /** Set on every route with `renderStrategy: "prerender"`. */
   prerenderFilename?: string;
   changefreq?: RouteChangefreq;

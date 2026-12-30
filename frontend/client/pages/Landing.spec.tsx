@@ -38,7 +38,7 @@ describe("Daylight homepage", () => {
     expect(deals.getAttribute("target")).toBeNull();
     expect(screen.queryByRole("searchbox")).toBeNull();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("M&A agreements");
-    expect(screen.getByRole("link", { name: "Free and open source" }).getAttribute("href")).toBe("/license");
+    expect(screen.getByRole("link", { name: "Free, open-source database" }).getAttribute("href")).toBe("/license");
     const chart = screen.getByRole("figure", { name: "Agreements by year", busy: true });
     const releases = screen.getByRole("region", { name: "Bulk releases", busy: true });
     expect(chart.querySelector(".filing-bars")?.getAttribute("aria-hidden")).toBe("true");

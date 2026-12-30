@@ -2,6 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { SITEMAP_ROUTES } from "../shared/route-manifest.mjs";
 import { PUBLIC_ORIGIN } from "./public-origin.mjs";
+import dumps from "./published-dumps.json" with { type: "json" };
+
+// Pages built from the dataset change with each release. The others get no
+// date, because a build date would claim a change that did not happen.
+const releaseDate = dumps[0].timestamp.slice(7, 17);
 
 const urls = SITEMAP_ROUTES
   .map((route) => {
@@ -9,6 +14,7 @@ const urls = SITEMAP_ROUTES
     return [
       "  <url>",
       `    <loc>${escapeXml(loc)}</loc>`,
+      ...(route.releaseData ? [`    <lastmod>${releaseDate}</lastmod>`] : []),
       `    <changefreq>${route.changefreq}</changefreq>`,
       `    <priority>${route.priority}</priority>`,
       "  </url>",
