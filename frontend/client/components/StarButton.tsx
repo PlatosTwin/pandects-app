@@ -119,6 +119,7 @@ function StarControl({
     noteDrafts,
     ensureLoaded,
     projects,
+    projectCatalog,
     ensureProjectsLoaded,
     tags,
     tagCatalog,
@@ -134,7 +135,11 @@ function StarControl({
   const [savingNote, setSavingNote] = useState(false);
   const [creatingTag, setCreatingTag] = useState(false);
   const [draftTagIds, setDraftTagIds] = useState<string[]>([]);
-  const [draftProjectId, setDraftProjectId] = useState<string | null>(null);
+  const [chosenProjectId, setDraftProjectId] = useState<string | null>(null);
+  // Another session can remove the chosen project while this editor is open.
+  const draftProjectId = projectCatalog.status !== "success" || projects.some(({ id }) => id === chosenProjectId)
+    ? chosenProjectId
+    : original?.project_id ?? null;
   const [optimisticStarred, setOptimisticStarred] = useState<boolean | null>(
     null,
   );
@@ -436,9 +441,11 @@ function StarControl({
     const refreshList = () => void client.invalidateQueries({ queryKey: keys.favorites.list(userId), exact: true });
     let addedTags = false;
     try {
+      // Another session can remove a tag while this editor is open. Do not send its id.
+      const exists = (id: string) => tagCatalog.status !== "success" || tags.some((tag) => tag.id === id);
       const existingIds = original.tags.map((tag) => tag.id);
-      const additions = draftTagIds.filter(id => !existingIds.includes(id));
-      const removals = existingIds.filter(id => !draftTagIds.includes(id));
+      const additions = draftTagIds.filter(id => !existingIds.includes(id) && exists(id));
+      const removals = existingIds.filter(id => !draftTagIds.includes(id) && exists(id));
       const nextNote = note.trim() || null;
       // An earlier save without an answer can have arrived. Then the old text is a change too.
       const noteChanged = original.draft?.sent !== undefined
@@ -529,6 +536,8 @@ function StarControl({
     closeEditor,
     draftTagIds,
     draftProjectId,
+    tags,
+    tagCatalog.status,
     updateFavoriteTags,
     note,
     toast,
