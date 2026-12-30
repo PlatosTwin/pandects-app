@@ -1,12 +1,13 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 import { useCaptcha } from "@/hooks/use-captcha";
 import { PageShell } from "@/components/PageShell";
 import { cn } from "@/lib/utils";
 import { eyebrowClassName } from "@/components/ui/eyebrow";
 import { LegalAcceptancePrompt } from "@/components/auth/LegalAcceptancePrompt";
+import { legalUpdateTitle, type PendingLegalDocument } from "@/lib/legal-history";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +16,7 @@ import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { useAuth } from "@/hooks/use-auth";
 import {
   signupWithPassword,
+  fetchPendingLegalDocuments,
   finalizeZitadelWebsiteAuth,
   loginWithPassword,
   resendEmailVerification,
@@ -27,7 +29,7 @@ import { errorMessage } from "@/lib/api/client";
 
 type AuthState =
   | { kind: "form" }
-  | { kind: "legal"; email: string; documentsChanged?: boolean }
+  | { kind: "legal"; email: string; documentsChanged?: boolean; pendingDocuments?: PendingLegalDocument[] }
   | { kind: "verify"; email: string };
 
 function GoogleMark() {
@@ -115,11 +117,24 @@ function AccessForm({ signup }: { signup: boolean }) {
     };
   }, []);
 
+  const signedInTerms =
+    termsRequired && status === "authenticated" && user !== null && state.kind === "form";
+  const pendingTerms = useQuery({
+    queryKey: ["legal-pending", user?.id],
+    queryFn: () => fetchPendingLegalDocuments(),
+    enabled: signedInTerms,
+    gcTime: 0,
+    retry: 1,
+  });
   const legal =
     state.kind === "legal"
       ? state
-      : termsRequired && status === "authenticated" && user && state.kind === "form"
-        ? { email: user.email, documentsChanged: true }
+      : signedInTerms && !pendingTerms.isPending
+        ? {
+            email: user.email,
+            documentsChanged: true,
+            pendingDocuments: pendingTerms.data?.documents,
+          }
         : null;
   const useExistingSession = status === "authenticated" && !submitting && !termsRequired &&
     (state.kind === "form" || state.email === user?.email);
@@ -160,6 +175,7 @@ function AccessForm({ signup }: { signup: boolean }) {
           kind: "legal",
           email: result.user.email,
           documentsChanged: result.legal_documents_changed,
+          pendingDocuments: result.legal_pending_documents,
         });
         return;
       }
@@ -242,7 +258,11 @@ function AccessForm({ signup }: { signup: boolean }) {
     }
   };
 
-  if (termsRequired && status === "loading" && state.kind === "form" && !submitting) {
+  if (
+    !submitting &&
+    state.kind === "form" &&
+    ((termsRequired && status === "loading") || (signedInTerms && pendingTerms.isPending))
+  ) {
     return (
       <PageShell title="Sign in" layout="form">
         <p role="status" className="border-t border-border pt-6 text-sm text-muted-foreground">
@@ -255,9 +275,9 @@ function AccessForm({ signup }: { signup: boolean }) {
   const mode = signup ? "signup" : "login";
   return (
     <PageShell
-      title={signup ? "Create account" : "Sign in"}
+      title={legal?.documentsChanged ? legalUpdateTitle(true, legal.pendingDocuments) : signup ? "Create account" : "Sign in"}
       description={
-        !signup && status === "anonymous"
+        !signup && !legal && status === "anonymous"
           ? "Sign in to Pandects to manage API keys, review usage, and unlock full access."
           : undefined
       }
@@ -293,6 +313,7 @@ function AccessForm({ signup }: { signup: boolean }) {
           <LegalAcceptancePrompt
             email={legal.email}
             documentsChanged={legal.documentsChanged}
+            pendingDocuments={legal.pendingDocuments}
             checked={legalAccepted}
             disabled={submitting}
             onCheckedChange={(checked) => {

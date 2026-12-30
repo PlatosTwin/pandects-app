@@ -154,6 +154,16 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         resp.headers["Cache-Control"] = "no-store"
         return resp
 
+    @auth_blp.route("/legal/pending", methods=["GET"])
+    def auth_legal_pending():
+        deps._require_auth_db()
+        user, _ctx = deps._require_verified_user()
+        resp = make_response(
+            jsonify({"documents": deps._pending_legal_documents(user_id=user.id)})
+        )
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+
     @auth_blp.route("/external-subjects", methods=["GET"])
     def auth_list_external_subjects():
         deps._require_auth_db()

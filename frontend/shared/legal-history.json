@@ -1,0 +1,110 @@
+{
+  "tos": {
+    "title": "Terms of Service",
+    "path": "/terms",
+    "versions": [
+      {
+        "version": "2025-12-21",
+        "file": "archive/terms-of-service-2025-12-21.md",
+        "summary": []
+      },
+      {
+        "version": "2026-03-11",
+        "file": "terms-of-service.md",
+        "summary": [
+          {
+            "topic": "Age",
+            "text": "You must be 18 or older to use Pandects or create an account."
+          },
+          {
+            "topic": "Licenses",
+            "text": "The software is open source under GPLv3, and our own data is open under ODbL. For those rights, the license wins if it conflicts with the terms."
+          },
+          {
+            "topic": "Filings",
+            "text": "The agreements and filings belong to their owners. The terms give no license to them."
+          }
+        ]
+      }
+    ]
+  },
+  "privacy": {
+    "title": "Privacy Policy",
+    "path": "/privacy-policy",
+    "versions": [
+      {
+        "version": "2025-12-21",
+        "file": "archive/privacy-policy-2025-12-21.md",
+        "summary": []
+      },
+      {
+        "version": "2026-03-11",
+        "file": "archive/privacy-policy-2026-03-11.md",
+        "summary": [
+          {
+            "topic": "Service providers",
+            "text": "The policy names the companies that process data for us: Google, Cloudflare, and Airtable."
+          },
+          {
+            "topic": "Browser storage",
+            "text": "It explains what the site stores in your browser, such as display settings."
+          },
+          {
+            "topic": "Account records",
+            "text": "It says that we keep records of sign-ins and of the legal documents you accept."
+          },
+          {
+            "topic": "Age",
+            "text": "Pandects is not for anyone under 18."
+          }
+        ]
+      },
+      {
+        "version": "2026-12-29",
+        "file": "privacy-policy.md",
+        "summary": [
+          {
+            "topic": "Saved items",
+            "text": "We store your favorites, projects, tags, and notes with your account."
+          },
+          {
+            "topic": "Page views and usage",
+            "text": "We keep our own record of the pages you view, which can include your search terms, and hourly counts of your account's requests."
+          },
+          {
+            "topic": "AI apps",
+            "text": "If you connect an AI app, we store its details, the access you approved, counts of the tools it uses, and any feedback it sends us."
+          },
+          {
+            "topic": "Sign-up",
+            "text": "A cookie can remember for 90 days how you found the site, and we get an email when you create an account."
+          },
+          {
+            "topic": "Service providers",
+            "text": "Zitadel handles sign-in, Resend sends our emails, Cloudflare delivers the site, and Fly.io hosts it."
+          },
+          {
+            "topic": "Deleting your account",
+            "text": "We remove your email address and sign-in details. We keep your saved items, usage records, and sign-in records, including IP addresses, under an internal ID."
+          }
+        ]
+      }
+    ]
+  },
+  "license": {
+    "title": "License",
+    "path": "/license",
+    "versions": [
+      {
+        "version": "2026-03-11",
+        "file": "license.md",
+        "summary": [
+          {
+            "topic": "What it covers",
+            "text": "The software is under GPLv3, and our own data is under ODbL. Filings and agreements stay with their owners."
+          }
+        ]
+      }
+    ]
+  }
+}

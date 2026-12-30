@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { PageShell } from "@/components/PageShell";
 import { Button } from "@/components/ui/button";
 import { LegalAcceptancePrompt } from "@/components/auth/LegalAcceptancePrompt";
+import { legalUpdateTitle, type PendingLegalDocument } from "@/lib/legal-history";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import {
   completeZitadelWebsiteAuth,
@@ -22,7 +23,7 @@ import { errorMessage } from "@/lib/api/client";
 type CallbackState =
   | { kind: "working" }
   | { kind: "error"; message: string }
-  | { kind: "legal"; email: string; documentsChanged?: boolean; nextPath: string };
+  | { kind: "legal"; email: string; documentsChanged?: boolean; pendingDocuments?: PendingLegalDocument[]; nextPath: string };
 
 export default function AuthZitadelCallback() {
   const navigate = useNavigate();
@@ -96,6 +97,7 @@ export default function AuthZitadelCallback() {
             kind: "legal",
             email: result.user.email,
             documentsChanged: result.legal_documents_changed,
+            pendingDocuments: result.legal_pending_documents,
             nextPath: safeNextPath(result.next_path),
           });
           return;
@@ -151,7 +153,7 @@ export default function AuthZitadelCallback() {
           ? "Could not sign in"
           : state.kind === "working"
             ? "Signing in…"
-            : "Sign in"
+            : legalUpdateTitle(state.documentsChanged, state.pendingDocuments) ?? "Sign in"
       }
       description={state.kind === "working" ? "Completing your account sign-in." : undefined}
     >
@@ -177,6 +179,7 @@ export default function AuthZitadelCallback() {
         <LegalAcceptancePrompt
           email={state.email}
           documentsChanged={state.documentsChanged}
+          pendingDocuments={state.pendingDocuments}
           checked={legalAccepted}
           disabled={submittingLegal}
           onCheckedChange={(checked) => {

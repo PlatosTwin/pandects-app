@@ -3855,6 +3855,37 @@ class AuthFlowTests(AuthDbTestCase):
                 payload = res.get_json()
                 self.assertEqual(payload["status"], "legal_required")
                 self.assertIs(payload.get("legal_documents_changed"), accepted_before)
+                pending = payload["legal_pending_documents"]
+                versions = {item["document"]: item["accepted_version"] for item in pending}
+                self.assertEqual(
+                    versions,
+                    {"tos": "2025-01-01"}
+                    if accepted_before
+                    else {"tos": None, "privacy": None, "license": None},
+                )
+
+    def test_legal_pending_lists_only_the_documents_to_accept(self):
+        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
+        email = "legal-pending@example.com"
+        self._create_local_user(email=email)
+        headers = {"Authorization": f"Bearer {self._issue_bearer_session(email=email)}"}
+        client = self.app.test_client()
+        self.assertEqual(client.get("/v1/auth/legal/pending").status_code, 401)
+        current = client.get("/v1/auth/legal/pending", headers=headers)
+        self.assertEqual(current.get_json(), {"documents": []})
+        self.assertEqual(current.headers["Cache-Control"], "no-store")
+        self._accept_an_older_version_of(email=email, document="privacy")
+        pending = client.get("/v1/auth/legal/pending", headers=headers).get_json()["documents"]
+        self.assertEqual(
+            pending,
+            [
+                {
+                    "document": "privacy",
+                    "current_version": backend_app._LEGAL_DOCS["privacy"]["version"],
+                    "accepted_version": "2025-01-01",
+                }
+            ],
+        )
 
     def test_oauth_register_accepts_refresh_token_metadata_for_public_code_clients(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"

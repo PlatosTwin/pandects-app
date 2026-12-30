@@ -1,0 +1,222 @@
+/** Word-level comparison of two Markdown documents, grouped by section. */
+
+export type DiffPart = { kind: "same" | "added" | "removed"; text: string; bold: boolean };
+export type DiffBlock = { kind: "added" | "removed" | "edited"; list: boolean; parts: DiffPart[] };
+/** `title` is the heading itself, with its own edits. It is empty above the first heading. */
+export type DiffSection = { heading: string; title: DiffPart[]; blocks: DiffBlock[] };
+
+type Token = { text: string; bold: boolean };
+type Line = { heading: string; text: string; type: "heading" | "list" | "text" };
+/** `old` is the earlier form of a value that both sides have. */
+type Step<T> = { kind: "same" | "added" | "removed"; value: T; old?: T };
+
+/** Longest common subsequence, as a list of steps from `before` to `after`. */
+function diffSequence<T>(before: T[], after: T[], key: (value: T) => string): Step<T>[] {
+  const a = before.map(key);
+  const b = after.map(key);
+  const width = b.length + 1;
+  const lengths = new Uint32Array((a.length + 1) * width);
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) {
+      lengths[i * width + j] = a[i] === b[j]
+        ? lengths[(i + 1) * width + j + 1]! + 1
+        : Math.max(lengths[(i + 1) * width + j]!, lengths[i * width + j + 1]!);
+    }
+  }
+  const steps: Step<T>[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) {
+      steps.push({ kind: "same", value: after[j]!, old: before[i]! });
+      i++;
+      j++;
+    } else if (
+      j >= b.length ||
+      (i < a.length && lengths[(i + 1) * width + j]! >= lengths[i * width + j + 1]!)
+    ) {
+      steps.push({ kind: "removed", value: before[i++]! });
+    } else {
+      steps.push({ kind: "added", value: after[j++]! });
+    }
+  }
+  return steps;
+}
+
+/** Curly and straight quotes read the same, so a change of one is not an edit. */
+const comparable = (text: string) => text.replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+
+function toLines(markdown: string): Line[] {
+  const lines: Line[] = [];
+  let heading = "";
+  for (const raw of markdown.replace(/^\uFEFF/, "").split(/\r?\n/)) {
+    const line = raw.replace(/^>\s?/, "").trim();
+    if (!line || /^-{3,}$/.test(line) || line.startsWith("# ")) continue;
+    const title = /^#{2,}\s+(.*)$/.exec(line);
+    if (title) {
+      heading = title[1]!;
+      lines.push({ heading, type: "heading", text: heading });
+      continue;
+    }
+    const list = /^[-*]\s+/.test(line);
+    lines.push({
+      heading,
+      type: list ? "list" : "text",
+      text: list ? line.replace(/^[-*]\s+/, "") : line,
+    });
+  }
+  return lines;
+}
+
+function toTokens(text: string): Token[] {
+  const plain = text.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/`/g, "");
+  return plain.split("**").flatMap((run, index) =>
+    (run.match(/\s+|[\p{L}\p{N}]+(?:['’./@–-][\p{L}\p{N}]+)*|[^\s\p{L}\p{N}]/gu) ?? []).map((part) => ({
+      text: part,
+      bold: index % 2 === 1,
+    })),
+  );
+}
+
+const words = (text: string) =>
+  new Set(comparable(text).toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []);
+
+/** Share of the shorter line's words that the other line has too. */
+function similarity(a: string, b: string): number {
+  const left = words(a);
+  const right = words(b);
+  if (left.size === 0 || right.size === 0) return 0;
+  let shared = 0;
+  for (const word of left) if (right.has(word)) shared++;
+  return shared / Math.min(left.size, right.size);
+}
+
+const label = (text: string) => /^\*\*([^*]+)\*\*/.exec(text)?.[1]?.replace(/[:.]$/, "");
+
+function isEditOf(before: Line, after: Line): boolean {
+  if (before.type !== after.type) return false;
+  const [a, b] = [label(before.text), label(after.text)];
+  if (a && b) return a === b;
+  return similarity(before.text, after.text) >= 0.5;
+}
+
+function mergeParts(steps: Step<Token>[]): DiffPart[] {
+  // A few unchanged words between two edits make both hard to read, so they join the edit.
+  const runs: { same: boolean; steps: Step<Token>[] }[] = [];
+  for (const step of steps) {
+    const same = step.kind === "same";
+    const last = runs.at(-1);
+    if (last?.same === same) last.steps.push(step);
+    else runs.push({ same, steps: [step] });
+  }
+  const parts: DiffPart[] = [];
+  const push = (kind: DiffPart["kind"], tokens: Token[]) => {
+    for (const { text, bold } of tokens) {
+      const last = parts.at(-1);
+      if (last?.kind === kind && last.bold === bold) last.text += text;
+      else parts.push({ kind, text, bold });
+    }
+  };
+  let removed: Token[] = [];
+  let added: Token[] = [];
+  const blank = (token: Token | undefined) => token !== undefined && token.text.trim() === "";
+  const flush = () => {
+    // A space that both sides share at an end of the edit is not part of it.
+    const start = blank(removed[0]) && blank(added[0]) ? 1 : 0;
+    if (start) push("same", added.slice(0, 1));
+    removed = removed.slice(start);
+    added = added.slice(start);
+    const end = blank(removed.at(-1)) && blank(added.at(-1)) ? added.slice(-1) : [];
+    if (end.length > 0) {
+      removed = removed.slice(0, -1);
+      added = added.slice(0, -1);
+    }
+    push("removed", removed);
+    push("added", added);
+    push("same", end);
+    removed = [];
+    added = [];
+  };
+  runs.forEach((run, index) => {
+    const between = index > 0 && index < runs.length - 1;
+    const count = run.steps.filter((step) => /[\p{L}\p{N}]/u.test(step.value.text)).length;
+    if (run.same && !(between && count <= 1)) {
+      flush();
+      push("same", run.steps.map((step) => step.value));
+      return;
+    }
+    for (const { kind, value, old } of run.steps) {
+      if (kind !== "added") removed.push(old ?? value);
+      if (kind !== "removed") added.push(value);
+    }
+  });
+  flush();
+  return parts;
+}
+
+function editedParts(before: string, after: string): DiffPart[] {
+  return mergeParts(
+    diffSequence(toTokens(before), toTokens(after), (token) =>
+      /^\s+$/.test(token.text) ? " " : comparable(token.text),
+    ),
+  );
+}
+
+function wholeLine(kind: DiffPart["kind"], text: string): DiffPart[] {
+  return toTokens(text).reduce<DiffPart[]>((parts, token) => {
+    const last = parts.at(-1);
+    if (last?.bold === token.bold) last.text += token.text;
+    else parts.push({ kind, ...token });
+    return parts;
+  }, []);
+}
+
+/** Only the lines that differ, under the heading they have in the newer document. */
+export function diffMarkdown(before: string, after: string): DiffSection[] {
+  const steps = diffSequence(
+    toLines(before),
+    toLines(after),
+    (line) => `${line.type}:${comparable(line.text)}`,
+  );
+  const sections: DiffSection[] = [];
+  const add = (heading: string, kind: DiffBlock["kind"], line: Line, parts: DiffPart[]) => {
+    if (line.type === "heading" && kind !== "removed") {
+      sections.push({ heading, title: parts, blocks: [] });
+      return;
+    }
+    let section = sections.at(-1);
+    if (section?.heading !== heading) {
+      section = { heading, title: wholeLine("same", heading), blocks: [] };
+      sections.push(section);
+    }
+    section!.blocks.push({ kind, list: line.type === "list", parts });
+  };
+  let removed: Line[] = [];
+  let added: Line[] = [];
+  const flush = () => {
+    let next = 0;
+    for (const line of added) {
+      const match = removed.findIndex((old, index) => index >= next && isEditOf(old, line));
+      if (match === -1) {
+        add(line.heading, "added", line, wholeLine("added", line.text));
+        continue;
+      }
+      for (const old of removed.slice(next, match)) {
+        add(sections.at(-1)?.heading ?? line.heading, "removed", old, wholeLine("removed", old.text));
+      }
+      add(line.heading, "edited", line, editedParts(removed[match]!.text, line.text));
+      next = match + 1;
+    }
+    for (const old of removed.slice(next)) {
+      add(added.at(-1)?.heading ?? old.heading, "removed", old, wholeLine("removed", old.text));
+    }
+    removed = [];
+    added = [];
+  };
+  for (const step of steps) {
+    if (step.kind === "same") flush();
+    else (step.kind === "removed" ? removed : added).push(step.value);
+  }
+  flush();
+  return sections;
+}
