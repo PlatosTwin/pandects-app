@@ -1,8 +1,16 @@
 import type { KeyboardEvent } from "react";
+import type { components } from "@shared/api.gen";
 import { buildAgreementHref, withExcerpt } from "@/lib/agreement-links";
+import { isApiError } from "@/lib/api/client";
 import type { Favorite } from "@/lib/favorites-api";
 
 import type { AgreementMetadata, FavoriteFilters, Filter } from "./types";
+
+/** The favorite as it is saved now, when a note save was refused because the note had changed. */
+export function noteConflict(error: unknown): Favorite | null {
+  if (!isApiError(error) || error.code !== "note_conflict") return null;
+  return (JSON.parse(error.bodyText) as components["schemas"]["FavoriteNoteConflict"]).favorite;
+}
 
 const FILTERS: readonly string[] = ["all", "section", "excerpt", "agreement", "tax_clause"] satisfies Filter[];
 

@@ -11,7 +11,9 @@ import {
 } from "@/components/ui/popover";
 import { ConfirmFavoriteRemoval } from "@/components/favorites/ConfirmDeleteDialog";
 import { CatalogStatus } from "@/components/favorites/CatalogStatus";
+import { NoteSaveError } from "@/components/favorites/NoteSaveError";
 import { NoteTextarea } from "@/components/favorites/NoteTextarea";
+import { noteConflict } from "@/components/favorites/helpers";
 import { updateFavoriteInLists } from "@/components/favorites/update-favorite-in-lists";
 import { updateNoteDraft } from "@/components/favorites/use-note-draft";
 import {
@@ -271,11 +273,16 @@ function StarControl({
       }
       if (request !== openRequest.current) return;
       if (!details) throw new Error("Favorite unavailable");
-      const draft = noteDrafts.items.get(details.id);
+      let draft = noteDrafts.items.get(details.id);
       if (draft?.status === "saving" || draft !== draftsAtOpen.get(details.id)) {
         closeEditor();
         toast({ title: "This note is being updated", description: "Open the favorite again in a moment." });
         return;
+      }
+      if (draft && draft.base !== details.note) {
+        // The draft started from an older note. Show the newer one before a save replaces it.
+        draft = { ...draft, base: details.note, status: "conflict" };
+        updateNoteDraft(noteDrafts, details.id, draft);
       }
       setOriginal({ ...details, request, draft });
       setNote(draft?.text ?? details.note ?? "");
@@ -353,22 +360,31 @@ function StarControl({
       if (draftProjectId && draftProjectId !== original.project_id) patch.project_id = draftProjectId;
       if (original.draft || Object.keys(patch).length) {
         const pending: NoteDraft | undefined = "note" in patch
-          ? { text: note, editor, status: "saving" }
+          ? { text: note, editor, base: original.note, status: "saving" }
           : original.draft;
         if (pending && pending !== original.draft) updateNoteDraft(noteDrafts, original.id, pending);
         try {
           if (Object.keys(patch).length) {
-            const { favorite } = await patchFavorite(original.id, patch);
+            const { favorite } = await patchFavorite(
+              original.id,
+              "note" in patch ? { ...patch, base_note: original.note } : patch,
+            );
             if ("note" in patch) {
               updateFavoriteInLists(client, userId, favorite, { note: favorite.note, updated_at: favorite.updated_at });
             }
             void client.invalidateQueries({ queryKey: keys.favorites.list(userId), exact: true });
           }
         } catch (error) {
+          const saved = noteConflict(error);
+          if (saved) updateFavoriteInLists(client, userId, saved, { note: saved.note, updated_at: saved.updated_at });
           if (pending?.status === "saving" && noteDrafts.items.get(original.id) === pending) {
-            const failed: NoteDraft = { ...pending, status: "failed" };
+            const failed: NoteDraft = saved
+              ? { ...pending, base: saved.note, status: "conflict" }
+              : { ...pending, status: "failed" };
             updateNoteDraft(noteDrafts, original.id, failed);
-            if (original.request === openRequest.current) setOriginal({ ...original, draft: failed });
+            if (original.request === openRequest.current) {
+              setOriginal({ ...original, note: failed.base, draft: failed });
+            }
           }
           throw error;
         }
@@ -480,7 +496,7 @@ function StarControl({
           ) : (
             <>
               <div className="text-sm font-medium">Add a note</div>
-              {original.draft && (
+              {original.draft?.status === "conflict" ? <NoteSaveError draft={original.draft} /> : original.draft && (
                 <p role="status" className="text-xs text-muted-foreground">
                   This note has unsaved changes. Save will apply them to Favorites.
                 </p>

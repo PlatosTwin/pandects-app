@@ -566,7 +566,7 @@ describe("Favorites page", () => {
     });
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Note for Acme" }), { key: "Enter" });
     expect(await screen.findByText("Reviewed")).toBeTruthy();
-    expect(api.patchFavorite).toHaveBeenCalledWith("excerpt", { note: "Reviewed" });
+    expect(api.patchFavorite).toHaveBeenCalledWith("excerpt", { note: "Reviewed", base_note: "Compare" });
     fireEvent.click(screen.getByRole("button", { name: "Remove favorite" }));
     expect(screen.getByRole("alertdialog").textContent).toContain("Saved excerpts");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));

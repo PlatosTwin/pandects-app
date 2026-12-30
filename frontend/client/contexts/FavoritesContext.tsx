@@ -43,7 +43,10 @@ type StarMap = Partial<Record<string, string | null>>;
 export interface NoteDraft {
   text: string;
   editor: string;
-  status: "editing" | "saving" | "failed";
+  /** The saved note this text started from. The server refuses the save when it has changed. */
+  base: string | null;
+  /** "conflict": another save came first. `base` is then the note saved now. */
+  status: "editing" | "saving" | "failed" | "conflict";
 }
 
 export interface NoteDraftStore {

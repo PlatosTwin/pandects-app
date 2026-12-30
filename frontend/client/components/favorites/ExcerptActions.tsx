@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
+import { NoteSaveError } from "@/components/favorites/NoteSaveError";
 import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import { useNoteDraft } from "@/components/favorites/use-note-draft";
 import { useFavorites } from "@/contexts/FavoritesContext";
@@ -68,9 +69,7 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
             saving={note.saving}
             onChange={(event) => note.edit(event.target.value)}
           />
-          {note.draft.status === "failed" && (
-            <p role="alert" className="text-sm text-destructive">Couldn’t save the note. Try again.</p>
-          )}
+          <NoteSaveError draft={note.draft} />
           <div className="flex gap-2">
             <Button size="sm" disabled={note.saving}>{note.saving ? "Saving…" : "Save note"}</Button>
             <Button type="button" variant="ghost" size="sm" disabled={note.saving} onClick={note.cancel}>

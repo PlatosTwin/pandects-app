@@ -8,6 +8,7 @@ import { ArrowRight, GripVertical, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { NoteSaveError } from "@/components/favorites/NoteSaveError";
 import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import { useNoteDraft } from "@/components/favorites/use-note-draft";
 import { TagEditor } from "@/components/favorites/TagEditor";
@@ -341,9 +342,7 @@ export function FavoriteRow({
                 rows={3}
                 placeholder="Add a note…"
               />
-              {note.draft.status === "failed" && (
-                <p role="alert" className="text-sm text-destructive">Couldn’t save the note. Try again.</p>
-              )}
+              <NoteSaveError draft={note.draft} />
               <div className="flex gap-2">
                 <Button
                   size="sm"

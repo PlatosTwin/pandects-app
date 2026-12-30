@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useSyncExternalStore } from "react";
 import { useFavorites, type NoteDraft, type NoteDraftStore } from "@/contexts/FavoritesContext";
 import { patchFavorite, type Favorite } from "@/lib/favorites-api";
+import { noteConflict } from "./helpers";
 import { updateFavoriteInLists } from "./update-favorite-in-lists";
 
 export function updateNoteDraft(store: NoteDraftStore, id: string, next?: NoteDraft) {
@@ -28,13 +29,18 @@ export function useNoteDraft(userId: string, fav: Favorite) {
   const save = useMutation({
     gcTime: 0,
     networkMode: "always",
-    mutationFn: ({ text }: NoteDraft) => patchFavorite(favoriteId, { note: text.trim() || null }),
+    mutationFn: ({ text, base }: NoteDraft) =>
+      patchFavorite(favoriteId, { note: text.trim() || null, base_note: base }),
     onSuccess: ({ favorite }, pending) => {
       updateFavoriteInLists(client, userId, fav, { note: favorite.note, updated_at: favorite.updated_at });
       if (current() === pending) update();
     },
-    onError: (_error, pending) => {
-      if (current() === pending) update({ ...pending, status: "failed" });
+    onError: (error, pending) => {
+      const saved = noteConflict(error);
+      if (saved) updateFavoriteInLists(client, userId, fav, { note: saved.note, updated_at: saved.updated_at });
+      if (current() !== pending) return;
+      // Keep the text. The next save replaces the note that the message shows.
+      update(saved ? { ...pending, base: saved.note, status: "conflict" } : { ...pending, status: "failed" });
     },
   });
 
@@ -42,7 +48,15 @@ export function useNoteDraft(userId: string, fav: Favorite) {
     draft,
     autoFocus: draft?.editor === editor,
     saving: draft?.status === "saving",
-    edit: (text: string) => update({ text, editor, status: "editing" }),
+    edit: (text: string) => {
+      const open = current();
+      update({
+        text,
+        editor,
+        base: open ? open.base : fav.note,
+        status: open?.status === "conflict" ? "conflict" : "editing",
+      });
+    },
     cancel: () => update(),
     save: () => {
       if (!draft || current() !== draft || draft.status === "saving") return;
