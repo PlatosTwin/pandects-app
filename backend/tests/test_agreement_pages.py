@@ -1,14 +1,22 @@
 """What the web page of an agreement shows before the reader loads, and the lists of those pages."""
 
+from backend.tests.support import env as env  # noqa: F401  (installs the env guard)
+
 import json
 import unittest
 import xml.etree.ElementTree as ET
+from datetime import date, datetime
 
 from sqlalchemy import text
 
 import backend.app as backend_app
 from backend.schemas.ui_api import AgreementPageResponseSchema, AgreementPagesResponseSchema
-from backend.services.agreements.pages import OPENING_MAX_CHARS, opening_and_outline
+from backend.services.agreements.pages import (
+    OPENING_MAX_CHARS,
+    _modified_date,
+    _year_key,
+    opening_and_outline,
+)
 from backend.services.redaction import redact_agreement_xml
 from backend.tests.support.main_dataset import MainRoutesTestCase
 
@@ -83,6 +91,18 @@ class OpeningAndOutlineTests(unittest.TestCase):
         [paragraph] = opening_paragraphs(xml)
         self.assertLessEqual(len(paragraph), OPENING_MAX_CHARS + 1)
         self.assertTrue(paragraph.endswith("word…"))
+
+
+class ModifiedDateTests(unittest.TestCase):
+    def test_takes_the_later_of_the_details_and_the_text(self):
+        details, words = date(2026, 12, 1), datetime(2026, 11, 2, 3, 4)
+        for row, expected in (
+            ({"modified_updated_date": details, "modified_created_date": words}, "2026-12-01"),
+            ({"modified_updated_date": None, "modified_created_date": words}, "2026-11-02"),
+            ({}, None),
+        ):
+            with self.subTest(row=row):
+                self.assertEqual(_modified_date(row), expected)
 
 
 class AgreementPageRouteTests(MainRoutesTestCase):
@@ -168,6 +188,29 @@ class AgreementPageRouteTests(MainRoutesTestCase):
         related = self.client.get("/v1/agreement-pages/a1").get_json()["related"]
         self.assertEqual([row["agreement_uuid"] for row in related], ["a3", "a2"])
 
+    def test_related_takes_the_nearest_deals_of_the_industry_from_both_sides(self):
+        self._execute("UPDATE agreements SET target_industry = '511' WHERE agreement_uuid IN ('a1', 'a2', 'a3')")
+        self._execute("UPDATE agreements SET filing_date = '2021-03-01' WHERE agreement_uuid = 'a1'")
+        for nearest, earlier, later in ((["a3", "a2"], "2020-01-01", "2021-03-02"),
+                                        (["a2", "a3"], "2021-02-28", "2022-01-01")):
+            with self.subTest(nearest=nearest):
+                self._execute("UPDATE agreements SET filing_date = :d WHERE agreement_uuid = 'a2'", d=earlier)
+                self._execute("UPDATE agreements SET filing_date = :d WHERE agreement_uuid = 'a3'", d=later)
+                related = self.client.get("/v1/agreement-pages/a1").get_json()["related"]
+                self.assertEqual([row["agreement_uuid"] for row in related], nearest)
+
+    def test_counsel_keep_their_recorded_order(self):
+        self._execute("UPDATE agreement_counsel SET position = 10 - position WHERE agreement_uuid = 'a1'")
+        self.assertEqual(
+            self.client.get("/v1/agreement-pages/a1").get_json()["counsel"]["target"],
+            ["Goodwin Procter", "Wilson Sonsini Goodrich & Rosati"],
+        )
+
+    def test_cache_keeps_the_years_apart(self):
+        with self.app.app_context():
+            keys = {_year_key(None, year) for year in (2020, 2021)}
+        self.assertEqual(len(keys), 2)
+
     def test_lists_the_years_and_one_year(self):
         body = self.client.get("/v1/agreement-pages").get_json()
         self.assertEqual(
@@ -187,8 +230,8 @@ class AgreementPageRouteTests(MainRoutesTestCase):
     def test_has_its_own_rate_limit_bucket(self):
         ctx = backend_app.AccessContext(tier="anonymous")
         for path, expected in (
-            ("/v1/agreement-pages", ("pages:anon:ip", 600)),
-            ("/v1/agreement-pages/a1", ("pages:anon:ip", 600)),
+            ("/v1/agreement-pages", ("pages:anon:ip", 300)),
+            ("/v1/agreement-pages/a1", ("pages:anon:ip", 300)),
             ("/v1/agreement-pagesx", ("anon:ip", 60)),
         ):
             with self.subTest(path=path), self.app.test_request_context(path, method="GET"):

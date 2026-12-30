@@ -62,7 +62,7 @@ SEARCH_READ_RATE_LIMITS_BY_TIER = {
 # The web server asks for these when it builds a page, so every visitor's
 # request comes from its one address. It keeps the answers for a while.
 AGREEMENT_PAGES_PATH = "/v1/agreement-pages"
-AGREEMENT_PAGES_RATE_LIMIT = 600
+AGREEMENT_PAGES_RATE_LIMIT = 300
 
 ENDPOINT_RATE_LIMITS: dict[tuple[str, str], int] = {
     ("POST", "/v1/page-views"): 60,

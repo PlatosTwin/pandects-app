@@ -183,8 +183,12 @@ def _list_item(row: object) -> dict[str, object]:
     }
 
 
+def _days_between(first: object, second: object) -> int:
+    return abs((date.fromisoformat(str(first)[:10]) - date.fromisoformat(str(second)[:10])).days)
+
+
 def _related(deps: AgreementsDeps, metadata: dict[str, object]) -> list[dict[str, object]]:
-    """Other deals of either party, newest first, then the nearest in the target's industry."""
+    """Other deals of either party, newest first, then the target's industry, nearest filing date first."""
     agreements = deps.Agreements
     uuid = metadata["agreement_uuid"]
     found: dict[object, dict[str, object]] = {}
@@ -209,18 +213,19 @@ def _related(deps: AgreementsDeps, metadata: dict[str, object]) -> list[dict[str
     industry, filed = metadata["target_industry"], metadata["filing_date"]
     if industry and filed and len(found) < RELATED_LIMIT:
         peers = base.filter(agreements.target_industry == industry)
-        add(
-            peers.filter(agreements.filing_date <= filed)
-            .order_by(desc(agreements.filing_date), asc(agreements.agreement_uuid))
+        # Both columns run the same way, so the index on the industry gives the
+        # order and MariaDB stops at the limit.
+        rows: list[object] = [
+            *peers.filter(agreements.filing_date <= filed)
+            .order_by(desc(agreements.filing_date), desc(agreements.agreement_uuid))
             .limit(RELATED_LIMIT)
-            .all()
-        )
-        add(
-            peers.filter(agreements.filing_date > filed)
+            .all(),
+            *peers.filter(agreements.filing_date > filed)
             .order_by(asc(agreements.filing_date), asc(agreements.agreement_uuid))
             .limit(RELATED_LIMIT)
-            .all()
-        )
+            .all(),
+        ]
+        add(sorted(rows, key=lambda row: _days_between(row_mapping_as_dict(row)["filing_date"], filed)))
     return list(found.values())
 
 

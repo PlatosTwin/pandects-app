@@ -433,15 +433,15 @@ def register_agreements_routes(
         reject_unsupported_params(
             {"year": None}, alternative="For filters and paging, use /v1/agreements."
         )
-        payload: dict[str, object] = {"years": pages.agreement_page_years(deps)}
+        years = pages.agreement_page_years(deps)
+        payload: dict[str, object] = {"years": years}
         year = request.args.get("year")
         if year is not None:
             if not FILING_YEAR_RE.fullmatch(year):
                 abort(400, description="Invalid year.")
-            results = pages.agreement_pages_of_year(deps, int(year))
-            if not results:
+            if int(year) not in {entry["year"] for entry in years}:
                 abort(404)
-            payload.update(year=int(year), results=results)
+            payload.update(year=int(year), results=pages.agreement_pages_of_year(deps, int(year)))
         return public_cached_json(payload, max_age=pages.AGREEMENT_PAGES_TTL_SECONDS), 200
 
     def get_filter_options() -> tuple[Response, int]:
