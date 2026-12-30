@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-109 changes: 2 breaking, 48 notable, 59 minor.
+110 changes: 2 breaking, 48 notable, 60 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
-| API | 1 | 19 | 20 | 40 |
+| API | 1 | 19 | 21 | 41 |
 | MCP | 1 | 19 | 24 | 44 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
@@ -264,7 +264,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (59)
+### Minor (60)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -347,6 +347,10 @@ the MCP surface. Machine-readable version:
 - **API:** The API reference and the MCP input schemas give examples that work together.
 
   The request form of each GET endpoint in the reference can now be sent as it is and returns data. Before, GET /v1/agreements answered 400 and two searches found nothing, because their examples contradicted each other. The input schemas of the MCP search tools no longer give those examples. No endpoint, tool, or parameter changed.
+
+- **API:** The OpenAPI file names the optional X-API-Key header.
+
+  A client that is generated from the file, and the request form of the API reference, can now send an API key. A request without a key stays valid. The endpoints did not change.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 

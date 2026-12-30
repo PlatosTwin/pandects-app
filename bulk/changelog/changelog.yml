@@ -911,6 +911,12 @@ unreleased:
     acquirer_type now list their values. The industry and law firm filters name the endpoint
     that lists theirs. The text also says that an unknown value matches nothing and gives no
     error. The endpoints did not change.
+- type: api
+  severity: minor
+  summary: 'The OpenAPI file names the optional X-API-Key header.'
+  details: >
+    A client that is generated from the file, and the request form of the API reference, can
+    now send an API key. A request without a key stays valid. The endpoints did not change.
 
 releases:
 - version: '2026-12-26'

@@ -3,6 +3,9 @@ servers:
   description: Production API
 - url: http://localhost:5113
   description: Local development API
+security:
+- {}
+- ApiKey: []
 paths:
   /v1/sections:
     get:
@@ -4071,3 +4074,10 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+  securitySchemes:
+    ApiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: Optional. An API key from your Pandects account raises the page
+        size and rate limits and returns full agreement text.

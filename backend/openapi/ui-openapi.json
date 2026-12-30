@@ -10516,6 +10516,14 @@
           }
         }
       }
+    },
+    "securitySchemes": {
+      "ApiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key",
+        "description": "Optional. An API key from your Pandects account raises the page size and rate limits and returns full agreement text."
+      }
     }
   }
 }

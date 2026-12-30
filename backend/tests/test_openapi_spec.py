@@ -144,6 +144,13 @@ class OpenApiSpecCoverageTests(AuthDbTestCase):
                     self.assertIn(f"`{value}`", parameter["description"])
         self.assertEqual(seen, set(AGREEMENT_ENUM_VALUES))
 
+    def test_the_api_key_header_is_documented_and_optional(self) -> None:
+        scheme = self.public_spec["components"]["securitySchemes"]["ApiKey"]
+        self.assertEqual((scheme["type"], scheme["in"], scheme["name"]), ("apiKey", "header", "X-API-Key"))
+        self.assertEqual(self.public_spec["security"], [{}, {"ApiKey": []}])
+        # The web client signs in with a cookie, and the account routes refuse a key.
+        self.assertNotIn("security", self.ui_spec)
+
     def test_filing_date_filters_use_calendar_dates(self) -> None:
         for path in ("/v1/sections", "/v1/search/agreements", "/v1/agreements"):
             parameters = self.ui_spec["paths"][path]["get"]["parameters"]

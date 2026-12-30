@@ -16,6 +16,7 @@ The files copied from `docusaurus-theme-openapi-docs` keep its MIT license. Its 
 | `ApiItem/store.ts` | openapi theme 4.7.1 | None. Identical copy, kept so the local `ApiItem` imports it. |
 | `ApiTabs/index.tsx`, `DiscriminatorTabs/index.tsx`, `MimeTabs/index.tsx`, `OperationTabs/index.tsx`, `SchemaTabs/index.tsx` | openapi theme 4.7.1 | Same fix in all five: keep tab refs in `useRef`, wrap the tabs in `TabsProvider` with `useTabsContextValue`, add `type="button"` and an `aria-label` to the scroll arrows, and guard the resize observer. |
 | `ApiExplorer/CodeTabs/index.tsx` | openapi theme 4.7.1 | The `TabsProvider` fix above, and tab refs indexed by tab value. |
+| `ApiExplorer/buildPostmanRequest.ts`, `ApiExplorer/CodeSnippets/index.tsx` | `@theme-original/ApiExplorer/...` | Leave out the API key header, in the request and in the code example, while the visitor has not typed a key. |
 | `ApiExplorer/FormItem/index.tsx` | openapi theme 4.7.1 | Shows a "Pending" badge and uses the schema styles for the label. |
 | `ApiExplorer/ParamOptions/index.tsx` | openapi theme 4.7.1 | Marks parameters whose description starts with "Pending:" and passes that to `FormItem`. |
 | `ApiExplorer/ParamOptions/ParamFormItems/ParamTextFormItem.tsx` | openapi theme 4.7.1 | Fills in the example of a required parameter, so the form can be sent as it is. The upstream theme fills in only list examples. |
