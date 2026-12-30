@@ -10,6 +10,7 @@ import * as favoritesApi from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
 import { SectionActions } from "./reader/SectionActions";
 import { FavoriteRow } from "./favorites/FavoriteRow";
+import { setFavoriteProjects } from "./favorites/api";
 import { StarButton } from "./StarButton";
 import { DOUBLE_CLICK_MS } from "./use-star-gestures";
 
@@ -20,6 +21,7 @@ vi.mock("@/hooks/use-auth", () => ({
 vi.mock("@/hooks/use-taxonomy", () => ({ useTaxonomy: () => ({}) }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock("./FlagAsInaccurateButton", () => ({ FlagAsInaccurateButton: () => null }));
+vi.mock("@/components/favorites/api", () => ({ setFavoriteProjects: vi.fn() }));
 vi.mock("@/lib/favorites-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/favorites-api")>()),
   favoritesExists: vi.fn(),
@@ -794,4 +796,71 @@ it("requires explicit confirmation to remove a saved favorite", async () => {
   await screen.findByRole("button", { pressed: false });
   await waitFor(() => expect(client.getQueryData(list)).toEqual([]));
   expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+const other: favoritesApi.Favorite = { ...existing, id: "f2", item_uuid: "s2", note: "Second note", tags: [] };
+
+/** Two stars that a new page takes away, with the real store of drafts. */
+function showPage() {
+  api.favoritesExists.mockResolvedValue({ s: "f", s2: "f2" });
+  api.listFavorites.mockResolvedValue([existing, other]);
+  const client = new QueryClient();
+  let open = true;
+  const tree = () => (
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <FavoritesProvider>
+          <p>Text</p>
+          {open && <>
+            <StarButton itemType="section" itemUuid="s" ariaLabel="First star" showTagSwatches={false} />
+            <StarButton itemType="section" itemUuid="s2" ariaLabel="Second star" showTagSwatches={false} />
+          </>}
+        </FavoritesProvider>
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+  const view = render(tree());
+  return {
+    leave: () => { open = false; view.rerender(tree()); },
+    back: () => { open = true; view.rerender(tree()); },
+    as: (id: string) => { mocks.userId = id; view.rerender(tree()); },
+  };
+}
+
+async function openStar(name: "First star" | "Second star") {
+  fireEvent.keyDown(screen.getByRole("button", { name }), { key: "ArrowDown" });
+  return screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Favorite note" });
+}
+
+const gone = () => waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+
+const projects = ["p", "q", "r"].map((id, sort_order) => ({
+  id, name: `Project ${id}`, color: "blue" as const, is_default: id === "p", sort_order, created_at: null,
+}));
+
+async function chooseProject(name: string) {
+  HTMLElement.prototype.scrollIntoView ??= () => {};
+  HTMLElement.prototype.hasPointerCapture ??= () => false;
+  const field = screen.getByRole("combobox", { name: "Favorite project" });
+  await waitFor(() => expect(field).toHaveProperty("disabled", false));
+  fireEvent.keyDown(field, { key: "Enter" });
+  fireEvent.keyDown(await screen.findByRole("option", { name }), { key: "Enter" });
+}
+
+it("moves the item out of the project that a new choice replaces, and keeps its others", async () => {
+  api.listFavoriteProjects.mockResolvedValue(projects);
+  // Another tab added project r while this editor was open.
+  const moved = { ...existing, project_id: "q", project_ids: ["r", "p", "q"] };
+  api.patchFavorite.mockResolvedValue({ favorite: moved });
+  vi.mocked(setFavoriteProjects).mockRejectedValueOnce(new Error("offline")).mockResolvedValue(undefined);
+  showPage();
+  await openStar("First star");
+  await chooseProject("Project q");
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Couldn't save" })));
+  // A second try finishes the move.
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await gone();
+  expect(api.patchFavorite.mock.calls).toEqual([["f", { project_id: "q" }], ["f", { project_id: "q" }]]);
+  expect(vi.mocked(setFavoriteProjects).mock.calls).toEqual([["f", ["r", "q"]], ["f", ["r", "q"]]]);
 });

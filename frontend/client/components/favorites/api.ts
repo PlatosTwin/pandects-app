@@ -1,10 +1,15 @@
 import type { components } from "@shared/api.gen";
-import { apiPost } from "@/lib/api/client";
+import { apiPost, apiRequest } from "@/lib/api/client";
 
 import type { AgreementMetadata, SectionDetails } from "./types";
 
 /** The favorites endpoints accept at most 500 IDs per read or write. */
 export const FAVORITES_BATCH_LIMIT = 500;
+
+/** Replace every project of a favorite. Its main project stays the main one if the list has it. */
+export async function setFavoriteProjects(favoriteId: string, projectIds: string[]): Promise<void> {
+  await apiRequest(`v1/me/favorites/${favoriteId}/projects`, { method: "PUT", json: { project_ids: projectIds } });
+}
 
 /**
  * Looks up each unique uuid in one request per 500 uuids. Uuids the server

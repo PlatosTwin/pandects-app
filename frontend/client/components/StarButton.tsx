@@ -14,6 +14,7 @@ import { ConfirmFavoriteRemoval } from "@/components/favorites/ConfirmDeleteDial
 import { CatalogStatus } from "@/components/favorites/CatalogStatus";
 import { NoteSaveError } from "@/components/favorites/NoteSaveError";
 import { NoteTextarea } from "@/components/favorites/NoteTextarea";
+import { setFavoriteProjects } from "@/components/favorites/api";
 import { noteConflict } from "@/components/favorites/helpers";
 import { updateFavoriteInLists } from "@/components/favorites/update-favorite-in-lists";
 import { noteAfterFailure, patchNote, updateNoteDraft } from "@/components/favorites/use-note-draft";
@@ -369,10 +370,9 @@ function StarControl({
       const existingIds = original.tags.map((tag) => tag.id);
       const additions = draftTagIds.filter(id => !existingIds.includes(id));
       const removals = existingIds.filter(id => !draftTagIds.includes(id));
-      const patch: Partial<Pick<Favorite, "note" | "project_id">> = {};
+      const patch: Partial<Pick<Favorite, "note">> = {};
       const nextNote = note.trim() || null;
       if (note !== (original.note ?? "") && nextNote !== original.note) patch.note = nextNote;
-      if (draftProjectId && draftProjectId !== original.project_id) patch.project_id = draftProjectId;
       if (original.draft || Object.keys(patch).length) {
         const pending: NoteDraft | undefined = "note" in patch
           ? { text: note, editor, base: original.note, sent: original.draft?.sent, status: "saving" }
@@ -405,6 +405,15 @@ function StarControl({
         // A tag failure must not bring a successfully saved note back as a draft.
         if (pending && noteDrafts.items.get(original.id) === pending) updateNoteDraft(noteDrafts, original.id);
         if (original.request === openRequest.current) setOriginal({ ...original, ...patch, draft: undefined });
+      }
+      if (draftProjectId && draftProjectId !== original.project_id) {
+        const { favorite } = await patchFavorite(original.id, { project_id: draftProjectId });
+        // The update adds the project and keeps the others. Leave the one that this choice replaces.
+        if (favorite.project_ids.includes(original.project_id)) {
+          await setFavoriteProjects(original.id, favorite.project_ids.filter(id => id !== original.project_id));
+        }
+        void client.invalidateQueries({ queryKey: keys.favorites.list(userId), exact: true });
+        setOriginal(current => current && { ...current, project_id: draftProjectId });
       }
       // A Favorites edit can finish after this editor opens. Only apply
       // changes made here so unrelated additions and removals survive.
