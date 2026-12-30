@@ -26,10 +26,12 @@ column that a trigger sets fails this check, and the run stops. A row that alrea
 has the wanted values is counted, and it is neither changed nor logged.
 
 A run name is used once, and a run is undone once. `undo` stops without a change if
-a row was changed again after the run.
+a row was changed again after the run, or if a later run that still stands touched it.
 
 Columns that a trigger or ON UPDATE sets by itself, such as `updated_date`, are not
-logged and not put back.
+logged and not put back. A trigger runs up to three times for each fix, because of the
+proof above. The session runs in UTC: write a TIMESTAMP value in UTC, and expect UTC in
+a column that ON UPDATE sets.
 
 It does not take rows with binary or vector columns that would have to be logged,
 and it does not delete from a table whose foreign keys delete rows of other tables:
@@ -48,7 +50,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final, cast
 
-from sqlalchemy import text
+from sqlalchemy import RowMapping, text
 from sqlalchemy.engine import Connection
 
 from etl.agent.review.base import REVIEW_LOG_TABLE, ReviewLog
@@ -90,7 +92,8 @@ class Table:
     name: str
     types: dict[str, str]  # column -> data type, generated columns left out
     primary_key: tuple[str, ...]
-    cascades: bool
+    cascades: bool  # a delete here deletes or changes rows of other tables
+    cascading_columns: frozenset[str]  # an update of these changes rows of other tables
 
 
 def quoted(name: str) -> str:
@@ -186,6 +189,20 @@ def load_table(conn: Connection, schema: str, name: str) -> Table:
         ),
         params,
     ).scalar()
+    cascading = conn.execute(
+        text(
+            """
+            SELECT DISTINCT k.referenced_column_name AS name
+            FROM information_schema.referential_constraints r
+            JOIN information_schema.key_column_usage k
+              ON k.constraint_schema = r.constraint_schema AND k.constraint_name = r.constraint_name
+             AND k.table_name = r.table_name
+            WHERE r.unique_constraint_schema = :schema AND r.referenced_table_name = :name
+              AND r.update_rule IN ('CASCADE', 'SET NULL')
+            """
+        ),
+        params,
+    ).mappings().all()
     return Table(
         name=name,
         types={
@@ -193,6 +210,7 @@ def load_table(conn: Connection, schema: str, name: str) -> Table:
         },
         primary_key=tuple(str(c["name"]) for c in columns if c["col_key"] == "PRI"),
         cascades=bool(cascades),
+        cascading_columns=frozenset(str(c["name"]) for c in cascading),
     )
 
 
@@ -216,6 +234,8 @@ def check_fix(table: Table, fix: Fix) -> None:
             raise RowFixError(f"{where}: no such column, or a generated one: {sorted(missing)}")
         if logged & set(table.primary_key):
             raise RowFixError(f"{where}: a fix cannot change the primary key")
+        if logged & table.cascading_columns:
+            raise RowFixError(f"{where}: this update also changes rows of other tables, which would not be logged")
     unsupported = sorted(c for c in logged if table.types[c] in UNSUPPORTED_TYPES)
     if unsupported:
         raise RowFixError(f"{where}: cannot log these columns: {unsupported}")
@@ -375,6 +395,29 @@ def apply_fixes(conn: Connection, schema: str, fixes: Sequence[Fix], log: Review
     return counts
 
 
+def later_run(conn: Connection, schema: str, name: str, entry: RowMapping) -> str | None:
+    """A run that changed the same row after this log entry and was not undone itself."""
+    found = conn.execute(
+        text(
+            f"""
+            SELECT l.run_tag FROM {schema}.{REVIEW_LOG_TABLE} l
+            WHERE l.contract = :contract AND l.target_table = :table AND l.target_key = :key
+              AND l.id > :id AND l.run_tag <> :name AND l.run_tag NOT LIKE :undone
+              AND NOT EXISTS (
+                SELECT 1 FROM {schema}.{REVIEW_LOG_TABLE} u
+                WHERE u.contract = :contract AND u.run_tag = CONCAT(:prefix, l.run_tag)
+              )
+            LIMIT 1
+            """
+        ),
+        {
+            "contract": CONTRACT, "table": entry["target_table"], "key": entry["target_key"], "id": entry["id"],
+            "name": name, "undone": f"{UNDO_PREFIX}%", "prefix": UNDO_PREFIX,
+        },
+    ).scalar()
+    return None if found is None else str(found)
+
+
 def undo_run(conn: Connection, schema: str, name: str, log: ReviewLog) -> Counter[str]:
     """Put back every row that the run `name` changed, newest first. The caller owns the transaction."""
     if run_exists(conn, schema, f"{UNDO_PREFIX}{name}"):
@@ -382,7 +425,7 @@ def undo_run(conn: Connection, schema: str, name: str, log: ReviewLog) -> Counte
     logged = conn.execute(
         text(
             f"""
-            SELECT agreement_uuid, target_table, target_key, action, before_json, after_json
+            SELECT id, agreement_uuid, target_table, target_key, action, before_json, after_json
             FROM {schema}.{REVIEW_LOG_TABLE}
             WHERE contract = :contract AND run_tag = :name
             ORDER BY id DESC
@@ -402,30 +445,33 @@ def undo_run(conn: Connection, schema: str, name: str, log: ReviewLog) -> Counte
         key = parse_target_key(table, str(entry["target_key"]))
         before: Row = json.loads(entry["before_json"])
         after: Row | None = None if entry["after_json"] is None else json.loads(entry["after_json"])
+        later = later_run(conn, schema, name, entry)
+        if later is not None:
+            raise RowFixError(f"{table_name} {key}: the later run {later!r} changed this row too; undo that one first")
         gone = sorted(set(before) - set(table.types))
         if gone:
             raise RowFixError(f"{table_name} {key}: these logged columns no longer exist: {gone}")
         live = read_row(conn, schema, table, key, list(before))
-        if live == before:
-            counts["already_old"] += 1
-            continue
-        if live != after:
-            raise RowFixError(f"{table_name} {key}: the row was changed again after the run")
-        if after is None:
-            _insert(conn, schema, table, before)
-        else:
-            _update(conn, schema, table, key, before)
-        if read_row(conn, schema, table, key, list(before)) != before:
-            raise RowFixError(f"{table_name} {key}: the old values did not come back exactly")
+        # A row that someone put back by hand is logged too, so the run counts as undone.
+        already_old = live == before
+        if not already_old:
+            if live != after:
+                raise RowFixError(f"{table_name} {key}: the row was changed again after the run")
+            if after is None:
+                _insert(conn, schema, table, before)
+            else:
+                _update(conn, schema, table, key, before)
+            if read_row(conn, schema, table, key, list(before)) != before:
+                raise RowFixError(f"{table_name} {key}: the old values did not come back exactly")
         log.record(
             agreement_uuid=str(entry["agreement_uuid"]),
             target_table=table_name,
             target_key=str(entry["target_key"]),
-            action="undo",
-            before=after,
+            action="already_old" if already_old else "undo",
+            before=live,
             after=before,
         )
-        counts["undone"] += 1
+        counts["already_old" if already_old else "undone"] += 1
     return counts
 
 
@@ -439,7 +485,7 @@ def run_exists(conn: Connection, schema: str, name: str) -> bool:
 
 
 def _run_name(value: str) -> str:
-    if not value.strip() or len(value) > MAX_NAME or value.startswith(UNDO_PREFIX):
+    if not value.strip() or len(value) > MAX_NAME or value.lower().startswith(UNDO_PREFIX):
         raise argparse.ArgumentTypeError(f"use 1 to {MAX_NAME} characters, not starting with {UNDO_PREFIX!r}")
     return value
 

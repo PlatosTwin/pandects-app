@@ -50,10 +50,20 @@ class _Db(RecordingConnection):
         if "information_schema.columns" in sql:
             rows = _COLUMNS.get(p["name"], [])
             return FakeResult([dict(zip(("name", "type", "col_key", "extra"), r, strict=True)) for r in rows])
+        if "key_column_usage" in sql:
+            return FakeResult([{"name": "name"}] if self.cascades else [])
+        if "l.run_tag" in sql:
+            tags = {e["run_tag"] for e in self.log}
+            return FakeResult([
+                (e["run_tag"],) for e in self.log
+                if (e["target_table"], e["target_key"]) == (p["table"], p["key"]) and e["id"] > p["id"]
+                and e["run_tag"] != p["name"] and not e["run_tag"].startswith("undo:")
+                and f"undo:{e['run_tag']}" not in tags
+            ])
         if "referential_constraints" in sql:
             return FakeResult([(self.cascades,)])
         if "INSERT INTO pdx.agent_review_log" in sql:
-            self.log.append(p)
+            self.log.append({**p, "id": len(self.log) + 1})
             return FakeResult()
         if "SELECT 1 FROM pdx.agent_review_log" in sql:
             return FakeResult([(1,)] if any(e["run_tag"].lower() == p["name"].lower() for e in self.log) else [])
@@ -171,7 +181,31 @@ class ApplyTests(unittest.TestCase):
             _ = _Db(cascades=1).apply({"table": "notes", "key": {"id": "n1"}, "delete": True, "agreement_uuid": _UUID})
 
 
+    def test_refuses_an_update_that_cascades(self) -> None:
+        with self.assertRaisesRegex(RowFixError, "other tables"):
+            _ = _Db(cascades=1).apply(_set(name="New"))
+
+
 class UndoTests(unittest.TestCase):
+    def test_undoes_later_runs_first(self) -> None:
+        db = _Db()
+        for tag, name in (("r1", "New"), ("r2", "Old"), ("r3", "New")):
+            _ = db.apply(_set(name=name), tag=tag)
+        with self.assertRaisesRegex(RowFixError, "undo that one first"):
+            _ = db.undo("r1")
+        for tag in ("r3", "r2", "r1"):
+            self.assertEqual(db.undo(tag), {"undone": 1})
+        self.assertEqual(db.rows["deals"]["d1"]["name"], "Old")
+
+    def test_a_row_put_back_by_hand_counts_as_undone(self) -> None:
+        db = _Db()
+        _ = db.apply(_set(name="New"))
+        db.rows["deals"]["d1"]["name"] = "Old"
+        self.assertEqual(db.undo(), {"already_old": 1})
+        _ = db.apply(_set(name="New"), tag="r2")
+        with self.assertRaisesRegex(RowFixError, "undone already"):
+            _ = db.undo()
+
     def test_puts_back_an_update_and_a_delete(self) -> None:
         db = _Db()
         _ = db.apply(_set(name="New"), {"table": "notes", "key": {"id": "n1"}, "delete": True, "agreement_uuid": _UUID})
@@ -207,6 +241,8 @@ class NameTests(unittest.TestCase):
         self.assertLessEqual(len(row_fixes.UNDO_PREFIX) + row_fixes.MAX_NAME, 64)
         with self.assertRaises(SystemExit):
             _ = row_fixes.parse_args(["undo", "--name", "x" * (row_fixes.MAX_NAME + 1)])
+        with self.assertRaises(SystemExit):
+            _ = row_fixes.parse_args(["undo", "--name", "UNDO:r1"])
 
 
 if __name__ == "__main__":
