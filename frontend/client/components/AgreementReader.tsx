@@ -238,7 +238,7 @@ export function AgreementReader({
     holdsFocus,
   });
 
-  useKeepPlace({ contentRef, measureBottom, docReady });
+  const holdPlace = useKeepPlace({ contentRef, measureBottom, docReady, showBodyOnly });
 
   // A new focus (e.g. a pasted section link within the same agreement)
   // becomes the current match.
@@ -464,7 +464,10 @@ export function AgreementReader({
         details={details}
         onOpenDetailsSheet={() => setDetailsSheetOpen(true)}
         showBodyOnly={showBodyOnly}
-        onShowBodyOnlyChange={setShowBodyOnly}
+        onShowBodyOnlyChange={(bodyOnly) => {
+          holdPlace();
+          setShowBodyOnly(bodyOnly);
+        }}
         textSize={textSize}
         onTextSizeChange={setTextSize}
         readingOptions={readingOptions}

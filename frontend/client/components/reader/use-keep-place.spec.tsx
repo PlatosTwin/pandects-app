@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook, type RenderHookResult } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useKeepPlace } from "./use-keep-place";
 
@@ -15,8 +15,11 @@ let contentResized: () => void;
 
 const lineOf = (offset: number) => Math.floor(offset / (width / 10));
 const heightOf = () => Math.ceil(LETTERS / (width / 10)) * LINE;
-const indexOf = (block: Element) => Number(block.getAttribute("data-anchor")!.split("/")[1]);
-const topOf = (block: Element) => indexOf(block) * heightOf() - window.scrollY;
+/** A region starts where its first paragraph does. */
+const topOf = (element: Element) => {
+  const block = element.matches("[data-anchor]") ? element : element.querySelector("[data-anchor]")!;
+  return [...document.querySelectorAll("[data-anchor]")].indexOf(block) * heightOf() - window.scrollY;
+};
 
 /** The letter at the start of the line below the header, counted from the start of the text. */
 const lettersRead = () => {
@@ -37,17 +40,24 @@ function scrollBy(y: number) {
   vi.advanceTimersByTime(150);
 }
 
+function paragraphs(parent: Element, container: string, count: number) {
+  for (let i = 0; i < count; i++) {
+    const block = document.createElement("div");
+    block.setAttribute("data-anchor", `${container}/${i}`);
+    block.textContent = "a".repeat(LETTERS);
+    parent.append(block);
+  }
+}
+
+let view: RenderHookResult<() => void, { showBodyOnly: boolean }>;
+let root: HTMLElement;
+
 beforeEach(() => {
   vi.useFakeTimers();
   width = 400;
   header = 100;
-  const root = document.createElement("div");
-  for (let i = 0; i < 40; i++) {
-    const block = document.createElement("div");
-    block.setAttribute("data-anchor", `s1/${i}`);
-    block.textContent = "a".repeat(LETTERS);
-    root.append(block);
-  }
+  root = document.createElement("div");
+  paragraphs(root, "s1", 40);
   document.body.append(root);
   vi.stubGlobal("scrollY", 0);
   vi.stubGlobal("scrollTo", vi.fn(({ top }: ScrollToOptions) => {
@@ -73,7 +83,9 @@ beforeEach(() => {
   });
   const contentRef = { current: root };
   const measureBottom = () => header;
-  renderHook(() => useKeepPlace({ contentRef, measureBottom, docReady: true }));
+  view = renderHook(({ showBodyOnly }) => useKeepPlace({ contentRef, measureBottom, docReady: true, showBodyOnly }), {
+    initialProps: { showBodyOnly: false as boolean },
+  });
 });
 
 afterEach(() => {
@@ -151,5 +163,75 @@ describe("useKeepPlace", () => {
     vi.mocked(window.scrollTo).mockClear();
     setWidth(800, 0);
     expect(window.scrollY).toBe(0);
+  });
+});
+
+describe("useKeepPlace with Show body only", () => {
+  /** 10 paragraphs of front matter, 30 of the body and 10 signature pages. */
+  function render(showBodyOnly: boolean) {
+    root.replaceChildren();
+    for (const [region, count] of [["frontMatter", 10], ["body", 30], ["sigPages", 10]] as const) {
+      if (region !== "body" && showBodyOnly) continue;
+      const parent = showBodyOnly ? root : root.appendChild(document.createElement("section"));
+      if (!showBodyOnly) parent.setAttribute("data-reader-region", region);
+      paragraphs(parent, region, count);
+    }
+  }
+  const option = (showBodyOnly: boolean) => {
+    view.result.current();
+    render(showBodyOnly);
+    view.rerender({ showBodyOnly });
+  };
+  /** The paragraph at the reading line, and how far into it the line is. */
+  const placeRead = () => {
+    const y = window.scrollY + header + 36;
+    const block = document.querySelectorAll("[data-anchor]")[Math.floor(y / heightOf())];
+    return `${block.getAttribute("data-anchor")} ${y % heightOf()}`;
+  };
+
+  beforeEach(() => render(false));
+
+  it("keeps the words when the option goes on and off", () => {
+    scrollBy(12_340);
+    const place = placeRead();
+    expect(place).toMatch(/^body/);
+    option(true);
+    expect(placeRead()).toBe(place);
+    vi.advanceTimersByTime(600);
+    option(false);
+    expect(window.scrollY).toBe(12_340);
+  });
+
+  it.each([
+    ["front matter", 3_000, "body/0 "],
+    ["signature pages", 22_000, "body/29 "],
+  ])("goes from the %s to the nearest words of the body, and back", (_, y, words) => {
+    scrollBy(y);
+    option(true);
+    expect(placeRead().startsWith(words)).toBe(true);
+    vi.advanceTimersByTime(600);
+    option(false);
+    expect(window.scrollY).toBe(y);
+  });
+
+  it("keeps the new place when the person reads on before the option goes off", () => {
+    scrollBy(3_000);
+    option(true);
+    vi.advanceTimersByTime(600);
+    scrollBy(5_000);
+    const place = placeRead();
+    option(false);
+    expect(placeRead()).toBe(place);
+  });
+
+  it("does not move the text when a jump leaves the body-only view", () => {
+    scrollBy(3_000);
+    option(true);
+    vi.mocked(window.scrollTo).mockClear();
+    render(false);
+    view.rerender({ showBodyOnly: false });
+    act(() => contentResized());
+    vi.advanceTimersByTime(1000);
+    expect(window.scrollTo).not.toHaveBeenCalled();
   });
 });
