@@ -40,7 +40,7 @@ This policy does not apply to third-party websites or services except as describ
 
 Depending on how you use the Service, you may provide:
 
-- **Account information:** such as your email address and, if you provide it, your name. Our identity provider, Zitadel, holds your name and manages your password. For some older accounts, our database also holds a cryptographic hash of the password.
+- **Account information:** such as your email address and, if you provide it, your name. Our identity provider, Zitadel, holds your name and manages your password. For some older accounts, our database may also hold a cryptographic hash of the password. When you sign up, we receive an email notice with your email address, your sign-up method, and your name if you provided it.
 - **Google sign-in information:** if you use Google sign-in, we receive identity information sufficient to authenticate you, including your email address and, if Google provides them, your name and profile picture link.
 - **Saved items:** if you have an account, we store the agreements, sections, tax clauses, and excerpts you save, the projects and tags you create, and the notes you write.
 - **Feedback and survey responses:** information you submit through forms, including our Airtable feedback form. The content depends on the form. If you report an issue with an agreement or section, we receive your report by email with your account email address.
@@ -52,17 +52,17 @@ You are responsible for ensuring that information you submit does not include se
 
 When you use the Service, we and our service providers may collect:
 
-- **Access and server logs:** IP address, request timestamps, requested URLs, HTTP status codes, user agent strings, and referrer information, used to operate, secure, debug, and audit the Service.
-- **Analytics data:** usage and interaction data collected via Google Analytics, including pageviews, outbound link clicks, time-on-page events, and similar usage metrics. Page addresses can include your search terms and filters.
+- **Access and server logs:** IP address, request timestamps, requested URLs, HTTP status codes, user agent strings, and referrer information, used to operate, secure, debug, and audit the Service. Error logs can also include details of a failed request, such as search terms or an email address.
+- **Analytics data:** usage and interaction data collected via Google Analytics, including pageviews, outbound link clicks, time-on-page events, and similar usage metrics. Page addresses can include your search terms and filters. Cloudflare also measures page visits and loading performance with a script on the site.
 - **Page-view records:** our own record of the pages you view. It includes the page address, which can include your search terms and filters, the time, the page that referred you to the site, a country or server-region code, and your account if you are signed in.
 - **Sign-up source:** if you arrive from another site or a campaign link, a cookie stores the referring page, the campaign details in the link, and the first page you visited. If you then create an account, we may save this information with your account.
 - **Signed-in usage data:** hourly counts of the requests your account makes through the site, with the type of request, the result, response times, and data sizes.
 - **Client-side error telemetry:** limited browser-side error data, such as JavaScript error messages and file or line references, sent through Google Analytics.
-- **Session and security data:** cookies or similar identifiers used for session management, OAuth state handling, authentication, and CSRF protection. We record the time, IP address, and user agent when you create an account, sign in, sign out, or accept our legal documents.
+- **Session and security data:** cookies or similar identifiers used for session management, OAuth state handling, authentication, and CSRF protection. We record the time, IP address, and user agent of account events, such as when you create an account, sign in, sign out, or accept our legal documents.
 - **API usage data:** if you use an API key, we collect request counts, timestamps, key metadata, and related abuse-prevention or usage records. These records include the endpoint, status, response time, data size, user agent, a country or server-region code, and a hashed form of your IP address. API keys are stored only as a cryptographic hash, along with a short prefix to help you identify a key.
 - **AI app connection data:** if you connect an AI app to the Pandects MCP server, we store the app's name and registration details, the IP address that registered it, the access you approved, and hashed authorization codes and refresh tokens. We also keep hourly counts of the tools the app uses with your account, with the result, response times, and request sizes.
 - **AI app feedback:** a connected AI app can send us feedback about the MCP server, and it may do so on its own. We store the feedback with your account and the app that sent it.
-- **Abuse-prevention and captcha data:** if Cloudflare Turnstile is enabled for signup or similar flows, Turnstile may collect information needed to assess whether a request is legitimate.
+- **Abuse-prevention and captcha data:** if Cloudflare Turnstile is enabled for signup or similar flows, Turnstile may collect information needed to assess whether a request is legitimate. Cloudflare also uses a script to check visits to the site for bots, and it can set a cookie for this.
 - **Browser storage data:** the frontend may use localStorage or sessionStorage for theme and reader settings, search display preferences, recent searches, tax clause comparisons, visit counts for occasional animations, and keeping your sign-in status the same across tabs.
 
 ### C. Cookies and similar technologies
@@ -83,7 +83,7 @@ We currently use third-party providers such as:
 
 - **Google Analytics:** for analytics and limited client-side error telemetry.
 - **Zitadel:** our identity provider, for account sign-in, passwords, and email verification.
-- **Google:** for Google sign-in, through Zitadel.
+- **Google:** for Google sign-in, through Zitadel. Our documentation site, docs.pandects.org, also loads a font from Google.
 - **Cloudflare Turnstile:** for abuse prevention and captcha verification when enabled.
 - **Cloudflare:** to deliver the site, detect bots, measure site traffic, and store bulk downloads.
 - **Airtable:** for our feedback form.
@@ -121,7 +121,7 @@ We retain information for as long as reasonably necessary for the purposes descr
 Examples:
 
 - **Account information** is retained until you delete your account or request deletion, subject to legal and operational requirements.
-- **Account deletion:** if you delete your account in Settings, we replace your email address with a random placeholder, remove any password hash and linked sign-in identities from our database, end your sessions, and revoke your API keys and AI app access. We also ask Zitadel to delete your sign-in profile. We keep your saved items, API key records, usage records, page-view records, sign-up source, AI app feedback, and session, sign-in, and legal acceptance records, including IP addresses. These records stay linked to an internal account ID.
+- **Account deletion:** if you delete your account in Settings, we replace your email address with a random placeholder, remove any password hash and linked sign-in identities from our database, end your sessions, and revoke your API keys and AI app access. We also ask Zitadel to delete your sign-in profile. We keep your saved items, API key records, connected AI app records, usage records, page-view records, sign-up source, AI app feedback, and session, sign-in, and legal acceptance records, including IP addresses. These records stay linked to an internal account ID. Deletion does not change server logs, database backups, or emails that we already sent or received.
 - **Legal acceptance and sign-in records** may be retained to document assent, account history, security events, and compliance.
 - **API usage and security logs** may be retained to prevent abuse, enforce rate limits, and maintain system integrity.
 - **Analytics and telemetry data** are retained according to operational needs and the retention settings of our service providers.
