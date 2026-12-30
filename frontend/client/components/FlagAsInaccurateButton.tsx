@@ -47,9 +47,23 @@ interface FlagAsInaccurateButtonProps {
   label?: string;
 }
 
+interface ReportDraft {
+  message: string;
+  requestFollowUp: boolean;
+  issues: string[];
+}
+
+const EMPTY_DRAFT: ReportDraft = { message: "", requestFollowUp: false, issues: [] };
+
+// Unsent reports in this tab. They outlive the button, which unmounts when a
+// phone menu closes or the results change. The key holds the draft owner: that
+// number changes with every account, so no other account can reach a draft.
+const drafts = new Map<string, ReportDraft>();
+
 export function FlagAsInaccurateButton(props: FlagAsInaccurateButtonProps) {
   const owner = useDraftOwner();
-  return <IssueReport key={owner} {...props} />;
+  const draftKey = [owner, props.source, props.agreement_uuid, props.section_uuid].join(":");
+  return <IssueReport key={draftKey} draftKey={draftKey} {...props} />;
 }
 
 function IssueReport({
@@ -59,7 +73,8 @@ function IssueReport({
   className,
   tooltipSide = "bottom",
   label = "Report an issue",
-}: FlagAsInaccurateButtonProps) {
+  draftKey,
+}: FlagAsInaccurateButtonProps & { draftKey: string }) {
   const { status, retrySession } = useAuth();
   const location = useLocation();
   const { toast } = useToast();
@@ -67,23 +82,22 @@ function IssueReport({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<{ message: string; signIn: boolean } | null>(null);
   const [isOpen, setIsOpen] = useState(false);
-  const [message, setMessage] = useState("");
-  const [request_follow_up, setRequestFollowUp] = useState(false);
-  const [issueSelections, setIssueSelections] = useState<string[]>([]);
+  const [draft, setDraft] = useState(EMPTY_DRAFT);
   const textareaId = useId();
   const isLoggedIn = status === "authenticated";
   const signInPath = buildLoginPathWithNext(
     `${location.pathname}${location.search}${location.hash}`,
   );
-  const canSubmit = isLoggedIn && issueSelections.length > 0 && !submitting;
+  const canSubmit = isLoggedIn && draft.issues.length > 0 && !submitting;
+  const editDraft = (patch: Partial<ReportDraft>) => {
+    const next = { ...draft, ...patch };
+    drafts.set(draftKey, next);
+    setDraft(next);
+  };
   const handleOpenChange = (nextOpen: boolean) => {
     setIsOpen(nextOpen);
-    if (!nextOpen) {
-      setSubmitError(null);
-      setMessage("");
-      setRequestFollowUp(false);
-      setIssueSelections([]);
-    }
+    if (nextOpen) setDraft(drafts.get(draftKey) ?? EMPTY_DRAFT);
+    else setSubmitError(null);
   };
 
   const payload = {
@@ -102,10 +116,11 @@ function IssueReport({
     try {
       await flagAsInaccurate({
         ...payload,
-        message: message.trim() || undefined,
-        request_follow_up,
-        issue_types: issueSelections,
+        message: draft.message.trim() || undefined,
+        request_follow_up: draft.requestFollowUp,
+        issue_types: draft.issues,
       });
+      drafts.delete(draftKey);
       toast({
         title: "Flag submitted",
         description:
@@ -198,7 +213,7 @@ function IssueReport({
               >
                 {ISSUE_OPTIONS.map((option) => {
                   const optionId = `${textareaId}-${option.replace(/\s+/g, "-").toLowerCase()}`;
-                  const isChecked = issueSelections.includes(option);
+                  const isChecked = draft.issues.includes(option);
                   return (
                     <div key={option} className="flex items-center gap-2">
                       <Checkbox
@@ -206,11 +221,11 @@ function IssueReport({
                         disabled={submitting}
                         checked={isChecked}
                         onCheckedChange={(value) => {
-                          setIssueSelections((prev) =>
-                            value === true
-                              ? [...prev, option]
-                              : prev.filter((item) => item !== option),
-                          );
+                          editDraft({
+                            issues: value === true
+                              ? [...draft.issues, option]
+                              : draft.issues.filter((item) => item !== option),
+                          });
                         }}
                       />
                       <Label htmlFor={optionId} className="leading-snug">
@@ -235,16 +250,16 @@ function IssueReport({
                 id={textareaId}
                 disabled={submitting}
                 placeholder="Describe the issue..."
-                value={message}
-                onChange={(event) => setMessage(event.target.value)}
+                value={draft.message}
+                onChange={(event) => editDraft({ message: event.target.value })}
               />
             </div>
             <div className="flex items-center gap-2">
               <Checkbox
                 id={`${textareaId}-followup`}
                 disabled={submitting}
-                checked={request_follow_up}
-                onCheckedChange={(value) => setRequestFollowUp(Boolean(value))}
+                checked={draft.requestFollowUp}
+                onCheckedChange={(value) => editDraft({ requestFollowUp: Boolean(value) })}
               />
               <Label htmlFor={`${textareaId}-followup`}>
                 Request follow-up
