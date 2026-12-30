@@ -21,6 +21,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AgreementReader } from "./AgreementReader";
 import { Toaster } from "./ui/toaster";
+import { useToast } from "@/hooks/use-toast";
 import { useReaderHistory } from "./reader/use-reader-history";
 import type { FavoriteCreateInput } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
@@ -38,6 +39,8 @@ const mocks = vi.hoisted(() => ({
   refetchMatches: vi.fn(),
   redacted: false,
   withToc: false,
+  backMatter: false,
+  sections: [] as object[],
   loading: false,
   fetchNextPage: vi.fn(),
   isFetchingNextPage: false,
@@ -131,7 +134,6 @@ const INDEX: ReaderIndex = {
   ],
 };
 
-const NO_SECTIONS: never[] = [];
 const WITH_TOC = {
   ...AGREEMENT,
   xml: XML.replace(
@@ -140,14 +142,19 @@ const WITH_TOC = {
   ),
 };
 
+const WITH_BACK_MATTER = {
+  ...AGREEMENT,
+  xml: XML.replace("</body>", "</body><backMatter><text>EXHIBIT A   under Section 5.3 of the Agreement</text></backMatter>"),
+};
+
 vi.mock("@/hooks/use-agreement", () => ({
   useAgreementQuery: () => ({
-    agreement: mocks.loading ? null : mocks.withToc ? WITH_TOC : mocks.redacted ? { ...AGREEMENT, is_redacted: true } : AGREEMENT,
+    agreement: mocks.loading ? null : mocks.withToc ? WITH_TOC : mocks.backMatter ? WITH_BACK_MATTER : mocks.redacted ? { ...AGREEMENT, is_redacted: true } : AGREEMENT,
     isLoading: mocks.loading,
     error: null,
     query: { error: null, refetch: () => Promise.resolve() },
   }),
-  useAgreementSections: () => ({ sections: NO_SECTIONS, error: null }),
+  useAgreementSections: () => ({ sections: mocks.sections, error: null }),
   useReaderIndex: (...args: unknown[]) => mocks.useReaderIndex(...args),
 }));
 vi.mock("@/components/reader/use-reader-data", () => ({
@@ -230,6 +237,8 @@ beforeEach(() => {
   mocks.refetchMatches.mockReset();
   mocks.redacted = false;
   mocks.withToc = false;
+  mocks.backMatter = false;
+  mocks.sections = [];
   mocks.loading = false;
   mocks.fetchNextPage.mockReset();
   mocks.isFetchingNextPage = false;
@@ -753,6 +762,23 @@ describe("AgreementReader excerpts", () => {
     await waitFor(() => expect(marked()).toEqual([]));
     fireEvent.click(section.getByRole("button", { name: "Expand section" }));
     await waitFor(() => expect(marked()).toEqual(["text.Notice"]));
+  });
+
+  it("says that the section of a saved passage is gone", async () => {
+    mocks.user = { id: "u1" };
+    mocks.listFavorites.mockResolvedValue([{
+      id: "8", item_type: "excerpt", item_uuid: "e8", agreement_uuid: "A", note: null,
+      context: {
+        quote: "Access text.", section_uuid: "gone", section_title: "Section 9.9 Gone", agreement_uuid: "A",
+        location: { region: "body", start: { kind: "paragraph", key: "gone/0", offset: 0 }, end: { kind: "paragraph", key: "gone/0", offset: 12 } },
+      },
+    }]);
+    render(<Toaster />);
+    renderReader("/agreements/A");
+    await documentRendered();
+    fireEvent.click(await screen.findByRole("button", { name: "Saved excerpts (1)" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Go to passage/ }));
+    await screen.findByText("This section is no longer in this agreement.");
   });
 
   it("shows ambiguous and stale quotes without relocating them or showing another agreement’s saves", async () => {
@@ -1300,6 +1326,53 @@ describe("AgreementReader notes on unsaved passages", () => {
     expect(mocks.upsertFavorite).toHaveBeenCalledOnce();
   });
 
+  it("shows a note once when its own first save arrived and only the answer was lost", async () => {
+    mocks.user = { id: "reader" };
+    mocks.upsertFavorite.mockImplementationOnce(async input => {
+      mocks.listFavorites.mockResolvedValue([{ ...input, id: "fav", agreement_uuid: "A" }]);
+      throw new Error("The answer was lost");
+    });
+    renderReader("/agreements/A");
+    await documentRendered();
+    await openSave();
+    type(" First ");
+    save();
+    await screen.findByText(/Could not save this excerpt/);
+    type("First, longer");
+    save();
+    await screen.findByRole("dialog", { name: "Saved excerpt" });
+    expect(screen.getByRole("textbox")).toHaveProperty("value", "First, longer");
+    expect(mocks.upsertFavorite).toHaveBeenCalledOnce();
+  });
+
+  it("closes on one Escape when it opened again before its closing animation ended", async () => {
+    const computed = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      const style = computed(element, pseudo);
+      // Radix keeps the style and reads the animation of each state from it.
+      return element.getAttribute("role") === "dialog" ? new Proxy(style, { get: (target, key) => {
+        const value = key === "animationName" ? element.getAttribute("data-state") : Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : value;
+      } }) : style;
+    });
+    mocks.user = { id: "reader" };
+    storeNewExcerpts();
+    render(<Toaster />);
+    renderReader("/agreements/A");
+    await documentRendered();
+    selectReaderText();
+    fireEvent.click(await screen.findByRole("button", { name: "Pin to top" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save pinned excerpt" }));
+    save();
+    await screen.findByText("Excerpt saved");
+    // Still on the page, on its way out.
+    expect(document.querySelector('[role="dialog"][data-state="closed"]')).toBeTruthy();
+    fireEvent.click(document.querySelector('[aria-label="View saved excerpt"]')!);
+    await waitFor(() => expect(document.querySelector('[role="dialog"][data-state="open"]')).toBeTruthy());
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(document.querySelector('[role="dialog"][data-state="open"]')).toBeNull();
+  });
+
   it("tries again with the same id after the dialog closed on a failed save", async () => {
     mocks.user = { id: "reader" };
     mocks.upsertFavorite.mockRejectedValueOnce(new Error("offline")).mockImplementation(savedExcerpt);
@@ -1459,7 +1532,9 @@ describe("AgreementReader notes on unsaved passages", () => {
     renderReader("/agreements/A");
     await screen.findByRole("button", { name: "Saved excerpts (1)" });
     await openSave();
-    await waitFor(() => expect(screen.getByRole("textbox")).toHaveProperty("value", "First\n\nFirst, and more"));
+    await waitFor(() => expect(screen.getByRole("textbox")).toHaveProperty("value", "First, and more"));
+    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    await waitFor(() => expect(mocks.patchFavorite).toHaveBeenCalledWith("fav", { note: "First, and more", base_note: "First" }));
   });
 
   it("knows a passage that another browser saved with other line breaks", async () => {
@@ -1710,6 +1785,38 @@ describe("AgreementReader deep links", () => {
     expect(scrollTops().at(-1)).toBe(640);
   });
 
+  const MISSING = "This section is no longer in this agreement.";
+
+  it.each([
+    { name: "an outline id", entry: "/agreements/A#s9.9", focus: undefined, message: true },
+    { name: "an outline id, with a focus", entry: "/agreements/A#x-exhibit-q", focus: "s53", message: true },
+    { name: "a hash that is no outline id", entry: "/agreements/A#main-content", focus: undefined, message: false },
+    { name: "an old focus", entry: "/agreements/A", focus: "gone", message: true },
+    { name: "an old focus, with a good hash", entry: "/agreements/A#s5.2(c)", focus: "gone", message: false },
+    { name: "an old focus of a saved place", entry: { pathname: "/agreements/A", state: { readerY: 640 } }, focus: "gone", message: false },
+    { name: "a section that has no heading", entry: "/agreements/A", focus: "unheaded", message: false },
+  ])("says when a link names a section that is gone: $name", async ({ entry, focus, message }) => {
+    mocks.sections = [{ section_uuid: "unheaded", standard_id: [], article_order: 1, section_order: 9 }];
+    // An earlier test can leave its toast open.
+    const { result } = renderHook(() => useToast());
+    act(() => result.current.dismiss());
+    renderReader(entry, focus);
+    await documentRendered();
+    const said = () => result.current.toasts.some(({ open, title }) => open && title === MISSING);
+    if (message) await waitFor(() => expect(said()).toBe(true));
+    else {
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+      expect(said()).toBe(false);
+    }
+  });
+
+  it("opens the agreement at the top when a link names a section that is gone", async () => {
+    mocks.sections = [{ section_uuid: "s53", standard_id: [], article_order: 1, section_order: 9 }];
+    enterReader({ focus: "gone" });
+    await documentRendered();
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, left: 0, behavior: "instant" }));
+  });
+
   it("falls back to the search focus for an unknown fragment", async () => {
     renderReader("/agreements/A#unknown", "s53");
     await documentRendered();
@@ -1947,7 +2054,7 @@ describe("AgreementReader saved positions", () => {
     const none = () => null;
     const options = {
       overlay: null, docReady: false, focusSectionUuid: undefined, jumpToOutline: () => false,
-      scrollToTextAnchor: none, restorePosition: none, currentPosition: none, holdsFocus: () => false,
+      scrollToTextAnchor: none, restorePosition: none, currentPosition: none, holdsFocus: () => false, focusMissing: false,
     };
     const { result, rerender } = renderHook(() => useReaderHistory(options), {
       wrapper: ({ children }) => (
@@ -2308,6 +2415,28 @@ describe("AgreementReader focus after a jump", () => {
     expect(scrollTops().at(-1)).toBe(300);
   });
 
+  it.each(["/agreements/A", "/agreements/A#s5.2(c)"])("reports an old focus only for the link itself (%s)", async (entry) => {
+    const { result } = renderHook(() => useToast());
+    act(() => result.current.dismiss());
+    mocks.sections = [{ section_uuid: "s53", standard_id: [], article_order: 1, section_order: 9 }];
+    const [term] = defined.terms;
+    mocks.useReaderIndex.mockReturnValue({
+      ...defined, terms: [{ ...term, decls: [{ ...term.decls[0], as: "NOW, T", anchor: { s: "frontMatter", t: 0 }, in: "frontMatter" }] }],
+    });
+    renderReader(entry, "gone");
+    await documentRendered();
+    const missing = () => result.current.toasts.filter(({ open, title }) => open && title === "This section is no longer in this agreement.");
+    if (!entry.includes("#")) await waitFor(() => expect(missing()).toHaveLength(1));
+    act(() => result.current.dismiss());
+    const button = screen.getByRole("button", { name: "Company" });
+    act(() => button.focus());
+    fireEvent.keyDown(button, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("button", { name: "Go to definition" }));
+    await waitFor(() => expect(place()).toBe("frontMatter/0"));
+    expect(seen.location?.hash).toBe("");
+    expect(missing()).toEqual([]);
+  });
+
   it("returns focus to More options when Deal details closes on a phone", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query.includes("max-width"), addEventListener: vi.fn(), removeEventListener: vi.fn(),
@@ -2575,6 +2704,9 @@ describe("AgreementReader reading tools", () => {
     expect(screen.getByText("Acquirer: Buyer Inc")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 1 }).title).toBe("Acme Corp, Acquirer: Buyer Inc");
     const tooltip = screen.getByTitle("Acquirer: Buyer Inc");
+    // A long list of acquirers is cut before the target is.
+    expect(screen.getByRole("heading", { level: 1 }).className).toMatch(/\bmax-w-full shrink-0\b/);
+    expect(tooltip.className).toMatch(/\bshrink\b/);
     expect(within(tooltip).getByText("Acquirer:")).toBeTruthy();
   });
 
@@ -2615,6 +2747,43 @@ describe("AgreementReader reading tools", () => {
     await screen.findByText("1 of 1");
     fireEvent.click(panel.getByRole("button", { name: "Hide contents" }));
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Contents" }));
+  });
+
+  it("leaves the body-only view for a link, or a Back, to text outside the body", async () => {
+    const [article, covenants] = INDEX.outline;
+    mocks.useReaderIndex.mockReturnValue({
+      ...INDEX,
+      outline: [article, covenants, { id: "x-exhibit-a", kind: "attachment", label: "A", title: "EXHIBIT A", anchor: { s: "backMatter", t: 0 } }],
+      xrefs: [
+        { at: { s: "s1", t: 0 }, span: [11, 22], text: "Section 5.2", status: "resolved", target: "x-exhibit-a" },
+        { at: { s: "backMatter", t: 0 }, span: [18, 29], text: "Section 5.3", status: "resolved", target: "s5.3" },
+      ],
+    });
+    mocks.backMatter = true;
+    renderReader("/agreements/A");
+    await documentRendered();
+    await toggleBodyOnly();
+    expect(screen.queryByText(/EXHIBIT A/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("link", { name: "Section 5.2" }));
+    await screen.findByText(/EXHIBIT A/);
+    await waitFor(() => expect(document.activeElement?.closest('[data-reader-region="backMatter"]')).toBeTruthy());
+
+    fireEvent.click(await screen.findByRole("link", { name: "Section 5.3" }));
+    await toggleBodyOnly();
+    expect(screen.queryByText(/EXHIBIT A/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
+    await screen.findByText(/EXHIBIT A/);
+  });
+
+  it("stays in the body-only view for a link inside the body", async () => {
+    mocks.backMatter = true;
+    renderReader("/agreements/A");
+    await documentRendered();
+    await toggleBodyOnly();
+    fireEvent.click(screen.getByRole("link", { name: "Section 5.2" }));
+    await waitFor(() => expect(scrollTops().at(-1)).toBe(TOPS["s52/1"] - LANDING_OFFSET));
+    expect(screen.queryByText(/EXHIBIT A/)).toBeNull();
   });
 
   it.each([375, 820])("browses another article in Contents before jumping at %i px", async (width) => {

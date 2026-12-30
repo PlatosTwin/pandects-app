@@ -4,6 +4,7 @@ import { parseXMLContent } from "@/lib/xml-parser";
 import {
   buildReaderOverlay,
   collectTextAnchors,
+  declLocation,
   excerpt,
   normalizeOutlineLabel,
   tocEntryOutlineId,
@@ -34,6 +35,12 @@ function indexFrom(payload: typeof expected.payload): ReaderIndex {
     ...payload,
   };
 }
+
+it("names each part of the filing that can hold a definition", () => {
+  const where = (region: string) => declLocation({ in: region } as Parameters<typeof declLocation>[0]);
+  expect(where("tableOfContents")).toBe("the table of contents");
+  expect(where("Section 1.1")).toBe("Section 1.1");
+});
 
 describe("reader index anchor contract", () => {
   const anchors = collectTextAnchors(parseXMLContent(xml));
@@ -192,6 +199,15 @@ describe("printed table of contents entries", () => {
     expect(tocEntryOutlineId(overlay, "Exhibit A Form of Escrow Agreement")).toBeNull();
     // Same number, different words: an exhibit's own Section 2.2.
     expect(tocEntryOutlineId(overlay, "2.2 Governing Law")).toBeNull();
+  });
+
+  it("links an index of defined terms to the place it names", () => {
+    expect(tocEntryOutlineId(overlay, "Purchase Price Section 2.1(b)(i)")).toBe("s2.1");
+    expect(tocEntryOutlineId(overlay, "\u201cBooks\u201d has the meaning specified in Section 5.08.")).toBe("s5.8");
+    expect(tocEntryOutlineId(overlay, "Seller Disclosure Schedule Article II")).toBe("a2");
+    // The number of the entry itself decides, not a section in its title.
+    expect(tocEntryOutlineId(overlay, "2.5 Effect of Breach of Section 2.1")).toBeNull();
+    expect(tocEntryOutlineId(overlay, "Exhibit A Escrow Agreement under Section 2.1")).toBeNull();
   });
 
   it("does not link a number that two sections share", () => {

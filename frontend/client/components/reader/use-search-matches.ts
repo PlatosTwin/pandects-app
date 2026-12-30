@@ -109,6 +109,10 @@ export function useSearchMatches(
     return new Map(headings).set(definitions.uuid, { title: definitions.title, order: -1 });
   }, [headings, definitions]);
 
+  // A section without a heading is only in the index.
+  const focusMissing = !!focusSectionUuid && sectionIndex.length > 0 && !docSections.has(focusSectionUuid) &&
+    !sectionIndex.some((row) => row.section_uuid === focusSectionUuid);
+
   const matchedUuids = useMemo(() => {
     const fromSearch = (searchMatches?.sectionUuids ?? []).filter((uuid) =>
       docSections.has(uuid),
@@ -120,5 +124,5 @@ export function useSearchMatches(
     );
   }, [docSections, focusSectionUuid, searchMatches]);
   const matchedSet = useMemo(() => new Set(matchedUuids), [matchedUuids]);
-  return { docSections, matchedUuids, matchedSet, searchPattern, definitions };
+  return { docSections, matchedUuids, matchedSet, searchPattern, definitions, focusMissing };
 }

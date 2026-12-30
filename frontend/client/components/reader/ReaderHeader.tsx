@@ -143,7 +143,8 @@ export function ReaderHeader({
           <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
             <h1
               id="agreement-reader-title"
-              className="min-w-0 truncate text-base font-semibold tracking-tight text-foreground sm:text-lg"
+              // The acquirer gives way first. A long target is cut at the full width.
+              className="max-w-full shrink-0 truncate text-base font-semibold tracking-tight text-foreground sm:text-lg"
               title={showAcquirer ? `${title}, Acquirer: ${acquirerName}` : title}
             >
               {title}

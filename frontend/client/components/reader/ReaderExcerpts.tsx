@@ -55,6 +55,8 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
     if (pinList.current) pinList.current.scrollTop = 0;
   }, [firstPin]);
   const [draft, setDraft] = useState<ExcerptDraft | null>(null);
+  /** Counts the openings of the dialog. */
+  const [opening, setOpening] = useState(0);
   /** Where focus returns when the dialog closes: its button, or the passage. */
   const opener = useRef<{ button?: HTMLElement; passage: Passage } | null>(null);
   const returnFocus = (event: Event) => {
@@ -99,7 +101,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
   };
   const keepNote = (passage: ExcerptDraft, text: string, status: NoteDraft["status"]) => {
     // A save without a known result keeps its id, also when it has no note.
-    const kept: NoteDraft | undefined = text.trim() || status !== "editing" ? { text, editor: "", itemUuid: passage.id, base: null, status } : undefined;
+    const kept: NoteDraft | undefined = text.trim() || status !== "editing" ? { text, editor: "", itemUuid: passage.id, base: null, sent: keptNote(passage)?.sent, status } : undefined;
     updateNoteDraft(noteDrafts, draftKey(passage), kept);
     return kept;
   };
@@ -110,6 +112,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
   const openDraft = (passage: Passage, button?: HTMLElement) => {
     opener.current = { button, passage };
     clearSelection();
+    setOpening(count => count + 1);
     setDraft(draftFor(passage));
     const text = keptNote(passage)?.text ?? "";
     setNote(text);
@@ -155,6 +158,8 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
           return settle("failed");
         }
       }
+      const kept = keptNote(draft);
+      if (kept) kept.sent = note.trim() || null;
       const { created: _created, ...favorite } = await upsertFavorite({
         item_type: "excerpt",
         item_uuid: draft.id,
@@ -271,7 +276,8 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
         document.body,
       )}
       <Dialog open={draft !== null} onOpenChange={(open) => { if (!open && !saving) setDraft(null); }}>
-        <DialogContent onCloseAutoFocus={returnFocus} className="max-h-[85dvh] w-[min(32rem,calc(100%-2rem))] gap-4 overflow-y-auto rounded-lg p-5">
+        {/* A dialog that opens again while it closes would stay under the toast of its save, which then takes Escape. */}
+        <DialogContent key={opening} onCloseAutoFocus={returnFocus} className="max-h-[85dvh] w-[min(32rem,calc(100%-2rem))] gap-4 overflow-y-auto rounded-lg p-5">
           <DialogHeader>
             <DialogTitle>{savedDraft ? "Saved excerpt" : "Save excerpt"}</DialogTitle>
             <DialogDescription className="wrap-anywhere">
@@ -295,6 +301,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
             <ExcerptActions reader fav={savedDraft} userId={userId} quote={draft.quote}
               pending={{
                 note: note.trim() === savedDraft.note ? "" : note,
+                sent: keptNote(draft)?.sent,
                 onKept: () => updateNoteDraft(noteDrafts, draftKey(draft)),
               }}
               source={draft.sectionTitle ?? "Agreement text"} onDeleted={() => setDraft(null)} />

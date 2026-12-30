@@ -3,6 +3,9 @@ import { AgreementReader } from "@/components/AgreementReader";
 import { ErrorState } from "@/components/StateMessage";
 import { Button } from "@/components/ui/button";
 
+/** The form of a section id. The API refuses any other. */
+const SECTION_ID_RE = /^(?:[\da-f]{16}|[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/i;
+
 /**
  * `/agreements/:agreementUuid?focusSectionUuid=&from=` — see
  * `lib/agreement-links.ts` for the query contract and `buildAgreementHref`.
@@ -12,7 +15,8 @@ export default function AgreementPage() {
   const agreementUuid = useParams<{ agreementUuid: string }>().agreementUuid?.toLowerCase();
   const [searchParams] = useSearchParams();
   const backTo = searchParams.get("from");
-  const focusSectionUuid = searchParams.get("focusSectionUuid");
+  const requestedFocus = searchParams.get("focusSectionUuid")?.trim();
+  const focusDamaged = !!requestedFocus && !SECTION_ID_RE.test(requestedFocus);
 
   if (!agreementUuid) {
     return (
@@ -37,7 +41,8 @@ export default function AgreementPage() {
       // position bookkeeping) never leaks between agreements.
       key={agreementUuid}
       agreementUuid={agreementUuid}
-      focusSectionUuid={focusSectionUuid}
+      focusSectionUuid={focusDamaged ? null : requestedFocus}
+      focusDamaged={focusDamaged}
       backTo={backTo}
     />
   );
