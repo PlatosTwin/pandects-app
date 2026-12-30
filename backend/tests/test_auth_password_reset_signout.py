@@ -21,8 +21,9 @@ from werkzeug.exceptions import ServiceUnavailable
 
 import backend.app as backend_app
 from backend.auth.api_keys import lookup_api_key
+from backend.core.runtime_utils import utc_now
 from backend.extensions import db
-from backend.models.auth import AuthSession, AuthUser, LegalAcceptance
+from backend.models.auth import AuthOAuthUserGrant, AuthSession, AuthUser, LegalAcceptance
 from backend.tests.support.auth_flow_case import EMAIL, AuthFlowTestCase, Browser
 from backend.tests.support.fake_zitadel import SentEmail
 
@@ -250,6 +251,62 @@ class PasswordResetSignOutTests(AuthFlowTestCase):
                     self.assert_no_session(intruder.accept_terms())
                     with self.app.app_context():
                         self.assertEqual(AuthSession.query.filter_by(revoked_at=None).count(), 0)
+
+    def test_an_mcp_app_without_a_live_consent_gets_no_token(self) -> None:
+        # What a refresh or a code exchange that was under way during a reset finds.
+        browser, session = self._signed_in()
+        client_id = self._register_app(browser)
+        self.assertEqual(
+            self._consent(browser, session, client_id, "agreements:read").status_code, 200
+        )
+        tokens = self._exchange(client_id, self._authorization_code(browser, session, client_id))
+        refresh_token = tokens.get_json()["refresh_token"]
+        code = self._authorization_code(browser, session, client_id)
+        with self.app.app_context():
+            AuthOAuthUserGrant.query.filter_by(client_id=client_id).one().revoked_at = utc_now()
+            db.session.commit()
+
+        for res in (
+            self._token(client_id, grant_type="refresh_token", refresh_token=refresh_token),
+            self._exchange(client_id, code),
+        ):
+            self.assertEqual((res.status_code, res.get_json()["error"]), (400, "invalid_grant"))
+
+    def test_an_mcp_token_is_written_under_the_lock_that_a_reset_takes(self) -> None:
+        browser, session = self._signed_in()
+        client_id = self._register_app(browser)
+        self.assertEqual(
+            self._consent(browser, session, client_id, "agreements:read").status_code, 200
+        )
+        code = self._authorization_code(browser, session, client_id)
+        with self._recorded_statements() as exchange:
+            tokens = self._exchange(client_id, code)
+        with self._recorded_statements() as refresh:
+            refreshed = self._token(
+                client_id,
+                grant_type="refresh_token",
+                refresh_token=tokens.get_json()["refresh_token"],
+            )
+        self.assertEqual((tokens.status_code, refreshed.status_code), (200, 200))
+        for seen in (exchange, refresh):
+            lock = next(i for i, s in enumerate(seen) if "auth_users" in s and "FOR NO KEY UPDATE" in s)
+            check = next(i for i, s in enumerate(seen) if "FROM auth_oauth_user_grants" in s)
+            written = seen.index("WRITE AuthOAuthRefreshToken")
+            self.assertLess(lock, check)
+            self.assertLess(check, written)
+            self.assertNotIn("COMMIT", seen[lock:written])
+
+    def test_account_deletion_takes_the_same_lock(self) -> None:
+        browser, session = self._signed_in()
+        with self._recorded_statements() as seen:
+            res = browser.client.post(
+                "/v1/auth/account/delete", json={"confirm": "Delete"}, headers=session
+            )
+        self.assertEqual(res.status_code, 200)
+        lock = next(i for i, s in enumerate(seen) if "auth_users" in s and s.endswith("FOR UPDATE"))
+        ended = next(i for i, s in enumerate(seen) if s.startswith("UPDATE auth_sessions "))
+        self.assertLess(lock, ended)
+        self.assertNotIn("COMMIT", seen[lock:ended])
 
     def test_a_session_is_written_under_the_lock_that_a_reset_takes(self) -> None:
         # SQLite ignores row locks, so this reads the order of the statements.

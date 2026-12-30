@@ -39,6 +39,7 @@ from backend.auth.mcp_oauth_runtime import (
 )
 from backend.auth.mcp_runtime import mcp_resource_url
 from backend.auth.mcp_scopes import mcp_supported_scopes
+from backend.auth import identity_links
 from backend.core.errors import oauth_error
 from backend.core.runtime_utils import utc_now
 from backend.routes.auth.cookies import _clear_oauth_authorize_cookie
@@ -792,6 +793,16 @@ window.location.replace({json.dumps(login_url)});
             token_payload["refresh_token"] = raw_refresh
         return token_payload
 
+    def _lock_token_user(user):
+        """Hold the user's row while a token is written.
+
+        A password reset takes the same lock and then ends every consent, so
+        check the consent after this. The first signing key is saved with a
+        commit, which would release the lock, so it comes first.
+        """
+        _ = _oauth_active_signing_key()
+        return identity_links.lock_user(deps, user)
+
     @auth_blp.post("/oauth/token")
     def oauth_token():
         deps._require_auth_db()
@@ -830,6 +841,14 @@ window.location.replace({json.dumps(login_url)});
             user = deps.db.session.get(deps.AuthUser, auth_code.user_id)
             if user is None or not is_verified_account(user):
                 return oauth_error(400, error="invalid_grant", description="Linked Pandects account is not verified.")
+            user = _lock_token_user(user)
+            if not _user_has_grant_for_scope(
+                user_id=user.id, client_id=client.client_id, requested_scope=auth_code.scope
+            ):
+                deps.db.session.rollback()
+                return oauth_error(
+                    400, error="invalid_grant", description="Pandects access was removed. Connect again."
+                )
             # Atomic claim: only succeeds if used_at IS NULL. Prevents two concurrent
             # token exchanges from minting parallel tokens for the same code.
             claim_result = deps.db.session.execute(
@@ -886,6 +905,14 @@ window.location.replace({json.dumps(login_url)});
             user = deps.db.session.get(deps.AuthUser, refresh_record.user_id)
             if user is None or not is_verified_account(user):
                 return oauth_error(400, error="invalid_grant", description="Linked Pandects account is not verified.")
+            user = _lock_token_user(user)
+            if not _user_has_grant_for_scope(
+                user_id=user.id, client_id=client.client_id, requested_scope=refresh_record.scope
+            ):
+                deps.db.session.rollback()
+                return oauth_error(
+                    400, error="invalid_grant", description="Pandects access was removed. Connect again."
+                )
             # Atomic rotation: only succeeds if used_at IS NULL. A concurrent rotation
             # losing this race is treated as reuse and revokes the family.
             rotate_result = deps.db.session.execute(

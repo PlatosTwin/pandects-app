@@ -1097,12 +1097,9 @@ class WebsiteAuthService:
 
         try:
             if user is not None:
-                # Waits for a sign-in or an MCP token that is under way, so the
-                # updates below end it too.
-                user = identity_links.lock_user(deps, user, exclusive=True)
                 # An old local password would still sign in and move to the provider.
                 user.password_hash = None
-                self._sign_out_and_disconnect_apps(user_id=user.id, now=deps._utc_now())
+                self._sign_out_and_disconnect_apps(user=user, now=deps._utc_now())
                 deps._record_signon_event(
                     user_id=user.id, provider="zitadel", action=_PASSWORD_RESET_ACTION
                 )
@@ -1148,13 +1145,18 @@ class WebsiteAuthService:
             current_app.logger.exception("Password reset confirmation failed.")
             abort(503, description="Remote auth provider is unavailable right now.")
 
-    def _sign_out_and_disconnect_apps(self, *, user_id: str, now: datetime) -> None:
+    def _sign_out_and_disconnect_apps(self, *, user: Any, now: datetime) -> None:
         """End every session, MCP consent, refresh token and unused MCP code. The caller commits.
+
+        The lock waits for a sign-in or an MCP token that is under way, so the
+        updates end it too. One that starts later finds the reset or the ended
+        consent.
 
         MCP access tokens are not stored. They end by themselves within
         ``mcp_oauth_access_token_ttl_seconds``.
         """
         deps = self.deps
+        user_id = identity_links.lock_user(deps, user, exclusive=True).id
         for model in (deps.AuthSession, deps.AuthOAuthUserGrant, deps.AuthOAuthRefreshToken):
             model.query.filter_by(user_id=user_id, revoked_at=None).update(
                 {"revoked_at": now}, synchronize_session=False
@@ -1225,7 +1227,7 @@ class WebsiteAuthService:
             user.email = f"deleted+{uuid.uuid4().hex}@deleted.invalid"
             user.email_verified_at = None
             user.password_hash = None
-            self._sign_out_and_disconnect_apps(user_id=user.id, now=now)
+            self._sign_out_and_disconnect_apps(user=user, now=now)
             deps.ApiKey.query.filter_by(user_id=user.id, revoked_at=None).update(
                 {"revoked_at": now}, synchronize_session=False
             )
