@@ -16,26 +16,18 @@ import { isApiError } from "@/lib/api/client";
 import { IS_SERVER_RENDER } from "@/lib/query-client";
 import { updateFavoriteList } from "@/lib/update-favorite-list";
 import { favoriteKeys } from "@/lib/favorites-query-keys";
-import {
-  bulkUpdateFavoriteTags,
-  createProject as apiCreateProject,
-  createTag as apiCreateTag,
-  deleteFavorite as apiDeleteFavorite,
-  deleteProject as apiDeleteProject,
-  deleteTag as apiDeleteTag,
-  favoritesExists,
-  listFavoriteProjects as apiListFavoriteProjects,
-  listTags as apiListTags,
-  patchProject as apiPatchProject,
-  patchTag as apiPatchTag,
-  upsertFavorite as apiUpsertFavorite,
-  type Favorite,
-  type FavoriteProject,
-  type FavoriteCreateInput,
-  type FavoriteItemType,
-  type FavoriteTag,
-  type TagColor,
+import type {
+  Favorite,
+  FavoriteProject,
+  FavoriteCreateInput,
+  FavoriteItemType,
+  FavoriteTag,
+  TagColor,
 } from "@/lib/favorites-api";
+
+// Only signed-in readers call the favorites API, so it loads for them alone
+// and stays out of the main bundle.
+const favoritesApi = () => import("@/lib/favorites-api");
 
 // Undefined until a lookup succeeds. Null means the item is not starred.
 type StarMap = Partial<Record<string, string | null>>;
@@ -171,6 +163,11 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     activeRequests.current = requests;
     return () => { activeRequests.current = null; };
   }, [requests]);
+  // Load the calls at sign-in, so that a later save is sent without a wait.
+  useEffect(() => {
+    // A failed load is tried again by the call that needs it.
+    if (userId) favoritesApi().catch(() => {});
+  }, [userId]);
   useEffect(() => {
     // The new account's own queries may already be loading.
     queryClient.removeQueries({
@@ -182,7 +179,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   // --- Catalogs via React Query ---
   const tagsQuery = useQuery({
     queryKey: favoriteKeys.tags(userId),
-    queryFn: async () => sortTags(await apiListTags()),
+    queryFn: async () => sortTags(await (await favoritesApi()).listTags()),
     enabled: !!userId && tagsEnabled && !IS_SERVER_RENDER,
     staleTime: 5 * 60 * 1000,
   });
@@ -191,7 +188,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
 
   const projectsQuery = useQuery({
     queryKey: favoriteKeys.projects(userId),
-    queryFn: async () => sortProjects(await apiListFavoriteProjects()),
+    queryFn: async () => sortProjects(await (await favoritesApi()).listFavoriteProjects()),
     enabled: !!userId && projectsEnabled && !IS_SERVER_RENDER,
     staleTime: 5 * 60 * 1000,
   });
@@ -220,7 +217,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
         const release = () => batch.forEach((uuid) => requested.delete(uuid));
         if (activeRequests.current !== requests) return release();
         try {
-          const map = await favoritesExists(itemType, batch);
+          const map = await (await favoritesApi()).favoritesExists(itemType, batch);
           if (activeRequests.current !== requests) return release();
           // A newer edit or deletion takes precedence over a pending read.
           const found = Object.fromEntries(batch.map((uuid) => [uuid, map[uuid] ?? null]));
@@ -286,7 +283,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
 
   const upsertFavorite = useCallback(
     async (input: FavoriteCreateInput) => {
-      const { favorite, created } = await apiUpsertFavorite(input);
+      const { favorite, created } = await (await favoritesApi()).upsertFavorite(input);
       cacheFavorite(favorite);
       refreshList();
       if (input.item_type === "excerpt") refreshList(favoriteKeys.excerpts(userId));
@@ -306,7 +303,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
         [itemType]: { ...prev[itemType], [itemUuid]: null },
       }));
       try {
-        await apiDeleteFavorite(favoriteId);
+        await (await favoritesApi()).deleteFavorite(favoriteId);
       } catch (error) {
         // A second tab may have deleted the same favorite first.
         if (!isApiError(error) || error.status !== 404) {
@@ -331,7 +328,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
 
   const createProject = useCallback(
     async (name: string, color: TagColor) => {
-      const project = await apiCreateProject({ name, color });
+      const project = await (await favoritesApi()).createProject({ name, color });
       updateFavoriteList<FavoriteProject>(
         queryClient,
         favoriteKeys.projects(userId),
@@ -347,7 +344,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       id: string,
       patch: { name?: string; color?: TagColor; sort_order?: number },
     ) => {
-      const updated = await apiPatchProject(id, patch);
+      const updated = await (await favoritesApi()).patchProject(id, patch);
       updateFavoriteList<FavoriteProject>(
         queryClient,
         favoriteKeys.projects(userId),
@@ -363,7 +360,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
 
   const removeProject = useCallback(
     async (id: string, reassignProjectId?: string) => {
-      const result = await apiDeleteProject(id, reassignProjectId);
+      const result = await (await favoritesApi()).deleteProject(id, reassignProjectId);
       updateFavoriteList<FavoriteProject>(
         queryClient,
         favoriteKeys.projects(userId),
@@ -385,7 +382,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
 
   const createTag = useCallback(
     async (name: string, color: TagColor) => {
-      const { tag } = await apiCreateTag({ name, color });
+      const { tag } = await (await favoritesApi()).createTag({ name, color });
       updateFavoriteList<FavoriteTag>(queryClient, favoriteKeys.tags(userId), (list) => {
         if (list.some((t) => t.id === tag.id)) return list;
         return sortTags([...list, tag]);
@@ -407,7 +404,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
 
   const updateTag = useCallback(
     async (id: string, patch: { name?: string; color?: TagColor }) => {
-      const updated = await apiPatchTag(id, patch);
+      const updated = await (await favoritesApi()).patchTag(id, patch);
       updateCachedTags((list) => list.map((tag) => tag.id === updated.id ? updated : tag));
       return updated;
     },
@@ -416,7 +413,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
 
   const removeTag = useCallback(
     async (id: string) => {
-      await apiDeleteTag(id);
+      await (await favoritesApi()).deleteTag(id);
       updateCachedTags((list) => list.filter((tag) => tag.id !== id));
     },
     [updateCachedTags],
@@ -427,7 +424,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     async (favoriteId: string, tagIds: string[], action: "add" | "remove") => {
       // An empty list means the edit succeeded and no tags remain.
       if (activeRequests.current !== requests) throw new Error("Session changed");
-      const { tags_by_favorite } = await bulkUpdateFavoriteTags([favoriteId], tagIds, action);
+      const { tags_by_favorite } = await (await favoritesApi()).bulkUpdateFavoriteTags([favoriteId], tagIds, action);
       const fresh = tags_by_favorite[favoriteId];
       setFavoriteTagsCache(favoriteId, fresh);
       refreshList();
