@@ -35,7 +35,9 @@ export function DeleteAccountCard({
       </h2>
       <p className="mt-1 text-sm prose-copy">
         Deleting your account ends your sessions and revokes your API keys and MCP access.
-        Pandects retains usage records, projects, favorites, and notes.
+        Pandects keeps your saved items, projects, tags, and notes, and your usage, page-view,
+        session, sign-in, and legal acceptance records, including IP addresses. It also keeps
+        your sign-up source, API key and connected AI app records, and AI app feedback.
       </p>
 
       <div className="mt-4">

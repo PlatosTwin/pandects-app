@@ -31,6 +31,9 @@ on:
       - "etl/taxonomy/tax/**"
       - "examples/**"
       - "frontend/public/openapi.yaml"
+      # Read by test_legal_documents.py.
+      - "frontend/public/legal/**"
+      - "frontend/shared/legal-history.json"
       - "marketplace/**"
       - ".github/workflows/backend-quality.yml"
   # Pushes to main that touch backend/** or emails/** run this workflow via
@@ -57,6 +60,9 @@ on:
       - "etl/taxonomy/tax/**"
       - "examples/**"
       - "frontend/public/openapi.yaml"
+      # Read by test_legal_documents.py.
+      - "frontend/public/legal/**"
+      - "frontend/shared/legal-history.json"
       - "marketplace/**"
       - ".github/workflows/backend-quality.yml"
   workflow_call:

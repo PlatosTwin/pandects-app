@@ -22,11 +22,14 @@
 --      filer_variant  the same after removing a state tag such as /DE/ and
 --                     joining single letters (F.N.B. = FNB)
 --      filer_former   a reviewed former name of the filing's filer
+--      joined         a reviewed join of a company that the rules stored twice
+--      successor      the business in a SPAC or reverse merger, under the number
+--                     that stands for it since
 --      name_of_filer  the name has exactly one registrant number in other filings
 --      name           the printed name only
 --      shared_name    the name is not safe, so the party has its own row
---    filer_cik is the registrant number behind the first four, and filer_name
---    is the filing's filer name, for filer, filer_variant and filer_former.
+--    filer_cik and filer_name are what the link's own filing shows, so a joined
+--    link can carry another number than its company.
 
 CREATE TABLE IF NOT EXISTS company (
     company_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,

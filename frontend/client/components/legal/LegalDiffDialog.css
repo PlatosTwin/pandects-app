@@ -1,0 +1,37 @@
+/* Loaded with the dialog, so the main stylesheet stays small. */
+.legal-diff ins,
+.legal-diff del {
+  border-radius: 0.125rem;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.legal-diff ins {
+  background-color: hsl(var(--success) / 0.15);
+  color: hsl(var(--foreground));
+  text-decoration: none;
+}
+
+.legal-diff del {
+  background-color: hsl(var(--destructive) / 0.1);
+  color: hsl(var(--muted-foreground));
+  text-decoration-color: hsl(var(--destructive) / 0.7);
+}
+
+.legal-diff [data-list-item] {
+  position: relative;
+  padding-left: 1rem;
+}
+
+.legal-diff [data-list-item]::before {
+  position: absolute;
+  left: 0;
+  content: "•";
+}
+
+/* Windows high contrast removes backgrounds. */
+@media (forced-colors: active) {
+  .legal-diff ins {
+    text-decoration: underline;
+  }
+}
