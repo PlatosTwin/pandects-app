@@ -51,6 +51,7 @@ from backend.routes.auth.zitadel_config import (
 )
 from backend.core.config import SUPPORT_CONTACT_EMAIL
 from backend.core.deps import AuthDeps
+from backend.core.runtime_utils import utc_isoformat
 
 
 # Re-export: tests clear the Zitadel API token cache through this module.
@@ -170,7 +171,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                             "id": link.id,
                             "issuer": link.issuer,
                             "subject": link.subject,
-                            "created_at": link.created_at.isoformat(),
+                            "created_at": utc_isoformat(link.created_at),
                         }
                         for link in links
                     ]

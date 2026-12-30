@@ -11,6 +11,8 @@ Three layers, all fixed one-minute windows held in process memory:
 
 Counts are local to each process: on a horizontally scaled deployment the
 effective limit is N times the per-process threshold.
+
+CORS preflights are not counted (see ``answer_cors_preflight``).
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from threading import Lock
 
-from flask import abort, request
+from flask import Response, abort, current_app, g, request
 from werkzeug.exceptions import HTTPException
 
 from backend.auth.session_runtime import AccessContext, request_ip_address
@@ -112,6 +114,27 @@ def _abort_rate_limited(message: str, *, retry_after: int) -> None:
             headers={"Retry-After": str(retry_after)},
         )
     )
+
+
+def answer_cors_preflight() -> Response | None:
+    """before_request hook: answer a CORS preflight and skip the other hooks.
+
+    A preflight carries no cookie, so it would count as a signed-out request
+    from the address, and people who share the address could lose signed-in
+    saves. The answer needs no lookup of any kind, so a flood of preflights
+    costs less than counting them. Every other OPTIONS request is counted.
+    """
+    if (
+        request.method != "OPTIONS"
+        or not request.path.startswith("/v1/")
+        or request.routing_exception is not None
+        or "Origin" not in request.headers
+        or "Access-Control-Request-Method" not in request.headers
+    ):
+        return None
+    # The after_request usage hook reads the caller. Do not look one up for it.
+    g.access_ctx = AccessContext(tier="anonymous")
+    return current_app.make_default_options_response()
 
 
 def rate_limit_key(ctx: AccessContext) -> tuple[str, int]:

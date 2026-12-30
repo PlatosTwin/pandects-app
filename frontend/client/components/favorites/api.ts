@@ -44,6 +44,7 @@ export function fetchAgreementMetadataBatch(
     const body = await apiPost<components["schemas"]["FavoritesAgreementMetadataResponse"]>(
       "v1/me/favorites/agreement-metadata",
       { agreement_uuids: chunk },
+      { read: true },
     );
     return body.agreements;
   });
@@ -62,6 +63,7 @@ export function fetchSectionDetailsBatch(
     const body = await apiPost<components["schemas"]["FavoritesSectionDetailsResponse"]>(
       "v1/me/favorites/section-details",
       { section_uuids: chunk },
+      { read: true },
     );
     return body.sections;
   });

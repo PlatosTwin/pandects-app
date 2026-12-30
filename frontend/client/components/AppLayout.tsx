@@ -5,6 +5,7 @@ import Footer from "@/components/Footer";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { STATUS_FRAME } from "@/components/StatusPage";
 import { SplitIntro } from "@/components/SplitIntro";
+import { useAuth } from "@/hooks/use-auth";
 import { ROUTES, type RouteShell } from "@/lib/routes";
 import { applySeoForLocation } from "@/lib/seo";
 import {
@@ -158,6 +159,13 @@ export function AppLayout() {
   const location = useLocation();
   const navigationType = useNavigationType();
   const shell = routeShellFor(location.pathname);
+  // A page kept after its session ended still counts as signed in. Check the
+  // session again before the next page renders, or the login page sends the user back.
+  const { endedPath, retrySession } = useAuth();
+  const leftEndedPage = Boolean(endedPath && endedPath !== location.pathname);
+  useLayoutEffect(() => {
+    if (leftEndedPage) void retrySession();
+  }, [leftEndedPage, retrySession]);
   const previousPath = useRef(location.pathname);
   const mainRef = useRef<HTMLElement>(null);
   const routeTimerRef = useRef<{ path: string; start: number } | null>(null);
@@ -256,7 +264,7 @@ export function AppLayout() {
           scope={`route:${location.pathname}`}
         >
           <Suspense fallback={<RouteFallback shell={shell} />}>
-            <Outlet />
+            {!leftEndedPage && <Outlet />}
           </Suspense>
         </ErrorBoundary>
       </main>

@@ -12,6 +12,7 @@ from flask import abort
 
 from backend.auth.email_runtime import is_deleted_account_email
 from backend.core.deps import AuthDeps
+from backend.core.runtime_utils import utc_isoformat
 
 
 def _first_dict(obj: object, *keys: str) -> dict[str, object] | None:
@@ -77,7 +78,7 @@ def external_link_payload(*, link: Any, provider_name: str) -> dict[str, object]
         "provider": provider_name,
         "issuer": link.issuer,
         "subject": link.subject,
-        "created_at": link.created_at.isoformat(),
+        "created_at": utc_isoformat(link.created_at),
     }
 
 
