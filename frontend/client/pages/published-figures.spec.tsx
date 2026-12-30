@@ -90,3 +90,20 @@ it("keeps the figures of the front page, with one note and one button for all fa
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await vi.waitFor(() => expect(new Set(paths())).toEqual(all));
 });
+
+const side = { top_by_count: [], top_by_value: [], annual: [] };
+const ownership = { mix_by_year: [], deal_size_by_year: [], buyer_type_matrix: [] };
+it.each<[string, ComponentType, unknown]>([
+  ["counsel-leaderboards without annual", Leaderboards, { buy_side: { ...side, annual: undefined }, sell_side: side }],
+  ["agreement-trends without industries", TrendsAnalyses, { ownership }],
+  ["deal types and changelog without their lists", Landing, {}],
+])("shows the built-in figures after an incomplete answer: %s", async (_name, Page, answer) => {
+  vi.mocked(fetch).mockImplementation(async () => Response.json(answer));
+  open(Page);
+  expect(await screen.findByText(/The latest figures did not load/)).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
+  expect(screen.getAllByRole("row", { hidden: true }).length).toBeGreaterThan(3);
+  const calls = vi.mocked(fetch).mock.calls.length;
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await vi.waitFor(() => expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThan(calls));
+});

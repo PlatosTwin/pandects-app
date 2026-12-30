@@ -28,14 +28,23 @@ function queryError(error: unknown, fallback: string): string | null {
   return error ? errorMessage(error, fallback) : null;
 }
 
+/** An answer without one of `lists` fails, so the page shows its built-in figures or an error. */
 function useAggregateQuery<T>(
   queryKey: readonly unknown[],
   path: string,
+  lists: string[],
   enabled = true,
 ) {
   return useQuery({
     queryKey,
-    queryFn: ({ signal }) => apiGet<T>(path, undefined, { signal }),
+    queryFn: async ({ signal }) => {
+      const data = await apiGet<T>(path, undefined, { signal });
+      for (const list of lists) {
+        const value = list.split(".").reduce<unknown>((part, key) => (part as Record<string, unknown> | null)?.[key], data);
+        if (!Array.isArray(value)) throw new Error("incomplete_response");
+      }
+      return data;
+    },
     enabled: enabled && !IS_SERVER_RENDER,
     staleTime: AGGREGATE_STALE_TIME_MS,
     gcTime: AGGREGATE_GC_TIME_MS,
@@ -63,6 +72,7 @@ export function useAgreementStatusSummary() {
   const query = useAggregateQuery<AgreementStatusSummaryResponse>(
     keys.agreements.statusSummary,
     "v1/agreements-status-summary",
+    ["years"],
   );
   return {
     ...aggregateResult(query, "Unable to load staging summary."),
@@ -75,6 +85,7 @@ export function useAgreementDealTypesSummary({ enabled = true }: { enabled?: boo
   const query = useAggregateQuery<AgreementDealTypeSummaryResponse>(
     keys.agreements.dealTypesSummary,
     "v1/agreements-deal-types-summary",
+    ["years"],
     enabled,
   );
   return {
@@ -89,6 +100,8 @@ export function useCounselLeaderboards() {
   const query = useAggregateQuery<CounselLeaderboardResponse>(
     keys.counselLeaderboards,
     "v1/counsel-leaderboards",
+    ["buy_side", "sell_side"].flatMap((side) =>
+      ["annual", "top_by_count", "top_by_value"].map((list) => `${side}.${list}`)),
   );
   return {
     ...aggregateResult(query, "Unable to load counsel leaderboards."),
@@ -101,6 +114,13 @@ export function useAgreementTrends() {
   const query = useAggregateQuery<AgreementTrendsResponse>(
     keys.agreements.trends,
     "v1/agreement-trends",
+    [
+      "ownership.mix_by_year",
+      "ownership.deal_size_by_year",
+      "ownership.buyer_type_matrix",
+      "industries.target_industries_by_year",
+      "industries.pairings",
+    ],
   );
   return {
     ...aggregateResult(query, "Unable to load trend analyses."),
@@ -109,7 +129,7 @@ export function useAgreementTrends() {
 }
 
 export function useChangelog() {
-  return useAggregateQuery<ChangelogResponse>(keys.changelog, "v1/changelog");
+  return useAggregateQuery<ChangelogResponse>(keys.changelog, "v1/changelog", ["releases"]);
 }
 
 export interface DumpsData {
