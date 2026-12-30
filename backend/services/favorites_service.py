@@ -26,6 +26,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from backend.services.filtering import agreement_is_public_eligible_expr
 from backend.models.main_db import clause_section_join_condition, year_from_filing_date_value
 from backend.core.deps import AccessContextProtocol, UserLikeProtocol
+from backend.core.runtime_utils import utc_isoformat
 from backend.services.agreements.metadata import to_float_or_none
 from backend.services.taxonomy_service import standard_id_labels
 
@@ -93,8 +94,8 @@ def serialize_favorite(
         "note": fav.note,
         "context": context,
         "tags": tags or [],
-        "created_at": fav.created_at.isoformat() if fav.created_at else None,
-        "updated_at": fav.updated_at.isoformat() if fav.updated_at else None,
+        "created_at": utc_isoformat(fav.created_at) if fav.created_at else None,
+        "updated_at": utc_isoformat(fav.updated_at) if fav.updated_at else None,
     }
 
 
@@ -107,8 +108,8 @@ def serialize_favorite_minimal(fav: Any) -> dict[str, object]:
         "item_uuid": fav.item_uuid,
         "note": fav.note,
         "context": fav.context,
-        "created_at": fav.created_at.isoformat() if fav.created_at else None,
-        "updated_at": fav.updated_at.isoformat() if fav.updated_at else None,
+        "created_at": utc_isoformat(fav.created_at) if fav.created_at else None,
+        "updated_at": utc_isoformat(fav.updated_at) if fav.updated_at else None,
     }
 
 
@@ -119,7 +120,7 @@ def serialize_project(project: Any) -> dict[str, object]:
         "color": project.color,
         "is_default": bool(project.is_default),
         "sort_order": project.sort_order,
-        "created_at": project.created_at.isoformat() if project.created_at else None,
+        "created_at": utc_isoformat(project.created_at) if project.created_at else None,
     }
 
 
@@ -128,7 +129,7 @@ def serialize_tag(tag: Any) -> dict[str, object]:
         "id": tag.id,
         "name": tag.name,
         "color": tag.color,
-        "created_at": tag.created_at.isoformat() if tag.created_at else None,
+        "created_at": utc_isoformat(tag.created_at) if tag.created_at else None,
     }
 
 

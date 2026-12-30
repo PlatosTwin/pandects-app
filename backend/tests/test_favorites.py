@@ -2,6 +2,7 @@ import dataclasses
 import unittest
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from threading import Barrier
 from typing import cast
 from unittest.mock import patch
@@ -909,6 +910,24 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
             json={"item_type": "garbage", "item_uuid": "x"},
         )
         assert_error(self, res, 400, "validation_error")
+
+    def test_times_name_their_zone(self):
+        client = self._client_with_bearer()
+        favorite = client.post(
+            "/v1/me/favorites", json={"item_type": "agreement", "item_uuid": "a"}
+        ).get_json()["favorite"]
+        project = client.get("/v1/me/favorite-projects").get_json()["projects"][0]
+        tag = client.post("/v1/me/tags", json={"name": "Review"}).get_json()["tag"]
+        key = client.post("/v1/auth/api-keys", json={"name": "Laptop"}).get_json()["api_key"]
+        listed_key = client.get("/v1/auth/api-keys").get_json()["keys"][0]
+        for value in (
+            favorite["created_at"], favorite["updated_at"], project["created_at"], tag["created_at"],
+            key["created_at"], listed_key["created_at"],
+        ):
+            with self.subTest(value=value):
+                parsed = datetime.fromisoformat(value)
+                self.assertEqual(parsed.utcoffset(), timedelta(0))
+                self.assertLess(abs(datetime.now(timezone.utc) - parsed), timedelta(minutes=5))
 
     def test_values_that_postgresql_cannot_store_are_rejected(self):
         client = self._client_with_bearer()

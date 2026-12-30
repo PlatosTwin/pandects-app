@@ -41,6 +41,15 @@ def utc_now() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+def utc_isoformat(value: datetime) -> str:
+    """An auth database time for a JSON response.
+
+    Those columns hold UTC with no zone. Say so, because a browser reads a time
+    with no zone as local time.
+    """
+    return f"{value.isoformat()}Z"
+
+
 def utc_today() -> date:
     return utc_now().date()
 
