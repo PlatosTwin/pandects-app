@@ -740,7 +740,7 @@ unreleased:
     Paged REST endpoints and MCP tools now refuse a larger page with their normal validation
     error. Before, a page too large for a database integer gave 503. The same maximum applies
     to limit in the MCP tool get_counsel_catalog. No search has that many pages.
-- type: api
+- type: mcp
   severity: minor
   summary: 'MCP monetary_values keeps a range such as $20–30 million together.'
   details: >
@@ -996,6 +996,34 @@ unreleased:
   details: >
     sort_by=value sorts as GET /v1/search/agreements does, with missing values last in either
     direction, and adds transaction_price_total to each row.
+- type: api
+  severity: minor
+  summary: 'The API reference and the MCP input schemas give examples that work together.'
+  details: >
+    The request form of each GET endpoint in the reference can now be sent as it is and
+    returns data. Before, GET /v1/agreements answered 400 and two searches found nothing,
+    because their examples contradicted each other. The input schemas of the MCP search tools
+    no longer give those examples. No endpoint, tool, or parameter changed.
+- type: docs
+  severity: minor
+  summary: 'The API reference describes every search filter.'
+  details: >
+    deal_type, deal_status, attitude, purpose, transaction_consideration, target_type, and
+    acquirer_type now list their values. The industry and law firm filters name the endpoint
+    that lists theirs. The text also says that an unknown value matches nothing and gives no
+    error. The endpoints did not change.
+- type: api
+  severity: minor
+  summary: 'The OpenAPI file names the optional X-API-Key header.'
+  details: >
+    A client that is generated from the file, and the request form of the API reference, can
+    now send an API key. A request without a key stays valid. The endpoints did not change.
+- type: api
+  severity: minor
+  summary: 'GET /v1/dumps and GET /v1/changelog answer 503 when the release files are unavailable.'
+  details: >
+    This happens only when the server has no earlier copy to serve. Before, /v1/dumps answered
+    500, and /v1/changelog answered 200 with an empty list, as if there were no releases.
 
 releases:
 - version: '2026-12-26'

@@ -3,19 +3,20 @@ servers:
   description: Production API
 - url: http://localhost:5113
   description: Local development API
+security:
+- {}
+- ApiKey: []
 paths:
   /v1/sections:
     get:
       parameters:
       - in: query
         name: year
-        description: Agreement year filter. Repeat query key for multiple values.
+        description: Filing year. Repeat the query key for multiple values, such as
+          `year=2022&year=2023`.
         schema:
           type: array
           default: []
-          example: &id001
-          - 2022
-          - 2023
           items:
             type: integer
         required: false
@@ -23,6 +24,7 @@ paths:
         style: form
       - in: query
         name: year_min
+        description: Earliest filing year to include (inclusive).
         schema:
           type: integer
           default: null
@@ -32,6 +34,7 @@ paths:
         required: false
       - in: query
         name: year_max
+        description: Latest filing year to include (inclusive).
         schema:
           type: integer
           default: null
@@ -61,12 +64,11 @@ paths:
         required: false
       - in: query
         name: target
-        description: Exact target company names to include.
+        description: Exact target company names to include, such as `Slack Technologies,
+          Inc.`.
         schema:
           type: array
           default: []
-          example: &id002
-          - Slack Technologies, Inc.
           items:
             type: string
         required: false
@@ -74,12 +76,11 @@ paths:
         style: form
       - in: query
         name: acquirer
-        description: Exact acquirer company names to include.
+        description: Exact acquirer company names to include, such as `salesforce.com,
+          inc.`.
         schema:
           type: array
           default: []
-          example: &id003
-          - salesforce.com, inc.
           items:
             type: string
         required: false
@@ -98,9 +99,8 @@ paths:
         schema:
           type: array
           default: []
-          example: &id004
+          example: &id001
           - ma.termination.fee.target
-          - ma.termination.fee.reverse
           items:
             type: string
         required: false
@@ -234,6 +234,9 @@ paths:
         style: form
       - in: query
         name: transaction_consideration
+        description: 'Form of consideration paid to the target''s holders. One of:
+          `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing
+          and gives no error.'
         schema:
           type: array
           default: []
@@ -244,6 +247,8 @@ paths:
         style: form
       - in: query
         name: target_type
+        description: 'Whether the target is a public or private company. One of: `public`,
+          `private`. Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -254,6 +259,8 @@ paths:
         style: form
       - in: query
         name: acquirer_type
+        description: 'Whether the acquirer is a public or private company. One of:
+          `public`, `private`. Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -264,6 +271,9 @@ paths:
         style: form
       - in: query
         name: target_counsel
+        description: 'Law firm that advised the target, such as `Goodwin Procter`.
+          `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another
+          name matches nothing and gives no error. A blank name is refused.'
         schema:
           type: array
           default: []
@@ -275,6 +285,9 @@ paths:
         style: form
       - in: query
         name: acquirer_counsel
+        description: 'Law firm that advised the acquirer, such as `Goodwin Procter`.
+          `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another
+          name matches nothing and gives no error. A blank name is refused.'
         schema:
           type: array
           default: []
@@ -286,16 +299,15 @@ paths:
         style: form
       - in: query
         name: target_industry
-        description: 'NAICS codes from `GET /v1/naics`. A two-digit sector code also
-          matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors
-          over several codes. For all of Manufacturing, send `31`, `32`, and `33`;
-          for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48`
-          and `49`.'
+        description: 'NAICS codes of the target''s industry, from `GET /v1/naics`
+          (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors:
+          `62` finds `621` to `624`. NAICS splits three sectors over several codes.
+          For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44`
+          and `45`; for Transportation and Warehousing, `48` and `49`. A code that
+          no agreement has matches nothing and gives no error.'
         schema:
           type: array
           default: []
-          example: &id005
-          - '511'
           items:
             type: string
         required: false
@@ -303,16 +315,15 @@ paths:
         style: form
       - in: query
         name: acquirer_industry
-        description: 'NAICS codes from `GET /v1/naics`. A two-digit sector code also
-          matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors
-          over several codes. For all of Manufacturing, send `31`, `32`, and `33`;
-          for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48`
-          and `49`.'
+        description: 'NAICS codes of the acquirer''s industry, from `GET /v1/naics`
+          (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors:
+          `62` finds `621` to `624`. NAICS splits three sectors over several codes.
+          For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44`
+          and `45`; for Transportation and Warehousing, `48` and `49`. A code that
+          no agreement has matches nothing and gives no error.'
         schema:
           type: array
           default: []
-          example: &id006
-          - '511'
           items:
             type: string
         required: false
@@ -320,6 +331,8 @@ paths:
         style: form
       - in: query
         name: deal_status
+        description: 'Deal outcome to date. One of: `pending`, `complete`, `cancelled`.
+          Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -330,6 +343,8 @@ paths:
         style: form
       - in: query
         name: attitude
+        description: 'Deal attitude. One of: `friendly`, `hostile`, `unsolicited`.
+          Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -340,6 +355,9 @@ paths:
         style: form
       - in: query
         name: deal_type
+        description: 'Transaction structure. One of: `merger`, `stock_acquisition`,
+          `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another
+          value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -350,6 +368,8 @@ paths:
         style: form
       - in: query
         name: purpose
+        description: 'Whether the acquisition is strategic or financial. One of: `strategic`,
+          `financial`. Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -445,7 +465,7 @@ paths:
         schema:
           type: string
           default: null
-          example: 5a1c8d11-2ff7-5724-8a7d-26ee05906467
+          example: 062c57c1-f2aa-59d8-9e67-10211ffac76b
           nullable: true
         required: false
       - in: query
@@ -460,7 +480,7 @@ paths:
         schema:
           type: string
           default: null
-          example: material adverse effect
+          example: termination fee
           nullable: true
         required: false
       - in: query
@@ -591,6 +611,8 @@ paths:
         required: false
       - in: query
         name: year
+        description: Filing year. Repeat the query key for multiple values, such as
+          `year=2022&year=2023`.
         schema:
           type: array
           default: []
@@ -641,6 +663,8 @@ paths:
         required: false
       - in: query
         name: target
+        description: Exact target company names to include, such as `Slack Technologies,
+          Inc.`.
         schema:
           type: array
           default: []
@@ -651,6 +675,8 @@ paths:
         style: form
       - in: query
         name: acquirer
+        description: Exact acquirer company names to include, such as `salesforce.com,
+          inc.`.
         schema:
           type: array
           default: []
@@ -787,6 +813,9 @@ paths:
         style: form
       - in: query
         name: transaction_consideration
+        description: 'Form of consideration paid to the target''s holders. One of:
+          `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing
+          and gives no error.'
         schema:
           type: array
           default: []
@@ -797,6 +826,8 @@ paths:
         style: form
       - in: query
         name: target_type
+        description: 'Whether the target is a public or private company. One of: `public`,
+          `private`. Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -807,6 +838,8 @@ paths:
         style: form
       - in: query
         name: acquirer_type
+        description: 'Whether the acquirer is a public or private company. One of:
+          `public`, `private`. Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -817,6 +850,9 @@ paths:
         style: form
       - in: query
         name: target_counsel
+        description: 'Law firm that advised the target, such as `Goodwin Procter`.
+          `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another
+          name matches nothing and gives no error. A blank name is refused.'
         schema:
           type: array
           default: []
@@ -828,6 +864,9 @@ paths:
         style: form
       - in: query
         name: acquirer_counsel
+        description: 'Law firm that advised the acquirer, such as `Goodwin Procter`.
+          `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another
+          name matches nothing and gives no error. A blank name is refused.'
         schema:
           type: array
           default: []
@@ -839,16 +878,15 @@ paths:
         style: form
       - in: query
         name: target_industry
-        description: 'NAICS codes from `GET /v1/naics`. A two-digit sector code also
-          matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors
-          over several codes. For all of Manufacturing, send `31`, `32`, and `33`;
-          for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48`
-          and `49`.'
+        description: 'NAICS codes of the target''s industry, from `GET /v1/naics`
+          (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors:
+          `62` finds `621` to `624`. NAICS splits three sectors over several codes.
+          For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44`
+          and `45`; for Transportation and Warehousing, `48` and `49`. A code that
+          no agreement has matches nothing and gives no error.'
         schema:
           type: array
           default: []
-          example:
-          - '511'
           items:
             type: string
         required: false
@@ -856,16 +894,15 @@ paths:
         style: form
       - in: query
         name: acquirer_industry
-        description: 'NAICS codes from `GET /v1/naics`. A two-digit sector code also
-          matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors
-          over several codes. For all of Manufacturing, send `31`, `32`, and `33`;
-          for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48`
-          and `49`.'
+        description: 'NAICS codes of the acquirer''s industry, from `GET /v1/naics`
+          (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors:
+          `62` finds `621` to `624`. NAICS splits three sectors over several codes.
+          For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44`
+          and `45`; for Transportation and Warehousing, `48` and `49`. A code that
+          no agreement has matches nothing and gives no error.'
         schema:
           type: array
           default: []
-          example:
-          - '511'
           items:
             type: string
         required: false
@@ -873,6 +910,8 @@ paths:
         style: form
       - in: query
         name: deal_status
+        description: 'Deal outcome to date. One of: `pending`, `complete`, `cancelled`.
+          Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -883,6 +922,8 @@ paths:
         style: form
       - in: query
         name: attitude
+        description: 'Deal attitude. One of: `friendly`, `hostile`, `unsolicited`.
+          Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -893,6 +934,9 @@ paths:
         style: form
       - in: query
         name: deal_type
+        description: 'Transaction structure. One of: `merger`, `stock_acquisition`,
+          `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another
+          value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -903,6 +947,8 @@ paths:
         style: form
       - in: query
         name: purpose
+        description: 'Whether the acquisition is strategic or financial. One of: `strategic`,
+          `financial`. Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -944,6 +990,7 @@ paths:
         style: form
       - in: query
         name: agreement_uuid
+        description: Filter to one agreement UUID.
         schema:
           type: string
           default: null
@@ -951,6 +998,7 @@ paths:
         required: false
       - in: query
         name: section_uuid
+        description: Filter to one section UUID.
         schema:
           type: string
           default: null
@@ -967,14 +1015,12 @@ paths:
         required: false
       - in: query
         name: standard_id
-        description: 'Taxonomy node IDs. `GET /v1/agreements` answers 400 when this
-          filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools
-          accept it.'
+        description: 'Taxonomy node IDs, such as `ma.termination.fee.target`. `GET
+          /v1/agreements` answers 400 when this filter is present: over REST, use
+          `GET /v1/search/agreements`. The MCP tools accept it.'
         schema:
           type: array
           default: []
-          example:
-          - ma.termination.fee.target
           items:
             type: string
         required: false
@@ -1007,7 +1053,7 @@ paths:
           to keep a focused neighborhood visible.
         schema:
           type: string
-          example: 5a1c8d11-2ff7-5724-8a7d-26ee05906467
+          example: 062c57c1-f2aa-59d8-9e67-10211ffac76b
           nullable: true
         required: false
       - in: query
@@ -1053,6 +1099,8 @@ paths:
     parameters:
     - in: path
       name: agreement_uuid
+      description: UUID of the agreement, from a search or a list.
+      example: 0fda38e0-7c88-50ad-ae06-b69ce29d868e
       required: true
       schema:
         type: string
@@ -1077,6 +1125,8 @@ paths:
     parameters:
     - in: path
       name: agreement_uuid
+      description: UUID of the agreement, from a search or a list.
+      example: 0fda38e0-7c88-50ad-ae06-b69ce29d868e
       required: true
       schema:
         type: string
@@ -1090,7 +1140,7 @@ paths:
           to keep a focused neighborhood visible.
         schema:
           type: string
-          example: 5a1c8d11-2ff7-5724-8a7d-26ee05906467
+          example: 062c57c1-f2aa-59d8-9e67-10211ffac76b
           nullable: true
         required: false
       - in: query
@@ -1129,6 +1179,8 @@ paths:
     parameters:
     - in: path
       name: agreement_uuid
+      description: UUID of the agreement, from a search or a list.
+      example: 0fda38e0-7c88-50ad-ae06-b69ce29d868e
       required: true
       schema:
         type: string
@@ -1153,6 +1205,8 @@ paths:
     parameters:
     - in: path
       name: agreement_uuid
+      description: UUID of the agreement, from a search or a list.
+      example: 0fda38e0-7c88-50ad-ae06-b69ce29d868e
       required: true
       schema:
         type: string
@@ -1177,6 +1231,9 @@ paths:
     parameters:
     - in: path
       name: section_uuid
+      description: UUID of the section, from a section search or an agreement's section
+        list.
+      example: 062c57c1-f2aa-59d8-9e67-10211ffac76b
       required: true
       schema:
         type: string
@@ -1200,6 +1257,9 @@ paths:
     parameters:
     - in: path
       name: section_uuid
+      description: UUID of the section, from a section search or an agreement's section
+        list.
+      example: 4bdef534-165d-57b3-80b2-16b1ff93ade5
       required: true
       schema:
         type: string
@@ -1209,6 +1269,8 @@ paths:
       parameters:
       - in: query
         name: year
+        description: Filing year. Repeat the query key for multiple values, such as
+          `year=2022&year=2023`.
         schema:
           type: array
           default: []
@@ -1219,6 +1281,8 @@ paths:
         style: form
       - in: query
         name: target
+        description: Exact target company names to include, such as `Slack Technologies,
+          Inc.`.
         schema:
           type: array
           default: []
@@ -1229,6 +1293,8 @@ paths:
         style: form
       - in: query
         name: acquirer
+        description: Exact acquirer company names to include, such as `salesforce.com,
+          inc.`.
         schema:
           type: array
           default: []
@@ -1381,6 +1447,9 @@ paths:
         style: form
       - in: query
         name: transaction_consideration
+        description: 'Form of consideration paid to the target''s holders. One of:
+          `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing
+          and gives no error.'
         schema:
           type: array
           default: []
@@ -1391,6 +1460,8 @@ paths:
         style: form
       - in: query
         name: target_type
+        description: 'Whether the target is a public or private company. One of: `public`,
+          `private`. Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1401,6 +1472,8 @@ paths:
         style: form
       - in: query
         name: acquirer_type
+        description: 'Whether the acquirer is a public or private company. One of:
+          `public`, `private`. Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1411,6 +1484,9 @@ paths:
         style: form
       - in: query
         name: target_counsel
+        description: 'Law firm that advised the target, such as `Goodwin Procter`.
+          `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another
+          name matches nothing and gives no error. A blank name is refused.'
         schema:
           type: array
           default: []
@@ -1422,6 +1498,9 @@ paths:
         style: form
       - in: query
         name: acquirer_counsel
+        description: 'Law firm that advised the acquirer, such as `Goodwin Procter`.
+          `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another
+          name matches nothing and gives no error. A blank name is refused.'
         schema:
           type: array
           default: []
@@ -1433,16 +1512,15 @@ paths:
         style: form
       - in: query
         name: target_industry
-        description: 'NAICS codes from `GET /v1/naics`. A two-digit sector code also
-          matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors
-          over several codes. For all of Manufacturing, send `31`, `32`, and `33`;
-          for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48`
-          and `49`.'
+        description: 'NAICS codes of the target''s industry, from `GET /v1/naics`
+          (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors:
+          `62` finds `621` to `624`. NAICS splits three sectors over several codes.
+          For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44`
+          and `45`; for Transportation and Warehousing, `48` and `49`. A code that
+          no agreement has matches nothing and gives no error.'
         schema:
           type: array
           default: []
-          example:
-          - '511'
           items:
             type: string
         required: false
@@ -1450,16 +1528,15 @@ paths:
         style: form
       - in: query
         name: acquirer_industry
-        description: 'NAICS codes from `GET /v1/naics`. A two-digit sector code also
-          matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors
-          over several codes. For all of Manufacturing, send `31`, `32`, and `33`;
-          for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48`
-          and `49`.'
+        description: 'NAICS codes of the acquirer''s industry, from `GET /v1/naics`
+          (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors:
+          `62` finds `621` to `624`. NAICS splits three sectors over several codes.
+          For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44`
+          and `45`; for Transportation and Warehousing, `48` and `49`. A code that
+          no agreement has matches nothing and gives no error.'
         schema:
           type: array
           default: []
-          example:
-          - '511'
           items:
             type: string
         required: false
@@ -1467,6 +1544,8 @@ paths:
         style: form
       - in: query
         name: deal_status
+        description: 'Deal outcome to date. One of: `pending`, `complete`, `cancelled`.
+          Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1477,6 +1556,8 @@ paths:
         style: form
       - in: query
         name: attitude
+        description: 'Deal attitude. One of: `friendly`, `hostile`, `unsolicited`.
+          Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1487,6 +1568,9 @@ paths:
         style: form
       - in: query
         name: deal_type
+        description: 'Transaction structure. One of: `merger`, `stock_acquisition`,
+          `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another
+          value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1497,6 +1581,8 @@ paths:
         style: form
       - in: query
         name: purpose
+        description: 'Whether the acquisition is strategic or financial. One of: `strategic`,
+          `financial`. Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1538,6 +1624,7 @@ paths:
         style: form
       - in: query
         name: agreement_uuid
+        description: Filter to one agreement UUID.
         schema:
           type: string
           default: null
@@ -1545,6 +1632,7 @@ paths:
         required: false
       - in: query
         name: section_uuid
+        description: Filter to one section UUID.
         schema:
           type: string
           default: null
@@ -1552,6 +1640,7 @@ paths:
         required: false
       - in: query
         name: clause_uuid
+        description: Filter to one tax clause UUID.
         schema:
           type: string
           default: null
@@ -1599,6 +1688,7 @@ paths:
         required: false
       - in: query
         name: page
+        description: 1-based page number.
         schema:
           type: integer
           default: 1
@@ -1606,6 +1696,8 @@ paths:
         required: false
       - in: query
         name: page_size
+        description: Page size. Effective max is 10 for unauthenticated callers and
+          100 for authenticated callers.
         schema:
           type: integer
           default: 25
@@ -1643,11 +1735,11 @@ paths:
       parameters:
       - in: query
         name: year
-        description: Agreement year filter. Repeat query key for multiple values.
+        description: Filing year. Repeat the query key for multiple values, such as
+          `year=2022&year=2023`.
         schema:
           type: array
           default: []
-          example: *id001
           items:
             type: integer
         required: false
@@ -1655,6 +1747,7 @@ paths:
         style: form
       - in: query
         name: year_min
+        description: Earliest filing year to include (inclusive).
         schema:
           type: integer
           default: null
@@ -1664,6 +1757,7 @@ paths:
         required: false
       - in: query
         name: year_max
+        description: Latest filing year to include (inclusive).
         schema:
           type: integer
           default: null
@@ -1693,11 +1787,11 @@ paths:
         required: false
       - in: query
         name: target
-        description: Exact target company names to include.
+        description: Exact target company names to include, such as `Slack Technologies,
+          Inc.`.
         schema:
           type: array
           default: []
-          example: *id002
           items:
             type: string
         required: false
@@ -1705,11 +1799,11 @@ paths:
         style: form
       - in: query
         name: acquirer
-        description: Exact acquirer company names to include.
+        description: Exact acquirer company names to include, such as `salesforce.com,
+          inc.`.
         schema:
           type: array
           default: []
-          example: *id003
           items:
             type: string
         required: false
@@ -1728,7 +1822,7 @@ paths:
         schema:
           type: array
           default: []
-          example: *id004
+          example: *id001
           items:
             type: string
         required: false
@@ -1862,6 +1956,9 @@ paths:
         style: form
       - in: query
         name: transaction_consideration
+        description: 'Form of consideration paid to the target''s holders. One of:
+          `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing
+          and gives no error.'
         schema:
           type: array
           default: []
@@ -1872,6 +1969,8 @@ paths:
         style: form
       - in: query
         name: target_type
+        description: 'Whether the target is a public or private company. One of: `public`,
+          `private`. Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1882,6 +1981,8 @@ paths:
         style: form
       - in: query
         name: acquirer_type
+        description: 'Whether the acquirer is a public or private company. One of:
+          `public`, `private`. Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1892,6 +1993,9 @@ paths:
         style: form
       - in: query
         name: target_counsel
+        description: 'Law firm that advised the target, such as `Goodwin Procter`.
+          `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another
+          name matches nothing and gives no error. A blank name is refused.'
         schema:
           type: array
           default: []
@@ -1903,6 +2007,9 @@ paths:
         style: form
       - in: query
         name: acquirer_counsel
+        description: 'Law firm that advised the acquirer, such as `Goodwin Procter`.
+          `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another
+          name matches nothing and gives no error. A blank name is refused.'
         schema:
           type: array
           default: []
@@ -1914,15 +2021,15 @@ paths:
         style: form
       - in: query
         name: target_industry
-        description: 'NAICS codes from `GET /v1/naics`. A two-digit sector code also
-          matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors
-          over several codes. For all of Manufacturing, send `31`, `32`, and `33`;
-          for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48`
-          and `49`.'
+        description: 'NAICS codes of the target''s industry, from `GET /v1/naics`
+          (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors:
+          `62` finds `621` to `624`. NAICS splits three sectors over several codes.
+          For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44`
+          and `45`; for Transportation and Warehousing, `48` and `49`. A code that
+          no agreement has matches nothing and gives no error.'
         schema:
           type: array
           default: []
-          example: *id005
           items:
             type: string
         required: false
@@ -1930,15 +2037,15 @@ paths:
         style: form
       - in: query
         name: acquirer_industry
-        description: 'NAICS codes from `GET /v1/naics`. A two-digit sector code also
-          matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors
-          over several codes. For all of Manufacturing, send `31`, `32`, and `33`;
-          for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48`
-          and `49`.'
+        description: 'NAICS codes of the acquirer''s industry, from `GET /v1/naics`
+          (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors:
+          `62` finds `621` to `624`. NAICS splits three sectors over several codes.
+          For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44`
+          and `45`; for Transportation and Warehousing, `48` and `49`. A code that
+          no agreement has matches nothing and gives no error.'
         schema:
           type: array
           default: []
-          example: *id006
           items:
             type: string
         required: false
@@ -1946,6 +2053,8 @@ paths:
         style: form
       - in: query
         name: deal_status
+        description: 'Deal outcome to date. One of: `pending`, `complete`, `cancelled`.
+          Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1956,6 +2065,8 @@ paths:
         style: form
       - in: query
         name: attitude
+        description: 'Deal attitude. One of: `friendly`, `hostile`, `unsolicited`.
+          Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1966,6 +2077,9 @@ paths:
         style: form
       - in: query
         name: deal_type
+        description: 'Transaction structure. One of: `merger`, `stock_acquisition`,
+          `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another
+          value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1976,6 +2090,8 @@ paths:
         style: form
       - in: query
         name: purpose
+        description: 'Whether the acquisition is strategic or financial. One of: `strategic`,
+          `financial`. Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -2029,7 +2145,7 @@ paths:
         schema:
           type: string
           default: null
-          example: 5a1c8d11-2ff7-5724-8a7d-26ee05906467
+          example: 062c57c1-f2aa-59d8-9e67-10211ffac76b
           nullable: true
         required: false
       - in: query
@@ -2044,7 +2160,7 @@ paths:
         schema:
           type: string
           default: null
-          example: material adverse effect
+          example: termination fee
           nullable: true
         required: false
       - in: query
@@ -2174,7 +2290,8 @@ paths:
       operationId: getTaxonomy
       summary: Retrieve clause taxonomy
       description: 'Returns the hierarchical Pandects clause taxonomy: nodes keyed
-        by label, each carrying its `id` (standard ID) and, below L3, its `children`.'
+        by label, each carrying its `id` (standard ID). Nodes in the first two of
+        the three levels also carry their `children`.'
   /v1/taxonomy/counts:
     get:
       responses:
@@ -3982,3 +4099,10 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+  securitySchemes:
+    ApiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: Optional. An API key from your Pandects account raises the page
+        size and rate limits and returns full agreement text.

@@ -315,17 +315,6 @@ div.openapi-tabs__response-header-section > div.openapi-tabs__response-container
   box-shadow: 0 0 0 2px #d6e7ff inset;
 }
 
-.openapi-explorer__response-example-chip {
-  color: var(--brand-ink);
-  background: var(--brand-surface);
-  border: 1px solid var(--brand-border);
-  border-radius: 999px;
-  padding: 0.1rem 0.48rem;
-  font-size: 0.7rem;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
 .openapi-explorer__response-body {
   background: var(--brand-sidebar-bg);
 }
