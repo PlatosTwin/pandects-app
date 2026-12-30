@@ -30,6 +30,7 @@ function renderHeader(desktop: boolean) {
     >
       <MemoryRouter initialEntries={["/search"]}>
         <Navigation />
+        <main id="main-content" tabIndex={-1} />
       </MemoryRouter>
     </AuthContext.Provider>
   );
@@ -130,5 +131,39 @@ describe("Header first interaction", () => {
     authenticate();
     expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
     expect(screen.getByRole("link", { name: "Favorites" }).getAttribute("href")).toBe("/favorites");
+  });
+
+  it("moves focus to the page after a phone menu link, and back to the menu button without one", async () => {
+    renderHeader(false);
+    const open = async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+      return screen.findByRole("dialog");
+    };
+    const menuButton = () => screen.getByRole("button", { name: "Open menu" });
+
+    fireEvent.keyDown(await open(), { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(menuButton()));
+
+    await open();
+    fireEvent.click(screen.getByRole("link", { name: "Bulk Data" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("main")));
+
+    // Neither the earlier visit, a theme change nor a link in a new tab leaves this page.
+    const menu = await open();
+    fireEvent.click(screen.getByRole("button", { name: "Dark" }));
+    fireEvent.keyDown(menu, { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(menuButton()));
+    await open();
+    fireEvent.click(screen.getByRole("link", { name: "Bulk Data" }), { metaKey: true });
+    await waitFor(() => expect(document.activeElement).toBe(menuButton()));
+  });
+
+  it("moves focus to the page after a link in the Data menu", async () => {
+    renderHeader(true);
+    const data = screen.getByRole("button", { name: "Data" });
+    data.focus();
+    fireEvent.keyDown(data, { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Bulk Data" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("main")));
   });
 });
