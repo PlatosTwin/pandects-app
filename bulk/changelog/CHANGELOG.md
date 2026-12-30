@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-110 changes: 2 breaking, 48 notable, 60 minor.
+111 changes: 2 breaking, 48 notable, 61 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
-| API | 1 | 19 | 20 | 40 |
+| API | 1 | 19 | 21 | 41 |
 | MCP | 1 | 19 | 25 | 45 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
@@ -264,7 +264,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (60)
+### Minor (61)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -347,6 +347,10 @@ the MCP surface. Machine-readable version:
 - **API:** The OpenAPI file names the optional X-API-Key header.
 
   A client that is generated from the file, and the request form of the API reference, can now send an API key. A request without a key stays valid. The endpoints did not change.
+
+- **API:** GET /v1/dumps and GET /v1/changelog answer 503 when the release files are unavailable.
+
+  This happens only when the server has no earlier copy to serve. Before, /v1/dumps answered 500, and /v1/changelog answered 200 with an empty list, as if there were no releases.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 

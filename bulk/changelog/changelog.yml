@@ -917,6 +917,12 @@ unreleased:
   details: >
     A client that is generated from the file, and the request form of the API reference, can
     now send an API key. A request without a key stays valid. The endpoints did not change.
+- type: api
+  severity: minor
+  summary: 'GET /v1/dumps and GET /v1/changelog answer 503 when the release files are unavailable.'
+  details: >
+    This happens only when the server has no earlier copy to serve. Before, /v1/dumps answered
+    500, and /v1/changelog answered 200 with an empty list, as if there were no releases.
 
 releases:
 - version: '2026-12-26'
