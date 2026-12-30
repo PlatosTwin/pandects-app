@@ -83,7 +83,7 @@ export function UsageCard({
               variant="outline"
               size="sm"
               aria-label="Usage time range"
-              className="justify-start"
+              className="flex-wrap justify-start"
             >
               <ToggleGroupItem value="1w" disabled={accountDataBootstrapping}>
                 1W
