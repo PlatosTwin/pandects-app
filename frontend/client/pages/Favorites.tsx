@@ -105,6 +105,8 @@ function AccountFavorites() {
     setFavoriteTagsCache,
     savedReturns,
     noteDrafts,
+    tags,
+    tagCatalog,
   } = useFavorites();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   // A choice counts only while its project exists: another device can remove it.
@@ -208,7 +210,12 @@ function AccountFavorites() {
   const [filter, setFilter] = useState<Filter>(initial?.filter ?? "all");
   const [openProjectId, setActiveProjectId] = useState<string | null>(initial?.activeProjectId ?? null);
   const activeProjectId = openProjectId && projects.length > 0 ? existing(openProjectId) || null : openProjectId;
-  const [filters, setFilters] = useState<FavoriteFilters>(initial?.filters ?? EMPTY_FILTERS);
+  const [chosenFilters, setFilters] = useState<FavoriteFilters>(initial?.filters ?? EMPTY_FILTERS);
+  // The filter panel does not list a tag that another device removed, so nobody could clear it.
+  const filters = useMemo(() => tagCatalog.status !== "success" ? chosenFilters : {
+    ...chosenFilters,
+    tagIds: chosenFilters.tagIds.filter((id) => tags.some((tag) => tag.id === id)),
+  }, [chosenFilters, tagCatalog.status, tags]);
   // A deal that is no longer available (null) is settled: a retry cannot find it.
   const incompleteFilter = hasActiveFilters({ ...filters, tagIds: [] })
     && agreementUuids.some(id => agreementByUuid[id] === undefined);

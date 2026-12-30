@@ -749,6 +749,22 @@ describe("Favorites page", () => {
     expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledOnce();
   });
 
+  it("shows the items again when another device removed the tag of a filter", async () => {
+    const tag = { id: "t", name: "Review", color: "amber" } as const;
+    api.listTags.mockResolvedValueOnce([tag]);
+    api.listFavorites
+      .mockResolvedValueOnce([fav({ id: "a", item_uuid: "a", tags: [tag] }), fav({ id: "b", item_uuid: "b" })])
+      .mockResolvedValue(["a", "b"].map(id => fav({ id, item_uuid: id })));
+    api.bulkUpdateFavoriteTags.mockRejectedValueOnce(gone("tags"));
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Open filters" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+    fireEvent.keyDown(screen.getByLabelText("Minimum year"), { key: "Escape" });
+    await screen.findByText("1 of 2 shown");
+    fireEvent.click(screen.getByLabelText("Remove tag Review"));
+    expect(await screen.findByText("2 of 2 shown")).toBeTruthy();
+  });
+
   it("clears the chosen destination when its project is gone", async () => {
     const project = { id: "p1", name: "Work", color: "blue", sort_order: 0, is_default: true, created_at: null } as const;
     api.listFavorites.mockResolvedValue([fav({})]);
