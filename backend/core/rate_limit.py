@@ -4,7 +4,7 @@ Three layers, all fixed one-minute windows held in process memory:
 
 - a per-caller bucket keyed by access tier (API key, user, or anonymous IP);
   paginated search reads get their own higher-ceiling bucket, and so do the
-  reads that a visit to a page makes and the changes that a member saves;
+  reads that a visit to a page makes, and a member's saved work and changes;
 - per-endpoint, per-IP limits for abuse-prone POSTs (sign-up, login, ...);
 - a per-account failure throttle with a back-off window, for password login
   (keyed on the email) and for the emailed-code confirm endpoints (keyed on
@@ -92,8 +92,12 @@ READER_READ_PATTERN = re.compile(r"/v1/agreements/[^/]+(/sections|/reader-index)
 AGREEMENT_PAGES_PATH = "/v1/agreement-pages"
 AGREEMENT_PAGES_RATE_LIMIT = 300
 
-# These reads are sent as POST because of their size. Every other request of a
-# signed-in person that is not a read counts as a change.
+# An agreement's page makes about 4 reads of what a member saved, and the press of
+# a star makes one more. They must not use up the general limit.
+SAVED_READ_PREFIX = "/v1/me/"
+SAVED_READ_RATE_LIMIT = 300
+# Sent as POST because of their size. Every other request of a member that is not
+# a read counts as a change.
 READ_BY_POST_PATHS = frozenset(
     {
         "/v1/me/favorites/agreement-metadata",
@@ -227,14 +231,14 @@ def apply_search_read_rate_limit(
         reader_read = READER_READ_PATTERN.fullmatch(path)
         if reader_read:
             return f"reader{reader_read[1] or ''}:{key}", per_minute
-    # Reading must not use up what a person needs to save notes and favorites.
-    # Only a signed-in person can save them: an API key cannot.
-    elif (
-        ctx.tier == "user"
-        and request.method not in {"HEAD", "OPTIONS"}
-        and path not in READ_BY_POST_PATHS
-    ):
-        return f"change:{key}", per_minute
+    # Only a signed-in person has saved work: an API key cannot read or change it.
+    if ctx.tier == "user":
+        if path in READ_BY_POST_PATHS or (
+            request.method == "GET" and path.startswith(SAVED_READ_PREFIX)
+        ):
+            return f"saved:{key}", SAVED_READ_RATE_LIMIT
+        if request.method not in {"GET", "HEAD", "OPTIONS"}:
+            return f"change:{key}", per_minute
     return key, per_minute
 
 

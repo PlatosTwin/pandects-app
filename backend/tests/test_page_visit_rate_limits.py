@@ -30,6 +30,15 @@ _AGREEMENT_PAGE = (
     ("GET", f"{_AGREEMENT}/reader-index"),
     ("GET", "/v1/taxonomy"),
 )
+# What the page also reads for a member: the saved passages, and the stars of the
+# agreement and of the sections on the screen.
+_SAVED_IN_AGREEMENT = (
+    ("GET", f"/v1/me/favorites?item_type=excerpt&agreement_uuid={_AGREEMENT[-36:]}"),
+    ("GET", "/v1/me/favorites/exists?item_type=agreement"),
+    ("GET", "/v1/me/favorites/exists?item_type=section"),
+    ("GET", "/v1/me/favorites/exists?item_type=section"),
+)
+_STAR_PRESS = (("GET", "/v1/me/favorites?item_type=section"), ("POST", "/v1/me/favorites?view=minimal"))
 _ANONYMOUS = AccessContext(tier="anonymous")
 _MEMBER = AccessContext(tier="user", user_id="u")
 _API_KEY = AccessContext(tier="api_key", api_key_id="k")
@@ -79,14 +88,18 @@ class PageVisitRateLimitTests(AuthDbTestCase):
 
     def test_a_member_can_open_as_many_agreements_as_a_visitor_and_still_save(self) -> None:
         for agreement in range(60):
-            for method, path in _AGREEMENT_PAGE + (("GET", "/v1/me/favorites/exists"),):
+            for method, path in _AGREEMENT_PAGE + _SAVED_IN_AGREEMENT:
                 self.assertTrue(self.allowed(method, path, _MEMBER), f"{agreement + 1}: {path}")
-        # Reads that have no limit of their own can end. Changes still work.
-        _ = self.allowed_of(121, "GET", "/v1/agreements", _MEMBER)
-        self.assertFalse(self.allowed("GET", "/v1/agreements", _MEMBER))
+            if agreement % 4 == 0:
+                for method, path in _STAR_PRESS:
+                    self.assertTrue(self.allowed(method, path, _MEMBER), f"star {agreement + 1}: {path}")
+        # Reads can reach their limits. Changes still work.
+        for path in ("/v1/agreements", "/v1/me/favorites"):
+            _ = self.allowed_of(301, "GET", path, _MEMBER)
+            self.assertFalse(self.allowed("GET", path, _MEMBER))
         self.assertFalse(self.allowed("POST", "/v1/me/favorites/section-details", _MEMBER))
         self.assertTrue(self.allowed("GET", "/v1/auth/me", _MEMBER))
-        self.assertEqual(self.allowed_of(130, "PATCH", "/v1/me/favorites/f", _MEMBER), 120)
+        self.assertEqual(self.allowed_of(130, "PATCH", "/v1/me/favorites/f", _MEMBER), 105)
 
     def test_an_account_or_key_gets_at_least_what_a_visitor_gets(self) -> None:
         paths = [path for _method, path in _FRONT_PAGE + _AGREEMENT_PAGE]
