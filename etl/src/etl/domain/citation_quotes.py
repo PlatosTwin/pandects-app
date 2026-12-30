@@ -8,19 +8,32 @@ for character. Only these count as equal:
   and the saved pages hold no tags, so all white space is left out on both sides;
 - straight and curly quotation marks, and the kinds of dash;
 - HTML entities and tags, and characters that nobody sees (a soft hyphen);
+- two forms of one character (Unicode NFKC): a ligature and its letters, or the
+  Greek question mark that some filings print for a semicolon;
 - a period at the end of a piece.
 
-" ... " joins the pieces of an excerpt. Upper and lower case differ.
+" ... " joins the pieces of an excerpt. Upper and lower case differ. A piece must
+hold whole numbers: "$1,250,000" is not a quote of "$1,250,000,000". Words have no
+such rule, because the saved text joins some of them.
 """
 
 from __future__ import annotations
 
 import html
 import re
+import unicodedata
 from functools import lru_cache
 
-# A tag has a name and, at most, attributes: "<no indication of a fund>" is words, not a tag.
-_TAG_RE = re.compile(r"</?[a-zA-Z][\w:-]*(?:\s[^<>]*=[^<>]*)?\s*/?>|<!--.*?-->", re.DOTALL)
+# A tag has an HTML name, or a name from an old EDGAR text table (<CAPTION>, <S>, <C>), and at most
+# attributes: "<no fund>" is words, not a tag. The lengths have limits, so that a long broken tag does not
+# make the search slow.
+_TAG_RE = re.compile(
+    r"</?(?:a|b|big|br|c|caption|center|div|em|fn|font|h[1-6]|hr|i|li|ol|p|page|pre|s|small|span|strike|strong|sub|sup|table|tbody"
+    + r"|td|tfoot|th|thead|tr|u|ul)(?:\s[^<>=]{0,200}=[^<>]{0,1000})?\s{0,9}/?>",
+    re.IGNORECASE,
+)
+# A comma belongs to a number only before a group of three digits: "May 5,2026" holds two numbers.
+_NUMBER_RE = re.compile(r"\d+(?:,\d{3}(?!\d)|\.\d+)*")
 _ELLIPSIS_RE = re.compile(r"\[\s*(?:\u2026|(?:\.\s*){3,})\]|\u2026|(?:\.\s*){3,}")
 _SAME_CHARACTER = str.maketrans(
     {
@@ -40,12 +53,32 @@ _COMMENT_RE = re.compile(
 
 
 def _plain(text: str) -> str:
-    return html.unescape(_TAG_RE.sub(" ", text)).translate(_SAME_CHARACTER)
+    return unicodedata.normalize("NFKC", html.unescape(_TAG_RE.sub(" ", text))).translate(_SAME_CHARACTER)
 
 
 @lru_cache(maxsize=4)
-def _searchable(source_text: str) -> str:
-    return "".join(_plain(source_text).split())
+def _searchable(source_text: str) -> tuple[str, frozenset[int]]:
+    """The text without white space, and the positions in it that are inside a number."""
+    words = _plain(source_text).split()
+    inside: set[int] = set()
+    start = 0
+    for word in words:
+        for number in _NUMBER_RE.finditer(word):
+            inside.update(range(start + number.start() + 1, start + number.end()))
+        start += len(word)
+    return "".join(words), frozenset(inside)
+
+
+def _holds(source_text: str, piece: str) -> bool:
+    """Whether the source holds the piece at a place where it cuts no number."""
+    source, inside_number = _searchable(source_text)
+    wanted = "".join(piece.removesuffix(".").split())
+    at = source.find(wanted)
+    while at >= 0:
+        if at not in inside_number and at + len(wanted) not in inside_number:
+            return True
+        at = source.find(wanted, at + 1)
+    return False
 
 
 def missing_pieces(excerpt: str, source_text: str) -> list[str]:
@@ -53,12 +86,11 @@ def missing_pieces(excerpt: str, source_text: str) -> list[str]:
 
     An excerpt without any words to compare is returned whole.
     """
-    source = _searchable(source_text)
     pieces = [piece.strip() for piece in _ELLIPSIS_RE.split(_plain(excerpt))]
     pieces = [piece for piece in pieces if any(ch.isalnum() for ch in piece)]
     if not pieces:
         return [excerpt]
-    return [piece for piece in pieces if "".join(piece.removesuffix(".").split()) not in source]
+    return [piece for piece in pieces if not _holds(source_text, piece)]
 
 
 def reads_like_a_comment(excerpt: str) -> bool:

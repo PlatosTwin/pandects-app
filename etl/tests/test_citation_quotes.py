@@ -24,6 +24,33 @@ class MissingPiecesTests(unittest.TestCase):
                 self.assertEqual(missing_pieces(excerpt, SOURCE), [])
         self.assertEqual(missing_pieces("Price: $5 million", "<td>Price:</td><td>$</td><td>5</td> million"), [])
 
+    def test_two_forms_of_one_character_are_equal(self) -> None:
+        source = "cash\u037e the o\ufb03ce of the A\ufb03liate"
+        self.assertEqual(missing_pieces("cash; the office of the Affiliate", source), [])
+        self.assertEqual(missing_pieces(source, "cash; the office of the Affiliate"), [])
+
+    def test_a_piece_cannot_cut_a_number(self) -> None:
+        source = "a price of $1,250,000,000, or $25.00\n12\nper share, on May 5,2026 (Section 2.10)for 10%of it"
+        for cut in ("$1,250,000", "$1,250,000,", "$1", "250,000,000", ",000", "$2", "$25", "$25.", "5.00", "Section 2.1", "0%"):
+            with self.subTest(cut=cut):
+                self.assertEqual(missing_pieces(f"per share ... {cut}", source), [cut])
+        whole = ("$1,250,000,000", "$25.00", "$25.00.", "12 per share", "on May 5", "2026", "2.10", "10", "for 10% of it")
+        for piece in whole:
+            with self.subTest(piece=piece):
+                self.assertEqual(missing_pieces(piece, source), [])
+        # One whole number is enough, also after a longer one. Letters have no such rule.
+        self.assertEqual(missing_pieces("$25", "$25.00 or $25 a share"), [])
+        self.assertEqual(missing_pieces("a share", "$25a shareholder"), [])
+
+    def test_only_a_real_tag_is_dropped(self) -> None:
+        self.assertEqual(missing_pieces('<TD align="left">in<br/> cash</TD>', SOURCE), [])
+        self.assertEqual(missing_pieces("Name Shares Smith 100", "<TABLE>\n<CAPTION>\nName Shares\n<S> <C>\nSmith 100"), [])
+        for words in ("in cash <Fund>", "in cash <a fund owns it>", "in cash <!-- a fund -->"):
+            with self.subTest(words=words):
+                self.assertEqual(missing_pieces(words, SOURCE), [words])
+        # A broken tag of any length is only text, and the search stays fast.
+        self.assertEqual(missing_pieces("in cash", "<a " + "x=" * 200_000 + "in cash"), [])
+
     def test_an_ellipsis_joins_pieces(self) -> None:
         for joiner in (" ... ", "...", " \u2026 ", " . . . ", " [...] ", ".... "):
             with self.subTest(joiner=joiner):

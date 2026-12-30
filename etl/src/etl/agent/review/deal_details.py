@@ -33,11 +33,13 @@ Validate the asset's own parser and parameter builder
          model ID that looks exact. Validate copies `model` onto each citation
          that does not name its own, so every new citation says who wrote it.
          Every citation needs an `excerpt`. When its address is the filing of the
-         agreement (`url` or `secondary_filing_url`), each piece of the excerpt
+         agreement (`url` or `secondary_filing_url`, also at another EDGAR
+         address of the same file), each piece of the excerpt
          must be in the saved text character for character
          (`domain/citation_quotes.py`). Validate writes the result on the
          citation as `quote_check`: "exact", or "no saved copy" for any other
-         source. An unchecked excerpt that reads like a comment gives a warning.
+         source. An unchecked excerpt that reads like a comment gives a warning,
+         and so does a `merger_agreement` citation of another address.
 Apply    fills only empty fields. Stored values win: the judgment is merged
          over them, and an agreement whose stored values the merged answer
          would change is skipped. One stored value is replaceable: an
@@ -315,7 +317,9 @@ The pipeline's web-search answer, plus `model`, `confidence` and `null_reasons`:
   words you relied on, such as the ones that name the owners.
 - `validate` looks for each piece of an agreement quote in `in/<uuid>.txt`, character for character.
   Only white space, straight or curly quotation marks, the kind of dash and a period at the end can
-  differ. It rejects the file when a piece is not there: copy the words again.
+  differ. Capital letters must match, and so must single and double quotation marks. A piece holds
+  whole numbers: "$1,250,000" is no quote of "$1,250,000,000". It rejects the file when a piece is not
+  there: copy the words again from `in/<uuid>.txt`.
 - Do not write "unknown" for `consideration_type` or `deal_status`: write null with a reason.
   Do not write 0 for `rollover` or `buyer_owned`: write null with a reason.
 - Prices are full USD amounts (4180000000, not 4.18).
@@ -711,9 +715,26 @@ def _dropped_reason(field: str, value: Any, merged: dict[str, Any], filing: Any)
 # ---- validation helpers ---------------------------------------------------------
 
 
-def _address(url: str) -> str:
-    """A URL without the parts that do not change the document: scheme, www., fragment and case."""
-    return re.sub(r"^https?://(?:www\.)?", "", url.strip().split("#", 1)[0].lower()).rstrip("/")
+# The end of an EDGAR address: the accession number, with or without dashes, and the file name.
+_EDGAR_FILE_RE = re.compile(r"/(\d{10})-?(\d{2})-?(\d{6})/([^/?&]+)(?:[?&].*)?$")
+
+
+def _document(url: str) -> str:
+    """What makes two addresses the same document.
+
+    EDGAR gives one exhibit several addresses (another CIK, dashes in the accession number, the
+    inline viewer), so the accession number and the file name name it. Any other address is taken
+    without its scheme, `www.`, fragment and case.
+    """
+    address = url.strip().split("#", 1)[0].lower()
+    if found := _EDGAR_FILE_RE.search(address):
+        return "".join(found.group(1, 2, 3)) + "/" + found.group(4)
+    return re.sub(r"^https?://(?:www\.)?", "", address).rstrip("/")
+
+
+def _own_documents(item: dict[str, Any]) -> set[str]:
+    """The filings of the agreement itself, from the manifest."""
+    return {_document(str(url)) for url in (item.get("url"), item.get("secondary_filing_url")) if url}
 
 
 def _answer_citations(judgment: Any) -> list[dict[str, Any]]:
@@ -1052,6 +1073,14 @@ class DealDetailsContract(Contract):
             notes.append(
                 f"deal_status pending will not be stored: the filing is {PENDING_MAX_AGE_YEARS} or more years old"
             )
+        own = _own_documents(item)
+        for index, c in enumerate(cast("list[dict[str, Any]]", citations)):
+            if c["source_type"].strip() == "merger_agreement" and _document(c["url"]) not in own:
+                notes.append(
+                    f"warning: metadata_sources.citations[{index}] ({c['field']}): source_type is merger_agreement, "
+                    + "but the address is not a filing of this agreement, so its quote is not checked. For a quote "
+                    + "from this agreement, use the filing URL from the header"
+                )
         empty = set(item.get("empty_fields", FIELDS))
         stand_in = _as_date(item.get("announce_stand_in"))
         judged_announce = _as_date(values["announce_date"])
@@ -1089,11 +1118,10 @@ class DealDetailsContract(Contract):
                 + "copy the out/ files into it"
             ]
         saved_text = path.read_text(encoding="utf-8") if has_copy else ""
-        addresses = (item.get("url"), item.get("secondary_filing_url")) if has_copy else ()
-        own = {_address(str(u)) for u in addresses if u}
+        own = _own_documents(item) if has_copy else set[str]()
         found: list[str] = []
         for index, citation in enumerate(_answer_citations(judgment)):
-            if _address(citation["url"]) not in own:
+            if _document(citation["url"]) not in own:
                 citation["quote_check"] = QUOTE_NO_SAVED_COPY
                 continue
             citation["quote_check"] = QUOTE_EXACT
@@ -1101,7 +1129,9 @@ class DealDetailsContract(Contract):
                 shown = piece if len(piece) <= PIECE_MAX_CHARS else piece[: PIECE_MAX_CHARS - 3] + "..."
                 found.append(
                     f"metadata_sources.citations[{index}] ({citation['field']}): the excerpt is not in the saved "
-                    + f"text of the agreement (in/{path.name}) word for word: {json.dumps(shown, ensure_ascii=False)}"
+                    + f"text of the agreement word for word: {json.dumps(shown, ensure_ascii=False)}. Copy it from "
+                    + f"in/{path.name}: capital letters, single or double quotation marks and whole numbers must "
+                    + 'match; use " ... " to pass a page number or to leave words out'
                 )
         return found
 

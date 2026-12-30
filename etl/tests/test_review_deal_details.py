@@ -283,6 +283,7 @@ class PrepareTests(_TempDir):
         self.assertNotIn("@", brief.split("## Safety rules")[1].split("## Files")[0].replace("`", ""))
         self.assertIn("public data dump", brief)
         self.assertIn("copied from the source word for word. It never holds your own words", brief)
+        self.assertIn("Capital letters must match", brief)
         self.assertNotIn("{{", brief)
         self.assertTrue(all("SELECT" in s.upper() for s in conn.executed_sql))
 
@@ -547,6 +548,30 @@ class ValidateTests(_TempDir):
         self.assertIn(f"citations[1] ({target['field']})", result.rejected[U1][0])
         self.assertIn('"no fund owns the target"', result.rejected[U1][0])
         self.assertIn('"$26.00"', result.rejected[U1][1])
+        # The error says how to repair the quote.
+        for words in (f"Copy it from in/{U1}.txt", "capital letters", "quotation marks", '" ... " to pass a page number'):
+            self.assertIn(words, result.rejected[U1][0])
+
+    def test_every_edgar_address_of_the_filing_is_checked(self) -> None:
+        own = "https://www.sec.gov/Archives/edgar/data/1/000119312526000123/d1dex21.htm"
+        out = _output()
+        citations = out["metadata_sources"]["citations"]
+        same = (
+            "https://www.sec.gov/Archives/edgar/data/999/000119312526000123/d1dex21.htm",
+            "https://www.sec.gov/Archives/edgar/data/1/0001193125-26-000123/D1DEX21.htm?x=1#p2",
+            "https://www.sec.gov/ix?doc=/Archives/edgar/data/1/000119312526000123/d1dex21.htm",
+        )
+        other = (own.replace("000123/", "000124/"), own.replace("dex21", "dex991"))
+        for citation, url in zip(citations, (*same, *other), strict=False):
+            citation |= {"url": url, "source_type": "merger_agreement", "excerpt": "$25.00 in cash"}
+        result = self._validate(out, "$25.00 in cash", url=own)
+        checks = [c["quote_check"] for c in result.accepted[U1]["answer"]["metadata_sources"]["citations"]]
+        self.assertEqual(checks[:5], ["exact"] * 3 + ["no saved copy"] * 2)
+        # The two addresses of other documents say that they are the agreement: a warning each.
+        self.assertEqual(len(result.notes[U1]), 2)
+        for index, note in zip((3, 4), result.notes[U1], strict=True):
+            self.assertIn(f"warning: metadata_sources.citations[{index}]", note)
+            self.assertIn("not a filing of this agreement", note)
 
     def test_without_a_saved_text_the_agreement_quote_is_marked_unchecked(self) -> None:
         out = _output()
