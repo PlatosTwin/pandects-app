@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import {
   Bar,
   BarChart,
@@ -74,6 +74,26 @@ type DealTypesChartProps = {
 };
 
 const PERCENT_AXIS_TICKS = [0, 25, 50, 75, 100];
+
+function TooltipRow({ color, name, value, detail }: {
+  color?: string;
+  name: ReactNode;
+  value: string;
+  detail: string;
+}) {
+  return (
+    <div className="flex w-full items-center gap-3">
+      <span
+        className="inline-block h-2.5 w-2.5 shrink-0 rounded-[2px]"
+        style={color ? { backgroundColor: color } : undefined}
+        aria-hidden="true"
+      />
+      <span className="flex-1 text-left text-foreground">{name}</span>
+      <span className="font-medium tabular-nums text-foreground">{value}</span>
+      <span className="min-w-11 text-right tabular-nums text-muted-foreground">{detail}</span>
+    </div>
+  );
+}
 
 export function ProcessingStatusChart({
   className,
@@ -161,23 +181,12 @@ export function ProcessingStatusChart({
                           : getPct(notPaginated);
 
                   return (
-                    <div className="grid grid-cols-[auto_minmax(0,4.5rem)_minmax(0,1fr)] items-center gap-x-3">
-                      <span
-                        className="inline-block h-2.5 w-2.5 shrink-0 rounded-[2px]"
-                        style={
-                          indicatorColor
-                            ? { backgroundColor: indicatorColor }
-                            : undefined
-                        }
-                        aria-hidden="true"
-                      />
-                      <span className="text-left font-medium tabular-nums text-foreground">
-                        {formatCount(countValue)}
-                      </span>
-                      <span className="text-right text-xs tabular-nums text-muted-foreground">
-                        {formatPercent(pct)}
-                      </span>
-                    </div>
+                    <TooltipRow
+                      color={indicatorColor}
+                      name={name}
+                      value={formatCount(countValue)}
+                      detail={formatPercent(pct)}
+                    />
                   );
                 }}
               />
@@ -329,7 +338,7 @@ export function DealTypesChart({
                   const year = payload?.[0]?.payload?.year;
                   return `Filing year ${year ?? "—"}`;
                 }}
-                formatter={(value, _name, item) => {
+                formatter={(value, name, item) => {
                   const indicatorColor = item?.payload?.fill || item?.color;
                   const payload = item?.payload as
                     | { year?: number }
@@ -363,23 +372,12 @@ export function DealTypesChart({
                       : formatPercent(rawPct);
 
                   return (
-                    <div className="grid grid-cols-[auto_3rem_minmax(0,1fr)] items-center gap-x-3">
-                      <span
-                        className="inline-block h-2.5 w-2.5 shrink-0 rounded-[2px]"
-                        style={
-                          indicatorColor
-                            ? { backgroundColor: indicatorColor }
-                            : undefined
-                        }
-                        aria-hidden="true"
-                      />
-                      <span className="text-left font-medium tabular-nums text-foreground">
-                        {valueLabel}
-                      </span>
-                      <span className="text-right text-xs tabular-nums text-muted-foreground">
-                        {metaLabel}
-                      </span>
-                    </div>
+                    <TooltipRow
+                      color={indicatorColor}
+                      name={name}
+                      value={valueLabel}
+                      detail={metaLabel}
+                    />
                   );
                 }}
               />
