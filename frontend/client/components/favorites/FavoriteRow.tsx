@@ -1,7 +1,7 @@
 import { CSS } from "@dnd-kit/utilities";
 import { useDraggable } from "@dnd-kit/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, GripVertical, Trash2 } from "lucide-react";
 
@@ -39,6 +39,7 @@ import {
   favoriteHref,
   firstWords,
   stripXmlText,
+  besideSavedRow,
 } from "./helpers";
 import {
   TYPE_LABELS,
@@ -93,6 +94,7 @@ export function FavoriteRow({
   const { deleteFavorite } = useFavorites();
   const note = useNoteDraft(userId, fav);
   const [confirming, setConfirming] = useState(false);
+  const beside = useRef<HTMLElement>(null);
   const [rowBusy, setRowBusy] = useState(false);
   const [pendingTags, setPendingTags] = useState<TagEdit[]>([]);
   const busy = rowBusy || note.saving || pendingTags.length > 0;
@@ -102,6 +104,7 @@ export function FavoriteRow({
   const heading = favoriteHeading(fav, agreement);
 
   const handleRemove = useCallback(async () => {
+    beside.current = besideSavedRow(fav.id);
     setRowBusy(true);
     try {
       await deleteFavorite(fav.item_type, fav.item_uuid, fav.id);
@@ -366,6 +369,7 @@ export function FavoriteRow({
           ) : (
             <button
               type="button"
+              id={note.openerId}
               onClick={() => note.edit(fav.note ?? "")}
               aria-label="Edit note"
               className="block min-h-11 max-w-full whitespace-pre-wrap wrap-break-word text-left text-sm text-muted-foreground hover:text-foreground sm:min-h-0"
@@ -399,6 +403,7 @@ export function FavoriteRow({
               onOpenChange={open => { if (!busy) setConfirming(open); }}
               pending={busy}
               onConfirm={() => void handleRemove()}
+              returnFocus={() => beside.current}
             />
           )}
         </div>

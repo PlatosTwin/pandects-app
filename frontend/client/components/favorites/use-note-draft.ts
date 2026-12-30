@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useSyncExternalStore } from "react";
 import { useFavorites, type NoteDraft, type NoteDraftStore } from "@/contexts/FavoritesContext";
 import { patchFavorite, type Favorite } from "@/lib/favorites-api";
-import { noteConflict } from "./helpers";
+import { noteConflict, restoreFocus } from "./helpers";
 import { updateFavoriteInLists } from "./update-favorite-in-lists";
 
 export function updateNoteDraft(store: NoteDraftStore, id: string, next?: NoteDraft) {
@@ -26,6 +26,10 @@ export function useNoteDraft(userId: string, fav: Favorite) {
   const current = () => noteDrafts.items.get(favoriteId);
   const draft = useSyncExternalStore(subscribe, current, () => undefined);
   const update = (next?: NoteDraft) => updateNoteDraft(noteDrafts, favoriteId, next);
+  const close = () => {
+    update();
+    restoreFocus(() => document.getElementById(editor));
+  };
   const save = useMutation({
     gcTime: 0,
     networkMode: "always",
@@ -33,7 +37,7 @@ export function useNoteDraft(userId: string, fav: Favorite) {
       patchFavorite(favoriteId, { note: text.trim() || null, base_note: base }),
     onSuccess: ({ favorite }, pending) => {
       updateFavoriteInLists(client, userId, fav, { note: favorite.note, updated_at: favorite.updated_at });
-      if (current() === pending) update();
+      if (current() === pending) close();
     },
     onError: (error, pending) => {
       const saved = noteConflict(error);
@@ -46,6 +50,8 @@ export function useNoteDraft(userId: string, fav: Favorite) {
 
   return {
     draft,
+    /** The id of the button that opens this editor. It gets focus when the editor closes. */
+    openerId: editor,
     autoFocus: draft?.editor === editor,
     saving: draft?.status === "saving",
     edit: (text: string) => {
@@ -57,7 +63,7 @@ export function useNoteDraft(userId: string, fav: Favorite) {
         status: open?.status === "conflict" ? "conflict" : "editing",
       });
     },
-    cancel: () => update(),
+    cancel: close,
     save: () => {
       if (!draft || current() !== draft || draft.status === "saving") return;
       const pending: NoteDraft = { ...draft, status: "saving" };

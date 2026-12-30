@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Pencil, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -15,7 +15,7 @@ import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog"
 import { TagPill } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { CatalogStatus } from "./CatalogStatus";
-import { changedLabel, isNameSubmitKey } from "./helpers";
+import { changedLabel, isNameSubmitKey, restoreFocus } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/api/client";
 import { type FavoriteTag, type TagColor } from "@/lib/favorites-api";
@@ -42,6 +42,8 @@ export function TagsManager({
     ensureTagsLoaded();
   }, [ensureTagsLoaded]);
 
+  const trigger = useRef<HTMLButtonElement>(null);
+
   const beginEdit = (tag: FavoriteTag) => {
     setEditingTag(tag);
     setDraftName(tag.name);
@@ -49,6 +51,7 @@ export function TagsManager({
   };
 
   const cancelEdit = () => {
+    if (editingTag) restoreFocus(() => document.getElementById(`edit-${editingTag.id}`));
     setEditingTag(null);
     setDraftName("");
     setDraftColor("blue");
@@ -91,6 +94,7 @@ export function TagsManager({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
+          ref={trigger}
           type="button"
           className="grid min-h-12 w-full grid-cols-[1fr_auto] items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[state=open]:bg-muted"
           aria-label={open ? "Close tag manager" : "Open tag manager"}
@@ -182,6 +186,7 @@ export function TagsManager({
                             variant="ghost"
                             size="icon"
                             className="h-11 w-11 sm:h-7 sm:w-7"
+                            id={`edit-${tag.id}`}
                             aria-label={`Edit tag ${tag.name}`}
                             title={`Edit tag ${tag.name}`}
                             onClick={() => beginEdit(tag)}
@@ -225,6 +230,7 @@ export function TagsManager({
         confirmLabel="Delete tag"
         pending={busyId !== null}
         onConfirm={() => void handleConfirmDelete()}
+        returnFocus={() => trigger.current}
       />
     </Popover>
   );
