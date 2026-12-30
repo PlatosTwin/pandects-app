@@ -4,6 +4,7 @@ import {
   OverviewMetricLabel,
   StageLabel,
 } from "@/components/agreement-index/OverviewTooltips";
+import { PublishedFiguresNote } from "@/components/PublishedFiguresNote";
 import { EmptyState, ErrorState } from "@/components/StateMessage";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -111,7 +112,7 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
   // The deal-types panel sits below the fold: fetch its data as it nears view.
   const [dealTypesPanelRef, dealTypesPanelNear] = useNearViewport<HTMLDivElement>();
   const statusSummaryQuery = useAgreementStatusSummary();
-  const statusSummaryData = statusSummaryQuery.data ?? (statusSummaryQuery.isLoading ? initialStatus : undefined);
+  const statusSummaryData = statusSummaryQuery.data ?? initialStatus;
   const statusSummary = statusSummaryData?.years ?? EMPTY_STATUS_ROWS;
   const statusSummaryLoading = statusSummaryQuery.isLoading && !statusSummaryData;
   const statusSummaryError = statusSummaryQuery.error;
@@ -139,7 +140,7 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
   ));
   const dealTypeSummaryQuery = useAgreementDealTypesSummary({ enabled: dealTypesPanelNear || refreshDeals });
   const dealTypeSummaryError = dealTypeSummaryQuery.error;
-  const deals = dealTypeSummaryQuery.data ?? (dealTypeSummaryError || refreshDeals ? undefined : initialDealTypes);
+  const deals = dealTypeSummaryQuery.data ?? (refreshDeals ? undefined : initialDealTypes);
   const dealTypeSummary = deals?.years ?? EMPTY_DEAL_TYPE_ROWS;
   const dealTypeSummaryLoading = dealTypeSummaryQuery.isLoading && !deals;
   const dealTypeSummaryLoaded = dealTypeSummaryQuery.isLoaded || !!deals;
@@ -513,7 +514,6 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
   const dealTypeChartShown =
     !dealTypeSummaryLoading &&
     dealTypeSummaryLoaded &&
-    !dealTypeSummaryError &&
     dealTypeChartData.length > 0 &&
     dealTypeSeries.length > 0;
 
@@ -538,7 +538,7 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
       >
         {statusSummaryLoading ? (
           renderPanelSkeleton("processing")
-        ) : statusSummaryError ? (
+        ) : statusSummaryError && !statusSummaryData ? (
           <ErrorState
             error={statusSummaryQuery.apiError ?? statusSummaryError}
             onRetry={() => void statusSummaryQuery.refetch()}
@@ -550,6 +550,9 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
           <div className="flex flex-col gap-4">
             {/* flex + gap, not space-y: the last child is an sr-only table, and
               Tailwind 4's space-y would add a gap after the visible content. */}
+            {statusSummaryError && !statusSummaryQuery.data && (
+              <PublishedFiguresNote />
+            )}
             {renderStagedSummaryTable()}
             {renderStagedChart()}
             {renderStageFunnelTable()}
@@ -629,7 +632,7 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
           {dealTypeSummaryLoading ||
           (!dealTypeSummaryLoaded && !dealTypeSummaryError) ? (
             renderPanelSkeleton("deals")
-          ) : dealTypeSummaryError ? (
+          ) : dealTypeSummaryError && !deals ? (
             <ErrorState
               error={dealTypeSummaryQuery.apiError ?? dealTypeSummaryError}
               onRetry={() => void dealTypeSummaryQuery.refetch()}
@@ -640,6 +643,9 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
           ) : (
             <div className="flex flex-col gap-4">
               {/* flex + gap, not space-y: see the staged section above. */}
+              {dealTypeSummaryError && !dealTypeSummaryQuery.data && (
+                <PublishedFiguresNote />
+              )}
               {renderDealTypeSummaryTable()}
               {renderDealTypeChart()}
               <div className="sr-only"><table id={dealTypeChartTableId}>
