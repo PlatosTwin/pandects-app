@@ -440,7 +440,7 @@ it("does not detach a catalog tag again after deleting it from the editor", asyn
   expect(api.bulkUpdateFavoriteTags).not.toHaveBeenCalled();
 });
 
-it("keeps the Favorites draft on star cancel and retires it once the note saves even if tags fail", async () => {
+it("discards a Favorites draft that the star editor shows on Cancel, and retires it once the note saves even if tags fail", async () => {
   showBothEditors();
   fireEvent.click(screen.getByText("Reader"));
   editStar();
@@ -448,7 +448,10 @@ it("keeps the Favorites draft on star cancel and retires it once the note saves 
   fireEvent.click(screen.getByText("Cancel"));
   expect(api.patchFavorite).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("Favorites"));
-  expect(screen.getByDisplayValue("Original draft")).toBeTruthy();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.getByText(existing.note!)).toBeTruthy();
+  fireEvent.click(screen.getByLabelText("Edit note"));
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Original draft" } });
   fireEvent.click(screen.getByText("Reader"));
   editStar();
   fireEvent.change(await screen.findByDisplayValue("Original draft"), { target: { value: "Final note" } });
@@ -461,6 +464,19 @@ it("keeps the Favorites draft on star cancel and retires it once the note saves 
   expect(screen.getByText("Final note")).toBeTruthy();
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(api.patchFavorite).toHaveBeenCalledExactlyOnceWith("f", { note: "Final note", base_note: existing.note });
+});
+
+it("does not send a note again from Favorites after the item was removed", async () => {
+  showBothEditors();
+  api.patchFavorite.mockRejectedValue(new ApiError({ message: "Favorite not found.", status: 404 }));
+  fireEvent.click(screen.getByText("Save"));
+  await screen.findByText(/removed from Favorites, so the note can’t be saved/);
+  const save = screen.getByRole("button", { name: "Save" });
+  expect(save.getAttribute("aria-disabled")).toBe("true");
+  fireEvent.click(save);
+  fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+  expect(screen.getByRole("textbox")).toHaveProperty("readOnly", false);
+  expect(api.patchFavorite).toHaveBeenCalledOnce();
 });
 
 it("does not open a stale star read when a pending Favorites note settles first", async () => {
@@ -801,21 +817,22 @@ it("requires explicit confirmation to remove a saved favorite", async () => {
 const other: favoritesApi.Favorite = { ...existing, id: "f2", item_uuid: "s2", note: "Second note", tags: [] };
 
 /** Two stars that a new page takes away, with the real store of drafts. */
-function showPage() {
-  api.favoritesExists.mockResolvedValue({ s: "f", s2: "f2" });
+function showPage(stars: ReturnType<typeof favoritesApi.favoritesExists> = Promise.resolve({ s: "f", s2: "f2" })) {
+  api.favoritesExists.mockReturnValue(stars);
   api.listFavorites.mockResolvedValue([existing, other]);
   const client = new QueryClient();
   let open = true;
+  let mode: "visible" | "hidden" = "visible";
   const tree = () => (
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <FavoritesProvider>
+        <Activity mode={mode}><FavoritesProvider>
           <p>Text</p>
           {open && <>
             <StarButton itemType="section" itemUuid="s" ariaLabel="First star" showTagSwatches={false} />
             <StarButton itemType="section" itemUuid="s2" ariaLabel="Second star" showTagSwatches={false} />
           </>}
-        </FavoritesProvider>
+        </FavoritesProvider></Activity>
       </MemoryRouter>
     </QueryClientProvider>
   );
@@ -823,6 +840,7 @@ function showPage() {
   return {
     leave: () => { open = false; view.rerender(tree()); },
     back: () => { open = true; view.rerender(tree()); },
+    check: () => { mode = "hidden"; view.rerender(tree()); },
     as: (id: string) => { mocks.userId = id; view.rerender(tree()); },
   };
 }
@@ -908,6 +926,42 @@ it.each([["another account", "u2"], ["a sign-out", ""]])("clears a kept note on 
   fireEvent.keyDown(document, { key: "Escape" });
   await gone();
   expect((await openStar("Second star")).value).toBe("Second note");
+});
+
+it("saves the first text again when a save without an answer may have replaced it", async () => {
+  showPage();
+  api.patchFavorite.mockRejectedValueOnce(new Error("The answer was lost"));
+  type(await openStar("First star"), "Unwanted");
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(mocks.toast).toHaveBeenCalledOnce());
+  type(screen.getByRole("textbox"), existing.note!);
+  // The earlier save stays in question after the editor closes.
+  fireEvent.keyDown(document, { key: "Escape" });
+  await gone();
+  expect((await openStar("First star")).value).toBe(existing.note);
+  api.patchFavorite.mockRejectedValueOnce(changedNote("Unwanted"));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await gone();
+  expect(api.patchFavorite.mock.calls.slice(1)).toEqual([
+    ["f", { note: existing.note, base_note: existing.note }],
+    ["f", { note: existing.note, base_note: "Unwanted" }],
+  ]);
+});
+
+it("discards a kept note when the star is removed", async () => {
+  showPage();
+  api.deleteFavorite.mockResolvedValue(undefined);
+  type(await openStar("First star"), "Old draft");
+  fireEvent.keyDown(document, { key: "Escape" });
+  await gone();
+  await openStar("First star");
+  fireEvent.click(screen.getByRole("button", { name: "Remove favorite" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove from favorites" }));
+  await screen.findByRole("button", { name: "First star", pressed: false });
+  await gone();
+  // The server can give the item its old id again.
+  expect((await openStar("First star")).value).toBe(existing.note);
+  expect(screen.queryByText(UNSAVED)).toBeNull();
 });
 
 it("shows a newer note from another tab before a kept note can replace it", async () => {
@@ -1051,7 +1105,9 @@ it("moves the item out of the project that a new choice replaces, and keeps its 
   await openStar("First star");
   await chooseProject("Project q");
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Couldn't save" })));
+  await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({
+    title: "Couldn't save", description: "The item is now in both projects. Save again to finish the move.",
+  })));
   // A second try finishes the move.
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await gone();
@@ -1091,6 +1147,39 @@ it("saves a pressed star after the person leaves during a slow lookup", async ()
   await waitFor(() => expect(api.upsertFavorite).toHaveBeenCalledOnce());
 });
 
+it("saves a star that was pressed just before the person left", async () => {
+  api.favoritesExists.mockResolvedValue({});
+  api.upsertFavorite.mockResolvedValue({ favorite: existing, created: true });
+  const page = showPage();
+  api.favoritesExists.mockResolvedValue({});
+  page.leave();
+  page.as("u6");
+  page.back();
+  await act(async () => {});
+  fireEvent.click(screen.getByRole("button", { name: "First star" }));
+  page.leave();
+  await waitFor(() => expect(api.upsertFavorite).toHaveBeenCalledOnce());
+  // A press before a session check or for another account waits for a new press.
+  page.back();
+  fireEvent.click(screen.getByRole("button", { name: "Second star" }));
+  page.as("u7");
+  await act(() => new Promise(resolve => setTimeout(resolve, DOUBLE_CLICK_MS + 50)));
+  expect(api.upsertFavorite).toHaveBeenCalledOnce();
+});
+
+it("does not save a pressed star while nobody knows who is signed in", async () => {
+  let finish!: (rows: favoritesApi.Favorite[]) => void;
+  api.favoritesExists.mockReturnValue(new Promise(() => {}));
+  const page = showPage(new Promise(() => {}));
+  api.listFavorites.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  fireEvent.click(screen.getByRole("button", { name: "First star" }));
+  await waitFor(() => expect(api.listFavorites).toHaveBeenCalledOnce());
+  page.leave();
+  page.check();
+  await act(async () => finish([]));
+  expect(api.upsertFavorite).not.toHaveBeenCalled();
+});
+
 it("does not save a pressed star for the next account", async () => {
   let finish!: (rows: favoritesApi.Favorite[]) => void;
   api.favoritesExists.mockReturnValue(new Promise(() => {}));
@@ -1103,4 +1192,5 @@ it("does not save a pressed star for the next account", async () => {
   page.as("u5");
   await act(async () => finish([]));
   expect(api.upsertFavorite).not.toHaveBeenCalled();
+  expect(mocks.toast).not.toHaveBeenCalled();
 });

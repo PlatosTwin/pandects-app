@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/popover";
 import { ConfirmFavoriteRemoval } from "@/components/favorites/ConfirmDeleteDialog";
 import { CatalogStatus } from "@/components/favorites/CatalogStatus";
-import { NoteSaveError } from "@/components/favorites/NoteSaveError";
+import { NoteSaveError, UnsavedNote } from "@/components/favorites/NoteSaveError";
 import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import { setFavoriteProjects } from "@/components/favorites/api";
 import { noteConflict } from "@/components/favorites/helpers";
@@ -28,7 +28,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/api/client";
 import { useAuth } from "@/hooks/use-auth";
-import { useFavorites, type NoteDraft } from "@/contexts/FavoritesContext";
+import { useFavorites, type NoteDraft, type NoteDraftStore } from "@/contexts/FavoritesContext";
 import { TagEditor } from "@/components/favorites/TagEditor";
 import { TagPill, TagSwatch } from "@/components/favorites/TagPill";
 import { cn } from "@/lib/utils";
@@ -38,10 +38,10 @@ import { IS_SERVER_RENDER } from "@/lib/query-client";
 import { keys } from "@/lib/query-keys";
 import { updateFavoriteList } from "@/lib/update-favorite-list";
 
-type FavoriteDetails = Pick<Favorite, "id" | "note" | "tags" | "project_id">;
+/** The next person must not see a message about the account before. */
+const accountGone = (drafts: NoteDraftStore, button: HTMLElement | null) => drafts.paused && !button?.isConnected;
 
-/** Marks a note draft that was last typed in a star editor, not in Favorites. */
-const STAR_EDITOR = "star";
+type FavoriteDetails = Pick<Favorite, "id" | "note" | "tags" | "project_id">;
 
 interface StarButtonProps {
   itemType: FavoriteItemType;
@@ -223,6 +223,7 @@ function StarControl({
       setAnnouncement("Added to favorites.");
     } catch (error) {
       setOptimisticStarred(null);
+      if (accountGone(noteDrafts, button)) return;
       toast({
         title: "Couldn't update favorite",
         description: errorMessage(error, "Please try again."),
@@ -252,9 +253,10 @@ function StarControl({
     // A save in progress has its own draft.
     if (noteDrafts.items.get(id) !== draft || note === draft?.text) return;
     const changed = note !== (original.note ?? "") && (note.trim() || null) !== original.note;
-    updateNoteDraft(noteDrafts, id, changed || draft?.status === "removed" ? {
+    // The saved note is unknown after a save without an answer.
+    updateNoteDraft(noteDrafts, id, changed || draft?.sent !== undefined || draft?.status === "removed" ? {
       text: note,
-      editor: STAR_EDITOR,
+      editor: "",
       base: original.note,
       sent: draft?.sent,
       status: draft?.status === "conflict" || draft?.status === "removed" ? draft.status : "editing",
@@ -384,6 +386,7 @@ function StarControl({
   async function removeFavorite() {
     if (!userId || !original || removing || savingNote) return;
     setRemoving(true);
+    const button = trigger.current;
     try {
       await deleteFavorite(itemType, itemUuid, original.id);
       updateFavoriteList<Favorite>(client, keys.favorites.list(userId), items =>
@@ -392,6 +395,7 @@ function StarControl({
       updateNoteDraft(noteDrafts, original.id);
       closeEditor();
     } catch (error) {
+      if (accountGone(noteDrafts, button)) return;
       toast({ title: "Couldn't remove favorite", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setRemoving(false);
@@ -401,10 +405,8 @@ function StarControl({
   const cancelEdit = () => {
     if (original) {
       if (removedElsewhere) setStar(itemType, itemUuid, null);
-      // A draft that was typed in Favorites is canceled there.
-      if (removedElsewhere || noteDrafts.items.get(original.id)?.editor === STAR_EDITOR) {
-        updateNoteDraft(noteDrafts, original.id);
-      }
+      // Do not discard text that this editor did not show.
+      if (noteDrafts.items.get(original.id) === original.draft) updateNoteDraft(noteDrafts, original.id);
     }
     closeEditor();
   };
@@ -418,6 +420,7 @@ function StarControl({
     signedIn: !!userId,
     onSingleClick: () => { if (!busy) void (starred ? openFavoriteEditor() : addFavorite()); },
     onOpenEditor: () => { if (!busy) void openFavoriteEditor(); },
+    onLeave: () => { if (!busy && !starred && !noteDrafts.paused) void addFavorite(); },
     onSignInRequired: requireSignIn,
   });
 
@@ -429,22 +432,25 @@ function StarControl({
     }
     setSavingNote(true);
     const button = trigger.current;
+    const refreshList = () => void client.invalidateQueries({ queryKey: keys.favorites.list(userId), exact: true });
     let addedTags = false;
     try {
       const existingIds = original.tags.map((tag) => tag.id);
       const additions = draftTagIds.filter(id => !existingIds.includes(id));
       const removals = existingIds.filter(id => !draftTagIds.includes(id));
       const nextNote = note.trim() || null;
-      const noteChanged = note !== (original.note ?? "") && nextNote !== original.note;
+      // An earlier save without an answer can have arrived. Then the old text is a change too.
+      const noteChanged = original.draft?.sent !== undefined
+        || (note !== (original.note ?? "") && nextNote !== original.note);
       if (noteChanged) {
         const pending: NoteDraft = {
-          text: note, editor: STAR_EDITOR, base: original.note, sent: original.draft?.sent, status: "saving",
+          text: note, editor: "", base: original.note, sent: original.draft?.sent, status: "saving",
         };
         updateNoteDraft(noteDrafts, original.id, pending);
         try {
           const { favorite } = await patchNote(original.id, { note: nextNote }, pending);
           updateFavoriteInLists(client, userId, favorite, { note: favorite.note, updated_at: favorite.updated_at });
-          void client.invalidateQueries({ queryKey: keys.favorites.list(userId), exact: true });
+          refreshList();
         } catch (error) {
           const saved = noteConflict(error);
           if (saved) updateFavoriteInLists(client, userId, saved, { note: saved.note, updated_at: saved.updated_at });
@@ -474,9 +480,14 @@ function StarControl({
         const { favorite } = await patchFavorite(original.id, { project_id: draftProjectId });
         // The update adds the project and keeps the others. Leave the one that this choice replaces.
         if (favorite.project_ids.includes(original.project_id)) {
-          await setFavoriteProjects(original.id, favorite.project_ids.filter(id => id !== original.project_id));
+          try {
+            await setFavoriteProjects(original.id, favorite.project_ids.filter(id => id !== original.project_id));
+          } catch {
+            refreshList();
+            throw new Error(`The item is now in both projects.${original.request === openRequest.current ? " Save again to finish the move." : ""}`);
+          }
         }
-        void client.invalidateQueries({ queryKey: keys.favorites.list(userId), exact: true });
+        refreshList();
         setOriginal(current => current && { ...current, project_id: draftProjectId });
       }
       // A Favorites edit can finish after this editor opens. Only apply
@@ -495,8 +506,7 @@ function StarControl({
       closeEditor();
       toast({ title: "Saved" });
     } catch (error) {
-      // Nobody else sees the failure of an account that is gone.
-      if (noteDrafts.paused && !button?.isConnected) return;
+      if (accountGone(noteDrafts, button)) return;
       const left = original.request !== openRequest.current;
       toast({
         title: addedTags ? "Tags added, but removal failed" : left ? "Couldn't save your changes to a favorite" : "Couldn't save",
@@ -588,11 +598,7 @@ function StarControl({
           ) : (
             <>
               <div className="text-sm font-medium">Add a note</div>
-              {original.draft && (removedElsewhere || original.draft.status === "conflict") ? <NoteSaveError draft={original.draft} /> : original.draft && (
-                <p role="status" className="text-xs text-muted-foreground">
-                  This note has unsaved changes. Save will apply them to Favorites.
-                </p>
-              )}
+              {original.draft && (removedElsewhere || original.draft.status === "conflict") ? <NoteSaveError draft={original.draft} /> : original.draft && <UnsavedNote />}
               <NoteTextarea
                 autoFocus
                 aria-label="Favorite note"

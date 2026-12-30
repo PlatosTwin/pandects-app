@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef } from "react";
 
 export const DOUBLE_CLICK_MS = 300;
 export const TOUCH_LONG_PRESS_MS = 550;
@@ -14,14 +14,18 @@ export function useStarGestures({
   signedIn,
   onSingleClick,
   onOpenEditor,
+  onLeave,
   onSignInRequired,
 }: {
   signedIn: boolean;
   onSingleClick: () => void;
   onOpenEditor: () => void;
+  /** The star left the page while a single click still waited for a second one. */
+  onLeave: () => void;
   onSignInRequired: () => void;
 }) {
   const clickTimerRef = useRef<number | null>(null);
+  const clicked = useRef<Element | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const longPressFired = useRef(false);
 
@@ -39,7 +43,11 @@ export function useStarGestures({
     }
   }, []);
 
+  const leave = useEffectEvent(() => {
+    if (clickTimerRef.current !== null && !clicked.current?.isConnected) onLeave();
+  });
   useEffect(() => () => {
+    leave();
     cancelPendingClick();
     cancelLongPress();
     longPressFired.current = false;
@@ -63,6 +71,7 @@ export function useStarGestures({
         return;
       }
       if (clickTimerRef.current !== null) return;
+      clicked.current = event.currentTarget;
       clickTimerRef.current = window.setTimeout(() => {
         clickTimerRef.current = null;
         onSingleClick();
