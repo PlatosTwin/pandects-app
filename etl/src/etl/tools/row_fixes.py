@@ -27,6 +27,8 @@ has the wanted values is counted, and it is neither changed nor logged.
 
 A run name is used once, and a run is undone once. `undo` stops without a change if
 a row was changed again after the run, or if a later run that still stands touched it.
+It cannot see a change that something other than this tool made and then took back. If
+undo stops for good, write the old values from the log to a new fix file.
 
 Columns that a trigger or ON UPDATE sets by itself, such as `updated_date`, are not
 logged and not put back. A trigger runs up to three times for each fix, because of the
@@ -63,6 +65,8 @@ UNDO_PREFIX: Final = "undo:"
 MAX_NAME: Final = 64 - len(UNDO_PREFIX)
 MAX_KEY: Final = 128
 SAVEPOINT: Final = "row_fix"
+# ASCII only: the log compares names without case or accents. No colon, so no name looks like an undo.
+NAME_RE: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 UUID_RE: Final = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 INTEGER_TYPES: Final = frozenset({"tinyint", "smallint", "mediumint", "int", "bigint"})
 # Read as text: the driver returns None for a zero or partial date.
@@ -485,8 +489,8 @@ def run_exists(conn: Connection, schema: str, name: str) -> bool:
 
 
 def _run_name(value: str) -> str:
-    if not value.strip() or len(value) > MAX_NAME or value.lower().startswith(UNDO_PREFIX):
-        raise argparse.ArgumentTypeError(f"use 1 to {MAX_NAME} characters, not starting with {UNDO_PREFIX!r}")
+    if len(value) > MAX_NAME or not NAME_RE.fullmatch(value):
+        raise argparse.ArgumentTypeError(f"use 1 to {MAX_NAME} ASCII letters, digits, dots, underscores or hyphens")
     return value
 
 

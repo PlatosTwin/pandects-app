@@ -241,8 +241,10 @@ class NameTests(unittest.TestCase):
         self.assertLessEqual(len(row_fixes.UNDO_PREFIX) + row_fixes.MAX_NAME, 64)
         with self.assertRaises(SystemExit):
             _ = row_fixes.parse_args(["undo", "--name", "x" * (row_fixes.MAX_NAME + 1)])
-        with self.assertRaises(SystemExit):
-            _ = row_fixes.parse_args(["undo", "--name", "UNDO:r1"])
+        for name in ("UNDO:r1", "ùndo:r1", "", "r 1", "r1\n"):
+            with self.subTest(name=name), self.assertRaises(SystemExit):
+                _ = row_fixes.parse_args(["undo", "--name", name])
+        self.assertEqual(row_fixes.parse_args(["undo", "--name", "2026-12-30_fix.1"]).name, "2026-12-30_fix.1")
 
 
 if __name__ == "__main__":
