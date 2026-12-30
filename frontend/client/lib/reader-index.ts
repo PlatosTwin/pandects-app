@@ -275,8 +275,15 @@ export function declLocation(decl: ReaderTermDecl, overlay: ReaderOverlay): stri
   const where = decl.redacted ? decl.label : decl.in;
   if (!where) return null;
   const number = /^Section (.+)$/.exec(where)?.[1];
-  const section = number && tocLookupFor(overlay).byLabel.get(`section:${normalizeOutlineLabel(number)}`);
-  if (section) return `Section ${section.label}`;
+  if (number) {
+    const label = normalizeOutlineLabel(number);
+    const printed = new Set<string>();
+    for (const node of overlay.outlineById.values()) {
+      if (node.kind === "section" && node.label && normalizeOutlineLabel(node.label) === label) printed.add(node.label);
+    }
+    // Sections that share a number print it the same way, or the number stays as it is.
+    if (printed.size === 1) return `Section ${[...printed][0]}`;
+  }
   return REGION_LABELS[where] ?? where;
 }
 

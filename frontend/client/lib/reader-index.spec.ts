@@ -80,6 +80,21 @@ it("labels sections and subsections with the number that the filing prints", () 
     .toBe("Section 8.01");
 });
 
+it("names the printed number of two sections that share it", () => {
+  const twins = (first: string, second: string) => buildReaderOverlay(
+    indexFrom({
+      outline: [first, second].map((title, i) => (
+        { id: `t${i}`, kind: "section", label: "1.1", title, anchor: { s: `u${i}` } })),
+      terms: [], uses: {}, xrefs: [],
+    }),
+    collectTextAnchors(parseXMLContent("<document><body></body></document>")),
+  );
+  const where = (overlay: ReturnType<typeof twins>) =>
+    declLocation({ in: "Section 1.1" } as Parameters<typeof declLocation>[0], overlay);
+  expect(where(twins("1.01 Definitions", "1.01 Closing"))).toBe("Section 1.01");
+  expect(where(twins("1.01 Definitions", "1.1 Closing"))).toBe("Section 1.1");
+});
+
 describe("reader index anchor contract", () => {
   const anchors = collectTextAnchors(parseXMLContent(xml));
 
