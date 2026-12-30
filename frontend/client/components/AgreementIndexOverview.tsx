@@ -1,10 +1,11 @@
-import { Suspense, lazy, useEffect, useId, useMemo, useState } from "react";
+import { lazy, useEffect, useId, useMemo, useState } from "react";
 import { ChartPanel } from "@/components/ChartPanel";
 import {
   OverviewMetricLabel,
   StageLabel,
 } from "@/components/agreement-index/OverviewTooltips";
-import { PublishedFiguresNote } from "@/components/PublishedFiguresNote";
+import { LazyPart } from "@/components/LazyPart";
+import { PublishedFiguresNote, SlowFiguresNote } from "@/components/PublishedFiguresNote";
 import { EmptyState, ErrorState } from "@/components/StateMessage";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -96,7 +97,9 @@ function useNearViewport<T extends Element>(rootMargin = "300px") {
   return [ref, near] as const;
 }
 
-export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
+export function AgreementIndexOverview({ slowTotals, initialStatus, initialDealTypes }: {
+  /** The page still shows its built-in totals while the live ones load. */
+  slowTotals?: boolean;
   initialStatus?: AgreementStatusSummaryResponse;
   initialDealTypes?: AgreementDealTypeSummaryResponse;
 }) {
@@ -218,9 +221,7 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
   );
 
   const renderStagedChart = (className?: string) => !hydrated ? <Skeleton className={CHART_HEIGHT_CLASS} /> : (
-    <Suspense
-      fallback={<Skeleton className={CHART_HEIGHT_CLASS} />}
-    >
+    <LazyPart name="This chart" className={CHART_HEIGHT_CLASS}>
       <ProcessingStatusChart
         className={className}
         data={stagedChartData}
@@ -230,7 +231,7 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
         yearRange={stagedYearRange}
         yearTicks={stagedYearTicks}
       />
-    </Suspense>
+    </LazyPart>
   );
 
   const renderStagedSummaryTable = (className?: string) => (
@@ -382,9 +383,7 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
   );
 
   const renderDealTypeChart = (className?: string) => !hydrated ? <Skeleton className={CHART_HEIGHT_CLASS} /> : (
-    <Suspense
-      fallback={<Skeleton className={CHART_HEIGHT_CLASS} />}
-    >
+    <LazyPart name="This chart" className={CHART_HEIGHT_CLASS}>
       <DealTypesChart
         className={className}
         data={dealTypeChartData}
@@ -396,7 +395,7 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
         yearRange={dealTypeYearRange}
         yearTicks={dealTypeYearTicks}
       />
-    </Suspense>
+    </LazyPart>
   );
 
   const renderStageFunnelTable = (className?: string) => (
@@ -519,6 +518,13 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
 
   return (
     <div className="space-y-8">
+      <SlowFiguresNote
+        parts={[
+          slowTotals && "totals",
+          !!initialStatus && statusSummaryQuery.isLoading && "status counts",
+          !!deals && dealTypeSummaryQuery.isLoading && "deal type counts",
+        ]}
+      />
       <ChartPanel
         id={stagedTitleId}
         title="Processing status"

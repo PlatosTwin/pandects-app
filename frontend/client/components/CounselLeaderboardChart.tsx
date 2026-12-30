@@ -91,7 +91,6 @@ export function CounselLeaderboardChart({
       <ChartContainer
         className="h-[260px] w-full min-w-0 aspect-auto tabular-nums sm:h-[320px] lg:h-[380px]"
         config={chartConfig}
-        role="img"
         aria-label={`100 percent stacked area chart showing ${metricLabel} share by filing year for the top-ranked law firms.`}
         aria-describedby={describedBy}
       >

@@ -103,7 +103,7 @@ class SharedArgSchemaTests(unittest.TestCase):
 
 
 class CounselCatalogArgTests(mcp_fixture.McpFixtureCase):
-    def _call(self, arguments: dict[str, object]) -> dict[str, object]:
+    def _call(self, arguments: dict[str, object], tool: str = "get_counsel_catalog") -> dict[str, object]:
         res = self.app.test_client().post(
             "/mcp",
             headers={"Authorization": self._bearer()},
@@ -111,7 +111,7 @@ class CounselCatalogArgTests(mcp_fixture.McpFixtureCase):
                 "jsonrpc": "2.0",
                 "id": 1,
                 "method": "tools/call",
-                "params": {"name": "get_counsel_catalog", "arguments": arguments},
+                "params": {"name": tool, "arguments": arguments},
             },
         )
         return cast(dict[str, object], res.get_json())
@@ -133,7 +133,22 @@ class CounselCatalogArgTests(mcp_fixture.McpFixtureCase):
         self.assertEqual(names({"limit": 1}), everything[:1])
         self.assertEqual(names({"query": "wachtell"}), ["Wachtell, Lipton, Rosen & Katz"])
         self.assertEqual(names({"query": None, "limit": None}), everything)
-        self.assertEqual(names({"unexpected": 1}), everything)
+
+    def test_a_tool_without_arguments_ignores_a_dummy_argument(self):
+        # Some clients always send one field.
+        for tool in (
+            "get_clause_taxonomy", "get_tax_clause_taxonomy", "get_naics_catalog",
+            "get_agreements_summary", "get_server_metrics",
+        ):
+            with self.subTest(tool=tool):
+                self.assertIn("result", self._call({"unexpected": 1}, tool=tool))
+
+    def test_an_unknown_argument_is_an_argument_error(self):
+        for tool in ("get_counsel_catalog", "get_server_capabilities"):
+            with self.subTest(tool=tool):
+                body = self._call({"unexpected": 1}, tool=tool)
+                error = cast(dict[str, object], body["error"])
+                self.assertEqual((error["code"], error["data"]), (-32602, {"unexpected": ["Unknown field."]}))
 
 
 if __name__ == "__main__":

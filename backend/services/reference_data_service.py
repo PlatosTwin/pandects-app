@@ -204,10 +204,16 @@ def sanitized_changelog_release(release: dict[str, object]) -> dict[str, object]
 
 def changelog_response(
     deps: ReferenceDataDeps, *, dump_sha256: object, since: object
-) -> dict[str, object]:
-    """The /v1/changelog body: sanitized releases, filtered by the query args."""
+) -> dict[str, object] | None:
+    """The /v1/changelog body: sanitized releases, filtered by the query args.
+
+    None when R2 is unavailable and no earlier copy is cached. A server without R2 keys
+    has no releases, so its list is empty.
+    """
     payload = changelog_payload_cached(deps)
     if payload is None:
+        if deps.client is not None:
+            return None
         return {"latest_version": None, "latest_released": None, "releases": []}
     raw_releases = payload.get("releases")
     releases = [

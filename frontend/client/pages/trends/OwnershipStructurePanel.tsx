@@ -1,8 +1,10 @@
-import { Suspense, useId, useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 
 import type { TrendsChartSeries } from "@/components/AgreementTrendsCharts";
 import { ChartDataTable } from "@/components/ChartDataTable";
 import { ChartPanel } from "@/components/ChartPanel";
+import { LazyPart } from "@/components/LazyPart";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { OWNERSHIP_SERIES_COLORS } from "@/lib/chart-palette";
 import { annualShares } from "@/lib/chart-shares";
@@ -18,9 +20,10 @@ import {
   type OwnershipMetric,
 } from "./trends-data";
 import {
-  ChartSkeleton,
+  AREA_CHART_HEIGHT,
   HEATMAP_METRIC_OPTIONS,
   MetricSwitch,
+  SourceSplitNote,
   TrendsMedianBandChart,
   TrendsStackedShareAreaChart,
   VALUE_METRIC_OPTIONS,
@@ -69,8 +72,8 @@ export function OwnershipStructurePanel({
     [matrixMetric, ownership],
   );
 
-  const mixChart = (inModal: boolean) => !hydrated ? <ChartSkeleton /> : (
-    <Suspense fallback={<ChartSkeleton />}>
+  const mixChart = (inModal: boolean) => !hydrated ? <Skeleton className={`w-full ${AREA_CHART_HEIGHT}`} /> : (
+    <LazyPart name="This chart" className={AREA_CHART_HEIGHT}>
       <TrendsStackedShareAreaChart
         className={inModal ? "border-0 bg-background p-0" : undefined}
         ariaLabel="100 percent stacked area chart showing public-target and private-target share by filing year."
@@ -80,10 +83,10 @@ export function OwnershipStructurePanel({
         tableId={mixTableId}
         valueFormatter={formatMix}
       />
-    </Suspense>
+    </LazyPart>
   );
-  const dealSizeChart = (inModal: boolean) => !hydrated ? <ChartSkeleton /> : (
-    <Suspense fallback={<ChartSkeleton />}>
+  const dealSizeChart = (inModal: boolean) => !hydrated ? <Skeleton className={`w-full ${AREA_CHART_HEIGHT}`} /> : (
+    <LazyPart name="This chart" className={AREA_CHART_HEIGHT}>
       <TrendsMedianBandChart
         className={inModal ? "border-0 bg-background p-0" : undefined}
         ariaLabel="Line chart showing median reported deal size with percentile bands for public and private targets by filing year."
@@ -92,7 +95,7 @@ export function OwnershipStructurePanel({
         tableId={dealSizeTableId}
         valueFormatter={(value) => formatMoney(value)}
       />
-    </Suspense>
+    </LazyPart>
   );
 
   return (
@@ -178,7 +181,14 @@ export function OwnershipStructurePanel({
             ariaLabel="Target type by buyer type metric"
           />
         }
-        footnote="Private targets include PE-controlled companies. Private equity buyers include sponsors, their funds, and their acquisition vehicles. A portfolio company buying in its own name counts under its own company type."
+        footnote={
+          <div className="space-y-2">
+            <SourceSplitNote years={ownership.mix_by_year} />
+            <p>
+              Private targets include PE-controlled companies. Private equity buyers include sponsors, their funds, and their acquisition vehicles. A portfolio company buying in its own name counts under its own company type.
+            </p>
+          </div>
+        }
       >
         <TrendsHeatmapTable
           caption="Target type by buyer type heatmap"

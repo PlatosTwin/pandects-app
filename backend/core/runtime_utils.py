@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 
 from flask import Flask, Response, abort, current_app, request
 from marshmallow import EXCLUDE, Schema, ValidationError
+from marshmallow.validate import Length
 
 
 class _HttpResponseReader(Protocol):
@@ -139,6 +140,20 @@ def require_json() -> dict[str, object]:
 JsonErrorFn = Callable[..., Response]
 
 
+def _text_limit_message(schema: Schema, data: Mapping[str, object]) -> str | None:
+    """Names the first text field of ``data`` that is over its limit, and the limit."""
+    for name, field in schema.fields.items():
+        value = data.get(name)
+        if not isinstance(value, str):
+            continue
+        for validator in field.validators:
+            limit = validator.max if isinstance(validator, Length) else None
+            if limit is not None and len(value) > limit:
+                label = name if "_" in name else name.capitalize()
+                return f"{label} must be at most {limit:,} characters."
+    return None
+
+
 def load_json(
     schema: Schema,
     *,
@@ -149,7 +164,8 @@ def load_json(
         loaded = cast(object, schema.load(data, unknown=EXCLUDE))
     except ValidationError as exc:
         current_app.logger.debug("Validation error: %s", cast(object, exc.messages))
-        abort(json_error(400, error="validation_error", message="Invalid request body."))
+        message = _text_limit_message(schema, data) or "Invalid request body."
+        abort(json_error(400, error="validation_error", message=message))
     if not isinstance(loaded, dict):
         abort(400, description="Expected JSON object body.")
     return cast(dict[str, object], loaded)

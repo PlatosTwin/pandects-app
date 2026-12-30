@@ -77,10 +77,18 @@ def handler_argument_sources(handler: Callable[..., McpToolResult]) -> tuple[tup
     return tuple(sources)
 
 
+class McpMissingScopeError(PermissionError):
+    """The token lacks the permission ``scope``. The name is safe to return: the tool list has it."""
+
+    def __init__(self, scope: str) -> None:
+        super().__init__(f"Missing required scope: {scope}")
+        self.scope = scope
+
+
 def _require_scope(principal: McpPrincipal, scope: str) -> None:
     if scope in principal.scopes:
         return
-    raise PermissionError(f"Missing required scope: {scope}")
+    raise McpMissingScopeError(scope)
 
 
 def _validate_payload(schema: Schema, payload: dict[str, object]) -> dict[str, object]:

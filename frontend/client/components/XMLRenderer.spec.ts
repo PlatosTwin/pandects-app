@@ -33,6 +33,32 @@ describe("XMLRenderer table of contents rendering", () => {
     expect(markup).not.toContain(">1.4     Certificate of Formation and Bylaws of the Surviving Corporation");
   });
 
+  it("shows the definitions that stand in the contents block, with a target for their links", () => {
+    const markup = renderToStaticMarkup(
+      createElement(XMLRenderer, {
+        xmlContent: `
+          <document>
+            <tableOfContents>
+              <text>16 Miscellaneous........ 53</text>
+              <pageUUID>6a93286e</pageUUID>
+              <text>INDEX OF DEFINITIONS</text>
+              <definition term="aktg">
+                <text>"AKTG" shall mean German Stock Corporation Act;</text>
+                <page>vi</page>
+                <text>"BGB" shall mean German Civil Code;</text>
+              </definition>
+            </tableOfContents>
+          </document>
+        `,
+      }),
+    );
+
+    expect(markup).toMatch(/data-anchor="tableOfContents\/2"[^>]*><span[^>]*>&quot;AKTG&quot; shall mean German Stock Corporation Act;</);
+    expect(markup).toMatch(/data-anchor="tableOfContents\/3"[^>]*><span[^>]*>&quot;BGB&quot; shall mean German Civil Code;</);
+    expect(markup).not.toContain("6a93286e");
+    expect(markup).not.toContain(">vi<");
+  });
+
   it("renders a deduplicated heading and aligned entry rows", () => {
     const markup = renderToStaticMarkup(
       createElement(XMLRenderer, {

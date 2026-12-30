@@ -116,7 +116,7 @@ export default function AgreementIndex() {
             loading={isLoading}
           />
         </dl>
-        {error && summary && !live && <div className="mb-8"><PublishedFiguresNote /></div>}
+        {error && summary && !live && <div className="mb-8"><PublishedFiguresNote parts={["totals"]} /></div>}
         {error && !summary && (
           <p className="mb-4 text-sm text-muted-foreground" role="status">
             Dataset totals are unavailable right now.
@@ -125,6 +125,7 @@ export default function AgreementIndex() {
       </section>
 
       <AgreementIndexOverview
+        slowTotals={pending && !!release}
         initialStatus={coverageChanged ? undefined : initialStatus}
         initialDealTypes={coverageChanged ? undefined : release?.dealTypes}
       />

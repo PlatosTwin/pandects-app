@@ -199,13 +199,14 @@ def _open_pending_account(
 
 def resolve_user_from_external_identity(
     deps: AuthDeps, *, external_identity: Any, email_proven: bool = False
-) -> tuple[str, Any]:
-    """Find or create the local user for an external identity: ``(action, user)``.
+) -> tuple[str, Any, bool]:
+    """Find or create the local user for an external identity: ``(action, user, opened)``.
 
-    ``action`` is ``"login"`` or ``"register"``. Adds the subject link when
-    missing; the caller commits. ``email_proven`` says that this request
-    proved who owns the email (an emailed code, or Google). Only then does a
-    pending account open. A password check does not prove it.
+    ``action`` is ``"login"`` or ``"register"``. ``opened`` says that the
+    account got its verified email in this request, which happens once. Adds
+    the subject link when missing; the caller commits. ``email_proven`` says
+    that this request proved who owns the email (an emailed code, or Google).
+    Only then does a pending account open. A password check does not prove it.
     """
     existing_link = deps.AuthExternalSubject.query.filter_by(
         issuer=external_identity.issuer,
@@ -215,11 +216,12 @@ def resolve_user_from_external_identity(
         user = deps.db.session.get(deps.AuthUser, existing_link.user_id)
         if user is None or is_deleted_account_email(user.email):
             abort(401, description="Linked account no longer exists.")
-        if user.email_verified_at is None:
+        opened = user.email_verified_at is None
+        if opened:
             _open_pending_account(
                 deps, user=user, external_identity=external_identity, email_proven=email_proven
             )
-        return ("login", user)
+        return ("login", user, opened)
 
     email = external_identity_verified_email(deps, external_identity)
     if email is None:
@@ -227,6 +229,7 @@ def resolve_user_from_external_identity(
 
     user = deps.AuthUser.query.filter_by(email=email).first()
     action = "login"
+    opened = user is None or user.email_verified_at is None
     if user is None:
         user = deps.AuthUser(
             email=email,
@@ -254,7 +257,7 @@ def resolve_user_from_external_identity(
                 subject=external_identity.subject,
             )
         )
-    return (action, user)
+    return (action, user, opened)
 
 
 __all__ = [

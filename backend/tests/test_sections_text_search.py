@@ -21,14 +21,12 @@ from sqlalchemy.orm import Query, Session
 from backend.core.config import bounded_statement, configure_auth_bind, configure_main_db
 from backend.core.deps import SectionsServiceDeps
 from backend.models.main_db import Agreements, LatestSectionsSearch, SectionTextSearch
-from backend.services.search_counts import build_search_count_cache_key, search_count_store
-from backend.services.search_count_policy import sections_total_count_metadata
+from backend.services.search_counts import build_search_count_cache_key, remember_exact_count, search_count_store
 from backend.services.sections_service import run_sections
 from backend.services.text_search_plans import (
     SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE,
     TEXT_PLAN_DATE_SCAN,
     TEXT_PLAN_FULLTEXT,
-    TEXT_QUERY_TOO_EXPENSIVE_MESSAGE,
     _TEXT_PLAN_CACHE_MAX_KEYS,
     _TEXT_PLAN_COLD_RETRY_SECONDS,
     _TEXT_PLAN_SHORT_ATTEMPT_SECONDS,
@@ -36,6 +34,7 @@ from backend.services.text_search_plans import (
     _text_plan_cache,
     _remembered_text_plan,
     apply_section_text_join,
+    budgeted_exact_count,
     fetch_with_text_plan_race,
     is_fts_result_cache_error,
     is_text_plan_exhausted_error,
@@ -43,6 +42,7 @@ from backend.services.text_search_plans import (
     is_statement_timeout_error,
     reset_text_plan_cache,
     text_plan_cache_key,
+    text_query_too_expensive_message,
 )
 from backend.schemas.sections import SectionsArgsPayload, SectionsArgsSchema
 from backend.core.text_search import (
@@ -57,7 +57,6 @@ from backend.core.text_search import (
 )
 
 
-_COUNT_POLICY = "backend.services.search_count_policy"
 
 # The fields have no class defaults, so spec=SectionsServiceDeps would not list them.
 _SECTIONS_DEPS_FIELDS = [field.name for field in dataclasses.fields(SectionsServiceDeps)]
@@ -249,6 +248,27 @@ class CompileBooleanTextQueryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             compile_boolean_text_query("it’s", "phrase")
 
+    def test_every_kind_of_apostrophe_and_quote_matches_the_others(self) -> None:
+        from backend.services.snippets import focused_snippet, text_match_patterns, text_match_snippet
+
+        marks = "'‘’‛′ʼ"
+        for typed in marks:
+            query = f"arm{typed}s length"
+            self.assertEqual(compile_boolean_text_query(query, "all_terms"), "+arm +length")
+            for printed in marks:
+                printed_text = f"at Arm{printed}s-Length terms"
+                with self.subTest(typed=typed, printed=printed):
+                    self.assertTrue(_phrase_found(query, printed_text.casefold()))
+                    for mode, found in (("phrase", [f"Arm{printed}s-Length"]), ("all_terms", [f"Arm{printed}s", "Length"])):
+                        _, matched = text_match_snippet(
+                            printed_text, patterns=text_match_patterns(query, mode), max_chars=120
+                        )
+                        self.assertEqual(matched, found)
+        self.assertFalse(_phrase_found("arm's length", "the arms length"))
+        for typed, printed_text in (('"Fee"', "the “Fee” means"), ("“Fee”", 'the "Fee" means'), ("arm's", "at arm’s length")):
+            with self.subTest(focus=typed):
+                self.assertEqual(focused_snippet(printed_text, focus_terms=[typed], max_chars=120)[1], [typed])
+
     def test_phrase_pattern_preserves_order_and_supports_prefixes(self) -> None:
         for normalized_text, found in (
             ("a material, adverse effect", True),
@@ -358,6 +378,31 @@ class AccentTests(unittest.TestCase):
                 pattern = list(statement.params.values())[-1]
                 self.assertTrue(pattern.startswith(r"\b"), pattern)
                 self.assertNotIn("[[:<:]]", pattern)
+
+    def test_the_excerpt_shows_the_place_with_the_most_terms(self) -> None:
+        from backend.services.snippets import text_match_patterns, text_match_snippet
+
+        filler = "Other words of the section stand here. " * 20
+        for name, query, text, shown in (
+            ("both words close together", "ticking fee",
+             f"A fee is due. {filler}The Ticking Fee starts on day 60. {filler}The ticking fee ends.",
+             ["Ticking", "Fee"]),
+            ("the first of two such places", "ticking fee",
+             f"{filler}A first fee, ticking daily. {filler}The Ticking Fee.", ["ticking", "fee"]),
+            ("words that are always far apart", "ticking fee",
+             f"A fee. {filler}One fee. {filler}A clock is ticking. {filler}Last fee.", ["ticking"]),
+            ("one word", "fee", f"{filler}A Fee. {filler}The fee.", ["Fee"]),
+        ):
+            for mode in ("all_terms", "any_terms"):
+                with self.subTest(name, mode=mode):
+                    snippet, matched = text_match_snippet(
+                        text, patterns=text_match_patterns(query, mode), max_chars=160
+                    )
+                    self.assertLessEqual(len(snippet), 166)
+                    for word in shown:
+                        self.assertIn(word, snippet)
+                        self.assertIn(word, matched)
+                    self.assertEqual(len(matched), len(query.split()))
 
     def test_the_excerpt_shows_and_names_the_accented_match(self) -> None:
         from backend.services.snippets import text_match_patterns, text_match_snippet
@@ -679,48 +724,6 @@ class SectionTextMatchExpressionTests(unittest.TestCase):
         query.join.assert_not_called()
 
 
-class SectionTextCountTests(unittest.TestCase):
-    def test_text_auto_count_prefers_a_credible_planner_estimate(self) -> None:
-        deps = _deps_mock()
-        self.enterContext(patch(f"{_COUNT_POLICY}.estimated_query_row_count", return_value=125))
-
-        result = sections_total_count_metadata(
-            deps,
-            query=_query_mock(),
-            page=1,
-            page_size=10,
-            item_count=10,
-            has_next=True,
-            has_filters=True,
-            count_mode="auto",
-            count_cache_key="text-search",
-            prefer_estimate=True,
-        )
-
-        self.assertEqual(result, (125, True, "table_estimate"))
-        deps._cached_exact_query_count.assert_not_called()
-
-    def test_auto_count_uses_exact_count_instead_of_a_page_lower_bound(self) -> None:
-        deps = _deps_mock()
-        self.enterContext(patch(f"{_COUNT_POLICY}.estimated_query_row_count", return_value=10))
-        deps._cached_exact_query_count.return_value = 37
-
-        result = sections_total_count_metadata(
-            deps,
-            query=_query_mock(),
-            page=3,
-            page_size=10,
-            item_count=10,
-            has_next=True,
-            has_filters=True,
-            count_mode="auto",
-            count_cache_key="filtered-search",
-        )
-
-        self.assertEqual(result, (37, False, "query_count"))
-        deps._cached_exact_query_count.assert_called_once()
-
-
 class SectionTextSearchAvailabilityTests(unittest.TestCase):
     def test_text_query_is_rejected_when_index_table_is_unavailable(self) -> None:
         query = _chained_query()
@@ -907,7 +910,7 @@ class StatementTimeoutTests(unittest.TestCase):
 
         self.assertEqual(
             caught.exception.messages,
-            {"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]},
+            {"text_query": [text_query_too_expensive_message("phrase")]},
         )
         # A phrase search races both plans, so a query that times out under each
         # one rolls back per aborted attempt before the error surfaces.
@@ -941,6 +944,21 @@ class SectionExactCountCacheTests(unittest.TestCase):
                 self.assertEqual(response["count_metadata"]["planning_reliability"], "low")
                 self.assertTrue(response["total_count_is_approximate"])
 
+    def test_a_failed_count_is_tried_again_after_two_minutes(self) -> None:
+        self.addCleanup(reset_text_plan_cache)
+        now = 1000.0
+        attempts = MagicMock(side_effect=[_statement_timeout(), 18652])
+        with patch("backend.core.caching.time.time", side_effect=lambda: now):
+            totals = []
+            for now in (1000.0, 1100.0, 1121.0):
+                totals.append(
+                    budgeted_exact_count(
+                        MagicMock(), cached_exact_query_count=attempts, query=MagicMock(), cache_key="slow-moment"
+                    )
+                )
+        self.assertEqual(totals, [None, None, 18652])
+        self.assertEqual(attempts.call_count, 2)
+
     def test_empty_page_offset_cannot_be_a_lower_bound_on_matches(self) -> None:
         for mode in ("exact", "auto"):
             with self.subTest(mode=mode):
@@ -972,6 +990,9 @@ class SectionExactCountCacheTests(unittest.TestCase):
         self.assertEqual(response["total_count"], 7)
         self.assertFalse(response["total_count_is_approximate"])
         self.assertNotIn("total_agreement_count", response)
+        notes = cast(dict[str, list[str]], response["interpretation"])["notes"]
+        self.assertIn("The count of agreements timed out", notes[-1])
+        self.assertFalse([note for note in notes if note.startswith("Counts were computed exactly")])
 
     def test_exact_count_mode_memoizes_section_and_agreement_counts(self) -> None:
         query = _chained_query()
@@ -1010,27 +1031,28 @@ class SectionExactCountCacheTests(unittest.TestCase):
         self.assertNotEqual(first, second)
         self.assertNotEqual(first_agreements, second_agreements)
 
-    def test_exact_count_metadata_uses_the_shared_cache_key(self) -> None:
-        deps = _deps_mock()
-        deps._cached_exact_query_count.return_value = 41
+    def test_a_stored_total_answers_a_count_that_timed_out_before(self) -> None:
+        reset_text_plan_cache()
+        self.addCleanup(reset_text_plan_cache)
+        self.enterContext(patch("backend.services.search_counts.unverified_dump_request", return_value=False))
+        query = _chained_query()
+        query.all.return_value = [{}] * 6
+        deps = _service_deps(query)
+        deps._cached_exact_query_count.side_effect = _statement_timeout()
+        args = {"target": ["Stored After Timeout"], "page_size": 5}
+        exact = _parsed_args(**args, count_mode="exact")
+        self.addCleanup(search_count_store.clear)
 
-        result = sections_total_count_metadata(
-            deps,
-            query=_query_mock(),
-            page=4,
-            page_size=10,
-            item_count=10,
-            has_next=True,
-            has_filters=True,
-            count_mode="exact",
-            count_cache_key="filtered-search",
-        )
+        first = run_sections(deps, ctx=_CTX, parsed_args=exact)
+        remember_exact_count(build_search_count_cache_key("sections", exact), 18_652)
+        for mode in ("auto", "exact"):
+            with self.subTest(mode=mode):
+                response = run_sections(deps, ctx=_CTX, parsed_args=_parsed_args(**args, count_mode=mode))
+                self.assertEqual(
+                    (response["total_count"], response["total_count_is_approximate"]), (18_652, False)
+                )
 
-        self.assertEqual(result, (41, False, "query_count"))
-        self.assertEqual(
-            deps._cached_exact_query_count.call_args.kwargs["cache_key"],
-            "filtered-search",
-        )
+        self.assertEqual((first["total_count"], first["count_metadata"]["method"]), (6, "filtered_lower_bound"))
 
 
 class SectionTextSchemaTests(unittest.TestCase):
@@ -1162,7 +1184,7 @@ class PhrasePlanRaceTests(unittest.TestCase):
             )
 
         self.assertEqual(
-            caught.exception.messages, {"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]}
+            caught.exception.messages, {"text_query": [text_query_too_expensive_message("phrase")]}
         )
         self.assertEqual(query.all.call_count, 3)
 
@@ -1196,6 +1218,7 @@ class PhrasePlanRaceTests(unittest.TestCase):
                 with (
                     patch("backend.services.sections_service.expand_taxonomy_standard_ids_cached", return_value=("example",)),
                     patch("backend.services.sections_service.standard_id_filter_expr", return_value=True),
+                    patch("backend.services.sections_service.taxonomy_total_note", return_value=""),
                 ):
                     response = run_sections(deps, ctx=_CTX, parsed_args=args)
                 self.assertEqual(response["count_metadata"]["method"], "filtered_lower_bound")
@@ -1368,7 +1391,7 @@ class SortPlanTests(unittest.TestCase):
     def test_both_plans_failing_is_the_documented_422(self) -> None:
         with self.assertRaises(ValidationError) as caught:
             _ = self._search(sort_by="target", scan=_statement_timeout(), fulltext=_statement_timeout())
-        self.assertEqual(caught.exception.messages, {"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]})
+        self.assertEqual(caught.exception.messages, {"text_query": [text_query_too_expensive_message("phrase")]})
         self.assertEqual(len(self.attempts), 2)
 
     def test_a_remembered_plan_belongs_to_one_search_and_the_store_is_bounded(self) -> None:
@@ -1441,7 +1464,7 @@ class FtsResultCacheLimitTests(unittest.TestCase):
         # Never a 500: the caller gets the same actionable message as a timeout.
         self.assertEqual(
             caught.exception.messages,
-            {"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]},
+            {"text_query": [text_query_too_expensive_message("phrase")]},
         )
 
     def test_unrelated_database_errors_still_propagate(self) -> None:
@@ -1552,7 +1575,7 @@ class FulltextInterruptedTests(unittest.TestCase):
         self.assertEqual(query.all.call_count, 2)
 
     def test_188_in_every_plan_is_the_documented_422(self) -> None:
-        for mode in ("phrase", "all_terms"):
+        for mode in ("phrase", "all_terms", "any_terms"):
             with self.subTest(mode=mode):
                 reset_text_plan_cache()
                 query = _chained_query()
@@ -1566,7 +1589,7 @@ class FulltextInterruptedTests(unittest.TestCase):
                         ),
                     )
                 self.assertEqual(
-                    caught.exception.messages, {"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]}
+                    caught.exception.messages, {"text_query": [text_query_too_expensive_message(mode)]}
                 )
 
     def test_188_in_the_count_keeps_the_page_and_its_fallback_total(self) -> None:

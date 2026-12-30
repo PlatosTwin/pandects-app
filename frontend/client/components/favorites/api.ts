@@ -12,12 +12,14 @@ export async function setFavoriteProjects(favoriteId: string, projectIds: string
 }
 
 /**
- * Looks up each unique uuid in one request per 500 uuids. Uuids the server
- * omits and every uuid of a failed request resolve to null.
+ * Looks up each unique uuid in one request per 500 uuids. Uuids that the
+ * server omits resolve to null. So does every uuid of a failed request, unless
+ * `omitFailed` leaves it out of the result.
  */
 async function fetchInChunks<T>(
   uuids: string[],
   fetchChunk: (chunk: string[]) => Promise<Record<string, T> | undefined>,
+  { omitFailed = false }: { omitFailed?: boolean } = {},
 ): Promise<Record<string, T | null>> {
   const unique = Array.from(new Set(uuids.filter(Boolean)));
   const out: Record<string, T | null> = {};
@@ -27,7 +29,7 @@ async function fetchInChunks<T>(
     try {
       found = (await fetchChunk(chunk)) ?? {};
     } catch {
-      // fall through: chunk resolves to nulls
+      if (omitFailed) continue;
     }
     for (const uuid of chunk) {
       out[uuid] = found[uuid] ?? null;
@@ -38,13 +40,13 @@ async function fetchInChunks<T>(
 
 /**
  * Batch-fetches agreement metadata for the favorites page in one request per
- * 500 uuids (instead of one request per favorite). Uuids the server omits
- * (ineligible or unknown) and failed chunks resolve to null so callers can
- * render the "Details unavailable" state.
+ * 500 uuids (instead of one request per favorite). Uuids the server omits are
+ * no longer available and resolve to null. The result has no entry for a uuid
+ * whose request failed: a retry can still find it.
  */
 export function fetchAgreementMetadataBatch(
   agreementUuids: string[],
-): Promise<Record<string, AgreementMetadata | null>> {
+): Promise<Partial<Record<string, AgreementMetadata | null>>> {
   return fetchInChunks<AgreementMetadata>(agreementUuids, async (chunk) => {
     const body = await apiPost<components["schemas"]["FavoritesAgreementMetadataResponse"]>(
       "v1/me/favorites/agreement-metadata",
@@ -52,7 +54,7 @@ export function fetchAgreementMetadataBatch(
       { read: true },
     );
     return body.agreements;
-  });
+  }, { omitFailed: true });
 }
 
 /**

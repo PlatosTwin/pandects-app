@@ -11,9 +11,16 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { defaultFilter } from "cmdk";
 import { errorMessage } from "@/lib/api/client";
+import { typedText } from "@/lib/normalized-matches";
 
 const NO_OPTIONS: string[] = [];
+
+/** People type "Latham and Watkins LLP" or "O'Melveny" for a firm that the list prints another way. */
+const plainName = (name: string) => typedText(name).replace(/\band\b/gi, "&");
+const filterOptions: typeof defaultFilter = (option, query) =>
+  defaultFilter(plainName(option), plainName(query).replace(/[\s,]+(l\.?l\.?[pc]|p\.?[ac])\.?\s*$/i, ""));
 
 /**
  * Tells assistive technology which option Enter would select. cmdk reads the
@@ -184,6 +191,7 @@ export function CheckboxFilter({
             label={`Search ${label}`}
             className="max-h-(--radix-popover-content-available-height)"
             shouldFilter={!hideSearch && !asyncSearch}
+            filter={filterOptions}
           >
             {!hideSearch && (
               <CommandInput

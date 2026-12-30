@@ -227,6 +227,7 @@ _current_access_context = _access.current_access_context
 _require_verified_user = _access.require_verified_user
 
 _send_signup_notification_email = _notifications.send_signup_notification_email
+_send_welcome_email = _notifications.send_welcome_email
 _send_flag_notification_email = _notifications.send_flag_notification_email
 _is_agreement_section_eligible = _notifications.is_agreement_section_eligible
 
@@ -246,11 +247,6 @@ class _ApiExtension(Protocol):
         self, blp: Blueprint, *, parameters: object | None = None, **options: object
     ) -> None:
         ...
-
-
-_SEARCH_EXPLAIN_ESTIMATE_ENABLED = (
-    os.environ.get("SEARCH_EXPLAIN_ESTIMATE_ENABLED", "1").strip() != "0"
-)
 
 
 # ── Small adapters handed to route deps ───────────────────────────────────
@@ -277,7 +273,6 @@ def _build_sections_service_deps() -> SectionsServiceDeps:
         LatestSectionsSearchStandardId=LatestSectionsSearchStandardId,
         SectionTextSearch=SectionTextSearch,
         Sections=Sections,
-        _SEARCH_EXPLAIN_ESTIMATE_ENABLED=_SEARCH_EXPLAIN_ESTIMATE_ENABLED,
         _cached_exact_query_count=_cached_exact_query_count,
     )
 
@@ -442,6 +437,7 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         _safe_next_path=_safe_next_path,
         _send_flag_notification_email=_send_flag_notification_email,
         _send_signup_notification_email=_send_signup_notification_email,
+        _send_welcome_email=_send_welcome_email,
         _set_auth_cookies=_set_auth_cookies,
         _set_csrf_cookie=_set_csrf_cookie,
         _status_response=_status_response,

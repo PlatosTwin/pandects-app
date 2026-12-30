@@ -1,19 +1,25 @@
 """Section routes on the SQLite main-DB stand-in: search, counts, statement budget, get section."""
 
 import unittest
+from typing import Any, cast
 from datetime import datetime, timezone
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
-from sqlalchemy import text
+from sqlalchemy import insert, select, text, update
+from sqlalchemy.dialects import mysql
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Query
 
 from backend.core.caching import clear_all_ttl_caches
+from backend.schemas.sections import SectionsArgsSchema
 from backend.services.search_counts import search_count_store
+from backend.services.sections_service import _clause_count_query
 from backend.services.taxonomy_service import clear_reference_caches
+from backend.services.text_search_plans import reset_text_plan_cache
 
 from backend.tests.support.main_dataset import MainRoutesTestCase
 from backend.tests.support.assertions import assert_error
 
-_COUNT_POLICY = "backend.services.search_count_policy"
 
 
 class SectionRoutesTests(MainRoutesTestCase):
@@ -272,7 +278,7 @@ class SectionRoutesTests(MainRoutesTestCase):
         body, statements = self._capture_statements(
             "/v1/sections?standard_id=s1&standard_id=multi&count_mode=exact&page=1&page_size=1"
         )
-        counts = [s for s in statements if "count(" in s.lower()]
+        counts = [s for s in statements if "count(distinct" in s.lower()]
         self.assertEqual(len(counts), 2, statements)
         for statement in counts:
             self.assertRegex(statement, r"FROM (\w+\.)?latest_sections_search_standard_ids JOIN (\w+\.)?latest_sections_search ")
@@ -348,8 +354,12 @@ class SectionRoutesTests(MainRoutesTestCase):
             with self.subTest(filters=filters):
                 body, statements = self._capture_statements(path + filters)
                 self.assertEqual(body["total_count"], 1)
+                # The first page holds the whole result. A page past the end must count it.
+                past_end, counted = self._capture_statements(f"{path}{filters}&page=2")
+                self.assertEqual(past_end["total_count"], 1)
+                statements += counted
                 aggregate = [s for s in statements if "latest_sections_search_standard_ids." in s and "preview_rank" not in s]
-                self.assertEqual(len(aggregate), 2, statements)  # Page and uncached count.
+                self.assertEqual(len(aggregate), 3, statements)  # Two pages and one count.
                 for statement in aggregate:
                     self.assertRegex(statement, r"latest_sections_search_standard_ids.agreement_uuid = (\w+\.)?agreements.agreement_uuid")
                     self.assertRegex(statement, r"LIMIT [^)]*\) IS NOT NULL")
@@ -427,102 +437,179 @@ class SectionRoutesTests(MainRoutesTestCase):
         self.assertEqual(body.get("total_count"), 10)
         self.assertEqual(body.get("total_pages"), 2)
 
-    def _sections_total_count(self, **kwargs: object) -> tuple[int, bool]:
-        from backend.services.search_count_policy import sections_total_count_metadata
+    def _add_labeled_sections(self) -> None:
+        """Three sections of a1 with two labels each, and two sections of a2 with one."""
+        models = self.app_module
+        other_deal = {
+            "filing_date": "2021-02-01", "target": "Target B", "acquirer": "Acquirer B", "deal_type": "stock_acquisition",
+            "transaction_consideration": "stock", "target_industry": "healthcare", "target_pe": 1, "xml_version": 1,
+        }
+        with self.app.app_context(), models.db.engine.begin() as conn:
+            for agreement, labels, copies, deal in (("a1", ("s1", "multi"), 3, {}), ("a2", ("multi",), 2, other_deal)):
+                ids = [f"00000000-0000-0000-{agreement}00-{n:012d}" for n in range(copies)]
+                for table in (models.Sections.__table__, models.LatestSectionsSearch.__table__):
+                    row = conn.execute(select(table).where(table.c.agreement_uuid == "a1")).mappings().all()[0]
+                    values = {k: v for k, v in {**row, **deal, "agreement_uuid": agreement}.items() if k in row}
+                    conn.execute(insert(table), [{**values, "section_uuid": section} for section in ids])
+                conn.execute(insert(models.LatestSectionsSearchStandardId.__table__), [
+                    {"standard_id": label, "agreement_uuid": agreement, "section_uuid": section}
+                    for label in labels for section in ids
+                ])
 
-        total_count, is_approximate, _method = sections_total_count_metadata(
-            self.app_module._build_sections_service_deps(),
-            count_mode="auto",
-            **kwargs,
-        )
-        return total_count, is_approximate
-
-    def test_search_total_count_metadata_uses_table_estimate_for_unfiltered_search(self):
-        with (
-            patch(f"{_COUNT_POLICY}.estimated_query_row_count", return_value=None),
-            patch(
-                f"{_COUNT_POLICY}.estimated_latest_sections_search_table_rows",
-                return_value=488296,
-            ),
+    def test_filtered_clause_count_starts_from_the_matching_agreements(self):
+        self._add_labeled_sections()
+        # A section with two matching labels counts once.
+        for filters, total in (
+            ("year=2020", 4), ("filed_after=2020-01-01", 6), ("target=Target A", 4), ("acquirer=Acquirer B", 2),
+            ("target_industry=healthcare", 2), ("deal_type=merger", 4), ("transaction_consideration=stock", 2),
+            ("year=2020&deal_type=merger", 4), ("year=2020&year=2021&target_pe=true", 2),
         ):
-            total_count, is_approximate = self._sections_total_count(
-                query=object(),
-                page=6,
-                page_size=25,
-                item_count=25,
-                has_next=True,
-                has_filters=False,
+            with self.subTest(filters=filters):
+                body, statements = self._capture_statements(
+                    f"/v1/sections?standard_id=s1&standard_id=multi&{filters}&page_size=1&count_mode=exact"
+                )
+                self.assertEqual((body["total_count"], body["count_metadata"]["method"]), (total, "query_count"))
+                self.assertEqual(body["total_agreement_count"], 2 if total == 6 else 1)
+                counts = [s for s in statements if "count(distinct" in s.lower()]
+                self.assertEqual(len(counts), 2, statements)
+                for statement in counts:
+                    self.assertRegex(statement, r"^SELECT count\(DISTINCT (\w+\.)?latest_sections_search_standard_ids\.")
+                    self.assertRegex(
+                        statement,
+                        r"\) AS anon_1 JOIN (\w+\.)?latest_sections_search_standard_ids .* "
+                        r"JOIN (\w+\.)?latest_sections_search ON (?!.* JOIN )",
+                    )
+                    self.assertNotIn("EXISTS", statement)
+
+    def test_mariadb_keeps_the_join_order_of_the_filtered_clause_count(self):
+        # With a long list of labels, MariaDB would read the whole label table first.
+        deps = self.app_module._build_sections_service_deps()
+        with self.app.app_context(), patch.object(Query, "scalar", autospec=True, return_value=7) as scalar:
+            for filters, start in (({"year": [2020]}, "SELECT STRAIGHT_JOIN count(distinct "), ({}, "SELECT count(distinct ")):
+                with self.subTest(filters=filters):
+                    count = _clause_count_query(
+                        deps, ["s1"], parsed_args=SectionsArgsSchema().load(filters), ineligible_uuids=()
+                    )
+                    self.assertEqual(count.execution_options(max_statement_time=4).count(), 7)
+                    counted = scalar.call_args.args[0]
+                    sql = str(counted.statement.compile(dialect=mysql.dialect()))
+                    self.assertTrue(sql.lower().startswith(start.lower()), sql)
+                    self.assertEqual(counted.get_execution_options()["max_statement_time"], 4)
+
+    def test_clause_count_leaves_out_an_agreement_that_is_not_served(self):
+        self._add_labeled_sections()
+        models = self.app_module
+        with self.app.app_context(), models.db.engine.begin() as conn:
+            conn.execute(
+                update(models.Agreements.__table__)
+                .where(models.Agreements.__table__.c.agreement_uuid == "a2")
+                .values(gated=1, verified=0)
             )
+        for filters in ("", "&filed_after=2020-01-01"):
+            with self.subTest(filters=filters):
+                body = self.app.test_client().get(
+                    f"/v1/sections?standard_id=s1&standard_id=multi{filters}&page_size=1&count_mode=exact"
+                ).get_json()
+                self.assertEqual((body["total_count"], body["total_agreement_count"]), (4, 1))
 
-        self.assertEqual(total_count, 488296)
-        self.assertTrue(is_approximate)
+    def test_tax_clause_count_keeps_the_taxonomy_filter_out_of_the_outer_count(self):
+        # MariaDB merges a plain derived table into COUNT(*) and then tests the
+        # taxonomy EXISTS on every clause. It cannot merge one with DISTINCT.
+        for query, distinct in (("tax_standard_id=tax_transfer", True), ("year=2020", False)):
+            with self.subTest(query=query):
+                body, statements = self._capture_statements(f"/v1/tax-clauses?{query}&page=50")
+                count, = [s for s in statements if "count(" in s.lower()]
+                self.assertEqual("SELECT DISTINCT" in count, distinct, count)
+                self.assertFalse(body["total_count_is_approximate"])
 
-    def test_search_total_count_metadata_uses_query_estimate_for_filtered_search_beyond_page_one(self):
-        with patch(f"{_COUNT_POLICY}.estimated_query_row_count", return_value=240):
-            total_count, is_approximate = self._sections_total_count(
-                query=object(),
-                page=6,
-                page_size=25,
-                item_count=25,
-                has_next=True,
-                has_filters=True,
-            )
+    def test_a_count_past_its_time_budget_keeps_the_page_on_every_search(self):
+        self._add_labeled_sections()
+        self.addCleanup(reset_text_plan_cache)
+        timeout = OperationalError("SELECT 1", {}, Exception(1969, "max_statement_time exceeded"))
+        for path, pages in (
+            ("/v1/sections?standard_id=s1&year=2020&page_size=1", (1, 2)),
+            ("/v1/sections?year=2020&page_size=1", (1, 2)),
+            ("/v1/sections?standard_id=s1&year=2020", (50, 51)),
+            ("/v1/search/agreements?year=2020", (50, 51)),
+            ("/v1/search/agreements?standard_id=s1", (50, 51)),
+            ("/v1/tax-clauses?year=2020", (50, 51)),
+        ):
+            for mode in ("auto", "exact"):
+                reset_text_plan_cache()
+                with self.subTest(path=path, mode=mode), patch(
+                    "backend.services.search_counts.exact_query_count", side_effect=timeout
+                ) as count:
+                    for page in pages:
+                        res = self.client.get(f"{path}&count_mode={mode}&page={page}")
+                        body = res.get_json()
+                        self.assertEqual(res.status_code, 200, body)
+                        self.assertTrue(body["total_count_is_approximate"])
+                        self.assertEqual(body["count_metadata"]["method"], "filtered_lower_bound")
+                        self.assertEqual(body["count_metadata"]["planning_reliability"], "low")
+                    # The second page does not pay for the same failure again.
+                    count.assert_called_once()
 
-        self.assertEqual(total_count, 240)
-        self.assertTrue(is_approximate)
+    def test_unfiltered_tax_total_is_an_estimate_when_the_exact_count_times_out(self):
+        self.addCleanup(reset_text_plan_cache)
+        timeout = OperationalError("SELECT 1", {}, Exception(1969, "max_statement_time exceeded"))
+        clauses = self.app_module.Clauses.__table__
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            row = conn.execute(select(clauses).where(clauses.c.module == "tax")).mappings().all()[0]
+            contexts = ("operative", "operative", "rep_warranty")
+            conn.execute(insert(clauses), [
+                {**row, "clause_uuid": f"extra-{n}", "clause_order": 10 + n, "context_type": context}
+                for n, context in enumerate(contexts)
+            ])
 
-    def test_search_total_count_metadata_uses_exact_count_for_filtered_first_page(self):
-        query = MagicMock()
-        ordered_query = MagicMock()
-        query.order_by.return_value = ordered_query
-        ordered_query.count.return_value = 37
+        def slow_join(query, _to_int):
+            sql = str(cast(Any, query).statement)
+            if "JOIN" in sql:
+                raise timeout
+            return cast(Any, query).count()
 
-        total_count, is_approximate = self._sections_total_count(
-            query=query,
-            page=1,
-            page_size=25,
-            item_count=25,
-            has_next=True,
-            has_filters=True,
-        )
+        for query in ("", "&include_rep_warranty=true", "&year=2020"):
+            path = f"/v1/tax-clauses?page_size=1{query}"
+            exact = self.client.get(path).get_json()["total_count"]
+            search_count_store.clear()
+            with self.subTest(query=query), patch(
+                "backend.services.search_counts.exact_query_count", side_effect=slow_join
+            ):
+                for page in (1, 2):
+                    body = self.client.get(f"{path}&page={page}").get_json()
+                    self.assertTrue(body["total_count_is_approximate"])
+                    metadata = (body["count_metadata"]["method"], body["count_metadata"]["planning_reliability"])
+                    if query == "&year=2020":
+                        self.assertEqual(metadata, ("filtered_lower_bound", "low"))
+                    else:
+                        self.assertEqual((body["total_count"], metadata), (exact, ("table_estimate", "medium")))
 
-        query.order_by.assert_called_once_with(None)
-        ordered_query.count.assert_called_once_with()
-        self.assertEqual(total_count, 37)
-        self.assertFalse(is_approximate)
+    def test_advice_for_a_search_that_is_too_broad_fits_the_match_mode(self):
+        timeout = OperationalError("SELECT 1", {}, Exception(1969, "max_statement_time exceeded"))
+        for path, search in (
+            ("/v1/sections", "backend.services.sections_service._select_section_page"),
+            ("/v1/search/agreements", "backend.services.agreements.search._search_agreements_by_text"),
+        ):
+            for mode in ("phrase", "all_terms", "any_terms"):
+                with self.subTest(path=path, mode=mode), patch(search, side_effect=timeout):
+                    res = self.client.get(f"{path}?text_query=agreement party&text_match_mode={mode}")
+                    self.assertEqual(res.status_code, 422)
+                    message = res.get_data(as_text=True)
+                    self.assertEqual("filed_after" in message, mode == "phrase", message)
+                    self.assertEqual("text_match_mode=phrase" in message, mode != "phrase", message)
 
-    def test_search_total_count_metadata_uses_exact_count_when_estimate_is_too_small(self):
-        query = MagicMock()
-        ordered_query = MagicMock()
-        query.order_by.return_value = ordered_query
-        ordered_query.count.return_value = 163
-        with patch(f"{_COUNT_POLICY}.estimated_query_row_count", return_value=120):
-            total_count, is_approximate = self._sections_total_count(
-                query=query,
-                page=6,
-                page_size=25,
-                item_count=25,
-                has_next=True,
-                has_filters=True,
-            )
-
-        self.assertEqual(total_count, 163)
-        self.assertFalse(is_approximate)
-
-    def test_unfiltered_table_estimate_cannot_undercount_observed_matches(self):
-        query = MagicMock()
-        query.order_by.return_value.count.return_value = 163
-        with patch(f"{_COUNT_POLICY}.estimated_latest_sections_search_table_rows", return_value=120):
-            total_count, is_approximate = self._sections_total_count(
-                query=query,
-                page=6,
-                page_size=25,
-                item_count=25,
-                has_next=True,
-                has_filters=False,
-            )
-        self.assertEqual(total_count, 163)
-        self.assertFalse(is_approximate)
+    def test_unfiltered_total_is_a_table_estimate_unless_the_page_shows_more(self):
+        self._add_labeled_sections()
+        for rows, expected in ((488_296, (488_296, True, "table_estimate")), (1, (6, False, "query_count"))):
+            with self.subTest(rows=rows), patch(
+                "backend.services.sections_service.estimated_latest_sections_search_table_rows",
+                return_value=rows,
+            ):
+                body = self.app.test_client().get("/v1/sections?page=1&page_size=1").get_json()
+                self.assertTrue(body["has_next"])
+                self.assertEqual(
+                    (body["total_count"], body["total_count_is_approximate"], body["count_metadata"]["method"]),
+                    expected,
+                )
 
     def test_search_excludes_stale_section_versions(self):
         client = self.app.test_client()

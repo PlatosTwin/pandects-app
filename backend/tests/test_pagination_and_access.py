@@ -63,7 +63,7 @@ class PaginationAndAccessTests(AuthDbTestCase):
 
     def test_non_search_requests_keep_their_base_rate_limit(self):
         ctx = backend_app.AccessContext(tier="anonymous")
-        with self.app.test_request_context("/v1/auth/me", method="GET"):
+        with self.app.test_request_context("/v1/agreements", method="GET"):
             self.assertEqual(
                 backend_app._apply_search_read_rate_limit(ctx, "anon:ip", 60),
                 ("anon:ip", 60),

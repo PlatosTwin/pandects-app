@@ -58,10 +58,10 @@ def register_transaction_charts_routes(*, deps: TransactionChartsDeps) -> Bluepr
         def get(self, agreement_uuid: str) -> dict[str, object]:
             agreement_uuid = agreement_uuid.strip().lower()
             if not is_agreement_uuid(agreement_uuid):
-                abort(404)
+                abort(404, description="No agreement has this agreement_uuid.")
             metadata = deps.agreement_metadata(agreement_uuid)
             if metadata is None:
-                abort(404)
+                abort(404, description="No agreement has this agreement_uuid.")
             payload = get_chart_response(deps.chart_store, agreement_uuid=agreement_uuid)
             payload["is_redacted"] = False
             payload["hidden_steps"] = 0

@@ -16,7 +16,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 </div>
 </div>
 <div class="flex shrink-0 flex-wrap items-center gap-2">
-<div dir="ltr" role="radiogroup" aria-label="Taxonomy mode" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<div dir="ltr" role="radiogroup" aria-label="Taxonomy mode" class="inline-flex max-w-full flex-wrap items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Main</button>
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Tax</button>
 </div>
@@ -79,7 +79,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <span class="sr-only" role="status" aria-live="polite">
 </span>
 </div>
-<div dir="ltr" role="radiogroup" aria-label="Taxonomy view" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<div dir="ltr" role="radiogroup" aria-label="Taxonomy view" class="inline-flex max-w-full flex-wrap items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-7 px-2.5 text-xs" tabindex="-1" data-radix-collection-item="">Tree</button>
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-7 px-2.5 text-xs" tabindex="-1" data-radix-collection-item="">Tile</button>
 </div>
@@ -303,7 +303,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 </div>
 </div>
 <div class="flex shrink-0 flex-wrap items-center gap-2">
-<div dir="ltr" role="radiogroup" aria-label="Taxonomy mode" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<div dir="ltr" role="radiogroup" aria-label="Taxonomy mode" class="inline-flex max-w-full flex-wrap items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Main</button>
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Tax</button>
 </div>
@@ -366,7 +366,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <span class="sr-only" role="status" aria-live="polite">
 </span>
 </div>
-<div dir="ltr" role="radiogroup" aria-label="Taxonomy view" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<div dir="ltr" role="radiogroup" aria-label="Taxonomy view" class="inline-flex max-w-full flex-wrap items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-7 px-2.5 text-xs" tabindex="-1" data-radix-collection-item="">Tree</button>
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-7 px-2.5 text-xs" tabindex="-1" data-radix-collection-item="">Tile</button>
 </div>
@@ -512,7 +512,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 </div>
 </div>
 <div class="flex shrink-0 flex-wrap items-center gap-2">
-<div dir="ltr" role="radiogroup" aria-label="Taxonomy mode" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<div dir="ltr" role="radiogroup" aria-label="Taxonomy mode" class="inline-flex max-w-full flex-wrap items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Main</button>
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Tax</button>
 </div>
@@ -573,7 +573,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <span class="sr-only" role="status" aria-live="polite">
 </span>
 </div>
-<div dir="ltr" role="radiogroup" aria-label="Taxonomy view" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<div dir="ltr" role="radiogroup" aria-label="Taxonomy view" class="inline-flex max-w-full flex-wrap items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-7 px-2.5 text-xs" tabindex="-1" data-radix-collection-item="">Tree</button>
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-7 px-2.5 text-xs" tabindex="-1" data-radix-collection-item="">Tile</button>
 </div>

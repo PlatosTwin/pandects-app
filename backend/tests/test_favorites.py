@@ -858,6 +858,26 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
             assert_error(self, res, 404, "not_found")
             self.assertEqual(client.get("/v1/me/favorites").get_json(), before)
 
+    def test_a_name_over_its_limit_names_the_field_and_the_limit(self):
+        client = self._client_with_bearer()
+        project = client.get("/v1/me/favorite-projects").get_json()["projects"][0]
+        tag = client.post("/v1/me/tags", json={"name": "x" * 64}).get_json()["tag"]
+        self.assertEqual(client.post("/v1/me/favorite-projects", json={"name": "x" * 120}).status_code, 201)
+        for method, path, limit in (
+            ("POST", "favorite-projects", 120),
+            ("PATCH", f"favorite-projects/{project['id']}", 120),
+            ("POST", "tags", 64),
+            ("PATCH", f"tags/{tag['id']}", 64),
+        ):
+            with self.subTest(method=method, path=path):
+                res = client.open(f"/v1/me/{path}", method=method, json={"name": "x" * (limit + 1)})
+                body = assert_error(self, res, 400, "validation_error")
+                self.assertEqual(body["message"], f"Name must be at most {limit} characters.")
+        # Other faults keep the general answer.
+        res = client.post("/v1/me/favorite-projects", json={"name": ""})
+        body = assert_error(self, res, 400, "validation_error")
+        self.assertEqual(body["message"], "Invalid request body.")
+
     def test_project_crud_filter_and_bulk_move(self):
         client = self._client_with_bearer()
 

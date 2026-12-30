@@ -28,7 +28,7 @@ import { AuthProvider } from "./AuthContext";
 const api = vi.hoisted(() => ({ fetchMe: vi.fn(), logoutSession: vi.fn(), prewarmAuthBackend: vi.fn() }));
 // It has its own spec, and would add a request here.
 vi.mock("@/components/reader/AboutAgreement", () => ({ AboutAgreement: () => null }));
-vi.mock("@/lib/auth-api", () => api);
+vi.mock("@/lib/session-api", () => api);
 const mode = vi.hoisted(() => ({ transport: "cookie" }));
 vi.mock("@/lib/auth-transport", () => ({ authSessionTransport: () => mode.transport }));
 

@@ -153,14 +153,21 @@ try {
   assert.notEqual(ready.status, 503);
 
   // One visitor cannot use up the server.
-  const statuses = await Promise.all(Array.from({ length: 30 }, () => get("/agreements/year/2023").then(({ status }) => status)));
-  assert.ok(statuses.includes(200) && statuses.includes(429), "No limit on year pages");
+  const lists = await Promise.all(Array.from({ length: 80 }, () => get("/agreements/year/2023")));
+  const refused = lists.find(({ status }) => status === 429);
+  assert.ok(refused && lists.some(({ status }) => status === 200), "No limit on year pages");
+  assert.ok(refused.text.includes('<div id="root"></div>'), "A refused visitor does not get the app");
+  assert.ok(refused.headers.get("content-security-policy"), "A refused visitor gets no security headers");
   // Cloudflare names its visitors. Anyone else's Cloudflare header is ignored.
-  const burst = (address) => Promise.all(Array.from({ length: 30 }, async (_, index) => (await fetch(`${origin}/agreements/year/2023`, {
+  const burst = (address, length = 80, page = "/agreements/year/2023") => Promise.all(Array.from({ length }, async (_, index) => (await fetch(`${origin}${page}`, {
     headers: { "Fly-Client-IP": address, "CF-Connecting-IP": `198.51.100.${index}` },
   })).status));
   assert.ok((await burst("192.0.2.2")).includes(429), "A made-up visitor address avoids the limit");
   assert.ok(!(await burst("172.64.0.1")).includes(429), "Visitors behind Cloudflare share one limit");
+  // A class behind one address.
+  for (const page of [`/agreements/${UUID}`, "/agreements/year/2023"]) {
+    assert.ok(!(await burst("192.0.2.3", 40, page)).includes(429), `A class of 40 cannot open ${page}`);
+  }
 
   // Without the API: a page nginx has kept still shows, and a new one asks crawlers to come back.
   down = true;

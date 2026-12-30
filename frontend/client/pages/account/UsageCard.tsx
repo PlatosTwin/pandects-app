@@ -155,7 +155,6 @@ export function UsageCard({
                   color: "hsl(var(--chart-1))",
                 },
               }}
-              role="img"
               aria-describedby={tableId}
               aria-label={`Usage chart for ${USAGE_RANGE_LABELS[usagePeriod]}, filtered to ${selectedUsageKeyLabel}.`}
             >

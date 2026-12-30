@@ -34,7 +34,7 @@ class McpAuthError(Exception):
         *,
         status_code: int,
         message: str,
-        www_authenticate: str,
+        www_authenticate: str | None = None,
         reason: str | None = None,
         action: str | None = None,
         client_message: str | None = None,
@@ -234,7 +234,9 @@ def mcp_protected_resource_metadata() -> dict[str, object]:
     }
 
 
-def _bearer_challenge(*, error: str | None = None, description: str | None = None) -> str:
+def _bearer_challenge(
+    *, error: str | None = None, description: str | None = None, scope: str | None = None
+) -> str:
     attrs = [
         'realm="pandects-mcp"',
         f'resource_metadata="{mcp_resource_metadata_url()}"',
@@ -244,7 +246,23 @@ def _bearer_challenge(*, error: str | None = None, description: str | None = Non
     if description:
         safe = description.replace('"', "'")
         attrs.append(f'error_description="{safe}"')
+    if scope:
+        attrs.append(f'scope="{scope}"')
     return f"Bearer {', '.join(attrs)}"
+
+
+def insufficient_scope_challenge(principal: McpPrincipal, *, missing_scope: str) -> str:
+    """The challenge that lets a client ask the user for one more permission.
+
+    ``scope`` repeats the permissions that the token has, so that a client that signs in
+    again with this list does not lose them.
+    """
+    wanted = {*principal.scopes.intersection(mcp_supported_scopes()), missing_scope}
+    return _bearer_challenge(
+        error="insufficient_scope",
+        description=f"The token lacks the permission {missing_scope}.",
+        scope=" ".join(sorted(wanted)),
+    )
 
 
 def _invalid_or_expired_token_error() -> McpAuthError:
@@ -699,9 +717,8 @@ def authenticate_mcp_request() -> McpPrincipal:
         raise McpAuthError(
             status_code=503,
             message=_AUTH_UNAVAILABLE_MESSAGE,
-            www_authenticate=_bearer_challenge(),
-            reason="invalid_token",
-            action="contact_support",
+            reason="auth_unavailable",
+            action="retry",
             client_message="Authentication is temporarily unavailable. Retry shortly or contact support if the issue persists.",
         ) from exc
 
@@ -749,9 +766,8 @@ def authenticate_mcp_request() -> McpPrincipal:
         raise McpAuthError(
             status_code=503,
             message=_AUTH_UNAVAILABLE_MESSAGE,
-            www_authenticate=_bearer_challenge(),
-            reason="invalid_token",
-            action="contact_support",
+            reason="auth_unavailable",
+            action="retry",
             client_message="Authentication is temporarily unavailable. Retry shortly or contact support if the issue persists.",
         ) from exc
 
@@ -780,6 +796,7 @@ __all__ = [
     "resolve_mcp_identity_provider_name",
     "_normalize_external_identity",
     "authenticate_mcp_request",
+    "insufficient_scope_challenge",
     "mcp_protocol_version",
     "mcp_protected_resource_metadata",
     "mcp_server_name",

@@ -95,7 +95,7 @@ class McpDispatchPathTests(mcp_fixture.McpFixtureCase):
             error = self._assert_same_error("search_sections", {}, code=-32004, json_status=503)
         self.assertEqual(rollback.call_count, 2)
         self.assertEqual(error["message"], "Database is unavailable.")
-        self.assertEqual(error["data"], {"category": "database", "status_code": 503})
+        self.assertEqual(error["data"], {"category": "database", "status_code": 503, "retryable": True})
 
     def test_unexpected_tool_failure_returns_an_opaque_internal_error(self):
         with (
@@ -114,13 +114,11 @@ class McpDispatchPathTests(mcp_fixture.McpFixtureCase):
         with self.assertLogs("backend.mcp.routes", level="WARNING") as sse_logs:
             sse_body = self._sse_body("get_agreement", {"agreement_uuid": "a1"}, scope="sections:search")
         self.assertEqual(status, 403)
+        error = cast(dict[str, object], json_body["error"])
+        self.assertEqual(error["code"], -32003)
+        self.assertIn("agreements:read", str(error["message"]))
         self.assertEqual(
-            json_body["error"],
-            {
-                "code": -32003,
-                "message": "You do not have permission to call this tool.",
-                "data": {"category": "authorization", "status_code": 403},
-            },
+            error["data"], {"category": "authorization", "status_code": 403, "required_scope": "agreements:read"}
         )
         self.assertEqual(sse_body["error"], json_body["error"])
         for logs in (json_logs, sse_logs):
