@@ -1396,6 +1396,13 @@ def call_tool(
     spec = _tool_spec_map().get(name)
     if spec is None:
         raise KeyError(name)
+    if arguments and not spec.input_schema["properties"]:
+        # The answer covers the whole dataset, so an ignored filter would mislead. Any other
+        # argument is ignored, because some clients always send one field.
+        filters = cast(dict[str, object], _tool_spec_map()["search_agreements"].input_schema["properties"])
+        refused = {argument: ["This tool takes no arguments."] for argument in arguments if argument in filters}
+        if refused:
+            raise ValidationError(refused)
     values: dict[str, object] = {
         "principal": principal,
         "payload": arguments,

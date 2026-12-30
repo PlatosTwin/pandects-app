@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-127 changes: 2 breaking, 55 notable, 70 minor.
+128 changes: 2 breaking, 55 notable, 71 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
 | API | 1 | 21 | 23 | 45 |
-| MCP | 1 | 24 | 32 | 57 |
+| MCP | 1 | 24 | 33 | 58 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -294,7 +294,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (70)
+### Minor (71)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -515,6 +515,12 @@ the MCP surface. Machine-readable version:
 - **MCP:** search_agreements can sort by deal value.
 
   sort_by=value sorts as GET /v1/search/agreements does, with missing values last in either direction, and adds transaction_price_total to each row.
+
+- **MCP:** search_agreements returns deal_status, and tools without arguments refuse a filter.
+
+  fields accepts deal_status. With sort_by=value, each row has deal_status, and a note says that pending and cancelled deals are included if there is no deal_status filter.
+
+  A tool that takes no arguments, such as get_agreements_summary, now refuses a search filter. Before, get_agreements_summary with a year ignored it and answered for the whole dataset.
 
 - **Docs:** Clarify when the API returns the release hash.
 

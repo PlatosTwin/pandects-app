@@ -559,6 +559,7 @@ def _search_agreements(
         agreements.url,
         agreements.verified,
         agreements.transaction_price_total,
+        agreements.deal_status,
         _section_count_column(deps),
     )
 
@@ -635,6 +636,8 @@ def _search_agreements(
         }
         if sort_by == "value" or "transaction_price_total" in requested_fields:
             item["transaction_price_total"] = to_float_or_none(row_map.get("transaction_price_total"))
+        if sort_by == "value" or "deal_status" in requested_fields:
+            item["deal_status"] = _json_compatible_value(row_map.get("deal_status"))
         page_items.append(item)
     _attach_pandects_urls(page_items)
     if _needs_counsel(requested_fields):
@@ -652,6 +655,10 @@ def _search_agreements(
         taxonomy_filters=taxonomy_filters,
         unrecognized_standard_ids=unrecognized_standard_ids,
     )
+    if sort_by == "value" and not parsed_args["deal_status"]:
+        cast(list[str], interpretation["notes"]).append(
+            "Pending and cancelled deals are included. See deal_status in each row, or filter with it."
+        )
     cast(list[str], interpretation["notes"]).extend(_filter_value_notes(deps, parsed_args))
     response = {
         "results": results,

@@ -54,7 +54,7 @@ Use `target_counsel` or `acquirer_counsel` for a particular side. In `search_agr
 
 `target_industry` and `acquirer_industry` take NAICS codes. A two-digit sector code also matches its subsectors, so `["62"]` finds agreements coded 62, 621, 622, 623, or 624. NAICS splits three sectors over several codes. Pass `["31", "32", "33"]` for all of Manufacturing, `["44", "45"]` for Retail Trade, and `["48", "49"]` for Transportation and Warehousing. With only some of these codes, `interpretation.notes` names the missing ones.
 
-For the largest deals, set `sort_by` to `value` in `search_agreements`. It sorts by the total deal value, adds `transaction_price_total` to each row, and puts agreements without a value last.
+For the largest deals, set `sort_by` to `value` in `search_agreements`. It sorts by the total deal value, adds `transaction_price_total` and `deal_status` to each row, and puts agreements without a value last. Pending and cancelled deals are included unless you filter by `deal_status`.
 
 For `transaction_consideration`, pass an array with one or more of `cash`, `stock`, `mixed`, `assets`, and `unknown`.
 

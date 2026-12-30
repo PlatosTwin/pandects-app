@@ -4345,6 +4345,41 @@ class McpTests(McpFixtureCase):
             set(only["result"]["structuredContent"]["results"][0]), {"agreement_uuid", "transaction_price_total"}
         )
 
+    def test_search_agreements_tells_the_status_of_the_largest_deals(self):
+        def search(arguments: dict[str, object]) -> dict[str, Any]:
+            return self._call_tool("search_agreements", arguments).get_json()["result"]["structuredContent"]
+
+        def is_noted(payload: dict[str, Any]) -> bool:
+            return any("cancelled deals are included" in note for note in payload["interpretation"]["notes"])
+
+        with self.app.app_context():
+            status = self.app_module.db.session.execute(
+                text("SELECT deal_status FROM agreements WHERE agreement_uuid = 'a1'")
+            ).scalar_one()
+        by_value = search({"sort_by": "value"})
+        self.assertEqual({r["agreement_uuid"]: r["deal_status"] for r in by_value["results"]}["a1"], status)
+        self.assertTrue(is_noted(by_value))
+        self.assertFalse(is_noted(search({"sort_by": "value", "deal_status": ["complete"]})))
+
+        plain = search({})
+        self.assertNotIn("deal_status", plain["results"][0])
+        self.assertFalse(is_noted(plain))
+        for row in search({"fields": ["deal_status"]})["results"]:
+            self.assertEqual(set(row), {"agreement_uuid", "deal_status"})
+
+    def test_tools_without_arguments_refuse_a_filter(self):
+        from backend.mcp.tools import tool_definitions
+
+        names = [tool["name"] for tool in tool_definitions() if not tool["inputSchema"]["properties"]]
+        self.assertIn("get_agreements_summary", names)
+        self.assertGreaterEqual(len(names), 5)
+        for name in names:
+            with self.subTest(tool=name):
+                error = self._call_tool(name, {"year": [2024]}).get_json()["error"]
+                self.assertEqual(error["code"], -32602)
+                self.assertIn("year", json.dumps(error["data"]))
+                self.assertIn("result", self._call_tool(name, {}).get_json())
+
     def test_unknown_ids_are_named(self):
         section = "00000000-0000-0000-0000-000000000001"
         for tool in ("search_agreements", "list_agreements", "search_sections", "search_tax_clauses"):

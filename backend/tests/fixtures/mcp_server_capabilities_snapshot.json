@@ -482,6 +482,7 @@
           "list_agreements"
         ],
         "returned_by_tools": [
+          "search_agreements",
           "search_sections",
           "search_tax_clauses",
           "list_agreements",
@@ -1598,7 +1599,7 @@
               "acquirer",
               "value"
             ],
-            "description": "`value` sorts by transaction_price_total, with missing values last in either direction, and adds that field to each row."
+            "description": "`value` sorts by transaction_price_total, with missing values last in either direction, and adds that field and deal_status to each row."
           },
           "sort_dir": {
             "type": "string",
@@ -1886,6 +1887,7 @@
                 "pandects_url",
                 "verified",
                 "transaction_price_total",
+                "deal_status",
                 "section_count",
                 "target_counsel",
                 "acquirer_counsel"
@@ -2012,6 +2014,12 @@
                 "transaction_price_total": {
                   "type": [
                     "number",
+                    "null"
+                  ]
+                },
+                "deal_status": {
+                  "type": [
+                    "string",
                     "null"
                   ]
                 }

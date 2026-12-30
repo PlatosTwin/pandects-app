@@ -1047,6 +1047,15 @@ unreleased:
     support the label, and matched_terms holds them. If a section does not have them, the snippet
     stays the start of the section, and a note says so. An explicit snippet_focus_terms or a text_query
     works as before.
+- type: mcp
+  severity: minor
+  summary: 'search_agreements returns deal_status, and tools without arguments refuse a filter.'
+  details: >
+    fields accepts deal_status. With sort_by=value, each row has deal_status, and a note says that
+    pending and cancelled deals are included if there is no deal_status filter.
+
+    A tool that takes no arguments, such as get_agreements_summary, now refuses a search filter. Before,
+    get_agreements_summary with a year ignored it and answered for the whole dataset.
 
 releases:
 - version: '2026-12-26'

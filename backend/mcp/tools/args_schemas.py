@@ -198,7 +198,7 @@ class McpSearchAgreementsExtraArgsSchema(Schema):
         metadata={
             "description": (
                 "`value` sorts by transaction_price_total, with missing values last in either "
-                "direction, and adds that field to each row."
+                "direction, and adds that field and deal_status to each row."
             )
         },
     )
