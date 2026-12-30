@@ -301,6 +301,8 @@ Table section_taxonomy_labels {
   confidence varchar(8) [note: 'The agent\'s own rating. high, medium, or low.']
   source varchar(32) [not null, note: 'Labeling pass that produced the label (e.g. first_read, second_read, tax_pass, wave2_read).']
   superseded_by varchar(32) [note: 'NULL for a current label. Otherwise the pass that replaced it with a more specific one (wave2, tax_pass, or tax_middle_read).']
+  model varchar(64) [note: 'ID of the AI model that made the label (for example claude-sonnet-5-6), or script when a script made it. NULL when it was not recorded.']
+  fixed_by varchar(64) [note: 'ID of the AI model whose review changed or added the label. Two IDs are joined by |. When the review changed the concept, this model chose it, and `model` still names the first reader. Otherwise NULL.']
 
   indexes {
     (concept_id, superseded_by, agreement_uuid, section_uuid) [name: 'idx_section_taxonomy_labels_concept']
