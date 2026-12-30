@@ -53,6 +53,17 @@ describe("diffMarkdown", () => {
     ]);
   });
 
+  it("keeps two sections with the same name apart", () => {
+    const sections = diffMarkdown(
+      "## 1. Data\n\n### A. Rules\n\nOld data rule.\n\n## 2. Pay\n\n### A. Rules\n\nPay in ten days.",
+      "## 1. Data\n\n## 2. Pay\n\n### A. Rules\n\nPay in five days.",
+    );
+    expect(sections.map(({ title, blocks: changed }) => [show(title), changed.map(({ parts }) => show(parts))])).toEqual([
+      ["[-A. Rules-]", ["[-Old data rule.-]"]],
+      ["A. Rules", ["Pay in [-ten-]{+five+} days."]],
+    ]);
+  });
+
   it("shows a new link address, new bold text, and a new title", () => {
     expect(blocks("See our [License](/a).", "See our [License](/b).")).toEqual(["See our License (/[-a-]{+b+})."]);
     expect(blocks("Pay in 30 days.", "Pay in **30 days**.")).toEqual(["Pay in [-30 days-]{+30 days+}."]);

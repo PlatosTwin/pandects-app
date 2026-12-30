@@ -6,7 +6,9 @@ export type DiffBlock = { kind: "added" | "removed" | "edited"; list: boolean; p
 export type DiffSection = { heading: string; title: DiffPart[]; blocks: DiffBlock[] };
 
 type Token = { text: string; bold: boolean };
-type Line = { heading: string; text: string; type: "heading" | "list" | "text" };
+/** One heading of one document. Two sections can share a name, so the object is the identity. */
+type Heading = { text: string };
+type Line = { heading: Heading; text: string; type: "heading" | "list" | "text" };
 /** `old` is the earlier form of a value that both sides have. */
 type Step<T> = { kind: "same" | "added" | "removed"; value: T; old?: T };
 
@@ -46,9 +48,9 @@ function diffSequence<T>(before: T[], after: T[], key: (value: T) => string): St
 /** Curly and straight quotes read the same, so a change of one is not an edit. */
 const comparable = (text: string) => text.replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
 
-function toLines(markdown: string): Line[] {
+function toLines(markdown: string, top: Heading): Line[] {
   const lines: Line[] = [];
-  let heading = "";
+  let heading = top;
   for (const raw of markdown.replace(/^\uFEFF/, "").split(/\r?\n/)) {
     const line = raw.replace(/^>\s?/, "").trim();
     if (!line || /^-{3,}$/.test(line)) continue;
@@ -58,8 +60,8 @@ function toLines(markdown: string): Line[] {
     }
     const title = /^#{2,}\s+(.*)$/.exec(line);
     if (title) {
-      heading = title[1]!;
-      lines.push({ heading, type: "heading", text: heading });
+      heading = { text: title[1]! };
+      lines.push({ heading, type: "heading", text: heading.text });
       continue;
     }
     const list = /^[-*]\s+/.test(line);
@@ -184,27 +186,30 @@ function wholeLine(kind: DiffPart["kind"], text: string): DiffPart[] {
 
 /** Only the lines that differ, under the heading they have in the newer document. */
 export function diffMarkdown(before: string, after: string): DiffSection[] {
+  const top: Heading = { text: "" };
   const steps = diffSequence(
-    toLines(before),
-    toLines(after),
+    toLines(before, top),
+    toLines(after, top),
     (line) => `${line.type}:${comparable(line.text)}`,
   );
   const sections: DiffSection[] = [];
-  // How each heading is shown, and the new name of a heading that changed.
-  const titles = new Map<string, DiffPart[]>();
-  const renamed = new Map<string, string>();
-  const add = (heading: string, kind: DiffBlock["kind"], line: Line, parts: DiffPart[]) => {
+  // How each heading is shown, and the newer form of each earlier heading.
+  const titles = new Map<Heading, DiffPart[]>();
+  const renamed = new Map<Heading, Heading>();
+  let current: Heading | null = null;
+  const open = (heading: Heading) => {
+    current = heading;
+    const title = titles.get(heading) ?? wholeLine("same", heading.text);
+    sections.push({ heading: heading.text, title, blocks: [] });
+  };
+  const add = (heading: Heading, kind: DiffBlock["kind"], line: Line, parts: DiffPart[]) => {
     if (line.type === "heading") {
       titles.set(heading, parts);
-      sections.push({ heading, title: parts, blocks: [] });
+      open(heading);
       return;
     }
-    let section = sections.at(-1);
-    if (section?.heading !== heading) {
-      section = { heading, title: titles.get(heading) ?? wholeLine("same", heading), blocks: [] };
-      sections.push(section);
-    }
-    section!.blocks.push({ kind, list: line.type === "list", parts });
+    if (current !== heading) open(heading);
+    sections.at(-1)!.blocks.push({ kind, list: line.type === "list", parts });
   };
   const addRemoved = (line: Line) =>
     add(renamed.get(line.heading) ?? line.heading, "removed", line, wholeLine("removed", line.text));
@@ -219,7 +224,7 @@ export function diffMarkdown(before: string, after: string): DiffSection[] {
         continue;
       }
       removed.slice(next, match).forEach(addRemoved);
-      if (line.type === "heading") renamed.set(removed[match]!.text, line.text);
+      if (line.type === "heading") renamed.set(removed[match]!.heading, line.heading);
       add(line.heading, "edited", line, editedParts(removed[match]!.text, line.text));
       next = match + 1;
     }
@@ -228,8 +233,10 @@ export function diffMarkdown(before: string, after: string): DiffSection[] {
     added = [];
   };
   for (const step of steps) {
-    if (step.kind === "same") flush();
-    else (step.kind === "removed" ? removed : added).push(step.value);
+    if (step.kind === "same") {
+      flush();
+      if (step.old && step.value.type === "heading") renamed.set(step.old.heading, step.value.heading);
+    } else (step.kind === "removed" ? removed : added).push(step.value);
   }
   flush();
   return sections;

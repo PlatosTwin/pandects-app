@@ -85,7 +85,7 @@
           },
           {
             "topic": "API keys",
-            "text": "For each request, we keep details such as the endpoint and a hashed form of your IP address."
+            "text": "If you use an API key, our usage records include details such as the endpoint and a hashed form of your IP address."
           },
           {
             "topic": "Service providers",
