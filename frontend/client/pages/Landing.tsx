@@ -1,16 +1,18 @@
-import { ArrowDownToLine, ArrowRight, Braces, Plug, Search } from "lucide-react";
-import { useState } from "react";
+import { ArrowDownToLine, ArrowRight, Braces, FileText, Plug, Search } from "lucide-react";
+import { lazy, memo, type ReactElement, Suspense, useState } from "react";
 import { Link } from "react-router-dom";
 import { SplitIntro } from "@/components/SplitIntro";
 import { AgreementsByYear } from "@/components/landing/AgreementsByYear";
 import { BulkReleases } from "@/components/landing/BulkReleases";
 import { BROWSE_DEALS_HREF, DOCS_HOME_URL, DOCS_MCP_SETUP_URL } from "@/components/navigation-links";
 import { ActionLink } from "@/components/ActionLink";
+import { ErrorBoundary, ErrorRecoveryButton } from "@/components/ErrorBoundary";
 import { useAgreementDealTypesSummary, useDumps } from "@/hooks/use-insights";
 import { filingYearTotals } from "@shared/filing-years";
 import { trackEvent } from "@/lib/analytics";
 import { formatDateValue, formatDumpSize, formatNumber } from "@/lib/format-utils";
 import { published } from "@/lib/published-release";
+import { prefersReducedMotion } from "@/lib/scroll";
 import "./Landing.css";
 
 const integrations = [
@@ -72,11 +74,69 @@ function DataAccess({ size, loading }: { size?: number | null; loading: boolean 
         </span>
         <ArrowRight aria-hidden="true" />
       </Link>
+      <a
+        href="#example"
+        className="data-access"
+        onClick={(event) => {
+          trackEvent("landing_cta_click", { cta: "Example agreement", to_path: "/#example" });
+          const example = document.getElementById("example");
+          if (!example || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          // With #example in the address, Back from an agreement would return
+          // to the top of the example instead of where the visitor left it.
+          event.preventDefault();
+          example.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
+          example.focus({ preventScroll: true });
+        }}
+      >
+        <FileText aria-hidden="true" />
+        <span>
+          <strong>See an example deal</strong>
+          <small>Cisco’s $28 billion purchase of Splunk</small>
+        </span>
+        <ArrowRight className="rotate-90" aria-hidden="true" />
+      </a>
     </nav>
   );
 }
 
+const LazyExampleAgreement = lazy(() => import("@/components/landing/ExampleAgreement"));
+
+// React drops the prerendered section if the address changes before the
+// section's code arrives, as it does when a visitor skips to the content.
+// Show the same HTML until then, or for good if the code cannot load.
+const prerendered = typeof document === "undefined" ? undefined : document.getElementById("example")?.outerHTML;
+const standIn = prerendered
+  ? <div dangerouslySetInnerHTML={{ __html: prerendered }} />
+  : <div className="example-loading" />;
+
+// Memoized so that a moving year slider does not re-render the example.
+const ExampleSlot = memo(function ExampleSlot({ children }: { children: ReactElement }) {
+  return (
+    <ErrorBoundary
+      scope="example"
+      fallback={(recovery) => (
+        <>
+          <div role="alert" className="app-frame example-failed">
+            <p>The example deal’s controls could not load.</p>
+            <ErrorRecoveryButton {...recovery} />
+          </div>
+          {prerendered ? standIn : null}
+        </>
+      )}
+    >
+      <Suspense fallback={standIn}>{children}</Suspense>
+    </ErrorBoundary>
+  );
+});
+
+const lazyExample = <LazyExampleAgreement />;
+
+/** The browser loads the example's code after the page. The prerenderer passes it in directly. */
 export default function Landing() {
+  return <LandingPage example={lazyExample} />;
+}
+
+export function LandingPage({ example }: { example: ReactElement }) {
   const deals = useAgreementDealTypesSummary();
   const { dumps, isLoading: loadingDumps } = useDumps();
   // Store the filing year across refreshes. A null cutoff follows the newest year.
@@ -155,6 +215,7 @@ export default function Landing() {
           <BulkReleases dumps={dumps} />
         </div>
       </div>
+      <ExampleSlot>{example}</ExampleSlot>
     </div>
   );
 }

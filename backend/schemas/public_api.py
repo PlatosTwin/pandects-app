@@ -47,6 +47,57 @@ class AgreementArgsSchema(Schema):
     )
 
 
+class AgreementReadArgsSchema(AgreementArgsSchema):
+    include_sources = fields.Bool(
+        load_default=False,
+        metadata={
+            "description": (
+                "When true, also return `sources`, the citations stored for the deal details "
+                "(link, publication date, location, and supporting text), and `uncited_fields`, "
+                "the deal details that have a value but no source. Defaults to false."
+            )
+        },
+    )
+
+
+class AgreementSourceSchema(Schema):
+    field = fields.Str(
+        required=True,
+        metadata={
+            "description": (
+                "Name of the response field that the source is about. That field can be null even "
+                "when it has a source."
+            )
+        },
+    )
+    url = fields.Str(required=True)
+    published_at = fields.Str(allow_none=True, required=True)
+    locator = fields.Str(
+        allow_none=True,
+        required=True,
+        metadata={"description": "Where in the source the support appears."},
+    )
+    quote = fields.Str(
+        allow_none=True,
+        required=True,
+        metadata={
+            "description": (
+                "Supporting text, as recorded. It can be shortened or paraphrased, or be a comment, "
+                "so check it against the link before you quote it."
+            )
+        },
+    )
+    model = fields.Str(
+        allow_none=True,
+        required=True,
+        metadata={
+            "description": (
+                "AI model that recorded the source. Null when it was not recorded."
+            )
+        },
+    )
+
+
 class AgreementsBulkArgsSchema(Schema):
     cursor = fields.Str(
         load_default=None,
@@ -175,6 +226,10 @@ class AgreementArgsPayload(TypedDict):
     neighbor_sections: int
 
 
+class AgreementReadArgsPayload(AgreementArgsPayload):
+    include_sources: bool
+
+
 class AgreementsBulkArgsPayload(TypedDict):
     cursor: str | None
     page_size: int
@@ -244,6 +299,22 @@ class AgreementResponseSchema(IndustryLabelsSchema):
     url = fields.Str(required=True)
     xml = fields.Str(required=True)
     is_redacted = fields.Bool(required=False)
+    sources = fields.List(
+        fields.Nested(AgreementSourceSchema),
+        required=False,
+        metadata={"description": "Present when `include_sources` is true. A field can have several sources."},
+    )
+    uncited_fields = fields.List(
+        fields.Str(),
+        required=False,
+        metadata={
+            "description": (
+                "Present when `include_sources` is true. Deal details that have a value but no source. "
+                "`deal_type` is usually here, and `transaction_price_total` can be "
+                "here when its parts have sources."
+            )
+        },
+    )
 
 
 class AgreementListItemSchema(IndustryLabelsSchema):
@@ -589,6 +660,9 @@ class CounselResponseSchema(Schema):
 __all__ = [
     "AgreementArgsPayload",
     "AgreementArgsSchema",
+    "AgreementReadArgsPayload",
+    "AgreementReadArgsSchema",
+    "AgreementSourceSchema",
     "AgreementListItemSchema",
     "AgreementResponseSchema",
     "AgreementSearchArgsSchema",

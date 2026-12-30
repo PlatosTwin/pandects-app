@@ -13,6 +13,7 @@ from backend.core.deps import AccessContextProtocol, AgreementsDeps
 from backend.services.filtering import agreement_is_public_eligible_expr
 from backend.services.redaction import (
     READER_INDEX_REDACTION_VERSION,
+    is_open_agreement,
     redact_agreement_xml,
     redact_reader_index,
 )
@@ -20,6 +21,7 @@ from backend.services.agreements.metadata import (
     agreement_metadata_columns,
     row_to_agreement_metadata,
 )
+from backend.services.agreements.sources import agreement_sources, sources_column
 from backend.models.main_db import (
     agreement_latest_xml_join_condition,
     coalesced_section_standard_ids,
@@ -35,15 +37,17 @@ from backend.core.runtime_utils import row_mapping_as_dict
 
 
 def get_agreement_row(
-    deps: AgreementsDeps, agreement_uuid: str, *, include_xml: bool
+    deps: AgreementsDeps, agreement_uuid: str, *, include_xml: bool, include_sources: bool = False
 ) -> dict[str, object] | None:
-    """Metadata (and optionally XML) for one publicly eligible agreement."""
+    """Metadata (and optionally XML and stored sources) for one publicly eligible agreement."""
     agreements = deps.Agreements
     xml = deps.XML
     columns = agreement_metadata_columns(deps)
     # The XML join is kept either way so agreements without a latest XML row 404.
     if include_xml:
         columns.append(xml.xml.label("xml"))
+    if include_sources:
+        columns.append(sources_column(deps))
     row = (
         deps.db.session.query(*columns)
         .join(xml, agreement_latest_xml_join_condition())
@@ -65,14 +69,19 @@ def get_agreement(
     agreement_uuid: str,
     focus_section_uuid: str | None,
     neighbor_sections: int,
+    include_sources: bool = False,
 ) -> dict[str, object] | None:
-    row_map = get_agreement_row(deps, agreement_uuid, include_xml=True)
+    row_map = get_agreement_row(
+        deps, agreement_uuid, include_xml=True, include_sources=include_sources
+    )
     if row_map is None:
         return None
     xml_content_obj = row_map.get("xml")
     xml_content = xml_content_obj if isinstance(xml_content_obj, str) else ""
     payload = row_to_agreement_metadata(row_map)
-    if not ctx.is_authenticated:
+    if include_sources:
+        payload.update(agreement_sources(row_map.get("metadata_sources"), payload))
+    if not ctx.is_authenticated and not is_open_agreement(agreement_uuid):
         # A neighbor_sections value out of range raises ValueError; callers map it.
         payload["xml"] = redact_agreement_xml(
             xml_content,

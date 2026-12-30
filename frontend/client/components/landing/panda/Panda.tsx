@@ -2,6 +2,9 @@ import { useEffect, useRef } from "react";
 import { pandaAnimator } from "./draw";
 import { plan, type Route } from "./route";
 
+/** Farthest the tumbling panda reaches above its sampled footing, with room to spare. */
+const REACH = 64;
+
 function play(svg: SVGSVGElement, onFinish: () => void) {
   const chart = svg.parentElement?.querySelector(".filing-bars");
   const band = svg.closest(".landing-inventory");
@@ -15,6 +18,8 @@ function play(svg: SVGSVGElement, onFinish: () => void) {
   let previousTop: number | undefined;
   let closed = false;
   let visible = false;
+  // Scrolling past the chart must not cut a fall short.
+  let falling = false;
   let size = 0;
 
   const tick = (now: number) => {
@@ -35,7 +40,9 @@ function play(svg: SVGSVGElement, onFinish: () => void) {
       size = 0.428 * Math.min(1, chart.clientWidth / 485);
     }
     if (previous !== null) elapsed += Math.min(70, now - previous) / 1000;
-    if (!route || size === 0 || elapsed >= route.end) {
+    // The page goes on below the band, so fall until the window's edge hides the panda.
+    const fallen = route && elapsed >= route.end && route.sample(elapsed).y + bounds.top > window.innerHeight + REACH;
+    if (!route || size === 0 || fallen) {
       stop();
       onFinish();
       return;
@@ -44,6 +51,7 @@ function play(svg: SVGSVGElement, onFinish: () => void) {
       drawing.setAttribute("transform", `translate(0 ${bounds.top})`);
       previousTop = bounds.top;
     }
+    falling = elapsed >= route.finale;
     draw(elapsed, route, size);
     if (previous === null) svg.classList.remove("hidden");
     previous = now;
@@ -53,7 +61,7 @@ function play(svg: SVGSVGElement, onFinish: () => void) {
   function schedule() {
     cancelAnimationFrame(frame);
     previous = null;
-    if (visible && !document.hidden && !closed) frame = requestAnimationFrame(tick);
+    if ((visible || falling) && !document.hidden && !closed) frame = requestAnimationFrame(tick);
     else svg.classList.add("hidden");
   }
   const visibility = new IntersectionObserver(

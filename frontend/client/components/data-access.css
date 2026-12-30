@@ -29,9 +29,14 @@
     @media (prefers-reduced-motion: no-preference) { transition: opacity 160ms ease; }
   }
 
-  &:is(:hover, :focus-visible):not(:disabled, [aria-disabled="true"]) {
+  @media (prefers-reduced-motion: no-preference) { transition: border-color 160ms ease; }
+
+  &:is(:hover, :focus-visible):not(:disabled, [aria-disabled="true"], [data-state="inactive"]) {
     color: hsl(var(--vermilion));
+    z-index: 1;
     &::before { opacity: 1; }
+    /* The lines above and below a raised card go at once and fade back with it. */
+    &, & + .data-access { border-color: transparent; transition: none; }
   }
 }
 

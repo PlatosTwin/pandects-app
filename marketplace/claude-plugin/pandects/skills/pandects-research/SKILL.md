@@ -29,7 +29,14 @@ text, a clause-family taxonomy, extracted tax clauses and year-by-year trends.
   and read the clause text before you state a conclusion.
 - Industry filters take NAICS codes, not labels. Price filters take bucket labels such as
   `"1B - 2B"`.
-- Give the user the SEC filing `url` for each agreement you cite.
+- Link each section, tax clause or agreement you cite to its `pandects_url`. The link for a
+  section or a tax clause opens the agreement on pandects.org at that section.
+- Also give the user the SEC filing `url` for each agreement you cite. The agreement tools
+  return it. In `search_sections`, request `metadata=["url"]`. For results from `get_section`
+  or `search_tax_clauses`, pass each `agreement_uuid` to `get_agreement` or
+  `get_agreements_batch`.
+- If you pass `fields` to `search_agreements` or `list_agreements`, include `pandects_url` and
+  `url`.
 
 ## Feedback
 

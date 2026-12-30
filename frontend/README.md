@@ -70,8 +70,8 @@ Set titles, descriptions, robots policies and sitemap membership in `shared/rout
 The Agreement Index, Trends and Leaderboards routes ship the default tables from
 `client/data/`. The monthly production restore runs `npm run capture:insights`
 automatically. It checks the public changelog and all five API responses against
-the local download snapshot and reconciles the totals before writing. Commit the
-three JSON files with the verified downloads and changelog. See [failure recovery](../bulk/README.md#failure-recovery)
+the local download snapshot and reconciles the totals before writing. It also
+refreshes the figures for the home page's example agreement. Commit the four JSON files with the verified downloads and changelog. See [failure recovery](../bulk/README.md#failure-recovery)
 if only the figures need a retry. Run `npm run build` with
 `VITE_API_BASE_URL=https://api.pandects.org` to check the resulting HTML.
 Builds need no API access. The browser refreshes the figures from the API.
@@ -79,6 +79,16 @@ Builds need no API access. The browser refreshes the figures from the API.
 The [60-agreement CSV](public/sample/pandects-agreements-2026-12-26.csv) is a dated
 example. Its generator (`node scripts/sample-agreements.mjs`) only runs against
 the December 26, 2026 release. Keep that URL stable across monthly updates.
+
+The home page shows six sections of one agreement, Cisco's purchase of Splunk.
+`client/data/example-agreement.json` holds the opening section, the topics and
+the words that support them. `client/data/example-agreement-text.json` holds all
+six sections and the SEC filing's own HTML, and loads when a visitor uses the
+viewer. The filing does not change, so these files need no monthly update.
+`client/data/example-agreement-counts.json` holds the topic counts and the rows of
+the results table. `npm run capture:insights` refreshes it, and the page hides
+counts from an older release. The API serves this agreement in full to everyone
+(`OPEN_AGREEMENT_UUIDS` in `backend/services/redaction.py`).
 
 ## API types
 

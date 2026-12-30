@@ -722,6 +722,30 @@ class AgreementRoutesTests(MainRoutesTestCase):
             {"error": "bad_request", "message": "neighborSections must be between 0 and 5."},
         )
 
+    def test_open_agreement_is_readable_in_full_by_everyone(self):
+        payload = self._seed_reader_index()
+        client = self.app.test_client()
+        with patch("backend.services.redaction.OPEN_AGREEMENT_UUIDS", frozenset({"a1"})):
+            for query in ("", f"?focus_section_uuid={self._KEEP}&neighbor_sections=0"):
+                with self.subTest(query=query):
+                    body = client.get(f"/v1/agreements/a1{query}").get_json()
+                    self.assertNotIn("is_redacted", body)
+                    self.assertNotIn("[REDACTED]", body["xml"])
+                    index = client.get(f"/v1/agreements/a1/reader-index{query}")
+                    self.assertEqual(index.get_json(), payload)
+                    self.assertEqual(index.headers["ETag"], 'W/"2-0.4.0"')
+            other = client.get("/v1/agreements/a2").get_json()
+            self.assertTrue(other["is_redacted"])
+        # The exception is for that agreement only while it is listed.
+        self.assertTrue(client.get("/v1/agreements/a1").get_json()["is_redacted"])
+
+    def test_open_agreement_ids_match_in_either_case(self):
+        from backend.services.redaction import OPEN_AGREEMENT_UUIDS, is_open_agreement
+
+        self.assertEqual(OPEN_AGREEMENT_UUIDS, {"0fda38e0-7c88-50ad-ae06-b69ce29d868e"})
+        self.assertTrue(is_open_agreement(" 0FDA38E0-7C88-50AD-AE06-B69CE29D868E "))
+        self.assertFalse(is_open_agreement("a1"))
+
     _KEEP = "00000000-0000-0000-0000-000000000001"
     _HIDE = "00000000-0000-0000-0000-000000000003"
 

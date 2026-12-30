@@ -602,6 +602,19 @@ unreleased:
     ?focusSectionUuid=<section_uuid> to it to link to a section. In search_agreements and
     list_agreements, pandects_url is also a value for fields. If your client reports an
     unexpected field, reconnect so that it loads the current tool list.
+- type: api
+  severity: minor
+  summary: 'The API and MCP can return the sources of the deal details.'
+  details: >
+    Pass include_sources=true to GET /v1/agreements/{agreement_uuid} or to the MCP tool
+    get_agreement. The response then has sources, with a link, publication date,
+    location, and supporting text, and uncited_fields, the deal details that have a value
+    but no source. The text can be shortened or paraphrased, or be a comment, so check it
+    against the link before you quote it. The data comes from metadata_sources in the
+    agreements table, which the database download already has. Each source names a
+    response field: for example, purchase_price.cash in the table is
+    transaction_price_cash in sources. The model key is null when the model was not
+    recorded, as for all sources until now.
 - type: mcp
   severity: minor
   summary: "submit_feedback is now user-initiated: the server asks the agent to send feedback only when the user asks or agrees; the tool's inputs and outputs are unchanged."
