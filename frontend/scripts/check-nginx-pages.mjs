@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import http from "node:http";
+import https from "node:https";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -22,7 +23,31 @@ const page = {
 };
 let down = false;
 const requests = [];
-const api = http.createServer((request, response) => {
+
+const docker = (...args) => execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
+// The address of this computer, as the container sees it.
+const address = process.platform === "linux"
+  ? docker("network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}")
+  : docker("run", "--rm", "--entrypoint", "getent", "nginx", "ahostsv4", "host.docker.internal").split(/\s/)[0];
+
+// A chain as long as the live API's. nginx checks it, and refuses a chain
+// that is longer than the config allows.
+const certs = fs.mkdtempSync(path.join(os.tmpdir(), "nginx-pages-"));
+const openssl = (...args) => execFileSync("openssl", args, { cwd: certs, stdio: "pipe" });
+openssl("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "2",
+  "-subj", "/CN=root", "-keyout", "0.key", "-out", "0.crt", "-addext", "basicConstraints=critical,CA:TRUE");
+for (let level = 1; level <= 5; level += 1) {
+  const leaf = level === 5;
+  fs.writeFileSync(path.join(certs, "ext"), leaf ? `subjectAltName=IP:${address}` : "basicConstraints=critical,CA:TRUE");
+  openssl("req", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
+    "-subj", `/CN=${leaf ? "api" : `ca${level}`}`, "-keyout", `${level}.key`, "-out", "csr");
+  openssl("x509", "-req", "-in", "csr", "-CA", `${level - 1}.crt`, "-CAkey", `${level - 1}.key`,
+    "-set_serial", String(level), "-days", "2", "-extfile", "ext", "-out", `${level}.crt`);
+}
+const pem = (name) => fs.readFileSync(path.join(certs, name), "utf8");
+const tls = { key: pem("5.key"), cert: [5, 4, 3, 2, 1].map((level) => pem(`${level}.crt`)).join("") };
+
+const api = https.createServer(tls, (request, response) => {
   requests.push(request);
   const { pathname, search } = new URL(request.url, "http://api");
   const body = {
@@ -39,7 +64,6 @@ const api = http.createServer((request, response) => {
 });
 await new Promise((resolve) => api.listen(0, "0.0.0.0", resolve));
 
-const docker = (...args) => execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
 const setup = fs.readFileSync(path.join(root, "Dockerfile"), "utf8").match(/^RUN (sed .*nginx\.conf)$/m)[1];
 const mounts = {
   "dist/spa": "/usr/share/nginx/html",
@@ -47,11 +71,13 @@ const mounts = {
   "dist/nginx/pages.js": "/etc/nginx/njs/pages.js",
   "nginx/pages-api.conf.template": "/etc/nginx/templates/pages-api.conf.template",
 };
+
 const container = docker(
-  "run", "-d", "-p", "127.0.0.1::80", "--add-host", "host.docker.internal:host-gateway",
+  "run", "-d", "-p", "127.0.0.1::80",
   ...Object.entries(mounts).flatMap(([from, to]) => ["-v", `${path.join(root, from)}:${to}:ro`]),
   "-e", "NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1",
-  "-e", `PAGES_API_ORIGIN=http://${process.platform === "linux" ? docker("network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}") : "host.docker.internal"}:${api.address().port}`,
+  "-v", `${path.join(certs, "0.crt")}:/etc/ssl/certs/ca-certificates.crt:ro`,
+  "-e", `PAGES_API_ORIGIN=https://${address}:${api.address().port}`,
   "--entrypoint", "sh", "nginx", "-c", `${setup} && exec /docker-entrypoint.sh nginx -g 'daemon off;'`,
 );
 try {
@@ -117,4 +143,5 @@ try {
   docker("rm", "-f", container);
   api.close();
   api.closeAllConnections();
+  fs.rmSync(certs, { recursive: true });
 }
