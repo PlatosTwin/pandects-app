@@ -422,6 +422,25 @@ class AccentTests(unittest.TestCase):
                         self.assertIn(shown + ", as agent", snippet)
 
 
+class QuotedSnippetTests(unittest.TestCase):
+    def test_matched_terms_hold_only_whole_words_that_the_snippet_shows(self):
+        from backend.services.snippets import quoted_snippet
+
+        quote = "Parent shall pay to the Company, by wire transfer of same day funds, a fee of $25,000,000 (the “Parent Termination Fee”)"
+        text = f"{'Background words. ' * 20}{quote} within two Business Days."
+        cuts = set()
+        for max_chars in range(120, 260):
+            with self.subTest(max_chars=max_chars):
+                snippet, matched = quoted_snippet(text, quotes=[quote], max_chars=max_chars)
+                self.assertEqual(len(matched), 1)
+                self.assertIn(matched[0], snippet)
+                self.assertTrue(quote.startswith(matched[0]))
+                self.assertRegex(quote[len(matched[0]):], r"^(\W|$)")
+                cuts.add(matched[0])
+        self.assertIn(quote.rstrip("”)"), cuts)
+        self.assertGreater(len(cuts), 5)
+
+
 class TextMatchSnippetTests(unittest.TestCase):
     """Text search snippets for agreement previews and MCP section results."""
 

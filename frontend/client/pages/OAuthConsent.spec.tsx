@@ -220,4 +220,17 @@ describe("OAuthConsent", () => {
     expect(url.searchParams.get("deny")).toBeNull();
     expect(url.searchParams.get("code_challenge")).toBe("challenge");
   });
+
+  it("does not send the browser to the app after the person left the page", async () => {
+    registration("Codex MCP", ["https://codex.example.com/callback"]);
+    let grant!: () => void;
+    authApi.grantOAuthConsent.mockReturnValue(new Promise<void>(resolve => { grant = resolve; }));
+    const { unmount } = renderConsent();
+    fireEvent.click(await screen.findByText("Allow"));
+    unmount();
+    grant();
+    await Promise.resolve();
+    await new Promise(resolve => setTimeout(resolve));
+    expect(assigned).toBeNull();
+  });
 });

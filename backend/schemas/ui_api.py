@@ -330,7 +330,7 @@ class FilterOptionsResponseSchema(Schema):
 
 
 class FilterOptionValuesQueryArgsSchema(Schema):
-    query = fields.Str(metadata={"description": "Case-insensitive prefix."})
+    query = fields.Str(metadata={"description": "The start of any word of the name. Names that start with it come first."})
     limit = fields.Int(
         metadata={"description": "Maximum values to return (clamped to 1-200; default 100)."}
     )

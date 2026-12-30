@@ -4,7 +4,7 @@
 
 - [Connect via MCP](https://docs.pandects.org/docs/mcp/setup) to use Pandects in Claude, ChatGPT or Codex.
 - [Use the REST API](https://docs.pandects.org/docs/guides/getting-started) to query deals and sections as JSON. See the [example notebooks](examples/README.md).
-- [Download the database](https://pandects.org/bulk-data) to work with a MariaDB snapshot. See the [table and column reference](https://docs.pandects.org/docs/guides/bulk-data-schema).
+- [Download the database](https://pandects.org/bulk-data) to work with a MariaDB snapshot. See the [table reference](https://docs.pandects.org/docs/guides/bulk-data-schema).
 
 To contribute, start with the [local setup](#public-safe-local-mode-quickstart). You can run the tests, web app and docs without a MariaDB snapshot or production credentials.
 

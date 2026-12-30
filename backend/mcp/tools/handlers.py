@@ -18,7 +18,6 @@ from backend.services.filtering import (
     INDUSTRY_FILTER_FIELDS,
     agreement_filter_predicates,
     agreement_is_public_eligible_expr,
-    escape_like_literal,
     is_filing_year_query,
 )
 from backend.mcp.tools.args_schemas import (
@@ -80,6 +79,7 @@ from backend.mcp.tools.shared import (
     _project_result_fields,
     _ranked_taxonomy_matches,
     _taxonomy_coverage,
+    company_query_note,
     replaced_taxonomy_id_note,
     unrecognized_standard_ids_note,
 )
@@ -108,6 +108,7 @@ from backend.services.agreements.filter_options import (
 from backend.services.agreements.metadata import to_float_or_none
 from backend.services.agreements.search import order_agreements
 from backend.services.agreements.sources import agreement_sources
+from backend.services.company_names import matching_company_names
 from backend.services.dumps import with_dump_version
 from backend.services.reference_labels import (
     industry_labels_for,
@@ -117,9 +118,10 @@ from backend.services.reference_labels import (
 )
 from backend.services.redaction import redact_agreement_xml
 from backend.services.sections_service import SectionIndexUnavailable, run_sections
-from backend.services.snippets import text_match_patterns, text_match_snippet
+from backend.services.snippets import quoted_snippet, text_match_patterns, text_match_snippet
 from backend.services.taxonomy_service import (
     TAXONOMY_COVERAGE_NOTE,
+    label_quotes,
     labeled_agreement_uuids,
     names_tax_representation,
     taxonomy_total_note,
@@ -294,7 +296,7 @@ def _filter_value_notes(deps: AgreementsDeps, parsed_args: dict[str, object]) ->
         if field in COUNSEL_FILTER_FIELDS:
             source = "Find the exact firm name with get_counsel_catalog(query=...)."
         elif field in ("target", "acquirer"):
-            source = "The filter needs the full name. Find it with search_agreements(query=...), which matches the start of a name."
+            source = "The filter needs the full name. Find it with search_agreements(query=...), which matches the start of any word in a name."
         else:
             option_field = next(key for key, parameter in _FILTER_OPTION_PARAMETERS.items() if parameter == field)
             source = f'See the valid values with list_filter_options(fields=["{option_field}"]).'
@@ -557,6 +559,7 @@ def _search_agreements(
         agreements.url,
         agreements.verified,
         agreements.transaction_price_total,
+        agreements.deal_status,
         _section_count_column(deps),
     )
 
@@ -568,16 +571,15 @@ def _search_agreements(
     ):
         q = q.filter(predicate)
 
+    company_names: set[str] | None = None
     if query:
         if is_filing_year_query(query):
             q = q.filter(year_expr == int(query))
         else:
-            like = f"{escape_like_literal(query)}%"
-            filters = or_(
-                agreements.target.ilike(like, escape="!"),
-                agreements.acquirer.ilike(like, escape="!"),
-            )
-            q = q.filter(filters)
+            targets = matching_company_names(deps, "targets", query)
+            acquirers = matching_company_names(deps, "acquirers", query)
+            company_names = {*targets, *acquirers}
+            q = q.filter(or_(agreements.target.in_(targets), agreements.acquirer.in_(acquirers)))
 
     section_uuid = cast(str | None, parsed_args["section_uuid"])
     standard_ids = [v for v in cast(list[str], parsed_args["standard_id"]) if v]
@@ -634,6 +636,8 @@ def _search_agreements(
         }
         if sort_by == "value" or "transaction_price_total" in requested_fields:
             item["transaction_price_total"] = to_float_or_none(row_map.get("transaction_price_total"))
+        if sort_by == "value" or "deal_status" in requested_fields:
+            item["deal_status"] = _json_compatible_value(row_map.get("deal_status"))
         page_items.append(item)
     _attach_pandects_urls(page_items)
     if _needs_counsel(requested_fields):
@@ -643,9 +647,19 @@ def _search_agreements(
     interpretation = _agreement_filter_interpretation(
         parsed_args,
         query=query,
+        query_note=(
+            None
+            if company_names is None
+            else company_query_note(query, name_count=len(company_names), total_count=total_count)
+        ),
         taxonomy_filters=taxonomy_filters,
         unrecognized_standard_ids=unrecognized_standard_ids,
     )
+    if sort_by == "value" and not parsed_args["deal_status"]:
+        cast(list[str], interpretation["notes"]).append(
+            "Pending and cancelled deals are included. Filter with deal_status, or "
+            + ("see it in each row." if not requested_fields or "deal_status" in requested_fields else "add it to fields.")
+        )
     cast(list[str], interpretation["notes"]).extend(_filter_value_notes(deps, parsed_args))
     response = {
         "results": results,
@@ -1344,17 +1358,32 @@ def _search_sections(
     )
     results = cast(list[dict[str, object]], response.get("results", []))
 
+    interpretation = cast(dict[str, object], response["interpretation"])
+    notes = cast(list[str], interpretation["notes"])
+    requested_standard_ids = [v for v in cast(list[str], parsed_args["standard_id"]) if v]
+
     # Snippets require source XML; derive them before optional XML is dropped.
     if include_snippet:
         patterns = (
             text_match_patterns(text_query, parsed_args["text_match_mode"])
             if text_query and not snippet_focus_terms else None
         )
+        quotes: dict[str, list[str]] | None = None
+        if requested_standard_ids and patterns is None and not snippet_focus_terms:
+            found = {sid for item in results for sid in cast(list[str], item["standard_id"])}
+            quotes = label_quotes(
+                [cast(str, item["section_uuid"]) for item in results],
+                found.intersection(expand_taxonomy_standard_ids_cached(tuple(sorted(set(requested_standard_ids))))),
+            )
         for item in results:
             xml_text = _extract_text_from_xml(item.get("xml"))
             if patterns is not None:
                 snippet, matched_terms = text_match_snippet(
                     xml_text, patterns=patterns, max_chars=snippet_max_chars
+                )
+            elif quotes is not None:
+                snippet, matched_terms = quoted_snippet(
+                    xml_text, quotes=quotes.get(cast(str, item["section_uuid"]), []), max_chars=snippet_max_chars
                 )
             else:
                 snippet, matched_terms = _focused_snippet(
@@ -1366,6 +1395,11 @@ def _search_sections(
             monetary_values, monetary_values_truncated = _extract_monetary_values_with_truncation(xml_text)
             item["monetary_values"] = monetary_values
             item["monetary_values_truncated"] = monetary_values_truncated
+        if quotes is not None and any(not item["matched_terms"] for item in results):
+            notes.append(
+                "A snippet with empty matched_terms is the start of its section: the words that the label rests "
+                "on were not found there. Pass snippet_focus_terms to see another part."
+            )
 
     if not include_xml:
         for item in results:
@@ -1389,9 +1423,6 @@ def _search_sections(
     if "unique_agreement_count" in response:
         response["page_unique_agreement_count"] = response.pop("unique_agreement_count")
 
-    interpretation = cast(dict[str, object], response["interpretation"])
-    notes = cast(list[str], interpretation["notes"])
-    requested_standard_ids = [v for v in cast(list[str], parsed_args["standard_id"]) if v]
     if requested_standard_ids:
         _, unrecognized_standard_ids = _partition_known_standard_ids(
             agreements_deps, requested_standard_ids

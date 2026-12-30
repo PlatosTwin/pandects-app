@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-126 changes: 2 breaking, 54 notable, 70 minor.
+130 changes: 2 breaking, 56 notable, 72 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Schema | – | – | 1 | 1 |
+| Schema | – | – | 2 | 2 |
 | Data | – | 2 | – | 2 |
 | API | 1 | 22 | 23 | 46 |
-| MCP | 1 | 22 | 32 | 55 |
+| MCP | 1 | 24 | 33 | 58 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -36,7 +36,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (54)
+### Notable (56)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -244,6 +244,16 @@ the MCP surface. Machine-readable version:
 
   A match is canonical only if the concept is most of the label or a known name of the node. Before, one shared word was enough: "damages" was a direct fit for the waiver of consequential damages, and "vote" for the force-the-vote provision. Such matches are now a proxy. The concept_notes of get_server_capabilities agree with the tool on specific performance and antitrust efforts.
 
+- **MCP:** search_agreements finds a company by the start of any word in its name.
+
+  query matched only the start of a target or acquirer name, so "Kroger" and "Boeing" returned nothing for The Kroger Co. and The Boeing Co., and a buyer that was second in a list of names was missed. The query now also ignores accents, punctuation, and the difference between "and" and "&", "Company" and "Co.". Every earlier match stays. A note gives the number of matching names, and an empty answer says that it does not prove that there is no such deal and what to try next.
+
+  Spaces do not matter (ExxonMobil finds Exxon Mobil Corp.), and the usual company endings count as one: Microsoft Corporation finds Microsoft Corp. GET /v1/filter-options/target and /v1/filter-options/acquirer match the same way, with the names that start with the query first.
+
+- **MCP:** search_sections centers a snippet on the words that the label rests on.
+
+  With standard_id, include_snippet=true, and no text_query or snippet_focus_terms, each snippet was the start of its section, which often does not name the subject: no snippet of 50 for ma.mae.definition named a material adverse effect. The snippet now shows the quoted words that support the label, and matched_terms holds them. If a section does not have them, the snippet stays the start of the section, and a note says so. An explicit snippet_focus_terms or a text_query works as before.
+
 - **Docs:** Distinguish sponsor control of a target from the role of a private equity buyer.
 
   The app, REST API, and MCP descriptions now distinguish the two flags. A sponsor must own a majority of the target or control it for target_pe. For acquirer_pe, the buyer must be a sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name has acquirer_pe set to zero. This clarification leaves the data and filters unchanged.
@@ -288,13 +298,19 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (70)
+### Minor (72)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
   section_taxonomy_labels has two new columns. model is the exact ID of the AI model that made the label. fixed_by is the model whose review changed or added it, and is NULL for the other labels. When a review changed the concept, fixed_by chose the current one and model still names the first reader. The labels themselves did not change.
 
   **Tables:** `section_taxonomy_labels`
+
+- **Schema:** A citation in metadata_sources can have no quote, and new ones say whether the quote was checked.
+
+  In agreements.metadata_sources, a citation can now have no excerpt. The link still supports the value. New citations have quote_check: exact when the quote was found word for word in the saved text of the agreement, or no saved copy when the source was not saved and the quote was not checked.
+
+  **Tables:** `agreements`
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -509,6 +525,12 @@ the MCP surface. Machine-readable version:
 - **MCP:** search_agreements can sort by deal value.
 
   sort_by=value sorts as GET /v1/search/agreements does, with missing values last in either direction, and adds transaction_price_total to each row.
+
+- **MCP:** search_agreements returns deal_status, and tools without arguments refuse a filter.
+
+  fields accepts deal_status. With sort_by=value, each row has deal_status unless fields leaves it out, and a note says that pending and cancelled deals are included if there is no deal_status filter.
+
+  A tool that takes no arguments, such as get_agreements_summary, now refuses a search filter. Before, get_agreements_summary with a year ignored it and answered for the whole dataset.
 
 - **Docs:** Clarify when the API returns the release hash.
 
