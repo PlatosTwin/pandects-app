@@ -7,6 +7,7 @@ import os
 import signal
 import subprocess
 import time
+import unicodedata
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -357,11 +358,32 @@ def send_pandects_auth_email(
 
 
 _WELCOME_DELAY_MINUTES = 7
+_MAX_GREETING_NAME_LENGTH = 40
+
+
+def _is_name_word(word: str) -> bool:
+    """Letters, with an apostrophe or a hyphen between them. A dot only ends a word or an initial."""
+    core = word.rstrip(".,")
+    if "." in core and any(len(part) != 1 for part in core.split(".")):
+        return False
+    letters = [ch for ch in core if ch not in ".'\u2019-"]
+    return bool(letters) and all(unicodedata.category(ch)[0] in "LM" for ch in letters)
+
+
+def _greeting_name(full_name: str | None) -> str | None:
+    """The first name, or None when the text is no plain name, such as a web address.
+
+    Anyone can type any text as a name at sign-up.
+    """
+    words = full_name.split() if full_name else []
+    if not words or len(words[0]) > _MAX_GREETING_NAME_LENGTH:
+        return None
+    return words[0].rstrip(",") if all(_is_name_word(word) for word in words) else None
 
 
 def send_welcome_email(*, to_email: str, name: str | None) -> None:
     year = str(datetime.now(timezone.utc).year)
-    display_name = (name.strip().split()[0] if isinstance(name, str) and name.strip() else None) or "there"
+    display_name = _greeting_name(name) or "there"
     html, text = render_react_email_template(
         template_name="welcome",
         props={"NAME": display_name, "YEAR": year},
