@@ -253,13 +253,16 @@ def budgeted_exact_count(
     cached_exact_query_count: Any,
     query: Any,
     cache_key: str | None,
+    failure_key: str | None = None,
 ) -> int | None:
     """Exact COUNT(*) under the text-count time budget, or None when it cannot fit.
 
-    A count that blew the budget once is remembered per ``cache_key`` and not
-    retried on later pages of the same search.
+    A count that blew the budget once is remembered and not retried on later pages
+    of the same search. ``failure_key`` remembers that apart from ``cache_key``, for
+    a count that nobody asked for: its timeout must not refuse a requested count.
     """
-    if _count_known_unaffordable(cache_key):
+    failure_key = failure_key or cache_key
+    if _count_known_unaffordable(failure_key):
         return None
     try:
         budgeted = query.execution_options(
@@ -270,7 +273,7 @@ def budgeted_exact_count(
         if not is_text_plan_exhausted_error(exc):
             raise
         db.session.rollback()
-    _remember_count_unaffordable(cache_key)
+    _remember_count_unaffordable(failure_key)
     return None
 
 

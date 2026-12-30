@@ -122,7 +122,7 @@ the MCP surface. Machine-readable version:
 
 - **API:** The default total of a phrase search is exact more often, and an upper bound is marked as low reliability.
 
-  For text_match_mode=phrase, GET /v1/sections and the MCP tool search_sections could report the number of sections that contain the words of the phrase in any order. For "S&P 500" that total was 21,455, and only 12 sections contain the phrase. The total is now exact for rare phrases. For common phrases, count_metadata.method is still fulltext_candidate_count, but planning_reliability is now low, not medium. Report that total as a maximum, or send count_mode=exact to count the phrase itself.
+  For text_match_mode=phrase, GET /v1/sections and the MCP tool search_sections could report the number of sections that contain the words of the phrase in any order. For "S&P 500" that total was 21,455, and only 12 sections contain the phrase. The total is now exact for rare phrases. For common phrases, count_metadata.method is still fulltext_candidate_count, but planning_reliability is now low, not medium. Report that total as a maximum, or send count_mode=exact to count the phrase itself. That count can time out for a very common phrase.
 
 - **API:** Phrase searches ignore accents, as the other match modes already do.
 

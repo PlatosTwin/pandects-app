@@ -19,7 +19,7 @@ from backend.services.filtering import (
     join_indexed_label_sections,
 )
 from backend.core.deps import AccessContextProtocol, AgreementsDeps, SectionsServiceDeps
-from backend.services.search_counts import build_search_count_cache_key, known_exact_count
+from backend.services.search_counts import build_search_count_cache_key, known_exact_count, remember_exact_count
 from backend.services.dumps import current_dump_version_token
 from backend.services.search_count_policy import (
     estimated_query_row_count,
@@ -227,7 +227,7 @@ def _sections_interpretation_payload(
             notes.append(
                 "The total is an upper bound. It counts the sections that contain the phrase's indexed "
                 "words in any order, so it can be far above the number of phrase matches. "
-                "Use count_mode=exact to count the phrase itself."
+                "Use count_mode=exact to count the phrase itself. That count can time out for a very common phrase."
             )
         else:
             notes.append("Counts are approximate under the current mode; use count_mode=exact when pagination certainty matters.")
@@ -493,6 +493,7 @@ def _section_total_count(
                     cached_exact_query_count=deps._cached_exact_query_count,
                     query=queries.count_query,
                     cache_key=count_cache_key,
+                    failure_key=f"{count_cache_key}:phrase-recount",
                 )
                 if phrase_total is not None:
                     return phrase_total, False, "query_count"
@@ -646,6 +647,8 @@ def _select_section_page(
     item_rows = page_rows[:page_size]
     matched_total = row_mapping_as_dict(item_rows[0]).get("matched_total") if item_rows else None
     if isinstance(matched_total, int):
+        # Another sort order, or a page past the end, can come from a plan without it.
+        remember_exact_count(count_cache_key, matched_total)
         total_count, total_count_is_approximate, count_method = matched_total, False, "query_count"
     else:
         total_count, total_count_is_approximate, count_method = _section_total_count(

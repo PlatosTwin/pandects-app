@@ -688,6 +688,7 @@ unreleased:
     now exact for rare phrases. For common phrases, count_metadata.method is still
     fulltext_candidate_count, but planning_reliability is now low, not medium. Report that
     total as a maximum, or send count_mode=exact to count the phrase itself.
+    That count can time out for a very common phrase.
 - type: api
   severity: notable
   summary: 'Phrase searches ignore accents, as the other match modes already do.'

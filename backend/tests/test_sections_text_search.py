@@ -21,7 +21,7 @@ from sqlalchemy.orm import Query, Session
 from backend.core.config import bounded_statement, configure_auth_bind, configure_main_db
 from backend.core.deps import SectionsServiceDeps
 from backend.models.main_db import Agreements, LatestSectionsSearch, SectionTextSearch
-from backend.services.search_counts import build_search_count_cache_key
+from backend.services.search_counts import build_search_count_cache_key, search_count_store
 from backend.services.search_count_policy import sections_total_count_metadata
 from backend.services.sections_service import run_sections
 from backend.services.text_search_plans import (
@@ -1464,16 +1464,13 @@ class PhraseTotalTests(unittest.TestCase):
     """The default total of a phrase search says what it counts."""
 
     def setUp(self) -> None:
-        reset_text_plan_cache()
+        for reset in (reset_text_plan_cache, search_count_store.clear):
+            reset()
+            self.addCleanup(reset)
 
-    def tearDown(self) -> None:
-        reset_text_plan_cache()
-
-    def _run(self, deps: MagicMock) -> dict[str, Any]:
-        return cast(
-            "dict[str, Any]",
-            run_sections(deps, ctx=_CTX, parsed_args=_parsed_args(text_query="S&P 500", page_size=5)),
-        )
+    def _run(self, deps: MagicMock, **args: object) -> dict[str, Any]:
+        parsed_args = _parsed_args(**{"text_query": "S&P 500", "page_size": 5, **args})
+        return cast("dict[str, Any]", run_sections(deps, ctx=_CTX, parsed_args=parsed_args))
 
     def test_the_fulltext_plan_carries_the_exact_phrase_total(self) -> None:
         query, with_total = _chained_query(), _chained_query()
@@ -1501,6 +1498,39 @@ class PhraseTotalTests(unittest.TestCase):
 
         self.assertEqual(response["total_count"], 838)
         self.assertEqual(response["count_metadata"]["planning_reliability"], "high")
+
+    def test_a_recount_that_times_out_leaves_the_requested_exact_count_open(self) -> None:
+        query = _chained_query()
+        query.all.return_value = [{}] * 6
+        deps = _service_deps(query)
+        deps._cached_exact_query_count.side_effect = [1431, _statement_timeout(), 1431]
+        for _ in range(2):  # the second page view does not repeat the recount
+            self.assertEqual(self._run(deps)["count_metadata"]["method"], "fulltext_candidate_count")
+        self.assertEqual(deps._cached_exact_query_count.call_count, 3)
+
+        deps._cached_exact_query_count.side_effect = None
+        deps._cached_exact_query_count.return_value = 838
+        response = self._run(deps, count_mode="exact")
+
+        self.assertEqual((response["total_count"], response["total_count_is_approximate"]), (838, False))
+
+    def test_the_total_of_the_fulltext_plan_serves_the_other_pages(self) -> None:
+        query, with_total = _chained_query(), _chained_query()
+        query.add_columns.return_value = with_total
+        query.all.side_effect = _statement_timeout()
+        with_total.all.return_value = [{"matched_total": 12}] * 6
+        deps = _service_deps(query)
+        self.assertEqual(self._run(deps)["total_count"], 12)
+
+        # The other plan serves these pages, without a total of its own.
+        reset_text_plan_cache()
+        query.all.side_effect = None
+        for rows, args in (([{}] * 6, {"sort_by": "target"}), ([], {"page": 40})):
+            with self.subTest(args=args):
+                query.all.return_value = rows
+                response = self._run(deps, **args)
+                self.assertEqual((response["total_count"], response["total_count_is_approximate"]), (12, False))
+        deps._cached_exact_query_count.assert_not_called()
 
     def test_many_candidates_are_an_upper_bound_of_low_reliability(self) -> None:
         query = _chained_query()

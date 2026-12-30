@@ -104,12 +104,12 @@ Both filters accept `true` and `false`. Responses use `1` for yes, `0` for no, a
 
 Use `page` on both search endpoints. To search tax clauses, use `/v1/tax-clauses` with `tax_standard_id` and repeat `year` for each filing year.
 
-Keep the filters, sort order, and page size fixed. While `has_next` is true, pass `next_num` as `page`. With `text_query`, page 100 is the last page you can request. Without it, the largest `page` value is 10,000,000. If more results remain, split the search into filing date ranges or use the [bulk download](https://pandects.org/bulk-data). Each range includes `filed_after` and excludes `filed_before`.
+Keep the filters, sort order, and page size fixed. While `has_next` is true, pass `next_num` as `page`. With `text_query`, page 100 is the last page you can request. If more results remain, split the search into filing date ranges or use the [bulk download](https://pandects.org/bulk-data). Each range includes `filed_after` and excludes `filed_before`. Without `text_query`, the largest `page` value is 10,000,000.
 
 `total_count` counts agreements on `/v1/search/agreements` and sections on `/v1/sections`. Both searches require the agreement's latest XML to be verified. Even with `count_mode=exact`, check `total_count_is_approximate`. If it is true, `count_metadata.method` tells you what the total is.
 
 - `filtered_lower_bound` is a minimum. The count did not finish in time.
-- `fulltext_candidate_count` is a maximum. For a common phrase, `/v1/sections` counts the sections that contain the indexed words of the phrase in any order. This number can be far above the number of matches. Send `count_mode=exact` to count the phrase itself.
+- `fulltext_candidate_count` is a maximum. For a common phrase, `/v1/sections` counts the sections that contain the indexed words of the phrase in any order. This number can be far above the number of matches. Send `count_mode=exact` to count the phrase itself. That count can time out for a very common phrase.
 - `table_estimate` is an estimate from the database.
 
 For a [list of agreements](../pandects/list-agreements.api.mdx) without a clause or text search, use `/v1/agreements`. Pass `next_cursor` as `cursor` while `has_next` is true. This endpoint accepts up to 100 rows per page. Use `/v1/search/agreements` for `standard_id` or `text_query`.
