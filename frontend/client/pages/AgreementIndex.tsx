@@ -5,6 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { AgreementIndexOverview } from "@/components/AgreementIndexOverview";
 import { BROWSE_DEALS_HREF } from "@/components/navigation-links";
 import { PageShell } from "@/components/PageShell";
+import { PublishedFiguresNote } from "@/components/PublishedFiguresNote";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAgreementSummary } from "@/hooks/use-agreement-summary";
@@ -57,8 +58,8 @@ function DatasetTotal({
 }
 
 export default function AgreementIndex() {
-  const { summary: live, isLoading: pending, error } = useAgreementSummary();
-  const summary = live ?? (pending ? release?.summary : undefined);
+  const { summary: live, isLoading: pending, error, refetch } = useAgreementSummary();
+  const summary = live ?? release?.summary;
   const coverageChanged = live && release && (
     live.processed_agreements !== release.summary.processed_agreements ||
     live.sections !== release.summary.sections ||
@@ -66,10 +67,10 @@ export default function AgreementIndex() {
   );
   const isLoading = pending && !summary;
   // Processed agreements are the ones users can browse and search.
-  const processed = error ? null : (summary?.processed_agreements ?? null);
-  const ingested = error ? null : (summary?.agreements ?? null);
-  const sections = error ? null : (summary?.sections ?? null);
-  const latestFilingDate = error ? null : (summary?.latest_filing_date ?? null);
+  const processed = summary?.processed_agreements ?? null;
+  const ingested = summary?.agreements ?? null;
+  const sections = summary?.sections ?? null;
+  const latestFilingDate = summary?.latest_filing_date ?? null;
 
   return (
     <PageShell
@@ -113,7 +114,8 @@ export default function AgreementIndex() {
             loading={isLoading}
           />
         </dl>
-        {error && (
+        {error && summary && !live && <PublishedFiguresNote onRetry={() => void refetch()} />}
+        {error && !summary && (
           <p className="mb-4 text-sm text-muted-foreground" role="status">
             Dataset totals are unavailable right now.
           </p>
