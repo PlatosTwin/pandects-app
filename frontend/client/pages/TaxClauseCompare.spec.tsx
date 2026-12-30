@@ -393,6 +393,6 @@ it.each([[60, "60"], [61, "top 60"]])("does not print the list limit as the tota
     // The other clause has the same runs in reverse order, so no longer phrase is shared.
     { ...clause("B", "transfer"), clause_text: clause_text.split(" the the ").map(run => run.replace(/^the | the$/g, "")).reverse().map(run => `the ${run} the`).join(" ") },
   ]);
-  expect(screen.getByRole("heading", { name: /^Common drafting phrases/ }).textContent).toBe(`Common drafting phrases${label}`);
+  expect(screen.getByRole("heading", { name: /^Common drafting phrases/ }).textContent).toBe(`Common drafting phrases ${label}`);
   expect(screen.getAllByRole("button", { name: /a\d+x b\d+x c\d+x/ })).toHaveLength(60);
 });

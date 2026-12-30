@@ -235,8 +235,8 @@ export default function TaxClauseCompare() {
         <section className="py-5">
           <div className="mb-2 flex min-h-8 items-center justify-between gap-2">
             <h2 className="text-sm font-semibold tracking-tight text-foreground sm:text-base">
-              Common drafting phrases
-              <span className="ml-2 text-sm font-normal tabular-nums text-muted-foreground">
+              Common drafting phrases{" "}
+              <span className="ml-1 text-sm font-normal tabular-nums text-muted-foreground">
                 {foundPhrases.length > MAX_PHRASES ? `top ${MAX_PHRASES}` : phrases.length}
               </span>
             </h2>
