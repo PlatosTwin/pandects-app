@@ -10,8 +10,7 @@ import { decorateReadingText } from "@/components/reader/reading-text";
 import type { ReadingOptions } from "@/components/reader/reader-preferences";
 import {
   TOC_SUBENTRY_START_RE,
-  extractAgreementTocTextChunks,
-  normalizeAgreementTableOfContentsText,
+  agreementTocRows,
 } from "@/lib/agreement-toc-text";
 import { createSectionMatcher, mapTextHits, markedSlice, type SectionHits } from "@/components/reader/search-highlights";
 import {
@@ -155,8 +154,7 @@ function renderAgreementTableOfContents(
   children: XMLNode[] | undefined,
   shared: SharedNodeProps,
 ) {
-  const textChunks = extractAgreementTocTextChunks(children);
-  const rows = normalizeAgreementTableOfContentsText(textChunks);
+  const rows = agreementTocRows(children);
 
   if (rows.length === 0) {
     return renderNodeList(children, 0, "tableOfContents", shared);

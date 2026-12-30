@@ -1,3 +1,4 @@
+import { createTocEntrySplitter } from "@/lib/agreement-toc-entries";
 import { decodeXmlEntities } from "@/lib/text-utils";
 import type { XMLNode } from "@/lib/xml-parser";
 
@@ -5,22 +6,21 @@ export interface NormalizedAgreementTocRow {
   kind: "entry" | "heading";
   text: string;
   pageNumber?: string;
+  /** The `<text>` element that starts with this row. */
+  source?: XMLNode;
 }
 
 const NON_BREAKING_CHARS_RE = /[\u00a0\u2007\u202f\u2060\ufeff]/g;
-const TOC_HEADER_LINE_RE = /^(?:TABLE OF CONTENTS|\(continued\)|Page)$/i;
+const TOC_HEADER_LINE_RE = /^(?:TABLE OF CONTENTS|\(?\s?continued\s?\)?|Pages?(?: No(?:s|umbers?)?\b ?\.?)?)$/i;
 const TOC_HEADING_LINE_RE = /^TABLE OF /i;
 const TOC_PAGE_NUMBER_RE = /^(?:\d{1,4}|[ivxlcdm]+)$/i;
-const TOC_TRAILING_PAGE_RE = /^(?<title>.*\S)(?<gap>\s+)(?<page>\d{1,4}|[ivxlcdm]+)$/i;
+const TOC_TRAILING_PAGE_RE = /^(?<title>.*\S)(?<gap>\s+|(?<=[.\u00b7\u2022\u2026]{3}))(?<page>\d{1,4}|[ivxlcdm]+)$/i;
 /** The space between a title and its page number: a wide gap, or a line of dots. */
 const TOC_PAGE_GAP_RE = /(?:\t|[.\u00b7\u2022\u2024\u2025\u2026]\s*)$/u;
 const TOC_BARE_LABEL_RE = /^(?:Page\s+)?(?:ARTICLE|Section|Annex|Exhibit|Schedule|Appendix)$/i;
 // Not "Schedule": "Disclosure Schedule 34" is an entry and its page.
 const TOC_NUMBERED_LABEL_RE = /\b(?:ARTICLE|Section)$/i;
 const TOC_DOT_LEADER_RE = /[.\u00b7\u2022\u2024\u2025\u2026\s]+$/u;
-const TOC_ENTRY_START_PATTERN =
-  "(?:TABLE OF CONTENTS|TABLE OF SCHEDULES AND EXHIBITS|\\(continued\\)|ARTICLE\\s+[IVXLCDM]+\\b|Section\\s+\\d+(?:\\.\\d+)*\\b|Annex\\s+[A-Z0-9]+\\b|Exhibit\\s+[A-Z0-9]+\\b|Schedule\\s+[A-Z0-9]+\\b|Appendix\\s+[A-Z0-9]+\\b)";
-const TOC_ENTRY_BREAK_RE = new RegExp(`\\s+(?=${TOC_ENTRY_START_PATTERN})`, "gi");
 export const TOC_SUBENTRY_START_RE =
   /^(?:Section|Annex|Exhibit|Schedule|Appendix|\d+(?:\.\d+)+)\b/i;
 
@@ -28,14 +28,19 @@ export function normalizeXmlText(content: string) {
   return decodeXmlEntities(content.replace(NON_BREAKING_CHARS_RE, " "));
 }
 
-export function normalizeAgreementTableOfContentsText(
-  textChunks: string[],
-): NormalizedAgreementTocRow[] {
+/** The rows of the printed table of contents, from the children of `<tableOfContents>`. */
+export function agreementTocRows(children: XMLNode[] | undefined): NormalizedAgreementTocRow[] {
   const rows: NormalizedAgreementTocRow[] = [];
   const seenHeadings = new Set<string>();
+  const splitEntries = createTocEntrySplitter();
 
-  for (const chunk of textChunks) {
-    const lines = normalizeAgreementTocChunk(chunk);
+  for (const { content, element } of tocTexts(children)) {
+    const lines = normalizeAgreementTocChunk(content, splitEntries);
+    let source = element;
+    const push = (row: NormalizedAgreementTocRow) => {
+      rows.push({ ...row, source });
+      source = undefined;
+    };
 
     for (const columns of lines) {
       const line = columns.replace(/\t/g, " ");
@@ -55,13 +60,19 @@ export function normalizeAgreementTableOfContentsText(
         const normalizedHeading = line.toUpperCase();
         if (!seenHeadings.has(normalizedHeading)) {
           seenHeadings.add(normalizedHeading);
-          rows.push({ kind: "heading", text: line });
+          push({ kind: "heading", text: line });
         }
         continue;
       }
 
       const entry = splitAgreementTocLine(columns);
-      rows.push({
+      if (!/[^\s.\u00b7\u2022\u2024\u2025\u2026]/u.test(entry.text)) {
+        // Only dots and a page number: the rest of the entry above.
+        const previousRow = rows.at(-1);
+        if (previousRow?.kind === "entry") previousRow.pageNumber ??= entry.pageNumber;
+        continue;
+      }
+      push({
         kind: "entry",
         text: entry.text,
         pageNumber: entry.pageNumber,
@@ -73,7 +84,7 @@ export function normalizeAgreementTableOfContentsText(
 }
 
 /** The lines of one chunk. A tab marks a gap wide enough to separate columns. */
-function normalizeAgreementTocChunk(content: string): string[] {
+function normalizeAgreementTocChunk(content: string, splitEntries: (line: string) => string[]): string[] {
   const normalized = normalizeXmlText(content)
     .replace(/[^\S\r\n]+/g, (gap) => (gap.length > 2 ? "\t" : " "))
     .replace(/\s*\n\s*/g, "\n")
@@ -83,36 +94,20 @@ function normalizeAgreementTocChunk(content: string): string[] {
     return [];
   }
 
-  const withEntryBreaks = normalized
-    .replace(
-      /^Page\s+(?=(?:ARTICLE|Section|Annex|Exhibit|Schedule|Appendix)\b)/i,
-      "Page\n",
-    )
-    .replace(TOC_ENTRY_BREAK_RE, "\n");
-
-  return withEntryBreaks
+  return normalized
     .split(/\n+/)
+    .flatMap((line) => splitEntries(line.trim()))
     .map((line) => line.trim())
     .filter(Boolean);
 }
 
-export function extractAgreementTocTextChunks(children: XMLNode[] | undefined): string[] {
-  if (!children) {
-    return [];
-  }
-
-  return children.flatMap((child) => {
-    if (child.type === "text") {
-      return child.content;
-    }
-
-    if (child.tagName !== "text" || !child.children) {
-      return [];
-    }
-
-    return child.children
-      .filter((grandchild) => grandchild.type === "text")
-      .map((grandchild) => grandchild.content);
+function tocTexts(
+  nodes: XMLNode[] | undefined,
+  element?: XMLNode,
+): Array<{ content: string; element?: XMLNode }> {
+  return (nodes ?? []).flatMap((node) => {
+    if (node.type === "text") return { content: node.content, element };
+    return node.tagName === "text" ? tocTexts(node.children, node) : [];
   });
 }
 
