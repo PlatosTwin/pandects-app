@@ -1444,6 +1444,29 @@ class AgreementRoutesTests(MainRoutesTestCase):
                     response = self.client.get(f"{path}?page={page}")
                     assert_error(self, response, invalid, "validation_error")
 
+    def test_agreement_search_remembers_a_plan_for_each_sort_order(self):
+        from backend.services import text_search_plans
+        from backend.services.agreements import search
+
+        self._seed_text_search_rows()
+        self.addCleanup(self._clear_text_search_rows)
+        keys = {}
+        with self._sqlite_text_search(), patch.object(
+            search, "fetch_with_text_plan_race", wraps=text_search_plans.fetch_with_text_plan_race
+        ) as race:
+            for sort_by in ("year", "target", "acquirer", "value"):
+                for direction in ("asc", "desc"):
+                    with self.subTest(sort_by=sort_by, direction=direction):
+                        response = self.client.get(
+                            f"/v1/search/agreements?text_query=termination+fee&sort_by={sort_by}&sort_direction={direction}"
+                        )
+                        self.assertEqual(response.status_code, 200)
+                        args = race.call_args.kwargs
+                        self.assertIsNotNone(text_search_plans._remembered_text_plan(args["cache_key"]))
+                        keys[sort_by, direction] = args["cache_key"]
+        self.assertNotEqual(keys["year", "asc"], keys["year", "desc"])
+        self.assertEqual(len(set(keys.values())), 3)
+
     def test_every_match_mode_ignores_accents_and_names_the_match(self):
         self._seed_text_search_rows()
         self.addCleanup(self._clear_text_search_rows)
@@ -1558,7 +1581,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
             self._sqlite_text_search(),
             patch.object(sections_service, "fulltext_slot", slot),
             patch.object(sections_service, "_hydrate_section_rows", fetch_details),
-            patch.object(sections_service, "_count_with_timeout_fallback") as count,
+            patch.object(sections_service, "_section_total_count") as count,
         ):
             for mode in ("all_terms", "any_terms"):
                 path = f"/v1/sections?text_query=termination+fee&text_match_mode={mode}&standard_id=s1&standard_id=s2"
