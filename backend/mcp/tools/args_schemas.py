@@ -93,11 +93,10 @@ class McpAgreementTrendsArgsSchema(Schema):
         load_default=list(_TRENDS_SECTIONS_DEFAULT),
         metadata={
             "description": (
-                "Subset of trend sections to return. Valid values: ownership, "
-                "target_industries, pairings, naics_catalog. Defaults to "
-                "[ownership, target_industries]. pairings (every industry-by-industry "
-                "cell) and naics_catalog (the full NAICS hierarchy) are large; request "
-                "them explicitly, or call get_naics_catalog for the catalog."
+                "Trend sections to return: ownership (the default), target_industries, pairings "
+                "(every industry-by-industry cell), and naics_catalog (the full NAICS hierarchy, as in "
+                "get_naics_catalog). target_industries and pairings have over a thousand rows of 100 to "
+                "200 characters each. Narrow target_industries with year_min and year_max."
             ),
         },
     )
@@ -328,6 +327,12 @@ class McpFilterOptionsArgsSchema(Schema):
         ma_fields.List(
             ma_fields.Str(validate=validate.OneOf(list(_FILTER_OPTIONS_FIELDS))),
             load_default=[],
+            metadata={
+                "description": (
+                    "Groups to return. Omit for every group except the long name lists (targets, "
+                    "acquirers, target_counsels, acquirer_counsels), which you request by name."
+                ),
+            },
         ),
     )
 

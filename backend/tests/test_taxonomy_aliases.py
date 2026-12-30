@@ -14,7 +14,7 @@ import yaml
 
 from backend.mcp.tools import shared
 from backend.mcp.tools.shared import _TaxonomyEntry, _match_form
-from backend.mcp.tools.taxonomy_aliases import TAXONOMY_ALIASES, UNLABELED_GROUP_IDS
+from backend.mcp.tools.taxonomy_aliases import NARROWER_ALIASES, TAXONOMY_ALIASES, UNLABELED_GROUP_IDS
 
 _PACK_ROOT = Path(__file__).resolve().parents[2] / "etl" / "taxonomy"
 _PACK_BY_TAXONOMY = {"clauses": "ma", "tax_clauses": "tax"}
@@ -55,6 +55,9 @@ _CLAUSE_CASES = (
     ("sandbagging", "ma.indemn.sandbagging"),
     ("fraud carveout", "ma.def.fraud"),
     ("fraud carve-out", "ma.def.fraud"),
+    ("fraud exception", "ma.def.fraud"),
+    ("fiduciary termination right", "ma.termination.right.superior_proposal"),
+    ("benefit of the bargain", "ma.termination.willful_breach_liability"),
     ("working capital adjustment", "ma.price_adjustment.mechanism"),
     ("debt financing cooperation", "ma.financing.cooperation"),
     ("guaranties", "ma.financing.limited_guarantee"),
@@ -77,11 +80,35 @@ _TAX_CASES = (
     ("straddle periods", "tax.nav.indemnity.straddle"),
     ("tax contests", "tax.nav.compliance.contests"),
     ("FIRPTA", "tax.rep.firpta"),
+    ("FIRPTA certificate", "tax.withholding.form_delivery"),
     ("Section 382", "tax.attribute.section_382"),
     ("tax-free reorganization", "tax.treatment.reorganization"),
     ("purchase price allocation", "tax.nav.deal.allocation"),
     ("tax refunds", "tax.refund.ownership"),
     ("net operating losses", "tax.attribute.nol"),
+)
+# The cases above whose label covers more than the concept.
+_PROXY_CONCEPTS = frozenset(
+    {
+        "specific performance",
+        "drag-along",
+        "HSR",
+        "HSR filing",
+        "hell or high water",
+        "CFIUS",
+        "fraud carveout",
+        "fraud carve-out",
+        "fraud exception",
+        "benefit of the bargain",
+        "working capital adjustment",
+        "limited guaranty",
+        "reasonable best efforts",
+        "338(h)(10)",
+        "338(h)(10) election",
+        "336(e)",
+        "section 336(e) election",
+        "FIRPTA certificate",
+    }
 )
 
 
@@ -127,8 +154,82 @@ class TaxonomyAliasTests(unittest.TestCase):
                     matches = suggest(concept, taxonomy)
                     ranked = [match["standard_id"] for match in matches]
                     self.assertEqual(ranked[0], expected, ranked)
-                    self.assertEqual(matches[0]["fit"], "canonical")
+                    self.assertEqual(matches[0]["fit"], "proxy" if concept in _PROXY_CONCEPTS else "canonical")
                     self.assertEqual(matches[0]["confidence"], "high")
+
+    def test_a_label_broader_than_the_concept_says_so(self) -> None:
+        for concept, taxonomy, expected in (
+            ("section 338(h)(10) election", "tax_clauses", "tax.election.338h10"),
+            ("Section 338", "tax_clauses", "tax.election.338h10"),
+            ("W-9", "tax_clauses", "tax.withholding.form_delivery"),
+            ("reasonable best efforts", "clauses", "ma.efforts.general"),
+            # The label of another node holds the word too, and does not come first.
+            ("waiver", "clauses", "ma.amendment"),
+        ):
+            with self.subTest(concept=concept):
+                matches = suggest(concept, taxonomy)
+                self.assertEqual((matches[0]["standard_id"], matches[0]["fit"]), (expected, "proxy"))
+                self.assertIn("broader than the concept", str(matches[0]["scope_note"]))
+                coverage, note = shared._taxonomy_coverage(matches)
+                self.assertEqual(coverage, "proxy")
+                self.assertIn("broader than the concept", note)
+
+    def test_a_concept_inside_one_part_of_a_combined_label_is_a_proxy(self) -> None:
+        for concept, taxonomy, expected in (
+            ("paying agent", "clauses", "ma.exchange.procedures"),
+            ("fractional shares", "clauses", "ma.exchange.procedures"),
+            ("counterparts", "clauses", "ma.severability"),
+            ("severability", "clauses", "ma.severability"),
+            ("compliance with laws", "clauses", "ma.rep.compliance_permits"),
+            ("permits", "clauses", "ma.rep.compliance_permits"),
+            ("remedies cumulative", "clauses", "ma.specific_performance"),
+            ("sanctions", "clauses", "ma.rep.anti_corruption_sanctions"),
+            ("trade controls", "clauses", "ma.rep.anti_corruption_sanctions"),
+            ("holdback", "clauses", "ma.indemn.escrow"),
+            ("NCTI", "tax_clauses", "tax.international.cfc"),
+            ("Subpart F", "tax_clauses", "tax.international.cfc"),
+        ):
+            with self.subTest(concept=concept):
+                first = suggest(concept, taxonomy)[0]
+                self.assertEqual((first["standard_id"], first["fit"]), (expected, "proxy"))
+        # The whole label, and a part that names all of it, are still a direct fit.
+        for concept, expected in (
+            ("Severability; Counterparts", "ma.severability"),
+            ("dissenting shares", "ma.exchange.dissenting_shares"),
+            ("merger consideration", "ma.consideration.merger_consideration"),
+        ):
+            with self.subTest(concept=concept):
+                first = suggest(concept, "clauses")[0]
+                self.assertEqual((first["standard_id"], first["fit"]), (expected, "canonical"))
+
+    def test_no_narrower_alias_repeats_a_part_of_its_label(self) -> None:
+        for taxonomy in _PACK_BY_TAXONOMY:
+            for entry in pack_entries(taxonomy):
+                parts = {_match_form(part) for part in shared._label_parts(entry)}
+                repeated = [
+                    alias
+                    for alias in NARROWER_ALIASES.get(entry.standard_id, ())
+                    if _match_form(alias) in parts
+                ]
+                self.assertEqual(repeated, [], entry.standard_id)
+
+    def test_the_other_taxonomy_is_named_when_its_label_is_broader(self) -> None:
+        from backend.mcp.tools import handlers
+
+        deps = MagicMock()
+
+        def entries(*, l1_model: object, **_: object) -> list[_TaxonomyEntry]:
+            return list(pack_entries("tax_clauses" if l1_model is deps.TaxClauseTaxonomyL1 else "clauses"))
+
+        with patch.object(shared, "_taxonomy_entries", side_effect=entries):
+            result = handlers._suggest_clause_families(
+                deps,
+                principal=MagicMock(scopes=frozenset({"sections:search"})),
+                payload={"concept": "338(h)(10) election"},
+            )
+        content = cast(dict[str, object], result.structured_content)
+        self.assertIn("call again with taxonomy='tax_clauses'", str(content["coverage_note"]))
+        self.assertIn("tax.election.338h10", str(content["coverage_note"]))
 
     def test_no_alias_is_the_label_of_another_node(self) -> None:
         # Only an equal name scores 1.0, so each label ranks its own node first
@@ -137,7 +238,7 @@ class TaxonomyAliasTests(unittest.TestCase):
             entries = pack_entries(taxonomy)
             node_by_label = {_match_form(entry.label): entry.standard_id for entry in entries}
             for entry in entries:
-                for alias in TAXONOMY_ALIASES.get(entry.standard_id, ()):
+                for alias in shared._taxonomy_alias_terms(entry):
                     owner = node_by_label.get(_match_form(alias), entry.standard_id)
                     self.assertEqual(owner, entry.standard_id, alias)
 
@@ -177,15 +278,18 @@ class TaxonomyAliasTests(unittest.TestCase):
 
     def test_every_alias_key_is_a_node(self) -> None:
         node_ids = {entry.standard_id for name in _PACK_BY_TAXONOMY for entry in pack_entries(name)}
-        self.assertEqual(sorted(set(TAXONOMY_ALIASES) - node_ids), [])
+        self.assertEqual(sorted({*TAXONOMY_ALIASES, *NARROWER_ALIASES} - node_ids), [])
 
     def test_an_alias_belongs_to_one_node(self) -> None:
         owners: dict[str, set[str]] = {}
-        for node_id, aliases in TAXONOMY_ALIASES.items():
-            for alias in aliases:
-                self.assertEqual(alias, alias.lower())
-                owners.setdefault(_match_form(alias), set()).add(node_id)
+        for aliases_by_node in (TAXONOMY_ALIASES, NARROWER_ALIASES):
+            for node_id, aliases in aliases_by_node.items():
+                for alias in aliases:
+                    self.assertEqual(alias, alias.lower())
+                    owners.setdefault(_match_form(alias), set()).add(node_id)
         self.assertEqual({alias: ids for alias, ids in owners.items() if len(ids) > 1}, {})
+        for node_id, aliases in NARROWER_ALIASES.items():
+            self.assertFalse(set(aliases) & set(TAXONOMY_ALIASES.get(node_id, ())), node_id)
 
     def test_the_tree_has_at_most_three_levels(self) -> None:
         # The served tables hold three levels, and the site and the API read no more.
