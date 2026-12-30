@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { ArrowRight, History } from "lucide-react";
 import { indexClauseTypeLabels } from "@/lib/clause-type-index";
 import type { ClauseTypeTree } from "@/lib/clause-types";
+import { returnFocusToSection } from "@/lib/restore-focus";
 import { buildSearchStateParams, createEmptySearchFilters } from "@/lib/url-params";
 import type { SearchMode, SearchQueryFilters } from "@shared/search";
 import { MODE_NOUNS, type RecentSearch } from "./search-ui";
@@ -122,7 +123,7 @@ export function SearchEmptyState({
   isLoadingStarters: boolean;
 }) {
   return (
-    <div className="space-y-8 py-2 sm:py-5">
+    <div ref={returnFocusToSection} className="space-y-8 py-2 sm:py-5">
       <div>
         <h2 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
           {mode === "tax" ? "Find tax clause precedents" : "Find clauses across agreements"}

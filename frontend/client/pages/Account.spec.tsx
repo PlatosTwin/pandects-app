@@ -278,8 +278,8 @@ describe("Account page", () => {
   it.each([
     { open: "", action: "Refresh", write: "GET /v1/auth/api-keys" },
     { open: "New key", action: "Create key", write: "POST /v1/auth/api-keys" },
-    { open: "Revoke", action: "Revoke key", write: "DELETE /v1/auth/api-keys/k1" },
-    { open: "Delete API key permanently", action: "Delete key", write: "DELETE /v1/auth/api-keys/k1/permanent" },
+    { open: "Revoke laptop (pdx_aaaa)", action: "Revoke key", write: "DELETE /v1/auth/api-keys/k1" },
+    { open: "Delete API key permanently: laptop (pdx_aaaa)", action: "Delete key", write: "DELETE /v1/auth/api-keys/k1/permanent" },
   ])("keeps focus on $action while it runs and sends it once", async ({ open, action, write }) => {
     await renderAccount(signedIn());
     if (open) fireEvent.click(screen.getAllByRole("button", { name: open })[0]);
@@ -299,9 +299,38 @@ describe("Account page", () => {
     expect(calls.slice(before).filter((call) => call.startsWith(write))).toHaveLength(1);
   });
 
+  it.each([
+    ["New key", "Create key"],
+    ["Revoke laptop (pdx_aaaa)", "Revoke key"],
+    ["Delete API key permanently: old CI (pdx_cccc)", "Delete key"],
+  ])("returns focus to %s on cancel, and to New key after the change", async (name, action) => {
+    await renderAccount(signedIn());
+    const start = () => {
+      const opener = screen.getAllByRole("button", { name })[0];
+      opener.focus();
+      fireEvent.click(opener);
+      return opener;
+    };
+    const opener = start();
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+
+    start();
+    const confirm = await screen.findByRole("button", { name: action });
+    // The next read has no row for the changed key.
+    if (action !== "Create key") keysBody = { keys: [] };
+    confirm.focus();
+    fireEvent.click(confirm);
+    if (action === "Create key") {
+      await screen.findByText("pdx_new_plaintext");
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    }
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "New key" })));
+  });
+
   it("revokes the chosen key after the confirm step", async () => {
     await renderAccount(signedIn());
-    fireEvent.click(within(screen.getByRole("table", { name: "Active API keys" })).getByRole("button", { name: "Revoke" }));
+    fireEvent.click(within(screen.getByRole("table", { name: "Active API keys" })).getByRole("button", { name: /^Revoke / }));
     await flush();
     const dialog = screen.getByRole("alertdialog");
     expect(dialog.textContent).toContain("This will immediately disable laptop.");
@@ -312,8 +341,8 @@ describe("Account page", () => {
   });
 
   it.each([
-    ["Active API keys", "Revoke", "Revoke key"],
-    ["Revoked API keys", "Delete API key permanently", "Delete key"],
+    ["Active API keys", /^Revoke /, "Revoke key"],
+    ["Revoked API keys", /^Delete API key permanently/, "Delete key"],
   ])("keeps a long name and the action reachable in the %s confirmation", async (table, open, action) => {
     const name = "W".repeat(120);
     keysBody = { keys: KEYS.keys.map((key) => ({ ...key, name })) };
@@ -330,7 +359,7 @@ describe("Account page", () => {
   it("deletes a revoked key permanently after the confirm step", async () => {
     await renderAccount(signedIn());
     const revoked = screen.getByRole("table", { name: "Revoked API keys" });
-    fireEvent.click(within(revoked).getByRole("button", { name: "Delete API key permanently" }));
+    fireEvent.click(within(revoked).getByRole("button", { name: "Delete API key permanently: old CI (pdx_cccc)" }));
     await flush();
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete key" }));
     await flush();
@@ -415,7 +444,7 @@ describe("Account page", () => {
     keysBody = { keys: [KEYS.keys[1]!] };
     fireEvent.click(
       within(screen.getByRole("table", { name: "Active API keys" })).getByRole("button", {
-        name: "Revoke",
+        name: /^Revoke /,
       }),
     );
     await flush();
@@ -454,7 +483,7 @@ describe("Account page", () => {
   it("does not show a revoked key as active if the next read fails", async () => {
     await renderAccount(signedIn());
     failKeys = true;
-    fireEvent.click(within(screen.getByRole("table", { name: "Active API keys" })).getByRole("button", { name: "Revoke" }));
+    fireEvent.click(within(screen.getByRole("table", { name: "Active API keys" })).getByRole("button", { name: /^Revoke / }));
     const dialog = await screen.findByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Revoke key" }));
     await screen.findByText("Account data unavailable");
