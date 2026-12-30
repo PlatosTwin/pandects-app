@@ -265,3 +265,11 @@ class ProviderUserTests(AuthFlowTestCase):
         self.assert_password_required(browser.open_link(mail))
         self.assertEqual(self.finish(browser, browser.open_link(mail, _CHOSEN_PASSWORD)), EMAIL)
         self.assert_only_password(_CHOSEN_PASSWORD, fail=(_FIRST_PASSWORD, "unknown-password-9"))
+
+    # -- letter case --------------------------------------------------------------------------
+
+    def test_a_google_user_gets_the_address_in_lower_case(self) -> None:
+        browser = Browser(self)
+        self.assertEqual(self.finish(browser, browser.sign_in_with_google(email="Victim@Example.COM")), EMAIL)
+        user = self.zitadel.users.popitem()[1]
+        self.assertEqual((user.login_name, user.email), (EMAIL, EMAIL))

@@ -947,6 +947,7 @@ class WebsiteAuthService:
             resolved_user_id = None
         if resolved_user_id is None:
             resolved_user_id = self._create_google_zitadel_user(
+                email=cast(str, verified_email),
                 raw_user=raw_user,
                 idp_id=idp_id,
                 external_subject=external_subject.strip(),
@@ -988,15 +989,15 @@ class WebsiteAuthService:
     def _create_google_zitadel_user(
         self,
         *,
+        email: str,
         raw_user: dict[Any, Any],
         idp_id: str,
         external_subject: str,
         email_proven: bool,
     ) -> str:
-        email = cast(str, raw_user.get("email"))
         display_name = raw_user.get("name")
         if not isinstance(display_name, str) or not display_name.strip():
-            display_name = email.strip()
+            display_name = email
         given_name = raw_user.get("given_name")
         family_name = raw_user.get("family_name")
         profile: dict[str, object] = {"displayName": display_name}
@@ -1005,10 +1006,10 @@ class WebsiteAuthService:
         if isinstance(family_name, str) and family_name.strip():
             profile["familyName"] = family_name.strip()
         create_payload: dict[str, object] = {
-            "username": email.strip(),
+            "username": email,
             "profile": profile,
             "email": {
-                "email": email.strip(),
+                "email": email,
                 "isVerified": True,
             },
             "idpLinks": [
@@ -1029,7 +1030,7 @@ class WebsiteAuthService:
             return user_id_candidate.strip()
 
         subject, _created = self._create_remote_user(
-            email=email.strip(), create=create, email_proven=email_proven
+            email=email, create=create, email_proven=email_proven
         )
         return subject
 
