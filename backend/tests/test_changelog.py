@@ -44,6 +44,15 @@ class ChangelogTests(unittest.TestCase):
         data = self.renderer.load_changelog()
         self.renderer.validate(data)
 
+    def test_unreleased_entries_about_mcp_have_the_mcp_type(self) -> None:
+        unreleased = self.renderer.load_changelog()["unreleased"]
+        mistyped = [
+            entry["summary"]
+            for entry in unreleased
+            if entry["summary"].startswith("MCP ") and entry["type"] != "mcp"
+        ]
+        self.assertEqual(mistyped, [])
+
     def test_validate_rejects_bad_entries(self) -> None:
         base_release = {
             "version": "2026-07-19",

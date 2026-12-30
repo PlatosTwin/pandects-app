@@ -17,8 +17,8 @@ the MCP surface. Machine-readable version:
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
-| API | 1 | 19 | 21 | 41 |
-| MCP | 1 | 19 | 24 | 44 |
+| API | 1 | 19 | 20 | 40 |
+| MCP | 1 | 19 | 25 | 45 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -324,10 +324,6 @@ the MCP surface. Machine-readable version:
 
   Paged REST endpoints and MCP tools now refuse a larger page with their normal validation error. Before, a page too large for a database integer gave 503. The same maximum applies to limit in the MCP tool get_counsel_catalog. No search has that many pages.
 
-- **API:** MCP monetary_values keeps a range such as $20–30 million together.
-
-  A range whose two numbers share one scale is now one expression. Before, the list held only $20. A count of cash awards after an amount, as in "$1,000, 100 cash awards", no longer becomes part of the amount.
-
 - **API:** A phrase search is faster when its sort changes from date to target, acquirer, or value.
 
   This applies to GET /v1/sections and GET /v1/search/agreements with a phrase in text_query, and to the MCP tool search_sections. Agreement search is the only one with a sort by value. Such a request can now return an exact total_count where it returned an approximate one before. A very common phrase can still take long or return 422.
@@ -409,6 +405,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** MCP results link to the agreement and section on pandects.org.
 
   The new pandects_url field opens the agreement on pandects.org. For a section or a tax clause, it opens the agreement at that section. The url field is still the SEC filing. The two section outline tools return one pandects_url per agreement. Append ?focusSectionUuid=&lt;section_uuid> to it to link to a section. In search_agreements and list_agreements, pandects_url is also a value for fields. If your client reports an unexpected field, reconnect so that it loads the current tool list.
+
+- **MCP:** MCP monetary_values keeps a range such as $20–30 million together.
+
+  A range whose two numbers share one scale is now one expression. Before, the list held only $20. A count of cash awards after an amount, as in "$1,000, 100 cash awards", no longer becomes part of the amount.
 
 - **MCP:** MCP submit_feedback returns recorded_at with its time zone.
 

@@ -250,7 +250,7 @@ export interface paths {
         };
         /**
          * Retrieve clause taxonomy
-         * @description Returns the hierarchical Pandects clause taxonomy: nodes keyed by label, each carrying its `id` (standard ID) and, below L3, its `children`.
+         * @description Returns the hierarchical Pandects clause taxonomy: nodes keyed by label, each carrying its `id` (standard ID). Nodes in the first two of the three levels also carry their `children`.
          */
         get: operations["getTaxonomy"];
         put?: never;

@@ -1,11 +1,11 @@
 ---
 id: get-taxonomy
 title: "Retrieve clause taxonomy"
-description: "Returns the hierarchical Pandects clause taxonomy: nodes keyed by label, each carrying its `id` (standard ID) and, below L3, its `children`."
+description: "Returns the hierarchical Pandects clause taxonomy: nodes keyed by label, each carrying its `id` (standard ID). Nodes in the first two of the three levels also carry their `children`."
 sidebar_label: "Retrieve clause taxonomy"
 hide_title: true
 hide_table_of_contents: true
-api: eJzNVNuO2zYQ/ZXBPLUA1842yIv6ZCBBu0iAGrkABYLFekyOLWYpkhlSzjqG/70YSd6LF0GA9qV6kai5njlneEDhklMsXLA54G8vXujLcbHic/UpYoN/vUWDNsXKsaqVcg7eklrnX4q6HLDYljvSr7rPjA2m9Re2FQ2Sc15dKSwlZZbqx1LnfsJfey/ssPmM3uG1wfzE37tHUaWKj1s8GrStD044/vvSx+kx6HhDfajPJ/B6NACLJIHTxP7LVJ5iG/I+h2fO2vhQaR0YSqRbvrFUGDqyrY8MNjk2sEkCfEddDgyrmOrNJvXRrQysdhS8G3q7GWqtDCSBlVDlm+A7X9mtZmhwisYG78N1yB2XQlv+eYd/9h3FC2FyQ6d8lwPFoe7v8C2J83ELHe3BthS3PEOd+mPix0E8FLz+EYkbCoUNVl+Hbt8McRONlbZFk1W6SzF1e82ikUMfVw4b3HL9eDKeQ3jPtZdYoLYMrWchsa23FGBJ0bGtBWygvjCc0jcQk+MCt7xnB+s9BFpzMMBkW7AkslfUvhZYebeCX0ql6EgcXL3+FSg6A2sO6Ru8e2lGr5OkB0Y6rm2aelbdUG2xwfnucl4fEBSWHYuCPmAvARtsa82lmc8p+1meGp8lec7YUpLrrR5gsbzCo3mcoZnPQ7IU2lRq8+ry8uWz8HdqBsc7Dil3HOuY5Vp7sr34utemNOsi+7esp+vH1g+6IeMSnBzuNUbjD4NeK7VMjlUbkTq1/n2xWF5djA5n91Ue9TKDxQBKmYGNpA72qZcHHsna1McKQr7wSHimLUPx31mJAV0PGNajjOdJGps+BKCtMA+IK9/VUco+btIAYJLlfSkdikHlaGxxd6lrlVOpHQ03xQTqPVfxvONzjZ1jPDzcPP83wU7k6VDmOZCPinSQ1GFS72eFb56spwpMDYfDmgp/knA86u+vPcsgGYM7Eq93yiAgc1KDCv5WRYMLaznrhuwo9KN6zu5jld39Nv3x5iMej/8ABDVwug==
+api: eJzVVN+LGzcQ/lcGPTWwZ+dS+rJ9MiSkR0JqkhQK4TiPpbFXOa2kjGadc43/9zLa9f3wEQrtU/2ylubn9803OhimklMsVEx7MK9evtSPo2LZZ/Epmtb8/s40xqYoFEWtmHPwFtU6/1rU5WCK7ahH/Sf7TKY1af2VrJjGoHNeXTEsOWVi8WOpcz+mb4Nncqb9Yrwz143JT/y9exRVhH3cmmNjbOeDY4r/vvRx+jXG0QaHIM8ZeD0agJgTw4mx/8LKU2w173N4zVkbnwTXgaBEvKUbi4WgR9v5SGCTowY2iYHusM+BYBWT3GzSEN2qgdUOg3e1t5taa9VAYlgxCt0E33sht5qZxkzRpjX34UpyT6Xglv65w9+GHuMFE7raKd3lgLHW/RW+J3Y+bqHHPdgO45ZmRll/PPiRiIeC1z8a4gZDocaIl9rtmxo3jVFwWzSZ4F2Kqd9rFo2sfVw505otyeeT8RzCR5KBYwHpCDpPjGw7bzHAEqMjKwVswKEQnNK3EJOjAre0JwfrPQRcU2iA0HZgkXmvqL0UWHm3gp+KYHTIDq5ev5jBhxrrY6238VwE5HuCtKkX0jERBNpRKIChpDGh2jzD6iT+OruepEsTOlUYSmdaM99dzuUBayHeESs9BzNwMK3pRHJp53PMfpYniLPEz2e75OQGqwdYLK/MsXmcoZ3PQ7IYulSk/eXy8udn4e/VDE6hpNxTlDHLtfZkB/ay16Y06yL7d6Sn68fWT7pL47qcHO7ViONFY7xW6ggdqYoi9mr982KxvLoYHc5etjwqawaLCkpnCBtOPezTwA8TR2vTEAUYfaFRGhm3BMX/RYDRgS4S1EUq43kS0WYIAXDLRBWx0J2MovdxkyqAScD3pZSUxuiMxhZ3l7qAORXpsb4pE6iPJOxpR+dqPMd4eHij/r/Snsas9M1zQB+Vkyq+w6TzL0pU82TlVYpqOBzWWOgPDsejXn8biKu4GrND9vpOVak1J93oatyqvMzCWsq6SzsMw6izszdeBXq/d2/ffDbH498QSZCg
 sidebar_class_name: "get api-method"
 info_path: docs/pandects/pandects-api
 custom_edit_url: null
@@ -37,7 +37,7 @@ import Translate from "@docusaurus/Translate";
 
 
 
-Returns the hierarchical Pandects clause taxonomy: nodes keyed by label, each carrying its `id` (standard ID) and, below L3, its `children`.
+Returns the hierarchical Pandects clause taxonomy: nodes keyed by label, each carrying its `id` (standard ID). Nodes in the first two of the three levels also carry their `children`.
 
 <ParamsDetails
   parameters={undefined}

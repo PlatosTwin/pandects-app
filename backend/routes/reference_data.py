@@ -79,7 +79,8 @@ def register_reference_data_routes(
             summary="Retrieve clause taxonomy",
             description=(
                 "Returns the hierarchical Pandects clause taxonomy: nodes keyed by label, "
-                "each carrying its `id` (standard ID) and, below L3, its `children`."
+                "each carrying its `id` (standard ID). Nodes in the first two of the three levels "
+                "also carry their `children`."
             ),
         )
         @taxonomy_blp.response(

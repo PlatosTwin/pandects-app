@@ -740,7 +740,7 @@ unreleased:
     Paged REST endpoints and MCP tools now refuse a larger page with their normal validation
     error. Before, a page too large for a database integer gave 503. The same maximum applies
     to limit in the MCP tool get_counsel_catalog. No search has that many pages.
-- type: api
+- type: mcp
   severity: minor
   summary: 'MCP monetary_values keeps a range such as $20–30 million together.'
   details: >
