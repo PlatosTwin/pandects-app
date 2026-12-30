@@ -14,6 +14,7 @@ import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import { useNoteDraft } from "@/components/favorites/use-note-draft";
 import { TagEditor } from "@/components/favorites/TagEditor";
 import { ConfirmFavoriteRemoval } from "./ConfirmDeleteDialog";
+import { refreshSavedIfGone } from "./refresh-saved";
 import { updateFavoriteInLists } from "./update-favorite-in-lists";
 import { TagPill } from "@/components/favorites/TagPill";
 import { useTaxonomy } from "@/hooks/use-taxonomy";
@@ -131,7 +132,10 @@ export function FavoriteRow({
       updateFavoriteInLists(client, userId, fav, { tags });
       onTagsChanged(fav.id, tags);
     },
-    onError: () => { toast({ title: "Couldn't update tags", variant: "destructive" }); },
+    onError: (error) => {
+      refreshSavedIfGone(client, error);
+      toast({ title: "Couldn't update tags", variant: "destructive" });
+    },
     onSettled: (_data, _error, edit) => {
       setPendingTags((pending) => pending.filter((entry) => entry !== edit));
     },

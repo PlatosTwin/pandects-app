@@ -171,8 +171,9 @@ function buildSeoPage(pathname, search = "", origin) {
 
 function injectSeoDocument(indexHtml, seo) {
   const block = buildSeoHtmlBlock(seo);
-  const withBlock = indexHtml.replace(SEO_BLOCK_REGEX, block);
-  return withBlock.replace(TITLE_TAG_REGEX, `<title>${escapeHtmlText(seo.title)}</title>`);
+  // Functions, because "$" in a replacement string has a meaning.
+  const withBlock = indexHtml.replace(SEO_BLOCK_REGEX, () => block);
+  return withBlock.replace(TITLE_TAG_REGEX, () => `<title>${escapeHtmlText(seo.title)}</title>`);
 }
 
 // Every head tag the SEO block carries, in page order. The prerendered block

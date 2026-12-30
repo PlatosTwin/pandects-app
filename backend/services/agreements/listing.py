@@ -53,6 +53,18 @@ def served_agreements_query(deps: AgreementsDeps, *columns: Any) -> Any:
     )
 
 
+def served_counsel_ids(deps: Any) -> Any:
+    """The firms that at least one served agreement names, for an ``in_`` filter.
+
+    ``counsel`` also holds rows that no served agreement names, such as the old
+    row of a folded spelling. The catalogs must not offer them as filter values.
+    """
+    links = deps.AgreementCounsel
+    return served_agreements_query(deps, links.counsel_id).join(
+        links, links.agreement_uuid == deps.Agreements.agreement_uuid
+    )
+
+
 def section_exists_filter(deps: AgreementsDeps, section_uuid: str) -> Any:
     """True for an agreement whose served XML version holds the section ``section_uuid``.
 

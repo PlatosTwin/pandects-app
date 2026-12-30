@@ -12,7 +12,13 @@ const mocks = vi.hoisted(() => ({ toast: vi.fn(), userId: "u1" }));
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ status: "authenticated", user: { id: mocks.userId, email: "a@example.com" } }),
 }));
-vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: mocks.toast }) }));
+vi.mock("@/hooks/use-toast", () => ({
+  useToast: () => ({ toast: mocks.toast }),
+  toast: (message: unknown) => {
+    mocks.toast(message);
+    return { dismiss: vi.fn() };
+  },
+}));
 vi.mock("@/lib/favorites-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/favorites-api")>()),
   listFavorites: vi.fn(),
@@ -32,7 +38,8 @@ vi.mock("@/lib/favorites-api", async (importOriginal) => ({
   listTags: vi.fn(async () => []),
   listFavoriteProjects: vi.fn(async () => []),
 }));
-vi.mock("@/components/favorites/api", () => ({
+vi.mock("@/components/favorites/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/favorites/api")>()),
   FAVORITES_BATCH_LIMIT: 2, // Exercise the boundary without rendering 501 rows.
   fetchAgreementMetadataBatch: vi.fn(async () => ({})),
   fetchSectionDetailsBatch: vi.fn(async () => ({})),
@@ -40,7 +47,7 @@ vi.mock("@/components/favorites/api", () => ({
 
 import { ApiError } from "@/lib/api/client";
 import * as favoritesApi from "@/lib/favorites-api";
-import { fetchAgreementMetadataBatch } from "@/components/favorites/api";
+import { fetchAgreementMetadataBatch, fetchSectionDetailsBatch } from "@/components/favorites/api";
 import { StarButton } from "@/components/StarButton";
 import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
 import { parseAgreementOrigin } from "@/lib/agreement-links";
@@ -585,6 +592,36 @@ describe("Favorites page", () => {
     expect(await screen.findByText("1 of 1 shown")).toBeTruthy();
   });
 
+  it("asks again for section details on the next visit after a failed request", async () => {
+    api.listFavorites.mockResolvedValue([fav({ item_uuid: "s1" })]);
+    const details = {
+      section_uuid: "s1", agreement_uuid: "a", section_title: "Escrow", article_title: null,
+      xml: "<p>The escrow agent holds the funds.</p>", section_standard_id: [], standard_id_labels: {},
+    };
+    const real = await vi.importActual<typeof import("@/components/favorites/api")>("@/components/favorites/api");
+    vi.mocked(fetchSectionDetailsBatch).mockImplementationOnce(real.fetchSectionDetailsBatch)
+      .mockImplementationOnce(real.fetchSectionDetailsBatch);
+    let reachable = false;
+    vi.stubGlobal("fetch", async () => {
+      if (!reachable) throw new TypeError("Failed to fetch");
+      return new Response(JSON.stringify({ sections: { s1: details } }), { headers: { "Content-Type": "application/json" } });
+    });
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    // The app keeps the provider when the page closes. A new provider would clear the cache.
+    const client = new QueryClient();
+    const page = (open: boolean) => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter><FavoritesProvider>{open && <FavoritesPage />}</FavoritesProvider></MemoryRouter>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(page(true));
+    expect(await screen.findByText("Details unavailable")).toBeTruthy();
+    rerender(page(false));
+    reachable = true;
+    rerender(page(true));
+    expect(await screen.findByText("The escrow agent holds the funds.")).toBeTruthy();
+  });
+
   it("settles a deal that is no longer available and keeps its row, note and remove action", async () => {
     const a = { agreement_uuid: "a", year: 2021, acquirer: "Buyer", target: "Target", transaction_price_total: null };
     vi.mocked(fetchAgreementMetadataBatch).mockResolvedValueOnce({ a, gone: null });
@@ -716,6 +753,134 @@ describe("Favorites page", () => {
     expect(api.bulkUpdateFavoriteTags.mock.calls).toEqual([
       [["a", "b"], ["t"], "add"], [["c"], ["t"], "add"], [["c"], ["t"], "add"],
     ]);
+  });
+
+  const gone = (name: string) => new ApiError({ status: 404, code: "not_found", message: `One or more ${name} not found.` });
+
+  it("reads the lists again when a bulk action names an item that another device removed", async () => {
+    const tag = { id: "t", name: "Review", color: "amber" } as const;
+    api.listTags.mockResolvedValueOnce([tag]).mockResolvedValueOnce([tag]);
+    api.listFavorites
+      .mockResolvedValueOnce(["a", "b"].map(id => fav({ id, item_uuid: id })))
+      .mockResolvedValue([fav({ id: "b", item_uuid: "b" })]);
+    api.bulkUpdateFavoriteTags.mockRejectedValueOnce(gone("favorites")).mockResolvedValueOnce({
+      favorite_ids: ["b"], action: "add", tag_ids: ["t"], updated: 1, tags_by_favorite: { b: [tag] },
+    });
+    await renderPage();
+    fireEvent.click(screen.getByLabelText("Select all visible favorites"));
+    fireEvent.click(screen.getByText("Apply/remove tags"));
+    fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(await screen.findByText("1 selected")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(api.bulkUpdateFavoriteTags.mock.calls).toEqual([
+      [["a", "b"], ["t"], "add"], [["b"], ["t"], "add"],
+    ]));
+  });
+
+  it("gives back only the unsaved note of an item that another device removed", async () => {
+    api.listTags.mockResolvedValueOnce([{ id: "t", name: "Review", color: "amber" }]);
+    api.listFavorites
+      .mockResolvedValueOnce(["a", "b", "c"].map(id => fav({ id, item_uuid: id, note: id === "c" ? "Saved" : null })))
+      .mockResolvedValue([fav({ id: "b", item_uuid: "b" })]);
+    api.bulkUpdateFavoriteTags.mockRejectedValueOnce(gone("favorites"));
+    await renderPage();
+    for (const text of ["Ask about the escrow", "Still here"]) {
+      fireEvent.click(screen.getAllByRole("button", { name: "Add a note…" })[0]);
+      fireEvent.change(screen.getAllByRole("textbox", { name: /^Note for/ }).at(-1)!, { target: { value: text } });
+    }
+    // An editor without a change has nothing to give back.
+    fireEvent.click(screen.getByRole("button", { name: "Edit note" }));
+    fireEvent.click(screen.getByLabelText("Select all visible favorites"));
+    fireEvent.click(screen.getByText("Apply/remove tags"));
+    fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await screen.findByText("1 of 1 shown");
+    expect(screen.getByRole("textbox", { name: /^Note for/, hidden: true })).toHaveProperty("value", "Still here");
+    const returned = mocks.toast.mock.calls.filter(([{ title }]) => title === "Couldn’t save your note");
+    expect(returned.map(([{ action }]) => action.props.value)).toEqual(["Ask about the escrow"]);
+  });
+
+  it("drops a chosen tag that another device removed", async () => {
+    api.listFavorites.mockResolvedValue([fav({})]);
+    api.listTags.mockResolvedValueOnce([{ id: "t", name: "Review", color: "amber" }]);
+    api.bulkUpdateFavoriteTags.mockRejectedValueOnce(gone("tags"));
+    await renderPage();
+    fireEvent.click(screen.getByLabelText("Select all visible favorites"));
+    fireEvent.click(screen.getByText("Apply/remove tags"));
+    fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+    const apply = screen.getByRole("button", { name: "Apply" });
+    fireEvent.click(apply);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Review" })).toBeNull());
+    await waitFor(() => expect(apply.getAttribute("aria-disabled")).toBe("true"));
+    fireEvent.click(apply);
+    expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledOnce();
+  });
+
+  it("offers another destination when a project to delete lost its first one", async () => {
+    const project = { id: "p1", name: "Gone", color: "blue", sort_order: 0, is_default: false, created_at: null } as const;
+    const work = { ...project, id: "p2", name: "Work", sort_order: 1 };
+    const other = { ...project, id: "p3", name: "Other", sort_order: 2 };
+    api.listFavorites.mockResolvedValue([fav({ project_id: "p2" })]);
+    api.listFavoriteProjects.mockResolvedValueOnce([project, work, other]).mockResolvedValueOnce([work, other]);
+    api.deleteProject.mockReset().mockRejectedValueOnce(gone("projects"))
+      .mockResolvedValueOnce({ deleted: true, reassigned_to_project_id: "p3", moved: 1 });
+    await renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Delete project Work" }));
+    expect(screen.getByRole("alertdialog").textContent).toContain('moves its favorites to "Gone"');
+    fireEvent.click(screen.getByRole("button", { name: "Delete project" }));
+    await waitFor(() => expect(screen.getByRole("alertdialog").textContent).toContain('moves its favorites to "Other"'));
+    fireEvent.click(screen.getByRole("button", { name: "Delete project" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(api.deleteProject.mock.calls).toEqual([["p2", "p1"], ["p2", "p3"]]);
+  });
+
+  it("shows the items again when another device removed the tag of a filter", async () => {
+    const tag = { id: "t", name: "Review", color: "amber" } as const;
+    api.listTags.mockResolvedValueOnce([tag]);
+    api.listFavorites
+      .mockResolvedValueOnce([fav({ id: "a", item_uuid: "a", tags: [tag] }), fav({ id: "b", item_uuid: "b" })])
+      .mockResolvedValue(["a", "b"].map(id => fav({ id, item_uuid: id })));
+    api.bulkUpdateFavoriteTags.mockRejectedValueOnce(gone("tags"));
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Open filters" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+    fireEvent.keyDown(screen.getByLabelText("Minimum year"), { key: "Escape" });
+    await screen.findByText("1 of 2 shown");
+    fireEvent.click(screen.getByLabelText("Remove tag Review"));
+    expect(await screen.findByText("2 of 2 shown")).toBeTruthy();
+  });
+
+  it("clears the chosen destination when its project is gone", async () => {
+    const project = { id: "p1", name: "Work", color: "blue", sort_order: 0, is_default: true, created_at: null } as const;
+    api.listFavorites.mockResolvedValue([fav({})]);
+    api.listFavoriteProjects.mockResolvedValueOnce([project, { ...project, id: "p2", name: "Old" }]).mockResolvedValueOnce([project]);
+    api.bulkMoveFavorites.mockRejectedValueOnce(gone("projects"));
+    await renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /^Old/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^All projects/ }));
+    fireEvent.click(screen.getByLabelText("Select all visible favorites"));
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+    fireEvent.keyDown(screen.getByLabelText("Move selected favorites to project"), { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name: "Old" }));
+    const move = screen.getByRole("button", { name: "Move" });
+    fireEvent.click(move);
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Old/ })).toBeNull());
+    expect(move.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(move);
+    expect(api.bulkMoveFavorites).toHaveBeenCalledOnce();
+  });
+
+  it("shows a new project whose answer was lost", async () => {
+    const project = { id: "p1", name: "Work", color: "blue", sort_order: 0, is_default: true, created_at: null } as const;
+    api.listFavorites.mockResolvedValue([fav({})]);
+    api.listFavoriteProjects.mockResolvedValueOnce([project]).mockResolvedValueOnce([project, { ...project, id: "p2", name: "New" }]);
+    api.createProject.mockRejectedValueOnce(new ApiError({ status: 0, code: "network", message: "Unable to reach the server." }));
+    await renderPage();
+    const input = screen.getByLabelText("New project name");
+    fireEvent.change(input, { target: { value: "New" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(await screen.findByRole("button", { name: "Edit project New" })).toBeTruthy();
   });
 
   it("loads current rows when a tag is renamed before the initial list arrives", async () => {

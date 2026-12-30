@@ -225,7 +225,7 @@ def list_agreement_sections(deps: AgreementsDeps, agreement_uuid: str) -> dict[s
         .all(),
     )
     return {
-        "agreement_uuid": agreement_uuid,
+        "agreement_uuid": agreement_exists.agreement_uuid,
         "results": [
             {
                 "section_uuid": row_map.get("section_uuid"),

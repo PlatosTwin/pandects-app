@@ -24,6 +24,8 @@ const initialStatus = release && {
   }),
 };
 
+const years = [...new Set(figures.dealTypes.years.map(({ year }) => year))].sort((a, b) => b - a);
+
 // Unlike formatCount in format-utils, shows "—" (not "0") for a missing value.
 const formatCountOrDash = (value: number | null | undefined) =>
   typeof value === "number" ? formatCount(value) : "—";
@@ -127,6 +129,16 @@ export default function AgreementIndex() {
         initialStatus={coverageChanged ? undefined : initialStatus}
         initialDealTypes={coverageChanged ? undefined : release?.dealTypes}
       />
+      <nav aria-labelledby="filing-years" className="pt-6 sm:pt-8">
+        <h2 id="filing-years" className="text-lg font-semibold tracking-tight">Agreements by filing year</h2>
+        <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums">
+          {years.map((year) => (
+            <li key={year}>
+              <Link to={`/agreements/year/${year}`} className="text-primary underline-offset-4 hover:underline">{year}</Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
       <div className="prose-copy space-y-2 pt-6 text-sm text-muted-foreground sm:pt-8 [&_a]:underline [&_a]:underline-offset-4">
         {published && (
           <p>
