@@ -135,16 +135,23 @@ describe("cross-reference card", () => {
     ).toBeTruthy();
   });
 
-  it("ends the fallback sentence with one period", () => {
+  it.each([
+    ["x-exhibit-c", "C", "EXHIBIT C FORM OF VOTING AGREEMENT", "Exhibit C"],
+    ["x-schedule-b-2", "B-2", "Schedule B-2", "Schedule B-2"],
+    ["x-annex-1", "1", "Annex 1 to the Merger Agreement", "Annex 1"],
+    // The title is blank when the text is hidden from a signed-out reader.
+    ["x-appendix-a", "A", "", "Appendix A"],
+  ])("names the kind of the attachment %s", (id, label, title, name) => {
     render(
       <Harness
-        target={{ id: "x-a", kind: "attachment", label: "Exhibit A.", title: "", anchor: { s: "ua" } }}
-        xref={{ status: "section_fallback", text: "Exhibit A-1" }}
+        target={{ id, kind: "attachment", label, title, anchor: { s: "backMatter", t: 4 } }}
+        xref={{ status: "section_fallback", text: `${name}-9` }}
       />,
     );
     openCard();
+    expect(screen.getByRole("button", { name: `Go to ${name}` })).toBeTruthy();
     expect(
-      screen.getByText("Exhibit A-1 was not found as its own subsection; this links to Exhibit A."),
+      screen.getByText(`${name}-9 was not found as its own subsection; this links to ${name}.`),
     ).toBeTruthy();
   });
 });
