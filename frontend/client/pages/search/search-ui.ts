@@ -191,12 +191,12 @@ export function summarizeBucketRange(buckets: readonly string[]): RangeSummary {
   };
 }
 
-/** "$100M – $1B", "$20B+", "$0 – $100M". */
+/** "$100M to under $1B", "$20B+". A bucket holds its lower limit but not its upper one. */
 export function formatBucketRange(from: string, to: string): string {
   const lower = from.split(" - ")[0];
   const upper = to.includes("+") ? null : to.split(" - ")[1];
   const money = (value: string) => (value === "0" ? "$0" : `$${value}`);
-  return upper ? `${money(lower)} – ${money(upper)}` : `${money(lower.replace("+", ""))}+`;
+  return upper ? `${money(lower)} to under ${money(upper)}` : `${money(lower.replace("+", ""))}+`;
 }
 
 // ---------------------------------------------------------------------------

@@ -150,8 +150,9 @@ const LOWER_OPTIONS = TRANSACTION_PRICE_OPTIONS.map((bucket) => ({
   value: bucket,
   label: money(bucket.split(" - ")[0].replace("+", "")),
 }));
+// A bucket stops just before its upper limit.
 const UPPER_OPTIONS = TRANSACTION_PRICE_OPTIONS.filter((bucket) => bucket.includes(" - ")).map(
-  (bucket) => ({ value: bucket, label: money(bucket.split(" - ")[1]) }),
+  (bucket) => ({ value: bucket, label: `under ${money(bucket.split(" - ")[1])}` }),
 );
 
 /**

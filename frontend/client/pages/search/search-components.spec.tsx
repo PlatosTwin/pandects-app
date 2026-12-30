@@ -85,13 +85,13 @@ describe("range resets", () => {
 
   it("drops an implicit minimum but keeps an explicit $0 when removing a price ceiling", async () => {
     const change = renderRanges();
-    await choose("Total value to", "$1B");
+    await choose("Total value to", "under $1B");
     await choose("Total value to", "Max");
     expect(change).toHaveBeenLastCalledWith("transaction_price_total", []);
     await choose("Total value from", "$0");
-    await choose("Total value to", "$1B");
+    await choose("Total value to", "under $1B");
     await choose("Deal value component", "Cash value");
-    await choose("Cash value to", "$1B");
+    await choose("Cash value to", "under $1B");
     await choose("Cash value to", "Max");
     expect(change).toHaveBeenLastCalledWith("transaction_price_cash", []);
     await choose("Deal value component", /^Total deal value/);
@@ -174,7 +174,7 @@ describe("SearchSidebar", () => {
   });
 
   it.each([
-    ["to", "100M - 250M", "$100M", "$500M", ["100M - 250M", "250M - 500M"]],
+    ["to", "100M - 250M", "under $100M", "under $500M", ["100M - 250M", "250M - 500M"]],
     ["from", "100M - 250M", "$250M", "$0", ["0 - 100M", "100M - 250M"]],
     ["from", "20B+", null, "Min", []],
   ] as const)("changes the %s bound for %s without widening across a conflict", async (bound, bucket, conflict, choice, expected) => {
