@@ -329,6 +329,8 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         db=db,
     )
     reference_data_deps = ReferenceDataDeps(
+        AgreementCounsel=AgreementCounsel,
+        Agreements=Agreements,
         Counsel=Counsel,
         NaicsSector=NaicsSector,
         NaicsSubSector=NaicsSubSector,
@@ -340,6 +342,7 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         TaxonomyL1=TaxonomyL1,
         TaxonomyL2=TaxonomyL2,
         TaxonomyL3=TaxonomyL3,
+        XML=XML,
         client=_r2_client,
         db=db,
     )

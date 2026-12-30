@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-128 changes: 2 breaking, 55 notable, 71 minor.
+129 changes: 2 breaking, 56 notable, 71 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
-| API | 1 | 21 | 23 | 45 |
+| API | 1 | 22 | 23 | 46 |
 | MCP | 1 | 24 | 33 | 58 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
@@ -36,7 +36,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (55)
+### Notable (56)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -59,6 +59,10 @@ the MCP surface. Machine-readable version:
   We also replaced about 2,200 older quotes for price values with a quote that prints the value, or each number it is computed from; the locator then shows the arithmetic. We replaced or removed sources that were about another deal or an earlier event, quotes that were not in the document, and links that were not usable addresses. Each new source in metadata_sources names the AI model that judged it.
 
   **Tables:** `agreements`
+
+- **API:** GET /v1/counsel and the MCP get_counsel_catalog list only law firms named on a served agreement.
+
+  Both used to list every stored firm name, including names that no served agreement uses, such as ones left over from corrected values. Filtering by such a name returned nothing. Firm IDs and names are otherwise unchanged, and the filter options already worked this way.
 
 - **API:** GET /v1/tax-clauses returns tax representations without a flag when tax_standard_id names them.
 

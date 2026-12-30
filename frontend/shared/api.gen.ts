@@ -350,7 +350,7 @@ export interface paths {
         };
         /**
          * Retrieve canonical counsel names
-         * @description Returns canonical counsel IDs and names for counsel entities referenced across agreements.
+         * @description Returns canonical counsel IDs and names for the law firms named on at least one served agreement.
          */
         get: operations["getCounsel"];
         put?: never;
