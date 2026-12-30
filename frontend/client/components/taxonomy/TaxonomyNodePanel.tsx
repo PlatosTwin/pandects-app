@@ -150,7 +150,7 @@ export function TaxonomyNodePanel({
         ) : null}
       </div>
 
-      <dl className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-y border-border py-3">
+      <dl className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-y border-border py-3 last:border-b-0">
         <dt className="text-muted-foreground">Labeled</dt>
         <dd className="font-medium tabular-nums text-foreground">
           {isCountsLoading ? (
