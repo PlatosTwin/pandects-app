@@ -3194,6 +3194,23 @@ class McpTests(McpFixtureCase):
             with self.subTest(source=text_value):
                 self.assertEqual(amounts(text_value), (expected, False))
 
+    def test_a_range_with_one_scale_is_one_amount(self):
+        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
+
+        for text_value, expected in (
+            ("A cap of $20–30 million in total", ["$20–30 million"]),
+            ("an aggregate value of $12—15 million (the “Plan”)", ["$12—15 million"]),
+            ("estimated $150-200 million in funds", ["$150-200 million"]),
+            ("Pay US$1.5–\n2.5 billion or $20-30M.", ["US$1.5–\n2.5 billion", "$20-30M"]),
+            ("Pay 20–30 million dollars.", ["20–30 million dollars"]),
+            # Without a scale, the first number is complete.
+            ("Par value $0.83-1/3 or $1-2/3 per share", ["$0.83", "$1"]),
+            # A second dollar sign can mark a subtraction.
+            ("($8 million-$5 million) x 2", ["$8 million", "$5 million"]),
+        ):
+            with self.subTest(source=text_value):
+                self.assertEqual(amounts(text_value), (expected, False))
+
     def test_cash_and_equity_lists_do_not_depend_on_exact_modifier_phrasing(self):
         from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
 
@@ -3209,7 +3226,7 @@ class McpTests(McpFixtureCase):
                     "preferred interests of an acquired entity", "acres of land",
                     "each of Class A and Class B shares", "each of the following securities",
                     "in-the-money options", "at‑the‑money options", "cash-settled awards",
-                    "paid-up shares", "cash settled restricted stock units", "“Class A” shares",
+                    "cash awards", "cash incentive units", "paid-up shares", "cash settled restricted stock units", "“Class A” shares",
                     "directly held shares", "within-the-money options", "within the money options",
                     "at the money options", "after-tax shares", "immediately at-the-money options",
                     '"Series A" shares', "‘Parent’ shares", "in the money options",
@@ -3224,7 +3241,8 @@ class McpTests(McpFixtureCase):
             for continuation in (
                 "as payment for shares", "in cash plus shares", "per 100 units", "for the shares",
                 "to be paid at closing", "payable to Buyer", "shall be deposited", "and warrants",
-                "in the aggregate", "paid in cash", "cash payment", "in the escrow account",
+                "in the aggregate", "paid in cash", "cash payment", "cash", "cash at closing", "cash (the “Fee”)",
+                "cash and shares", "paid hereunder", "in the escrow account",
                 "termination fee", "reverse break-up fee", "purchase price", "escrow deposit",
                 "aggregate principal amount", "principal amount of outstanding notes",
                 "within ten business days", "directly to Parent", "into an escrow account",

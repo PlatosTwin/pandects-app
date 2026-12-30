@@ -676,6 +676,13 @@ unreleased:
     Paged REST endpoints and MCP tools now refuse a larger page with their normal validation
     error. Before, a page too large for a database integer gave 503. The same maximum applies
     to limit in the MCP tool get_counsel_catalog. No search has that many pages.
+- type: api
+  severity: minor
+  summary: 'MCP monetary_values keeps a range such as $20–30 million together.'
+  details: >
+    A range whose two numbers share one scale is now one expression. Before, the list held
+    only $20. A count of cash awards after an amount, as in "$1,000, 100 cash awards", no
+    longer becomes part of the amount.
 
 releases:
 - version: '2026-12-26'

@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-86 changes: 2 breaking, 44 notable, 40 minor.
+87 changes: 2 breaking, 44 notable, 41 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 1 | – | 1 |
-| API | 1 | 18 | 14 | 33 |
+| API | 1 | 18 | 15 | 34 |
 | MCP | 1 | 17 | 15 | 33 |
 | Docs | – | 1 | 5 | 6 |
 | Pipeline | – | 7 | 5 | 12 |
@@ -232,7 +232,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (40)
+### Minor (41)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -291,6 +291,10 @@ the MCP surface. Machine-readable version:
 - **API:** The largest page value is 10,000,000.
 
   Paged REST endpoints and MCP tools now refuse a larger page with their normal validation error. Before, a page too large for a database integer gave 503. The same maximum applies to limit in the MCP tool get_counsel_catalog. No search has that many pages.
+
+- **API:** MCP monetary_values keeps a range such as $20–30 million together.
+
+  A range whose two numbers share one scale is now one expression. Before, the list held only $20. A count of cash awards after an amount, as in "$1,000, 100 cash awards", no longer becomes part of the amount.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 
