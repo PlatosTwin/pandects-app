@@ -176,11 +176,15 @@ OWN_NUMBER_DEALS: frozenset[str] = frozenset(
 EARLIER_NAMES: tuple[tuple[str, int], ...] = (
     ("Menlo Therapeutics Inc.", 1566044),  # VYNE, later Yarrow
     ("United States Basketball League, Inc.", 764630),  # Shorepower, later Aeternum
+    ("Coeptis Therapeutics, Inc.", 1759186),  # later Z Squared
+    ("Linn Energy, LLC", 1326428),  # later Roan Resources
 )
 
 # agreement uuid -> the side of the old public company. The other side is the
 # business that carried on as the public company.
 REVERSE_MERGERS: dict[str, Literal["target", "acquirer"]] = {
+    "28837ca5-e11e-5233-b28a-35a64ed2e2b8": "acquirer",  # Magellan Petroleum: Tellurian
+    "9a671165-29cb-5a23-ae4d-f759ad628ce6": "acquirer",  # Catalyst Biosciences: Gyre
     "25b35403-2daa-5c2b-abd5-f3adc6b13ecc": "acquirer",  # SafeStitch: TransEnterix
     "2ca75182-8ece-509f-8dd6-54b2ed72feb3": "acquirer",  # Gemini: Disc Medicine
     "536d592f-fe4c-50f3-9ebc-9ba1cdaf4fb6": "acquirer",  # TGC: Dawson Geophysical
