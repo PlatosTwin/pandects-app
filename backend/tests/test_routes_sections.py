@@ -5,7 +5,7 @@ from typing import Any, cast
 from datetime import datetime, timezone
 from unittest.mock import patch
 
-from sqlalchemy import insert, select, text, update
+from sqlalchemy import event, insert, select, text, update
 from sqlalchemy.dialects import mysql
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Query
@@ -32,6 +32,19 @@ class SectionRoutesTests(MainRoutesTestCase):
         results = body.get("results", [])
         self.assertEqual(results[0].get("section_uuid"), "00000000-0000-0000-0000-000000000001")
         self.assertEqual(results[0].get("standard_id"), ["s1"])
+
+    def test_list_agreement_sections_returns_the_stored_agreement_id(self):
+        # MariaDB ignores case when it compares ids. SQLite needs to be told.
+        def ignore_case(_conn, _cursor, statement, parameters, _context, _many):
+            return statement.replace("agreement_uuid = ?", "agreement_uuid = ? COLLATE NOCASE"), parameters
+
+        with self.app.app_context():
+            engine = self.app_module.db.engine
+        event.listen(engine, "before_cursor_execute", ignore_case, retval=True)
+        self.addCleanup(event.remove, engine, "before_cursor_execute", ignore_case)
+        body = self.client.get("/v1/agreements/A1/sections").get_json()
+        self.assertEqual(body["agreement_uuid"], "a1")
+        self.assertEqual(len(body["results"]), 1)
 
     def test_search_basic(self):
         client = self.app.test_client()

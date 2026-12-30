@@ -55,10 +55,10 @@
         },
         "query": {
           "type": "string",
-          "description": "Optional prefix search over target and acquirer names, or a 4-digit year string.",
+          "description": "Company name or 4-digit filing year. A name matches the start of any word in the target or acquirer name. Case, accents, and punctuation do not matter.",
           "example": "Slack",
           "examples": [
-            "Slack",
+            "Kroger",
             "2020"
           ]
         },
@@ -330,6 +330,7 @@
               "pandects_url",
               "verified",
               "transaction_price_total",
+              "deal_status",
               "section_count",
               "target_counsel",
               "acquirer_counsel"
@@ -456,6 +457,12 @@
               "transaction_price_total": {
                 "type": [
                   "number",
+                  "null"
+                ]
+              },
+              "deal_status": {
+                "type": [
+                  "string",
                   "null"
                 ]
               }
@@ -628,7 +635,7 @@
   {
     "name": "search_sections",
     "title": "Search clause sections",
-    "description": "Search sections by literal text, clause-family taxonomy node (standard_id), or agreement filters. Combine text and taxonomy filters to find specific drafting language. Find extra fields in results[].metadata, except transaction_price_total, which stays on the result itself. Each result's pandects_url opens the agreement on pandects.org at that section: give it to the user when you cite the section. For the SEC filing, request metadata=[\"url\"]. `text_query` searches the body of a section, not its heading: a section titled \"Governing Law\" matches only if those words are in its body too. To find a clause by its subject, call suggest_clause_families and filter by standard_id, which returns labeled agreements only. `text_query` supports phrase, all-terms, and any-terms matching. Append `*` only to the end of a word for prefix matching. With `text_query`, the last supported page is 100. For more results, split the search into filing date ranges with filed_after (inclusive) and filed_before (exclusive).\n\nUse for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.\n\nAvoid:\n- Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections.\n- Do not treat a missing taxonomy hit as proof that an agreement lacks the clause: labels cover part of the agreements. Check with text_query.\n- Do not assume taxonomy hits are always canonical for the user concept; inspect interpretation notes, and the concept_notes section of get_server_capabilities, first.\n- Do not treat literal text search as semantic search: use suggest_clause_families for concepts and text_query for words or phrases that should actually appear in the clause.\n- Do not pass raw boolean-search operators, leading wildcards, or infix wildcards. Choose text_match_mode and use only a trailing * for word-prefix matching.\n- Do not follow this tool with get_section_snippets_batch for sections it just returned; pass include_snippet=true instead and save the round-trip.\n- Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for the corpus-wide total_agreement_count. If the distinct count times out, this field can be absent even when total_count is exact.",
+    "description": "Search sections by literal text, clause-family taxonomy node (standard_id), or agreement filters. Combine text and taxonomy filters to find specific drafting language. Find extra fields in results[].metadata, except transaction_price_total, which stays on the result itself. Each result's pandects_url opens the agreement on pandects.org at that section: give it to the user when you cite the section. For the SEC filing, request metadata=[\"url\"]. `text_query` searches the body of a section, not its heading: a section titled \"Governing Law\" matches only if those words are in its body too. To find a clause by its subject, call suggest_clause_families and filter by standard_id, which returns labeled agreements only. `text_query` supports phrase, all-terms, and any-terms matching. Append `*` only to the end of a word for prefix matching. With `text_query`, the last supported page is 100. For more results, split the search into filing date ranges with filed_after (inclusive) and filed_before (exclusive).\n\nUse for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.\n\nAvoid:\n- Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections.\n- Do not treat a missing taxonomy hit as proof that an agreement lacks the clause: labels cover part of the agreements. Check with text_query.\n- Do not assume taxonomy hits are always canonical for the user concept; inspect interpretation notes, and the concept_notes section of get_server_capabilities, first.\n- Do not treat literal text search as semantic search: use suggest_clause_families for concepts and text_query for words or phrases that should actually appear in the clause.\n- Do not pass raw boolean-search operators, leading wildcards, or infix wildcards. Choose text_match_mode and use only a trailing * for word-prefix matching.\n- Do not follow this tool with get_section_snippets_batch for sections it just returned; pass include_snippet=true instead and save the round-trip.\n- Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for the corpus-wide total_agreement_count. If the distinct count times out, this field can be absent even when total_count is exact.",
     "annotations": {
       "title": "Search clause sections",
       "readOnlyHint": true,
@@ -717,7 +724,7 @@
           "items": {
             "type": "string"
           },
-          "description": "ma.* clause-family ids (suggest_clause_families, get_clause_taxonomy). Parents include descendants; interpretation lists unknown ids. Labels cover part of the agreements.",
+          "description": "ma.* clause-family ids (suggest_clause_families). Parents include descendants; interpretation lists unknown ids. Labels cover part of the agreements.",
           "example": [
             "ma.termination.fee.target"
           ]
@@ -1023,7 +1030,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Default: text_query terms."
+          "description": "Default: text_query, else the words behind the label."
         },
         "snippet_max_chars": {
           "type": "integer",

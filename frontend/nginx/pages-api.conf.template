@@ -1,0 +1,5 @@
+# Written to /etc/nginx/conf.d at container start (see the image's
+# 20-envsubst-on-templates.sh). nginx looks the API's address up when it needs
+# it, so a DNS fault cannot stop nginx from starting.
+resolver ${NGINX_LOCAL_RESOLVERS} valid=60s;
+map "" $pages_api_origin { default "${PAGES_API_ORIGIN}"; }
