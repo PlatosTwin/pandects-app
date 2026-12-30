@@ -48,7 +48,6 @@ from backend.core.text_search import (
     MAX_TEXT_QUERY_CHARS,
     MAX_TEXT_SEARCH_TERMS,
     TEXT_SEARCH_MAX_STATEMENT_SECONDS,
-    compile_accent_check_pattern,
     compile_boolean_text_query,
     compile_phrase_text_pattern,
     compile_term_text_patterns,
@@ -139,6 +138,14 @@ def _fts_interrupted(statement: str | None = None) -> InternalError:
         {},
         Exception(188, "Operation was interrupted by end user (probably kill command?)"),
     )
+
+
+def _phrase_found(query: str, normalized_text: str) -> bool:
+    """Run the phrase check in Python, with the POSIX classes of MariaDB translated."""
+    pattern = compile_phrase_text_pattern(query)
+    for posix, python in (("[[:>:]]", r"\b"), ("[:alnum:]", r"\w")):
+        pattern = pattern.replace(posix, python)
+    return re.search(pattern, normalized_text, re.IGNORECASE) is not None
 
 
 class CompileBooleanTextQueryTests(unittest.TestCase):
@@ -234,19 +241,23 @@ class CompileBooleanTextQueryTests(unittest.TestCase):
             compile_boolean_text_query("it’s", "phrase")
 
     def test_phrase_pattern_preserves_order_and_supports_prefixes(self) -> None:
-        self.assertEqual(
-            compile_phrase_text_pattern("material adverse eff*"),
-            "[[:<:]]material[^[:alnum:]_]+adverse"
-            "[^[:alnum:]_]+eff[[:alnum:]_]*[[:>:]]",
-        )
+        for normalized_text, found in (
+            ("a material, adverse effect", True),
+            ("material adverse eff", True),
+            ("adverse material effect", False),
+            ("material and adverse effect", False),
+            ("material adverse side effect", False),
+        ):
+            with self.subTest(text=normalized_text):
+                self.assertEqual(_phrase_found("material adverse eff*", normalized_text), found)
 
     def test_phrase_pattern_requires_whole_token_boundaries(self) -> None:
-        pattern = compile_phrase_text_pattern("no shop")
-        self.assertEqual(
-            pattern,
-            "[[:<:]]no[^[:alnum:]_]+shop[[:>:]]",
-        )
-        self.assertNotEqual(pattern, "no[^[:alnum:]_]+shop")
+        for normalized_text, found in (
+            ("a “no-shop” clause", True), ("no shopping", False), ("piano shop", False),
+            ("x_no shop", False), ("no_shop", False), ("éno shop", False), ("no shopé", False),
+        ):
+            with self.subTest(text=normalized_text):
+                self.assertEqual(_phrase_found("no shop", normalized_text), found)
 
     def test_short_terms_require_phrase_context(self) -> None:
         self.assertEqual(
@@ -269,17 +280,6 @@ class CompileBooleanTextQueryTests(unittest.TestCase):
 class AccentTests(unittest.TestCase):
     """Phrases ignore accents, as MATCH does with the utf8mb4_unicode_ci column."""
 
-    @staticmethod
-    def _phrase_found(query: str, normalized_text: str) -> bool:
-        def found(pattern: str) -> bool:
-            for posix, python in (("[[:<:]]", r"\b"), ("[[:>:]]", r"\b"), ("[:alnum:]", r"\w")):
-                pattern = pattern.replace(posix, python)
-            return re.search(pattern, normalized_text, re.IGNORECASE) is not None
-
-        return found(compile_phrase_text_pattern(query)) or (
-            found(compile_accent_check_pattern(query)) and found(compile_phrase_text_pattern(query, accents=True))
-        )
-
     def test_a_phrase_matches_the_same_words_with_and_without_accents(self) -> None:
         for spellings in (
             ("société générale", "societe generale"),
@@ -291,7 +291,7 @@ class AccentTests(unittest.TestCase):
             for query in spellings:
                 for normalized_text in spellings:
                     with self.subTest(query=query, text=normalized_text):
-                        self.assertTrue(self._phrase_found(query, f"shares of {normalized_text}, a company"))
+                        self.assertTrue(_phrase_found(query, f"shares of {normalized_text}, a company"))
                         self.assertEqual(
                             compile_boolean_text_query(query, "phrase"),
                             compile_boolean_text_query(spellings[1], "phrase"),
@@ -300,18 +300,26 @@ class AccentTests(unittest.TestCase):
     def test_letters_that_match_keeps_apart_stay_apart(self) -> None:
         for query, normalized_text in (("soren berg", "søren berg"), ("societe generale", "sociétés générale")):
             with self.subTest(query=query):
-                self.assertFalse(self._phrase_found(query, normalized_text))
+                self.assertFalse(_phrase_found(query, normalized_text))
 
     def test_an_accent_never_makes_a_stop_word_required(self) -> None:
         self.assertEqual(compile_boolean_text_query("thé vert", "phrase"), "+vert")
 
-    def test_plain_text_skips_the_accent_patterns(self) -> None:
-        # Curly quotes, the long s and the Kelvin sign are not accents.
-        pattern = compile_accent_check_pattern("the quick brown fox jumps over a lazy dog")
-        for normalized_text in ("“askew” plain’s text § ß", "long ſ and \u212a", "THE QUICK BROWN FOX"):
-            self.assertIsNone(re.search(pattern, normalized_text, re.IGNORECASE))
-        # An accent on a letter outside the query cannot hide a match.
-        self.assertIsNone(re.search(compile_accent_check_pattern("S&P 500"), "québec", re.IGNORECASE))
+    def test_one_pattern_with_the_fast_boundary_checks_every_spelling(self) -> None:
+        # [[:<:]] before a character class makes MariaDB scan about ten times slower.
+        column = Table("section_text_search", MetaData(), Column("normalized_text", Text)).c.normalized_text
+        for query, mode in (
+            ("état major", "phrase"), ("500 index", "phrase"), ("œuvre d’art", "phrase"),
+            ("borrower’s cons*", "all_terms"), ("borrower’s cons*", "any_terms"),
+        ):
+            with self.subTest(query=query, mode=mode):
+                statement = select(column).where(
+                    build_section_text_match_expression(column, text_query=query, match_mode=mode)
+                ).compile(dialect=mysql.dialect())
+                self.assertEqual(str(statement).count("REGEXP"), 1)
+                pattern = list(statement.params.values())[-1]
+                self.assertTrue(pattern.startswith(r"\b"), pattern)
+                self.assertNotIn("[[:<:]]", pattern)
 
     def test_the_excerpt_shows_and_names_the_accented_match(self) -> None:
         from backend.services.snippets import text_match_patterns, text_match_snippet
@@ -526,9 +534,9 @@ class SnippetPageMarkerTests(unittest.TestCase):
 class SectionTextMatchExpressionTests(unittest.TestCase):
     def test_term_modes_verify_apostrophes_without_interpolating_user_text(self) -> None:
         column = Table("section_text_search", MetaData(), Column("normalized_text", Text)).c.normalized_text
-        for mode, params in (
-            ("all_terms", ["+borrower +cons*", "[[:<:]]borrower’s[[:>:]]"]),
-            ("any_terms", ["borrower cons*", "[[:<:]](?:borrower’s|cons[[:alnum:]_]*)[[:>:]]"]),
+        for mode, candidates in (
+            ("all_terms", "+borrower +cons*"),
+            ("any_terms", "borrower cons*"),
         ):
             with self.subTest(mode=mode):
                 predicate = build_section_text_match_expression(
@@ -538,9 +546,9 @@ class SectionTextMatchExpressionTests(unittest.TestCase):
                 self.assertIn("AGAINST (%s IN BOOLEAN MODE)", str(statement))
                 self.assertIn("REGEXP %s", str(statement))
                 self.assertNotIn("borrower", str(statement))
-                accented = compile_term_text_patterns("borrower’s cons*", mode, accents=True)
                 self.assertEqual(
-                    list(statement.params.values()), [*params, compile_accent_check_pattern("borrower’s cons*"), *accented]
+                    list(statement.params.values()),
+                    [candidates, *compile_term_text_patterns("borrower’s cons*", mode)],
                 )
 
     def test_mysql_fulltext_query_is_parameterized(self) -> None:
@@ -592,9 +600,7 @@ class SectionTextMatchExpressionTests(unittest.TestCase):
             list(compiled.params.values()),
             [
                 "+shop*",
-                "[[:<:]]no[^[:alnum:]_]+shop[[:alnum:]_]*[[:>:]]",
-                compile_accent_check_pattern("no shop*"),
-                compile_phrase_text_pattern("no shop*", accents=True),
+                compile_phrase_text_pattern("no shop*"),
             ],
         )
 

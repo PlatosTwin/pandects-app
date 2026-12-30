@@ -7,12 +7,10 @@ decide when a plan is exhausted.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
-from functools import partial
 from typing import Any, cast
 
 from marshmallow import ValidationError
-from sqlalchemy import and_, or_
+from sqlalchemy import and_
 from sqlalchemy.dialects.mysql import match as mysql_match
 from sqlalchemy.exc import DatabaseError, SQLAlchemyError
 from sqlalchemy.sql.elements import ColumnElement
@@ -21,7 +19,6 @@ from backend.core.caching import TtlStore
 from backend.core.config import STATEMENT_TIMEOUT_OPTION
 from backend.core.text_search import (
     TEXT_SEARCH_MAX_STATEMENT_SECONDS,
-    compile_accent_check_pattern,
     compile_boolean_text_query,
     compile_phrase_text_pattern,
     compile_term_text_patterns,
@@ -176,33 +173,14 @@ def _join_section_text_search(
     )
 
 
-def _text_check(
-    normalized_text_column: object, text_query: str, compile_patterns: Callable[..., Sequence[str]]
-) -> ColumnElement[bool]:
-    """REGEXP patterns that ignore accents, as MATCH does.
-
-    The plain patterns decide for almost every section. Only a text that holds an
-    accent also runs the accent patterns, which are about ten times slower.
-    """
-    regexp = cast(Any, normalized_text_column).op("REGEXP")
-    return or_(
-        and_(*(regexp(pattern) for pattern in compile_patterns(accents=False))),
-        and_(
-            regexp(compile_accent_check_pattern(text_query)),
-            *(regexp(pattern) for pattern in compile_patterns(accents=True)),
-        ),
-    )
-
-
 def build_section_text_phrase_expression(
     normalized_text_column: object, *, text_query: str
 ) -> ColumnElement[bool]:
     """The check that decides whether a section contains the phrase."""
-
-    def patterns(*, accents: bool) -> list[str]:
-        return [compile_phrase_text_pattern(text_query, accents=accents)]
-
-    return _text_check(normalized_text_column, text_query, patterns)
+    return cast(
+        ColumnElement[bool],
+        cast(Any, normalized_text_column).op("REGEXP")(compile_phrase_text_pattern(text_query)),
+    )
 
 
 def build_section_text_match_expression(
@@ -240,16 +218,11 @@ def build_section_text_candidate_expression(
     )
     if match_mode == "phrase":
         return candidate
-    if not compile_term_text_patterns(text_query, match_mode):
+    patterns = compile_term_text_patterns(text_query, match_mode)
+    if not patterns:
         return candidate
-    return and_(
-        candidate,
-        _text_check(
-            normalized_text_column,
-            text_query,
-            partial(compile_term_text_patterns, text_query, match_mode),
-        ),
-    )
+    regexp = cast(Any, normalized_text_column).op("REGEXP")
+    return and_(candidate, *(regexp(pattern) for pattern in patterns))
 
 
 def apply_section_text_join(

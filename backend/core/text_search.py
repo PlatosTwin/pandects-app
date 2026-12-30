@@ -65,8 +65,8 @@ def _accented_letters() -> dict[str, str]:
     for code_points in _ACCENTED_LETTER_RANGES:
         for char in map(chr, code_points):
             lower = char.casefold()
-            # MariaDB's REGEXP ignores case, so a letter that lowers to plain ASCII
-            # (ſ, for example) would make the check for any accent match every text.
+            # Text is stored in lower case, so a letter that lowers to plain ASCII
+            # (ſ, for example) needs no entry.
             if not char.isalpha() or len(lower) != 1 or lower.isascii():
                 continue
             decomposed = unicodedata.normalize("NFD", lower)
@@ -218,28 +218,21 @@ def _accented_pattern(text: str) -> str:
     return oe.join("".join(map(_accented_letter_pattern, part)) for part in text.split("oe"))
 
 
-def _term_pattern(term: str, *, accents: bool) -> str:
-    stem = term.removesuffix("*")
-    pattern = _accented_pattern(stem) if accents else re.escape(stem)
+def _term_pattern(term: str) -> str:
+    pattern = _accented_pattern(term.removesuffix("*"))
     return pattern + "[[:alnum:]_]*" if term.endswith("*") else pattern
 
 
-def compile_accent_check_pattern(text_query: str) -> str:
-    """Match a text that holds an accented form of any letter in the query.
-
-    Few sections do, so this check keeps the slow accent patterns away from the others.
-    """
-    letters = sorted(set("".join(parse_text_search_terms(text_query))))
-    variants = "".join(_ACCENT_VARIANTS.get(letter, "") for letter in letters)
-    return f"[{variants}{_COMBINING_MARKS}œ]"
+def _whole_words(pattern: str) -> str:
+    # MariaDB REGEXP searches for a matching substring. These boundaries avoid suffix
+    # matches (for example, `no` inside `piano`). Every term starts with a letter or a
+    # number, so `\b` means the same as `[[:<:]]` here. Before a character class,
+    # `[[:<:]]` makes the scan of a text about ten times slower.
+    return rf"\b{pattern}[[:>:]]"
 
 
-def compile_term_text_patterns(text_query: str, match_mode: str, *, accents: bool = False) -> list[str]:
-    """Literal checks required after MATCH for an unordered term query.
-
-    With ``accents``, the patterns also match accented spellings. They are slow, so
-    use them only on a text that matches ``compile_accent_check_pattern``.
-    """
+def compile_term_text_patterns(text_query: str, match_mode: str) -> list[str]:
+    """Literal checks required after MATCH for an unordered term query."""
     terms = dict.fromkeys(parse_text_search_terms(text_query))
     apostrophe_terms = [term for term in terms if "'" in term or "’" in term]
     if not apostrophe_terms:
@@ -247,20 +240,13 @@ def compile_term_text_patterns(text_query: str, match_mode: str, *, accents: boo
     if match_mode == "any_terms":
         # MATCH does not say which candidate was found. A plain alternative
         # can satisfy the query even if every apostrophe term is absent.
-        alternatives = "|".join(_term_pattern(term, accents=accents) for term in terms)
-        return [f"[[:<:]](?:{alternatives})[[:>:]]"]
-    return [f"[[:<:]]{_term_pattern(term, accents=accents)}[[:>:]]" for term in apostrophe_terms]
+        alternatives = "|".join(map(_term_pattern, terms))
+        return [_whole_words(f"(?:{alternatives})")]
+    return [_whole_words(_term_pattern(term)) for term in apostrophe_terms]
 
 
-def compile_phrase_text_pattern(text_query: str, *, accents: bool = False) -> str:
-    """Compile a phrase into a parameterized MariaDB REGEXP token-order filter.
-
-    ``accents`` works as in ``compile_term_text_patterns``.
-    """
+def compile_phrase_text_pattern(text_query: str) -> str:
+    """Compile a phrase into a parameterized MariaDB REGEXP token-order filter."""
     terms = parse_text_search_terms(text_query)
     _ = compile_boolean_text_query(text_query, "phrase")
-    phrase_body = "[^[:alnum:]_]+".join(_term_pattern(term, accents=accents) for term in terms)
-    # MariaDB REGEXP searches for a matching substring. Its native word-boundary
-    # classes avoid suffix matches (for example, `no` inside `piano`) without the
-    # severe scan penalty caused by boundary alternations around the expression.
-    return f"[[:<:]]{phrase_body}[[:>:]]"
+    return _whole_words("[^[:alnum:]_]+".join(map(_term_pattern, terms)))
