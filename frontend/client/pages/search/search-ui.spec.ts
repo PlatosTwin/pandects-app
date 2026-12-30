@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { SearchResult } from "@shared/sections";
 import { buildTaxClauseParams, createEmptySearchFilters, parseSearchFilters } from "@/lib/url-params";
 import { buildStarterQueries } from "./SearchEmptyState";
-import { keywordHighlightPattern, literalTermsPattern } from "./Highlight";
+import { keywordHighlightPattern } from "./Highlight";
+import { sourceMatches } from "@/lib/normalized-matches";
 import { validateKeywordQuery } from "./keyword-query";
 import { savedSpans } from "./saved-passages";
 import { previewStart } from "./ResultBits";
@@ -219,6 +220,16 @@ describe("keyword helpers", () => {
     expect(validateKeywordQuery("it's", "phrase")).toMatch(/longer word/);
   });
 
+  it("reads every kind of apostrophe the same way", () => {
+    for (const mark of "'‘’‛′ʼ") {
+      expect(validateKeywordQuery(`it${mark}s`, "all_terms")).toMatch(/Exact phrase/);
+      const pattern = keywordHighlightPattern(`arm${mark}s length`)!;
+      for (const printed of ["arm’s-length", "arm's length"]) {
+        expect([...sourceMatches(`at ${printed} terms`, pattern)].map((match) => match[0])).toEqual([printed]);
+      }
+    }
+  });
+
   it("mirrors the API's keyword rules", () => {
     expect(validateKeywordQuery("reverse termination fee", "phrase")).toBeNull();
     expect(validateKeywordQuery("the", "phrase")).toMatch(/short, common words/);
@@ -246,7 +257,6 @@ describe("keyword helpers", () => {
     expect("a Material Adverse-Effect clause".match(phrase!)?.[0]).toBe("Material Adverse-Effect");
     const prefix = keywordHighlightPattern("indemnif*", "any_terms");
     expect("the Indemnification provisions".match(prefix!)?.[0]).toBe("Indemnification");
-    expect(literalTermsPattern([])).toBeNull();
   });
 
   it("starts a collapsed preview at the first match when it sits deep in the text", () => {

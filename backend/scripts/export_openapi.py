@@ -131,6 +131,8 @@ def _ui_only_spec(operations: tuple[UiOperation, ...], *, openapi_version: str) 
 
 def _merge_ui_spec(public: dict[str, object], ui_only: dict[str, object]) -> dict[str, object]:
     merged = copy.deepcopy(public)
+    # The web client signs in with a cookie, and the account routes refuse an API key.
+    _ = merged.pop("security", None)
     paths = cast(dict[str, dict[str, object]], merged.setdefault("paths", {}))
     for path, methods in cast(dict[str, dict[str, object]], ui_only.get("paths", {})).items():
         target = paths.setdefault(path, {})

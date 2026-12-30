@@ -2,7 +2,7 @@
   {
     "name": "search_agreements",
     "title": "Search agreements",
-    "description": "Find merger agreements by target/acquirer name, year, counsel, industry, deal type, any of the standard M&A filters, or by clause taxonomy (standard_id). Passing standard_id filters to labeled agreements that contain at least one section tagged with that taxonomy node (labels cover part of the agreements) — this is the efficient way to find all deals with a specific clause type without paginating search_sections. Best for exploratory discovery where you may combine a free-text hint with structured filters. For deep pagination or bulk exports of a known filter set, use list_agreements instead. Rows are slim (agreement_uuid, year, target, acquirer, filing_date, url, pandects_url, verified, section_count, target_counsel, acquirer_counsel) — use list_agreements when you need full deal metadata. `verified` is a metadata human-verification flag, distinct from XML-structure verification during ingestion. Every row reports target_counsel/acquirer_counsel (canonical firm names by side) so a counsel filter's match is attributable to a side. Pass fields=[...] to project each row down to only the keys you need. `pandects_url` is the agreement's page on pandects.org, a link to give the user; `url` is the SEC filing.\n\nUse for exploratory lookup when you may combine free-text discovery with filters and only need shallow pagination.\n\nAvoid:\n- Do not use this tool when you already know the exact structured filters and expect deep pagination; prefer list_agreements.\n- Do not treat free-text query hits as normalized extracted facts beyond the documented agreement fields.",
+    "description": "Find merger agreements by target/acquirer name, year, counsel, industry, deal type, any of the standard M&A filters, or by clause taxonomy (standard_id). Passing standard_id filters to labeled agreements that contain at least one section tagged with that taxonomy node (labels cover part of the agreements) — this is the efficient way to find all deals with a specific clause type without paginating search_sections. Best for exploratory discovery where you may combine a free-text hint with structured filters. For deep pagination or bulk exports of a known filter set, use list_agreements instead. Rows are slim (agreement_uuid, year, target, acquirer, filing_date, url, pandects_url, verified, section_count, target_counsel, acquirer_counsel) — use list_agreements when you need full deal metadata. `verified` is a metadata human-verification flag, distinct from XML-structure verification during ingestion. Every row reports target_counsel/acquirer_counsel (canonical firm names by side) so a counsel filter's match is attributable to a side. Pass fields=[...] to project each row down to only the keys you need. For the largest deals, use sort_by='value', which also adds transaction_price_total to each row. `pandects_url` is the agreement's page on pandects.org, a link to give the user; `url` is the SEC filing.\n\nUse for exploratory lookup when you may combine free-text discovery with filters and only need shallow pagination.\n\nAvoid:\n- Do not use this tool when you already know the exact structured filters and expect deep pagination; prefer list_agreements.\n- Do not treat free-text query hits as normalized extracted facts beyond the documented agreement fields.",
     "annotations": {
       "title": "Search agreements",
       "readOnlyHint": true,
@@ -42,7 +42,8 @@
           "enum": [
             "year",
             "target",
-            "acquirer"
+            "acquirer",
+            "value"
           ]
         },
         "sort_dir": {
@@ -216,14 +217,14 @@
           "items": {
             "type": "string"
           },
-          "description": "NAICS codes (e.g. \"511\"), not labels."
+          "description": "NAICS codes; \"62\" includes 621-624."
         },
         "acquirer_industry": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "NAICS codes (e.g. \"511\"), not labels."
+          "description": "NAICS codes; \"62\" includes 621-624."
         },
         "deal_status": {
           "type": "array",
@@ -306,10 +307,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Only agreements with a section tagged with any of these clause-family ids (ma.*, from suggest_clause_families). Labels cover part of the agreements. Unknown ids are listed in interpretation.unrecognized_standard_ids.",
-          "example": [
-            "ma.termination.fee.target"
-          ]
+          "description": "Only agreements with a section tagged with any of these clause-family ids (ma.*, from suggest_clause_families). Labels cover part of the agreements. Unknown ids are listed in interpretation.unrecognized_standard_ids."
         },
         "any_counsel": {
           "type": "array",
@@ -331,6 +329,7 @@
               "url",
               "pandects_url",
               "verified",
+              "transaction_price_total",
               "section_count",
               "target_counsel",
               "acquirer_counsel"
@@ -451,6 +450,12 @@
                 "description": "Page on pandects.org for this agreement. A link to give the user. The SEC filing is a separate link.",
                 "type": [
                   "string",
+                  "null"
+                ]
+              },
+              "transaction_price_total": {
+                "type": [
+                  "number",
                   "null"
                 ]
               }
@@ -598,6 +603,10 @@
             "dump_ts"
           ],
           "type": "object"
+        },
+        "labeled_agreement_count": {
+          "description": "With standard_id: the agreements with clause-family labels that match all the other filters. total_count divided by it says how often the clause appears.",
+          "type": "integer"
         }
       },
       "additionalProperties": true,
@@ -649,11 +658,7 @@
           "items": {
             "type": "integer"
           },
-          "description": "Filing years.",
-          "example": [
-            2022,
-            2023
-          ]
+          "description": "Filing years."
         },
         "year_min": {
           "type": [
@@ -698,20 +703,14 @@
           "items": {
             "type": "string"
           },
-          "description": "Exact target company names.",
-          "example": [
-            "Slack Technologies, Inc."
-          ]
+          "description": "Exact target company names."
         },
         "acquirer": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "Exact acquirer company names.",
-          "example": [
-            "salesforce.com, inc."
-          ]
+          "description": "Exact acquirer company names."
         },
         "standard_id": {
           "type": "array",
@@ -720,8 +719,7 @@
           },
           "description": "ma.* clause-family ids (suggest_clause_families, get_clause_taxonomy). Parents include descendants; interpretation lists unknown ids. Labels cover part of the agreements.",
           "example": [
-            "ma.termination.fee.target",
-            "ma.termination.fee.reverse"
+            "ma.termination.fee.target"
           ]
         },
         "transaction_price_total": {
@@ -820,14 +818,14 @@
           "items": {
             "type": "string"
           },
-          "description": "NAICS codes (e.g. \"511\"), not labels."
+          "description": "NAICS codes; \"62\" includes 621-624."
         },
         "acquirer_industry": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "NAICS codes (e.g. \"511\"), not labels."
+          "description": "NAICS codes; \"62\" includes 621-624."
         },
         "deal_status": {
           "type": "array",
@@ -945,7 +943,7 @@
             "string",
             "null"
           ],
-          "example": "5a1c8d11-2ff7-5724-8a7d-26ee05906467"
+          "example": "062c57c1-f2aa-59d8-9e67-10211ffac76b"
         },
         "text_query": {
           "type": [
@@ -953,7 +951,7 @@
             "null"
           ],
           "description": "Literal text in section bodies, not headings; ignores case and accents (max 256 chars, 24 terms). `*` only at a word end (max 4, stems of 3+ chars).",
-          "example": "material adverse effect",
+          "example": "termination fee",
           "maxLength": 256,
           "examples": [
             "reasonable best efforts",
@@ -1532,14 +1530,14 @@
           "items": {
             "type": "string"
           },
-          "description": "NAICS codes (e.g. \"511\"), not labels."
+          "description": "NAICS codes; \"62\" includes 621-624."
         },
         "acquirer_industry": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "NAICS codes (e.g. \"511\"), not labels."
+          "description": "NAICS codes; \"62\" includes 621-624."
         },
         "deal_status": {
           "type": "array",
@@ -2118,14 +2116,14 @@
           "items": {
             "type": "string"
           },
-          "description": "NAICS codes (e.g. \"511\"), not labels."
+          "description": "NAICS codes; \"62\" includes 621-624."
         },
         "acquirer_industry": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "NAICS codes (e.g. \"511\"), not labels."
+          "description": "NAICS codes; \"62\" includes 621-624."
         },
         "deal_status": {
           "type": "array",
@@ -2208,10 +2206,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Only agreements with a section tagged with any of these clause-family ids (ma.*, from suggest_clause_families). Labels cover part of the agreements. Unknown ids are listed in interpretation.unrecognized_standard_ids.",
-          "example": [
-            "ma.termination.fee.target"
-          ]
+          "description": "Only agreements with a section tagged with any of these clause-family ids (ma.*, from suggest_clause_families). Labels cover part of the agreements. Unknown ids are listed in interpretation.unrecognized_standard_ids."
         },
         "any_counsel": {
           "type": "array",
@@ -3090,7 +3085,7 @@
             "null"
           ],
           "description": "Optional section UUID used when redacting anonymous responses to keep a focused neighborhood visible.",
-          "example": "5a1c8d11-2ff7-5724-8a7d-26ee05906467"
+          "example": "062c57c1-f2aa-59d8-9e67-10211ffac76b"
         },
         "neighbor_sections": {
           "type": "integer",
@@ -5470,6 +5465,15 @@
             },
             "note": {
               "type": "string"
+            },
+            "latest_changes": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
             }
           },
           "additionalProperties": false,
@@ -5477,6 +5481,7 @@
             "latest_version",
             "latest_released",
             "breaking_changes_in_latest",
+            "latest_changes",
             "url",
             "api_route",
             "note"
@@ -6123,7 +6128,7 @@
   {
     "name": "get_counsel_catalog",
     "title": "Law firm catalog",
-    "description": "Return canonical law-firm names used as counsel filters. Pass `query` to filter by substring (case-insensitive) — e.g. query='Kirkland' returns only Kirkland & Ellis entries. Without `query` the full catalog is returned, more than a thousand firms; prefer a scoped query whenever you know the firm name.\n\nUse when you need canonical firm names before counsel-filtered agreement or section retrieval. Pass query= to avoid fetching the full catalog.",
+    "description": "Return canonical law-firm names used as counsel filters. Pass `query` for the names that contain it, in any case and without regard to punctuation, accents, 'and' or '&', or an ending such as LLP: query='Paul Weiss' returns Paul, Weiss, Rifkind, Wharton & Garrison. Without `query` the full catalog is returned, more than a thousand firms; prefer a scoped query whenever you know the firm name.\n\nUse when you need canonical firm names before counsel-filtered agreement or section retrieval. Pass query= to avoid fetching the full catalog.",
     "annotations": {
       "title": "Law firm catalog",
       "readOnlyHint": true,
@@ -6150,7 +6155,7 @@
       "properties": {
         "query": {
           "type": "string",
-          "description": "Case-insensitive substring filter on canonical_name. Omit to return all entries."
+          "description": "Part of the firm name. Punctuation, accents, and endings such as LLP do not matter. Omit to return all entries."
         },
         "limit": {
           "type": "integer",
@@ -6181,6 +6186,21 @@
               "canonical_name"
             ]
           }
+        },
+        "interpretation": {
+          "additionalProperties": false,
+          "properties": {
+            "notes": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "notes"
+          ],
+          "type": "object"
         }
       },
       "additionalProperties": false,
@@ -6192,7 +6212,7 @@
   {
     "name": "get_naics_catalog",
     "title": "NAICS industry catalog",
-    "description": "Return the NAICS industry hierarchy (sectors and subsectors) behind the target_industry and acquirer_industry filters. Those filters match on NAICS **codes** (e.g. \"511\"), not on descriptions, so use this to translate an industry description into the code to pass. Passing a label like \"Technology\" matches nothing, and interpretation.notes names it. list_filter_options returns the codes actually present in the corpus alongside an industry_labels map, and is the better starting point; a handful of in-use codes have no entry in this hierarchy and so cannot be resolved to a label here.\n\nUse to map an industry description to the NAICS code the industry filters expect; prefer list_filter_options, which returns the in-use codes and their labels directly.",
+    "description": "Return the NAICS industry hierarchy (sectors and subsectors) behind the target_industry and acquirer_industry filters. Those filters match on NAICS **codes** (e.g. \"511\"), not on descriptions, so use this to translate an industry description into the code to pass. A two-digit sector code also matches its subsectors: \"62\" finds 621 to 624. Manufacturing (31, 32, 33), Retail Trade (44, 45), and Transportation and Warehousing (48, 49) have several sector codes: pass them all for the whole sector. Passing a label like \"Technology\" matches nothing, and interpretation.notes names it. list_filter_options returns the codes actually present in the corpus, with their sectors, alongside an industry_labels map, and is the better starting point; a handful of in-use codes have no entry in this hierarchy and so cannot be resolved to a label here.\n\nUse to map an industry description to the NAICS code the industry filters expect; prefer list_filter_options, which returns the in-use codes and their labels directly.",
     "annotations": {
       "title": "NAICS industry catalog",
       "readOnlyHint": true,
@@ -6279,7 +6299,7 @@
   {
     "name": "get_agreements_summary",
     "title": "Corpus size summary",
-    "description": "Count searchable agreements and sections. `agreements` matches an unfiltered search_agreements total_count and `sections` counts the index that search_sections uses. `pages` covers eligible ingested filings, including those without verified current XML. Do not divide pages by agreements for a per-document average.\n\nUse for top-level corpus sizing before deeper analysis.",
+    "description": "Count searchable agreements and sections. `agreements` matches an unfiltered search_agreements total_count and `sections` counts the index that search_sections uses. `agreements_with_clause_labels` and `agreements_with_tax_clause_labels` count the agreements that a standard_id or tax_standard_id filter can return, over all years and deals. To say how often a clause appears, call search_agreements with standard_id and divide its total_count by its labeled_agreement_count. `pages` covers eligible ingested filings, including those without verified current XML. Do not divide pages by agreements for a per-document average.\n\nUse for top-level corpus sizing before deeper analysis.",
     "annotations": {
       "title": "Corpus size summary",
       "readOnlyHint": true,
@@ -6317,11 +6337,19 @@
         },
         "pages": {
           "type": "integer"
+        },
+        "agreements_with_clause_labels": {
+          "type": "integer"
+        },
+        "agreements_with_tax_clause_labels": {
+          "type": "integer"
         }
       },
       "additionalProperties": false,
       "required": [
         "agreements",
+        "agreements_with_clause_labels",
+        "agreements_with_tax_clause_labels",
         "sections",
         "pages"
       ]
@@ -6330,7 +6358,7 @@
   {
     "name": "get_agreement_trends",
     "title": "Deal trends by year",
-    "description": "Pre-aggregated year-over-year trends for the corpus: ownership mix (public/private/PE), buyer-type mix, and target/acquirer industry distributions. Use `sections` to request only the parts you need; defaults to [ownership]. The other sections are opt-in, and `omitted_sections` gives the number of rows in each: `target_industries` (one row per year and industry) and `pairings` (every industry-by-industry cell) hold more than 150,000 characters each, and `naics_catalog` repeats get_naics_catalog. Pass year_min/year_max to slice the per-year arrays to a window instead of returning every year (the buyer-type matrix aggregates across all years and is unaffected). Use for quick macro context; use list_agreements for row-level breakdowns.\n\nUse for aggregated corpus analytics rather than document retrieval.",
+    "description": "Pre-aggregated year-over-year trends for the corpus: ownership mix (public/private/PE), buyer-type mix, and target/acquirer industry distributions. An agreement counts under the name of its own NAICS code, so the row of a subsector is not part of the row of its sector: for a sector total, use search_agreements(target_industry=[\"62\"]). Use `sections` to request only the parts you need; defaults to [ownership]. The other sections are opt-in, and `omitted_sections` gives the number of rows in each: `target_industries` (one row per year and industry) and `pairings` (every industry-by-industry cell) hold more than 150,000 characters each, and `naics_catalog` repeats get_naics_catalog. Pass year_min/year_max to slice the per-year arrays to a window instead of returning every year (the buyer-type matrix aggregates across all years and is unaffected). Use for quick macro context; use list_agreements for row-level breakdowns.\n\nUse for aggregated corpus analytics rather than document retrieval.",
     "annotations": {
       "title": "Deal trends by year",
       "readOnlyHint": true,

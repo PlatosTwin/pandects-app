@@ -80,7 +80,7 @@ TAXONOMY_ALIASES: dict[str, tuple[str, ...]] = {
     "ma.takeover.rights_plan": ("poison pill", "shareholder rights plan"),
     # Efforts and approvals
     "ma.efforts.general": ("efforts covenant",),
-    "ma.regulatory.antitrust_filings": ("antitrust efforts", "antitrust approval", "regulatory efforts"),
+    "ma.regulatory.antitrust_filings": ("antitrust approval",),
     "ma.regulatory.remedies": ("regulatory remedies",),
     "ma.regulatory.cfius": ("foreign investment review", "national security review"),
     # Financing
@@ -103,7 +103,7 @@ TAXONOMY_ALIASES: dict[str, tuple[str, ...]] = {
     "ma.restrictive.non_solicit": ("non-solicit",),
     "ma.transaction_litigation": ("stockholder litigation", "shareholder litigation"),
     "ma.transition_services": ("tsa", "transition services agreement"),
-    "ma.release": ("general release", "seller release"),
+    "ma.release": ("release", "general release", "seller release"),
     # Conditions
     "ma.condition.reps_bringdown": ("bring-down", "bringdown", "bring-down condition"),
     "ma.condition.no_mae": ("mae condition", "no mae condition"),
@@ -226,7 +226,9 @@ NARROWER_ALIASES: dict[str, tuple[str, ...]] = {
     "ma.approval.voting_agreements": ("drag-along", "drag-along rights", "lock-up agreement"),
     "ma.takeover.statutes": ("section 203",),
     "ma.efforts.general": ("reasonable best efforts", "commercially reasonable efforts"),
-    "ma.regulatory.antitrust_filings": ("hsr", "hsr act", "hsr filing", "hart-scott-rodino"),
+    "ma.regulatory.antitrust_filings": (
+        "hsr", "hsr act", "hsr filing", "hart-scott-rodino", "antitrust efforts", "regulatory efforts",
+    ),
     "ma.regulatory.remedies": ("hell or high water", "divestiture commitment"),
     "ma.regulatory.cfius": ("cfius",),
     "ma.financing.limited_guarantee": ("limited guaranty", "parent guaranty"),

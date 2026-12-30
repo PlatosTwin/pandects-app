@@ -48,7 +48,7 @@ from backend.models.main_db import (
     standard_id_filter_expr,
     year_from_filing_date_value,
 )
-from backend.services.taxonomy_service import TAXONOMY_FILTER_NOTES
+from backend.services.taxonomy_service import TAXONOMY_PROXY_NOTE, taxonomy_total_note
 from backend.core.runtime_utils import (
     dedupe_preserve_order,
     pagination_metadata,
@@ -191,6 +191,7 @@ def _sections_interpretation_payload(
     standard_ids_expanded: bool,
     total_count_is_approximate: bool,
     count_method: str,
+    agreement_count_timed_out: bool,
 ) -> dict[str, object]:
     applied_filters: list[dict[str, str]] = []
     for field_name in (
@@ -264,10 +265,10 @@ def _sections_interpretation_payload(
             }
         )
         notes.append(
-            "Text search ignores case and accents and is otherwise literal; a trailing `*` performs word-prefix matching."
+            "Text search ignores case, accents, and the kind of quote or apostrophe, and is otherwise literal; a trailing `*` performs word-prefix matching."
         )
     if taxonomy_filters:
-        notes.extend(TAXONOMY_FILTER_NOTES)
+        notes.extend((TAXONOMY_PROXY_NOTE, taxonomy_total_note()))
     if total_count_is_approximate:
         if count_method == "filtered_lower_bound":
             notes.append("The count timed out. The total is a lower bound. Follow has_next to page through matches.")
@@ -280,7 +281,11 @@ def _sections_interpretation_payload(
         else:
             notes.append("Counts are approximate under the current mode; use count_mode=exact when pagination certainty matters.")
     elif count_method == "query_count":
-        notes.append("Counts were computed exactly from the current filtered query.")
+        notes.append(
+            "The section total is exact. The count of agreements timed out, so total_agreement_count is missing."
+            if agreement_count_timed_out
+            else "Counts were computed exactly from the current filtered query."
+        )
 
     return {
         "applied_filters": applied_filters,
@@ -743,6 +748,9 @@ def run_sections(
         for r in results
         if r.get("agreement_uuid") is not None
     })
+    total_agreement_count = selected.agreement_count
+    if count_mode == "exact" and page == 1 and not selected.has_next:
+        total_agreement_count = unique_agreement_count
     response: dict[str, object] = {
         "results": results,
         "unique_agreement_count": unique_agreement_count,
@@ -762,12 +770,10 @@ def run_sections(
             standard_ids_expanded=queries.standard_ids_expanded,
             total_count_is_approximate=selected.approximate,
             count_method=selected.method,
+            agreement_count_timed_out=count_mode == "exact" and total_agreement_count is None,
         ),
         **meta,
     }
-    total_agreement_count = selected.agreement_count
-    if count_mode == "exact" and page == 1 and not selected.has_next:
-        total_agreement_count = unique_agreement_count
     if total_agreement_count is not None:
         response["total_agreement_count"] = total_agreement_count
     return response

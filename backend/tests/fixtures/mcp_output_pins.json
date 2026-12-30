@@ -185,6 +185,7 @@
  },
  "filter_options_default": {
   "acquirer_industries": [
+   "11",
    "1112",
    "tech"
   ],
@@ -535,6 +536,7 @@
    "acquirer_pes"
   ],
   "industry_labels": {
+   "11": "Agriculture, Forestry, Fishing and Hunting",
    "111": "Crop Production",
    "1112": "Agriculture, Forestry, Fishing and Hunting"
   },
@@ -572,6 +574,7 @@
    "transaction_price_totals": "transaction_price_total"
   },
   "target_industries": [
+   "11",
    "111",
    "tech"
   ],
@@ -662,6 +665,7 @@
  },
  "filter_options_industries": {
   "acquirer_industries": [
+   "11",
    "1112",
    "tech"
   ],
@@ -698,6 +702,7 @@
    "acquirer_industries"
   ],
   "industry_labels": {
+   "11": "Agriculture, Forestry, Fishing and Hunting",
    "111": "Crop Production",
    "1112": "Agriculture, Forestry, Fishing and Hunting"
   },
@@ -725,6 +730,7 @@
    "transaction_price_totals": "transaction_price_total"
   },
   "target_industries": [
+   "11",
    "111",
    "tech"
   ]
@@ -1210,7 +1216,8 @@
   "interpretation": {
    "notes": [
     "The filter still includes unrecognized standard_id values (bogus-id). Use get_clause_taxonomy or suggest_clause_families to obtain valid taxonomy IDs.",
-    "Taxonomy labels cover part of the agreements. A taxonomy filter returns only labeled agreements, so a missing result does not mean that the clause is absent."
+    "Taxonomy labels cover part of the agreements. A taxonomy filter returns only labeled agreements, so a missing result does not mean that the clause is absent.",
+    "To say how often a clause appears, use search_agreements. It counts the matches and the labeled agreements."
    ],
    "unrecognized_standard_ids": [
     "bogus-id"
@@ -1797,7 +1804,7 @@
    "heuristics_used": [],
    "notes": [
     "Taxonomy filters reflect clause-family assignments and may act as proxies for broader legal concepts.",
-    "Taxonomy labels cover part of the agreements. A taxonomy filter returns only labeled agreements, so a missing result does not mean that the clause is absent.",
+    "Taxonomy labels cover part of the agreements. A taxonomy filter returns only labeled agreements, so a missing result does not mean that the clause is absent. Over all years and deals, 2 searchable agreements have clause-family labels. total_count counts sections, not agreements, so do not divide it by that number.",
     "Counts were computed exactly from the current filtered query."
    ],
    "taxonomy_filters": [
@@ -1882,7 +1889,7 @@
    "heuristics_used": [],
    "notes": [
     "Taxonomy filters reflect clause-family assignments and may act as proxies for broader legal concepts.",
-    "Taxonomy labels cover part of the agreements. A taxonomy filter returns only labeled agreements, so a missing result does not mean that the clause is absent.",
+    "Taxonomy labels cover part of the agreements. A taxonomy filter returns only labeled agreements, so a missing result does not mean that the clause is absent. To say how often a clause appears, divide total_count by labeled_agreement_count, the labeled agreements that match the other filters.",
     "The filter still includes unrecognized standard_id values (bogus-id). Use get_clause_taxonomy or suggest_clause_families to obtain valid taxonomy IDs."
    ],
    "taxonomy_filters": [
@@ -1899,6 +1906,7 @@
     "bogus-id"
    ]
   },
+  "labeled_agreement_count": 2,
   "next_num": null,
   "page": 1,
   "page_size": 25,

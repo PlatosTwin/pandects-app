@@ -3,10 +3,15 @@
 import io
 import json
 import unittest
+from collections.abc import Iterator
 from types import SimpleNamespace
 from typing import Any, cast
+from unittest.mock import patch
 
-from backend.core.caching import clear_all_ttl_caches
+# app_case sets the test env before backend.app reads it, so it comes first.
+from backend.tests.support.app_case import AuthDbTestCase
+import backend.app as backend_app
+from backend.core.caching import TESTING_OPT_IN_CONFIG_KEY, clear_all_ttl_caches
 from backend.services import dumps, reference_data_service
 
 _BASE = "https://bulk.example.org"
@@ -45,6 +50,13 @@ def _deps(client: object) -> Any:
     return cast(Any, SimpleNamespace(client=client, R2_BUCKET_NAME="bucket", PUBLIC_BULK_BASE_URL=_BASE))
 
 
+def _listing(client: object, *, cached: bool = False) -> list[dict[str, object]]:
+    build = dumps.dump_list_cached if cached else dumps.dump_list_cached.__wrapped__
+    listing = build(_deps(client))
+    assert listing is not None
+    return listing
+
+
 class DumpListingTests(unittest.TestCase):
     def setUp(self) -> None:
         clear_all_ttl_caches()
@@ -75,7 +87,7 @@ class DumpListingTests(unittest.TestCase):
             },
         )
         with self.assertLogs("backend.services.dumps", level="ERROR"):
-            listing = dumps.dump_list_cached.__wrapped__(_deps(client))
+            listing = _listing(client)
         self.assertEqual(
             listing,
             [
@@ -116,18 +128,18 @@ class DumpListingTests(unittest.TestCase):
         ):
             with self.subTest(parts=parts):
                 client.keys = latest + [(key, None) for key in parts]
-                listing = dumps.dump_list_cached.__wrapped__(_deps(client))
+                listing = _listing(client)
                 self.assertEqual([entry["timestamp"] for entry in listing], ["latest"])
                 self.assertEqual(listing[0]["sha256"], "old")
         client.keys = latest + [(sql, None), (checksum, None), (manifest, None)]
         for empty in (sql, checksum, manifest):
             with self.subTest(empty=empty):
                 client.empty = {empty}
-                listing = dumps.dump_list_cached.__wrapped__(_deps(client))
+                listing = _listing(client)
                 self.assertEqual([entry["timestamp"] for entry in listing], ["latest"])
         self.assertNotIn(manifest, client.reads)
         client.empty.clear()
-        listing = dumps.dump_list_cached.__wrapped__(_deps(client))
+        listing = _listing(client)
         self.assertEqual([entry["timestamp"] for entry in listing], [timestamp, "latest"])
         self.assertEqual(listing[0]["sql"], f"{_BASE}/{sql}")
         self.assertEqual(listing[0]["sha256_url"], f"{_BASE}/{checksum}")
@@ -149,7 +161,7 @@ class DumpListingTests(unittest.TestCase):
             client.manifests[key + ".manifest.json"] = release
 
         def latest() -> dict[str, object]:
-            return next(entry for entry in dumps.dump_list_cached(_deps(client)) if entry["timestamp"] == "latest")
+            return next(entry for entry in _listing(client, cached=True) if entry["timestamp"] == "latest")
 
         def check_release(entry: dict[str, object], release: dict[str, object]) -> None:
             url = f"{_BASE}/dumps/{release['filename']}"
@@ -167,7 +179,7 @@ class DumpListingTests(unittest.TestCase):
         check_release(latest(), releases[1])
         clear_all_ttl_caches()
         client.empty.add(f"dumps/{releases[1]['filename']}.sha256")
-        self.assertFalse(any(entry["timestamp"] == "latest" for entry in dumps.dump_list_cached(_deps(client))))
+        self.assertFalse(any(entry["timestamp"] == "latest" for entry in _listing(client, cached=True)))
 
     def test_unverified_latest_never_hides_dated_downloads(self) -> None:
         name = "public_2026-12-26_21-31-56"
@@ -182,22 +194,22 @@ class DumpListingTests(unittest.TestCase):
                     keys + ([] if manifest is None else [("dumps/latest.json", None)]),
                     {sql + ".manifest.json": {"sha256": "dated"}, "dumps/latest.json": manifest},
                 )
-                rows = dumps.dump_list_cached.__wrapped__(_deps(client))
+                rows = _listing(client)
                 self.assertEqual([row["timestamp"] for row in rows], [name])
 
     def test_manifest_with_an_etag_is_read_once_until_the_etag_changes(self) -> None:
         key = "dumps/db_dump_2026-01-01.sql.gz.manifest.json"
         client = _FakeR2([(key, '"m1"')], {key: {"size_bytes": 1}})
-        _ = dumps.dump_list_cached.__wrapped__(_deps(client))
-        _ = dumps.dump_list_cached.__wrapped__(_deps(client))
+        _ = _listing(client)
+        _ = _listing(client)
         self.assertEqual(client.reads, [key])
         changed_etag: list[tuple[str, str | None]] = [(key, '"m2"')]
         client.keys = changed_etag
-        _ = dumps.dump_list_cached.__wrapped__(_deps(client))
+        _ = _listing(client)
         self.assertEqual(client.reads, [key, key])
 
     def test_no_client_lists_nothing(self) -> None:
-        self.assertEqual(dumps.dump_list_cached.__wrapped__(_deps(None)), [])
+        self.assertEqual(_listing(None), [])
 
 
 class ChangelogReadTests(unittest.TestCase):
@@ -212,6 +224,54 @@ class ChangelogReadTests(unittest.TestCase):
         client = _FakeR2([], {"dumps/changelog.json": {"latest_version": "v1", "releases": []}})
         payload = reference_data_service.changelog_payload_cached.__wrapped__(_deps(client))
         self.assertEqual(payload, {"latest_version": "v1", "releases": []})
+
+
+class _R2Down:
+    """An R2 client whose every read fails, as in an outage."""
+
+    def get_paginator(self, _operation: str) -> "_R2Down":
+        return self
+
+    def paginate(self, *, Bucket: str, Prefix: str) -> Iterator[dict[str, object]]:
+        # A generator: the real paginator also fails only when it is read.
+        yield from self._fail(f"{Bucket}/{Prefix}")
+
+    def get_object(self, *, Bucket: str, Key: str) -> object:
+        return self._fail(f"{Bucket}/{Key}")
+
+    def _fail(self, key: str) -> list[dict[str, object]]:
+        raise OSError(f"r2 down for {key}")
+
+
+class StorageOutageTests(AuthDbTestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.enterClassContext(patch.object(backend_app, "_r2_client", _R2Down()))
+        super().setUpClass()
+
+    def setUp(self) -> None:
+        super().setUp()
+        clear_all_ttl_caches()
+        self.addCleanup(clear_all_ttl_caches)
+        self.app.config[TESTING_OPT_IN_CONFIG_KEY] = True
+        self.addCleanup(self.app.config.pop, TESTING_OPT_IN_CONFIG_KEY)
+
+    def test_an_outage_with_an_empty_cache_is_a_503(self) -> None:
+        for path in ("/v1/dumps", "/v1/changelog"):
+            # The second request takes the cached failure.
+            for attempt in (1, 2):
+                with self.subTest(path=path, attempt=attempt):
+                    res = self.client.get(path)
+                    self.assertEqual(res.status_code, 503, res.get_json())
+                    self.assertEqual(res.get_json()["error"], "service_unavailable")
+
+    def test_an_outage_keeps_the_last_good_listing(self) -> None:
+        listing: list[dict[str, object]] = [{"timestamp": "2026-12-26"}]
+        with patch("backend.core.caching.time.time", return_value=1000.0):
+            dumps.dump_list_cached.cache_set(listing, _deps(None))
+        with patch("backend.core.caching.time.time", return_value=1001.0 + dumps.DUMPS_CACHE_TTL_SECONDS):
+            res = self.client.get("/v1/dumps")
+        self.assertEqual((res.status_code, res.get_json()), (200, listing))
 
 
 if __name__ == "__main__":

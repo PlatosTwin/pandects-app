@@ -7,17 +7,23 @@ import logging
 import time
 from typing import Any, cast
 
-from sqlalchemy import Enum, bindparam, func, text
+from sqlalchemy import Enum, bindparam, func, or_, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.caching import current_dump_version_token, ttl_cached
 from backend.core.deps import AgreementsDeps
 from backend.core.text_search import searchable_form
 from backend.services.agreements.listing import served_agreements_query
-from backend.services.filtering import agreement_is_public_eligible_expr, escape_like_literal
+from backend.services.filtering import (
+    INDUSTRY_FILTER_FIELDS,
+    agreement_is_public_eligible_expr,
+    escape_like_literal,
+    industry_code_filter,
+    is_sector_code,
+)
 from backend.models.main_db import xml_latest_ok_filter
 from backend.services import taxonomy_service
-from backend.services.reference_labels import industry_labels_for
+from backend.services.reference_labels import industry_labels_for, with_sector_codes
 from backend.core.runtime_utils import row_mapping_as_dict, to_int
 
 logger = logging.getLogger(__name__)
@@ -74,6 +80,8 @@ def filter_options_payload(deps: AgreementsDeps, requested_fields: tuple[str, ..
     industry_fields = [
         field for field in ("target_industries", "acquirer_industries") if field in payload
     ]
+    for field in industry_fields:
+        payload[field] = with_sector_codes(cast(list[str], payload[field]))
     if industry_fields:
         payload["industry_labels"] = industry_labels_for(
             sorted(
@@ -323,19 +331,26 @@ def _values_without_an_index_entry(
     """
     prefix = deps._schema_prefix()
     checks: list[str] = []
-    for index, (field, _) in enumerate(lookups):
+    params: dict[str, object] = {}
+    for index, (field, value) in enumerate(lookups):
+        params[f"value_{index}"] = value
         if field in COUNSEL_FILTER_FIELDS:
             source = f"{prefix}counsel WHERE canonical_name = :value_{index}"
         else:
             # A field that the summary does not have finds no row here.
+            comparison = "="
+            if field in INDUSTRY_FILTER_FIELDS and is_sector_code(value):
+                # As in industry_code_filter, a sector code matches its subsectors.
+                comparison, params[f"value_{index}"] = "LIKE", f"{value}%"
             source = (
                 f"{prefix}agreement_filter_option_summary "
-                f"WHERE field_name = '{_SUMMARY_FIELDS.get(field, field)}' AND option_value = :value_{index}"
+                f"WHERE field_name = '{_SUMMARY_FIELDS.get(field, field)}' "
+                f"AND option_value {comparison} :value_{index}"
             )
         checks.append(f"EXISTS (SELECT 1 FROM {source})")
     found = deps.db.session.execute(
         text(f"SELECT {', '.join(checks)}"),
-        {f"value_{index}": value for index, (_, value) in enumerate(lookups)},
+        params,
         execution_options=_time_left(deadline),
     ).one()
     return [lookup for lookup, is_found in zip(lookups, found, strict=True) if not is_found]
@@ -349,9 +364,13 @@ def _values_without_an_agreement(
     ``acquirer_industry`` has no index, so all the values share one read of the agreements.
     """
     column = getattr(deps.Agreements, field)
+    matches = [
+        industry_code_filter(column, [value]) if field in INDUSTRY_FILTER_FIELDS else column == value
+        for value in values
+    ]
     found = (
-        served_agreements_query(deps, *(func.max(column == value) for value in values))
-        .filter(column.in_(values))
+        served_agreements_query(deps, *(func.max(match) for match in matches))
+        .filter(or_(*matches))
         .execution_options(**_time_left(deadline))
         .one()
     )

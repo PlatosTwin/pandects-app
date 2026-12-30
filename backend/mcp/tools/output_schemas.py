@@ -94,6 +94,8 @@ def _agreement_search_result_schema() -> dict[str, object]:
                     "ungated agreements can appear with either value."
                 ),
             },
+            # Present with sort_by=value, or when `fields` asks for it.
+            "transaction_price_total": {"type": ["number", "null"]},
             "section_count": {"type": ["integer", "null"]},
             "target_counsel": _array_of({"type": "string"}),
             "acquirer_counsel": _array_of({"type": "string"}),
@@ -288,6 +290,13 @@ def _search_agreements_output_schema() -> dict[str, object]:
     properties.update(
         {
             "returned_count": {"type": "integer"},
+            "labeled_agreement_count": {
+                "type": "integer",
+                "description": (
+                    "With standard_id: the agreements with clause-family labels that match all the other "
+                    "filters. total_count divided by it says how often the clause appears."
+                ),
+            },
             "results": _array_of(_agreement_search_result_schema()),
             "dump_version": _dump_version_schema(),
             "count_metadata": _count_metadata_schema(),
@@ -915,7 +924,10 @@ def _counsel_catalog_output_schema() -> dict[str, object]:
                     required=["counsel_id", "canonical_name"],
                     additional_properties=False,
                 )
-            )
+            ),
+            "interpretation": _object_schema(
+                {"notes": _array_of({"type": "string"})}, required=["notes"], additional_properties=False
+            ),
         },
         required=["counsel"],
         additional_properties=False,
@@ -957,10 +969,14 @@ def _agreements_summary_output_schema() -> dict[str, object]:
     return _object_schema(
         {
             "agreements": {"type": "integer"},
+            "agreements_with_clause_labels": {"type": "integer"},
+            "agreements_with_tax_clause_labels": {"type": "integer"},
             "sections": {"type": "integer"},
             "pages": {"type": "integer"},
         },
-        required=["agreements", "sections", "pages"],
+        required=[
+            "agreements", "agreements_with_clause_labels", "agreements_with_tax_clause_labels", "sections", "pages",
+        ],
         additional_properties=False,
     )
 
@@ -1327,6 +1343,7 @@ def _server_capabilities_output_schema() -> dict[str, object]:
                     "latest_version": {"type": ["string", "null"]},
                     "latest_released": {"type": ["string", "null"]},
                     "breaking_changes_in_latest": {"type": ["boolean", "null"]},
+                    "latest_changes": {"type": ["array", "null"], "items": {"type": "string"}},
                     "url": {"type": "string"},
                     "api_route": {"type": "string"},
                     "note": {"type": "string"},
@@ -1335,6 +1352,7 @@ def _server_capabilities_output_schema() -> dict[str, object]:
                     "latest_version",
                     "latest_released",
                     "breaking_changes_in_latest",
+                    "latest_changes",
                     "url",
                     "api_route",
                     "note",

@@ -50,11 +50,9 @@ const ChartContainer = React.forwardRef<
   HTMLDivElement,
   React.ComponentProps<"div"> & {
     config: ChartConfig;
-    children: React.ComponentProps<
-      typeof RechartsPrimitive.ResponsiveContainer
-    >["children"];
+    children: React.ReactElement<{ "aria-label"?: string }>;
   }
->(({ id, className, children, config, ...props }, ref) => {
+>(({ id, className, children, config, "aria-label": label, ...props }, ref) => {
   const uniqueId = React.useId();
   const rawId = id || uniqueId;
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, "");
@@ -69,13 +67,17 @@ const ChartContainer = React.forwardRef<
           // Recharts sets the tick color inline, including in dark mode.
           "[&_.recharts-cartesian-axis-tick-value]:fill-muted-foreground!",
           "flex aspect-video justify-center text-xs [&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border/50 [&_.recharts-curve.recharts-tooltip-cursor]:stroke-border [&_.recharts-dot[stroke='#fff']]:stroke-transparent [&_.recharts-layer]:outline-hidden [&_.recharts-polar-grid_[stroke='#ccc']]:stroke-border [&_.recharts-radial-bar-background-sector]:fill-muted [&_.recharts-rectangle.recharts-tooltip-cursor]:fill-muted [&_.recharts-reference-line_[stroke='#ccc']]:stroke-border [&_.recharts-sector[stroke='#fff']]:stroke-transparent [&_.recharts-sector]:outline-hidden [&_.recharts-surface]:outline-hidden",
+          "[&_.recharts-surface:focus-visible]:[outline:2px_solid_hsl(var(--ring))]",
           className,
         )}
+        role="group"
+        aria-label={label}
         {...props}
       >
         <ChartStyle id={chartId} config={config} />
         <RechartsPrimitive.ResponsiveContainer>
-          {children}
+          {/* Recharts makes the drawing a Tab stop, where the arrow keys show the values point by point. */}
+          {React.cloneElement(children, { "aria-label": label })}
         </RechartsPrimitive.ResponsiveContainer>
       </div>
     </ChartContext.Provider>

@@ -187,8 +187,9 @@ class McpAuthUnavailableMessageTests(_AuthAppTestCase):
         self.assertEqual(exc.message, "Authentication is temporarily unavailable.")
         self.assertNotIn(detail, exc.message)
         self.assertEqual(exc.client_message, self._CLIENT_MESSAGE)
-        self.assertEqual(exc.reason, "invalid_token")
-        self.assertEqual(exc.action, "contact_support")
+        self.assertEqual(exc.reason, "auth_unavailable")
+        self.assertEqual(exc.action, "retry")
+        self.assertIsNone(exc.www_authenticate)
         self.assertIn(detail, "\n".join(logs.output))
 
     def test_missing_config_message_is_not_returned(self) -> None:

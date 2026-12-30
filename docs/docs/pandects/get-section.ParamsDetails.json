@@ -1,1 +1,1 @@
-{"parameters":[{"in":"path","name":"section_uuid","required":true,"schema":{"type":"string","minLength":1}}]}
+{"parameters":[{"in":"path","name":"section_uuid","description":"UUID of the section, from a section search or an agreement's section list.","example":"062c57c1-f2aa-59d8-9e67-10211ffac76b","required":true,"schema":{"type":"string","minLength":1}}]}

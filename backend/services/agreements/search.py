@@ -133,13 +133,13 @@ def _agreement_sort_column(agreements: Any, sort_by: str) -> Any:
     return agreements.acquirer
 
 
-def _ordered(
-    query: Any, *, primary: Any, tiebreak: Any, parsed_args: SearchArgsPayload
-) -> Any:
-    if parsed_args["sort_by"] == "value":
+def order_agreements(query: Any, *, agreements: Any, sort_by: str, sort_direction: str) -> Any:
+    """Sort as the REST and MCP agreement searches do, with a missing value last in both directions."""
+    primary = _agreement_sort_column(agreements, sort_by)
+    if sort_by == "value":
         query = query.order_by(primary.is_(None))
-    order = desc if parsed_args["sort_direction"] == "desc" else asc
-    return query.order_by(order(primary), order(tiebreak))
+    order = desc if sort_direction == "desc" else asc
+    return query.order_by(order(primary), order(agreements.agreement_uuid))
 
 
 def _search_agreements_direct(
@@ -154,11 +154,11 @@ def _search_agreements_direct(
     direct_query = _agreement_level_query(
         deps, columns=agreement_metadata_columns(deps), parsed_args=parsed_args
     )
-    direct_query = _ordered(
+    direct_query = order_agreements(
         direct_query,
-        primary=_agreement_sort_column(agreements, parsed_args["sort_by"]),
-        tiebreak=agreements.agreement_uuid,
-        parsed_args=parsed_args,
+        agreements=agreements,
+        sort_by=parsed_args["sort_by"],
+        sort_direction=parsed_args["sort_direction"],
     )
 
     page_rows_raw = cast(
@@ -259,11 +259,11 @@ def _search_agreements_by_clause(
             .scalar_subquery()
         )
         eligible = eligible.filter(first_match.is_not(None))
-    ordered = _ordered(
+    ordered = order_agreements(
         eligible,
-        primary=_agreement_sort_column(agreements, parsed_args["sort_by"]),
-        tiebreak=agreements.agreement_uuid,
-        parsed_args=parsed_args,
+        agreements=agreements,
+        sort_by=parsed_args["sort_by"],
+        sort_direction=parsed_args["sort_direction"],
     )
 
     page_rows_raw = cast(
@@ -544,8 +544,6 @@ def _search_agreements_by_text(
         [phrase_predicate] if phrase_predicate is not None else []
     )
 
-    sort_column = _agreement_sort_column(agreements, parsed_args["sort_by"])
-
     # FULLTEXT plan: matching sections grouped per agreement, then agreement filters.
     matches = (
         _text_section_query(
@@ -557,13 +555,13 @@ def _search_agreements_by_text(
         .group_by(section_text_search.agreement_uuid)
         .subquery()
     )
-    fulltext_query = _ordered(
+    fulltext_query = order_agreements(
         _agreement_level_query(
             deps, columns=[agreements.agreement_uuid.label("agreement_uuid")], parsed_args=parsed_args
         ).join(matches, matches.c.agreement_uuid == agreements.agreement_uuid),
-        primary=sort_column,
-        tiebreak=agreements.agreement_uuid,
-        parsed_args=parsed_args,
+        agreements=agreements,
+        sort_by=parsed_args["sort_by"],
+        sort_direction=parsed_args["sort_direction"],
     ).execution_options(max_statement_time=TEXT_SEARCH_MAX_STATEMENT_SECONDS)
 
     search_key = build_search_count_cache_key("agreements_search:text", parsed_args)
@@ -585,13 +583,13 @@ def _search_agreements_by_text(
             .correlate(agreements)
             .scalar_subquery()
         )
-        scan_query = _ordered(
+        scan_query = order_agreements(
             _agreement_level_query(
                 deps, columns=[agreements.agreement_uuid.label("agreement_uuid")], parsed_args=parsed_args
             ).filter(first_match.isnot(None)),
-            primary=sort_column,
-            tiebreak=agreements.agreement_uuid,
-            parsed_args=parsed_args,
+            agreements=agreements,
+            sort_by=parsed_args["sort_by"],
+            sort_direction=parsed_args["sort_direction"],
         ).execution_options(max_statement_time=TEXT_SEARCH_MAX_STATEMENT_SECONDS)
         page_rows_raw, _ = fetch_with_text_plan_race(
             deps.db,
