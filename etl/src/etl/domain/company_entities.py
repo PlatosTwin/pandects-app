@@ -117,7 +117,7 @@ _SPACED_FORMS = (("l l c", "llc"), ("l p", "lp"), ("n v", "nv"), ("s a", "sa"), 
 # "/Old/" marks a predecessor company and stays part of the name.
 _SOLD_BUSINESS_RE = re.compile(r"\s+/(?![Oo]ld/)[^\s/].*/\s*$")
 # The tag SEC appends to a registrant's name: a state ("/DE/", "/MA") or "/NEW/".
-_STATE_TAG_RE = re.compile(r"\s*[/\\](?:[A-Za-z]{2,3})[/\\]?\s*$")
+_STATE_TAG_RE = re.compile(r"\s*[/\\]\s*(?:[A-Za-z]{2,3})\s*[/\\]?\s*$")
 _SINGLE_LETTERS_RE = re.compile(r"\b(?:[a-z0-9] )+[a-z0-9]\b")
 
 

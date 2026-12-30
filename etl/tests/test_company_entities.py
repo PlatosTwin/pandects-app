@@ -87,7 +87,8 @@ class IdentityTests(unittest.TestCase):
         # that DraftKings files under now.
         spac, later = "28e1d5b7", "2467b3e6"
         rows = [
-            _row(spac, "DraftKings Inc.", "Diamond Eagle Acquisition Corp.", "Diamond Eagle Acquisition Corp.", "1772757",
+            # The state tag is written with a space in the filing's record.
+            _row(spac, "DraftKings Inc.", "Diamond Eagle Acquisition Corp.", r"Diamond Eagle Acquisition Corp. \ DE", "1772757",
                  "2019-12-23"),
             _row(later, "Golden Nugget Online Gaming, Inc.", "DraftKings Inc.", "DraftKings Inc.", "1772757", "2021-08-09"),
             _row("z-abandoned", "Other Target LLC", "Diamond Eagle Acquisition Corp.", "Diamond Eagle Acquisition Corp.",
