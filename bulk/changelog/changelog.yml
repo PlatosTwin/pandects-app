@@ -759,6 +759,18 @@ unreleased:
     message now says that no agreement or section has this ID, not that the URL is wrong.
     neighbor_sections accepts 0 to 5, and its error message now uses that name. The 422 for a
     keyword search that is too broad now suggests a filing date range.
+- type: mcp
+  severity: minor
+  summary: 'A password reset disconnects the MCP apps of the account.'
+  details: >
+    After a password reset, an app must connect again and ask for consent again. An access
+    token that an app already holds works until it expires. API keys keep working.
+- type: mcp
+  severity: minor
+  summary: 'The MCP error for an unavailable database has data.retryable true.'
+  details: >
+    The error -32004 with data.category database now tells the client to retry, as the error
+    for a busy keyword search already did.
 
 releases:
 - version: '2026-12-26'

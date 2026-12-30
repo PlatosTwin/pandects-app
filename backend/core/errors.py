@@ -139,7 +139,7 @@ class _McpError(TypedDict):
 MCP_DATABASE_ERROR: _McpError = {
     "code": -32004,
     "message": "Database is unavailable.",
-    "data": {"category": "database", "status_code": 503},
+    "data": {"category": "database", "status_code": 503, "retryable": True},
 }
 
 

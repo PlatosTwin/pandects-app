@@ -95,7 +95,7 @@ class McpDispatchPathTests(mcp_fixture.McpFixtureCase):
             error = self._assert_same_error("search_sections", {}, code=-32004, json_status=503)
         self.assertEqual(rollback.call_count, 2)
         self.assertEqual(error["message"], "Database is unavailable.")
-        self.assertEqual(error["data"], {"category": "database", "status_code": 503})
+        self.assertEqual(error["data"], {"category": "database", "status_code": 503, "retryable": True})
 
     def test_unexpected_tool_failure_returns_an_opaque_internal_error(self):
         with (

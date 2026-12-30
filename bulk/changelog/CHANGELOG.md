@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-94 changes: 2 breaking, 45 notable, 47 minor.
+96 changes: 2 breaking, 45 notable, 49 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
 | API | 1 | 18 | 18 | 37 |
-| MCP | 1 | 17 | 16 | 34 |
+| MCP | 1 | 17 | 18 | 36 |
 | Docs | – | 1 | 7 | 8 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -242,7 +242,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (47)
+### Minor (49)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -379,6 +379,14 @@ the MCP surface. Machine-readable version:
 - **MCP:** MCP submit_feedback returns recorded_at with its time zone.
 
   recorded_at now ends in Z, because the time is in UTC, like the times in the API. A summary, detail, or suggestions text with a character that cannot be stored, such as NUL, now gets an invalid-arguments error. Before, the call failed with an internal error.
+
+- **MCP:** A password reset disconnects the MCP apps of the account.
+
+  After a password reset, an app must connect again and ask for consent again. An access token that an app already holds works until it expires. API keys keep working.
+
+- **MCP:** The MCP error for an unavailable database has data.retryable true.
+
+  The error -32004 with data.category database now tells the client to retry, as the error for a busy keyword search already did.
 
 - **Docs:** Clarify when the API returns the release hash.
 

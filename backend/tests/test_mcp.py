@@ -1444,7 +1444,7 @@ class McpTests(McpFixtureCase):
         self.assertEqual(body["jsonrpc"], "2.0")
         self.assertEqual(body["id"], 7)
         self.assertEqual(body["error"]["code"], -32004)
-        self.assertEqual(body["error"]["data"], {"category": "database", "status_code": 503})
+        self.assertEqual(body["error"]["data"], {"category": "database", "status_code": 503, "retryable": True})
 
     def test_database_engine_options_use_pre_ping_and_recycle(self):
         from backend.core.config import configure_auth_bind, configure_main_db
