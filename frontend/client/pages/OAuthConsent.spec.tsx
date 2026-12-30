@@ -194,6 +194,16 @@ describe("OAuthConsent", () => {
     expect(assigned).toBeNull();
   });
 
+  it("offers the sign-in instead of a retry when the visitor is signed out", async () => {
+    authApi.fetchOAuthConsentClient.mockRejectedValue(
+      new ApiError({ status: 401, message: "Sign in required." }),
+    );
+    renderConsent();
+    const link = await screen.findByRole("link", { name: "Sign in" });
+    expect(new URL(link.getAttribute("href") ?? "").pathname).toMatch(/\/v1\/auth\/oauth\/authorize$/);
+    expect(screen.queryByText("Try again")).toBeNull();
+  });
+
   it("Allow records consent for the redirect URI, then replays /authorize", async () => {
     registration("Codex MCP", ["https://codex.example.com/callback"]);
     authApi.grantOAuthConsent.mockResolvedValue({ status: "granted" });
