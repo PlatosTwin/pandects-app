@@ -125,6 +125,51 @@ class SignupTakeoverTests(AuthFlowTestCase):
         self.assertEqual(self.finish(victim, victim.open_link(mail, _VICTIM_PASSWORD)), EMAIL)
         self.assert_only_password(_VICTIM_PASSWORD, fail=(_STRANGER_PASSWORD,))
 
+    # -- a link that cannot work any more --------------------------------------------------
+
+    def _assert_link_refused(self, res: Any) -> None:
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(
+            res.get_json(),
+            {
+                "error": "verification_link_invalid",
+                "message": "This link expired, or it was already used or replaced. Get a new email, or sign in.",
+            },
+        )
+
+    def test_a_replaced_link_is_refused_before_it_asks_for_a_password(self) -> None:
+        browser = Browser(self)
+        first = browser.sign_up_and_get_email(_STRANGER_PASSWORD)
+        second = browser.sign_up_and_get_email(_VICTIM_PASSWORD)
+
+        for opener in (browser, Browser(self)):
+            self._assert_link_refused(opener.open_link(first))
+        self._assert_link_refused(Browser(self).open_link(first, _CHOSEN_PASSWORD))
+
+        self.assertEqual(self.finish(browser, browser.open_link(second)), EMAIL)
+
+    def test_a_used_link_gets_the_answer_of_an_unknown_one(self) -> None:
+        browser = Browser(self)
+        mail = browser.sign_up_and_get_email(_VICTIM_PASSWORD)
+        self.assertEqual(self.finish(browser, browser.open_link(mail)), EMAIL)
+        unknown = SentEmail("verify-email", EMAIL, "312345678901234567", mail.code)
+
+        for link in (mail, unknown):
+            for password in (None, _CHOSEN_PASSWORD):
+                self._assert_link_refused(Browser(self).open_link(link, password))
+        self.assert_only_password(_VICTIM_PASSWORD, fail=(_CHOSEN_PASSWORD,))
+
+    def test_an_older_email_for_the_same_signup_is_refused_after_the_password(self) -> None:
+        browser, phone = Browser(self), Browser(self)
+        mail = browser.sign_up_and_get_email(_VICTIM_PASSWORD)
+        _ = browser.post("/v1/auth/email/verify/resend", {"email": EMAIL})
+
+        # Only the provider knows that the code is old, and it checks a code once.
+        self.assert_password_required(phone.open_link(mail))
+        self._assert_link_refused(phone.open_link(mail, _CHOSEN_PASSWORD))
+        self._assert_link_refused(browser.open_link(mail))
+        self.assertEqual(self.finish(browser, browser.open_link(self.zitadel.last_email())), EMAIL)
+
     # -- the browser cookie ------------------------------------------------------------
 
     def test_the_signup_cookie_is_private_and_names_nobody(self) -> None:
@@ -247,6 +292,21 @@ class SignupTakeoverTests(AuthFlowTestCase):
         self.assertEqual(self.finish(victim, victim.open_link(mail)), EMAIL)
         self.assert_only_password(_VICTIM_PASSWORD, fail=(_STRANGER_PASSWORD,))
         self.assert_no_session(stranger.sign_in(_STRANGER_PASSWORD))
+
+    def test_two_first_signups_at_once_both_get_the_usual_answer(self) -> None:
+        first, second = Browser(self), Browser(self)
+        # The first sign-up saves the account while the second waits for the provider.
+        self.zitadel.after_next(
+            "POST", "/v2/users/human", lambda: self.assertEqual(
+                first.sign_up(_STRANGER_PASSWORD).get_json()["status"], "legal_required"
+            )
+        )
+        mail = second.sign_up_and_get_email(_VICTIM_PASSWORD)
+
+        self.assertEqual(self.finish(second, second.open_link(mail)), EMAIL)
+        self.assert_no_session(first.accept_terms())
+        self.assert_only_password(_VICTIM_PASSWORD, fail=(_STRANGER_PASSWORD,))
+        self.assertEqual(len(self.zitadel.users), 1)
 
     # -- the other ways to a verified account ---------------------------------------------
 
