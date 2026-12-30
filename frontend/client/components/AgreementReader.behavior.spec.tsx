@@ -3089,10 +3089,9 @@ describe("AgreementReader on a page that nginx served", () => {
     mocks.served = SERVED;
     mocks.loading = true;
     const view = renderReader("/agreements/A");
-    const states = new Set<string>();
-    const observer = new MutationObserver(() => {
-      const page = document.querySelector(".agreement-page");
-      states.add(page ? "served" : document.querySelector('[data-anchor="s53/0"]') ? "reader" : "empty");
+    const added: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const { addedNodes } of records) for (const node of addedNodes) added.push(node.textContent ?? "");
     });
     observer.observe(document.body, { childList: true, subtree: true });
     mocks.loading = false;
@@ -3100,7 +3099,8 @@ describe("AgreementReader on a page that nginx served", () => {
     await waitFor(() => expect(document.querySelector('[data-anchor="s53/0"]')).toBeTruthy());
     await landed();
     observer.disconnect();
-    expect([...states]).toEqual(["reader"]);
+    expect(added.join()).toContain("Access text.");
+    expect(added.join()).not.toContain("Loading agreement text");
   });
 
   it.each([undefined, "s52"])("keeps the words that the person scrolled to (link to %s)", async (focus) => {

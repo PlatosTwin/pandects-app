@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
+import { renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { findServedPlace, readServedPlace } from "./served-place";
+import { findServedPlace, readServedPlace, useServedPlace } from "./served-place";
 
 /** `data-y` is how far down the page an element is. Each letter of a paragraph is 1px below the one before. */
 const yOf = (element: Element) => Number(element.closest("[data-y]")?.getAttribute("data-y") ?? 0) - window.scrollY;
@@ -63,6 +64,25 @@ it("finds a contents row in the printed contents without its page number, or els
 it("finds the same fact below the text", () => {
   const about = SERVED.slice(SERVED.indexOf('<section class="agreement-about">')).replace('data-y="760"', 'data-y="9000"');
   expect(handOver(620, about)).toMatchObject({ place: { part: "about", text: "Firm A" }, top: 9000 });
+});
+
+it("keeps the place when a note goes above the page, and that the person scrolled there", () => {
+  const scrollBy = vi.fn();
+  vi.stubGlobal("scrollBy", scrollBy);
+  const placeRef = { current: null };
+  show(SERVED);
+  const loading = renderHook(() => useServedPlace(placeRef));
+  window.dispatchEvent(new Event("wheel"));
+  window.scrollY = 114;
+  window.dispatchEvent(new Event("scroll"));
+  loading.unmount();
+  expect(placeRef.current).toMatchObject({ byPerson: true, part: "opening", index: 1 });
+
+  show(SERVED.replace('data-y="260"', 'data-y="308"'));
+  const failed = renderHook(() => useServedPlace(placeRef));
+  expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 48 });
+  failed.unmount();
+  expect(placeRef.current).toMatchObject({ byPerson: true });
 });
 
 it("has no place at the top of the page", () => {
