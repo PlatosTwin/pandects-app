@@ -178,9 +178,6 @@ export function AgreementReader({
   });
 
   // ---- Document indexes ----------------------------------------------------
-  const { sectionType, setSectionType, sectionTypeOptions, visibleSectionUuids } =
-    useSectionTypeFilter(sectionIndex);
-
   // Batch-load section favorites once so starred sections show their star
   // without each heading asking separately.
   useEffect(() => {
@@ -194,6 +191,8 @@ export function AgreementReader({
   // ---- Matches from the originating search ---------------------------------
   const { docSections, matchedUuids, matchedSet, searchPattern, definitions } =
     useSearchMatches(xml, matchesQuery.data, focusSectionUuid, origin, agreementUuid, sectionIndex);
+  const { sectionType, setSectionType, sectionTypeOptions, visibleSectionUuids } =
+    useSectionTypeFilter(sectionIndex, docSections);
   const focusReady = !!focusSectionUuid && docSections.has(focusSectionUuid);
   const currentMatchIndex = currentMatchUuid ? matchedUuids.indexOf(currentMatchUuid) : -1;
 
@@ -388,6 +387,7 @@ export function AgreementReader({
   const contents = (
     <ReaderContents
       xmlContent={agreement.xml}
+      definitions={definitions}
       showBodyOnly={showBodyOnly}
       activeItemId={spyActiveId}
       targetSectionUuid={currentMatchUuid ?? undefined}

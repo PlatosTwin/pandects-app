@@ -42,7 +42,7 @@ function nodeText(node: XMLNode, limit?: number): string {
 
 // The ETL indexes definitions before Article 1 without adding a heading
 // to the XML. Locate the served fragment among the body's original children.
-function locateDefinitions(xml: string, fragment: string, uuid: string) {
+function locateDefinitions(xml: string, fragment: string, uuid: string, title: string) {
   const prefix = /<body\b[^>]*>([\s\S]*?)<article\b/.exec(xml)?.[1];
   if (!prefix) return null;
   const body = parseXMLContent(prefix);
@@ -56,14 +56,15 @@ function locateDefinitions(xml: string, fragment: string, uuid: string) {
     if (!source || source.tagName !== node.tagName) return false;
     return nodeText(source, node === last ? lastChildCount : undefined) === nodeText(node);
   }));
-  return start < 0 ? null : { uuid, start, length: definitions.length, lastChildCount };
+  return start < 0 ? null : { uuid, title, start, length: definitions.length, lastChildCount };
 }
 
 export type DefinitionBlock = NonNullable<ReturnType<typeof locateDefinitions>>;
 
 /**
  * The originating search's matched sections that this document holds, plus
- * the focus section, in document order.
+ * the focus section, in document order. Labeled definitions without a heading
+ * are located as well, so that Contents can list them under their labels.
  */
 export function useSearchMatches(
   xml: string | null,
@@ -88,7 +89,7 @@ export function useSearchMatches(
   const uuid = xml ? sectionIndex.find(row =>
     row.article_order === null && row.section_order === null && !row.section_title &&
     !headings.has(row.section_uuid) &&
-    (row.section_uuid === focusSectionUuid || searchMatches?.sectionUuids.includes(row.section_uuid)),
+    (row.standard_id.length > 0 || row.section_uuid === focusSectionUuid || searchMatches?.sectionUuids.includes(row.section_uuid)),
   )?.section_uuid : undefined;
   const { data } = useQuery({
     queryKey: keys.sections.detail(uuid),
@@ -101,12 +102,12 @@ export function useSearchMatches(
   const definitions = useMemo(() => {
     if (!xml || !uuid || data?.section_uuid !== uuid) return null;
     if (data.agreement_uuid.toLowerCase() !== agreementUuid.toLowerCase()) return null;
-    return locateDefinitions(xml, data.xml, uuid);
+    return locateDefinitions(xml, data.xml, uuid, data.article_title || "Definitions");
   }, [agreementUuid, data, uuid, xml]);
   const docSections = useMemo(() => {
     if (!definitions) return headings;
-    return new Map(headings).set(definitions.uuid, { title: data?.article_title || "Definitions", order: -1 });
-  }, [headings, definitions, data]);
+    return new Map(headings).set(definitions.uuid, { title: definitions.title, order: -1 });
+  }, [headings, definitions]);
 
   const matchedUuids = useMemo(() => {
     const fromSearch = (searchMatches?.sectionUuids ?? []).filter((uuid) =>
