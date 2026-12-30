@@ -1470,6 +1470,27 @@ class McpTests(McpFixtureCase):
         res = client.delete("/mcp", headers={"Authorization": self._bearer()})
         self.assertEqual(res.status_code, 204)
 
+    def test_a_notification_gets_202_without_a_body(self):
+        for message in (
+            {"method": "notifications/initialized"},
+            {"method": "notifications/initialized", "id": None},
+            {"method": "notifications/cancelled", "params": {"requestId": 3, "reason": "timeout"}},
+            {"method": "notifications/roots/list_changed"},
+            {"method": "notifications/not_known"},
+        ):
+            with self.subTest(message=message):
+                res = self.client.post(
+                    "/mcp", headers={"Authorization": self._bearer()}, json={"jsonrpc": "2.0", **message}
+                )
+                self.assertEqual((res.status_code, res.data), (202, b""))
+        # With an id it is a request, so an unknown method still gets an error.
+        res = self.client.post(
+            "/mcp",
+            headers={"Authorization": self._bearer()},
+            json={"jsonrpc": "2.0", "id": 1, "method": "notifications/cancelled"},
+        )
+        self.assertEqual(res.get_json()["error"]["code"], -32601)
+
     def test_prompts_list_and_get(self):
         client = self.app.test_client()
         res = client.post(

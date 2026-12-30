@@ -140,7 +140,9 @@ def register_mcp_routes(target_app: Flask, *, deps: McpDeps) -> Blueprint:
             return _json_rpc_error(request_id=request_id, code=-32600, message="Missing JSON-RPC method.")
         params_obj = params if isinstance(params, dict) else {}
 
-        if method == "notifications/initialized" and request_id is None:
+        # A message without an id is a notification. The protocol asks for 202 and no body,
+        # also for a notification that this server does nothing with.
+        if "id" not in payload or (request_id is None and method.startswith("notifications/")):
             return make_response("", 202)
         if method == "ping":
             return _json_rpc_result(request_id=request_id, result={})

@@ -752,6 +752,13 @@ unreleased:
     If no other word can carry the search, or in any_terms, such a prefix now gets the
     documented 422 (an invalid-arguments error in MCP). The message names the common word.
   migration: 'Use a longer prefix, such as withh* for withhold, or add another word.'
+- type: mcp
+  severity: minor
+  summary: 'The MCP server answers every notification with 202 and no body.'
+  details: >
+    Only notifications/initialized did. Other notifications, such as notifications/cancelled,
+    got HTTP 200 with a JSON-RPC error, which the protocol does not allow. A message without
+    an id is a notification, so a request must send one.
 
 releases:
 - version: '2026-12-26'

@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-93 changes: 2 breaking, 46 notable, 45 minor.
+94 changes: 2 breaking, 46 notable, 46 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
 | API | 1 | 19 | 16 | 36 |
-| MCP | 1 | 17 | 16 | 34 |
+| MCP | 1 | 17 | 17 | 35 |
 | Docs | – | 1 | 7 | 8 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -250,7 +250,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (45)
+### Minor (46)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -379,6 +379,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** MCP submit_feedback returns recorded_at with its time zone.
 
   recorded_at now ends in Z, because the time is in UTC, like the times in the API. A summary, detail, or suggestions text with a character that cannot be stored, such as NUL, now gets an invalid-arguments error. Before, the call failed with an internal error.
+
+- **MCP:** The MCP server answers every notification with 202 and no body.
+
+  Only notifications/initialized did. Other notifications, such as notifications/cancelled, got HTTP 200 with a JSON-RPC error, which the protocol does not allow. A message without an id is a notification, so a request must send one.
 
 - **Docs:** Clarify when the API returns the release hash.
 
