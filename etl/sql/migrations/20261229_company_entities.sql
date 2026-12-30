@@ -5,9 +5,9 @@
 -- issues DDL. Law firms already have the same pair: counsel and
 -- agreement_counsel.
 --
--- The tables are local for now. Nothing serves them, so they are in neither
--- public_tables.txt nor private_restore_tables.txt in bulk/. The change that
--- first reads them in production adds them to the private list.
+-- The tables are private serving tables: they are in
+-- bulk/private_restore_tables.txt, so a production push carries them, and they
+-- are not in the public dump.
 --
 -- 1. company: identity_key is 'cik:<number>' when an SEC registrant number is
 --    known, 'name:<name key>' when the printed name is safe to group by, and

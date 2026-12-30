@@ -16,6 +16,8 @@ from table_lists import read_table_list  # noqa: E402  # pyright: ignore[reportM
 _PUBLIC_TABLES_PATH = _REPO_ROOT / "bulk" / "public_tables.txt"
 _PRIVATE_RESTORE_TABLES_PATH = _REPO_ROOT / "bulk" / "private_restore_tables.txt"
 _EXPECTED_PRIVATE_API_TABLES = {"section_text_search"}
+# Carried by the push before the API reads them, so that production has them first.
+_PRIVATE_TABLES_CARRIED_AHEAD = {"agreement_company", "company"}
 # In the public dump for its users only: the full taxonomy and its labels. The API reads the
 # level tables and section ids that `etl.agent taxonomy publish` derives from them.
 _PUBLIC_DATA_ONLY_TABLES = {
@@ -115,7 +117,10 @@ class R2AllowlistTests(unittest.TestCase):
         private_restore_tables = read_table_list(_PRIVATE_RESTORE_TABLES_PATH)
         self.assertTrue(public_tables)
         expected_api_tables = _derive_expected_api_tables()
-        self.assertEqual(set(private_restore_tables), _EXPECTED_PRIVATE_API_TABLES)
+        self.assertEqual(
+            set(private_restore_tables),
+            _EXPECTED_PRIVATE_API_TABLES | _PRIVATE_TABLES_CARRIED_AHEAD,
+        )
         self.assertEqual(
             set(public_tables),
             (expected_api_tables - _EXPECTED_PRIVATE_API_TABLES) | _PUBLIC_DATA_ONLY_TABLES,

@@ -2,3 +2,6 @@
 # logical backup. These tables are implementation details and are deliberately
 # excluded from the public SQL dump and public schema documentation.
 section_text_search
+# Standard company entities (etl/sql/migrations/20261229_company_entities.sql).
+agreement_company
+company

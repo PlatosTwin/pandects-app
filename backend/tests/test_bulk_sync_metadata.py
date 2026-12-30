@@ -721,7 +721,7 @@ class BulkSyncMetadataTests(unittest.TestCase):
                 "public_tables": public_tables,
                 "private_restore_tables": private_tables,
                 "restore_tables": public_tables + private_tables,
-                "private_table_row_counts": {"section_text_search": 1},
+                "private_table_row_counts": dict.fromkeys(private_tables, 1),
                 "restore_table_row_counts": {
                     table: 1 for table in restore_tables
                 },
@@ -942,7 +942,7 @@ class BulkSyncMetadataTests(unittest.TestCase):
                     "public_tables": public_tables + [public_tables[0]],
                     "private_restore_tables": private_tables,
                     "restore_tables": public_tables + private_tables,
-                    "private_table_row_counts": {"section_text_search": 1},
+                    "private_table_row_counts": dict.fromkeys(private_tables, 1),
                     "restore_table_row_counts": {
                         table: 1 for table in public_tables + private_tables
                     },
