@@ -654,13 +654,17 @@ unreleased:
   tables: [sections]
 - type: data
   severity: notable
-  summary: 'Deal details checked against their sources: 1,382 values changed in 1,209 agreements, and better sources in 4,017 more.'
+  summary: 'Deal details checked against their sources: 1,424 values changed in 1,234 agreements, and better sources in 3,998 more.'
   details: >
     We compared dates, prices and party details with the sources stored beside them and
     reviewed the cases that did not agree or that had only the agreement or an old quote as a source.
-    We changed, filled or cleared 791 announcement dates, 77 closing dates, 477 price values (150 of
-    them were empty), 10 deal statuses, and 27 values for purpose, industry, private equity
-    ownership, public status or type of consideration.
+    We changed, filled or cleared 791 announcement dates, 84 closing dates, 500 price values (155 of
+    them were empty), 21 deal statuses, one target name, and 27 values for purpose, industry,
+    private equity ownership, public status or type of consideration.
+
+    We looked up the 58 deals announced from 2023 to 2025 that were marked as pending. Seven had
+    closed and four had ended without closing. The other 47 stay pending, because we found no
+    source that states an end. We did not check the status of pending deals announced in 2026.
 
     A changed announcement date is the earliest day on which we found that a party disclosed the
     signed agreement. When that disclosure was an SEC filing, it is the filing date, and a later
@@ -675,7 +679,8 @@ unreleased:
     a price that includes debt and a source prints each other part or rules it out. Where no source
     does, the cash part stays as it was or empty, so the parts can add up to less than the total.
     Some totals, mostly for public targets, changed from the equity value to the value including debt
-    that the parties announced. Other price values changed for several reasons. Some held the amount
+    that the parties announced. When the buyer already owned part of the target and a source
+    prints the size of that stake, we subtracted it. Other price values changed for several reasons. Some held the amount
     paid at closing and now hold the amount agreed at signing. Some used a wrong share count, for
     example one that included shares that receive nothing. For some public targets, the cash part
     included debt. In others, the amount that the parties printed replaced a computed one. The parts can add up to slightly
