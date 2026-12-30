@@ -255,7 +255,8 @@ const EXCERPT_LIMIT = 600;
 
 /**
  * Up to ~600 characters of `text` starting at the sentence that contains
- * `from`, for previews. `truncated` says whether anything was cut at the end.
+ * `from`, for previews. When that sentence starts too far back, the text starts
+ * at a word, after an ellipsis. `truncated` says whether anything was cut at the end.
  */
 export function excerpt(
   text: string,
@@ -263,15 +264,21 @@ export function excerpt(
   limit = EXCERPT_LIMIT,
 ): { text: string; truncated: boolean } {
   let start = 0;
+  let mark = "";
   if (from > 0) {
     const before = text.slice(Math.max(0, from - 300), from);
     const boundary = Math.max(before.lastIndexOf(". "), before.lastIndexOf("; "), before.lastIndexOf("\n"));
-    start = boundary === -1 ? Math.max(0, from - 300) : from - before.length + boundary + 1;
+    if (boundary !== -1) start = from - before.length + boundary + 1;
+    else if (from > 300) {
+      const space = text.slice(from - 301, from).search(/\s/);
+      start = space === -1 ? from : from - 300 + space;
+      mark = "…";
+    }
   }
   const body = text.slice(start).replace(/\s+/g, " ").trim();
-  if (body.length <= limit) return { text: body, truncated: false };
+  if (body.length <= limit) return { text: mark + body, truncated: false };
   const cut = body.lastIndexOf(" ", limit);
-  return { text: body.slice(0, cut > limit / 2 ? cut : limit), truncated: true };
+  return { text: mark + body.slice(0, cut > limit / 2 ? cut : limit), truncated: true };
 }
 
 /** "Article IV › 4.3 › 4.3(b)" pieces for an outline id. */

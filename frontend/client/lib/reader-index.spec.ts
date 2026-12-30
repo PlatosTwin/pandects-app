@@ -128,6 +128,16 @@ describe("excerpt", () => {
     expect(result.truncated).toBe(true);
     expect(result.text.length).toBeLessThanOrEqual(50);
   });
+
+  it("starts at a word and marks the cut when the sentence starts too far back", () => {
+    const text = `${"incorporated ".repeat(40)}the “Effective Time”. After.`;
+    for (let from = 400; from < 414; from++) {
+      expect(excerpt(text, from).text).toMatch(/^…incorporated (incorporated )+the “Effective Time”\. After\.$/);
+    }
+    expect(excerpt("x".repeat(900), 400, 50).text).toBe(`…${"x".repeat(50)}`);
+    // Nothing is cut when the text itself starts there.
+    expect(excerpt(text, 290).text.startsWith("incorporated")).toBe(true);
+  });
 });
 
 describe("printed table of contents entries", () => {
