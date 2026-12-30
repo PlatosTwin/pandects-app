@@ -276,7 +276,7 @@ Judge, validate and apply as usual. Apply fills only empty fields and removes th
 
 #### Companies and law firms
 
-This is a required part of every ingest, and it runs after the deal details, because the links come from the party names. The entity pages read these rows, so a company stored twice or a firm under two spellings shows to readers.
+This is a required part of every ingest, and it runs after the deal details, because the links come from the party names. The company and law firm pages are built from these rows, so a company stored twice or a firm under two spellings splits its deals.
 
 Link the parties to standard companies (see "Company entities" in `ARCHITECTURE.md`). Run the dry run first and apply it:
 
@@ -302,10 +302,16 @@ Also read for one name that two companies now share and that SEC numbers do not 
 **3. New law firms.** This query lists the firms that only this run's agreements name:
 
 ```bash
-../bin/mariadb-read "SELECT c.counsel_id, c.canonical_name, COUNT(*) AS links, MIN(x.raw_name) AS printed FROM counsel c JOIN agreement_counsel x ON x.counsel_id = c.counsel_id JOIN agreements a ON a.agreement_uuid = x.agreement_uuid GROUP BY c.counsel_id, c.canonical_name HAVING SUM(a.ingested_date >= 'SINCE') = COUNT(*) ORDER BY c.canonical_name"
+../bin/mariadb-read "SELECT c.counsel_id, c.canonical_name, c.canonical_name_normalized, COUNT(*) AS links, MIN(x.raw_name) AS printed FROM counsel c JOIN agreement_counsel x ON x.counsel_id = c.counsel_id JOIN agreements a ON a.agreement_uuid = x.agreement_uuid GROUP BY c.counsel_id, c.canonical_name, c.canonical_name_normalized HAVING SUM(a.ingested_date >= 'SINCE') = COUNT(*) ORDER BY c.canonical_name"
 ```
 
-Check each against `counsel` for an existing firm under another spelling, an office or a rename, and for two firms in one value. Never fold one firm into another across a merger. Fix a real case in `domain/counsel.py` (`_PREFERRED_DISPLAY_BY_NORMALIZED`, `_EXACT_DISPLAY_OVERRIDES` or `_EXACT_MULTI_FIRM_SPLITS`). A new rule does not change stored links, so list the uuids of the agreements that name the firm in `W/counsel_rebuild.txt` and rebuild them:
+Check each against `counsel` for an existing firm under another spelling, an office or a rename, and for two firms in one value. Never fold one firm into another across a merger. Fix a real case in `domain/counsel.py`. Each rule is keyed by the new row's `canonical_name_normalized`, copied exactly: a key typed from the printed name can do nothing, with no error.
+
+- **Same firm:** `_PREFERRED_DISPLAY_BY_NORMALIZED["<key of the new row>"] = "<canonical_name of the existing firm>"`.
+- **Two firms in one value:** `_MULTI_FIRM_SPLITS_BY_NORMALIZED["<key of the new row>"] = ["<first firm>", "<second firm>"]`.
+- **Only the shown name is wrong** (capitals, punctuation): a rule does not rename a stored row, so correct `counsel.canonical_name` as well.
+
+A new rule does not change stored links, so list the uuids of the agreements that name the firm in `W/counsel_rebuild.txt` and rebuild them. Then run the query again: the firm you fixed is gone from it. Its old row stays in `counsel` with no links, and the MCP counsel catalog still lists it, so name it in the report.
 
 ```bash
 .venv/bin/python - W/counsel_rebuild.txt <<'EOF'
