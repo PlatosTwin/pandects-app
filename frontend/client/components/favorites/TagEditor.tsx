@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Plus, Tag as TagIcon, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import { Input } from "@/components/ui/input";
 import {
   Popover,
@@ -194,16 +195,16 @@ export function TagEditor({
                 onChange={setNewColor}
                 buttonClassName="sm:h-5 sm:w-5"
               />
-              <Button
+              <FocusableButton
                 type="button"
                 size="sm"
                 className="ml-auto h-11 gap-1 px-3 text-xs sm:h-7 sm:px-2"
                 onClick={() => void handleCreate()}
-                disabled={creating || !newName.trim()}
+                inactive={creating || !newName.trim()}
               >
                 <Plus className="h-3 w-3" />
                 Create
-              </Button>
+              </FocusableButton>
             </div>
           </div>
         </PopoverContent>

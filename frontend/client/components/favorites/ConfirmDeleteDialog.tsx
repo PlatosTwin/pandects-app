@@ -9,7 +9,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
 
 /**
  * Destructive-action confirmation used in place of window.confirm. Radix
@@ -41,14 +41,14 @@ export function ConfirmDeleteDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
-          <Button
+          <FocusableButton
             type="button"
             variant="destructive"
-            disabled={pending}
+            inactive={pending}
             onClick={onConfirm}
           >
             {confirmLabel}
-          </Button>
+          </FocusableButton>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

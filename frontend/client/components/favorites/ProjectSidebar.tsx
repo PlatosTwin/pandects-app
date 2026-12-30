@@ -4,6 +4,7 @@ import { ChevronDown, Folder, Pencil, Plus, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import {
   Collapsible,
   CollapsibleContent,
@@ -247,15 +248,15 @@ export function ProjectSidebar({
                       >
                         Cancel
                       </Button>
-                      <Button
+                      <FocusableButton
                         type="button"
                         size="sm"
                         className="h-11 px-3 text-xs sm:h-7 sm:px-2"
                         onClick={() => void handleSave()}
-                        disabled={busy || !draftName.trim()}
+                        inactive={busy || !draftName.trim()}
                       >
                         Save
-                      </Button>
+                      </FocusableButton>
                     </div>
                   </div>
                 ) : (
@@ -318,16 +319,16 @@ export function ProjectSidebar({
             <div className="flex flex-wrap gap-1.5 sm:justify-between sm:gap-0">
               <ColorPicker value={newColor} onChange={setNewColor} />
             </div>
-            <Button
+            <FocusableButton
               type="button"
               size="sm"
               className="h-11 w-full gap-1.5 sm:h-8"
               onClick={() => void handleCreate()}
-              disabled={busy || !newName.trim()}
+              inactive={busy || !newName.trim()}
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               Create
-            </Button>
+            </FocusableButton>
           </div>
         </CollapsibleContent>
       </Collapsible>

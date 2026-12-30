@@ -3,6 +3,7 @@ import { ChevronDown, Pencil, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import { Input } from "@/components/ui/input";
 import {
   Popover,
@@ -161,15 +162,15 @@ export function TagsManager({
                           >
                             Cancel
                           </Button>
-                          <Button
+                          <FocusableButton
                             type="button"
                             size="sm"
                             className="h-11 px-3 text-xs sm:h-7 sm:px-2"
                             onClick={() => void handleSave()}
-                            disabled={busy || !draftName.trim()}
+                            inactive={busy || !draftName.trim()}
                           >
                             {busy ? "Saving..." : "Save"}
-                          </Button>
+                          </FocusableButton>
                         </div>
                       </div>
                     ) : (

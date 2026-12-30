@@ -3,6 +3,7 @@ import { Trash2 } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog";
 import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { NoteSaveError } from "@/components/favorites/NoteSaveError";
 import { NoteTextarea } from "@/components/favorites/NoteTextarea";
@@ -71,7 +72,7 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
           />
           <NoteSaveError draft={note.draft} />
           <div className="flex gap-2">
-            <Button size="sm" disabled={note.saving}>{note.saving ? "Saving…" : "Save note"}</Button>
+            <FocusableButton size="sm" inactive={note.saving}>{note.saving ? "Saving…" : "Save note"}</FocusableButton>
             <Button type="button" variant="ghost" size="sm" disabled={note.saving} onClick={note.cancel}>
               Cancel
             </Button>

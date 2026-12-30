@@ -127,6 +127,63 @@ it("retries only the unsent tag change if the session check interrupts a save", 
   expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledExactlyOnceWith(["f"], ["t"], "remove");
 });
 
+// A browser drops focus from a natively disabled button. jsdom does not, so check the attribute.
+function expectBusyButKeepsFocus(button: HTMLElement) {
+  expect(button).toHaveProperty("disabled", false);
+  expect(button.getAttribute("aria-disabled")).toBe("true");
+  expect(document.activeElement).toBe(button);
+}
+
+it("keeps focus on the star while it saves, ignores a second press and announces the result once", async () => {
+  let finish!: () => void;
+  api.favoritesExists.mockResolvedValue({});
+  api.listFavorites.mockResolvedValue([]);
+  api.upsertFavorite.mockReturnValueOnce(new Promise(resolve => {
+    finish = () => resolve({ favorite: existing, created: true });
+  }));
+  show();
+  const star = screen.getByRole("button", { name: /^Add to favorites/ });
+  star.focus();
+  fireEvent.click(star);
+  await waitFor(() => expect(api.upsertFavorite).toHaveBeenCalledOnce());
+  expectBusyButKeepsFocus(star);
+  expect(screen.queryByText("Added to favorites.")).toBeNull();
+  fireEvent.click(star);
+  fireEvent.keyDown(star, { key: "ArrowDown" });
+  await act(() => new Promise(resolve => setTimeout(resolve, DOUBLE_CLICK_MS + 50)));
+  expect(api.upsertFavorite).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await act(async () => finish());
+  expect(screen.getAllByText("Added to favorites.")).toHaveLength(1);
+  expect(screen.getByText("Added to favorites.").getAttribute("aria-live")).toBe("polite");
+  expect(document.activeElement).toBe(star);
+  expect(star.getAttribute("aria-disabled")).toBeNull();
+});
+
+it("says nothing in the live region when a star fails, because the toast does", async () => {
+  api.favoritesExists.mockResolvedValue({});
+  api.listFavorites.mockResolvedValue([]);
+  api.upsertFavorite.mockRejectedValueOnce(new Error("offline"));
+  show();
+  fireEvent.click(screen.getByRole("button", { name: /^Add to favorites/ }));
+  await waitFor(() => expect(mocks.toast).toHaveBeenCalledOnce());
+  expect(screen.queryByText("Added to favorites.")).toBeNull();
+});
+
+it("keeps focus on Save in the star editor while it saves", async () => {
+  api.patchFavorite.mockReturnValueOnce(new Promise(() => {}));
+  show();
+  editStar();
+  fireEvent.change(await screen.findByLabelText("Favorite note"), { target: { value: "New" } });
+  const save = screen.getByRole("button", { name: "Save" });
+  save.focus();
+  fireEvent.click(save);
+  expectBusyButKeepsFocus(save);
+  expect(save.closest("fieldset")).toBeNull();
+  fireEvent.click(save);
+  expect(api.patchFavorite).toHaveBeenCalledOnce();
+});
+
 it("reloads a star whose first lookup was interrupted by a session check", async () => {
   let finish!: () => void;
   api.favoritesExists.mockReturnValueOnce(new Promise(resolve => {

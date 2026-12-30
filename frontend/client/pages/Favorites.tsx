@@ -14,6 +14,7 @@ import { Star } from "lucide-react";
 import { AccountShell } from "./account/AccountShell";
 import { ErrorState } from "@/components/StateMessage";
 import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -583,11 +584,11 @@ function AccountFavorites() {
                         ))}
                       </SelectContent>
                     </Select>
-                    <Button
+                    <FocusableButton
                       type="button"
                       size="sm"
                       className="h-11 sm:h-8"
-                      disabled={bulkPending || !bulkProjectId}
+                      inactive={bulkPending || !bulkProjectId}
                       onClick={() =>
                         void handleProjectAction(
                           "move",
@@ -597,7 +598,7 @@ function AccountFavorites() {
                       }
                     >
                       Move
-                    </Button>
+                    </FocusableButton>
                     <Select
                       disabled={bulkPending || projects.length === 0}
                       value={bulkCopyProjectId}
@@ -617,12 +618,12 @@ function AccountFavorites() {
                         ))}
                       </SelectContent>
                     </Select>
-                    <Button
+                    <FocusableButton
                       type="button"
                       size="sm"
                       variant="outline"
                       className="h-11 sm:h-8"
-                      disabled={bulkPending || !bulkCopyProjectId}
+                      inactive={bulkPending || !bulkCopyProjectId}
                       onClick={() =>
                         void handleProjectAction(
                           "copy",
@@ -632,7 +633,7 @@ function AccountFavorites() {
                       }
                     >
                       Copy
-                    </Button>
+                    </FocusableButton>
                     <BulkTagActions
                       disabled={bulkPending}
                       onSubmit={handleBulkUpdateTags}

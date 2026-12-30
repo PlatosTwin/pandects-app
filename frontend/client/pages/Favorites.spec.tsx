@@ -214,6 +214,38 @@ describe("Favorites page", () => {
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({ title, description: reason, variant: "destructive" }));
   });
 
+  it.each([
+    { action: "Create", field: "New project name", open: [], write: api.createProject },
+    { action: "Save", field: "Project name for Work", open: ["Edit project Work"], write: api.patchProject },
+    { action: "Create", field: "New tag name", open: ["Add tags"], write: api.createTag },
+    { action: "Create", field: "New bulk tag name", open: ["Apply/remove tags"], write: api.createTag },
+    { action: "Save", field: "Tag name for Review", open: ["Open tag manager", "Edit tag Review"], write: api.patchTag },
+    { action: "Apply", open: ["Apply/remove tags", "Review"], write: api.bulkUpdateFavoriteTags },
+    { action: "Remove", open: ["Apply/remove tags", "Review"], write: api.bulkUpdateFavoriteTags },
+    { action: "Delete tag", open: ["Open tag manager", "Delete tag Review"], write: api.deleteTag },
+    { action: "Remove from favorites", open: ["Remove favorite"], write: api.deleteFavorite },
+    { action: "Save", field: /^Note for/, open: ["Edit note"], write: api.patchFavorite },
+  ])("keeps focus on $action while it runs and sends it once ($field$open)", async ({ action, field, open, write }) => {
+    const project = { id: "p1", name: "Work", color: "blue", sort_order: 0, is_default: true, created_at: null } as const;
+    api.listFavorites.mockResolvedValue([fav({})]);
+    api.listFavoriteProjects.mockResolvedValueOnce([project]);
+    api.listTags.mockResolvedValueOnce([{ id: "t", name: "Review", color: "blue" }]);
+    write.mockReset().mockReturnValueOnce(new Promise<never>(() => {}));
+    await renderPage();
+    if (open[0] === "Apply/remove tags") fireEvent.click(screen.getByLabelText("Select all visible favorites"));
+    for (const name of open) fireEvent.click(await screen.findByRole("button", { name }));
+    if (field) fireEvent.change(await screen.findByRole("textbox", { name: field }), { target: { value: "New" } });
+    const button = screen.getAllByRole("button", { name: action }).at(-1)!;
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(write).toHaveBeenCalledOnce());
+    expect(button).toHaveProperty("disabled", false);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(button);
+    fireEvent.click(button);
+    expect(write).toHaveBeenCalledOnce();
+  });
+
   it("returns to the same project, type, filters and row after opening an agreement", async () => {
     const a = { agreement_uuid: "a", year: 2021, acquirer: "Buyer", target: "Acme", transaction_price_total: null };
     vi.mocked(fetchAgreementMetadataBatch).mockResolvedValueOnce({ a });

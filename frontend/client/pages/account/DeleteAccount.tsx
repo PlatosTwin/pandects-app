@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { NavigateFunction } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -98,10 +99,11 @@ export function DeleteAccountDialog({
 
         <AlertDialogFooter>
           <AlertDialogCancel disabled={deletePending}>Cancel</AlertDialogCancel>
-          <Button
+          <FocusableButton
             type="button"
             variant="destructive"
-            disabled={deletePending || deleteConfirmText !== "Delete"}
+            disabled={deleteConfirmText !== "Delete"}
+            inactive={deletePending}
             onClick={async () => {
               setDeletePending(true);
               try {
@@ -118,7 +120,7 @@ export function DeleteAccountDialog({
             }}
           >
             Delete account
-          </Button>
+          </FocusableButton>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

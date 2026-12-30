@@ -7,6 +7,7 @@ import { ArrowRight, GripVertical, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { NoteSaveError } from "@/components/favorites/NoteSaveError";
 import { NoteTextarea } from "@/components/favorites/NoteTextarea";
@@ -345,13 +346,13 @@ export function FavoriteRow({
               />
               <NoteSaveError draft={note.draft} />
               <div className="flex gap-2">
-                <Button
+                <FocusableButton
                   size="sm"
                   onClick={note.save}
-                  disabled={busy}
+                  inactive={busy}
                 >
                   {busy ? "Saving…" : "Save"}
-                </Button>
+                </FocusableButton>
                 <Button
                   variant="ghost"
                   size="sm"
