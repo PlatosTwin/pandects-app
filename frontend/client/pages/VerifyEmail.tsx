@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from 
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { PageShell } from "@/components/PageShell";
 import { LegalAcceptancePrompt } from "@/components/auth/LegalAcceptancePrompt";
+import { legalUpdateTitle, type PendingLegalDocument } from "@/lib/legal-history";
 import { NewPasswordForm } from "@/components/auth/NewPasswordForm";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,7 @@ type VerifyState =
   // The link does not say which email it is for, so a new one needs the address.
   | { kind: "new-email" }
   | { kind: "email-sent"; email: string }
-  | { kind: "legal"; email: string; documentsChanged?: boolean; nextPath: string }
+  | { kind: "legal"; email: string; documentsChanged?: boolean; pendingDocuments?: PendingLegalDocument[]; nextPath: string }
   | { kind: "done" };
 
 /** The form that held focus is gone. */
@@ -87,6 +88,7 @@ export default function VerifyEmail() {
           kind: "legal",
           email: result.user.email,
           documentsChanged: result.legal_documents_changed,
+          pendingDocuments: result.legal_pending_documents,
           nextPath: safeNextPath(result.next_path),
         });
         return;
@@ -173,10 +175,12 @@ export default function VerifyEmail() {
     return <Navigate to={nextPath} replace />;
   }
 
+  const updateTitle =
+    state.kind === "legal" ? legalUpdateTitle(state.documentsChanged, state.pendingDocuments) : null;
   return (
     <PageShell
-      title="Verify your email"
-      description="Completing your Pandects email verification."
+      title={updateTitle ?? "Verify your email"}
+      description={updateTitle ? undefined : "Completing your Pandects email verification."}
       layout="form"
     >
       <div className="grid gap-6">
@@ -196,6 +200,7 @@ export default function VerifyEmail() {
           <LegalAcceptancePrompt
             email={state.email}
             documentsChanged={state.documentsChanged}
+            pendingDocuments={state.pendingDocuments}
             checked={legalAccepted}
             disabled={submitting}
             onCheckedChange={(checked) => {

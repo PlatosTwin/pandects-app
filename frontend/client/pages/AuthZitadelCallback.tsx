@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { PageShell } from "@/components/PageShell";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { LegalAcceptancePrompt } from "@/components/auth/LegalAcceptancePrompt";
+import { legalUpdateTitle, type PendingLegalDocument } from "@/lib/legal-history";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import {
   completeZitadelWebsiteAuth,
@@ -22,7 +24,7 @@ import { errorMessage } from "@/lib/api/client";
 type CallbackState =
   | { kind: "working" }
   | { kind: "error"; message: string }
-  | { kind: "legal"; email: string; documentsChanged?: boolean; nextPath: string };
+  | { kind: "legal"; email: string; documentsChanged?: boolean; pendingDocuments?: PendingLegalDocument[]; nextPath: string };
 
 export default function AuthZitadelCallback() {
   const navigate = useNavigate();
@@ -31,6 +33,7 @@ export default function AuthZitadelCallback() {
   const [legalAccepted, setLegalAccepted] = useState(false);
   const [legalCheckedAtMs, setLegalCheckedAtMs] = useState<number | null>(null);
   const [submittingLegal, setSubmittingLegal] = useState(false);
+  const [legalError, setLegalError] = useState<string | null>(null);
   const [wakePending, setWakePending] = useState(false);
   const exchangeStartedRef = useRef(false);
 
@@ -96,6 +99,7 @@ export default function AuthZitadelCallback() {
             kind: "legal",
             email: result.user.email,
             documentsChanged: result.legal_documents_changed,
+            pendingDocuments: result.legal_pending_documents,
             nextPath: safeNextPath(result.next_path),
           });
           return;
@@ -114,6 +118,7 @@ export default function AuthZitadelCallback() {
   const submitLegal = async () => {
     if (state.kind !== "legal" || !legalCheckedAtMs) return;
     setSubmittingLegal(true);
+    setLegalError(null);
     try {
       const result = await withAuthWakeRetry(async () => {
         try {
@@ -134,9 +139,9 @@ export default function AuthZitadelCallback() {
       setWakePending(false);
       await finishSession(result);
     } catch (err) {
-      const message = errorMessage(err, String(err));
+      // The person can press Continue again without a new sign-in.
       setWakePending(false);
-      setState({ kind: "error", message });
+      setLegalError(errorMessage(err, String(err)));
     } finally {
       setSubmittingLegal(false);
     }
@@ -151,7 +156,7 @@ export default function AuthZitadelCallback() {
           ? "Could not sign in"
           : state.kind === "working"
             ? "Signing in…"
-            : "Sign in"
+            : legalUpdateTitle(state.documentsChanged, state.pendingDocuments) ?? "Sign in"
       }
       description={state.kind === "working" ? "Completing your account sign-in." : undefined}
     >
@@ -174,18 +179,34 @@ export default function AuthZitadelCallback() {
           </div>
         </div>
       ) : (
-        <LegalAcceptancePrompt
-          email={state.email}
-          documentsChanged={state.documentsChanged}
-          checked={legalAccepted}
-          disabled={submittingLegal}
-          onCheckedChange={(checked) => {
-            setLegalAccepted(checked);
-            setLegalCheckedAtMs(checked ? Date.now() : null);
-          }}
-          onSubmit={() => void submitLegal()}
-          submitLabel={submittingLegal ? "Finishing sign-in…" : "Continue"}
-        />
+        <div className="grid gap-6">
+          {legalError ? (
+            <Alert variant="destructive">
+              <AlertTitle as="h2">Could not finish sign-in</AlertTitle>
+              <AlertDescription>
+                <div className="grid gap-3">
+                  <div>{shouldHandleAuthWakeupMessage(legalError) ? AUTH_WAKEUP_MESSAGE : legalError}</div>
+                  <Link to="/login" replace className="text-primary underline underline-offset-4">
+                    Back to sign in
+                  </Link>
+                </div>
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          <LegalAcceptancePrompt
+            email={state.email}
+            documentsChanged={state.documentsChanged}
+            pendingDocuments={state.pendingDocuments}
+            checked={legalAccepted}
+            disabled={submittingLegal}
+            onCheckedChange={(checked) => {
+              setLegalAccepted(checked);
+              setLegalCheckedAtMs(checked ? Date.now() : null);
+            }}
+            onSubmit={() => void submitLegal()}
+            submitLabel={submittingLegal ? "Finishing sign-in…" : "Continue"}
+          />
+        </div>
       )}
     </PageShell>
   );

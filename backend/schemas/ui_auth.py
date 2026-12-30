@@ -46,6 +46,24 @@ class AuthMeResponseSchema(Schema):
     user = fields.Nested(AuthUserSchema, required=True)
 
 
+class AuthPendingLegalDocumentSchema(Schema):
+    """A legal document whose current version the user has not accepted."""
+
+    document = fields.Str(required=True, validate=validate.OneOf(("tos", "privacy", "license")))
+    current_version = fields.Str(
+        required=True, metadata={"description": "Version to accept, as an ISO date."}
+    )
+    accepted_version = fields.Str(
+        required=True,
+        allow_none=True,
+        metadata={"description": "Newest version the user accepted, or null."},
+    )
+
+
+class AuthPendingLegalDocumentsResponseSchema(Schema):
+    documents = fields.List(fields.Nested(AuthPendingLegalDocumentSchema), required=True)
+
+
 class AuthFlowResponseSchema(Schema):
     """Result of a website sign-in step (password login/signup, ZITADEL callback, legal finalize)."""
 
@@ -84,6 +102,15 @@ class AuthFlowResponseSchema(Schema):
                 "an earlier version of the legal documents. Absent in the sign-up answer."
             )
         }
+    )
+    legal_pending_documents = fields.List(
+        fields.Nested(AuthPendingLegalDocumentSchema),
+        metadata={
+            "description": (
+                "`status=legal_required` after a proven sign-in: the documents to accept, with the "
+                "version that the user accepted before. Absent in the sign-up answer."
+            )
+        },
     )
     session_token = fields.Str(
         metadata={
@@ -439,6 +466,14 @@ AUTH_OPERATIONS: tuple[UiOperation, ...] = (
         summary="Finish a ZITADEL website sign-in callback",
         response=AuthFlowResponseSchema,
         request_body=AuthZitadelCompleteBodySchema,
+    ),
+    UiOperation(
+        path="/v1/auth/legal/pending",
+        method="get",
+        operation_id="getAuthLegalPending",
+        tag=_TAG,
+        summary="List the legal documents the user still has to accept",
+        response=AuthPendingLegalDocumentsResponseSchema,
     ),
     UiOperation(
         path="/v1/auth/zitadel/finalize",

@@ -26,8 +26,10 @@ Before submitting to either program:
       ([P1](proposals.md#p1-make-feedback-user-initiated)) and updates the
       sentence on AI app feedback in the privacy policy
       ([P2](proposals.md#p2-privacy-policy-section-for-the-mcp-server)). It bumps the
-      privacy-policy version, so every existing user re-accepts once at next sign-in. Set the
-      policy's effective date, version and hash to the merge date first.
+      privacy-policy version, so every existing user re-accepts once at next sign-in. First set
+      the merge date as the policy's effective date and as its version in
+      `backend/auth/legal_runtime.py` and `frontend/shared/legal-history.json`, then recompute
+      the hash.
       (Maintainer; a merge deploys to production)
 - [ ] Create a dedicated reviewer account with a verified email, password sign-in and no MFA.
       Check that it works from outside your network. (Maintainer, production write)
