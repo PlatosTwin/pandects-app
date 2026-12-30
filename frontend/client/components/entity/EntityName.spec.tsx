@@ -57,6 +57,6 @@ describe("EntityName", () => {
   it("says what the link opens when it takes focus", async () => {
     show(<EntityName kind="firm" name="Cooley LLP" />);
     screen.getByRole("link").focus();
-    expect((await screen.findByRole("tooltip")).textContent).toBe("See firm intel");
+    expect((await screen.findByRole("tooltip")).textContent).toBe("Click to see firm intel");
   });
 });

@@ -70,7 +70,7 @@ export function EntityLink({
       </TooltipTrigger>
       <TooltipContent>
         {cutOff ? <span className="block font-medium">{children}</span> : null}
-        See {kind} intel
+        Click to see {kind} intel
       </TooltipContent>
     </Tooltip>
   );
