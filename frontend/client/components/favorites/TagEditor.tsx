@@ -26,6 +26,8 @@ interface TagEditorProps {
   onCreatingChange?: (creating: boolean) => void;
   showSelectedTags?: boolean;
   triggerLabel?: string;
+  /** Tells assistive technology which row the button belongs to. */
+  itemName?: string;
   helperText?: string;
 }
 
@@ -36,6 +38,7 @@ export function TagEditor({
   onCreatingChange,
   showSelectedTags = true,
   triggerLabel,
+  itemName,
   helperText = "Select a tag to attach it now.",
 }: TagEditorProps) {
   const { toast } = useToast();
@@ -58,6 +61,8 @@ export function TagEditor({
     () => tags.filter((t) => selectedTagIds.includes(t.id)),
     [tags, selectedTagIds],
   );
+
+  const label = triggerLabel ?? (selectedTags.length === 0 ? "Add tag" : "Edit tags");
 
   const handleCreate = async () => {
     const name = newName.trim();
@@ -120,10 +125,10 @@ export function TagEditor({
             variant="outline"
             size="sm"
             className="h-11 gap-1 px-3 text-xs sm:h-6 sm:px-2"
+            aria-label={itemName && `${label} for ${itemName}`}
           >
             <TagIcon className="h-3 w-3" aria-hidden="true" />
-            {triggerLabel ??
-              (selectedTags.length === 0 ? "Add tag" : "Edit tags")}
+            {label}
           </Button>
         </PopoverTrigger>
         <PopoverContent

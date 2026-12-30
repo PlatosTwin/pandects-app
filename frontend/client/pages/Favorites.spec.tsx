@@ -132,7 +132,7 @@ describe("Favorites page", () => {
   it.each([
     { field: "New project name", limit: 120, open: [], write: api.createProject },
     { field: "Project name for Work", limit: 120, open: ["Edit project Work"], write: api.patchProject },
-    { field: "New tag name", limit: 64, open: ["Add tags"], write: api.createTag },
+    { field: "New tag name", limit: 64, open: [/^Add tags/], write: api.createTag },
     { field: "New bulk tag name", limit: 64, open: ["Apply/remove tags"], write: api.createTag },
     { field: "Tag name for Review", limit: 64, open: ["Open tag manager", "Edit tag Review"], write: api.patchTag },
   ])("lets the IME confirm text in $field before Enter saves", async ({ field, limit, open, write }) => {
@@ -191,13 +191,13 @@ describe("Favorites page", () => {
   it.each([
     { title: "Couldn't create project", open: [], field: "New project name", write: api.createProject },
     { title: "Couldn't update project", open: ["Edit project Work"], field: "Project name for Work", write: api.patchProject },
-    { title: "Couldn't create tag", open: ["Add tags"], field: "New tag name", write: api.createTag },
+    { title: "Couldn't create tag", open: [/^Add tags/], field: "New tag name", write: api.createTag },
     { title: "Couldn't create tag", open: ["Apply/remove tags"], field: "New bulk tag name", write: api.createTag },
     { title: "Couldn't update tag", open: ["Open tag manager", "Edit tag Review"], field: "Tag name for Review", write: api.patchTag },
     { title: "Couldn't delete project", open: ["Delete project Work", "Delete project"], write: api.deleteProject },
     { title: "Couldn't delete tag", open: ["Open tag manager", "Delete tag Review", "Delete tag"], write: api.deleteTag },
-    { title: "Couldn't delete tag", open: ["Add tags", "Delete tag Review", "Delete tag"], write: api.deleteTag },
-    { title: "Couldn't remove favorite", open: ["Remove favorite", "Remove from favorites"], write: api.deleteFavorite },
+    { title: "Couldn't delete tag", open: [/^Add tags/, "Delete tag Review", "Delete tag"], write: api.deleteTag },
+    { title: "Couldn't remove favorite", open: [/^Remove favorite/, "Remove from favorites"], write: api.deleteFavorite },
   ])("gives the server's reason: $title ($open)", async ({ title, open, field, write }) => {
     const project = { id: "p1", name: "Work", color: "blue", sort_order: 0, is_default: true, created_at: null } as const;
     api.listFavorites.mockResolvedValue([fav({})]);
@@ -219,14 +219,14 @@ describe("Favorites page", () => {
   it.each([
     { action: "Create", field: "New project name", open: [], write: api.createProject },
     { action: "Save", field: "Project name for Work", open: ["Edit project Work"], write: api.patchProject },
-    { action: "Create", field: "New tag name", open: ["Add tags"], write: api.createTag },
+    { action: "Create", field: "New tag name", open: [/^Add tags/], write: api.createTag },
     { action: "Create", field: "New bulk tag name", open: ["Apply/remove tags"], write: api.createTag },
     { action: "Save", field: "Tag name for Review", open: ["Open tag manager", "Edit tag Review"], write: api.patchTag },
     { action: "Apply", open: ["Apply/remove tags", "Review"], write: api.bulkUpdateFavoriteTags },
     { action: "Remove", open: ["Apply/remove tags", "Review"], write: api.bulkUpdateFavoriteTags },
     { action: "Delete tag", open: ["Open tag manager", "Delete tag Review"], write: api.deleteTag },
-    { action: "Remove from favorites", open: ["Remove favorite"], write: api.deleteFavorite },
-    { action: "Save", field: /^Note for/, open: ["Add a note…"], write: api.patchFavorite },
+    { action: "Remove from favorites", open: [/^Remove favorite/], write: api.deleteFavorite },
+    { action: "Save", field: /^Note for/, open: [/^Add a note/], write: api.patchFavorite },
   ])("keeps focus on $action while it runs and sends it once ($field$open)", async ({ action, field, open, write }) => {
     const project = { id: "p1", name: "Work", color: "blue", sort_order: 0, is_default: true, created_at: null } as const;
     api.listFavorites.mockResolvedValue([fav({})]);
@@ -249,12 +249,12 @@ describe("Favorites page", () => {
   });
 
   it.each([
-    { after: "saving a note", open: ["Add a note…"], field: /^Note for/, press: "Save", target: "Edit note" },
-    { after: "canceling a note", open: ["Add a note…"], field: /^Note for/, press: "Cancel", target: "Add a note…" },
+    { after: "saving a note", open: [/^Add a note/], field: /^Note for/, press: "Save", target: /^Edit note/ },
+    { after: "canceling a note", open: [/^Add a note/], field: /^Note for/, press: "Cancel", target: /^Add a note/ },
     { after: "renaming a project", open: ["Edit project Work"], field: "Project name for Work", press: "Save", target: "Edit project Work" },
     { after: "renaming a tag", open: ["Open tag manager", "Edit tag Review"], field: "Tag name for Review", press: "Save", target: "Edit tag Review" },
     { after: "deleting a tag", open: ["Open tag manager", "Delete tag Review"], press: "Delete tag", target: /tag manager$/ },
-    { after: "deleting a tag in the editor", open: ["Add tags", "Delete tag Review"], press: "Delete tag", target: "Add tags" },
+    { after: "deleting a tag in the editor", open: [/^Add tags/, "Delete tag Review"], press: "Delete tag", target: /^Add tags/ },
     { after: "deleting a project", open: ["Delete project Work"], press: "Delete project", target: /^All projects/ },
   ])("returns focus to a sensible control after $after", async ({ open, field, press, target }) => {
     const project = { id: "p1", name: "Work", color: "blue", sort_order: 0, is_default: true, created_at: null } as const;
@@ -288,14 +288,14 @@ describe("Favorites page", () => {
     document.body.append(main);
     await renderPage();
     const remove = async (index: number) => {
-      const button = screen.getAllByRole("button", { name: "Remove favorite" })[index];
+      const button = screen.getAllByRole("button", { name: /^Remove favorite/ })[index];
       button.focus();
       fireEvent.click(button);
       const confirm = await screen.findByRole("button", { name: "Remove from favorites" });
       confirm.focus();
       fireEvent.click(confirm);
     };
-    const [, second, third] = screen.getAllByRole("button", { name: "Remove favorite" });
+    const [, second, third] = screen.getAllByRole("button", { name: /^Remove favorite/ });
     await remove(0);
     await waitFor(() => expect(document.activeElement).toBe(second));
     await remove(1);
@@ -337,12 +337,12 @@ describe("Favorites page", () => {
     fireEvent.change(screen.getByLabelText("Target filter"), { target: { value: "Acme" } });
     fireEvent.keyDown(screen.getByLabelText("Target filter"), { key: "Escape" });
     await screen.findByText("1 of 3 shown");
-    const link = screen.getByRole("link", { name: "Open" });
+    const link = screen.getByRole("link", { name: /^Open / });
     vi.spyOn(link, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 200, 80, 30));
     fireEvent.click(link);
     fireEvent.click(await screen.findByRole("link", { name: "Back to Favorites" }));
     await screen.findByText("1 of 3 shown");
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("link", { name: "Open" })));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("link", { name: /^Open / })));
     expect(scrollBy).toHaveBeenCalledWith(expect.objectContaining({ top: -200 }));
     fireEvent.click(screen.getByLabelText("Open filters"));
     expect(screen.getByLabelText("Target filter")).toHaveProperty("value", "Acme");
@@ -514,7 +514,7 @@ describe("Favorites page", () => {
     expect(handle.tabIndex).toBe(-1);
   });
 
-  it.each(["Remove tag Review", "Edit tags"])("moves focus to the next row when %s takes a row out of the filter", async (control) => {
+  it.each(["Remove tag Review", /^Edit tags/])("moves focus to the next row when %s takes a row out of the filter", async (control) => {
     const tag = { id: "t", name: "Review", color: "blue", created_at: null } as const;
     api.listTags.mockResolvedValueOnce([tag]);
     api.listFavorites.mockResolvedValue(["a", "b"].map(id => fav({ id, item_uuid: id, tags: [tag] })));
@@ -533,8 +533,8 @@ describe("Favorites page", () => {
       fireEvent.click(button);
     };
     press(screen.getAllByRole("button", { name: control })[0]);
-    if (control === "Edit tags") press(await screen.findByRole("button", { name: "Review", pressed: true }));
-    const [, next] = screen.getAllByRole("button", { name: "Remove favorite", hidden: true });
+    if (control !== "Remove tag Review") press(await screen.findByRole("button", { name: "Review", pressed: true }));
+    const [, next] = screen.getAllByRole("button", { name: /^Remove favorite/, hidden: true });
     await waitFor(() => expect(api.bulkUpdateFavoriteTags).toHaveBeenCalled());
     // The control goes at once and the row goes when the save is done.
     await new Promise(resolve => setTimeout(resolve, 5));
@@ -599,8 +599,8 @@ describe("Favorites page", () => {
     expect(await screen.findByText("This agreement is no longer available.")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Old target — Old buyer" })).toBeTruthy();
     expect(screen.getByText("Read the escrow terms")).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: "Remove favorite" })).toHaveLength(2);
-    expect(screen.getAllByRole("link", { name: "Open" }).map((link) => link.getAttribute("href")))
+    expect(screen.getAllByRole("button", { name: /^Remove favorite/ })).toHaveLength(2);
+    expect(screen.getAllByRole("link", { name: /^Open / }).map((link) => link.getAttribute("href")))
       .toEqual(["/agreements/a?from=%2Ffavorites"]);
 
     fireEvent.click(screen.getByRole("button", { name: "Open filters" }));
@@ -793,6 +793,23 @@ describe("Favorites page", () => {
     expect(bar.className).toContain("[@media(height<32rem)]:static");
   });
 
+  it("names the item of each row control for assistive technology", async () => {
+    api.listFavorites.mockResolvedValue([
+      fav({ id: "1", agreement_uuid: "a", context: { target: "Acme", acquirer: "Buyer" } }),
+      fav({ id: "2", agreement_uuid: "b", context: { target: "Beta" }, note: "Compare" }),
+    ]);
+    await renderPage();
+    const names = Array.from(document.querySelectorAll<HTMLElement>("[data-saved-row]"), (row) =>
+      Array.from(row.querySelectorAll("a, button"), (control) => control.getAttribute("aria-label") ?? control.textContent));
+    expect(names).toEqual([
+      ["Select Acme — Buyer", "Add tags for Acme — Buyer", "Add a note for Acme — Buyer", "Open Acme — Buyer", "Remove favorite: Acme — Buyer"],
+      ["Select Beta", "Add tags for Beta", "Edit note for Beta", "Open Beta", "Remove favorite: Beta"],
+    ]);
+    // The words on the page stay short.
+    expect(screen.getAllByText("Add tags")).toHaveLength(2);
+    expect(screen.getAllByText("Open")).toHaveLength(2);
+  });
+
   it("filters by the type tab", async () => {
     api.listFavorites.mockResolvedValue([
       fav({ id: "a", item_uuid: "s1" }),
@@ -834,7 +851,7 @@ describe("Favorites page", () => {
     expect(screen.getByText("Buyer shall pay all transfer taxes.")).toBeTruthy();
     expect(screen.getByText("Cooperation")).toBeTruthy();
     expect(screen.getByText("Seller shall provide all returns.")).toBeTruthy();
-    expect(screen.getAllByRole("link", { name: "Open" }).map((link) => link.getAttribute("href"))).toEqual([
+    expect(screen.getAllByRole("link", { name: /^Open / }).map((link) => link.getAttribute("href"))).toEqual([
       "/agreements/agr-1?from=%2Ffavorites&focusSectionUuid=sec-1",
       "/agreements/agr-1?from=%2Ffavorites&focusSectionUuid=sec-2",
     ]);
@@ -868,18 +885,18 @@ describe("Favorites page", () => {
     expect(screen.getByText("Survival")).toBeTruthy();
     expect(screen.getByRole("blockquote").textContent).toBe(quote);
     expect(screen.getByText("Review")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Open" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: /^Open / }).getAttribute("href")).toBe(
       "/agreements/agr-1?from=%2Ffavorites&focusSectionUuid=sec-1#excerpt=excerpt",
     );
     expect(screen.getByText("Compare")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Edit note" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Edit note/ }));
     fireEvent.change(screen.getByRole("textbox", { name: "Note for Acme" }), {
       target: { value: "Reviewed" },
     });
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Note for Acme" }), { key: "Enter" });
     expect(await screen.findByText("Reviewed")).toBeTruthy();
     expect(api.patchFavorite).toHaveBeenCalledWith("excerpt", { note: "Reviewed", base_note: "Compare" });
-    fireEvent.click(screen.getByRole("button", { name: "Remove favorite" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Remove favorite/ }));
     expect(screen.getByRole("alertdialog").textContent).toContain("Saved excerpts");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("blockquote").textContent).toBe(quote);
@@ -891,7 +908,7 @@ describe("Favorites page", () => {
     api.deleteFavorite.mockResolvedValue(undefined);
     await renderPage(true);
     const star = await screen.findByRole("button", { name: /^Edit favorite/ });
-    fireEvent.click(screen.getByRole("button", { name: "Remove favorite" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Remove favorite/ }));
     expect(api.deleteFavorite).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Remove from favorites" }));
     expect(await screen.findByText("No favorites yet")).toBeTruthy();

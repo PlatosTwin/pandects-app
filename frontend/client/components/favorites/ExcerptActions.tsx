@@ -126,6 +126,7 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
               variant="ghost"
               className={cn("px-2 hover:text-destructive", !reader && "w-9 max-sm:size-10")}
               aria-label={reader ? "Delete" : "Remove"}
+              data-remove-saved
               title={reader ? undefined : "Remove excerpt"}
               onClick={() => {
                 remove.reset();
