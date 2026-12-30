@@ -58,7 +58,7 @@ For the largest deals, set `sort_by` to `value` in `search_agreements`. It sorts
 
 For `transaction_consideration`, pass an array with one or more of `cash`, `stock`, `mixed`, `assets`, and `unknown`.
 
-In `search_agreements`, four digits select a filing year. Other queries match the start of a target or acquirer name. For example, `3` finds names starting with 3. The search treats `%` and `_` as literal characters.
+In `search_agreements`, four digits in `query` select a filing year. Another query matches the start of any word in a target or acquirer name: `Kroger` finds “The Kroger Co.” Case, accents, punctuation, “and” or “&”, and a full or short legal form such as “Company” or “Co.” do not matter. A short query can match many companies. `interpretation.notes` gives the number of matching names. If nothing matches, it says what to try next.
 
 For the next page of `search_agreements`, pass `next_num` as `page` while `has_next` is true. The default sort uses the full filing date, newest first, then agreement UUID. Both agreement tools use `sort_dir`. The [REST search endpoints](../guides/request-patterns.md) use `sort_direction`.
 

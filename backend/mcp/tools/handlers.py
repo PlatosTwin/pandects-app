@@ -18,7 +18,6 @@ from backend.services.filtering import (
     INDUSTRY_FILTER_FIELDS,
     agreement_filter_predicates,
     agreement_is_public_eligible_expr,
-    escape_like_literal,
     is_filing_year_query,
 )
 from backend.mcp.tools.args_schemas import (
@@ -80,6 +79,8 @@ from backend.mcp.tools.shared import (
     _project_result_fields,
     _ranked_taxonomy_matches,
     _taxonomy_coverage,
+    company_query_note,
+    matching_company_names,
     replaced_taxonomy_id_note,
     unrecognized_standard_ids_note,
 )
@@ -294,7 +295,7 @@ def _filter_value_notes(deps: AgreementsDeps, parsed_args: dict[str, object]) ->
         if field in COUNSEL_FILTER_FIELDS:
             source = "Find the exact firm name with get_counsel_catalog(query=...)."
         elif field in ("target", "acquirer"):
-            source = "The filter needs the full name. Find it with search_agreements(query=...), which matches the start of a name."
+            source = "The filter needs the full name. Find it with search_agreements(query=...), which matches the start of any word in a name."
         else:
             option_field = next(key for key, parameter in _FILTER_OPTION_PARAMETERS.items() if parameter == field)
             source = f'See the valid values with list_filter_options(fields=["{option_field}"]).'
@@ -568,16 +569,13 @@ def _search_agreements(
     ):
         q = q.filter(predicate)
 
+    company_names: list[str] | None = None
     if query:
         if is_filing_year_query(query):
             q = q.filter(year_expr == int(query))
         else:
-            like = f"{escape_like_literal(query)}%"
-            filters = or_(
-                agreements.target.ilike(like, escape="!"),
-                agreements.acquirer.ilike(like, escape="!"),
-            )
-            q = q.filter(filters)
+            company_names = matching_company_names(deps, query)
+            q = q.filter(or_(agreements.target.in_(company_names), agreements.acquirer.in_(company_names)))
 
     section_uuid = cast(str | None, parsed_args["section_uuid"])
     standard_ids = [v for v in cast(list[str], parsed_args["standard_id"]) if v]
@@ -643,6 +641,11 @@ def _search_agreements(
     interpretation = _agreement_filter_interpretation(
         parsed_args,
         query=query,
+        query_note=(
+            None
+            if company_names is None
+            else company_query_note(query, name_count=len(company_names), total_count=total_count)
+        ),
         taxonomy_filters=taxonomy_filters,
         unrecognized_standard_ids=unrecognized_standard_ids,
     )

@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-125 changes: 2 breaking, 53 notable, 70 minor.
+126 changes: 2 breaking, 54 notable, 70 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
 | API | 1 | 21 | 23 | 45 |
-| MCP | 1 | 22 | 32 | 55 |
+| MCP | 1 | 23 | 32 | 56 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -36,7 +36,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (53)
+### Notable (54)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -239,6 +239,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** suggest_clause_families marks fewer matches as canonical.
 
   A match is canonical only if the concept is most of the label or a known name of the node. Before, one shared word was enough: "damages" was a direct fit for the waiver of consequential damages, and "vote" for the force-the-vote provision. Such matches are now a proxy. The concept_notes of get_server_capabilities agree with the tool on specific performance and antitrust efforts.
+
+- **MCP:** search_agreements finds a company by the start of any word in its name.
+
+  query matched only the start of a target or acquirer name, so "Kroger" and "Boeing" returned nothing for The Kroger Co. and The Boeing Co., and a buyer that was second in a list of names was missed. The query now also ignores accents, punctuation, and the difference between "and" and "&", "Company" and "Co.". Every earlier match stays. A note gives the number of matching names, and an empty answer says that it does not prove that there is no such deal and what to try next.
 
 - **Docs:** Distinguish sponsor control of a target from the role of a private equity buyer.
 

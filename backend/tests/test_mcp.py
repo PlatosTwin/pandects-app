@@ -1580,7 +1580,7 @@ class McpTests(McpFixtureCase):
 
         with self.subTest(name="compare_agreements"):
             comparison = prompt("compare_agreements", agreement_a="a1", agreement_b="Company B")
-            self.assertIn("party name prefix", comparison)
+            self.assertIn("pass the party name as `query`", comparison)
             self.assertIn("verify the returned `url`", comparison)
             self.assertIn("`get_agreement` with the confirmed `agreement_uuid`", comparison)
             self.assertIn("`extraction_status`", comparison)
@@ -2221,6 +2221,53 @@ class McpTests(McpFixtureCase):
                 self.assertEqual([row["agreement_uuid"] for row in result["results"]], expected)
                 heuristics = result["interpretation"]["heuristics_used"]
                 self.assertEqual(heuristics, [] if query == "2021" else ["prefix_name_match"])
+
+    def test_search_agreements_query_matches_the_start_of_any_word_in_a_name(self):
+        def set_names(target: str, acquirer: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(
+                    text("UPDATE agreements SET target = :target, acquirer = :acquirer WHERE agreement_uuid = 'a1'"),
+                    {"target": target, "acquirer": acquirer},
+                )
+
+        def search(arguments: dict[str, object]) -> dict[str, object]:
+            return self._call_tool("search_agreements", arguments).get_json()["result"]["structuredContent"]
+
+        self.addCleanup(set_names, "Target A", "Acquirer A")
+        for acquirer, queries in {
+            "The Kroger Co.": ("Kroger", "the kroger", "Kroger Company", "The Kroger Company", "KROG", "Kroger, Inc."),
+            "Silver Lake Partners L.P.; TPG Capital, L.P.": ("TPG", "tpg capital"),
+            "Procter & Gamble Co.": ("Procter and Gamble", "The Procter & Gamble Company", "Procter Gamble", "Gamble"),
+            "Levi’s Société Nestlé S.A.": ("levi's", "Levis", "Nestle", "societe nestlé"),
+            "E*TRADE Financial Corp.": ("E*TRADE", "e trade", "Financial Corporation"),
+        }.items():
+            set_names("Target A", acquirer)
+            for query in queries:
+                with self.subTest(acquirer=acquirer, query=query):
+                    payload = search({"query": query})
+                    self.assertEqual([row["agreement_uuid"] for row in payload["results"]], ["a1"])
+                    self.assertIn("a word starts with", payload["interpretation"]["notes"][0])
+        # The middle of a word is no match, and a legal form alone matches only the start of a name.
+        for query in ("rade", "Corp", "Corporation"):
+            with self.subTest(query=query):
+                self.assertEqual(search({"query": query})["total_count"], 0)
+        set_names("Corporate Express, Inc.", "E*TRADE Financial Corp.")
+        self.assertEqual(search({"query": "Corp"})["total_count"], 1)
+
+        missing = search({"query": "Zzyzx"})["interpretation"]["notes"]
+        self.assertEqual(len(missing), 1)
+        self.assertIn("does not prove", missing[0])
+        filtered = search({"query": "Express", "year": [1999]})["interpretation"]["notes"]
+        self.assertIn("finds 1 company name(s)", filtered[0])
+        self.assertIn("with query alone", filtered[0])
+        unknown = search({"target": ["Express"]})["interpretation"]["notes"]
+        self.assertIn("the start of any word", unknown[0])
+
+    def test_a_query_that_matches_many_names_says_so(self):
+        from backend.mcp.tools.shared import company_query_note
+
+        self.assertNotIn("longer query", company_query_note("Kroger", name_count=100, total_count=120))
+        self.assertIn("longer query", company_query_note("S", name_count=101, total_count=120))
 
     def test_counsel_query_finds_the_usual_forms_of_a_firm_name(self):
         firms = {

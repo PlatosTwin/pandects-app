@@ -141,8 +141,8 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         **_YEAR_RANGE_OVERRIDES,
         "query": {
             "type": "string",
-            "description": "Optional prefix search over target and acquirer names, or a 4-digit year string.",
-            "examples": ["Slack", "2020"],
+            "description": "Company name or 4-digit filing year. A name matches the start of any word in the target or acquirer name. Case, accents, and punctuation do not matter.",
+            "examples": ["Kroger", "2020"],
         },
     }
     tax_clauses_search_overrides: dict[str, dict[str, object]] = {

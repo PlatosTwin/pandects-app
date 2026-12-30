@@ -1705,7 +1705,7 @@
     "prefix_name_match"
    ],
    "notes": [
-    "The free-text query uses prefix matching on target and acquirer names."
+    "query found 2 target or acquirer name(s) in which a word starts with \"Target\". Case, accents, and punctuation do not matter. Check that each row names the company you mean."
    ],
    "taxonomy_filters": []
   },
@@ -1714,6 +1714,21 @@
   "page_size": 25,
   "prev_num": null,
   "results": [
+   {
+    "acquirer": "Grain Buyer",
+    "acquirer_counsel": [
+     "Skadden, Arps, Slate, Meagher & Flom LLP"
+    ],
+    "agreement_uuid": "a5",
+    "filing_date": "2022-09-09",
+    "pandects_url": "http://localhost:8080/agreements/a5",
+    "section_count": 1,
+    "target": "Farm Target",
+    "target_counsel": [],
+    "url": "http://example.com/a5",
+    "verified": false,
+    "year": 2022
+   },
    {
     "acquirer": "Acquirer A",
     "acquirer_counsel": [
@@ -1732,8 +1747,8 @@
     "year": 2020
    }
   ],
-  "returned_count": 1,
-  "total_count": 1,
+  "returned_count": 2,
+  "total_count": 2,
   "total_count_is_approximate": false,
   "total_pages": 1
  },
