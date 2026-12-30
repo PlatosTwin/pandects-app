@@ -14,7 +14,8 @@ import { MAX_EXCERPT_LENGTH, type Favorite } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
 import { useExcerptSelection, type Passage } from "./use-excerpt-selection";
 import { sameExcerpt, type ExcerptDraft, type ExcerptPins } from "./use-excerpt-pins";
-import { regionNames } from "./excerpt-location";
+import { pointSelector, regionNames } from "./excerpt-location";
+import { focusInText } from "./jump-focus";
 import { sectionShortLabel, splitSearchHeading } from "@/lib/section-heading";
 
 interface ReaderExcerptsProps {
@@ -26,6 +27,7 @@ interface ReaderExcerptsProps {
   acquirer: string | null;
   onGoToSection: (uuid: string) => void;
   onGoToExcerpt: (passage: Passage) => void;
+  claimFocus: (event: Event) => boolean;
 }
 
 const savedLink = (
@@ -40,7 +42,7 @@ function excerptLabel(label: string | null) {
 }
 
 /** Mounted only for signed-in readers and keyed by account and agreement. */
-export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target, acquirer, onGoToSection, onGoToExcerpt }: ReaderExcerptsProps) {
+export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target, acquirer, onGoToSection, onGoToExcerpt, claimFocus }: ReaderExcerptsProps) {
   const { upsertFavorite } = useFavorites();
   const client = useQueryClient();
   const { toast } = useToast();
@@ -51,6 +53,17 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
     if (pinList.current) pinList.current.scrollTop = 0;
   }, [firstPin]);
   const [draft, setDraft] = useState<ExcerptDraft | null>(null);
+  /** Where focus returns when the dialog closes: its button, or the passage. */
+  const opener = useRef<{ button?: HTMLElement; passage: Passage } | null>(null);
+  const returnFocus = (event: Event) => {
+    if (claimFocus(event)) return;
+    event.preventDefault();
+    const { button, passage } = opener.current ?? {};
+    const target = button?.isConnected
+      ? button
+      : passage && contentRef.current?.querySelector<HTMLElement>(pointSelector(passage.location.start));
+    if (target) focusInText(target);
+  };
   const excerpts = useSavedExcerpts(userId, agreementUuid);
   // When the first read fails, keep successful saves until the list recovers.
   const [confirmed, setConfirmed] = useState<Favorite[]>([]);
@@ -72,7 +85,8 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
   const tooLong = draft && draft.quote.length > MAX_EXCERPT_LENGTH && Array.from(draft.quote).length > MAX_EXCERPT_LENGTH;
   const draftFor = (passage: Passage): ExcerptDraft =>
     pins.find(passage) ?? { ...passage, id: savedFor(passage)?.item_uuid ?? crypto.randomUUID() };
-  const openDraft = (passage: Passage) => {
+  const openDraft = (passage: Passage, button?: HTMLElement) => {
+    opener.current = { button, passage };
     clearSelection();
     setDraft(draftFor(passage));
     setNote("");
@@ -155,7 +169,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
                     aria-label={isSaved ? "View saved excerpt" : "Save pinned excerpt"}
                     title={isSaved ? "View saved excerpt" : "Save pinned excerpt"}
                     aria-describedby={description}
-                    onClick={() => openDraft(pin)}
+                    onClick={event => openDraft(pin, event.currentTarget)}
                   >
                     <Bookmark className={isSaved ? "fill-current text-primary" : undefined} aria-hidden="true" />
                   </Button>
@@ -203,7 +217,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
         document.body,
       )}
       <Dialog open={draft !== null} onOpenChange={(open) => { if (!open && !saving) setDraft(null); }}>
-        <DialogContent className="max-h-[85dvh] w-[min(32rem,calc(100%-2rem))] gap-4 overflow-y-auto rounded-lg p-5">
+        <DialogContent onCloseAutoFocus={returnFocus} className="max-h-[85dvh] w-[min(32rem,calc(100%-2rem))] gap-4 overflow-y-auto rounded-lg p-5">
           <DialogHeader>
             <DialogTitle>{savedDraft ? "Saved excerpt" : "Save excerpt"}</DialogTitle>
             <DialogDescription className="wrap-anywhere">

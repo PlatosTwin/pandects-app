@@ -11,6 +11,8 @@ import { inferredNumberNote, type ReaderOutlineNode } from "@/lib/reader-index";
 
 interface TableOfContentsProps {
   xmlContent: string;
+  /** Definitions before Article 1 that have no heading in the XML. */
+  definitions?: { uuid: string; title: string } | null;
   showBodyOnly?: boolean;
   targetSectionUuid?: string;
   /** Scroll-spy id (section uuid or region anchor id) of the current section. */
@@ -74,6 +76,7 @@ const outlineRow =
 
 export function TableOfContents({
   xmlContent,
+  definitions,
   showBodyOnly = false,
   targetSectionUuid,
   activeItemId,
@@ -98,8 +101,14 @@ export function TableOfContents({
   const currentId = activeItemId ?? targetSectionUuid;
 
   const allTocItems = useMemo(() => {
-    return extractTOCFromXML(xmlContent);
-  }, [xmlContent]);
+    const items = extractTOCFromXML(xmlContent);
+    const body = items.find((item) => item.id === "region-body");
+    if (definitions && body?.children) {
+      const { uuid, title } = definitions;
+      body.children.unshift({ id: `section-${uuid}`, title, level: 1, sectionUuid: uuid });
+    }
+    return items;
+  }, [xmlContent, definitions]);
 
   const isFiltered = visibleSectionUuids != null;
   const tocItems = useMemo(() => {

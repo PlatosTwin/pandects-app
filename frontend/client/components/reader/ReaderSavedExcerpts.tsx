@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { isExcerptLocation, regionNames, type ExcerptLocation } from "./excerpt-location";
 import { source, useExcerptMarks, type SavedPassage } from "./use-excerpt-marks";
 import type { ExcerptPins } from "./use-excerpt-pins";
+import type { JumpOptions } from "./use-reader-jump";
 
 interface Props {
   pins: ExcerptPins;
@@ -18,13 +19,14 @@ interface Props {
   agreementUuid: string;
   requestedId?: string;
   contentRef: RefObject<HTMLElement | null>;
-  onGoToSection: (uuid: string) => void;
-  onGoToExcerpt: (location: ExcerptLocation, section: string | null, quote: string) => void;
+  onGoToSection: (uuid: string, options?: JumpOptions) => void;
+  onGoToExcerpt: (location: ExcerptLocation, section: string | null, quote: string, options?: JumpOptions) => void;
+  claimFocus: (event: Event) => boolean;
 }
 
 const panel = "max-h-[min(65dvh,32rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain p-0 text-sm";
 
-export function ReaderSavedExcerpts({ pins, userId, agreementUuid, requestedId, contentRef, onGoToSection, onGoToExcerpt }: Props) {
+export function ReaderSavedExcerpts({ pins, userId, agreementUuid, requestedId, contentRef, onGoToSection, onGoToExcerpt, claimFocus }: Props) {
   const [open, setOpen] = useState<"all" | { id: string; single: boolean } | null>(null);
   const excerpts = useSavedExcerpts(userId, agreementUuid);
   const passages = useMemo(() => (excerpts.data ?? []).flatMap(favorite => {
@@ -44,10 +46,10 @@ export function ReaderSavedExcerpts({ pins, userId, agreementUuid, requestedId, 
   const [hovered, setHovered] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
   const margin = useExcerptMarks(contentRef, passages, openWord, hovered ?? focused);
-  const jump = useCallback((passage: SavedPassage) => {
+  const jump = useCallback((passage: SavedPassage, options?: JumpOptions) => {
     const location = contentRef.current && source(contentRef.current, passage);
-    if (location) onGoToExcerpt(location, passage.section, passage.quote);
-    else if (passage.section) onGoToSection(passage.section);
+    if (location) onGoToExcerpt(location, passage.section, passage.quote, options);
+    else if (passage.section) onGoToSection(passage.section, options);
     setOpen(null);
   }, [contentRef, onGoToExcerpt, onGoToSection]);
 
@@ -58,7 +60,7 @@ export function ReaderSavedExcerpts({ pins, userId, agreementUuid, requestedId, 
     if (!passage) return;
     const frame = requestAnimationFrame(() => {
       visited.current = requestedId;
-      jump(passage);
+      jump(passage, { focus: "idle" });
     });
     return () => cancelAnimationFrame(frame);
   }, [requestedId, byId, jump]);
@@ -126,7 +128,7 @@ export function ReaderSavedExcerpts({ pins, userId, agreementUuid, requestedId, 
             <span className="tabular-nums">{excerpts.isError ? "!" : passages.length}</span>
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="end" collisionPadding={12} aria-label="Saved in this agreement" className={panel}>
+        <PopoverContent align="end" collisionPadding={12} aria-label="Saved in this agreement" className={panel} onCloseAutoFocus={claimFocus}>
           <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
             <h2 className="font-medium">Saved in this agreement</h2>
             <Link to="/account/excerpts" className="text-primary hover:underline">All excerpts</Link>

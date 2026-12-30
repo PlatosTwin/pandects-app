@@ -307,7 +307,10 @@ class PrepareTests(_TempDir):
         self.assertEqual(body["items"][U1]["announce_stand_in"], "2026-10-26")
         text = self.rdir.input_path(U1).read_text()
         self.assertIn("announce_date = 2026-10-26 (the agreement date, a stand-in", text)
-        self.assertIn("1 to 7 days later", self.rdir.brief_path.read_text())
+        brief = self.rdir.brief_path.read_text()
+        self.assertIn("when your date is later (whatever the gap)", brief)
+        self.assertIn("the day the public first learned of the served signed agreement", brief)
+        self.assertNotIn("{{", brief)
         # The log is read for the metadata review's own rows only.
         (params,) = [p for s, p in conn.executed if "FROM pdx.agent_review_log" in s]
         self.assertEqual(
@@ -448,17 +451,24 @@ class ValidateTests(_TempDir):
         # The same date as the stand-in needs no note.
         _, notes = C.validate_one(U1, _output(announce_date="2026-10-26"), manifest)
         self.assertIn("already set, not used: announce_date", notes)
-        # In the window with lower confidence: a second review, as for an empty field.
+        # A later date with lower confidence: a second review, as for an empty field, whatever the gap.
         unsure = _output()
         unsure["confidence"]["announce_date"] = "medium"
         _, notes = C.validate_one(U1, unsure, manifest)
         self.assertIn("needs a second review (confidence not high): announce_date", notes)
-        # Outside the window apply keeps the stored date, so no second review is asked for.
-        far = _output(announce_date="2026-12-01")
+        # The filing of 2026-12-03 can be the first disclosure.
+        far = _output(announce_date="2026-12-03")
         far["confidence"]["announce_date"] = "medium"
         _, notes = C.validate_one(U1, far, manifest)
-        self.assertFalse(any(n.startswith("needs a second review") for n in notes))
-        self.assertIn("already set, not used: announce_date", notes)
+        self.assertIn("needs a second review (confidence not high): announce_date", notes)
+        # Before the agreement date or after the filing, apply keeps the stored date: no second review.
+        for kept in ("2026-10-25", "2026-12-04"):
+            out = _output(announce_date=kept)
+            out["confidence"]["announce_date"] = "medium"
+            with self.subTest(announce_date=kept):
+                _, notes = C.validate_one(U1, out, manifest)
+                self.assertFalse(any(n.startswith("needs a second review") for n in notes))
+                self.assertIn("already set, not used: announce_date", notes)
         # A manifest made before the rule has no stand-in key.
         _, notes = C.validate_one(U1, _output(), _manifest(empty_fields=empty))
         self.assertIn("already set, not used: announce_date", notes)
@@ -666,19 +676,23 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual(self._update(conn)["announce_date"], "2026-10-26")
         self.assertNotIn("for the owner", outcome)
 
-    def test_a_stand_in_stays_when_the_found_date_is_far_low_confidence_or_after_a_public_closing(self) -> None:
-        far = self._conn(_current(announce_date=date(2026, 10, 6)), stand_in="2026-10-06")
-        outcome, _ = self._apply(far, _judgment())
-        self.assertEqual(self._update(far)["announce_date"], "2026-10-06")
-        self.assertIn("for the owner: announce_date: the stored agreement date 2026-10-06 stays", outcome)
-        self.assertIn("21 days later; outside 1 to 7 days later", outcome)
-        actions = json.loads((self.folder / "owner_actions.json").read_text())
-        self.assertIn("2026-10-27", json.dumps(actions))
+    def test_a_stand_in_is_replaced_by_a_late_first_disclosure(self) -> None:
+        # Signed 2026-02-06, first disclosed more than eight months later by the filing itself.
+        current = _current(announce_date=date(2026, 2, 6), filing_date=date(2026, 10, 27))
+        conn = self._conn(current, stand_in="2026-02-06")
+        manifest = _manifest(filing_date="2026-10-27")
+        outcome, _ = self._apply(conn, _judgment(manifest=manifest), manifest)
+        self.assertEqual(self._update(conn)["announce_date"], "2026-10-27")
+        self.assertNotIn("for the owner", outcome)
 
+    def test_a_stand_in_stays_when_the_found_date_is_earlier_low_confidence_or_after_a_public_closing(self) -> None:
         earlier = self._conn(_current(announce_date=date(2026, 10, 28)), stand_in="2026-10-28")
         outcome, _ = self._apply(earlier, _judgment())
         self.assertEqual(self._update(earlier)["announce_date"], "2026-10-28")
-        self.assertIn("1 day earlier", outcome)
+        self.assertIn("for the owner: announce_date: the stored agreement date 2026-10-28 stays", outcome)
+        self.assertIn("1 day earlier; it is before the agreement date", outcome)
+        actions = json.loads((self.folder / "owner_actions.json").read_text())
+        self.assertIn("2026-10-27", json.dumps(actions))
 
         unsure = _output()
         unsure["confidence"]["announce_date"] = "medium"
@@ -712,6 +726,13 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual(self._update(late)["announce_date"], "2026-10-26")
         self.assertIn("it is after the closing date 2026-10-26 and the target is not private", outcome)
 
+        # The same holds when the date is 24 days after the signing.
+        stored = {"close_date": date(2026, 10, 10), "deal_status": "complete", "announce_date": date(2026, 10, 3)}
+        late = self._conn(_current(target_type="public", **stored), stand_in="2026-10-03")
+        outcome, _ = self._apply(late, _judgment())
+        self.assertEqual(self._update(late)["announce_date"], "2026-10-03")
+        self.assertIn("24 days later; it is after the closing date 2026-10-10 and the target is not private", outcome)
+
     def test_a_private_target_takes_an_announcement_after_its_closing(self) -> None:
         # Signed and closed on one day, first reported the day after.
         cited = [_cite(f) for f in ("target_public", "close_date", "deal_status")]
@@ -733,6 +754,13 @@ class ApplyTests(unittest.TestCase):
         _ = self._apply(conn, _judgment(out))
         params = self._update(conn)
         self.assertEqual((params["announce_date"], params["close_date"]), ("2026-10-27", "2026-10-26"))
+        # The gap has no limit: signed 24 days before the first disclosure, closed in between.
+        stored |= {"close_date": date(2026, 10, 10), "announce_date": date(2026, 10, 3)}
+        conn = self._conn(_current(target_type="private", **stored), stand_in="2026-10-03")
+        outcome, _ = self._apply(conn, _judgment())
+        params = self._update(conn)
+        self.assertEqual((params["announce_date"], params["close_date"]), ("2026-10-27", "2026-10-10"))
+        self.assertNotIn("for the owner", outcome)
 
     def test_a_mixed_deal_with_one_leg_gets_a_total_only_when_the_other_legs_are_zero(self) -> None:
         out = _output(

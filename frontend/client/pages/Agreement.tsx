@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
  * `lib/agreement-links.ts` for the query contract and `buildAgreementHref`.
  */
 export default function AgreementPage() {
-  const { agreementUuid } = useParams<{ agreementUuid: string }>();
+  // The API answers an id in any case. Everything it returns has it in lowercase.
+  const agreementUuid = useParams<{ agreementUuid: string }>().agreementUuid?.toLowerCase();
   const [searchParams] = useSearchParams();
   const backTo = searchParams.get("from");
   const focusSectionUuid = searchParams.get("focusSectionUuid");

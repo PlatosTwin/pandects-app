@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { RefObject } from "react";
 import { clearTop, readerViewport } from "@/lib/scroll";
-import { expandLigatures } from "@/lib/normalized-matches";
+import { typedText } from "@/lib/normalized-matches";
 import {
   FIND_CONTINUATION_ATTR,
   FIND_CURRENT_ATTR,
@@ -32,7 +32,7 @@ interface UseFindInDocumentOptions {
 export type FindInDocumentState = ReturnType<typeof useFindInDocument>;
 
 function normalize(query: string) {
-  return expandLigatures(query).trim().replace(/\s+/g, " ").toLowerCase();
+  return typedText(query).trim().replace(/\s+/g, " ").toLowerCase();
 }
 
 function isDuplicate(term: FindTerm, terms: FindTerm[]) {
