@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { buildSeoHtmlBlock, buildSeoPage } from "@shared/seo-helpers.mjs";
-import { applySeo, getSeoForPath } from "./seo";
+import { applySeo, applySeoForLocation, getSeoForPath } from "./seo";
 
 const ORIGIN = "https://pandects.org";
 
@@ -43,6 +43,22 @@ describe("client SEO update", () => {
     expect(document.head.querySelectorAll('meta[name="robots"]')).toHaveLength(1);
     expect(document.head.querySelectorAll('script[type="application/ld+json"]')).toHaveLength(1);
     expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(`${ORIGIN}/bulk-data`);
+  });
+
+  it("keeps a served head until the address or its robots rule changes", () => {
+    const { origin } = window.location;
+    const jsonLd = () => document.head.querySelector('script[type="application/ld+json"]')?.textContent;
+    document.head.innerHTML = buildSeoHtmlBlock({
+      ...buildSeoPage("/search", "", origin),
+      jsonLd: '{"served":true}',
+    });
+    applySeoForLocation("/search");
+    expect(jsonLd()).toBe('{"served":true}');
+
+    applySeoForLocation("/search", "?q=fee");
+    expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex,follow");
+    applySeoForLocation("/about");
+    expect(jsonLd()).toBe(buildSeoPage("/about", "", origin).jsonLd);
   });
 
   it("writes the 22 meta tags and the canonical link", () => {

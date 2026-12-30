@@ -6,8 +6,16 @@ import {
 } from "@shared/seo-helpers.mjs";
 
 export function applySeoForLocation(pathname: string, search = ""): void {
-  const origin = window.location.origin;
-  applySeo(getSeoForPath(pathname, search, origin));
+  const seo = getSeoForPath(pathname, search, window.location.origin);
+  // The build adds facts to the served head that this code does not have, such
+  // as the dataset release. Keep a head that already belongs to this address.
+  const served = (selector: string, attribute: string) =>
+    document.head.querySelector(selector)?.getAttribute(attribute);
+  if (
+    served('link[rel="canonical"]', "href") === seo.canonical &&
+    served('meta[name="robots"]', "content") === seo.robots
+  ) return;
+  applySeo(seo);
 }
 
 export function getSeoForPath(pathname: string, search: string, origin: string): SeoHtmlFields {

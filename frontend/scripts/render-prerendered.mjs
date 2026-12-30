@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { buildSeoPage, injectSeoDocument } from "../shared/seo-helpers.mjs";
 import { PRERENDER_ROUTES } from "../shared/route-manifest.mjs";
+import { withDataset } from "./dataset-markup.mjs";
 import { PUBLIC_ORIGIN } from "./public-origin.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -58,7 +59,14 @@ fs.mkdirSync(outDir, { recursive: true });
 for (const route of PRERENDER_ROUTES) {
   const rendered = renderPage(route.pathname);
   const template = pageTemplate(route.pathname);
-  const html = injectSeoDocument(injectRootHtml(template, rendered), buildSeoPage(route.pathname, "", PUBLIC_ORIGIN));
+  let seo = buildSeoPage(route.pathname, "", PUBLIC_ORIGIN);
+  // The page links to the example file, so the two cannot name different ones.
+  if (route.pathname === "/bulk-data") {
+    const example = rendered.match(/href="(\/sample\/[^"]+\.csv)"/)?.[1];
+    if (!example) throw new Error("No /sample/*.csv link on /bulk-data.");
+    seo = withDataset(seo, example);
+  }
+  const html = injectSeoDocument(injectRootHtml(template, rendered), seo);
   fs.writeFileSync(path.join(outDir, route.prerenderFilename), html, "utf-8");
 }
 
