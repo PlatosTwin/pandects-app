@@ -745,33 +745,14 @@ class WebsiteAuthService:
 
     # -- password login -------------------------------------------------------
 
-    def _pending_login_block(self, *, user: Any) -> None:
-        # Only an unverified email blocks here, and the answer is always "verify
-        # your email": the sign-in page then offers to resend the email, and
-        # the verify link shows the inline terms prompt if terms are missing.
-        # A verified account that only lacks current legal acceptances (a
-        # pre-provisioned account, or one whose terms changed) continues to
-        # Zitadel: a correct password then gets the inline `legal_required`
-        # prompt from complete_website_auth_for_identity, and a wrong one gets
-        # the usual 401.
-        if user.email_verified_at is not None:
-            return
-        # This abort reveals "account exists with a Zitadel link" via a local
-        # fast-path. Delay so the timing matches a real Zitadel round-trip.
-        # Pay the delay only on the abort path: adding it to the pass-through
-        # (verified user) would slow the legitimate login by ~250ms and create
-        # a new timing oracle vs. the no-link path.
-        self.deps._auth_enumeration_delay()
-        abort(400, description="Verify your email before signing in.")
-
     def _password_identity(self, *, email: str, password: str):
         deps = self.deps
         try:
             return self.zitadel_api.session_identity(email=email, password=password)
         except ZitadelEmailVerificationRequiredError:
-            # Reveals "account exists but unverified". Equalize timing
-            # with the invalid-credentials path below.
-            deps._auth_enumeration_delay()
+            # The password is correct, so this may say that the account exists.
+            # Like a code that is accepted but cannot be used, it does not
+            # count as a failure and does not clear the earlier ones.
             raise
         except HTTPException as exc:
             if exc.code not in {400, 401, 403, 404, 409}:
@@ -779,9 +760,10 @@ class WebsiteAuthService:
         migrated = self._maybe_migrate_local_password_user(email=email, password=password)
         if migrated is None:
             # "No such user" (Zitadel 404, fast) and "wrong password" (Zitadel
-            # verification, slow) both reach this abort. Record the failure for
-            # the per-account throttle and add randomized jitter so the
-            # response times are indistinguishable.
+            # verification, slow) both reach this abort, also for an account
+            # whose email is not verified. Record the failure for the
+            # per-account throttle and add randomized jitter so the response
+            # times are indistinguishable.
             deps._record_account_login_failure(email)
             deps._auth_enumeration_delay()
             abort(401, description="Invalid email or password.")
@@ -794,14 +776,6 @@ class WebsiteAuthService:
         # source IPs against the same email. Aborts 429 if backed off. A password
         # reset ends the back-off.
         deps._check_account_login_rate_limit(email, lambda: self._last_password_reset(email=email))
-
-        existing_user = self._local_user_by_email(email=email)
-        if existing_user is not None and self._zitadel_link_for_user(user=existing_user) is not None:
-            # Aborts with 400 when this account's email is unverified, after a
-            # delay so the abort-vs-Zitadel timing is indistinguishable. Missing
-            # legal acceptances do not block here; they get the inline prompt. Otherwise continue to the real Zitadel call
-            # without an artificial delay.
-            self._pending_login_block(user=existing_user)
 
         proof_started_at = utc_now()
         try:
