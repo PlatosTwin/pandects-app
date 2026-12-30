@@ -5202,6 +5202,18 @@ class McpTests(McpFixtureCase):
                     self.assertEqual(result["returned_agreement_count"], 2)
                     self.assertEqual(result["total_section_count"], 5)
 
+        for tool, field, value in (
+            ("list_agreement_sections", "agreement_uuid", agreement),
+            ("get_agreement_tax_clauses", "agreement_uuid", agreement),
+            ("get_section_tax_clauses", "section_uuid", short_id),
+            ("get_section_snippet", "section_uuid", long_id),
+        ):
+            with self.subTest(tool=tool):
+                body = self._call_tool(
+                    tool, {field: value.upper()}, scope="agreements:search sections:search agreements:read"
+                ).get_json()
+                self.assertEqual(body["result"]["structuredContent"][field], value)
+
     def test_list_filter_options_rejects_unknown_fields(self):
         res = self._call_tool("list_filter_options", {"fields": ["nope"]})
         self.assertEqual(res.status_code, 200)

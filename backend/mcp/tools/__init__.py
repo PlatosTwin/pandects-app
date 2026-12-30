@@ -841,7 +841,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
             output_schema=_agreements_summary_output_schema(),
             examples=({"description": "Get top-level corpus counts.", "arguments": {}},),
             response_examples=(
-                {"description": "Corpus count summary.", "content": {"agreements": 12332, "agreements_with_clause_labels": 4648, "agreements_with_tax_clause_labels": 4644, "sections": 1210993, "pages": 943587}},
+                {"description": "Corpus count summary.", "content": {"agreements": 12332, "agreements_with_clause_labels": 4648, "agreements_with_tax_clause_labels": 4644, "sections": 1210993, "pages": 1125912}},
             ),
             scopes=("agreements:search",),
             selection_hint="Use for top-level corpus sizing before deeper analysis.",

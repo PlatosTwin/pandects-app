@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-133 changes: 2 breaking, 57 notable, 74 minor.
+134 changes: 2 breaking, 57 notable, 75 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
 | API | 1 | 23 | 23 | 47 |
-| MCP | 1 | 24 | 36 | 61 |
+| MCP | 1 | 24 | 37 | 62 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -302,7 +302,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (74)
+### Minor (75)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -543,6 +543,12 @@ the MCP surface. Machine-readable version:
 - **MCP:** MCP answers name a law firm filter that matches no agreement.
 
   A search filtered by a firm that the catalog does not list returned nothing without a reason if an old row of the firm still existed. The note about unknown filter values now covers it. For a query such as "LLP", get_counsel_catalog now says that a legal form is not the name of a law firm.
+
+- **MCP:** MCP tools for one record return its stored ID, and suggest_clause_families knows more names.
+
+  list_agreement_sections, get_agreement_tax_clauses, get_section_tax_clauses, and get_section_snippet returned an ID as the caller typed it. They now return it in lowercase, as it is stored.
+
+  "anti-assignment", "registration rights", "cap on indemnity", "rights agreement", and "cash on hand" now rank the right clause family first.
 
 - **Docs:** Clarify when the API returns the release hash.
 

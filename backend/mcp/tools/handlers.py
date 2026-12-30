@@ -899,7 +899,7 @@ def _get_section_snippet(
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
     parsed_args = _validate_payload(McpSectionSnippetArgsSchema(), payload)
-    section_uuid = cast(str, parsed_args["section_uuid"]).strip()
+    section_uuid = cast(str, parsed_args["section_uuid"]).strip().lower()
     if not SECTION_ID_RE.match(section_uuid):
         _abort_invalid_argument("Invalid section_uuid.")
     row = (
@@ -1220,7 +1220,7 @@ def _list_agreement_sections(
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
     parsed_args = _validate_payload(McpListAgreementSectionsArgsSchema(), payload)
-    agreement_uuid = cast(str, parsed_args["agreement_uuid"]).strip()
+    agreement_uuid = _agreement_key(cast(str, parsed_args["agreement_uuid"]).strip())
     if agreement_uuid == "":
         _abort_invalid_argument("Invalid agreement_uuid.")
 
@@ -1580,7 +1580,7 @@ def _get_agreement_tax_clauses(
 ) -> McpToolResult:
     _require_scope(principal, "agreements:read")
     parsed_args = _validate_payload(McpAgreementTaxClausesArgsSchema(), payload)
-    agreement_uuid = cast(str, parsed_args["agreement_uuid"]).strip()
+    agreement_uuid = _agreement_key(cast(str, parsed_args["agreement_uuid"]).strip())
     if agreement_uuid == "":
         _abort_invalid_argument("Invalid agreement_uuid.")
     return _tax_clause_page(deps, parsed_args, agreement_uuid=agreement_uuid)
@@ -1594,7 +1594,7 @@ def _get_section_tax_clauses(
 ) -> McpToolResult:
     _require_scope(principal, "agreements:read")
     parsed_args = _validate_payload(McpSectionTaxClausesArgsSchema(), payload)
-    section_uuid = cast(str, parsed_args["section_uuid"]).strip()
+    section_uuid = cast(str, parsed_args["section_uuid"]).strip().lower()
     if not SECTION_ID_RE.match(section_uuid):
         _abort_invalid_argument("Invalid section_uuid.")
     return _tax_clause_page(deps, parsed_args, section_uuid=section_uuid)
