@@ -38,7 +38,7 @@ def _expected_routing(name: str) -> dict[str, str]:
         routing["deps"] = "sections_service_deps"
     if name == "search_tax_clauses":
         routing["deps"] = "tax_clauses_service_deps"
-    if name == "search_sections":
+    if name in ("search_sections", "search_tax_clauses"):
         routing["agreements_deps"] = "agreements_deps"
     if name in _REFERENCE:
         routing["deps"] = "reference_data_deps"

@@ -782,6 +782,23 @@ unreleased:
     are now proxy, and scope_note and coverage_note say that the label is broader. Other
     examples are "reasonable best efforts", "HSR", "stock options", and "Form W-9".
     The labels and the searches that use them did not change.
+- type: mcp
+  severity: minor
+  summary: 'The MCP section outlines explain a standard_id filter.'
+  details: >
+    With standard_id, list_agreement_sections and list_agreement_sections_batch now return an
+    interpretation, as list_agreements does. Its notes say that labels cover part of the
+    agreements, and unrecognized_standard_ids names ids that are not in the taxonomy. In the
+    batch tool, an interpretation can now be present without unresolved_agreement_uuids.
+- type: mcp
+  severity: minor
+  summary: 'MCP searches name a filter value that matches nothing.'
+  details: >
+    For search_agreements, list_agreements, search_sections, and search_tax_clauses,
+    interpretation.notes now names an unknown company, firm, industry code, or category, such as
+    deal_status "completed", and the tool that finds the valid value. list_agreements and
+    search_tax_clauses can now return an interpretation without a taxonomy filter. The
+    results did not change.
 
 releases:
 - version: '2026-12-26'

@@ -8,11 +8,12 @@ from threading import Lock
 from typing import Any, cast
 
 from flask import abort
-from sqlalchemy import asc, desc, func, or_
+from sqlalchemy import Enum, asc, desc, func, or_
 
 from backend.auth.mcp_runtime import McpPrincipal
 from backend.extensions import db
 from backend.services.filtering import (
+    AGREEMENT_LIST_FILTER_FIELDS,
     agreement_filter_predicates,
     agreement_is_public_eligible_expr,
     escape_like_literal,
@@ -39,6 +40,7 @@ from backend.mcp.tools.args_schemas import (
     search_agreements_args_schema,
 )
 from backend.mcp.tools.constants import (
+    _FILTER_OPTION_PARAMETERS,
     _FILTER_OPTIONS_FIELDS,
     _TRANSACTION_PRICE_BUCKET_OPTIONS,
     _TRENDS_SECTIONS_DEFAULT,
@@ -210,6 +212,68 @@ def _tax_search_interpretation(
     return interpretation
 
 
+def _standard_id_interpretation(deps: AgreementsDeps, standard_ids: list[str]) -> dict[str, object]:
+    """The unrecognized ids and the limits of the labels, so an empty page is not read as an absence."""
+    _, unrecognized = _partition_known_standard_ids(deps, standard_ids)
+    if not unrecognized:
+        return {"notes": [TAXONOMY_COVERAGE_NOTE]}
+    return {
+        "notes": [unrecognized_standard_ids_note(unrecognized), TAXONOMY_COVERAGE_NOTE],
+        "unrecognized_standard_ids": unrecognized,
+    }
+
+
+_COUNSEL_FILTER_FIELDS = ("target_counsel", "acquirer_counsel", "any_counsel")
+_UNKNOWN_VALUES_PER_QUERY = 100
+
+
+def _unknown_filter_value_notes(deps: AgreementsDeps, parsed_args: dict[str, object]) -> list[str]:
+    """Name each filter value that no agreement or firm has, and the tool that lists valid ones."""
+    agreements, counsel = deps.Agreements, deps.Counsel
+    unknown: dict[str, list[str]] = {}
+    lookups: list[tuple[str, str]] = []
+    for field in (*AGREEMENT_LIST_FILTER_FIELDS, *_COUNSEL_FILTER_FIELDS):
+        values = [value for value in dict.fromkeys(cast(list[str], parsed_args.get(field) or [])) if value.strip()]
+        column_type = None if field in _COUNSEL_FILTER_FIELDS else getattr(agreements, field).type
+        if isinstance(column_type, Enum):
+            # MariaDB has no index on most ENUM columns, so a lookup would read every agreement.
+            allowed = {value.casefold() for value in column_type.enums}
+            if missing := [value for value in values if value.strip().casefold() not in allowed]:
+                unknown[field] = missing
+        else:
+            lookups.extend((field, value) for value in values)
+    # One EXISTS per value lets the database compare as the search does (it ignores case
+    # and accents), and stops at the first match.
+    for start in range(0, len(lookups), _UNKNOWN_VALUES_PER_QUERY):
+        batch = lookups[start:start + _UNKNOWN_VALUES_PER_QUERY]
+        checks = [
+            (
+                deps.db.session.query(counsel.counsel_id).filter(counsel.canonical_name == value)
+                if field in _COUNSEL_FILTER_FIELDS
+                else served_agreements_query(deps, agreements.agreement_uuid).filter(
+                    getattr(agreements, field) == value
+                )
+            ).exists()
+            for field, value in batch
+        ]
+        for (field, value), is_known in zip(batch, deps.db.session.query(*checks).one(), strict=True):
+            if not is_known:
+                unknown.setdefault(field, []).append(value)
+
+    notes: list[str] = []
+    for field, missing in unknown.items():
+        names = ", ".join(json.dumps(value, ensure_ascii=False) for value in missing)
+        if field in _COUNSEL_FILTER_FIELDS:
+            source = "Find the exact firm name with get_counsel_catalog(query=...)."
+        elif field in ("target", "acquirer"):
+            source = "The filter needs the full name. Find it with search_agreements(query=...), which matches the start of a name."
+        else:
+            option_field = next(key for key, parameter in _FILTER_OPTION_PARAMETERS.items() if parameter == field)
+            source = f'See the valid values with list_filter_options(fields=["{option_field}"]).'
+        notes.append(f"Unknown {field} value, so it matches nothing: {names}. {source}")
+    return notes
+
+
 def _section_count_column(deps: AgreementsDeps) -> Any:
     """The agreement's latest section count, as a labeled column for an agreements query."""
     sections = deps.Sections
@@ -286,9 +350,7 @@ def _list_agreements(
 
     section_uuid = parsed_args["section_uuid"]
     standard_ids = [v for v in cast(list[str], parsed_args["standard_id"]) if v]
-    unrecognized_standard_ids: list[str] = []
     if standard_ids:
-        _, unrecognized_standard_ids = _partition_known_standard_ids(deps, standard_ids)
         standard_ids_key = tuple(sorted(set(standard_ids)))
         expanded = list(expand_taxonomy_standard_ids_cached(standard_ids_key))
         q = _agreement_label_query(deps, q, expanded, section_uuid)
@@ -358,14 +420,11 @@ def _list_agreements(
         "has_next": has_next,
         "next_cursor": next_cursor,
     }
-    # Unrecognized standard_ids and the limits of the labels are named here, so an
-    # empty page is not read as a real absence in the corpus.
-    if standard_ids:
-        notes = [TAXONOMY_COVERAGE_NOTE]
-        response["interpretation"] = {"notes": notes}
-        if unrecognized_standard_ids:
-            response["interpretation"]["unrecognized_standard_ids"] = unrecognized_standard_ids
-            notes.insert(0, unrecognized_standard_ids_note(unrecognized_standard_ids))
+    unknown_value_notes = _unknown_filter_value_notes(deps, parsed_args_raw)
+    if standard_ids or unknown_value_notes:
+        interpretation = _standard_id_interpretation(deps, standard_ids) if standard_ids else {"notes": []}
+        cast(list[str], interpretation["notes"]).extend(unknown_value_notes)
+        response["interpretation"] = interpretation
     return McpToolResult(
         text=f"Returned {len(results)} agreement(s).",
         structured_content=with_dump_version(response, parsed_args_raw),
@@ -535,6 +594,13 @@ def _search_agreements(
         _attach_counsel(page_items, deps=deps)
     results = [_project_result_fields(item, requested_fields=requested_fields) for item in page_items]
 
+    interpretation = _agreement_filter_interpretation(
+        parsed_args,
+        query=query,
+        taxonomy_filters=taxonomy_filters,
+        unrecognized_standard_ids=unrecognized_standard_ids,
+    )
+    cast(list[str], interpretation["notes"]).extend(_unknown_filter_value_notes(deps, parsed_args))
     response = {
         "results": results,
         "returned_count": len(results),
@@ -544,12 +610,7 @@ def _search_agreements(
             planning_reliability="high",
             exact_count_requested=False,
         ),
-        "interpretation": _agreement_filter_interpretation(
-            parsed_args,
-            query=query,
-            taxonomy_filters=taxonomy_filters,
-            unrecognized_standard_ids=unrecognized_standard_ids,
-        ),
+        "interpretation": interpretation,
         **meta,
     }
     return McpToolResult(
@@ -1119,7 +1180,7 @@ def _list_agreement_sections(
         for row in rows
     ]
 
-    response = {
+    response: dict[str, object] = {
         "agreement_uuid": agreement_uuid,
         # One link for the outline. A copy on every heading would repeat the agreement's
         # URL up to several hundred times.
@@ -1129,6 +1190,8 @@ def _list_agreement_sections(
         "returned_count": len(results),
         **meta,
     }
+    if any(standard_ids):
+        response["interpretation"] = _standard_id_interpretation(deps, standard_ids)
     return McpToolResult(
         text=f"Returned {len(results)} section(s) for agreement {agreement_uuid}.",
         structured_content=response,
@@ -1149,7 +1212,8 @@ def _list_agreement_sections_batch(
     max_sections_per_agreement = cast(int, parsed_args["max_sections_per_agreement"])
     q, counts = _section_listing_query(deps, agreement_uuids, parsed_args)
     unfiltered_counts = {_agreement_key(uuid): count for uuid, count in counts.items()}
-    rows = _filtered_headings(q, cast(list[str], parsed_args["standard_id"]))
+    standard_ids = cast(list[str], parsed_args["standard_id"])
+    rows = _filtered_headings(q, standard_ids)
     resolved_uuids = [uuid for uuid in agreement_uuids if uuid in unfiltered_counts]
     unresolved_uuids = [uuid for uuid in agreement_uuids if uuid not in unfiltered_counts]
 
@@ -1183,17 +1247,19 @@ def _list_agreement_sections_batch(
         "returned_agreement_count": len(per_agreement),
         "total_section_count": total_sections,
     }
+    interpretation = _standard_id_interpretation(deps, standard_ids) if any(standard_ids) else {"notes": []}
     if unresolved_uuids:
         response["unresolved_agreement_uuids"] = unresolved_uuids
-        response["interpretation"] = {
-            "notes": [
-                "No retrievable agreement was found for agreement_uuid(s): "
-                + ", ".join(unresolved_uuids)
-                + ". These are omitted from results; they are not agreements with zero "
-                "sections. Verify the UUID with search_agreements or list_agreements."
-            ],
-            "unresolved_agreement_uuids": unresolved_uuids,
-        }
+        interpretation["unresolved_agreement_uuids"] = unresolved_uuids
+        cast(list[str], interpretation["notes"]).insert(
+            0,
+            "No retrievable agreement was found for agreement_uuid(s): "
+            + ", ".join(unresolved_uuids)
+            + ". These are omitted from results; they are not agreements with zero "
+            "sections. Verify the UUID with search_agreements or list_agreements.",
+        )
+    if interpretation["notes"]:
+        response["interpretation"] = interpretation
     return McpToolResult(
         text=f"Returned sections for {len(per_agreement)} agreement(s), {total_sections} section(s) total.",
         structured_content=response,
@@ -1274,17 +1340,17 @@ def _search_sections(
     if "unique_agreement_count" in response:
         response["page_unique_agreement_count"] = response.pop("unique_agreement_count")
 
+    interpretation = cast(dict[str, object], response["interpretation"])
+    notes = cast(list[str], interpretation["notes"])
     requested_standard_ids = [v for v in cast(list[str], parsed_args["standard_id"]) if v]
     if requested_standard_ids:
         _, unrecognized_standard_ids = _partition_known_standard_ids(
             agreements_deps, requested_standard_ids
         )
-        interpretation = response.get("interpretation")
-        if unrecognized_standard_ids and isinstance(interpretation, dict):
+        if unrecognized_standard_ids:
             interpretation["unrecognized_standard_ids"] = unrecognized_standard_ids
-            notes = interpretation.get("notes")
-            if isinstance(notes, list):
-                notes.append(unrecognized_standard_ids_note(unrecognized_standard_ids))
+            notes.append(unrecognized_standard_ids_note(unrecognized_standard_ids))
+    notes.extend(_unknown_filter_value_notes(agreements_deps, validated))
 
     all_standard_ids: set[str] = set()
     for item in results:
@@ -1333,6 +1399,7 @@ def _search_tax_clauses(
     *,
     principal: McpPrincipal,
     payload: dict[str, object],
+    agreements_deps: AgreementsDeps,
 ) -> McpToolResult:
     _require_scope(principal, "agreements:read")
     parsed_args = cast(
@@ -1348,6 +1415,12 @@ def _search_tax_clauses(
         tax_standard_ids=tax_standard_ids,
         unrecognized=unrecognized_tax_standard_ids,
     )
+    unknown_value_notes = _unknown_filter_value_notes(
+        agreements_deps, cast(dict[str, object], cast(object, parsed_args))
+    )
+    if unknown_value_notes:
+        interpretation = interpretation or {"notes": []}
+        cast(list[str], interpretation["notes"]).extend(unknown_value_notes)
     if interpretation is not None:
         response["interpretation"] = interpretation
     # clause_uuid identifies the row; `id` is a verbatim copy of it, so MCP results
@@ -1520,29 +1593,7 @@ def _list_filter_options(
     filter_metadata = _filter_option_metadata()
     response = {
         "fields": list(selected_fields),
-        "retrieval_parameter_map": {
-            "targets": "target",
-            "acquirers": "acquirer",
-            "transaction_price_totals": "transaction_price_total",
-            "transaction_price_stocks": "transaction_price_stock",
-            "transaction_price_cashes": "transaction_price_cash",
-            "transaction_price_assets": "transaction_price_assets",
-            "transaction_price_rollovers": "transaction_price_rollover",
-            "transaction_price_buyer_owned": "transaction_price_buyer_owned",
-            "transaction_considerations": "transaction_consideration",
-            "target_types": "target_type",
-            "acquirer_types": "acquirer_type",
-            "target_counsels": "target_counsel",
-            "acquirer_counsels": "acquirer_counsel",
-            "target_industries": "target_industry",
-            "acquirer_industries": "acquirer_industry",
-            "deal_statuses": "deal_status",
-            "attitudes": "attitude",
-            "deal_types": "deal_type",
-            "purposes": "purpose",
-            "target_pes": "target_pe",
-            "acquirer_pes": "acquirer_pe",
-        },
+        "retrieval_parameter_map": dict(_FILTER_OPTION_PARAMETERS),
         "field_metadata": {
             field_name: filter_metadata[field_name]
             for field_name in selected_fields

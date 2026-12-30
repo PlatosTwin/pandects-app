@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-97 changes: 2 breaking, 47 notable, 48 minor.
+99 changes: 2 breaking, 47 notable, 50 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
 | API | 1 | 19 | 16 | 36 |
-| MCP | 1 | 18 | 19 | 38 |
+| MCP | 1 | 18 | 21 | 40 |
 | Docs | – | 1 | 7 | 8 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -254,7 +254,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (48)
+### Minor (50)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -395,6 +395,14 @@ the MCP surface. Machine-readable version:
 - **MCP:** MCP tool descriptions no longer state old counts.
 
   get_counsel_catalog said that the full catalog has about 1,300 firms, and it has more. list_agreement_sections_batch named an old maximum of sections per agreement. The results did not change.
+
+- **MCP:** The MCP section outlines explain a standard_id filter.
+
+  With standard_id, list_agreement_sections and list_agreement_sections_batch now return an interpretation, as list_agreements does. Its notes say that labels cover part of the agreements, and unrecognized_standard_ids names ids that are not in the taxonomy. In the batch tool, an interpretation can now be present without unresolved_agreement_uuids.
+
+- **MCP:** MCP searches name a filter value that matches nothing.
+
+  For search_agreements, list_agreements, search_sections, and search_tax_clauses, interpretation.notes now names an unknown company, firm, industry code, or category, such as deal_status "completed", and the tool that finds the valid value. list_agreements and search_tax_clauses can now return an interpretation without a taxonomy filter. The results did not change.
 
 - **Docs:** Clarify when the API returns the release hash.
 

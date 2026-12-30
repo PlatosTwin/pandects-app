@@ -4368,6 +4368,27 @@
               "string",
               "null"
             ]
+          },
+          "interpretation": {
+            "additionalProperties": false,
+            "properties": {
+              "notes": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "unrecognized_standard_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "notes"
+            ],
+            "type": "object"
           }
         },
         "additionalProperties": true,
@@ -4605,11 +4626,16 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "unrecognized_standard_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               }
             },
             "additionalProperties": false,
             "required": [
-              "unresolved_agreement_uuids",
               "notes"
             ]
           }

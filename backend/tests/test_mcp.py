@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, cast
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from urllib.request import Request, urlopen
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import jwt
 from flask import Flask
@@ -3930,6 +3930,62 @@ class McpTests(McpFixtureCase):
         self.assertEqual(
             interpretation["unrecognized_standard_ids"], ["tax.3.1", "notarealid00000"]
         )
+
+    def test_section_outlines_explain_a_standard_id_filter(self):
+        coverage = "Taxonomy labels cover part of the agreements."
+        for tool, args in (
+            ("list_agreement_sections", {"agreement_uuid": "a1"}),
+            ("list_agreement_sections_batch", {"agreement_uuids": ["a1", "missing"]}),
+        ):
+            with self.subTest(tool=tool):
+                payload = self._call_tool(tool, {**args, "standard_id": ["2.1", "ma.typo"]}).get_json()
+                interpretation = payload["result"]["structuredContent"]["interpretation"]
+                self.assertEqual(interpretation["unrecognized_standard_ids"], ["ma.typo"])
+                self.assertTrue(any(note.startswith(coverage) for note in interpretation["notes"]))
+                self.assertTrue(any("ma.typo" in note for note in interpretation["notes"]))
+                # A known id that matches no heading still gets the note about the labels.
+                payload = self._call_tool(tool, {**args, "standard_id": ["1.1.1"]}).get_json()
+                content = payload["result"]["structuredContent"]
+                self.assertNotIn("unrecognized_standard_ids", content["interpretation"])
+                self.assertTrue(any(note.startswith(coverage) for note in content["interpretation"]["notes"]))
+                if tool == "list_agreement_sections_batch":
+                    self.assertEqual(content["interpretation"]["unresolved_agreement_uuids"], ["missing"])
+        unfiltered = self._call_tool("list_agreement_sections", {"agreement_uuid": "a1"}).get_json()
+        self.assertNotIn("interpretation", unfiltered["result"]["structuredContent"])
+
+    def test_searches_name_unknown_filter_values(self):
+        cases = (
+            ({"target_counsel": ["Kirkland & Ellis LLP", "Wachtell, Lipton, Rosen & Katz"]}, "Kirkland & Ellis LLP", "get_counsel_catalog"),
+            ({"deal_status": ["completed"]}, "completed", '["deal_statuses"]'),
+            ({"deal_type": ["tender offer", "merger"]}, "tender offer", '["deal_types"]'),
+            ({"target_industry": ["Technology"]}, "Technology", '["target_industries"]'),
+            ({"target": ["Target"]}, "Target", "search_agreements(query=...)"),
+        )
+        scope = "agreements:search sections:search agreements:read"
+        for tool in ("search_agreements", "list_agreements", "search_sections", "search_tax_clauses"):
+            for args, value, source in cases:
+                with self.subTest(tool=tool, args=args):
+                    payload = self._call_tool(tool, args, scope=scope).get_json()["result"]["structuredContent"]
+                    (note,) = [note for note in payload["interpretation"]["notes"] if note.startswith("Unknown ")]
+                    self.assertIn(f"Unknown {next(iter(args))} value, so it matches nothing: \"{value}\".", note)
+                    self.assertIn(source, note)
+            with self.subTest(tool=tool, args="known values"):
+                payload = self._call_tool(
+                    tool, {"target": ["Target A"], "deal_status": ["complete"], "acquirer_counsel": ["Skadden, Arps, Slate, Meagher & Flom LLP"]}, scope=scope
+                ).get_json()["result"]["structuredContent"]
+                notes = payload.get("interpretation", {}).get("notes", [])
+                self.assertFalse([note for note in notes if note.startswith("Unknown ")])
+
+    def test_unknown_values_of_an_enum_column_need_no_query(self):
+        from sqlalchemy import Enum
+        from backend.mcp.tools import handlers
+
+        deps = Mock()
+        deps.Agreements.deal_status.type = Enum("pending", "complete", "cancelled")
+        with patch.object(handlers, "AGREEMENT_LIST_FILTER_FIELDS", ("deal_status",)):
+            (note,) = handlers._unknown_filter_value_notes(deps, {"deal_status": ["Complete", "completed"]})
+        self.assertIn('nothing: "completed".', note)
+        deps.db.session.query.assert_not_called()
 
     def test_search_tax_clauses_omits_duplicate_id_field(self):
         res = self._call_tool(

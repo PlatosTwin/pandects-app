@@ -269,7 +269,8 @@ def _dropped_filter_interpretation_schema(*, id_field: str) -> dict[str, object]
 def _taxonomy_filter_interpretation_schema(*, id_field: str) -> dict[str, object]:
     """Interpretation block of a search that a taxonomy filter narrows.
 
-    Present on every filtered call, because the notes state what the labels cover.
+    Present on every filtered call, because the notes state what the labels cover. The
+    notes of a search also name filter values that match nothing.
     ``id_field`` is present only when ids were dropped.
     """
     return _object_schema(
@@ -381,6 +382,9 @@ def _list_agreement_sections_output_schema() -> dict[str, object]:
             "total_agreement_sections": {"type": "integer"},
             "results": _array_of(_list_section_result_schema()),
             "returned_count": {"type": "integer"},
+            "interpretation": _taxonomy_filter_interpretation_schema(
+                id_field="unrecognized_standard_ids"
+            ),
         }
     )
     return _object_schema(
@@ -415,8 +419,14 @@ def _batch_agreement_sections_output_schema() -> dict[str, object]:
             "returned_agreement_count": {"type": "integer"},
             "total_section_count": {"type": "integer"},
             "unresolved_agreement_uuids": _array_of({"type": "string"}),
-            "interpretation": _dropped_filter_interpretation_schema(
-                id_field="unresolved_agreement_uuids"
+            "interpretation": _object_schema(
+                {
+                    "unresolved_agreement_uuids": _array_of({"type": "string"}),
+                    "unrecognized_standard_ids": _array_of({"type": "string"}),
+                    "notes": _array_of({"type": "string"}),
+                },
+                required=["notes"],
+                additional_properties=False,
             ),
         },
         required=["results", "returned_agreement_count", "total_section_count"],
