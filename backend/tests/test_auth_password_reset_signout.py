@@ -252,6 +252,17 @@ class PasswordResetSignOutTests(AuthFlowTestCase):
                     with self.app.app_context():
                         self.assertEqual(AuthSession.query.filter_by(revoked_at=None).count(), 0)
 
+    def test_a_provider_page_sign_in_from_before_a_reset_gives_no_session(self) -> None:
+        # The provider checked the old password before the browser came back.
+        session = self.zitadel.hosted_sign_in(email=EMAIL, password=_OLD_PASSWORD)
+
+        res = Browser(self).sign_in_through_provider(session, before_return=self._reset_now)
+
+        self.assert_no_session(res)
+        self.assertEqual(
+            res.get_json()["message"], "Your password was reset. Please sign in again."
+        )
+
     def test_an_mcp_app_without_a_live_consent_gets_no_token(self) -> None:
         # What a refresh or a code exchange that was under way during a reset finds.
         browser, session = self._signed_in()

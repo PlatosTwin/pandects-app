@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from typing import Any
 from unittest.mock import patch
@@ -61,11 +61,14 @@ class Browser:
     def sign_in(self, password: str, email: str = EMAIL) -> Any:
         return self.post("/v1/auth/login/password", {"email": email, "password": password})
 
-    def sign_in_through_provider(self, session_id: str | None) -> Any:
+    def sign_in_through_provider(
+        self, session_id: str | None, *, before_return: Callable[[], None] = lambda: None
+    ) -> Any:
         """Come back from ZITADEL's own sign-in page with an open session there."""
         code = self._zitadel.hosted_authorization_code(session_id)
         start = self.client.get("/v1/auth/zitadel/start", environ_base=self._environ)
         state = parse_qs(urlparse(start.get_json()["authorize_url"]).query)["state"][0]
+        before_return()
         return self.post("/v1/auth/zitadel/complete", {"code": code or "none", "state": state})
 
     def sign_in_with_google(self, *, sub: str = "google-sub", email: str = EMAIL) -> Any:

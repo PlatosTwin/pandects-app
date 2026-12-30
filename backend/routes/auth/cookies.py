@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import os
 from base64 import urlsafe_b64encode
+from datetime import datetime
 
 from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes
@@ -18,12 +19,14 @@ from flask import Response, abort, request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from backend.auth.session_runtime import cookie_settings, safe_next_path
+from backend.core.runtime_utils import utc_now
 
 
 _ZITADEL_LINK_COOKIE_NAME = "pdcts_zitadel_link"
 _ZITADEL_LINK_COOKIE_MAX_AGE = 60 * 10
 _ZITADEL_WEB_COOKIE_NAME = "pdcts_zitadel_web"
 _ZITADEL_WEB_COOKIE_MAX_AGE = 60 * 10
+_STARTED_AT_FIELD = "started_at"
 _ZITADEL_PENDING_COOKIE_NAME = "pdcts_zitadel_pending"
 _ZITADEL_PENDING_COOKIE_MAX_AGE = 60 * 20
 _OAUTH_AUTHORIZE_COOKIE_NAME = "pdcts_oauth_authorize"
@@ -253,6 +256,17 @@ def _set_zitadel_web_cookie(resp, payload: dict[str, str]) -> None:
         path="/v1/auth/zitadel/complete",
         resp=resp,
     )
+
+
+def started_now() -> dict[str, str]:
+    """A cookie field with the time: the person can prove who they are any time after it."""
+    return {_STARTED_AT_FIELD: utc_now().isoformat()}
+
+
+def zitadel_web_started_at(payload: dict[str, str]) -> datetime:
+    """When the provider sign-in started. A cookie from before this field counts from now."""
+    value = payload.get(_STARTED_AT_FIELD)
+    return datetime.fromisoformat(value) if value else utc_now()
 
 
 def _load_zitadel_web_cookie() -> dict[str, str] | None:

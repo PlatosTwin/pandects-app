@@ -30,6 +30,8 @@ from backend.routes.auth.cookies import (
     _load_zitadel_web_cookie,
     _set_zitadel_link_cookie,
     _set_zitadel_web_cookie,
+    started_now,
+    zitadel_web_started_at,
 )
 from backend.routes.auth.mcp_oauth import register_mcp_oauth_routes
 from backend.routes.auth.website_auth import (
@@ -54,7 +56,7 @@ from backend.routes.auth.zitadel_config import (
 )
 from backend.core.config import SUPPORT_CONTACT_EMAIL
 from backend.core.deps import AuthDeps
-from backend.core.runtime_utils import utc_isoformat, utc_now
+from backend.core.runtime_utils import utc_isoformat
 
 
 # Re-export: tests clear the Zitadel API token cache through this module.
@@ -387,7 +389,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         return _zitadel_authorize_start(
             deps,
             redirect_uri=_website_zitadel_redirect_uri,
-            cookie_fields={"next": next_path, "provider": provider_name},
+            cookie_fields={"next": next_path, "provider": provider_name, **started_now()},
             set_cookie=_set_zitadel_web_cookie,
             trailing_params=trailing_params,
         )
@@ -420,6 +422,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             "next": next_path,
             "provider": "zitadel",
             "flow": "google_intent",
+            **started_now(),
         }
         callback_url = _website_zitadel_redirect_uri(deps)
         try:
@@ -476,7 +479,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         next_path = deps._safe_next_path(cookie_payload.get("next")) or "/account"
         provider_name = "zitadel"
         flow = cookie_payload.get("flow")
-        proof_started_at = utc_now()
+        proof_started_at = zitadel_web_started_at(cookie_payload)
 
         try:
             if has_intent:
