@@ -7,8 +7,10 @@ The dataset is a clean, isolated artifact with two parts:
   orientation-insensitive pair id, both sides' agreement metadata frozen at
   adjudication time, the label, and adjudication provenance.
 - ``pdx.dedupe_eval_documents`` (local-only table): the full page text of every
-  agreement referenced by labels.json, materialized once by
-  ``etl.tools.build_dedupe_eval_corpus``. The committed manifest
+  agreement referenced by labels.json, collected once on 2026-08-05. 187 of the
+  418 texts belong to agreements that were later deleted as duplicates, so the
+  table cannot be rebuilt from ``pdx.pages``. If it is lost, load the saved copy
+  (see "Duplicate-detection eval" in ``etl/README.md``). The committed manifest
   ``etl/data/dedupe_eval/corpus_manifest.json`` (uuid -> sha256) lets consumers
   detect a missing or drifted corpus and fail loudly.
 """
@@ -36,9 +38,9 @@ DOCUMENTS_TABLE: Final[str] = "dedupe_eval_documents"
 LABEL_DUPLICATE: Final[str] = "duplicate"
 LABEL_NOT_DUPLICATE: Final[str] = "not_duplicate"
 
-_REBUILD_HINT: Final[str] = (
-    "run `etl/.venv/bin/python -m etl.tools.build_dedupe_eval_corpus` to "
-    "(re)materialize the corpus"
+_RESTORE_HINT: Final[str] = (
+    "load the saved copy of the table; see 'Duplicate-detection eval' in "
+    "etl/README.md"
 )
 
 
@@ -187,7 +189,7 @@ def verify_corpus(
         details = "\n  ".join(problems)
         raise RuntimeError(
             f"dedupe eval corpus in {schema}.{DOCUMENTS_TABLE} is incomplete or"
-            + f" drifted; {_REBUILD_HINT}:\n  {details}"
+            + f" drifted; {_RESTORE_HINT}:\n  {details}"
         )
 
 
@@ -208,7 +210,7 @@ def load_document(
     if row is None:
         raise RuntimeError(
             f"Document {agreement_uuid} is missing from"
-            + f" {schema}.{DOCUMENTS_TABLE}; {_REBUILD_HINT}"
+            + f" {schema}.{DOCUMENTS_TABLE}; {_RESTORE_HINT}"
         )
     document_text = str(row[0])
     actual_sha = sha256_text(document_text)
@@ -216,6 +218,6 @@ def load_document(
         raise RuntimeError(
             f"Document {agreement_uuid} in {schema}.{DOCUMENTS_TABLE} drifted"
             + f" from the committed manifest (sha256 {actual_sha} !="
-            + f" {expected_sha256}); {_REBUILD_HINT}"
+            + f" {expected_sha256}); {_RESTORE_HINT}"
         )
     return document_text, int(row[1])
