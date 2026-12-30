@@ -50,6 +50,21 @@ it("finds the same letter of a paragraph with other spaces and more text", () =>
   expect(top).toBe(1100 + offset + 2);
 });
 
+it("never takes the space at the end of a line, because the next letter is on the line below", () => {
+  show(SERVED);
+  const seen = new Set<number>();
+  for (let y = 1; y < 100; y += 1) {
+    window.scrollY = y;
+    const place = readServedPlace(true);
+    if (!place) continue;
+    const offset = place.top + y - [200, 260][place.index];
+    expect(place.text[offset]).toMatch(/\S/);
+    if (place.index === 0) seen.add(offset);
+  }
+  // The space is at 5.
+  expect([...seen].slice(0, 6)).toEqual([0, 1, 2, 3, 4, 6]);
+});
+
 it("finds a contents row in the printed contents without its page number, or else its heading", () => {
   const rows = `<div data-reader-region="tableOfContents"><div role="list">
 <div role="listitem" data-y="50"><span>1.10. Taxes</span><span>9</span></div>
@@ -83,6 +98,30 @@ it("keeps the place when a note goes above the page, and that the person scrolle
   expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 48 });
   failed.unmount();
   expect(placeRef.current).toMatchObject({ byPerson: true });
+});
+
+it("finds the cut paragraph among others that start the same", () => {
+  show(SERVED.replace("First words.", "WHEREAS, one;").replace("By and among Acme, Inc. and Bolt Corp., whic…", "WHEREAS,…"));
+  window.scrollY = 114;
+  const place = readServedPlace(true)!;
+  expect(place).toMatchObject({ index: 1, repeats: 1 });
+  show('<p data-anchor="body/0" data-y="1000">WHEREAS, one;</p><p data-anchor="body/1" data-y="1100">WHEREAS, two;</p>');
+  window.scrollY = 0;
+  expect(findServedPlace(root, place)).toBeGreaterThanOrEqual(1100);
+});
+
+it("leaves the saved place of a reload in charge after a scroll", () => {
+  vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "reload" } as PerformanceNavigationTiming]);
+  window.history.replaceState({ usr: { readerY: 15_000 } }, "");
+  const placeRef = { current: null as ReturnType<typeof readServedPlace> };
+  show(SERVED);
+  const page = renderHook(() => useServedPlace(placeRef));
+  window.dispatchEvent(new Event("wheel"));
+  window.scrollY = 114;
+  window.dispatchEvent(new Event("scroll"));
+  page.unmount();
+  window.history.replaceState(null, "");
+  expect(placeRef.current?.byPerson).not.toBe(true);
 });
 
 it("has no place at the top of the page", () => {

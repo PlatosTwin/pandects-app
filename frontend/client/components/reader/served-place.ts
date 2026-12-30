@@ -16,6 +16,8 @@ export interface ServedPlace {
   text: string;
   /** Which block of its part it is. */
   index: number;
+  /** How many blocks of the opening before it start with the same text, such as "WHEREAS,…". */
+  repeats: number;
   /** How far down the window that block starts. */
   blockTop: number;
   /** Letters of the text before the words, without spaces. */
@@ -29,6 +31,10 @@ const PARTS = { opening: ".agreement-opening p", outline: ".agreement-outline li
 
 /** The text of a contents row without the rows inside it. */
 const ownText = (block: Element) => (block.matches(PARTS.outline) ? block.firstChild : block)?.textContent ?? "";
+
+const squeeze = (value: string) => value.replace(/\s/g, "");
+/** The served opening ends in "…" where it is cut. */
+const cutText = (value: string) => squeeze(value).replace(/…$/, "");
 
 function topAt(text: Node, offset: number): number {
   const range = document.createRange();
@@ -48,7 +54,7 @@ export function readServedPlace(byPerson: boolean): ServedPlace | null {
       const { top, left, right } = block.getBoundingClientRect();
       // On a wide screen the contents stand beside the text.
       if (top > LINE || right <= column.left || left >= column.right) return;
-      place = { byPerson, top, part, text: ownText(block), index, blockTop: top, letters: 0 };
+      place = { byPerson, top, part, text: ownText(block), index, repeats: 0, blockTop: top, letters: 0 };
       last = block;
     });
   }
@@ -62,15 +68,24 @@ export function readServedPlace(byPerson: boolean): ServedPlace | null {
     if (topAt(text, middle) <= LINE) low = middle + 1;
     else high = middle;
   }
-  const offset = Math.max(0, low - 1);
-  return { ...found, top: topAt(text, offset), letters: found.text.slice(0, offset).replace(/\s/g, "").length };
+  // A line often ends in a space. The next letter is on the line below.
+  let offset = Math.max(0, low - 1);
+  while (offset > 0 && /\s/.test(found.text[offset])) offset -= 1;
+  const start = cutText(found.text);
+  const before = [...page.querySelectorAll(PARTS.opening)].slice(0, found.index);
+  return {
+    ...found,
+    top: topAt(text, offset),
+    letters: squeeze(found.text.slice(0, offset)).length,
+    repeats: before.filter((block) => squeeze(ownText(block)).startsWith(start)).length,
+  };
 }
 
 const words = (text: string) => text.toLowerCase().replace(/^\s*(?:section|§)/, "").match(/[\p{L}\p{N}]+/gu) ?? [];
 const startsWith = (row: string[], entry: string[]) => entry.length > 0 && entry.every((word, i) => row[i] === word);
 
 /** How far down the window the same words are in the reader, or the nearest ones that it has. */
-export function findServedPlace(root: Element, { part, text, index, letters }: ServedPlace): number | undefined {
+export function findServedPlace(root: Element, { part, text, index, repeats, letters }: ServedPlace): number | undefined {
   if (part === "about") return document.querySelectorAll(ABOUT)[index]?.getBoundingClientRect().top;
   // Text that only the served page has, or that is redacted now, goes to the start of the body.
   const blocks = [...root.querySelectorAll<HTMLElement>('[data-anchor^="body/"]')];
@@ -83,9 +98,9 @@ export function findServedPlace(root: Element, { part, text, index, letters }: S
         startsWith(words(headingText(element)), entry)) ?? blocks[0];
     return row?.getBoundingClientRect().top;
   }
-  const squeeze = (value: string) => value.replace(/\s/g, "");
-  const start = squeeze(text).replace(/…$/, "");
-  const block = blocks.find((element) => squeeze(element.textContent ?? "").startsWith(start));
+  const start = cutText(text);
+  const same = blocks.filter((element) => squeeze(element.textContent ?? "").startsWith(start));
+  const block = same[repeats] ?? same.at(-1);
   if (!block) return blocks[0]?.getBoundingClientRect().top;
   let offset = 0;
   const source = block.textContent ?? "";
@@ -119,6 +134,10 @@ export function useServedPlace(placeRef: RefObject<ServedPlace | null>) {
     const [load] = performance.getEntriesByType?.("navigation") as PerformanceNavigationTiming[] ?? [];
     const arrival = first;
     const opened = arrival && load?.type === "navigate";
+    // The served page is short, so a reload far down the text shows its end. A person
+    // who scrolls there looks for the place they had, and the reader still goes to it.
+    const returns = (load?.type === "reload" || load?.type === "back_forward") &&
+      window.history.state?.usr?.readerY != null;
     first = false;
     // The note that the text did not load goes above the page, and goes away on a retry.
     const place = placeRef.current;
@@ -127,7 +146,7 @@ export function useServedPlace(placeRef: RefObject<ServedPlace | null>) {
     let byPerson = place?.byPerson ?? false;
     let input = false;
     const onInput = () => { input = true; };
-    const onScroll = () => { byPerson ||= input; };
+    const onScroll = () => { byPerson ||= input && !returns; };
     for (const type of INPUTS) window.addEventListener(type, onInput, { passive: true, capture: true });
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {

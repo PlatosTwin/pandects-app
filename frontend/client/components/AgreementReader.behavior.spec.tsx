@@ -3066,13 +3066,13 @@ describe("AgreementReader on a page that nginx served", () => {
   const landed = () => act(() => new Promise<void>((resolve) => { setTimeout(resolve, 100); }));
 
   let lastView: ReturnType<typeof renderReader>;
-  async function open(xml: string, scrolled: boolean, focus?: string) {
+  async function open(xml: string, scrolled: boolean, focus?: string, hash = "") {
     layOut();
     mocks.served = SERVED;
     mocks.loading = true;
     const original = AGREEMENT.xml;
     AGREEMENT.xml = xml;
-    const view = lastView = renderReader("/agreements/A", focus);
+    const view = lastView = renderReader(`/agreements/A${hash}`, focus);
     if (scrolled) {
       fireEvent.wheel(window);
       window.scrollY = 300;
@@ -3092,7 +3092,10 @@ describe("AgreementReader on a page that nginx served", () => {
     const view = renderReader("/agreements/A");
     const added: string[] = [];
     const observer = new MutationObserver((records) => {
-      for (const { addedNodes } of records) for (const node of addedNodes) added.push(node.textContent ?? "");
+      // A text that has gone again is only in the removed nodes.
+      for (const { addedNodes, removedNodes } of records) {
+        for (const node of [...addedNodes, ...removedNodes]) added.push(node.textContent ?? "");
+      }
     });
     observer.observe(document.body, { childList: true, subtree: true });
     mocks.loading = false;
@@ -3112,7 +3115,10 @@ describe("AgreementReader on a page that nginx served", () => {
     await act(() => new Promise<void>((resolve) => { setTimeout(resolve, 350); }));
     const added: string[] = [];
     const observer = new MutationObserver((records) => {
-      for (const { addedNodes } of records) for (const node of addedNodes) added.push(node.textContent ?? "");
+      // A text that has gone again is only in the removed nodes.
+      for (const { addedNodes, removedNodes } of records) {
+        for (const node of [...addedNodes, ...removedNodes]) added.push(node.textContent ?? "");
+      }
     });
     observer.observe(document.body, { childList: true, subtree: true });
     mocks.loading = true;
@@ -3135,6 +3141,29 @@ describe("AgreementReader on a page that nginx served", () => {
     await open(opening("Access  text."), true, focus);
     const block = document.querySelector<HTMLElement>('[data-anchor="body/1"]')!;
     expect(block.getBoundingClientRect().top).toBe(160);
+  });
+
+  it("saves the place of the person, so that a reload finds it", async () => {
+    const before = window.history.state;
+    window.history.replaceState({ key: "default" }, "");
+    await open(opening("Access text."), true);
+    fireEvent(document, new Event("visibilitychange"));
+    expect(window.history.state.usr?.readerY).toBe(window.scrollY);
+    window.history.replaceState(before, "");
+  });
+
+  it.each([
+    { name: "focus", focus: "gone", hash: "", message: true },
+    { name: "hash", focus: undefined, hash: "#s9.9", message: true },
+    { name: "good hash", focus: undefined, hash: "#s5.2(c)", message: false },
+  ])("stays where the person scrolled, and says when the link names a section that is gone: $name", async ({ focus, hash, message }) => {
+    mocks.sections = [{ section_uuid: "s53", standard_id: [], article_order: 1, section_order: 9 }];
+    const { result } = renderHook(() => useToast());
+    act(() => result.current.dismiss());
+    await open(opening("Access text."), true, focus, hash);
+    const said = result.current.toasts.filter(({ open, title }) => open && title === "This section is no longer in this agreement.");
+    expect(said).toHaveLength(message ? 1 : 0);
+    expect(document.querySelector<HTMLElement>('[data-anchor="body/1"]')!.getBoundingClientRect().top).toBe(160);
   });
 
   it("goes to the target of a link when the person has not scrolled", async () => {
