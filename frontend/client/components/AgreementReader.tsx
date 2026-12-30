@@ -30,7 +30,7 @@ import { MatchStrip } from "@/components/reader/MatchStrip";
 import { ReaderContents } from "@/components/reader/ReaderContents";
 import { ReaderExcerpts } from "@/components/reader/ReaderExcerpts";
 import { ReaderSavedExcerpts } from "@/components/reader/ReaderSavedExcerpts";
-import { ReaderHeader, type AgreementTextSize } from "@/components/reader/ReaderHeader";
+import { ReaderHeader } from "@/components/reader/ReaderHeader";
 import { ReaderDetails } from "@/components/reader/ReaderDetails";
 import { ReaderContentsPanel } from "@/components/reader/ReaderContentsPanel";
 import { ReaderFacts } from "@/components/reader/ReaderFacts";
@@ -43,9 +43,12 @@ import {
   readContentsOpen,
   readReadingOptions,
   readTermHighlightMode,
+  readTextSize,
   writeContentsOpen,
   writeReadingOptions,
   writeTermHighlightMode,
+  writeTextSize,
+  type AgreementTextSize,
   type TermHighlightMode,
   type ReadingOptions,
 } from "@/components/reader/reader-preferences";
@@ -109,7 +112,7 @@ export function AgreementReader({
   const [tocSheetOpen, setTocSheetOpen] = useState(false);
   const [detailsSheetOpen, setDetailsSheetOpen] = useState(false);
   const [showBodyOnly, setShowBodyOnly] = useState(false);
-  const [textSize, setTextSize] = useState<AgreementTextSize>("medium");
+  const [textSize, setTextSize] = useState<AgreementTextSize>(readTextSize);
   const [readingOptions, setReadingOptions] = useState<ReadingOptions>(readReadingOptions);
   const [currentMatchUuid, setCurrentMatchUuid] = useState<string | null>(
     focusSectionUuid ?? null,
@@ -469,7 +472,10 @@ export function AgreementReader({
           setShowBodyOnly(bodyOnly);
         }}
         textSize={textSize}
-        onTextSizeChange={setTextSize}
+        onTextSizeChange={(size) => {
+          setTextSize(size);
+          writeTextSize(size);
+        }}
         readingOptions={readingOptions}
         onReadingOptionsChange={(options) => {
           setReadingOptions(options);

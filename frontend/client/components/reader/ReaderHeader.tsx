@@ -5,7 +5,7 @@ import type { Agreement } from "@shared/agreement";
 import { StarButton } from "@/components/StarButton";
 import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
 import { findColors, type FindTerm } from "@/components/reader/find-highlight";
-import type { ReadingOptions, TermHighlightMode } from "@/components/reader/reader-preferences";
+import type { AgreementTextSize, ReadingOptions, TermHighlightMode } from "@/components/reader/reader-preferences";
 import { Button } from "@/components/ui/button";
 import { useCopyToClipboard } from "@/components/ui/copy-button";
 import {
@@ -24,8 +24,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useToast } from "@/hooks/use-toast";
 import { buildAgreementHref, type AgreementOrigin } from "@/lib/agreement-links";
 import { cn } from "@/lib/utils";
-
-export type AgreementTextSize = "small" | "medium" | "large";
 
 function keepOptionsOpen(event: Event) {
   event.preventDefault();
