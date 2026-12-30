@@ -65,8 +65,9 @@ const documentId = Math.random();
 
 /**
  * The owner before the session check answers: the account that it confirms.
- * The draft key (use-draft-owner) stays the same for that account and changes
- * for any other. A reload starts the keys again, so a stored one is not enough.
+ * The draft key (use-draft-owner) stays the same for the first account that is
+ * confirmed and changes for any later one. A reload starts the keys again, so a
+ * stored one is not enough.
  */
 export function unconfirmedOwner(draftKey: number): string {
   return `unconfirmed:${documentId}:${draftKey}`;

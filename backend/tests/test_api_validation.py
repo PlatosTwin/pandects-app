@@ -38,7 +38,9 @@ class DatabaseErrorLogTests(AuthDbTestCase):
     def test_the_log_of_a_failed_statement_has_no_values(self) -> None:
         def on_postgresql(*_args: object) -> None:
             raise sqlite3.IntegrityError(
-                f"duplicate key value\nDETAIL:  Key (email)=({self._EMAIL}) already exists.\n"
+                "duplicate key value"
+                f"\nLINE 1: ... WHERE email = '{self._EMAIL}'\n                      ^"
+                f"\nDETAIL:  Key (email)=({self._EMAIL}) already exists.\n"
             )
 
         with self.app.app_context():

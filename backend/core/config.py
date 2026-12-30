@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Protocol, cast
 
@@ -304,12 +305,18 @@ def configure_main_db(target_app: Flask) -> None:
     configure_auth_bind_engine_options(target_app)
 
 
+_QUOTED_VALUES_RE = re.compile(r"\n(?:DETAIL:|LINE \d+:).*", re.DOTALL)
+
+
 def _drop_error_detail(context: ExceptionContext) -> None:
-    """Cut PostgreSQL's DETAIL line, which quotes values of the row, from an error."""
+    """Cut the lines in which PostgreSQL quotes the row or the statement from an error.
+
+    The driver writes the values into the statement, so its excerpt can hold them.
+    """
     for error in (context.original_exception, context.sqlalchemy_exception):
         if error is not None:
             error.args = tuple(
-                arg.partition("\nDETAIL:")[0] if isinstance(arg, str) else arg
+                _QUOTED_VALUES_RE.sub("", arg) if isinstance(arg, str) else arg
                 for arg in cast(tuple[object, ...], error.args)
             )
 

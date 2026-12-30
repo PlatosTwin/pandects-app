@@ -4923,6 +4923,14 @@ class McpTests(McpFixtureCase):
         self.assertEqual(big_context_error["code"], -32602)
         self.assertIn("context exceeds 2000 characters", big_context_error["message"])
 
+        # JSON allows 1e999, and Python reads it as infinity.
+        infinite = self._call_tool(
+            "submit_feedback",
+            {"summary": "s", "detail": "d", "context": {"limit": float("inf")}},
+        ).get_json()["error"]
+        self.assertEqual(infinite["code"], -32602)
+        self.assertIn("context has a number that is too large", infinite["message"])
+
     def test_submit_feedback_rejects_document_xml_in_detail_or_context(self):
         detail_xml = self._call_tool(
             "submit_feedback",

@@ -609,15 +609,16 @@ class WebsiteAuthService:
             return
         try:
             user = identity_links.lock_user(deps, user)
-            if user.email_verified_at is not None:
+            if user.email_verified_at is not None or is_deleted_account_email(user.email):
                 deps.db.session.rollback()
                 return
             if self.send_email_verification_for_user(user=user):
                 deps.db.session.commit()
             else:
                 deps.db.session.rollback()
-        except (HTTPException, SQLAlchemyError):
+        except (HTTPException, SQLAlchemyError) as error:
             deps.db.session.rollback()
+            current_app.logger.warning("Email verification resend failed: %s", type(error).__name__)
         except Exception:
             deps.db.session.rollback()
             current_app.logger.exception("Email verification resend failed.")
@@ -749,6 +750,10 @@ class WebsiteAuthService:
     ) -> Response:
         deps = self.deps
         user = identity_links.lock_user(deps, user)
+        if is_deleted_account_email(user.email):
+            # The account was deleted while this request waited for the lock. The
+            # next attempt starts a new one.
+            abort(503, description="Your account was not created. Please try again.")
         if user.email_verified_at is None:
             subject = self._new_remote_user_for_signup(
                 user=user, password=password, first_name=first_name, last_name=last_name

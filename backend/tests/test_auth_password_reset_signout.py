@@ -253,21 +253,66 @@ class PasswordResetSignOutTests(AuthFlowTestCase):
                     with self.app.app_context():
                         self.assertEqual(AuthSession.query.filter_by(revoked_at=None).count(), 0)
 
-    def test_a_sign_in_under_way_during_an_account_deletion_gives_no_session(self) -> None:
+    def _deleted_during_the_wait(self) -> Any:
+        """Another request deletes the account just before this one gets the lock."""
         lock_user = identity_links.lock_user
 
         def deleted_just_before(deps: Any, user: Any, **options: Any) -> Any:
             _ = db.session.execute(
-                update(AuthUser).where(AuthUser.id == user.id).values(email=f"deleted+{user.id}@deleted.invalid"),
+                update(AuthUser)
+                .where(AuthUser.id == user.id)
+                .values(email=f"deleted+{user.id}@deleted.invalid", email_verified_at=None),
                 execution_options={"synchronize_session": False},
             )
             return lock_user(deps, user, **options)
 
-        with patch.object(identity_links, "lock_user", side_effect=deleted_just_before):
+        return patch.object(identity_links, "lock_user", side_effect=deleted_just_before)
+
+    def test_a_sign_in_under_way_during_an_account_deletion_gives_no_session(self) -> None:
+        with self._deleted_during_the_wait():
             res = Browser(self).sign_in(_OLD_PASSWORD)
 
         self.assert_no_session(res)
         self.assertEqual(res.status_code, 401)
+
+    def test_a_sign_up_or_resend_under_way_during_a_deletion_sends_no_email(self) -> None:
+        pending = "pending@example.com"
+        self.assertEqual(Browser(self).sign_up(_OLD_PASSWORD, pending).status_code, 200)
+        emails = len(self.zitadel.outbox)
+        with self._deleted_during_the_wait():
+            sign_up = Browser(self).sign_up(_NEW_PASSWORD, pending)
+            resend = Browser(self).post("/v1/auth/email/verify/resend", {"email": pending})
+
+        self.assertEqual(sign_up.status_code, 503)
+        self.assertNotIn("deleted.invalid", sign_up.get_data(as_text=True))
+        self.assertEqual(resend.status_code, 200)
+        self.assertEqual(len(self.zitadel.outbox), emails)
+
+    def test_an_app_gets_a_stored_token_when_its_last_use_cannot_be_written(self) -> None:
+        browser, session = self._signed_in()
+        client_id = self._register_app(browser)
+        self.assertEqual(self._consent(browser, session, client_id, "agreements:read").status_code, 200)
+        tokens = self._exchange(client_id, self._authorization_code(browser, session, client_id)).get_json()
+
+        def timed_out(_conn: object, _cursor: object, statement: str, *_rest: object) -> None:
+            if statement.startswith("UPDATE auth_oauth_clients"):
+                raise _database_down()
+
+        with self.app.app_context():
+            engine = db.engines["auth"]
+        event.listen(engine, "before_cursor_execute", timed_out)
+        try:
+            refreshed = self._token(
+                client_id, grant_type="refresh_token", refresh_token=tokens["refresh_token"]
+            )
+        finally:
+            event.remove(engine, "before_cursor_execute", timed_out)
+
+        self.assertEqual(refreshed.status_code, 200, refreshed.get_json())
+        again = self._token(
+            client_id, grant_type="refresh_token", refresh_token=refreshed.get_json()["refresh_token"]
+        )
+        self.assertEqual(again.status_code, 200, again.get_json())
 
     def test_a_provider_page_sign_in_from_before_a_reset_gives_no_session(self) -> None:
         # The provider checked the old password before the browser came back.
@@ -394,6 +439,9 @@ class PasswordResetSignOutTests(AuthFlowTestCase):
                 ) or MagicMock()
                 _ = identity_links.lock_user(deps, MagicMock(id="u"), exclusive=exclusive)
                 lock.with_for_update.assert_called_once_with(key_share=not exclusive)
+                # The writes that follow wait as long as before.
+                ended = ["SET LOCAL lock_timeout = DEFAULT"] if limit else []
+                self.assertEqual([call.args[0] for call in sent.call_args_list], limit + ended)
 
     def test_a_request_that_waited_too_long_gets_a_503(self) -> None:
         pending = "pending@example.com"

@@ -160,17 +160,20 @@ def lock_user(deps: AuthDeps, user: Any, *, exclusive: bool = False) -> Any:
     an account deletion (``exclusive``) wait as long as it takes: a sign-in in
     flight must not be able to stop them.
     """
-    if not exclusive:
-        connection = deps.db.session.connection(bind_arguments={"mapper": deps.AuthUser})
-        if connection.dialect.name == "postgresql":
-            # LOCAL: the setting ends with the transaction.
-            _ = connection.exec_driver_sql(f"SET LOCAL lock_timeout = '{_LOCK_WAIT_SECONDS}s'")
-    return (
+    connection = deps.db.session.connection(bind_arguments={"mapper": deps.AuthUser})
+    limited = not exclusive and connection.dialect.name == "postgresql"
+    if limited:
+        _ = connection.exec_driver_sql(f"SET LOCAL lock_timeout = '{_LOCK_WAIT_SECONDS}s'")
+    locked = (
         deps.AuthUser.query.filter_by(id=user.id)
         .populate_existing()
         .with_for_update(key_share=not exclusive)
         .one()
     )
+    if limited:
+        # The limit is for this row only, not for the writes that follow.
+        _ = connection.exec_driver_sql("SET LOCAL lock_timeout = DEFAULT")
+    return locked
 
 
 def _open_pending_account(

@@ -1709,7 +1709,11 @@ def _submit_feedback(
 
     context = cast("dict[str, object] | None", parsed_args.get("context"))
     if context is not None:
-        serialized_context = json.dumps(context, separators=(",", ":"), default=str)
+        try:
+            serialized_context = json.dumps(context, separators=(",", ":"), default=str, allow_nan=False)
+        except ValueError:
+            # JSON allows 1e999, but it reads as infinity, which JSON cannot store.
+            _abort_invalid_argument("context has a number that is too large.")
         if len(serialized_context) > _FEEDBACK_CONTEXT_MAX_CHARS:
             _abort_invalid_argument(
                 f"context exceeds {_FEEDBACK_CONTEXT_MAX_CHARS} characters when serialized; trim it to the arguments that reproduce the issue."
