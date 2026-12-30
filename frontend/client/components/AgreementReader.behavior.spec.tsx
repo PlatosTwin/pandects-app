@@ -5,7 +5,7 @@
  * document, overlay and history run for real.
  */
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, type ReactElement } from "react";
 import {
   BrowserRouter,
@@ -28,7 +28,7 @@ import type { ReaderIndex } from "@/lib/reader-index";
 
 const mocks = vi.hoisted(() => ({
   user: null as { id: string } | null,
-  noteDrafts: { items: new Map(), listeners: new Set() },
+  noteDrafts: { items: new Map(), listeners: new Set(), paused: false },
   upsertFavorite: vi.fn(),
   patchFavorite: vi.fn(),
   deleteFavorite: vi.fn(),
@@ -193,13 +193,13 @@ function LocationProbe() {
   return null;
 }
 
-function renderReader(entry: InitialEntry, focusSectionUuid?: string, backTo?: string) {
+function renderReader(entry: InitialEntry, focusSectionUuid?: string, backTo?: string, agreementUuid = "A") {
   const client = new QueryClient();
   const ui = (focus?: string): ReactElement => (
     <MemoryRouter initialEntries={[entry]}>
       <LocationProbe />
       <QueryClientProvider client={client}>
-        <AgreementReader agreementUuid="A" focusSectionUuid={focus} backTo={backTo} />
+        <AgreementReader agreementUuid={agreementUuid} focusSectionUuid={focus} backTo={backTo} />
       </QueryClientProvider>
     </MemoryRouter>
   );
@@ -220,6 +220,7 @@ async function documentRendered() {
 beforeEach(() => {
   mocks.user = null;
   mocks.noteDrafts.items.clear();
+  mocks.noteDrafts.paused = false;
   mocks.upsertFavorite.mockReset();
   mocks.patchFavorite.mockReset();
   mocks.deleteFavorite.mockReset();
@@ -1315,6 +1316,103 @@ describe("AgreementReader notes on unsaved passages", () => {
     expect(mocks.upsertFavorite.mock.calls[1]).toEqual(mocks.upsertFavorite.mock.calls[0]);
   });
 
+  it.each(["offline", "with a failed read"])("does not send a save again %s, and shows the error at once", async how => {
+    mocks.user = { id: "reader" };
+    mocks.upsertFavorite.mockRejectedValueOnce(new Error("offline"));
+    renderReader("/agreements/A");
+    await documentRendered();
+    await openSave();
+    type("Keep");
+    save();
+    await screen.findByText(/Could not save this excerpt/);
+    mocks.listFavorites.mockRejectedValue(new Error("Failed to fetch"));
+    if (how === "offline") onlineManager.setOnline(false);
+    try {
+      save();
+      expect(screen.queryByText(/Could not save this excerpt/)).toBeNull();
+      await screen.findByText(/Could not save this excerpt/);
+      expect(screen.getByRole("button", { name: "Save excerpt" })).toHaveProperty("disabled", false);
+      expect(note().value).toBe("Keep");
+      await close();
+      expect(mocks.upsertFavorite).toHaveBeenCalledOnce();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it.each(["Closed", "Canceled"])("does not add a second excerpt after a failed save without a note (%s)", async how => {
+    mocks.user = { id: "reader" };
+    mocks.upsertFavorite.mockRejectedValueOnce(new Error("offline")).mockImplementation(savedExcerpt);
+    renderReader("/agreements/A");
+    await documentRendered();
+    await openSave();
+    if (how === "Canceled") type("Discard");
+    save();
+    await screen.findByText(/Could not save this excerpt/);
+    if (how === "Canceled") fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    else fireEvent.keyDown(document, { key: "Escape" });
+    await closed();
+    await openSave();
+    expect(note().value).toBe("");
+    expect(screen.queryByText(/unsaved changes/)).toBeNull();
+    save();
+    await closed();
+    const [first, second] = mocks.upsertFavorite.mock.calls.map(([input]) => input);
+    expect(second.item_uuid).toBe(first.item_uuid);
+    expect(second.note).toBeNull();
+    expect(mocks.noteDrafts.items.size).toBe(0);
+  });
+
+  it("marks a note that comes back, lets the person go to the section, and discards it on Cancel", async () => {
+    mocks.user = { id: "reader" };
+    renderReader("/agreements/A");
+    await documentRendered();
+    await openSave();
+    expect(screen.queryByText(/unsaved changes/)).toBeNull();
+    type("Kept");
+    fireEvent.click(screen.getByRole("button", { name: "Go to §5.3" }));
+    await closed();
+    await openSave();
+    expect(note().value).toBe("Kept");
+    expect(screen.getByText("This note has unsaved changes. Save will apply them to Favorites.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await closed();
+    await openSave();
+    expect(note().value).toBe("");
+    expect(mocks.upsertFavorite).not.toHaveBeenCalled();
+  });
+
+  it("does not show a kept note for the same passage of another agreement", async () => {
+    mocks.user = { id: "reader" };
+    const view = renderReader("/agreements/A");
+    await documentRendered();
+    await openSave();
+    type("For A");
+    await close();
+    view.unmount();
+    renderReader("/agreements/B", undefined, undefined, "B");
+    await documentRendered();
+    await openSave();
+    expect(note().value).toBe("");
+  });
+
+  it("says nothing about a failed excerpt to the next account", async () => {
+    mocks.user = { id: "reader" };
+    let fail!: () => void;
+    mocks.upsertFavorite.mockReturnValueOnce(new Promise((_, reject) => { fail = () => reject(new Error("offline")); }));
+    const view = renderReader("/agreements/A");
+    await documentRendered();
+    await openSave();
+    save();
+    view.unmount();
+    render(<Toaster />);
+    const before = screen.queryAllByText("Couldn’t save the excerpt").length;
+    mocks.noteDrafts.paused = true;
+    await act(async () => fail());
+    expect(screen.queryAllByText("Couldn’t save the excerpt")).toHaveLength(before);
+    expect(before).toBe(0);
+  });
+
   it.each(["Typed", ""])("says that a save failed after the person left (note: %j)", async text => {
     mocks.user = { id: "reader" };
     let fail!: () => void;
@@ -1351,12 +1449,16 @@ describe("AgreementReader notes on unsaved passages", () => {
     type("First");
     save();
     view.unmount();
-    const { client } = renderReader("/agreements/A");
+    const second = renderReader("/agreements/A");
     await documentRendered();
     await openSave();
     type("First, and more");
     await act(async () => finish());
-    await act(async () => { await client.refetchQueries({ queryKey: keys.favorites.excerpts("reader") }); });
+    // The page closes before it knows that the first save arrived.
+    second.unmount();
+    renderReader("/agreements/A");
+    await screen.findByRole("button", { name: "Saved excerpts (1)" });
+    await openSave();
     await waitFor(() => expect(screen.getByRole("textbox")).toHaveProperty("value", "First\n\nFirst, and more"));
   });
 

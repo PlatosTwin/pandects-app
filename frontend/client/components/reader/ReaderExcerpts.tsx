@@ -8,10 +8,11 @@ import { useSavedExcerpts } from "@/hooks/use-saved-excerpts";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { UnsavedNote } from "@/components/favorites/NoteSaveError";
 import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import { updateNoteDraft } from "@/components/favorites/use-note-draft";
 import { ApiError } from "@/lib/api/client";
-import { MAX_EXCERPT_LENGTH, type Favorite } from "@/lib/favorites-api";
+import { listFavorites, MAX_EXCERPT_LENGTH, type Favorite } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
 import { useExcerptSelection, type Passage } from "./use-excerpt-selection";
 import { passageKey, sameExcerpt, type ExcerptDraft, type ExcerptPins } from "./use-excerpt-pins";
@@ -81,6 +82,8 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
   const savedDraft = draft && savedFor(draft);
   const noteId = useId();
   const [note, setNote] = useState("");
+  /** The dialog opened with a note that was typed earlier. */
+  const [returned, setReturned] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const tooLong = draft && draft.quote.length > MAX_EXCERPT_LENGTH && Array.from(draft.quote).length > MAX_EXCERPT_LENGTH;
@@ -95,15 +98,22 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
     id: savedFor(passage)?.item_uuid ?? keptNote(passage)?.itemUuid ?? crypto.randomUUID(),
   };
   const keepNote = (passage: ExcerptDraft, text: string, status: NoteDraft["status"]) => {
-    const kept: NoteDraft | undefined = text.trim() ? { text, editor: "", itemUuid: passage.id, base: null, status } : undefined;
+    // A save without a known result keeps its id, also when it has no note.
+    const kept: NoteDraft | undefined = text.trim() || status !== "editing" ? { text, editor: "", itemUuid: passage.id, base: null, status } : undefined;
     updateNoteDraft(noteDrafts, draftKey(passage), kept);
     return kept;
+  };
+  const cancel = () => {
+    if (draft) keepNote(draft, "", unsettled(draft) ? "failed" : "editing");
+    setDraft(null);
   };
   const openDraft = (passage: Passage, button?: HTMLElement) => {
     opener.current = { button, passage };
     clearSelection();
     setDraft(draftFor(passage));
-    setNote(keptNote(passage)?.text ?? "");
+    const text = keptNote(passage)?.text ?? "";
+    setNote(text);
+    setReturned(Boolean(text.trim()));
     setError("");
   };
   const pinSelection = () => {
@@ -117,16 +127,33 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
     setError("");
     const tried = unsettled(draft);
     const pending = keepNote(draft, note, "saving");
-    const settle = (status?: "failed") => {
+    const settle = (status: "failed" | "editing") => {
       // The person can have come back and typed more while this save ran.
-      if (pending && keptNote(draft) === pending) keepNote(draft, status ? note : "", status ?? "saving");
+      if (keptNote(draft) === pending) keepNote(draft, status === "failed" ? note : "", status);
     };
+    const warnIfLeft = () => {
+      if (document.getElementById(noteId) || noteDrafts.paused) return;
+      toast({
+        title: "Couldn’t save the excerpt",
+        description: `Select the passage again to save it.${note.trim() ? " Your note is still there." : ""}`,
+        variant: "destructive",
+      });
+    };
+    const allExcerpts = keys.favorites.excerpts(userId);
+    const queryKey = [...allExcerpts, agreementUuid];
     try {
       if (tried) {
         // That save can have arrived, and its note can have changed since.
         // Then the dialog shows the saved excerpt, with this note added for review.
-        const { data } = await excerpts.refetch();
-        if (data?.some(item => item.item_uuid === draft.id)) return settle("failed");
+        // Without that answer, do not save: it could replace a newer note.
+        const rows = await listFavorites("excerpt", agreementUuid);
+        const arrived = rows.find(item => item.item_uuid === draft.id);
+        if (arrived) {
+          await client.cancelQueries({ queryKey, exact: true });
+          client.setQueryData(queryKey, rows);
+          if (note.trim() && note.trim() !== arrived.note) warnIfLeft();
+          return settle("failed");
+        }
       }
       const { created: _created, ...favorite } = await upsertFavorite({
         item_type: "excerpt",
@@ -142,8 +169,6 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
           acquirer: excerptLabel(acquirer),
         },
       });
-      const allExcerpts = keys.favorites.excerpts(userId);
-      const queryKey = [...allExcerpts, agreementUuid];
       // The minimal save response omits the agreement UUID. A stale list
       // request must not replace the saved note or a subsequent edit.
       const row = { ...favorite, agreement_uuid: agreementUuid };
@@ -155,18 +180,12 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
         setConfirmed(items => [row, ...items]);
         void client.invalidateQueries({ queryKey, exact: true });
       }
-      settle();
+      settle("editing");
       setDraft(null);
       toast({ title: "Excerpt saved", description: savedLink, className: "max-sm:fixed max-sm:inset-x-4 max-sm:bottom-4 max-sm:w-auto" });
     } catch (err) {
       settle("failed");
-      if (!document.getElementById(noteId) && !noteDrafts.paused) {
-        toast({
-          title: "Couldn’t save the excerpt",
-          description: `Select the passage again to save it.${pending ? " Your note is still there." : ""}`,
-          variant: "destructive",
-        });
-      }
+      warnIfLeft();
       setError(err instanceof ApiError && err.status === 401
         ? "Your session expired. Sign in again to save this excerpt."
         : "Could not save this excerpt. Your note is still here. Try again.");
@@ -284,6 +303,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
           ) : (
             <div className="grid gap-1.5">
               <label htmlFor={noteId} className="text-sm font-medium">Note (optional)</label>
+              {returned && <UnsavedNote />}
               <NoteTextarea
                 id={noteId}
                 value={note}
@@ -302,7 +322,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
               <Button
                 variant="link"
                 size="sm"
-                disabled={saving || (!savedDraft && Boolean(note.trim()))}
+                disabled={saving}
                 className="mr-auto min-w-0 max-w-full px-0"
                 onClick={() => {
                   if (!draft.sectionUuid) return;
@@ -313,9 +333,14 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
                 <span className="truncate">Go to {sectionShortLabel(draft.sectionTitle)}</span>
               </Button>
             )}
-            {savedDraft ? savedLink : <Button disabled={saving || Boolean(tooLong) || excerpts.isLoading} onClick={() => void save()}>
-              {saving ? "Saving…" : excerpts.isLoading ? "Checking saved excerpts…" : "Save excerpt"}
-            </Button>}
+            {savedDraft ? savedLink : (
+              <>
+                <Button variant="ghost" disabled={saving} onClick={cancel}>Cancel</Button>
+                <Button disabled={saving || Boolean(tooLong) || excerpts.isLoading} onClick={() => void save()}>
+                  {saving ? "Saving…" : excerpts.isLoading ? "Checking saved excerpts…" : "Save excerpt"}
+                </Button>
+              </>
+            )}
           </div>
         </DialogContent>
       </Dialog>

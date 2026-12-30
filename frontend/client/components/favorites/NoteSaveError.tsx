@@ -1,5 +1,14 @@
 import type { NoteDraft } from "@/contexts/FavoritesContext";
 
+/** Shown with a note that an earlier editor left unsaved. */
+export function UnsavedNote() {
+  return (
+    <p role="status" className="text-xs text-muted-foreground">
+      This note has unsaved changes. Save will apply them to Favorites.
+    </p>
+  );
+}
+
 /** Why a note is not saved. Renders nothing while there is no problem. */
 export function NoteSaveError({ draft }: { draft: NoteDraft }) {
   if (draft.status === "conflict") {
