@@ -28,3 +28,15 @@ const policy = headers.get("Content-Security-Policy").split(/;\s*/);
 for (const directive of ["base-uri 'self'", "object-src 'none'", "frame-ancestors 'none'"]) {
   assert.ok(policy.includes(directive), `Missing docs CSP directive: ${directive}`);
 }
+
+// Only files with a content hash in the name may be cached for a year.
+assert.match(
+  config,
+  /^map \$uri \$asset_expires \{\s*~\^\/assets\/ 1y;\s*default 1h;\s*\}/m,
+  "Cache only /assets/ files for a year",
+);
+for (const [, value] of config.matchAll(/^\s*expires (\S+);/gm)) {
+  assert.equal(value, "$asset_expires");
+}
+// Without `always`, a missing asset carries no Cache-Control header.
+assert.match(server, /^\s*add_header Cache-Control \$asset_cache_control;/m);
