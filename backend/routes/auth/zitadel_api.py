@@ -52,8 +52,8 @@ class ZitadelEmailVerificationRequiredError(BadRequest):
     description = "Verify your email before signing in."
 
 
-class ZitadelUserDeleteError(ServiceUnavailable):
-    """A provider user is in the way and stays. The log has the reason; the person gets plain words."""
+class AccountSetupError(ServiceUnavailable):
+    """A provider user is in the way and stays. The person gets plain words; the log has the rest."""
 
     description = "We could not finish setting up this account. Please try again later."
 
@@ -444,7 +444,7 @@ class ZitadelApiClient:
                 exc.code,
                 remote_error_id(exc),
             )
-            raise ZitadelUserDeleteError() from exc
+            raise AccountSetupError() from exc
 
     def send_email_verification(self, *, user_id: str, url_template: str) -> None:
         self.json(

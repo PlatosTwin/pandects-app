@@ -125,7 +125,7 @@ class ProviderUserTests(AuthFlowTestCase):
     def test_a_user_with_another_verified_email_is_never_adopted(self) -> None:
         for has_account in (False, True):
             for step in ("signup", "resend", "google"):
-                if step != "google" and not has_account:
+                if step == "resend" and not has_account:
                     continue
                 with self.subTest(has_account=has_account, step=step):
                     self.start_over()
@@ -155,7 +155,6 @@ class ProviderUserTests(AuthFlowTestCase):
         owner = self.zitadel.add_user(email=EMAIL, password=_FIRST_PASSWORD, verified=True)
         owner.email = "other@example.com"
         with self.app.app_context():
-            db.session.add(AuthUser(email=EMAIL))
             user = AuthUser(email="other@example.com", email_verified_at=utc_now())
             db.session.add(user)
             db.session.flush()
@@ -234,3 +233,35 @@ class ProviderUserTests(AuthFlowTestCase):
                         db.session.commit()
                     self.assertEqual(Browser(self).post(path, {"email": EMAIL}).status_code, 200)
                     self.assertEqual([mail.to for mail in self.zitadel.outbox], [EMAIL])
+
+    # -- a first sign-up whose answer was lost -----------------------------------------------
+
+    def test_a_signup_that_was_not_saved_does_not_block_the_email(self) -> None:
+        down = OperationalError("COMMIT", {}, Exception("the database is gone"))
+        with patch.object(db.session, "commit", side_effect=down):
+            self.assertEqual(Browser(self).sign_up(_FIRST_PASSWORD).status_code, 503)
+        self.assertEqual(self.zitadel.user_for(EMAIL).password, _FIRST_PASSWORD)
+
+        browser = Browser(self)
+        mail = browser.sign_up_and_get_email(_SECOND_PASSWORD)
+
+        self.assertEqual(self.finish(browser, browser.open_link(mail)), EMAIL)
+        self.assert_only_password(_SECOND_PASSWORD, fail=(_FIRST_PASSWORD,))
+        self.assertEqual(len(self.zitadel.users), 1)
+
+    def test_a_first_signup_keeps_a_verified_user_and_does_not_reveal_it(self) -> None:
+        plain = Browser(self).sign_up(_FIRST_PASSWORD, "nobody@example.com")
+        kept = self.zitadel.add_user(email=EMAIL, password="unknown-password-9", verified=True)
+        browser = Browser(self)
+
+        res = browser.sign_up(_FIRST_PASSWORD)
+
+        self.assertEqual(res.status_code, plain.status_code)
+        self.assertEqual(res.get_json().keys(), plain.get_json().keys())
+        self.assertEqual(res.get_json()["status"], plain.get_json()["status"])
+        self.assertEqual(browser.accept_terms().status_code, 200)
+        mail = self.zitadel.last_email()
+        self.assertEqual((mail.user_id, mail.to), (kept.id, EMAIL))
+        self.assert_password_required(browser.open_link(mail))
+        self.assertEqual(self.finish(browser, browser.open_link(mail, _CHOSEN_PASSWORD)), EMAIL)
+        self.assert_only_password(_CHOSEN_PASSWORD, fail=(_FIRST_PASSWORD, "unknown-password-9"))

@@ -37,9 +37,9 @@ from backend.routes.auth.cookies import (
     verification_return,
 )
 from backend.routes.auth.zitadel_api import (
+    AccountSetupError,
     ZitadelApiClient,
     ZitadelEmailVerificationRequiredError,
-    ZitadelUserDeleteError,
     user_already_exists,
     user_is_missing,
 )
@@ -187,7 +187,7 @@ class WebsiteAuthService:
             current_app.logger.error(
                 "zitadel_login_name_belongs_to_another_account zitadel_subject=%s", holder
             )
-            raise ZitadelUserDeleteError()
+            raise AccountSetupError()
         if not email_proven and self.zitadel_api.user_email(user_id=holder) == (email, True):
             return holder, False
         self.zitadel_api.delete_user(user_id=holder)
@@ -761,36 +761,6 @@ class WebsiteAuthService:
         set_signup_cookie(resp, subject=str(uuid.uuid4()))
         return resp
 
-    def _ensure_pending_signup_user(self, *, external_identity: Any) -> Any:
-        deps = self.deps
-        email_claim = external_identity.claims.get("email")
-        if not isinstance(email_claim, str) or not email_claim.strip():
-            abort(400, description="Auth provider did not return an email address.")
-        email = deps._normalize_email(email_claim)
-        user = deps.AuthUser.query.filter_by(email=email).first()
-        if user is None:
-            user = deps.AuthUser(
-                email=email,
-                password_hash=None,
-                email_verified_at=None,
-            )
-            deps.db.session.add(user)
-            deps.db.session.flush()
-        existing_for_user = deps.AuthExternalSubject.query.filter_by(
-            user_id=user.id,
-            issuer=external_identity.issuer,
-            subject=external_identity.subject,
-        ).first()
-        if existing_for_user is None:
-            deps.db.session.add(
-                deps.AuthExternalSubject(
-                    user_id=user.id,
-                    issuer=external_identity.issuer,
-                    subject=external_identity.subject,
-                )
-            )
-        return user
-
     def _signup_new_user(
         self,
         *,
@@ -802,14 +772,24 @@ class WebsiteAuthService:
     ) -> Response:
         deps = self.deps
         try:
-            external_identity = self.zitadel_api.create_human_user(
+            # An earlier try can have stopped after it made the provider user.
+            subject, created = self._create_remote_user(
                 email=email,
-                password=password,
-                first_name=first_name,
-                last_name=last_name,
-                email_is_verified=False,
+                create=lambda: self.zitadel_api.create_human_user(
+                    email=email,
+                    password=password,
+                    first_name=first_name,
+                    last_name=last_name,
+                    email_is_verified=False,
+                ).subject,
             )
-            user = self._ensure_pending_signup_user(external_identity=external_identity)
+            if self._local_user_by_email(email=email) is not None:
+                # Another request made the account in the meantime.
+                raise AccountSetupError()
+            user = deps.AuthUser(email=email, password_hash=None, email_verified_at=None)
+            deps.db.session.add(user)
+            deps.db.session.flush()
+            self._set_zitadel_link_subject(user=user, subject=subject)
             has_current_legal = deps._user_has_current_legal_acceptances(user_id=user.id)
             if has_current_legal:
                 _ = self.send_email_verification_for_user(user=user)
@@ -829,7 +809,7 @@ class WebsiteAuthService:
                     provider_name="zitadel",
                     identity_proven=False,
                 )
-            set_signup_cookie(resp, subject=external_identity.subject)
+            set_signup_cookie(resp, subject=subject if created else str(uuid.uuid4()))
             return resp
         except HTTPException:
             deps.db.session.rollback()
