@@ -197,6 +197,7 @@ export function AgreementReader({
 
   // ---- Jumping and history ------------------------------------------------
   const closeTocSheet = useCallback(() => setTocSheetOpen(false), []);
+  const showWholeDocument = useCallback(() => setShowBodyOnly(false), []);
   const {
     jumpingUuid,
     setJumpingUuid,
@@ -218,6 +219,7 @@ export function AgreementReader({
     overlay,
     notifyJump,
     onJump: closeTocSheet,
+    showWholeDocument,
     initialJumpingUuid: focusSectionUuid ?? null,
   });
   const { historyState, requestedExcerpt, restoredPositionRef, followOutline, followXref, followDefinition, goBack } = useReaderHistory({
@@ -380,7 +382,6 @@ export function AgreementReader({
 
   const goToExcerpt: typeof scrollToExcerpt = (location, section, quote, options) => {
     if (section && matchedSet.has(section)) setCurrentMatchUuid(section);
-    if (location.region !== "body") setShowBodyOnly(false);
     scrollToExcerpt(location, section, quote, options);
   };
 

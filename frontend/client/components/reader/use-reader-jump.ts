@@ -53,6 +53,8 @@ interface UseReaderJumpOptions {
   notifyJump: (id: string) => void;
   /** Called on every jump (closes the contents sheet). Must be stable. */
   onJump: () => void;
+  /** Leaves the body-only view, for a target outside the body. Must be stable. */
+  showWholeDocument: () => void;
   /** Section the reader opens on; marked as jumping until it lands. */
   initialJumpingUuid: string | null;
 }
@@ -71,6 +73,7 @@ export function useReaderJump({
   overlay,
   notifyJump,
   onJump,
+  showWholeDocument,
   initialJumpingUuid,
 }: UseReaderJumpOptions) {
   const [jumpingUuid, setJumpingUuid] = useState<string | null>(initialJumpingUuid);
@@ -89,6 +92,11 @@ export function useReaderJump({
     jumpTimerRef.current = null;
     setJumpingUuid(null);
   }, []);
+
+  /** Sections are always in the body. The other regions are not in the body-only view. */
+  const showContainer = useCallback((container: string) => {
+    if (container !== "body" && REGION_CONTAINERS.has(container)) showWholeDocument();
+  }, [showWholeDocument]);
 
   /** The position to save: of `source` when given, else of the text at the reading line. */
   const currentPosition = useCallback((source?: Element): SavedPosition | null => {
@@ -150,6 +158,7 @@ export function useReaderJump({
     const container = place && containerOf(place.at);
     // Open only what hides the place. A section folded at its own heading stays folded.
     if (place && container && !contentRef.current?.querySelector(pointSelector(place.at))) {
+      showContainer(container);
       setRevealRequest({ uuid: container, seq });
     }
     const attempt = (retriesLeft: number) => {
@@ -174,7 +183,7 @@ export function useReaderJump({
     // Native history can restore the old offset after popstate. Measure the
     // expanded document after that restoration and before the next paint.
     window.requestAnimationFrame(() => attempt(RETRIES));
-  }, [contentRef, finishJump, landFocus, scrollToElement, startFocus]);
+  }, [contentRef, finishJump, landFocus, scrollToElement, showContainer, startFocus]);
 
   const flashElement = useCallback((element: Element, range?: Range | null) => {
     clearFlash.current?.();
@@ -206,12 +215,13 @@ export function useReaderJump({
       container: string,
       options?: JumpOptions & { flash?: boolean; preferHit?: boolean; excerpt?: ExcerptLocation; quote?: string },
     ) => {
-      // When the exact target never renders (redacted, or outside the
-      // body-only view) land on its section or region instead.
+      // When the exact target never renders (redacted) land on its section
+      // or region instead.
       const fallback = REGION_CONTAINERS.has(container)
         ? `#agreement-region-${container}`
         : sectionSelector(container);
       const seq = ++revealSeqRef.current;
+      showContainer(options?.excerpt?.region ?? container);
       setRevealRequest({ uuid: container, seq });
       setJumpingUuid(container);
       startFocus(options?.focus ?? "move");
@@ -246,7 +256,7 @@ export function useReaderJump({
       };
       attempt(RETRIES);
     },
-    [contentRef, finishJump, flashElement, landFocus, notifyJump, onJump, scrollToElement, startFocus],
+    [contentRef, finishJump, flashElement, landFocus, notifyJump, onJump, scrollToElement, showContainer, startFocus],
   );
 
   const scrollToSection = useCallback(

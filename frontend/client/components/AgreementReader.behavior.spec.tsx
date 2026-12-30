@@ -38,6 +38,7 @@ const mocks = vi.hoisted(() => ({
   refetchMatches: vi.fn(),
   redacted: false,
   withToc: false,
+  backMatter: false,
   loading: false,
   fetchNextPage: vi.fn(),
   isFetchingNextPage: false,
@@ -140,9 +141,14 @@ const WITH_TOC = {
   ),
 };
 
+const WITH_BACK_MATTER = {
+  ...AGREEMENT,
+  xml: XML.replace("</body>", "</body><backMatter><text>EXHIBIT A   under Section 5.3 of the Agreement</text></backMatter>"),
+};
+
 vi.mock("@/hooks/use-agreement", () => ({
   useAgreementQuery: () => ({
-    agreement: mocks.loading ? null : mocks.withToc ? WITH_TOC : mocks.redacted ? { ...AGREEMENT, is_redacted: true } : AGREEMENT,
+    agreement: mocks.loading ? null : mocks.withToc ? WITH_TOC : mocks.backMatter ? WITH_BACK_MATTER : mocks.redacted ? { ...AGREEMENT, is_redacted: true } : AGREEMENT,
     isLoading: mocks.loading,
     error: null,
     query: { error: null, refetch: () => Promise.resolve() },
@@ -230,6 +236,7 @@ beforeEach(() => {
   mocks.refetchMatches.mockReset();
   mocks.redacted = false;
   mocks.withToc = false;
+  mocks.backMatter = false;
   mocks.loading = false;
   mocks.fetchNextPage.mockReset();
   mocks.isFetchingNextPage = false;
@@ -2615,6 +2622,43 @@ describe("AgreementReader reading tools", () => {
     await screen.findByText("1 of 1");
     fireEvent.click(panel.getByRole("button", { name: "Hide contents" }));
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Contents" }));
+  });
+
+  it("leaves the body-only view for a link, or a Back, to text outside the body", async () => {
+    const [article, covenants] = INDEX.outline;
+    mocks.useReaderIndex.mockReturnValue({
+      ...INDEX,
+      outline: [article, covenants, { id: "x-exhibit-a", kind: "attachment", label: "A", title: "EXHIBIT A", anchor: { s: "backMatter", t: 0 } }],
+      xrefs: [
+        { at: { s: "s1", t: 0 }, span: [11, 22], text: "Section 5.2", status: "resolved", target: "x-exhibit-a" },
+        { at: { s: "backMatter", t: 0 }, span: [18, 29], text: "Section 5.3", status: "resolved", target: "s5.3" },
+      ],
+    });
+    mocks.backMatter = true;
+    renderReader("/agreements/A");
+    await documentRendered();
+    await toggleBodyOnly();
+    expect(screen.queryByText(/EXHIBIT A/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("link", { name: "Section 5.2" }));
+    await screen.findByText(/EXHIBIT A/);
+    await waitFor(() => expect(document.activeElement?.closest('[data-reader-region="backMatter"]')).toBeTruthy());
+
+    fireEvent.click(await screen.findByRole("link", { name: "Section 5.3" }));
+    await toggleBodyOnly();
+    expect(screen.queryByText(/EXHIBIT A/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
+    await screen.findByText(/EXHIBIT A/);
+  });
+
+  it("stays in the body-only view for a link inside the body", async () => {
+    mocks.backMatter = true;
+    renderReader("/agreements/A");
+    await documentRendered();
+    await toggleBodyOnly();
+    fireEvent.click(screen.getByRole("link", { name: "Section 5.2" }));
+    await waitFor(() => expect(scrollTops().at(-1)).toBe(TOPS["s52/1"] - LANDING_OFFSET));
+    expect(screen.queryByText(/EXHIBIT A/)).toBeNull();
   });
 
   it.each([375, 820])("browses another article in Contents before jumping at %i px", async (width) => {
