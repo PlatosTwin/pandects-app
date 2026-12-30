@@ -657,14 +657,14 @@ unreleased:
   summary: 'Deal details checked against their sources: 191 values changed in 155 agreements, and better sources in 826 more.'
   details: >
     We compared dates, prices and party details with the sources stored beside them and
-    reviewed the cases that did not agree. We changed or filled 93 announcement dates,
+    reviewed the cases that did not agree. We changed, filled or cleared 93 announcement dates,
     47 closing dates, 30 price values (28 of them were empty), 3 deal statuses, and 18 values
     for purpose, industry, private equity ownership or public status.
 
     A changed announcement date is the day a party first disclosed the signed agreement. When
     that disclosure was an SEC filing, it is the filing date. For an amended and restated
     agreement, it is the day that version was first disclosed. For a private target it can be
-    later than the closing date. Four closing dates are now empty: for three of them no source
+    later than the closing date. Four of the closing dates are now empty: for three of them no source
     gives the day, and one agreement was replaced by a later one that closed.
 
     We also replaced sources that were about another deal or an earlier event, and repaired or
