@@ -489,6 +489,8 @@ export default function Search() {
           totalCountIsApproximate={active.totalCountIsApproximate}
           totalUnavailable={active.totalUnavailable}
           resultsLength={active.results.length}
+          currentPage={active.currentPage}
+          totalPages={active.totalPages}
           mobileFilters={mobileFilters}
           sortControls={
             <ResultsToolbar

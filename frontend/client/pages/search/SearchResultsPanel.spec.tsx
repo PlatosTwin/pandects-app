@@ -37,6 +37,8 @@ function renderPanel(
       totalCountIsApproximate={unknownTotal}
       totalUnavailable={unknownTotal}
       resultsLength={unknownTotal ? 25 : 0}
+      currentPage={1}
+      totalPages={1}
       mobileFilters={null}
       sortControls={null}
       chips={null}
@@ -68,6 +70,18 @@ it.each(["transactions", "sections", "tax"] as const)("offers sign-in instead of
 it.each([[1, "1 agreement"], [2, "2 agreements"]] as const)("reports %i agreement rows in the Deals tab", (count, expected) => {
   renderPanel([], LABELS, false, { mode: "transactions", totalCount: count, resultsLength: count });
   expect(screen.getByText(expected)).toBeTruthy();
+});
+
+it("tells a screen reader which page of results is shown", () => {
+  const status = (page: number, totalPages: number) => {
+    renderPanel([], LABELS, false, { totalCount: 80, resultsLength: 25, currentPage: page, totalPages });
+    const text = screen.getByRole("status").textContent;
+    cleanup();
+    return text;
+  };
+  expect(status(1, 4)).toBe("80 sections, page 1");
+  expect(status(2, 4)).toBe("80 sections, page 2");
+  expect(status(1, 1)).toBe("80 sections");
 });
 
 it("keeps full-result CSV export available on phones even with a row selected", async () => {

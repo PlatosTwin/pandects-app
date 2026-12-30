@@ -38,6 +38,8 @@ export interface SearchResultsPanelProps {
   totalCountIsApproximate: boolean;
   totalUnavailable?: boolean;
   resultsLength: number;
+  currentPage: number;
+  totalPages: number;
   /** Mobile "Filters (n)" button (opens the sheet). */
   mobileFilters: ReactNode;
   /** Sort + density controls. */
@@ -205,7 +207,11 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
                 aria-hidden="true"
               />
             ) : null}
-            <span>{status}</span>
+            <span>
+              {status}
+              {/* The count is the same on every page. Without this, a live region stays silent. */}
+              {showRows && props.totalPages > 1 ? <span className="sr-only">, page {props.currentPage}</span> : null}
+            </span>
           </p>
           <div className="hidden min-w-0 flex-1 xl:block">{props.chips}</div>
           <div className={cn("ml-auto flex shrink-0 items-center gap-1", !hasSearched && "hidden")}>
