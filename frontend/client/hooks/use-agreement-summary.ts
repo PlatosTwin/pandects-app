@@ -28,6 +28,5 @@ export function useAgreementSummary() {
     error: query.error
       ? errorMessage(query.error, "Unable to load agreement summary.")
       : null,
-    refetch: query.refetch,
   };
 }

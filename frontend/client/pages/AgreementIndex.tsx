@@ -58,7 +58,7 @@ function DatasetTotal({
 }
 
 export default function AgreementIndex() {
-  const { summary: live, isLoading: pending, error, refetch } = useAgreementSummary();
+  const { summary: live, isLoading: pending, error } = useAgreementSummary();
   const summary = live ?? release?.summary;
   const coverageChanged = live && release && (
     live.processed_agreements !== release.summary.processed_agreements ||
@@ -114,7 +114,7 @@ export default function AgreementIndex() {
             loading={isLoading}
           />
         </dl>
-        {error && summary && !live && <PublishedFiguresNote onRetry={() => void refetch()} />}
+        {error && summary && !live && <div className="mb-8"><PublishedFiguresNote /></div>}
         {error && !summary && (
           <p className="mb-4 text-sm text-muted-foreground" role="status">
             Dataset totals are unavailable right now.

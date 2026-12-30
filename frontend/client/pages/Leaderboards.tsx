@@ -334,7 +334,7 @@ export default function Leaderboards() {
         {loading ? <LeaderboardsSkeleton /> : null}
 
         {error && !data ? <ErrorState error={apiError ?? error} onRetry={() => void refetch()} /> : null}
-        {error && data && !live ? <PublishedFiguresNote onRetry={() => void refetch()} /> : null}
+        {error && data && !live ? <PublishedFiguresNote /> : null}
 
         {data ? (
           <>

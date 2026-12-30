@@ -514,7 +514,6 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
   const dealTypeChartShown =
     !dealTypeSummaryLoading &&
     dealTypeSummaryLoaded &&
-    !dealTypeSummaryError &&
     dealTypeChartData.length > 0 &&
     dealTypeSeries.length > 0;
 
@@ -552,7 +551,7 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
             {/* flex + gap, not space-y: the last child is an sr-only table, and
               Tailwind 4's space-y would add a gap after the visible content. */}
             {statusSummaryError && !statusSummaryQuery.data && (
-              <PublishedFiguresNote onRetry={() => void statusSummaryQuery.refetch()} />
+              <PublishedFiguresNote />
             )}
             {renderStagedSummaryTable()}
             {renderStagedChart()}
@@ -645,7 +644,7 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
             <div className="flex flex-col gap-4">
               {/* flex + gap, not space-y: see the staged section above. */}
               {dealTypeSummaryError && !dealTypeSummaryQuery.data && (
-                <PublishedFiguresNote onRetry={() => void dealTypeSummaryQuery.refetch()} />
+                <PublishedFiguresNote />
               )}
               {renderDealTypeSummaryTable()}
               {renderDealTypeChart()}
