@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `d0aa846f`
+- Built from commit: `a9bfda76`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -615,14 +615,14 @@
 ## Surprising Connections (you probably didn't know these)
 - `basedpyright JSON Error Gate` --semantically_similar_to--> `Backend Testing Guardrails`  [INFERRED] [semantically similar]
   .github/workflows/backend-quality.yml → backend/ARCHITECTURE.md
-- `Test the connection` --references--> `get_agreements_summary()`  [INFERRED]
-  docs/docs/mcp/setup.md → backend/routes/agreements/__init__.py
-- `10.9 Phase 3: the reader (2026-10-30)` --references--> `_collect_texts()`  [INFERRED]
-  design/smart-reader.md → etl/src/etl/domain/reader_index/texts.py
 - `6.3 Payload and the anchor contract` --references--> `normalizeXmlText()`  [INFERRED]
   design/smart-reader.md → frontend/client/lib/agreement-toc-text.ts
-- `10.23 Enricher 0.10.0: run-on paragraph letters (2026-11-22)` --references--> `_runon_letters()`  [INFERRED]
-  design/smart-reader.md → etl/src/etl/domain/reader_index/outline.py
+- `Test the connection` --references--> `get_agreements_summary()`  [INFERRED]
+  docs/docs/mcp/setup.md → backend/routes/agreements/__init__.py
+- `6.4 API` --references--> `get_section()`  [INFERRED]
+  design/smart-reader.md → backend/services/agreements/reads.py
+- `3. Check the complete sections` --references--> `get_section()`  [INFERRED]
+  docs/docs/mcp/examples/research-examples.mdx → backend/services/agreements/reads.py
 
 ## Import Cycles
 - None detected.
@@ -2420,7 +2420,7 @@ Nodes (3): Progress notifications, Tool error codes, Transport
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20)` connect `xrefs.py` to `public_api.py`, `TableOfContents.tsx`, `reader-index.ts`, `10. Phases`?**
-  _High betweenness centrality (0.176) - this node is a cross-community bridge._
+  _High betweenness centrality (0.171) - this node is a cross-community bridge._
 - **Are the 3 inferred relationships involving `McpTests` (e.g. with `ExternalIdentity` and `FulltextSearchBusy`) actually correct?**
   _`McpTests` has 3 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)`, `RFC-8252` to the rest of the system?**
@@ -2428,7 +2428,7 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `test_taxonomy_aliases.py` be split into smaller, more focused modules?**
   _Cohesion score 0.11666666666666667 - nodes in this community are weakly interconnected._
 - **Why does `ReaderOutlineNode` connect `TableOfContents.tsx` to `xrefs.py`, `ref_react`, `reader-index.ts`, `use-reader-jump.ts`?**
-  _High betweenness centrality (0.155) - this node is a cross-community bridge._
+  _High betweenness centrality (0.151) - this node is a cross-community bridge._
 
 ### Low-confidence Hints
 _AMBIGUOUS edges — the extractor was unsure. Verify before acting on these._
