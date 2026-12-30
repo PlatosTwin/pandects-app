@@ -2,7 +2,7 @@ import type { KeyboardEvent } from "react";
 import type { components } from "@shared/api.gen";
 import { buildAgreementHref, withExcerpt } from "@/lib/agreement-links";
 import { isApiError } from "@/lib/api/client";
-import type { Favorite } from "@/lib/favorites-api";
+import type { Favorite, FavoriteTag } from "@/lib/favorites-api";
 
 import type { AgreementMetadata, FavoriteFilters, Filter } from "./types";
 
@@ -10,6 +10,16 @@ import type { AgreementMetadata, FavoriteFilters, Filter } from "./types";
 export function noteConflict(error: unknown): Favorite | null {
   if (!isApiError(error) || error.code !== "note_conflict") return null;
   return (JSON.parse(error.bodyText) as components["schemas"]["FavoriteNoteConflict"]).favorite;
+}
+
+type Label = Pick<FavoriteTag, "name" | "color">;
+
+/** Only the fields that the user changed, so an older tab does not undo a newer edit of the other one. */
+export function changedLabel(before: Label, after: Label): Partial<Label> {
+  return {
+    ...(after.name !== before.name && { name: after.name }),
+    ...(after.color !== before.color && { color: after.color }),
+  };
 }
 
 const FILTERS: readonly string[] = ["all", "section", "excerpt", "agreement", "tax_clause"] satisfies Filter[];

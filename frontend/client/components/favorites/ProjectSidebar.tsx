@@ -15,7 +15,7 @@ import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog"
 import { TagSwatch } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { CatalogStatus } from "./CatalogStatus";
-import { isNameSubmitKey } from "./helpers";
+import { changedLabel, isNameSubmitKey } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/api/client";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -80,7 +80,7 @@ export function ProjectSidebar({
   const { createProject, updateProject, removeProject } = useFavorites();
   const [newName, setNewName] = useState("");
   const [newColor, setNewColor] = useState<TagColor>("blue");
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<FavoriteProject | null>(null);
   const [draftName, setDraftName] = useState("");
   const [draftColor, setDraftColor] = useState<TagColor>("blue");
   const [busy, setBusy] = useState(false);
@@ -93,13 +93,13 @@ export function ProjectSidebar({
   } | null>(null);
 
   const beginEdit = (project: FavoriteProject) => {
-    setEditingId(project.id);
+    setEditing(project);
     setDraftName(project.name);
     setDraftColor(project.color);
   };
 
   const cancelEdit = () => {
-    setEditingId(null);
+    setEditing(null);
     setDraftName("");
     setDraftColor("blue");
   };
@@ -120,15 +120,14 @@ export function ProjectSidebar({
     }
   };
 
-  const handleSave = async (project: FavoriteProject) => {
+  const handleSave = async () => {
     const name = draftName.trim();
-    if (!name) return;
+    if (!name || !editing) return;
+    const patch = changedLabel(editing, { name, color: draftColor });
+    if (!Object.keys(patch).length) return cancelEdit();
     setBusy(true);
     try {
-      await updateProject(project.id, {
-        name,
-        color: draftColor,
-      });
+      await updateProject(editing.id, patch);
       cancelEdit();
     } catch (error) {
       toast({ title: "Couldn't update project", description: errorMessage(error, "Please try again."), variant: "destructive" });
@@ -216,7 +215,7 @@ export function ProjectSidebar({
             </button>
             {projects.map((project) => (
               <div key={project.id} className="rounded-md">
-                {editingId === project.id ? (
+                {editing?.id === project.id ? (
                   <div className="space-y-2 rounded-md border p-2">
                     <Input
                       aria-label={`Project name for ${project.name}`}
@@ -225,7 +224,7 @@ export function ProjectSidebar({
                       onKeyDown={(e) => {
                         if (isNameSubmitKey(e) && !busy) {
                           e.preventDefault();
-                          void handleSave(project);
+                          void handleSave();
                         }
                       }}
                       className="h-11 text-sm sm:h-8"
@@ -252,7 +251,7 @@ export function ProjectSidebar({
                         type="button"
                         size="sm"
                         className="h-11 px-3 text-xs sm:h-7 sm:px-2"
-                        onClick={() => void handleSave(project)}
+                        onClick={() => void handleSave()}
                         disabled={busy || !draftName.trim()}
                       >
                         Save

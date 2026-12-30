@@ -166,6 +166,27 @@ describe("Favorites page", () => {
   });
 
   it.each([
+    { kind: "project", open: ["Edit project Work"], write: api.patchProject, id: "p1", picker: 0 },
+    { kind: "tag", open: ["Open tag manager", "Edit tag Work"], write: api.patchTag, id: "t", picker: -1 },
+  ])("sends only the changed $kind field, so an older tab cannot undo a rename", async ({ open, write, id, picker }) => {
+    const label = { name: "Work", color: "blue", created_at: null } as const;
+    const project = { ...label, id: "p1", sort_order: 0, is_default: true };
+    api.listFavorites.mockResolvedValue([fav({})]);
+    api.listFavoriteProjects.mockResolvedValueOnce([project]);
+    api.listTags.mockResolvedValueOnce([{ ...label, id: "t" }]);
+    api.patchProject.mockResolvedValue({ ...project, name: "Renamed", color: "teal" });
+    api.patchTag.mockResolvedValue({ ...label, id: "t", name: "Renamed", color: "teal" });
+    await renderPage();
+    for (const name of open) fireEvent.click(await screen.findByRole("button", { name }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(write).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: open.at(-1) }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Use teal color" }).at(picker)!);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(write).toHaveBeenCalledExactlyOnceWith(id, { color: "teal" }));
+  });
+
+  it.each([
     { title: "Couldn't create project", open: [], field: "New project name", write: api.createProject },
     { title: "Couldn't update project", open: ["Edit project Work"], field: "Project name for Work", write: api.patchProject },
     { title: "Couldn't create tag", open: ["Add tags"], field: "New tag name", write: api.createTag },

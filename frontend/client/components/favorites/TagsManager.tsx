@@ -14,7 +14,7 @@ import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog"
 import { TagPill } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { CatalogStatus } from "./CatalogStatus";
-import { isNameSubmitKey } from "./helpers";
+import { changedLabel, isNameSubmitKey } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/api/client";
 import { type FavoriteTag, type TagColor } from "@/lib/favorites-api";
@@ -29,7 +29,7 @@ export function TagsManager({
   const { toast } = useToast();
   const { tags, tagCatalog, ensureTagsLoaded, updateTag, removeTag } = useFavorites();
   const [open, setOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingTag, setEditingTag] = useState<FavoriteTag | null>(null);
   const [draftName, setDraftName] = useState("");
   const [draftColor, setDraftColor] = useState<TagColor>("blue");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -42,23 +42,25 @@ export function TagsManager({
   }, [ensureTagsLoaded]);
 
   const beginEdit = (tag: FavoriteTag) => {
-    setEditingId(tag.id);
+    setEditingTag(tag);
     setDraftName(tag.name);
     setDraftColor(tag.color);
   };
 
   const cancelEdit = () => {
-    setEditingId(null);
+    setEditingTag(null);
     setDraftName("");
     setDraftColor("blue");
   };
 
-  const handleSave = async (tag: FavoriteTag) => {
+  const handleSave = async () => {
     const name = draftName.trim();
-    if (!name) return;
-    setBusyId(tag.id);
+    if (!name || !editingTag) return;
+    const patch = changedLabel(editingTag, { name, color: draftColor });
+    if (!Object.keys(patch).length) return cancelEdit();
+    setBusyId(editingTag.id);
     try {
-      const updated = await updateTag(tag.id, { name, color: draftColor });
+      const updated = await updateTag(editingTag.id, patch);
       onTagUpdated(updated);
       cancelEdit();
     } catch (error) {
@@ -75,7 +77,7 @@ export function TagsManager({
     try {
       await removeTag(tag.id);
       onTagDeleted(tag.id);
-      if (editingId === tag.id) cancelEdit();
+      if (editingTag?.id === tag.id) cancelEdit();
       setTagPendingDelete(null);
     } catch (error) {
       toast({ title: "Couldn't delete tag", description: errorMessage(error, "Please try again."), variant: "destructive" });
@@ -120,7 +122,7 @@ export function TagsManager({
           {tags.length > 0 && (
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {tags.map((tag) => {
-                const editing = editingId === tag.id;
+                const editing = editingTag?.id === tag.id;
                 const busy = busyId === tag.id;
                 return (
                   <div
@@ -136,7 +138,7 @@ export function TagsManager({
                           onKeyDown={(e) => {
                             if (isNameSubmitKey(e) && !busy) {
                               e.preventDefault();
-                              void handleSave(tag);
+                              void handleSave();
                             }
                           }}
                           className="h-11 text-sm sm:h-8"
@@ -163,7 +165,7 @@ export function TagsManager({
                             type="button"
                             size="sm"
                             className="h-11 px-3 text-xs sm:h-7 sm:px-2"
-                            onClick={() => void handleSave(tag)}
+                            onClick={() => void handleSave()}
                             disabled={busy || !draftName.trim()}
                           >
                             {busy ? "Saving..." : "Save"}
