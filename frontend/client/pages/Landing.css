@@ -323,7 +323,7 @@
 
 /* Holds the footer down until the example loads. */
 .example-loading { min-height: 1470px; }
-.example-failed { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding-top: 40px; }
+.example-failed { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding-block: 22px 24px; }
 
 @media (max-width: 820px) {
   .landing-inventory .split-pair { gap: 18px; }
