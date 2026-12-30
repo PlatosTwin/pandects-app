@@ -739,6 +739,19 @@ unreleased:
     A summary, detail, or suggestions text with a character that cannot be stored,
     such as NUL, now gets an invalid-arguments error. Before, the call failed with an
     internal error.
+- type: api
+  severity: notable
+  summary: 'A keyword prefix that also matches a common word finds all its sections.'
+  details: >
+    The text index leaves out common words such as "with" and "the". The phrase
+    "wit* prejudice" therefore missed sections with the words "with prejudice", and the total
+    could still say that it was exact. In phrase and all_terms, another word of the query now
+    finds the sections, and the prefix is checked in their text. This applies to
+    GET /v1/sections, GET /v1/search/agreements, and the MCP tool search_sections.
+
+    If no other word can carry the search, or in any_terms, such a prefix now gets the
+    documented 422 (an invalid-arguments error in MCP). The message names the common word.
+  migration: 'Use a longer prefix, such as withh* for withhold, or add another word.'
 
 releases:
 - version: '2026-12-26'

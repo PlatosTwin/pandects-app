@@ -161,10 +161,22 @@ def validate_text_query_syntax(text_query: str) -> None:
     _ = parse_text_search_terms(text_query)
 
 
+def _covered_stop_word(term: str) -> str | None:
+    """The stop word that a prefix term also matches: `with` for `wit*`."""
+    if not term.endswith("*"):
+        return None
+    stem = re.split("['’]", term[:-1])[-1]
+    return min((word for word in DEFAULT_INNODB_STOPWORDS if word.startswith(stem)), default=None)
+
+
 def _indexed_part(term: str) -> str | None:
     # InnoDB splits at apostrophes. Keep one indexed part per term so the
     # candidate query stays bounded. REGEXP checks the complete spelling.
+    # The index holds no stop words, so a prefix that covers one finds only a part
+    # of its matches and can never narrow the candidates.
     parts = term.replace("’", "'").split("'")
+    if _covered_stop_word(term) is not None:
+        parts.pop()
     return max(
         (
             part
@@ -189,14 +201,25 @@ def compile_boolean_text_query(text_query: str, match_mode: str) -> str:
             f"any_terms queries may contain at most {MAX_ANY_TEXT_SEARCH_TERMS} terms."
         )
     candidates: list[str] = []
+    broad_prefix: tuple[str, str] | None = None
     for term in terms:
         part = _indexed_part(term)
         if part is not None:
             candidates.append(part)
+        elif (stop_word := _covered_stop_word(term)) is not None:
+            broad_prefix = broad_prefix or (term, stop_word)
         elif match_mode != "phrase":
             raise ValueError(
                 "all_terms and any_terms require an indexed part in each term. Use phrase mode for short or stop words."
             )
+    # Another required term finds the candidates, and REGEXP then checks the prefix.
+    # any_terms has no required term, so nothing would find the stop word.
+    if broad_prefix is not None and (match_mode == "any_terms" or not candidates):
+        prefix, stop_word = broad_prefix
+        raise ValueError(
+            f"The prefix `{prefix}` also matches `{stop_word}`, a common word that the index leaves out. "
+            + ("Use a longer prefix." if match_mode == "any_terms" else "Use a longer prefix or add another word.")
+        )
     if not candidates:
         raise ValueError(
             "Phrase queries must contain at least one indexed word or word prefix."
@@ -234,15 +257,19 @@ def _whole_words(pattern: str) -> str:
 def compile_term_text_patterns(text_query: str, match_mode: str) -> list[str]:
     """Literal checks required after MATCH for an unordered term query."""
     terms = dict.fromkeys(parse_text_search_terms(text_query))
-    apostrophe_terms = [term for term in terms if "'" in term or "’" in term]
-    if not apostrophe_terms:
+    # MATCH sees one part of a term with an apostrophe, and nothing of a prefix that
+    # covers a stop word.
+    unchecked_terms = [
+        term for term in terms if "'" in term or "’" in term or _covered_stop_word(term) is not None
+    ]
+    if not unchecked_terms:
         return []
     if match_mode == "any_terms":
         # MATCH does not say which candidate was found. A plain alternative
         # can satisfy the query even if every apostrophe term is absent.
         alternatives = "|".join(map(_term_pattern, terms))
         return [_whole_words(f"(?:{alternatives})")]
-    return [_whole_words(_term_pattern(term)) for term in apostrophe_terms]
+    return [_whole_words(_term_pattern(term)) for term in unchecked_terms]
 
 
 def compile_phrase_text_pattern(text_query: str) -> str:

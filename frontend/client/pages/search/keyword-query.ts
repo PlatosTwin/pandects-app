@@ -29,8 +29,17 @@ export const TEXT_MATCH_MODE_LABELS: Record<TextMatchMode, string> = {
   any_terms: "Any word",
 };
 
+/** The common word that a prefix also matches: "with" for "wit*". The index holds none. */
+function coveredStopword(term: string): string | undefined {
+  if (!term.endsWith("*")) return undefined;
+  const stem = term.slice(0, -1).split(/['’]/u).at(-1) ?? "";
+  return Array.from(STOPWORDS).find((word) => word.startsWith(stem));
+}
+
 function isIndexedTerm(term: string): boolean {
-  return term.split(/['’]/u).some(
+  const parts = term.split(/['’]/u);
+  if (coveredStopword(term)) parts.pop();
+  return parts.some(
     (part) => Array.from(part.replace(/\*$/, "")).length >= MIN_PREFIX_CHARS && !STOPWORDS.has(part),
   );
 }
@@ -63,6 +72,10 @@ export function validateKeywordQuery(raw: string, mode: TextMatchMode): string |
   if (prefixTerms.some((term) => term.length - 1 < MIN_PREFIX_CHARS)) {
     return `Put at least ${MIN_PREFIX_CHARS} letters before *.`;
   }
+  const broadPrefix = terms.find((term) => !isIndexedTerm(term) && coveredStopword(term));
+  if (broadPrefix && (mode === "any_terms" || !terms.some(isIndexedTerm))) {
+    return `“${broadPrefix}” also matches the common word “${coveredStopword(broadPrefix)}”, which can't be searched on its own. Type more letters before *.`;
+  }
   if (mode === "phrase") {
     if (!terms.some(isIndexedTerm)) {
       return "Add a longer word: short, common words such as “the” or “of” can't be searched on their own.";
@@ -72,7 +85,7 @@ export function validateKeywordQuery(raw: string, mode: TextMatchMode): string |
   if (mode === "any_terms" && terms.length > MAX_ANY_TERMS) {
     return `“Any word” searches can use at most ${MAX_ANY_TERMS} words.`;
   }
-  if (!terms.every(isIndexedTerm)) {
+  if (!terms.every((term) => isIndexedTerm(term) || coveredStopword(term))) {
     return "“All words” and “Any word” can't match short, common words such as “the” or “of”. Remove them or use “Exact phrase”.";
   }
   return null;

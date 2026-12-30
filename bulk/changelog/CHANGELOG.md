@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-92 changes: 2 breaking, 45 notable, 45 minor.
+93 changes: 2 breaking, 46 notable, 45 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
-| API | 1 | 18 | 16 | 35 |
+| API | 1 | 19 | 16 | 36 |
 | MCP | 1 | 17 | 16 | 34 |
 | Docs | – | 1 | 7 | 8 |
 | Pipeline | – | 7 | 5 | 12 |
@@ -36,7 +36,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (45)
+### Notable (46)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -131,6 +131,14 @@ the MCP surface. Machine-readable version:
 - **API:** Tax clause reads answer 404 for an agreement or section that is not served.
 
   GET /v1/agreements/{agreement_uuid}/tax-clauses and GET /v1/sections/{section_uuid}/tax-clauses answered 200 with an empty list for an unknown ID. They now answer 404, like the other reads of one agreement or section. The MCP tools get_agreement_tax_clauses and get_section_tax_clauses return the not-found error, not extraction_status not_extracted. A served record without tax clauses still returns an empty list.
+
+- **API:** A keyword prefix that also matches a common word finds all its sections.
+
+  The text index leaves out common words such as "with" and "the". The phrase "wit* prejudice" therefore missed sections with the words "with prejudice", and the total could still say that it was exact. In phrase and all_terms, another word of the query now finds the sections, and the prefix is checked in their text. This applies to GET /v1/sections, GET /v1/search/agreements, and the MCP tool search_sections.
+
+  If no other word can carry the search, or in any_terms, such a prefix now gets the documented 422 (an invalid-arguments error in MCP). The message names the common word.
+
+  **Migration:** Use a longer prefix, such as withh* for withhold, or add another word.
 
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 
