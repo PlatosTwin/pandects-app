@@ -4,7 +4,9 @@ import type { EntityKind, EntityNamesResponse } from "@shared/entities";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useEntityNames } from "@/hooks/use-entities";
 import { cn } from "@/lib/utils";
-import "./entity-name.css";
+// Inlined: a chunk's own stylesheet adds its file name to the entry script, which is
+// at its size limit, and utility classes would grow the entry stylesheet.
+import linkStyle from "./entity-name.css?inline";
 
 /**
  * The slug of the profile for a printed name, if it has one. In a few agreements a
@@ -52,27 +54,30 @@ export function EntityLink({
   const link = useRef<HTMLAnchorElement>(null);
   const [cutOff, setCutOff] = useState(false);
   return (
-    <Tooltip
-      onOpenChange={(open) => {
-        // Where the name is clipped, the tooltip is the place to read it in full.
-        const box = open ? link.current?.closest(".truncate") : null;
-        setCutOff(Boolean(box && box.scrollWidth > box.clientWidth));
-      }}
-    >
-      <TooltipTrigger asChild>
-        <Link
-          ref={link}
-          to={`/intel/${kind}/${slug}`}
-          className={cn("entity-link", className)}
-        >
-          {children}
-        </Link>
-      </TooltipTrigger>
-      <TooltipContent>
-        {cutOff ? <span className="block font-medium">{children}</span> : null}
-        Click to see {kind} intel
-      </TooltipContent>
-    </Tooltip>
+    <>
+      <style href="entity-link" precedence="default">{linkStyle}</style>
+      <Tooltip
+        onOpenChange={(open) => {
+          // Where the name is clipped, the tooltip is the place to read it in full.
+          const box = open ? link.current?.closest(".truncate") : null;
+          setCutOff(Boolean(box && box.scrollWidth > box.clientWidth));
+        }}
+      >
+        <TooltipTrigger asChild>
+          <Link
+            ref={link}
+            to={`/intel/${kind}/${slug}`}
+            className={cn("entity-link", className)}
+          >
+            {children}
+          </Link>
+        </TooltipTrigger>
+        <TooltipContent>
+          {cutOff ? <span className="block font-medium">{children}</span> : null}
+          Click to see {kind} intel
+        </TooltipContent>
+      </Tooltip>
+    </>
   );
 }
 

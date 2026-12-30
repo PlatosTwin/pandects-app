@@ -1,4 +1,4 @@
-/* A linked company or law firm name. It loads with the pages that show one. */
+/* A linked company or law firm name. EntityName inlines it where a name is shown. */
 .entity-link {
   border-radius: 4px;
   text-decoration-line: underline;

@@ -365,7 +365,7 @@ const DYNAMIC_ROUTES = [
     pathname: "/intel/:kind/:slug",
     pattern: /^\/intel\/[^/]+\/[^/]+$/,
     title: "Company and Law Firm Intel | Pandects",
-    description: "One company's or law firm's M&A deals in Pandects, with totals by year.",
+    description: "Deals and totals for one company or law firm.",
     pageType: "WebPage",
     pageName: "Entity Intel",
     robots: NOINDEX_FOLLOW,
