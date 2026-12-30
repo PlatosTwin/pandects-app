@@ -12,6 +12,8 @@ export interface NormalizedAgreementTocRow {
 
 const NON_BREAKING_CHARS_RE = /[\u00a0\u2007\u202f\u2060\ufeff]/g;
 const TOC_HEADER_LINE_RE = /^(?:TABLE OF CONTENTS|\(?\s?continued\s?\)?|Pages?(?: No(?:s|umbers?)?\b ?\.?)?)$/i;
+/** "- iii -" at the foot of a page of the contents, in front of the first entry of the next page. */
+const TOC_FOOTER_RE = /^[-\u2013\u2014]\s?[ivxl]+\s?[-\u2013\u2014]\s+(?=\S)/;
 const TOC_HEADING_LINE_RE = /^TABLE OF /i;
 const TOC_PAGE_NUMBER_RE = /^(?:\d{1,4}|[ivxlcdm]+)$/i;
 const TOC_TRAILING_PAGE_RE = /^(?<title>.*\S)(?<gap>\s+|(?<=[.\u00b7\u2022\u2026]{3}))(?<page>\d{1,4}|[ivxlcdm]+)$/i;
@@ -115,7 +117,7 @@ function normalizeAgreementTocChunk(content: string, splitEntries: (line: string
 
   return normalized
     .split(/\n+/)
-    .flatMap((line) => splitEntries(line.trim()))
+    .flatMap((line) => splitEntries(line.trim().replace(TOC_FOOTER_RE, "")))
     .map((line) => line.trim())
     .filter(Boolean);
 }

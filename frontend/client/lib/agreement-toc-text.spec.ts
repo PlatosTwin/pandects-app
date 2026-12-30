@@ -125,6 +125,24 @@ describe("agreementTocRows", () => {
     expect(tocRows([line])).toEqual([{ kind: "entry", text, pageNumber }]);
   });
 
+  it.each([
+    ["ANNEXES Annex A Index of Terms Annex B Form of Escrow Agreement Annex C Paying Agent",
+      ["ANNEXES", "Annex A Index of Terms", "Annex B Form of Escrow Agreement", "Annex C Paying Agent"]],
+    ["Disclosure Schedule 3.2 Options Disclosure Schedule 3.9 Changes Disclosure Schedule 3.10(a) Contracts",
+      ["Disclosure Schedule 3.2 Options", "Disclosure Schedule 3.9 Changes", "Disclosure Schedule 3.10(a) Contracts"]],
+    // The labels do not go up, so they can be parts of titles.
+    ["Changes to Schedule 3.9 and Schedule 3.2 and Schedule 3.1", ["Changes to Schedule 3.9 and Schedule 3.2 and Schedule 3.1"]],
+  ])("splits a list of schedules that runs on one line: %j", (line, rows) => {
+    expect(tocRows([line]).map((row) => row.text)).toEqual(rows);
+  });
+
+  it("drops the page footer of the contents in front of an entry", () => {
+    expect(tocRows(["- iii - Section 8.12 Governing Law 61", "\u2013 iv \u2013 EXHIBITS"])).toEqual([
+      { kind: "entry", text: "Section 8.12 Governing Law", pageNumber: "61" },
+      { kind: "entry", text: "EXHIBITS" },
+    ]);
+  });
+
   it("gives an article the page number printed on the next line", () => {
     expect(tocRows(["ARTICLE I", "1", "DEFINITIONS", "2"])).toEqual([
       { kind: "entry", text: "ARTICLE I", pageNumber: "1" },

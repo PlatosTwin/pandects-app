@@ -21,6 +21,7 @@ const SECTION_RE = /^(Section\s+)?(\d{1,3}(?:\.\d{1,3})*)(?![\d(])(?:\.(?!\d))?/
 /** "Exhibit B-2" and "Schedule 3.1(e)", but not "Schedule Updates", "SCHEDULE OF" or the form "Schedule 13D". */
 const ATTACHMENT_RE =
   /^(?:Annex|Exhibit|Schedule|Appendix) (?!1[34][DEFG]\b)["\u201c]?(?:\d+(?:\.\d+)*|([A-Z])\1?\d*|[IVX]+)(?:[-.]?[A-Z\d]+)*(?:\([A-Za-z\d]+\))*(?![A-Za-z\d])["\u201d]?/i;
+const ATTACHMENTS_RE = /(?<![^\s])(?:Disclosure )?(Annex|Exhibit|Schedule|Appendix) ((?:\d+|[A-Z]{1,2}\d*|[IVX]+)(?:[-.][A-Z\d]+)*(?:\([A-Za-z\d]+\))*)(?![A-Za-z\d])/gi;
 const ATTACHMENT_LIST_RE = /^(?:(?:LIST|TABLE|INDEX) OF )?(?:EXHIBITS|SCHEDULES|ANNEXES|APPENDICES)(?:,? (?:AND|&) (?:EXHIBITS|SCHEDULES|ANNEXES))?:?$/i;
 const REFERENCE =
   "(?:(?:Sections?|Article|Annex|Exhibit|Schedule|Appendix)\\s+(?:\\d+(?:\\.\\d+)*[A-Z]?|[IVXLCDM]+|[A-Z])(?:\\s?\\([A-Za-z\\d]+\\))*|Preamble|Recitals?|Introduction)";
@@ -80,6 +81,17 @@ function listsSections(line: string): boolean {
   return places.length > 2 && places.every((place, i) => i === 0 || place > places[i - 1]);
 }
 
+/** "SCHEDULES PAGE Schedule 1.1(a) Liens Schedule 1.1(b) Knowledge Schedule 3.1 Debt": the labels only go up. */
+function listsAttachments(line: string): boolean {
+  const last = new Map<string, string>();
+  const places = [...line.matchAll(ATTACHMENTS_RE)];
+  return places.length > 2 && places.every(([, word, place]) => {
+    const before = last.get(word.toUpperCase());
+    last.set(word.toUpperCase(), place);
+    return before === undefined || before.localeCompare(place, "en", { numeric: true }) < 0;
+  });
+}
+
 /** Splits lines into entries. It keeps the last number, because an article can continue on the next line. */
 export function createTocEntrySplitter(): (line: string) => string[] {
   let last: number[] = [0];
@@ -91,6 +103,7 @@ export function createTocEntrySplitter(): (line: string) => string[] {
     const opening = readLabel(line);
     const endsInReference = REFERENCE_END_RE.test(line.replace(PAGE_RE, ""));
     const isSectionList = (opening?.kind === "section" || !endsInReference) && listsSections(line);
+    const isAttachmentList = (!opening || opening.kind === "attachment") && listsAttachments(line);
     // The terms are in alphabetical order, and their references are not in order.
     const first = references.length > 1 && readLabel(references[0][0].trim());
     const isIndex = first !== false && !opening && endsInReference &&
@@ -118,6 +131,7 @@ export function createTocEntrySplitter(): (line: string) => string[] {
       if (LEADER_REFERENCE_RE.test(tail)) return next ?? true;
       if (isIndex && REFERENCE_END_RE.test(tail)) return /^["\u201c'\u2018A-Z\d]/.test(after) && (next ?? true);
       if (isSectionList && /^Section\s+\d+\.\d/i.test(after)) return !INSIDE_TITLE_RE.test(tail) && (next ?? true);
+      if (isAttachmentList && after.search(ATTACHMENTS_RE) === 0) return !INSIDE_TITLE_RE.test(tail) && (next ?? true);
       if (!next) return false;
       // The page number of the entry before, at the start of a line.
       if (!label && ONLY_PAGE_RE.test(before)) return next;
