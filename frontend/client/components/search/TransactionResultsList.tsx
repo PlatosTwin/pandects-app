@@ -104,9 +104,9 @@ function DealStatus({ status }: { status: string | null }) {
   );
 }
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+function Fact({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
   return (
-    <div className="min-w-0">
+    <div className={cn("min-w-0", className)}>
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="wrap-anywhere text-sm tabular-nums text-foreground">{children}</dd>
     </div>
@@ -188,14 +188,12 @@ function DealDetails({
               <CounselNames names={result.target_counsel} />
             </Fact>
           )}
-          <div className="col-span-2">
-            <Fact label="Target industry">{formatIndustry(result.target_industry, result.target_industry_label) ?? DASH}</Fact>
-          </div>
-          <div className="col-span-2">
-            <Fact label="Acquirer industry">
-              {formatIndustry(result.acquirer_industry, result.acquirer_industry_label) ?? DASH}
-            </Fact>
-          </div>
+          <Fact label="Target industry" className="col-span-2">
+            {formatIndustry(result.target_industry, result.target_industry_label) ?? DASH}
+          </Fact>
+          <Fact label="Acquirer industry" className="col-span-2">
+            {formatIndustry(result.acquirer_industry, result.acquirer_industry_label) ?? DASH}
+          </Fact>
         </dl>
         {showPanel ? (
           <div className="min-w-0">

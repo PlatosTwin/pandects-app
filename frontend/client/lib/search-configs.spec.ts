@@ -85,6 +85,34 @@ describe("Search CSV", () => {
     expect(deal.split(",")[1]).toBe(`"'@name"`);
   });
 
+  it("exports the section text a reader sees, not its XML", () => {
+    const row = SEARCH_CONFIGS.sections.csv.toRow({
+      xml: '<text>(a) The “Fee” &amp; costs.</text><page>87</page><pageUUID>17b9709c-ff12</pageUUID><text>(b) No &quot;waiver&quot;.</text>',
+      section_uuid: "s", agreement_uuid: "a",
+    } as SearchResult);
+    expect(row).toBe(',,,,,"(a) The “Fee” & costs.\n(b) No ""waiver"".",s,a');
+  });
+
+  it("adds industry names after the existing deal columns and leaves unknown values empty", () => {
+    const { headers, toRow } = DEALS_SEARCH_CONFIG.csv;
+    const cells = (deal: Partial<TransactionSearchResult>) =>
+      Object.fromEntries(toRow(deal as TransactionSearchResult).split(",").map((cell, i) => [headers[i], cell]));
+    expect(headers.slice(-3)).toEqual(["Agreement UUID", "Target Industry Name", "Acquirer Industry Name"]);
+    expect(cells({
+      deal_type: "tender_offer", deal_status: "complete", target_industry: "5112", target_industry_label: "Software Publishers",
+      acquirer_industry: "33", acquirer_industry_label: "Manufacturing",
+    })).toMatchObject({
+      "Deal Type": '"Tender Offer"', "Deal Status": '"Complete"',
+      "Target Industry": '"5112"', "Target Industry Name": '"Software Publishers"',
+      "Acquirer Industry": '"33"', "Acquirer Industry Name": '"Manufacturing"',
+    });
+    const unknown = cells({
+      deal_type: null, deal_status: null, attitude: null, purpose: null, transaction_consideration: null,
+      target_industry: null, target_industry_label: null, agreement_uuid: "a",
+    });
+    expect(Object.entries(unknown).filter(([, cell]) => cell)).toEqual([["Agreement UUID", "a"]]);
+  });
+
   it.each([123456789, 123123456, 1000000.75, -42.5, 0, null])("keeps the raw price %s and ISO dates", (amount) => {
     const row = DEALS_SEARCH_CONFIG.csv.toRow({
       transaction_price_total: amount,

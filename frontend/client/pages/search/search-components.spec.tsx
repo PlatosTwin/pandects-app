@@ -86,18 +86,34 @@ describe("range resets", () => {
 
   it("drops an implicit minimum but keeps an explicit $0 when removing a price ceiling", async () => {
     const change = renderRanges();
-    await choose("Total value to", "$1B");
+    await choose("Total value to", "under $1B");
     await choose("Total value to", "Max");
     expect(change).toHaveBeenLastCalledWith("transaction_price_total", []);
     await choose("Total value from", "$0");
-    await choose("Total value to", "$1B");
+    await choose("Total value to", "under $1B");
     await choose("Deal value component", "Cash value");
-    await choose("Cash value to", "$1B");
+    await choose("Cash value to", "under $1B");
     await choose("Cash value to", "Max");
     expect(change).toHaveBeenLastCalledWith("transaction_price_cash", []);
     await choose("Deal value component", /^Total deal value/);
     await choose("Total value to", "Max");
     expect(change).toHaveBeenLastCalledWith("transaction_price_total", TRANSACTION_PRICE_OPTIONS);
+  });
+
+  it("says that the chosen upper value limit is not included", () => {
+    renderRanges({ transaction_price_total: ["1B - 2B", "2B - 5B"] });
+    expect(screen.getByRole("combobox", { name: "Total value from" }).textContent).toBe("$1B");
+    expect(screen.getByRole("combobox", { name: "Total value to" }).textContent).toBe("under $5B");
+    expect(screen.getByText("to under")).toBeTruthy();
+  });
+
+  it("finds an upper value limit by its typed amount", async () => {
+    renderRanges();
+    const limit = screen.getByRole("combobox", { name: "Total value to" });
+    fireEvent.keyDown(limit, { key: "ArrowDown" });
+    await screen.findByRole("option", { name: "under $10B" });
+    for (const key of "$10B") fireEvent.keyDown(document.activeElement!, { key });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("option", { name: "under $10B" })));
   });
 
   it("can clear one-sided ranges after reopening filters from a link", async () => {
@@ -175,7 +191,7 @@ describe("SearchSidebar", () => {
   });
 
   it.each([
-    ["to", "100M - 250M", "$100M", "$500M", ["100M - 250M", "250M - 500M"]],
+    ["to", "100M - 250M", "under $100M", "under $500M", ["100M - 250M", "250M - 500M"]],
     ["from", "100M - 250M", "$250M", "$0", ["0 - 100M", "100M - 250M"]],
     ["from", "20B+", null, "Min", []],
   ] as const)("changes the %s bound for %s without widening across a conflict", async (bound, bucket, conflict, choice, expected) => {
@@ -624,6 +640,14 @@ describe("TransactionResultsList (deals table)", () => {
     fireEvent.click(within(first).getByRole("button", { name: `Show details for ${target}` }));
     expect(partyCells()).toEqual(closed);
     expect(screen.getByText("Why this matched").closest("td")?.colSpan).toBe(header.cells.length);
+  });
+
+  it("groups each deal fact directly under the description list, as assistive technology expects", () => {
+    renderDeals();
+    fireEvent.click(screen.getByRole("button", { name: "Show details for Target Co" }));
+    const facts = [...screen.getByText("Acquirer industry").closest("dl")!.children];
+    expect(facts.length).toBeGreaterThan(10);
+    for (const fact of facts) expect([...fact.children].map((child) => child.tagName)).toEqual(["DT", "DD"]);
   });
 
   it("keeps phone selection and agreement actions separate from opening details", () => {

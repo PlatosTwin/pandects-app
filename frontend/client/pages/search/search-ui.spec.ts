@@ -24,7 +24,6 @@ import {
   loadRecentSearches,
   resetFieldsPatch,
   saveRecentSearch,
-  sectionXmlToPlainText,
   summarizeYearRange,
   yearsBetween,
 } from "./search-ui";
@@ -126,18 +125,18 @@ describe("ranges", () => {
 
   it("maps a value range onto the API's buckets", () => {
     expect(bucketsBetween("100M - 250M", "500M - 750M")).toEqual(["100M - 250M", "250M - 500M", "500M - 750M"]);
-    expect(formatBucketRange("100M - 250M", "750M - 1B")).toBe("$100M – $1B");
+  });
+
+  it("states that a value range leaves out its upper limit", () => {
+    // The API's buckets hold their lower limit and stop just before the upper one.
+    expect(formatBucketRange("100M - 250M", "750M - 1B")).toBe("$100M to under $1B");
+    expect(formatBucketRange("1B - 2B", "2B - 5B")).toBe("$1B to under $5B");
+    expect(formatBucketRange("0 - 100M", "0 - 100M")).toBe("$0 to under $100M");
     expect(formatBucketRange("5B - 10B", "20B+")).toBe("$5B+");
   });
 });
 
 describe("section text and grouping", () => {
-  it("renders section XML as plain paragraphs without page markers", () => {
-    const xml =
-      "<text>(a) First &amp; part.</text><page>87</page><pageUUID>ba25-uuid</pageUUID><text>(b) Second.</text>";
-    expect(sectionXmlToPlainText(xml)).toBe("(a) First & part.\n(b) Second.");
-  });
-
   it("collapses repeated taxonomy segments", () => {
     expect(collapseTaxonomyPath(["Other / Unclassified", "Other / Unclassified", "Other / Unclassified"])).toEqual([
       "Other / Unclassified",

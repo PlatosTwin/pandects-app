@@ -8,23 +8,28 @@ import { DraftOwnerContext } from "@/hooks/use-draft-owner";
 
 const state = vi.hoisted(() => ({
   status: "anonymous",
+  user: { id: "first", email: "first@example.com" },
   mobile: false,
   submit: vi.fn(),
   toast: vi.fn(),
   retrySession: vi.fn(),
 }));
-vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ status: state.status, retrySession: state.retrySession }) }));
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ status: state.status, user: state.user, retrySession: state.retrySession }) }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => state.mobile }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: state.toast }) }));
 vi.mock("@/lib/auth-api", () => ({ flagAsInaccurate: state.submit }));
 
 const path = "/search?year=2024#section";
 
-function report(owner: number) {
+const account = 0;
+function signIn(id: string) {
+  state.user = { id, email: `${id}@example.com` };
+}
+function report(owner: number, section = "part") {
   return (
     <MemoryRouter initialEntries={[path]}>
       <DraftOwnerContext.Provider value={owner}>
-        <FlagAsInaccurateButton source="search_result" agreement_uuid="deal" section_uuid="part" />
+        <FlagAsInaccurateButton source="search_result" agreement_uuid="deal" section_uuid={section} />
       </DraftOwnerContext.Provider>
     </MemoryRouter>
   );
@@ -38,7 +43,7 @@ function openReport(status: string, mobile: boolean) {
   });
   state.status = status;
   state.mobile = mobile;
-  const page = render(report(0));
+  const page = render(report(account));
   const trigger = screen.getByRole("button", { name: "Report an issue" });
   fireEvent.click(trigger);
   return { trigger, page };
@@ -46,6 +51,7 @@ function openReport(status: string, mobile: boolean) {
 
 afterEach(() => {
   cleanup();
+  signIn("first");
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
@@ -54,7 +60,8 @@ describe.each([true, false])("report an issue (mobile=%s)", (mobile) => {
   it("discards an unsent report when the account changes", () => {
     const { page } = openReport("authenticated", mobile);
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "personal notes" } });
-    page.rerender(report(1));
+    signIn("second");
+    page.rerender(report(account + 1));
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Report an issue" }));
     expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("");
@@ -130,15 +137,48 @@ describe.each([true, false])("report an issue (mobile=%s)", (mobile) => {
     expect(state.toast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: "Flag submitted" }));
   });
 
-  it("clears a dismissed draft and restores focus to the report button", async () => {
-    const { trigger } = openReport("authenticated", mobile);
+  it("keeps a dismissed draft for the same item until it is sent, and restores focus to the report button", async () => {
+    state.submit.mockResolvedValueOnce({});
+    const { trigger, page } = openReport("authenticated", mobile);
+    const dismiss = () => fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" });
+    const text = () => screen.getByRole<HTMLTextAreaElement>("textbox").value;
     fireEvent.click(screen.getByRole("checkbox", { name: "Incorrect metadata" }));
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Draft" } });
-    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" });
+    dismiss();
     await waitFor(() => expect(document.activeElement).toBe(trigger));
-    fireEvent.click(trigger);
+
+    // On phones the button sits in a menu, so it can unmount before the user comes back.
+    page.unmount();
+    const other = render(report(account, "other"));
+    fireEvent.click(screen.getByRole("button", { name: "Report an issue" }));
+    expect(text()).toBe("");
+    other.unmount();
+    render(report(account));
+    fireEvent.click(screen.getByRole("button", { name: "Report an issue" }));
+    expect(text()).toBe("Draft");
+    expect(screen.getByRole("checkbox", { name: "Incorrect metadata" }).getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(state.submit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: "Draft" }));
+    fireEvent.click(screen.getByRole("button", { name: "Report an issue" }));
+    expect(text()).toBe("");
+  });
+
+  it("never shows one account's draft to the next account, even when the owner number starts again", () => {
+    const { page } = openReport("authenticated", mobile);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "personal notes" } });
+    page.unmount();
+    // The app-level error screen remounts the session, so the count of owners starts again.
+    signIn("second");
+    const next = render(report(account));
+    fireEvent.click(screen.getByRole("button", { name: "Report an issue" }));
     expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("");
-    expect(screen.getByRole("button", { name: "Submit" }).hasAttribute("disabled")).toBe(true);
-    expect(state.submit).not.toHaveBeenCalled();
+    next.unmount();
+    // The first account's text is gone, not stored for its next session.
+    signIn("first");
+    render(report(account));
+    fireEvent.click(screen.getByRole("button", { name: "Report an issue" }));
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("");
   });
 });

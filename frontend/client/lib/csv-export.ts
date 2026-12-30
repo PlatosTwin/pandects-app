@@ -3,6 +3,7 @@ import { toast } from "@/hooks/use-toast";
 import type { SearchAccessTier, SearchPageResponse } from "@/hooks/use-search";
 import { displayableTotal } from "@/lib/search-count";
 import { formatCount } from "@/lib/format-utils";
+import { localDateStamp } from "@/lib/local-date";
 
 /** Page size requested while exporting; the API clamps it to the caller's tier max. */
 export const CSV_EXPORT_PAGE_SIZE = 100;
@@ -195,8 +196,10 @@ export function downloadCsvFile(
   lines: string[],
 ): void {
   const csv = [headers.join(","), ...lines].join("\n");
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  downloadBlob(blob, `${filenameStem}_${new Date().toISOString().split("T")[0]}.csv`);
+  // Without the byte-order mark, Excel reads the file in a legacy encoding and
+  // breaks curly quotes.
+  const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8;" });
+  downloadBlob(blob, `${filenameStem}_${localDateStamp()}.csv`);
 }
 
 /** Tell the user when an export holds fewer rows than the search matched. */

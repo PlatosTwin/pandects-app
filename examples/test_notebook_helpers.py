@@ -289,6 +289,37 @@ class NotebookExamples(unittest.TestCase):
                     self.assertTrue(eligible([label], states, label))
                     self.assertFalse(eligible(["other"], states, label))
 
+    def test_jurisdiction_names_that_share_words_stay_apart(self):
+        ns = load_helpers("governing_law", {
+            "US_STATES", "FOREIGN_JURISDICTIONS", "JURISDICTIONS", "canon_unique", "_state_canon", "_state_re",
+        })
+        for text, expected in [
+            ("the laws of the British Virgin Islands", ["British Virgin Islands"]),
+            ("the BVI Business Companies Act", ["British Virgin Islands"]),
+            ("the Province of British Columbia and the federal laws of Canada", ["Canada"]),
+            ("the Province of Ontario", ["Canada"]),
+            ("the Province of Québec", ["Canada"]),
+            ("the laws of the Cayman Islands", ["Cayman Islands"]),
+            ("the Cayman Companies Act", ["Cayman Islands"]),
+            ("the laws of Bermuda", ["Bermuda"]),
+            ("the laws of England and Wales", ["England and Wales"]),
+            ("the courts of England", ["England and Wales"]),
+            ("shall be governed by English law", ["England and Wales"]),
+            ("The language of the arbitration shall be English", ["N/A"]),
+            ("the laws of Northern Ireland", ["Northern Ireland"]),
+            ("the laws of Ireland", ["Ireland"]),
+            ("the laws of Great Britain", ["United Kingdom"]),
+            ("New Jersey law", ["New Jersey"]),
+            ("the laws of Jersey", ["Jersey (Channel Islands)"]),
+            ("the State of New Mexico", ["New Mexico"]),
+            ("the laws of the Netherlands Antilles", ["Netherlands Antilles"]),
+            ("the laws of the Republic of Korea", ["South Korea"]),
+            ("the Commonwealth of Puerto Rico", ["Puerto Rico"]),
+            ("the State of West Virginia", ["West Virginia"]),
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(ns["canon_unique"](ns["_state_re"].findall(text)), expected)
+
     def test_governing_law_posterior_uses_the_single_jurisdiction_chart_sample(self):
         ns = load_helpers("governing_law", {
             "US_STATES", "FOREIGN_JURISDICTIONS", "JURISDICTIONS", "has_one_jurisdiction",
