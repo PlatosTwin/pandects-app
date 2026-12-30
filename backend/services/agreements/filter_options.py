@@ -13,7 +13,7 @@ from backend.services.filtering import agreement_is_public_eligible_expr, escape
 from backend.models.main_db import xml_latest_ok_filter
 from backend.services import taxonomy_service
 from backend.services.reference_labels import industry_labels_for
-from backend.core.runtime_utils import row_mapping_as_dict
+from backend.core.runtime_utils import row_mapping_as_dict, to_int
 
 
 # ---------------------------------------------------------------------------
@@ -81,6 +81,23 @@ def filter_options_payload(deps: AgreementsDeps, requested_fields: tuple[str, ..
     if "clause_types" in requested_fields:
         payload["clause_types"] = clause_types_tree()
     return payload
+
+
+def filter_option_counts(deps: AgreementsDeps, fields: tuple[str, ...]) -> dict[str, int]:
+    """How many values each field of the filter-option summary has."""
+    rows = deps.db.session.execute(
+        text(
+            f"""
+            SELECT field_name, COUNT(*)
+            FROM {deps._schema_prefix()}agreement_filter_option_summary
+            WHERE field_name IN :field_names
+            GROUP BY field_name
+            """
+        ).bindparams(bindparam("field_names", expanding=True)),
+        {"field_names": list(fields)},
+    ).all()
+    counts = {cast(str, field_name): to_int(count) for field_name, count in rows}
+    return {field: counts.get(field, 0) for field in fields}
 
 
 def filter_option_values(

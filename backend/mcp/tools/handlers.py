@@ -42,7 +42,9 @@ from backend.mcp.tools.args_schemas import (
 from backend.mcp.tools.constants import (
     _FILTER_OPTION_PARAMETERS,
     _FILTER_OPTIONS_FIELDS,
+    _FILTER_OPTIONS_NAME_FIELDS,
     _TRANSACTION_PRICE_BUCKET_OPTIONS,
+    _TRENDS_SECTIONS_ALL,
     _TRENDS_SECTIONS_DEFAULT,
 )
 from backend.mcp.tools.dispatch import McpToolResult, _require_scope, _validate_payload
@@ -93,7 +95,7 @@ from backend.services.agreements_service import (
     get_section,
     row_to_agreement_metadata,
 )
-from backend.services.agreements.filter_options import live_filter_options
+from backend.services.agreements.filter_options import filter_option_counts, live_filter_options
 from backend.services.agreements.sources import agreement_sources
 from backend.services.dumps import with_dump_version
 from backend.services.reference_labels import industry_labels_from, naics_label_by_code
@@ -1565,8 +1567,12 @@ def _list_filter_options(
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
     requested_fields = cast(list[str], _validate_payload(McpFilterOptionsArgsSchema(), payload)["fields"])
-    selected_fields = tuple(requested_fields) if requested_fields else _FILTER_OPTIONS_FIELDS
+    selected_fields = tuple(requested_fields) or tuple(
+        field for field in _FILTER_OPTIONS_FIELDS if field not in _FILTER_OPTIONS_NAME_FIELDS
+    )
     payload_out: dict[str, object] = {}
+    if not requested_fields:
+        payload_out["omitted_fields"] = filter_option_counts(deps, _FILTER_OPTIONS_NAME_FIELDS)
     live_fields: list[str] = []
     for field_name in _FILTER_OPTIONS_FIELDS:
         if field_name not in selected_fields:
@@ -1700,12 +1706,15 @@ def _get_agreement_trends(
     _require_scope(principal, "agreements:search")
     parsed_args = _validate_payload(McpAgreementTrendsArgsSchema(), payload)
     sections: list[str] = [s for s in cast(list[str], parsed_args["sections"]) if s]
-    if not sections:
+    omitted_sections: tuple[str, ...] = ()
+    if not payload.get("sections"):
         sections = list(_TRENDS_SECTIONS_DEFAULT)
+        omitted_sections = tuple(name for name in _TRENDS_SECTIONS_ALL if name not in sections)
     response = _agreement_trends_payload(
         deps,
         reference_data_deps=reference_data_deps,
         sections=sections,
+        omitted_sections=omitted_sections,
         year_min=cast("int | None", parsed_args.get("year_min")),
         year_max=cast("int | None", parsed_args.get("year_max")),
     )

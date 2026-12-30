@@ -799,6 +799,16 @@ unreleased:
     deal_status "completed", and the tool that finds the valid value. list_agreements and
     search_tax_clauses can now return an interpretation without a taxonomy filter. The
     results did not change.
+- type: mcp
+  severity: notable
+  summary: 'The default answers of MCP list_filter_options and get_agreement_trends are much smaller.'
+  details: >
+    Without fields, list_filter_options no longer returns the long name lists: targets,
+    acquirers, target_counsels, and acquirer_counsels. The new omitted_fields gives the number
+    of values in each. Without sections, get_agreement_trends returns ownership only, and no longer
+    target_industries. The new omitted_sections gives the number of rows in each section left
+    out. The default answers fell from about 750,000 and 426,000 characters to about 30,000 each.
+  migration: 'Name the lists or sections that you need in fields or sections, for example {"sections": ["ownership", "target_industries"]}.'
 
 releases:
 - version: '2026-12-26'

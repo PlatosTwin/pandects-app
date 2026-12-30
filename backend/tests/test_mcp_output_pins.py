@@ -41,6 +41,7 @@ MCP_CASES: tuple[tuple[str, str, dict[str, object]], ...] = (
     ("batch", "get_agreements_batch", {"agreement_uuids": ["a5", "a1", "missing"]}),
     ("search_sections_metadata", "search_sections", {"standard_id": ["2.1"], "metadata": ["target_industry", "acquirer_industry"]}),
     ("trends", "get_agreement_trends", {}),
+    ("trends_industries", "get_agreement_trends", {"sections": ["target_industries"]}),
 )
 
 # (pin name, REST path)

@@ -24,7 +24,7 @@ job:
 concepts), get_clause_taxonomy, get_tax_clause_taxonomy. Labels cover part of the \
 agreements: a taxonomy filter returns only labeled agreements, so a missing result does not \
 mean that the clause is absent.
-- Valid filter values: list_filter_options (counsel, industries, deal types, price \
+- Valid filter values: list_filter_options (industries, deal types, price \
 buckets), get_counsel_catalog (law firms), get_naics_catalog (industry codes).
 - Find agreements: search_agreements (exploratory), list_agreements (exact filters, \
 cursor paging, exports), get_agreement, get_agreements_batch.

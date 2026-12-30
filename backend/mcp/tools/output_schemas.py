@@ -866,6 +866,11 @@ def _list_filter_options_output_schema() -> dict[str, object]:
         "retrieval_parameter_map": {"type": "object", "additionalProperties": {"type": "string"}},
         "field_metadata": {"type": "object", "additionalProperties": _filter_option_metadata_schema()},
         "industry_labels": {"type": "object", "additionalProperties": {"type": "string"}},
+        "omitted_fields": {
+            "type": "object",
+            "additionalProperties": {"type": "integer"},
+            "description": "Name lists that a call without fields leaves out, with the number of values in each.",
+        },
     }
     for field_name in _FILTER_OPTIONS_FIELDS:
         properties[field_name] = _array_of({"type": "string"})
@@ -1036,6 +1041,11 @@ def _agreement_trends_output_schema() -> dict[str, object]:
     return _object_schema(
         {
             "sections_returned": _array_of({"type": "string"}),
+            "omitted_sections": {
+                "type": "object",
+                "additionalProperties": {"type": "integer"},
+                "description": "Sections that a call without sections leaves out, with the number of rows in each.",
+            },
             "year_filter": _object_schema(
                 {
                     "year_min": {"type": ["integer", "null"]},

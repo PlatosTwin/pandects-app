@@ -6001,7 +6001,8 @@
                 "target_pes",
                 "acquirer_pes"
               ]
-            }
+            },
+            "description": "Groups to return. Omit for every group except the long name lists (targets, acquirers, target_counsels, acquirer_counsels), which you request by name."
           }
         },
         "additionalProperties": false
@@ -6228,6 +6229,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "omitted_fields": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Name lists that a call without fields leaves out, with the number of values in each.",
+            "type": "object"
           }
         },
         "additionalProperties": false,
@@ -8184,7 +8192,7 @@
                 "naics_catalog"
               ]
             },
-            "description": "Subset of trend sections to return. Valid values: ownership, target_industries, pairings, naics_catalog. Defaults to [ownership, target_industries]. pairings (every industry-by-industry cell) and naics_catalog (the full NAICS hierarchy) are large; request them explicitly, or call get_naics_catalog for the catalog."
+            "description": "Trend sections to return: ownership (the default), target_industries, pairings (every industry-by-industry cell), and naics_catalog (the full NAICS hierarchy, as in get_naics_catalog). target_industries and pairings have over a thousand rows of 100 to 200 characters each. Narrow target_industries with year_min and year_max."
           },
           "year_min": {
             "type": [
@@ -8517,6 +8525,13 @@
             "required": [
               "naics"
             ]
+          },
+          "omitted_sections": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Sections that a call without sections leaves out, with the number of rows in each.",
+            "type": "object"
           }
         },
         "additionalProperties": false,
@@ -8670,7 +8685,7 @@
     {
       "name": "discover agreements by counsel",
       "steps": [
-        "list_filter_options",
+        "get_counsel_catalog",
         "search_agreements",
         "get_agreement"
       ]

@@ -514,11 +514,11 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="list_filter_options",
             title="List filter values",
-            description="List the valid values for every filter you can apply on search/list tools (counsels, industries, deal types, consideration, price buckets, PE flags, and more). The returned payload also includes retrieval_parameter_map, which maps each catalog key to the exact argument name used by the retrieval tools.",
+            description="List the valid values for the filters of the search/list tools (industries, deal types, consideration, price buckets, PE flags, and more). The long name lists (targets, acquirers, target_counsels, acquirer_counsels) come back only when you name them in `fields`: together they hold more than 700,000 characters. `omitted_fields` gives the number of values in each. For one firm use get_counsel_catalog(query=...), and for one company search_agreements(query=...). The returned payload also includes retrieval_parameter_map, which maps each catalog key to the exact argument name used by the retrieval tools.",
             input_schema=_schema_input_schema(McpFilterOptionsArgsSchema()),
             output_schema=_list_filter_options_output_schema(),
             examples=(
-                {"description": "List valid counsel filter values.", "arguments": {"fields": ["target_counsels", "acquirer_counsels"]}},
+                {"description": "List valid industry filter values.", "arguments": {"fields": ["target_industries", "acquirer_industries"]}},
                 {"description": "Inspect deal-status and transaction-price filter catalogs.", "arguments": {"fields": ["deal_statuses", "transaction_price_totals"]}},
             ),
             response_examples=(
@@ -847,12 +847,12 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="get_agreement_trends",
             title="Deal trends by year",
-            description="Pre-aggregated year-over-year trends for the corpus: ownership mix (public/private/PE), buyer-type mix, and target/acquirer industry distributions. Use `sections` to request only the parts you need; defaults to [ownership, target_industries]. Pass year_min/year_max to slice the per-year arrays to a window instead of returning every year (the buyer-type matrix aggregates across all years and is unaffected). The large `pairings` (every industry-by-industry cell) and `naics_catalog` sections are opt-in. Use for quick macro context; use list_agreements for row-level breakdowns.",
+            description="Pre-aggregated year-over-year trends for the corpus: ownership mix (public/private/PE), buyer-type mix, and target/acquirer industry distributions. Use `sections` to request only the parts you need; defaults to [ownership]. The other sections are opt-in, and `omitted_sections` gives the number of rows in each: `target_industries` (one row per year and industry) and `pairings` (every industry-by-industry cell) hold more than 150,000 characters each, and `naics_catalog` repeats get_naics_catalog. Pass year_min/year_max to slice the per-year arrays to a window instead of returning every year (the buyer-type matrix aggregates across all years and is unaffected). Use for quick macro context; use list_agreements for row-level breakdowns.",
             input_schema=_schema_input_schema(McpAgreementTrendsArgsSchema()),
             output_schema=_agreement_trends_output_schema(),
             examples=(
-                {"description": "Inspect ownership and industry trends (default sections).", "arguments": {}},
-                {"description": "Fetch only the ownership mix.", "arguments": {"sections": ["ownership"]}},
+                {"description": "Fetch the ownership mix (the default section).", "arguments": {}},
+                {"description": "Target industries for a recent window.", "arguments": {"sections": ["target_industries"], "year_min": 2024}},
                 {"description": "Ownership trends for a recent window only.", "arguments": {"sections": ["ownership"], "year_min": 2022, "year_max": 2025}},
                 {"description": "Include the industry-by-industry pairing matrix.", "arguments": {"sections": ["target_industries", "pairings"]}},
             ),
@@ -1265,7 +1265,7 @@ def _server_capabilities_payload(
         result["workflows"] = [
             {
                 "name": "discover agreements by counsel",
-                "steps": ["list_filter_options", "search_agreements", "get_agreement"],
+                "steps": ["get_counsel_catalog", "search_agreements", "get_agreement"],
             },
             {
                 "name": "sample clause language by taxonomy",

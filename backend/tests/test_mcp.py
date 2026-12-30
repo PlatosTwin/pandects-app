@@ -619,6 +619,19 @@ class McpFixtureCase(MainDbTestCase):
                 )
                 conn.execute(
                     text(
+                        "CREATE TABLE IF NOT EXISTS agreement_filter_option_summary ("
+                        "field_name TEXT NOT NULL, option_value TEXT NOT NULL, agreement_count INTEGER NOT NULL)"
+                    )
+                )
+                conn.execute(
+                    text(
+                        "INSERT INTO agreement_filter_option_summary (field_name, option_value, agreement_count) VALUES "
+                        "('targets', 'Target A', 1), ('targets', 'Target B', 1), ('acquirers', 'Acquirer A', 1), "
+                        "('target_counsels', 'Skadden, Arps, Slate, Meagher & Flom LLP', 1), ('purposes', 'strategic', 2)"
+                    )
+                )
+                conn.execute(
+                    text(
                         "CREATE TABLE IF NOT EXISTS agreement_industry_pairing_summary ("
                         "target_industry TEXT NOT NULL, acquirer_industry TEXT NOT NULL, deal_count INTEGER NOT NULL, total_transaction_value REAL NOT NULL)"
                     )
@@ -4332,7 +4345,9 @@ class McpTests(McpFixtureCase):
         self.assertEqual(trends_res.status_code, 200)
         trends_payload = trends_res.get_json()["result"]["structuredContent"]
         self.assertEqual(trends_payload["ownership"]["mix_by_year"][0]["public_deal_count"], 1)
-        self.assertEqual(trends_payload["industries"]["target_industries_by_year"][0]["industry"], "Crop Production")
+        industries_res = self._call_tool("get_agreement_trends", {"sections": ["target_industries"]})
+        industries = industries_res.get_json()["result"]["structuredContent"]["industries"]
+        self.assertEqual(industries["target_industries_by_year"][0]["industry"], "Crop Production")
 
     def test_agreements_summary_counts_only_the_retrievable_universe(self):
         """Every figure must describe the agreements the retrieval tools can return.
@@ -4898,15 +4913,46 @@ class McpTests(McpFixtureCase):
         self.assertNotIn("xml", payload)
         self.assertNotIn("is_redacted", payload)
 
-    def test_get_agreement_trends_defaults_exclude_pairings_and_catalog(self):
+    def test_get_agreement_trends_default_names_the_omitted_sections(self):
         res = self._call_tool("get_agreement_trends", {})
         self.assertEqual(res.status_code, 200)
         payload = res.get_json()["result"]["structuredContent"]
-        self.assertEqual(payload["sections_returned"], ["ownership", "target_industries"])
+        self.assertEqual(payload["sections_returned"], ["ownership"])
         self.assertIn("ownership", payload)
-        self.assertIn("target_industries_by_year", payload["industries"])
-        self.assertNotIn("pairings", payload["industries"])
+        self.assertNotIn("industries", payload)
         self.assertNotIn("catalogs", payload)
+        # Each size is the number of rows that the section returns on request.
+        full = self._call_tool(
+            "get_agreement_trends", {"sections": ["target_industries", "pairings", "naics_catalog"]}
+        ).get_json()["result"]["structuredContent"]
+        self.assertNotIn("omitted_sections", full)
+        sectors = full["catalogs"]["naics"]["sectors"]
+        self.assertEqual(
+            payload["omitted_sections"],
+            {
+                "target_industries": len(full["industries"]["target_industries_by_year"]),
+                "pairings": len(full["industries"]["pairings"]),
+                "naics_catalog": sum(1 + len(sector["sub_sectors"]) for sector in sectors),
+            },
+        )
+        # The size follows the year window.
+        res = self._call_tool("get_agreement_trends", {"year_min": 2100})
+        payload = res.get_json()["result"]["structuredContent"]
+        self.assertEqual(payload["omitted_sections"]["target_industries"], 0)
+
+    def test_list_filter_options_default_names_the_omitted_lists(self):
+        payload = self._call_tool("list_filter_options", {}).get_json()["result"]["structuredContent"]
+        self.assertEqual(
+            payload["omitted_fields"],
+            {"targets": 2, "acquirers": 1, "target_counsels": 1, "acquirer_counsels": 0},
+        )
+        for field in payload["omitted_fields"]:
+            self.assertNotIn(field, payload)
+            self.assertNotIn(field, payload["fields"])
+        self.assertIn("deal_statuses", payload)
+        payload = self._call_tool("list_filter_options", {"fields": ["targets"]}).get_json()["result"]["structuredContent"]
+        self.assertIn("Target A", payload["targets"])
+        self.assertNotIn("omitted_fields", payload)
 
     def test_get_agreement_trends_opt_in_sections(self):
         res = self._call_tool("get_agreement_trends", {"sections": ["pairings", "naics_catalog"]})

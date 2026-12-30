@@ -1098,6 +1098,7 @@ def _agreement_trends_payload(
     *,
     reference_data_deps: ReferenceDataDeps,
     sections: list[str],
+    omitted_sections: tuple[str, ...] = (),
     year_min: int | None = None,
     year_max: int | None = None,
 ) -> dict[str, object]:
@@ -1117,23 +1118,38 @@ def _agreement_trends_payload(
             "buyer_type_matrix": ownership["buyer_type_matrix"],
         }
 
-    label_by_code: dict[str, str] = (
-        naics_label_by_code() if requested & {"target_industries", "pairings"} else {}
-    )
-    industries: dict[str, object] = {}
-    if "target_industries" in requested:
-        industries["target_industries_by_year"] = [
+    # A default answer leaves the large sections out and gives the number of their rows.
+    needed = requested | set(omitted_sections)
+    label_by_code = naics_label_by_code() if needed & {"target_industries", "pairings"} else {}
+    section_rows: dict[str, list[dict[str, object]]] = {}
+    if "target_industries" in needed:
+        section_rows["target_industries"] = [
             row
             for row in target_industries_by_year(deps, label_by_code=label_by_code)
             if _keep_year(row)
         ]
-    if "pairings" in requested:
-        industries["pairings"] = industry_pairings(deps, label_by_code=label_by_code)
+    if "pairings" in needed:
+        section_rows["pairings"] = industry_pairings(deps, label_by_code=label_by_code)
+    industries = {
+        key: section_rows[section]
+        for section, key in (("target_industries", "target_industries_by_year"), ("pairings", "pairings"))
+        if section in requested
+    }
     if industries:
         result["industries"] = industries
 
-    if "naics_catalog" in requested:
-        result["catalogs"] = {"naics": _naics_payload(reference_data_deps)}
+    naics = _naics_payload(reference_data_deps) if "naics_catalog" in needed else None
+    if naics is not None and "naics_catalog" in requested:
+        result["catalogs"] = {"naics": naics}
+
+    if omitted_sections:
+        if naics is not None:
+            section_rows["naics_catalog"] = [
+                entry
+                for sector in cast(list[dict[str, Any]], naics["sectors"])
+                for entry in (sector, *sector["sub_sectors"])
+            ]
+        result["omitted_sections"] = {name: len(section_rows[name]) for name in omitted_sections}
 
     if year_min is not None or year_max is not None:
         applied_to: list[str] = []
