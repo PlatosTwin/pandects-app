@@ -1666,13 +1666,15 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`."
           },
           "acquirer": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`."
           },
           "transaction_price_total": {
             "type": "array",
@@ -1733,75 +1735,78 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error."
           },
           "target_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "acquirer_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "target_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "acquirer_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "target_industry": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`.",
-            "example": [
-              "511"
-            ]
+            "description": "NAICS codes of the target's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error."
           },
           "acquirer_industry": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`.",
-            "example": [
-              "511"
-            ]
+            "description": "NAICS codes of the acquirer's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error."
           },
           "deal_status": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error."
           },
           "attitude": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error."
           },
           "deal_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error."
           },
           "purpose": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error."
           },
           "target_pe": {
             "type": "array",
@@ -1858,10 +1863,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Taxonomy node IDs. `GET /v1/agreements` answers 400 when this filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it.",
-            "example": [
-              "ma.termination.fee.target"
-            ]
+            "description": "Taxonomy node IDs, such as `ma.termination.fee.target`. `GET /v1/agreements` answers 400 when this filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it."
           },
           "any_counsel": {
             "type": "array",
@@ -2234,11 +2236,7 @@
             "items": {
               "type": "integer"
             },
-            "description": "Agreement filing years to include.",
-            "example": [
-              2022,
-              2023
-            ]
+            "description": "Agreement filing years to include."
           },
           "year_min": {
             "type": [
@@ -2283,20 +2281,14 @@
             "items": {
               "type": "string"
             },
-            "description": "Exact target company names to include.",
-            "example": [
-              "Slack Technologies, Inc."
-            ]
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`."
           },
           "acquirer": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Exact acquirer company names to include.",
-            "example": [
-              "salesforce.com, inc."
-            ]
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`."
           },
           "standard_id": {
             "type": "array",
@@ -2305,8 +2297,7 @@
             },
             "description": "Clause type taxonomy standard IDs (Clause Type in the Search UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy and suggest_clause_families return the same IDs), such as `ma.governing_law`. Parent IDs expand to include descendant taxonomy nodes. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. An unrecognized ID matches nothing. The REST response does not report it; the MCP tools list it under interpretation.unrecognized_standard_ids.",
             "example": [
-              "ma.termination.fee.target",
-              "ma.termination.fee.reverse"
+              "ma.termination.fee.target"
             ]
           },
           "transaction_price_total": {
@@ -2368,75 +2359,78 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error."
           },
           "target_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "acquirer_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "target_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "acquirer_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "target_industry": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`.",
-            "example": [
-              "511"
-            ]
+            "description": "NAICS codes of the target's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error."
           },
           "acquirer_industry": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`.",
-            "example": [
-              "511"
-            ]
+            "description": "NAICS codes of the acquirer's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error."
           },
           "deal_status": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error."
           },
           "attitude": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error."
           },
           "deal_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error."
           },
           "purpose": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error."
           },
           "target_pe": {
             "type": "array",
@@ -2528,7 +2522,7 @@
               "null"
             ],
             "description": "Filter to one section UUID.",
-            "example": "5a1c8d11-2ff7-5724-8a7d-26ee05906467"
+            "example": "062c57c1-f2aa-59d8-9e67-10211ffac76b"
           },
           "text_query": {
             "type": [
@@ -2536,7 +2530,7 @@
               "null"
             ],
             "description": "Literal section-text query that ignores case, accents, and quote style (maximum 256 characters and 24 terms). It searches the body of a section, not its heading. Append `*` only to the end of a word for prefix matching; at most four prefix terms are allowed and each prefix stem must contain at least three characters. Boolean punctuation is treated as a separator.",
-            "example": "material adverse effect",
+            "example": "termination fee",
             "maxLength": 256,
             "examples": [
               "reasonable best efforts",
@@ -3016,13 +3010,15 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`."
           },
           "acquirer": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`."
           },
           "tax_standard_id": {
             "type": "array",
@@ -3098,75 +3094,78 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error."
           },
           "target_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "acquirer_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "target_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "acquirer_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "target_industry": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`.",
-            "example": [
-              "511"
-            ]
+            "description": "NAICS codes of the target's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error."
           },
           "acquirer_industry": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`.",
-            "example": [
-              "511"
-            ]
+            "description": "NAICS codes of the acquirer's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error."
           },
           "deal_status": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error."
           },
           "attitude": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error."
           },
           "deal_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error."
           },
           "purpose": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error."
           },
           "target_pe": {
             "type": "array",
@@ -3218,7 +3217,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Filter to one tax clause UUID."
           },
           "include_rep_warranty": {
             "type": [
@@ -3256,7 +3256,8 @@
           },
           "page": {
             "type": "integer",
-            "maximum": 10000000
+            "maximum": 10000000,
+            "description": "1-based page number."
           },
           "page_size": {
             "type": "integer",
@@ -3628,13 +3629,15 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`."
           },
           "acquirer": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`."
           },
           "transaction_price_total": {
             "type": "array",
@@ -3695,75 +3698,78 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error."
           },
           "target_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "acquirer_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "target_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "acquirer_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "target_industry": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`.",
-            "example": [
-              "511"
-            ]
+            "description": "NAICS codes of the target's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error."
           },
           "acquirer_industry": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`.",
-            "example": [
-              "511"
-            ]
+            "description": "NAICS codes of the acquirer's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error."
           },
           "deal_status": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error."
           },
           "attitude": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error."
           },
           "deal_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error."
           },
           "purpose": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error."
           },
           "target_pe": {
             "type": "array",
@@ -3820,10 +3826,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Taxonomy node IDs. `GET /v1/agreements` answers 400 when this filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it.",
-            "example": [
-              "ma.termination.fee.target"
-            ]
+            "description": "Taxonomy node IDs, such as `ma.termination.fee.target`. `GET /v1/agreements` answers 400 when this filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it."
           },
           "any_counsel": {
             "type": "array",
@@ -4754,7 +4757,7 @@
               "null"
             ],
             "description": "Optional section UUID used when redacting anonymous responses to keep a focused neighborhood visible.",
-            "example": "5a1c8d11-2ff7-5724-8a7d-26ee05906467"
+            "example": "062c57c1-f2aa-59d8-9e67-10211ffac76b"
           },
           "neighbor_sections": {
             "type": "integer",

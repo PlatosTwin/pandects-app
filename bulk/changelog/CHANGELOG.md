@@ -11,15 +11,15 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-122 changes: 2 breaking, 53 notable, 67 minor.
+126 changes: 2 breaking, 53 notable, 71 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
-| API | 1 | 21 | 21 | 43 |
-| MCP | 1 | 22 | 32 | 55 |
-| Docs | – | 1 | 8 | 9 |
+| API | 1 | 21 | 23 | 45 |
+| MCP | 1 | 22 | 33 | 56 |
+| Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
 
 ### Breaking (2)
@@ -284,7 +284,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (67)
+### Minor (71)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -344,10 +344,6 @@ the MCP surface. Machine-readable version:
 
   Paged REST endpoints and MCP tools now refuse a larger page with their normal validation error. Before, a page too large for a database integer gave 503. The same maximum applies to limit in the MCP tool get_counsel_catalog. No search has that many pages.
 
-- **API:** MCP monetary_values keeps a range such as $20–30 million together.
-
-  A range whose two numbers share one scale is now one expression. Before, the list held only $20. A count of cash awards after an amount, as in "$1,000, 100 cash awards", no longer becomes part of the amount.
-
 - **API:** A phrase search is faster when its sort changes from date to target, acquirer, or value.
 
   This applies to GET /v1/sections and GET /v1/search/agreements with a phrase in text_query, and to the MCP tool search_sections. Agreement search is the only one with a sort by value. Such a request can now return an exact total_count where it returned an approximate one before. A very common phrase can still take long or return 422.
@@ -371,6 +367,18 @@ the MCP surface. Machine-readable version:
 - **API:** The taxonomy note in search answers gives the number of labeled agreements.
 
   interpretation.notes of GET /v1/sections, search_sections, and search_tax_clauses with a taxonomy filter now says how many agreements have labels of that taxonomy, and that the total counts sections or tax clauses.
+
+- **API:** The API reference and the MCP input schemas give examples that work together.
+
+  The request form of each GET endpoint in the reference can now be sent as it is and returns data. Before, GET /v1/agreements answered 400 and two searches found nothing, because their examples contradicted each other. The input schemas of the MCP search tools no longer give those examples. No endpoint, tool, or parameter changed.
+
+- **API:** The OpenAPI file names the optional X-API-Key header.
+
+  A client that is generated from the file, and the request form of the API reference, can now send an API key. A request without a key stays valid. The endpoints did not change.
+
+- **API:** GET /v1/dumps and GET /v1/changelog answer 503 when the release files are unavailable.
+
+  This happens only when the server has no earlier copy to serve. Before, /v1/dumps answered 500, and /v1/changelog answered 200 with an empty list, as if there were no releases.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 
@@ -429,6 +437,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** MCP results link to the agreement and section on pandects.org.
 
   The new pandects_url field opens the agreement on pandects.org. For a section or a tax clause, it opens the agreement at that section. The url field is still the SEC filing. The two section outline tools return one pandects_url per agreement. Append ?focusSectionUuid=&lt;section_uuid> to it to link to a section. In search_agreements and list_agreements, pandects_url is also a value for fields. If your client reports an unexpected field, reconnect so that it loads the current tool list.
+
+- **MCP:** MCP monetary_values keeps a range such as $20–30 million together.
+
+  A range whose two numbers share one scale is now one expression. Before, the list held only $20. A count of cash awards after an amount, as in "$1,000, 100 cash awards", no longer becomes part of the amount.
 
 - **MCP:** MCP submit_feedback returns recorded_at with its time zone.
 
@@ -533,6 +545,10 @@ the MCP surface. Machine-readable version:
   tax_clause_assignments.standard_id and latest_sections_search_standard_ids.standard_id were related to the third taxonomy level only, but a label can be a node of another level. A join on that relationship lost those rows. Both now relate to taxonomy_nodes.node_id. The data did not change.
 
   **Tables:** `tax_clause_assignments`, `latest_sections_search_standard_ids`
+
+- **Docs:** The API reference describes every search filter.
+
+  deal_type, deal_status, attitude, purpose, transaction_consideration, target_type, and acquirer_type now list their values. The industry and law firm filters name the endpoint that lists theirs. The text also says that an unknown value matches nothing and gives no error. The endpoints did not change.
 
 - **Pipeline:** Release checks reject section labels without a matching section and agreement in the search index.
 

@@ -247,7 +247,9 @@ def configure_openapi(target_app: Flask) -> None:
                     "url": "http://localhost:5113",
                     "description": "Local development API",
                 },
-            ]
+            ],
+            # The empty requirement keeps a request without a key valid.
+            "security": [{}, {"ApiKey": []}],
         },
         "OPENAPI_URL_PREFIX": "/",
         "MAX_CONTENT_LENGTH": None,
@@ -323,6 +325,21 @@ def _drop_error_detail(context: ExceptionContext) -> None:
 
 def configure_extensions(target_app: Flask) -> None:
     _ = cast(_FlaskExtension, cast(object, api)).init_app(target_app)
+    if api.spec is None:
+        raise RuntimeError("OpenAPI spec is unavailable.")
+    # API_SPEC_OPTIONS could hold this too, but it would reorder the exported spec.
+    _ = api.spec.components.security_scheme(
+        "ApiKey",
+        {
+            "type": "apiKey",
+            "in": "header",
+            "name": "X-API-Key",
+            "description": (
+                "Optional. An API key from your Pandects account raises the page size and rate "
+                "limits and returns full agreement text."
+            ),
+        },
+    )
     _ = cast(_FlaskExtension, cast(object, db)).init_app(target_app)
     with target_app.app_context():
         event.listen(db.engine, "before_cursor_execute", bounded_statement, retval=True)

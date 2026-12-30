@@ -71,7 +71,7 @@ An apostrophe inside a word is part of the spelling: `borrower's` does not match
 
 For a company, use the exact name in `target` or `acquirer`. The [MCP tool](../mcp/technical-details.md#find-agreements) `search_agreements` also accepts a name prefix in `query`. On these REST endpoints, `query` or `sort_dir` returns HTTP 422. Use `sort_direction=asc` or `sort_direction=desc` to control the order.
 
-Use `target_counsel` or `acquirer_counsel` with a canonical law firm name. Omit the parameter if you have no name. A blank name returns HTTP 422. To find either side in REST, run one search per side and deduplicate the results by ID. The MCP agreement tools also accept `any_counsel`.
+Use `target_counsel` or `acquirer_counsel` with a canonical law firm name from `/v1/counsel`. Omit the parameter if you have no name. A blank name returns HTTP 422. To find either side in REST, run one search per side and deduplicate the results by ID. The MCP agreement tools also accept `any_counsel`.
 
 ## Search by year and clause type
 
@@ -97,6 +97,12 @@ curl -G "https://api.pandects.org/v1/sections" \
 ## Filter by industry
 
 `target_industry` and `acquirer_industry` take the NAICS codes from `/v1/naics`. A two-digit sector code also matches its subsectors. For example, `target_industry=62` finds Health Care and Social Assistance: codes 62, 621, 622, 623, and 624. NAICS splits three sectors over several codes. Send 31, 32, and 33 for all of Manufacturing, 44 and 45 for Retail Trade, and 48 and 49 for Transportation and Warehousing.
+
+## Filter by deal details
+
+`deal_type`, `deal_status`, `attitude`, `purpose`, `transaction_consideration`, `target_type`, and `acquirer_type` each have a short list of values. The [section search reference](../pandects/list-sections.api.mdx) gives the values of each one.
+
+An unknown value in these filters or in the industry filters is not an error. It matches nothing, so the response has a total of 0.
 
 ## Filter by private equity involvement
 

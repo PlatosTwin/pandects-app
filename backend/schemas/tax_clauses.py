@@ -7,14 +7,18 @@ from marshmallow import Schema, fields, validate
 from backend.core.pagination import MAX_PAGING_VALUE
 from backend.schemas.labels import TaxStandardIdLabelsSchema
 from backend.schemas.sections import (
+    SEARCH_PAGE_SIZE_TEXT,
     AccessInfoSchema,
     DumpVersionInfoSchema,
+    company_list_field,
     counsel_list_field,
+    deal_detail_list_field,
+    id_filter_field,
     industry_list_field,
     pe_filter_list_field,
     price_bucket_list_field,
     taxonomy_id_field,
-    validate_filter_id,
+    year_list_field,
 )
 
 
@@ -54,9 +58,9 @@ class TaxClausesArgsPayload(TypedDict):
 
 
 class TaxClausesArgsSchema(Schema):
-    year = fields.List(fields.Int(), load_default=[])
-    target = fields.List(fields.Str(), load_default=[])
-    acquirer = fields.List(fields.Str(), load_default=[])
+    year = year_list_field()
+    target = company_list_field("target")
+    acquirer = company_list_field("acquirer")
     tax_standard_id = fields.List(
         taxonomy_id_field(),
         load_default=[],
@@ -76,22 +80,22 @@ class TaxClausesArgsSchema(Schema):
     transaction_price_assets = price_bucket_list_field()
     transaction_price_rollover = price_bucket_list_field()
     transaction_price_buyer_owned = price_bucket_list_field()
-    transaction_consideration = fields.List(fields.Str(), load_default=[])
-    target_type = fields.List(fields.Str(), load_default=[])
-    acquirer_type = fields.List(fields.Str(), load_default=[])
-    target_counsel = counsel_list_field()
-    acquirer_counsel = counsel_list_field()
-    target_industry = industry_list_field()
-    acquirer_industry = industry_list_field()
-    deal_status = fields.List(fields.Str(), load_default=[])
-    attitude = fields.List(fields.Str(), load_default=[])
-    deal_type = fields.List(fields.Str(), load_default=[])
-    purpose = fields.List(fields.Str(), load_default=[])
+    transaction_consideration = deal_detail_list_field("transaction_consideration")
+    target_type = deal_detail_list_field("target_type")
+    acquirer_type = deal_detail_list_field("acquirer_type")
+    target_counsel = counsel_list_field("target")
+    acquirer_counsel = counsel_list_field("acquirer")
+    target_industry = industry_list_field("target")
+    acquirer_industry = industry_list_field("acquirer")
+    deal_status = deal_detail_list_field("deal_status")
+    attitude = deal_detail_list_field("attitude")
+    deal_type = deal_detail_list_field("deal_type")
+    purpose = deal_detail_list_field("purpose")
     target_pe = pe_filter_list_field("target")
     acquirer_pe = pe_filter_list_field("acquirer")
-    agreement_uuid = fields.Str(load_default=None, allow_none=True, validate=validate_filter_id)
-    section_uuid = fields.Str(load_default=None, allow_none=True, validate=validate_filter_id)
-    clause_uuid = fields.Str(load_default=None, allow_none=True, validate=validate_filter_id)
+    agreement_uuid = id_filter_field("agreement")
+    section_uuid = id_filter_field("section")
+    clause_uuid = id_filter_field("tax clause")
     include_rep_warranty = fields.Bool(
         load_default=None,
         allow_none=True,
@@ -121,8 +125,12 @@ class TaxClausesArgsSchema(Schema):
         load_default="desc",
         validate=validate.OneOf(["asc", "desc"]),
     )
-    page = fields.Int(load_default=1, validate=validate.Range(max=MAX_PAGING_VALUE))
-    page_size = fields.Int(load_default=25)
+    page = fields.Int(
+        load_default=1,
+        validate=validate.Range(max=MAX_PAGING_VALUE),
+        metadata={"description": "1-based page number."},
+    )
+    page_size = fields.Int(load_default=25, metadata={"description": SEARCH_PAGE_SIZE_TEXT})
 
 
 class TaxClausesQueryArgsSchema(TaxClausesArgsSchema):
