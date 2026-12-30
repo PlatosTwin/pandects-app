@@ -253,7 +253,7 @@ export function AgreementReader({
     servedPlaceRef,
   });
 
-  const holdPlace = useKeepPlace({ contentRef, measureBottom, docReady, showBodyOnly, servedPlaceRef });
+  const holdPlace = useKeepPlace({ contentRef, measureBottom, docReady, showBodyOnly, textSize, servedPlaceRef });
 
   // A new focus (e.g. a pasted section link within the same agreement)
   // becomes the current match.
@@ -490,6 +490,7 @@ export function AgreementReader({
         }}
         textSize={textSize}
         onTextSizeChange={(size) => {
+          if (size !== textSize) holdPlace();
           setTextSize(size);
           writeTextSize(size);
         }}

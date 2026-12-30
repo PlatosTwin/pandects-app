@@ -1,31 +1,36 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, type RenderHookResult } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AgreementTextSize } from "./reader-preferences";
 import { useKeepPlace } from "./use-keep-place";
 
 /**
- * A page of paragraphs, each 1,000 letters long. A line is 20px tall and holds
- * a letter for each 10px of the page's width.
+ * A page of paragraphs, each 1,000 letters long. A line is 20px tall, and a
+ * letter is 10px wide unless the text size changes.
  */
 const LETTERS = 1000;
 const LINE = 20;
 let width: number;
 let header: number;
 let contentResized: () => void;
+/** Width of a letter. */
+let letter: number;
+/** Height of what stands above the text. */
+let above: number;
 
-const lineOf = (offset: number) => Math.floor(offset / (width / 10));
-const heightOf = () => Math.ceil(LETTERS / (width / 10)) * LINE;
+const lineOf = (offset: number) => Math.floor(offset / (width / letter));
+const heightOf = () => Math.ceil(LETTERS / (width / letter)) * LINE;
 /** A region starts where its first paragraph does. */
 const topOf = (element: Element) => {
   const block = element.matches("[data-anchor]") ? element : element.querySelector("[data-anchor]")!;
-  return [...document.querySelectorAll("[data-anchor]")].indexOf(block) * heightOf() - window.scrollY;
+  return [...document.querySelectorAll("[data-anchor]")].indexOf(block) * heightOf() + above - window.scrollY;
 };
 
 /** The letter at the start of the line below the header, counted from the start of the text. */
 const lettersRead = () => {
   const y = window.scrollY + header + 36;
   const paragraph = Math.floor(y / heightOf());
-  return paragraph * LETTERS + Math.floor((y - paragraph * heightOf()) / LINE) * (width / 10);
+  return paragraph * LETTERS + Math.floor((y - paragraph * heightOf()) / LINE) * (width / letter);
 };
 
 function setWidth(next: number, browserScroll?: number) {
@@ -49,13 +54,15 @@ function paragraphs(parent: Element, container: string, count: number) {
   }
 }
 
-let view: RenderHookResult<() => void, { showBodyOnly: boolean }>;
+let view: RenderHookResult<() => void, { showBodyOnly: boolean; textSize: AgreementTextSize }>;
 let root: HTMLElement;
 
 beforeEach(() => {
   vi.useFakeTimers();
   width = 400;
   header = 100;
+  above = 0;
+  letter = 10;
   root = document.createElement("div");
   paragraphs(root, "s1", 40);
   document.body.append(root);
@@ -84,8 +91,8 @@ beforeEach(() => {
   const contentRef = { current: root };
   const servedPlaceRef = { current: null };
   const measureBottom = () => header;
-  view = renderHook(({ showBodyOnly }) => useKeepPlace({ contentRef, measureBottom, docReady: true, showBodyOnly, servedPlaceRef }), {
-    initialProps: { showBodyOnly: false as boolean },
+  view = renderHook((options) => useKeepPlace({ contentRef, measureBottom, docReady: true, servedPlaceRef, ...options }), {
+    initialProps: { showBodyOnly: false as boolean, textSize: "medium" as AgreementTextSize },
   });
 });
 
@@ -122,6 +129,17 @@ describe("useKeepPlace", () => {
     expect(Math.abs(lettersRead() - words)).toBeLessThanOrEqual(80);
   });
 
+  it("holds the words when the contents panel goes after the resize event", () => {
+    scrollBy(10_000);
+    const words = lettersRead();
+    // The panel stands above the text until React removes it. The text keeps its size.
+    above = 22_000;
+    setWidth(390, 10_000);
+    above = 0;
+    vi.advanceTimersByTime(20);
+    expect(Math.abs(lettersRead() - words)).toBeLessThanOrEqual(40);
+  });
+
   it("gives way to the reader", () => {
     scrollBy(10_000);
     setWidth(800, 0);
@@ -149,7 +167,7 @@ describe("useKeepPlace", () => {
     expect(Math.abs(lettersRead() - words)).toBeLessThanOrEqual(80);
   });
 
-  it("does not move the page for a keyboard, a panel, or another text size", () => {
+  it("does not move the page for a keyboard or a panel", () => {
     scrollBy(10_000);
     vi.mocked(window.scrollTo).mockClear();
     window.dispatchEvent(new Event("resize"));
@@ -178,10 +196,11 @@ describe("useKeepPlace with Show body only", () => {
       paragraphs(parent, region, count);
     }
   }
-  const option = (showBodyOnly: boolean) => {
+  const option = (showBodyOnly: boolean, textSize: AgreementTextSize = "medium") => {
     view.result.current();
     render(showBodyOnly);
-    view.rerender({ showBodyOnly });
+    letter = textSize === "large" ? 12.5 : 10;
+    view.rerender({ showBodyOnly, textSize });
   };
   /** The paragraph at the reading line, and how far into it the line is. */
   const placeRead = () => {
@@ -215,6 +234,21 @@ describe("useKeepPlace with Show body only", () => {
     expect(window.scrollY).toBe(y);
   });
 
+  it.each([["front matter", 3_000], ["body", 12_000]])("goes back to the words of the %s after another text size", (_, y) => {
+    scrollBy(y);
+    const [paragraph] = placeRead().split(" ");
+    option(true);
+    vi.advanceTimersByTime(600);
+    option(true, "large");
+    act(() => contentResized());
+    vi.advanceTimersByTime(600);
+    option(false, "large");
+    expect(placeRead().split(" ")[0]).toBe(paragraph);
+    vi.advanceTimersByTime(600);
+    option(false);
+    expect(window.scrollY).toBe(y);
+  });
+
   it("keeps the new place when the person reads on before the option goes off", () => {
     scrollBy(3_000);
     option(true);
@@ -230,7 +264,7 @@ describe("useKeepPlace with Show body only", () => {
     option(true);
     vi.mocked(window.scrollTo).mockClear();
     render(false);
-    view.rerender({ showBodyOnly: false });
+    view.rerender({ showBodyOnly: false, textSize: "medium" });
     act(() => contentResized());
     vi.advanceTimersByTime(1000);
     expect(window.scrollTo).not.toHaveBeenCalled();

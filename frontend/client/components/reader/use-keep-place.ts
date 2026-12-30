@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
 import { READER_JUMP_GAP } from "@/lib/scroll";
+import type { AgreementTextSize } from "./reader-preferences";
 import { edgeOfBody, locatePoint, wordsAtLine, type ReaderPlace } from "./reader-place";
 import { findServedPlace, type ServedPlace } from "./served-place";
 
@@ -14,6 +15,7 @@ interface UseKeepPlaceOptions {
   measureBottom: () => number;
   docReady: boolean;
   showBodyOnly: boolean;
+  textSize: AgreementTextSize;
   /** Where the visitor was in the page that nginx served, when the reader opens on one. */
   servedPlaceRef: RefObject<ServedPlace | null>;
 }
@@ -25,14 +27,14 @@ interface UseKeepPlaceOptions {
  * it, and to the top of the page where the header stops being sticky.
  *
  * The same goes for "Show body only", which takes text away above the reader or
- * puts it back. Call the function this returns right before the person changes
- * that option. A jump that leaves the body-only view has its own place to go to.
+ * puts it back, and for another text size, which also comes between the two.
+ * Call the function this returns right before the person changes one of them. A jump that leaves the body-only view has its own place to go to.
  *
  * Otherwise only a new width of the page moves the text. The on-screen keyboard changes
- * the height, pinch zoom changes neither, and a panel or another text size
- * changes the text but not the page.
+ * the height, pinch zoom changes neither, and a panel changes the text but not
+ * the page.
  */
-export function useKeepPlace({ contentRef, measureBottom, docReady, showBodyOnly, servedPlaceRef }: UseKeepPlaceOptions) {
+export function useKeepPlace({ contentRef, measureBottom, docReady, showBodyOnly, textSize, servedPlaceRef }: UseKeepPlaceOptions) {
   const keeper = useRef<{ hold: () => void; put: () => void; settle: () => void } | null>(null);
   const held = useRef(false);
   const holdPlace = useCallback(() => {
@@ -43,7 +45,7 @@ export function useKeepPlace({ contentRef, measureBottom, docReady, showBodyOnly
     if (held.current) keeper.current?.put();
     else keeper.current?.settle();
     held.current = false;
-  }, [showBodyOnly]);
+  }, [showBodyOnly, textSize]);
 
   useLayoutEffect(() => {
     const root = contentRef.current;
@@ -60,6 +62,7 @@ export function useKeepPlace({ contentRef, measureBottom, docReady, showBodyOnly
     /** A width that no resize event has told of. */
     let untold: number | undefined;
     let settling: number | undefined;
+    let frame = 0;
 
     const readSoon = () => { reading ??= window.setTimeout(read, READ_MS); };
     const read = () => {
@@ -118,6 +121,10 @@ export function useKeepPlace({ contentRef, measureBottom, docReady, showBodyOnly
       window.clearTimeout(reading);
       reading = undefined;
       put();
+      // The contents panel still stands above the text in a window that is now too narrow for it.
+      // React removes it after this event, and the text column can keep its size, which tells nobody.
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => { if (settling !== undefined) put(); });
     };
     const onScroll = () => {
       if (settling !== undefined || atPlaced()) return;
@@ -142,6 +149,7 @@ export function useKeepPlace({ contentRef, measureBottom, docReady, showBodyOnly
     return () => {
       keeper.current = null;
       window.clearTimeout(reading);
+      cancelAnimationFrame(frame);
       settle();
       observer.disconnect();
       window.removeEventListener("resize", onResize);
