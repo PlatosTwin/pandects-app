@@ -89,7 +89,7 @@ An unknown ID matches nothing. Only some agreements have taxonomy labels, so an 
 
 ```bash
 curl -G "https://api.pandects.org/v1/sections" \
-  --data-urlencode "text_query=governing law" -d year=2023
+  --data-urlencode "text_query=choice of law" -d year=2023
 ```
 
 ## Filter by private equity involvement
