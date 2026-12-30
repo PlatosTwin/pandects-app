@@ -8,12 +8,14 @@ import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
 import { buildAgreementHref, parseAgreementOrigin } from "@/lib/agreement-links";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { AgreementReader } from "@/components/AgreementReader";
+import { fetchAgreementMetadataBatch, fetchSectionDetailsBatch } from "@/components/favorites/api";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { Toaster } from "@/components/ui/toaster";
 import { useAgreementQuery, useReaderIndex } from "@/hooks/use-agreement";
 import { useAuth } from "@/hooks/use-auth";
 import { ApiError } from "@/lib/api/client";
 import { patchFavorite } from "@/lib/favorites-api";
+import { clearSessionToken, setSessionToken } from "@/lib/auth-session";
 import { keys } from "@/lib/query-keys";
 import { useSearchState } from "@/pages/search/use-search-state";
 import { loadRecentSearches } from "@/pages/search/search-ui";
@@ -23,10 +25,13 @@ import { AuthProvider } from "./AuthContext";
 
 const api = vi.hoisted(() => ({ fetchMe: vi.fn(), logoutSession: vi.fn() }));
 vi.mock("@/lib/auth-api", () => api);
-vi.mock("@/lib/auth-transport", () => ({ authSessionTransport: () => "cookie" }));
+const mode = vi.hoisted(() => ({ transport: "cookie" }));
+vi.mock("@/lib/auth-transport", () => ({ authSessionTransport: () => mode.transport }));
 
 afterEach(() => {
   cleanup();
+  mode.transport = "cookie";
+  clearSessionToken();
   localStorage.clear();
   sessionStorage.clear();
   history.replaceState(null, "", "/");
@@ -273,8 +278,9 @@ async function pageWithRefusedWrite() {
   api.fetchMe.mockResolvedValueOnce({ user });
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "unauthorized", message: "Sign in." }, { status: 401 })));
   history.replaceState(null, "", "/favorites?tab=notes#n1");
+  const client = new QueryClient();
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <AuthProvider>
         <MemoryRouter initialEntries={["/favorites"]}>
           <Routes>
@@ -290,6 +296,7 @@ async function pageWithRefusedWrite() {
   const note = screen.getByLabelText("Note");
   fireEvent.change(note, { target: { value: "unsaved" } });
   return {
+    client,
     note,
     write: () => act(async () => { await expect(patchFavorite("f", { note: "unsaved" })).rejects.toThrow(); }),
   };
@@ -340,6 +347,63 @@ it.each([503, 200])("keeps the account when a write is refused but the session c
   expect(screen.getByLabelText("Note")).toBe(note);
   expect(screen.queryByText("Your session ended")).toBeNull();
   expect(api.fetchMe).toHaveBeenCalledTimes(2);
+});
+
+it("does not offer a new-tab sign-in when the token lives in this tab only", async () => {
+  mode.transport = "bearer";
+  setSessionToken("token");
+  const { write } = await pageWithRefusedWrite();
+  api.fetchMe.mockRejectedValue(new ApiError({ status: 401, message: "Expired" }));
+  await write();
+  expect(screen.queryByText("Your session ended")).toBeNull();
+});
+
+it("does not count a read sent as POST as a refused change", async () => {
+  const { note } = await pageWithRefusedWrite();
+  api.fetchMe.mockRejectedValue(new ApiError({ status: 401, message: "Expired" }));
+  await act(async () => {
+    await fetchAgreementMetadataBatch(["a"]);
+    await fetchSectionDetailsBatch(["s"]);
+  });
+  expect(fetch).toHaveBeenCalled();
+  expect(api.fetchMe).toHaveBeenCalledOnce();
+  expect(screen.getByLabelText("Note")).toBe(note);
+  expect(screen.queryByText("Your session ended")).toBeNull();
+});
+
+it.each([
+  ["503", new ApiError({ status: 503, message: "Down" })],
+  ["network error", new TypeError("offline")],
+])("forgets a refused change after a failed check (%s), so a later private read goes to sign-in", async (_, failure) => {
+  const { client, write } = await pageWithRefusedWrite();
+  api.fetchMe.mockRejectedValue(failure);
+  await write();
+  api.fetchMe.mockRejectedValue(new ApiError({ status: 401, message: "Expired" }));
+  await act(async () => {
+    await expect(client.fetchQuery({
+      queryKey: keys.favorites.list(user.id), retry: false,
+      queryFn: () => Promise.reject(new ApiError({ status: 401, message: "Expired" })),
+    })).rejects.toThrow();
+  });
+  expect(screen.getByText("Login page")).toBeTruthy();
+  expect(screen.queryByText("Your session ended")).toBeNull();
+});
+
+it("keeps the page when a private read fails after the session message", async () => {
+  const { client, note, write } = await pageWithRefusedWrite();
+  api.fetchMe.mockRejectedValue(new ApiError({ status: 401, message: "Expired" }));
+  await write();
+  api.fetchMe.mockRejectedValueOnce(new ApiError({ status: 503, message: "Down" }));
+  for (let read = 0; read < 2; read++) {
+    await act(async () => {
+      await expect(client.fetchQuery({
+        queryKey: keys.favorites.list(user.id), retry: false,
+        queryFn: () => Promise.reject(new ApiError({ status: 401, message: "Expired" })),
+      })).rejects.toThrow();
+    });
+  }
+  expect(screen.getByLabelText("Note")).toBe(note);
+  expect(screen.getByText("Your session ended")).toBeTruthy();
 });
 
 it("clears a kept page when another tab signs out", async () => {

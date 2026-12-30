@@ -12,10 +12,9 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { DraftOwnerContext } from "@/hooks/use-draft-owner";
 import { toast } from "@/hooks/use-toast";
-import { isApiError } from "@/lib/api/client";
+import { isApiError, onRefusedChange } from "@/lib/api/client";
 import { writeLocalStorage } from "@/lib/storage";
 import type { AuthUser } from "@/lib/auth-types";
-import { onRefusedWrite } from "@/lib/auth-fetch";
 import { clearSessionToken, getSessionToken } from "@/lib/auth-session";
 import { fetchMe, logoutSession } from "@/lib/auth-api";
 import { authSessionTransport } from "@/lib/auth-transport";
@@ -103,7 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     tabPhase.current = phase;
     setTabCheck(phase);
   }, []);
-  // Set from a refused write until the session works again. A confirmed 401
+  // Set from a refused change until its session check ends. A confirmed 401
   // then leaves the page and its unsaved text in place.
   const keepPage = useRef(false);
   const dismissEnded = useRef<(() => void) | null>(null);
@@ -136,6 +135,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const token = transport === "bearer" ? getSessionToken() : null;
       apply(() => {
         markTab(null);
+        releasePage();
         setSessionTokenState(token);
         setUser(null);
         setStatus("loading");
@@ -175,7 +175,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (afterLogin) throw error;
       }
     },
-    [clearSession, markTab, transport],
+    [clearSession, markTab, releasePage, transport],
   );
 
   const reload = useCallback(async () => {
@@ -220,6 +220,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       if (current !== request.current) return;
       if (!isApiError(error) || error.status !== 401) {
+        keepPage.current = dismissEnded.current !== null;
         if (changedTab) {
           markTab("failed");
           if (!user) setStatus("unavailable");
@@ -288,12 +289,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient, recheck, user]);
 
   useEffect(() => {
-    if (!user) return;
-    return onRefusedWrite(() => {
+    // A bearer token lives in one tab's memory, so a new tab cannot sign this one in.
+    if (!user || transport !== "cookie") return;
+    return onRefusedChange(() => {
       keepPage.current = true;
       void recheck();
     });
-  }, [recheck, user]);
+  }, [recheck, transport, user]);
 
   const logout = useCallback(async (reason?: "account-deleted") => {
     // Account deletion already revoked the session and cleared both cookies.
