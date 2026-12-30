@@ -126,7 +126,7 @@ export function TagsManager({
         <div className="p-3">
           <CatalogStatus name="tags" empty="No tags yet." />
           {tags.length > 0 && (
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {tags.map((tag) => {
                 const editing = editingTag?.id === tag.id;
                 const busy = busyId === tag.id;
