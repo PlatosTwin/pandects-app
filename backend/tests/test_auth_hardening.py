@@ -235,7 +235,7 @@ class PandectsTokenKeyLookupTests(_AuthAppTestCase):
             db.session.commit()
             self.user_id = user.id
 
-    def _token(self, *, private_pem: str, kid: str) -> str:
+    def _token(self, *, private_pem: str, kid: str, age_seconds: int = 0) -> str:
         import jwt
 
         from backend.auth.mcp_oauth_runtime import access_token_claims
@@ -247,6 +247,8 @@ class PandectsTokenKeyLookupTests(_AuthAppTestCase):
             scope="sections:search",
             token_id="token-id",
         )
+        for claim in ("iat", "nbf", "exp"):
+            claims[claim] -= age_seconds
         return jwt.encode(dict(claims), private_pem, algorithm="RS256", headers={"kid": kid, "typ": "JWT"})
 
     def _authenticate(self, token: str):
@@ -287,6 +289,46 @@ class PandectsTokenKeyLookupTests(_AuthAppTestCase):
         _other_kid, other_pem = generate_signing_keypair()
         self.assertIsNone(self._authenticate(self._token(private_pem=other_pem, kid=self.keys[0][0])))
         self.assertIsNone(self._authenticate("opaque-zitadel-access-token"))
+
+    def _post_mcp_during_provider_outage(self, token: str):
+        import backend.auth.mcp_runtime as mcp_runtime
+
+        outage = RuntimeError("identity provider is down")
+        with patch.object(
+            mcp_runtime, "authenticate_external_identity", side_effect=outage
+        ) as provider:
+            res = self.app.test_client().post(
+                "/mcp",
+                headers={"Authorization": f"Bearer {token}"},
+                json={"jsonrpc": "2.0", "id": 1, "method": "initialize"},
+            )
+        return res, provider.call_count
+
+    def test_expired_pandects_token_gets_401_without_a_provider_call(self) -> None:
+        for named_kid in (self.keys[1][0], self.keys[0][0], "unknown-kid"):
+            with self.subTest(kid=named_kid):
+                token = self._token(private_pem=self.keys[1][1], kid=named_kid, age_seconds=3600)
+
+                res, provider_calls = self._post_mcp_during_provider_outage(token)
+
+                self.assertEqual(res.status_code, 401)
+                challenge = res.headers["WWW-Authenticate"]
+                self.assertTrue(challenge.startswith("Bearer "), challenge)
+                self.assertIn('error="invalid_token"', challenge)
+                self.assertIn("/.well-known/oauth-protected-resource", challenge)
+                self.assertEqual(res.get_json()["error"]["data"]["reason"], "expired_token")
+                self.assertEqual(provider_calls, 0)
+
+    def test_expired_token_that_pandects_did_not_sign_still_goes_to_the_provider(self) -> None:
+        from backend.auth.mcp_oauth_runtime import generate_signing_keypair
+
+        _other_kid, other_pem = generate_signing_keypair()
+        token = self._token(private_pem=other_pem, kid=self.keys[0][0], age_seconds=3600)
+
+        res, provider_calls = self._post_mcp_during_provider_outage(token)
+
+        self.assertEqual(res.status_code, 503)
+        self.assertEqual(provider_calls, 1)
 
 
 class OAuthMetadataScopesTests(_AuthAppTestCase):
