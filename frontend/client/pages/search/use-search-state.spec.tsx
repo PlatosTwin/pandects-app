@@ -4,6 +4,7 @@ import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react
 import { act, cleanup, fireEvent, render, renderHook, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
+import { SearchPagination } from "@/components/search/SearchPagination";
 import { authFetch } from "@/lib/auth-fetch";
 import { SearchActiveFilters, useActiveChips } from "./SearchActiveFilters";
 import { loadRecentSearches, saveRecentSearch } from "./search-ui";
@@ -289,6 +290,52 @@ it("moves the view and focus to the result list on both page and page size chang
   expect(scroll).toHaveBeenNthCalledWith(2, { block: "start" });
   await waitFor(() => expect(result.current.active.pageSize).toBe(50));
   expect(result.current.active.currentPage).toBe(1);
+});
+
+function Pager() {
+  const { active, goToPage, changePageSize } = useSearchState({}, false);
+  return (
+    <>
+      <input aria-label="Keyword" />
+      <section id="search-results" tabIndex={-1} aria-label="Results">
+        <SearchPagination
+          currentPage={active.currentPage}
+          totalPages={active.totalPages}
+          pageSize={active.pageSize}
+          totalCount={active.totalCount}
+          hasNext={active.hasNext}
+          hasPrev={active.hasPrev}
+          onPageChange={goToPage}
+          onPageSizeChange={changePageSize}
+          isLoading={active.isSearching}
+        />
+      </section>
+    </>
+  );
+}
+
+function renderPager() {
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+  onTestFinished(() => { Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"); });
+  return render(<Pager />, { wrapper: searchWrapper("/search?mode=transactions") });
+}
+
+it("leaves focus with the control that the user goes to after typing a page number", async () => {
+  const view = renderPager();
+  const jump = await view.findByLabelText("Jump to page number");
+  const results = view.getByRole("region", { name: "Results" });
+  const focusResults = vi.spyOn(results, "focus");
+  jump.focus();
+  fireEvent.change(jump, { target: { value: "3" } });
+  view.getByLabelText("Keyword").focus();
+  await waitFor(() => expect(view.getByRole("button", { name: "Page 3" }).getAttribute("aria-current")).toBe("page"));
+  expect(focusResults).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(view.getByLabelText("Keyword"));
+
+  jump.focus();
+  fireEvent.change(jump, { target: { value: "2" } });
+  fireEvent.keyDown(jump, { key: "Enter" });
+  expect(document.activeElement).toBe(results);
 });
 
 it("normalizes invalid page values before submitting a shared search", async () => {

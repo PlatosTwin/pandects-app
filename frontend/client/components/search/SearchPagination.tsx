@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { formatNumber } from "@/lib/format-utils";
@@ -22,7 +22,8 @@ interface SearchPaginationProps {
   rowCount?: number;
   hasNext: boolean;
   hasPrev: boolean;
-  onPageChange: (page: number) => void;
+  /** `keepFocus`: the user is already on the way to another control. */
+  onPageChange: (page: number, keepFocus?: boolean) => void;
   onPageSizeChange: (pageSize: number) => void;
   isLoading?: boolean;
   /** Anonymous: page size is fixed (and page navigation off when `lockNavigation`). */
@@ -74,19 +75,34 @@ export function SearchPagination({
     setJumpValue(String(currentPage));
   }
 
-  const commitJump = () => {
-    if (navigationDisabled) return;
+  // The pager turns inert while a page loads, so the control that Tab reached
+  // from the jump box loses focus. Give it back, or go to the next usable one.
+  const navRef = useRef<HTMLElement>(null);
+  const reachedRef = useRef<Element | null>(null);
+  useEffect(() => {
+    const reached = reachedRef.current;
+    if (isLoading || !reached) return;
+    reachedRef.current = null;
+    if (document.activeElement !== document.body) return;
+    const controls = Array.from(navRef.current?.querySelectorAll<HTMLButtonElement | HTMLInputElement>("button, input") ?? []);
+    const start = controls.findIndex((control) => control === reached);
+    controls.find((control, index) => index >= start && !control.disabled)?.focus({ preventScroll: true });
+  }, [isLoading]);
+
+  /** True when it asked for another page. */
+  const commitJump = (keepFocus = false) => {
+    if (navigationDisabled) return false;
     const page = parseInt(jumpValue, 10);
     if (Number.isNaN(page)) {
       // Invalid entry: reset to the current page instead of silently ignoring.
       setJumpValue(String(currentPage));
-      return;
+      return false;
     }
     const clamped = Math.min(Math.max(page, 1), totalPages);
     setJumpValue(String(clamped));
-    if (clamped !== currentPage) {
-      onPageChange(clamped);
-    }
+    if (clamped === currentPage) return false;
+    onPageChange(clamped, keepFocus);
+    return true;
   };
 
   const getVisiblePages = () => {
@@ -133,6 +149,7 @@ export function SearchPagination({
   return (
     <div className="space-y-2">
       <nav
+        ref={navRef}
         className="flex flex-col items-stretch justify-between gap-x-6 gap-y-3 sm:flex-row sm:flex-wrap sm:items-center"
         aria-label={label}
       >
@@ -183,7 +200,11 @@ export function SearchPagination({
                     commitJump();
                   }
                 }}
-                onBlur={commitJump}
+                onBlur={({ relatedTarget }) => {
+                  if (commitJump(true) && navRef.current?.contains(relatedTarget)) {
+                    reachedRef.current = relatedTarget;
+                  }
+                }}
                 className="h-8 w-16 rounded-md border border-input bg-background px-2 text-sm text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={navigationDisabled}
                 aria-label="Jump to page number"

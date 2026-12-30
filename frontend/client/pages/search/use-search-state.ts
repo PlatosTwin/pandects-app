@@ -397,18 +397,18 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
     runSearch(mode, { ...filters, ...patch }, { source: "action" });
   };
 
-  const showPage = (patch: { page: number; page_size?: number }) => {
+  const showPage = (patch: { page: number; page_size?: number }, keepFocus = false) => {
     hydrateFilters(patch);
     runSearch(mode, { ...filters, ...patch });
     // The count stays in view in the sticky header even at the bottom of the list.
     const results = document.getElementById("search-results");
     results?.scrollIntoView({ block: "start" });
     // The pager turns inert while the page loads, which would drop focus to the document.
-    results?.focus({ preventScroll: true });
+    if (!keepFocus) results?.focus({ preventScroll: true });
   };
 
   // Carry the server's actual page size into the link so signing in keeps the same rows.
-  const goToPage = (page: number) => showPage({ page, page_size: active.pageSize });
+  const goToPage = (page: number, keepFocus?: boolean) => showPage({ page, page_size: active.pageSize }, keepFocus);
   const changePageSize = (pageSize: number) => showPage({ page: 1, page_size: pageSize });
 
   const sortResults = (field: SortField, direction: SortDirection = field === "value" ? "desc" : sortDirection) => {
