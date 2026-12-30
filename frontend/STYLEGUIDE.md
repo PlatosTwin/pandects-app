@@ -10,8 +10,8 @@ Pandects leads with its dataset. The home page pairs the processed agreement
 count with three ways to get the data. Keep MCP first, REST API second and
 the database download third. Browse deals and the example agreement follow.
 Search stays in the navigation. The deep blue band belongs to the yearly chart
-and release history. The example agreement sits below it on a full-width
-blue-gray ground, which sets it apart from the overview.
+and release history. The example agreement sits below it on one more
+rounded blue-gray panel, with the same outer edges and the same gap.
 Other pages use quiet dividers, navy links and occasional vermilion figures on
 warm white.
 
