@@ -70,6 +70,21 @@ it("finds a firm by the usual forms of its name", async () => {
   }
 });
 
+it.each([
+  ["DLA Piper LLP (US)", "DLA Piper"],
+  ["Squire Patton Boggs (US) LLP", "Squire Patton Boggs"],
+  ["Wilson Sonsini Goodrich & Rosati, Professional Corporation", "Wilson Sonsini Goodrich & Rosati"],
+  ["Buchalter, A Professional Corporation", "Buchalter"],
+  ["Moore and Van Allen PLLC", "Moore & Van Allen"],
+  ["Carlton Fields, P.A.", "Carlton Fields, P.A."],
+])("finds %s", async (query, firm) => {
+  const { input } = await openFilter({
+    options: ["Buchalter", "Carlton Fields, P.A.", "DLA Piper", "Moore & Van Allen", "Squire Patton Boggs", "Wilson Sonsini Goodrich & Rosati"],
+  });
+  fireEvent.change(input, { target: { value: query } });
+  await waitFor(() => expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([firm]));
+});
+
 it("does not match the letters of an “and” that the list prints as “&”", async () => {
   const firms = [
     "Advokatfirman Hammarskiöld & Co", "Ropes & Gray", "Shea Nerland Calnan",
