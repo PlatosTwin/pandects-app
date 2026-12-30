@@ -55,7 +55,7 @@ def _allowed_section_uuids(
     """The focus section and its neighbors in document order: the sections an
     anonymous caller may read."""
     if not neighbor_sections_in_range(neighbor_sections):
-        raise ValueError(f"neighborSections must be between 0 and {MAX_NEIGHBOR_SECTIONS}.")
+        raise ValueError(f"neighbor_sections must be between 0 and {MAX_NEIGHBOR_SECTIONS}.")
     if not focus_section_uuid:
         return set()
     # Hex identifiers accept either case. Keep the original spelling in

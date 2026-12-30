@@ -337,8 +337,15 @@ EOF
 
 ```bash
 .venv/bin/python -m etl.agent step reader_index --since SINCE --apply
+.venv/bin/python -m etl.agent refresh
 .venv/bin/python -m etl.agent refresh --apply
 ```
+
+`refresh` recomputes the gating flags, rebuilds the clause search rows (`latest_sections_search`) that differ from `agreements` and `sections`, and rebuilds the summary data. The dry run reports how many agreements have search rows that differ, and in which columns. The real run ends with exit code 1 if rows still differ after the rebuild, and `search_rows_left` names those agreements.
+
+`refresh` does not compare the label table `latest_sections_search_standard_ids`; `taxonomy publish` and the `sections` step keep that one current.
+
+The `metadata` and `deal-details` reviews update the search rows of each agreement they change. A correction written with plain SQL does not, so run `refresh --apply` after every such correction, as the last write.
 
 ### 13. Close the run
 

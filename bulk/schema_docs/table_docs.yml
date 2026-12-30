@@ -766,10 +766,10 @@ relationships:
   - section_taxonomy_labels.concept_id > taxonomy_nodes.node_id
   - taxonomy_labeled_agreements.agreement_uuid - agreements.agreement_uuid
   - tax_clause_assignments.clause_uuid > clauses.clause_uuid
-  - tax_clause_assignments.standard_id > tax_clause_taxonomy_l3.standard_id
+  - tax_clause_assignments.standard_id > taxonomy_nodes.node_id
   - latest_sections_search.section_uuid - sections.section_uuid
   - latest_sections_search.agreement_uuid > agreements.agreement_uuid
   - latest_sections_search_standard_ids.section_uuid > latest_sections_search.section_uuid
-  - latest_sections_search_standard_ids.standard_id > taxonomy_l3.standard_id
+  - latest_sections_search_standard_ids.standard_id > taxonomy_nodes.node_id
   - naics_sub_sectors.sector_code > naics_sectors.sector_code
   - agreement_index_summary.agreement_uuid - agreements.agreement_uuid

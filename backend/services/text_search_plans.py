@@ -24,13 +24,19 @@ from backend.core.text_search import (
     compile_phrase_text_pattern,
     compile_term_text_patterns,
 )
+from backend.services.search_counts import known_exact_count
 
 
 SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE = "Section text search is not available on this server yet."
-TEXT_QUERY_TOO_EXPENSIVE_MESSAGE = (
-    "text_query matched too many sections to rank within the time limit. "
-    "Use a longer or more distinctive phrase; extra words shrink the candidate set. "
-    "Metadata filters do not help here — the full-text scan runs before them."
+_TEXT_QUERY_TOO_EXPENSIVE = "text_query matched too many sections to rank within the time limit. "
+# Only a phrase search has the date-ordered plan, which a shorter date range makes
+# cheaper. The full-text plan of a word search reads every match before any filter.
+_PHRASE_TOO_EXPENSIVE_MESSAGE = _TEXT_QUERY_TOO_EXPENSIVE + (
+    "Use a longer or more distinctive phrase, or narrow the search to a filing date range "
+    "with filed_after and filed_before."
+)
+_TERMS_TOO_EXPENSIVE_MESSAGE = _TEXT_QUERY_TOO_EXPENSIVE + (
+    "Use rarer words, or search for a phrase with text_match_mode=phrase."
 )
 _STATEMENT_TIMEOUT_ERROR_CODE = 1969
 # HA_ERR_ABORTED_BY_USER. A FULLTEXT query runs to the end inside InnoDB before
@@ -82,17 +88,25 @@ _TEXT_PLAN_RACE_SECONDS = _TEXT_PLAN_SHORT_ATTEMPT_SECONDS + TEXT_SEARCH_MAX_STA
 # better served by a fast page with an approximate total than by a precise one it
 # waits 17s for, so fail over quickly; phrases the host can still count in time
 # keep their exact total, and the count cache means it is paid once.
-_TEXT_COUNT_BUDGET_SECONDS = 4
+_COUNT_BUDGET_SECONDS = 4
 _TEXT_PLAN_CACHE_TTL_SECONDS = 900.0
 _TEXT_PLAN_CACHE_MAX_KEYS = 512
+# Long enough to page through one search, short enough that one slow moment does
+# not hide a total that the server can count a little later.
+_COUNT_FAILURE_TTL_SECONDS = 120.0
 _text_plan_cache: TtlStore[str, str] = TtlStore(
     ttl_seconds=_TEXT_PLAN_CACHE_TTL_SECONDS, max_keys=_TEXT_PLAN_CACHE_MAX_KEYS
 )
 # Counts that already blew the budget once. Re-running them on every page of the
 # same search burns the budget again to reach the same verdict.
-_text_count_unaffordable: TtlStore[str, bool] = TtlStore(
-    ttl_seconds=_TEXT_PLAN_CACHE_TTL_SECONDS, max_keys=_TEXT_PLAN_CACHE_MAX_KEYS
+_count_unaffordable: TtlStore[str, bool] = TtlStore(
+    ttl_seconds=_COUNT_FAILURE_TTL_SECONDS, max_keys=_TEXT_PLAN_CACHE_MAX_KEYS
 )
+
+
+def text_query_too_expensive_message(match_mode: str) -> str:
+    """The advice for a text search that no plan could answer in time."""
+    return _PHRASE_TOO_EXPENSIVE_MESSAGE if match_mode == "phrase" else _TERMS_TOO_EXPENSIVE_MESSAGE
 
 
 def text_plan_cache_key(count_cache_key: str, *, sort_by: str, sort_direction: str) -> str:
@@ -122,19 +136,19 @@ def _remember_text_plan(cache_key: str | None, plan: str) -> None:
 def reset_text_plan_cache() -> None:
     """Drop every remembered plan choice. Test seam; not used at runtime."""
     _text_plan_cache.clear()
-    _text_count_unaffordable.clear()
+    _count_unaffordable.clear()
 
 
 def _count_known_unaffordable(cache_key: str | None) -> bool:
     if cache_key is None:
         return False
-    return _text_count_unaffordable.get(cache_key) is not None
+    return _count_unaffordable.get(cache_key) is not None
 
 
 def _remember_count_unaffordable(cache_key: str | None) -> None:
     if cache_key is None:
         return
-    _text_count_unaffordable.set(cache_key, True)
+    _count_unaffordable.set(cache_key, True)
 
 
 def _error_code(exc: SQLAlchemyError) -> object | None:
@@ -270,26 +284,59 @@ def budgeted_exact_count(
     cache_key: str | None,
     failure_key: str | None = None,
 ) -> int | None:
-    """Exact COUNT(*) under the text-count time budget, or None when it cannot fit.
+    """Exact COUNT(*) under the count time budget, or None when it cannot fit.
 
     A count that blew the budget once is remembered and not retried on later pages
     of the same search. ``failure_key`` remembers that apart from ``cache_key``, for
     a count that nobody asked for: its timeout must not refuse a requested count.
+    A total that another request stored under the key still answers.
     """
     failure_key = failure_key or cache_key
-    if _count_known_unaffordable(failure_key):
-        return None
-    try:
-        budgeted = query.execution_options(
-            max_statement_time=_TEXT_COUNT_BUDGET_SECONDS
-        )
-        return cast(int, cached_exact_query_count(budgeted, cache_key=cache_key))
-    except DatabaseError as exc:
-        if not is_text_plan_exhausted_error(exc):
-            raise
-        db.session.rollback()
-    _remember_count_unaffordable(failure_key)
-    return None
+    if not _count_known_unaffordable(failure_key):
+        try:
+            budgeted = query.execution_options(max_statement_time=_COUNT_BUDGET_SECONDS)
+            return cast(int, cached_exact_query_count(budgeted, cache_key=cache_key))
+        except DatabaseError as exc:
+            if not is_text_plan_exhausted_error(exc):
+                raise
+            db.session.rollback()
+        _remember_count_unaffordable(failure_key)
+    known_key = cache_key or failure_key
+    return known_exact_count(known_key) if known_key is not None else None
+
+
+def budgeted_page_total(
+    db: Any,
+    *,
+    cached_exact_query_count: Any,
+    query: Any,
+    cache_key: str,
+    fresh: bool,
+    page: int,
+    page_size: int,
+    item_count: int,
+    has_next: bool,
+) -> tuple[int, bool, str]:
+    """Return a search's total, whether it is approximate, and its count method.
+
+    ``fresh`` counts again even if the total is cached. A count that does not fit
+    the budget gives a lower bound, so that it never fails the page it belongs to.
+    """
+    page_end = (page - 1) * page_size + item_count
+    if not has_next and (page == 1 or item_count > 0):
+        # The result set ends on this page, so its size is known exactly.
+        return page_end, False, "query_count"
+    counted = budgeted_exact_count(
+        db,
+        cached_exact_query_count=cached_exact_query_count,
+        query=query,
+        cache_key=None if fresh else cache_key,
+        failure_key=cache_key,
+    )
+    if counted is not None:
+        return counted, False, "query_count"
+    # An empty page past the end proves nothing about earlier matches.
+    return (page_end + 1 if has_next else 0), True, "filtered_lower_bound"
 
 
 def fetch_with_text_plan_race(
@@ -311,7 +358,7 @@ def fetch_with_text_plan_race(
     # Keep the window count under the count budget, even if it previously
     # won. The original page-only FULLTEXT query always gets its full budget.
     if filtered_terms:
-        date_scan_query = date_scan_query.execution_options(max_statement_time=_TEXT_COUNT_BUDGET_SECONDS)
+        date_scan_query = date_scan_query.execution_options(max_statement_time=_COUNT_BUDGET_SECONDS)
     remembered = _remembered_text_plan(cache_key)
     ordered_plans: list[tuple[str, Any]] = [
         (TEXT_PLAN_DATE_SCAN, date_scan_query),

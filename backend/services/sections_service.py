@@ -7,6 +7,7 @@ from typing import Any, NamedTuple, cast
 from marshmallow import ValidationError
 from sqlalchemy import asc, desc, func
 from sqlalchemy.exc import DatabaseError
+from sqlalchemy.orm import aliased
 from werkzeug.exceptions import ServiceUnavailable
 
 from backend.core.caching import ttl_cached
@@ -19,14 +20,16 @@ from backend.services.filtering import (
     join_indexed_label_sections,
 )
 from backend.core.deps import AccessContextProtocol, AgreementsDeps, SectionsServiceDeps
-from backend.services.search_counts import build_search_count_cache_key, known_exact_count, remember_exact_count
-from backend.services.dumps import current_dump_version_token
-from backend.services.search_count_policy import (
-    sections_total_count_metadata,
+from backend.services.search_counts import (
+    DistinctCount,
+    build_search_count_cache_key,
+    estimated_latest_sections_search_table_rows,
+    known_exact_count,
+    remember_exact_count,
 )
+from backend.services.dumps import current_dump_version_token
 from backend.services.text_search_plans import (
     SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE,
-    TEXT_QUERY_TOO_EXPENSIVE_MESSAGE,
     apply_section_text_join,
     budgeted_exact_count,
     build_section_text_candidate_expression,
@@ -34,6 +37,7 @@ from backend.services.text_search_plans import (
     fetch_with_text_plan_race,
     is_text_plan_exhausted_error,
     text_plan_cache_key,
+    text_query_too_expensive_message,
 )
 from backend.schemas.sections import SectionsArgsPayload
 from backend.models.main_db import (
@@ -95,26 +99,70 @@ def apply_section_visibility(
     )
     if excluded:
         query = query.filter(latest.agreement_uuid.notin_(excluded))
-    # The clause-only count plan also needs these exclusions on the mapping table.
+    # The clause count also needs these exclusions on the mapping table.
     return query, excluded
 
 
-def _clause_only_count_query(
+def _labeled_agreements_query(deps: SectionsServiceDeps, filter_args: dict[str, object]) -> Any:
+    """The agreements that have a label and match the deal filters.
+
+    Every section of an agreement holds the same deal data, because the ETL writes
+    them together, so one search row per agreement decides for all its sections.
+    """
+    mapping = deps.LatestSectionsSearchStandardId
+    latest = deps.LatestSectionsSearch
+    labeled = deps.db.session.query(mapping.agreement_uuid).distinct().subquery()
+    sibling = aliased(latest)
+    one_section = (
+        deps.db.session.query(sibling.section_uuid)
+        .filter(sibling.agreement_uuid == labeled.c.agreement_uuid)
+        .limit(1)
+        .correlate(labeled)
+        .scalar_subquery()
+    )
+    return apply_agreement_filters(
+        deps.db.session.query(latest.agreement_uuid)
+        .select_from(labeled)
+        .join(latest, latest.section_uuid == one_section),
+        latest,
+        filter_args,
+        agreement_counsel=deps.AgreementCounsel,
+        counsel=deps.Counsel,
+    ).distinct()
+
+
+def _clause_count_query(
     deps: SectionsServiceDeps,
     expanded_standard_ids: list[str],
     *,
+    parsed_args: SectionsArgsPayload,
     ineligible_uuids: tuple[str, ...],
     column: str = "section_uuid",
-) -> Any:
-    """Count distinct sections or agreements whose labels match the page query."""
+) -> DistinctCount:
+    """Count distinct sections or agreements whose labels match the page query.
+
+    Do not count the page query itself. Inside COUNT(*), MariaDB cannot turn its
+    EXISTS into a join, so it reads every section that matches the deal filters.
+    """
     mapping = deps.LatestSectionsSearchStandardId
-    latest = deps.LatestSectionsSearch
-    query = join_indexed_label_sections(
-        deps.db.session.query(getattr(mapping, column)), mapping, latest
-    ).filter(mapping.standard_id.in_(expanded_standard_ids))
+    filter_args = cast(dict[str, object], cast(object, parsed_args))
+    counted = getattr(mapping, column)
+    query = deps.db.session.query(counted)
+    if has_agreement_filters(filter_args):
+        matching = _labeled_agreements_query(deps, filter_args).subquery()
+        # Start from the matching agreements. With a long list of labels, MariaDB
+        # would otherwise read the whole label table and join the agreements last.
+        query = (
+            query.select_from(matching)
+            .join(mapping, mapping.agreement_uuid == matching.c.agreement_uuid)
+            .prefix_with("STRAIGHT_JOIN", dialect="mysql")
+        )
+    query = join_indexed_label_sections(query, mapping, deps.LatestSectionsSearch).filter(
+        mapping.standard_id.in_(expanded_standard_ids)
+    )
     if ineligible_uuids:
         query = query.filter(mapping.agreement_uuid.notin_(list(ineligible_uuids)))
-    return query.distinct()
+    return DistinctCount(query, counted)
 
 
 def _sections_count_metadata_payload(
@@ -382,18 +430,14 @@ def _section_id_query(
         # it can sort them, so the page can carry the exact total at no extra read.
         page_query = q.add_columns(func.count().over().label("matched_total"))
     agreement_count_query = q.order_by(None).with_entities(latest.agreement_uuid).distinct()
-    if (
-        expanded_standard_ids
-        and not text_active
-        and not (section_uuid and section_uuid.strip())
-        and not has_agreement_filters(cast(dict[str, object], cast(object, parsed_args)))
-    ):
-        count_query = _clause_only_count_query(
-            deps, expanded_standard_ids, ineligible_uuids=ineligible_uuids
+    if expanded_standard_ids and not text_active and not (section_uuid and section_uuid.strip()):
+        count_query = _clause_count_query(
+            deps, expanded_standard_ids, parsed_args=parsed_args, ineligible_uuids=ineligible_uuids
         )
-        agreement_count_query = _clause_only_count_query(
+        agreement_count_query = _clause_count_query(
             deps,
             expanded_standard_ids,
+            parsed_args=parsed_args,
             ineligible_uuids=ineligible_uuids,
             column="agreement_uuid",
         )
@@ -431,30 +475,22 @@ def _section_total_count(
         cached_total = known_exact_count(count_cache_key)
         if cached_total is not None:
             return cached_total, False, "query_count"
-        # A past-end offset gives no lower bound. Keep that potentially broad
-        # count inside the same time budget as explicit exact requests.
-        if not queries.text_active and has_next:
-            section_uuid = parsed_args["section_uuid"]
-            has_filters = bool(
-                has_agreement_filters(cast(dict[str, object], cast(object, parsed_args)))
-                or parsed_args["standard_id"]
-                or (section_uuid and section_uuid.strip())
-            )
-            return sections_total_count_metadata(
-                deps,
-                query=queries.count_query,
-                page=page,
-                page_size=page_size,
-                item_count=item_count,
-                has_next=has_next,
-                has_filters=has_filters,
-                count_mode=count_mode,
-                count_cache_key=count_cache_key,
-            )
+        section_uuid = parsed_args["section_uuid"]
+        unfiltered = not (
+            queries.text_active
+            or has_agreement_filters(cast(dict[str, object], cast(object, parsed_args)))
+            or parsed_args["standard_id"]
+            or (section_uuid and section_uuid.strip())
+        )
+        if unfiltered and has_next:
+            estimate = estimated_latest_sections_search_table_rows(deps.db)
+            # A true total cannot be smaller than the matches this page shows.
+            if estimate is not None and estimate > page_end:
+                return estimate, True, "table_estimate"
 
     # For an empty page beyond the end, the offset is an upper bound. A count
     # of broader phrase candidates can exceed it, so count actual matches.
-    use_candidates = count_mode == "auto" and has_next
+    use_candidates = queries.text_active and count_mode == "auto" and has_next
     counted = budgeted_exact_count(
         deps.db,
         cached_exact_query_count=deps._cached_exact_query_count,
@@ -678,7 +714,7 @@ def run_sections(
         if not (text_active and is_text_plan_exhausted_error(exc)):
             raise
         deps.db.session.rollback()
-        raise ValidationError({"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]}) from exc
+        raise ValidationError({"text_query": [text_query_too_expensive_message(parsed_args["text_match_mode"])]}) from exc
 
     section_uuids = [
         section_id
@@ -738,9 +774,8 @@ def run_sections(
 
 
 __all__ = [
-    # The two messages stay only for the frozen MCP tests; drop them when the freeze ends.
+    # This message stays only for the frozen MCP tests. Drop it when the freeze ends.
     "SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE",
-    "TEXT_QUERY_TOO_EXPENSIVE_MESSAGE",
     "apply_section_visibility",
     "section_text_matches_source",
     "run_sections",

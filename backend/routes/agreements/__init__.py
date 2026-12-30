@@ -174,7 +174,8 @@ def register_agreements_routes(
                 "at least one of its latest sections matches them all; `match_count` counts those "
                 "sections and `matched_sections` previews the first three in document order "
                 "(with `text_query`, each snippet is centered on the match and `matched_terms` "
-                "lists the matched text). Every row includes the full agreement metadata."
+                "lists the matched text). `text_query` searches section bodies, not headings. "
+                "Every row includes the full agreement metadata."
             ),
         )
         @agreement_search_blp.arguments(AgreementSearchArgsSchema, location="query")
@@ -222,7 +223,7 @@ def register_agreements_routes(
             except ValueError as exc:
                 abort(400, description=str(exc))
             if payload is None:
-                abort(404)
+                abort(404, description="No agreement has this agreement_uuid.")
             return payload
 
     @agreements_blp.route("/<string:agreement_uuid>/sections")
@@ -240,7 +241,7 @@ def register_agreements_routes(
             reject_unsupported_params({}, alternative="For filtered or paginated sections, use /v1/sections?agreement_uuid=<id>.")
             payload = reads.list_agreement_sections(deps, agreement_uuid)
             if payload is None:
-                abort(404)
+                abort(404, description="No agreement has this agreement_uuid.")
             return payload
 
     @agreements_blp.route("/<string:agreement_uuid>/reader-index")
@@ -282,7 +283,7 @@ def register_agreements_routes(
                 deps, agreement_uuid, include_payload=False, include_xml=False
             )
             if row is None:
-                abort(404)
+                abort(404, description="No reader index exists for this agreement_uuid.")
 
             def _etag(r: dict[str, object]) -> str:
                 return reads.reader_index_etag(
@@ -300,7 +301,7 @@ def register_agreements_routes(
                     deps, agreement_uuid, include_payload=True, include_xml=redact
                 )
                 if row is None:
-                    abort(404)
+                    abort(404, description="No reader index exists for this agreement_uuid.")
                 etag = _etag(row)  # the row may have been rebuilt between the two reads
                 body = reads.reader_index_body(
                     row,
@@ -338,7 +339,7 @@ def register_agreements_routes(
                 abort(400, description="Invalid section_uuid.")
             payload = reads.get_section(deps, section_uuid)
             if payload is None:
-                abort(404)
+                abort(404, description="No section has this section_uuid.")
             return payload
 
     @agreements_blp.route("/<string:agreement_uuid>/tax-clauses")
@@ -360,7 +361,7 @@ def register_agreements_routes(
             if not clauses and not tax_clauses_service.tax_record_is_served(
                 deps, agreement_uuid=agreement_uuid
             ):
-                abort(404)
+                abort(404, description="No agreement has this agreement_uuid.")
             return {"clauses": clauses}
 
     @sections_blp.route("/<string:section_uuid>/tax-clauses")
@@ -382,7 +383,7 @@ def register_agreements_routes(
             if not clauses and not tax_clauses_service.tax_record_is_served(
                 deps, section_uuid=section_uuid
             ):
-                abort(404)
+                abort(404, description="No section has this section_uuid.")
             return {"clauses": clauses}
 
     def get_agreements_index() -> dict[str, object]:
