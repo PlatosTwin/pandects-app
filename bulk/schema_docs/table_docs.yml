@@ -372,6 +372,13 @@ tables:
       superseded_by: >-
         NULL for a current label. Otherwise the pass that replaced it with a
         more specific one (wave2, tax_pass, or tax_middle_read).
+      model: >-
+        ID of the AI model that made the label (for example claude-sonnet-5-6),
+        or script when a script made it. NULL when it was not recorded.
+      fixed_by: >-
+        ID of the AI model whose review changed or added the label. Two IDs are
+        joined by |. When the review changed the concept, this model chose it,
+        and `model` still names the first reader. Otherwise NULL.
 
   taxonomy_labeled_agreements:
     description: >-

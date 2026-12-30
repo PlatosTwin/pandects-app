@@ -623,6 +623,15 @@ unreleased:
     model ID, for example claude-opus-5-6. Citations from before this change do not
     have the key, because the model was not recorded. They stay as they are.
   tables: [agreements]
+- type: schema
+  severity: minor
+  summary: 'Taxonomy labels name the AI model that made them.'
+  details: >
+    section_taxonomy_labels has two new columns. model is the exact ID of the AI model that
+    made the label. fixed_by is the model whose review changed or added it, and is NULL for
+    the other labels. When a review changed the concept, fixed_by chose the current one and
+    model still names the first reader. The labels themselves did not change.
+  tables: [section_taxonomy_labels]
 - type: mcp
   severity: minor
   summary: "submit_feedback is now user-initiated: the server asks the agent to send feedback only when the user asks or agrees; the tool's inputs and outputs are unchanged."
