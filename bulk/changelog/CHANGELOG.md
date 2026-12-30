@@ -11,12 +11,12 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-130 changes: 2 breaking, 56 notable, 72 minor.
+131 changes: 2 breaking, 57 notable, 72 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 2 | 2 |
-| Data | – | 2 | – | 2 |
+| Data | – | 3 | – | 3 |
 | API | 1 | 22 | 23 | 46 |
 | MCP | 1 | 24 | 33 | 58 |
 | Docs | – | 1 | 9 | 10 |
@@ -36,7 +36,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (56)
+### Notable (57)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -46,17 +46,25 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `taxonomy_labeled_agreements`, `section_taxonomy_labels`, `sections`, `latest_sections_search`, `latest_sections_search_standard_ids`, `xml`, `clauses`, `tax_clause_assignments`
 
-- **Data:** Deal details checked against their sources: 1,424 values changed in 1,234 agreements, and better sources in 3,998 more.
+- **Data:** Deal details checked against their sources: 1,505 values changed in 1,284 agreements, and better sources in more than 4,000 others.
 
-  We compared dates, prices and party details with the sources stored beside them and reviewed the cases that did not agree or that had only the agreement or an old quote as a source. We changed, filled or cleared 791 announcement dates, 84 closing dates, 500 price values (155 of them were empty), 21 deal statuses, one target name, and 27 values for purpose, industry, private equity ownership, public status or type of consideration.
+  We compared dates, prices and party details with the sources stored beside them and reviewed the cases that did not agree or that had only the agreement or an old quote as a source. We changed, filled or cleared 796 announcement dates, 88 closing dates, 503 price values (156 of them were empty), 22 deal statuses, one target name, 70 industry codes, and 25 values for purpose, private equity ownership, public status or type of consideration. Fifty-five of the industry codes were not in the 2017 industry list that the dataset uses, for example 283, 459 and 513. No industry code is outside that list now.
 
-  We looked up the 58 deals announced from 2023 to 2025 that were marked as pending. Seven had closed and four had ended without closing. The other 47 stay pending, because we found no source that shows a final end. Eight pending deals announced in 2026 had also closed. We did not check the status of the other 317.
+  We looked up the 58 deals announced from 2023 to 2025 that were marked as pending. Seven had closed and four had ended without closing. The other 47 stay pending, because we found no source that shows a final end. Nine pending deals announced in 2026 had also closed. We did not check the status of the other 316.
 
   A changed announcement date is the earliest day on which we found that a party disclosed the signed agreement. When that disclosure was an SEC filing, it is the filing date, and a later filing counts when we found no earlier disclosure. Most of these dates moved one to seven days later, because the earlier value was the signing day. About 160 moved earlier, often because the earlier value was the filing day. For an amended and restated agreement, the date is the day that version was first disclosed. For a private target it can be later than the closing date. Five closing dates are now empty: for three of them no source that we found gives the day, one agreement was replaced by a later one that closed, and one was terminated.
 
   For private targets, the cash part now includes assumed or repaid debt when the parties announced a price that includes debt and a source prints each other part or rules it out. Where no source does, the cash part stays as it was or empty, so the parts can add up to less than the total. Some totals, mostly for public targets, changed from the equity value to the value including debt that the parties announced. When the buyer already owned part of the target and the sources give the full size of that stake, we subtracted it from the announced value. Other price values changed for several reasons. Some held the amount paid at closing and now hold the amount agreed at signing. Some used a wrong share count, for example one that included shares that receive nothing. For some public targets, the cash part included debt. In others, the amount that the parties printed replaced a computed one. The parts can add up to as much as 4.5 percent more than the total, for example when the parties announced a rounded total.
 
   We also replaced about 2,200 older quotes for price values with a quote that prints the value, or each number it is computed from; the locator then shows the arithmetic. We replaced or removed sources that were about another deal or an earlier event, quotes that were not in the document, and links that were not usable addresses. Each new source in metadata_sources names the AI model that judged it.
+
+  **Tables:** `agreements`
+
+- **Data:** Comments stored as source quotes are removed: 28,782 citations now have no quote, and 2,627 have a shorter one.
+
+  In agreements.metadata_sources, the excerpt of a citation is shown as a quotation from the source. Many excerpts were comments that an AI model wrote about the source, for example "no indication that the buyer is a private equity fund". We removed the text of the excerpts that read like such comments, in 8,561 agreements together with the shortened ones. These citations have no excerpt key now. Their link and all other keys stay, and no deal detail value changed. Most of them support private equity ownership, attitude, purpose, industry or public status.
+
+  Many of these excerpts held a quotation followed by a comment. When a saved copy of the source contains a long enough part of the quotation word for word, we kept that part and removed the rest. In the other cases we removed the whole text, including any quotation in it. We chose the excerpts with a rule and tested it on random samples: about 1 in 15 of the other excerpts still reads like a comment or holds one, and some excerpts that were only a quotation were removed. An excerpt can still be shortened or paraphrased: check it against the link before you quote it. In the API and the MCP tools, quote is null for a citation without an excerpt.
 
   **Tables:** `agreements`
 

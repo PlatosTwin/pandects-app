@@ -662,18 +662,20 @@ unreleased:
   tables: [sections]
 - type: data
   severity: notable
-  summary: 'Deal details checked against their sources: 1,424 values changed in 1,234 agreements, and better sources in 3,998 more.'
+  summary: 'Deal details checked against their sources: 1,505 values changed in 1,284 agreements, and better sources in more than 4,000 others.'
   details: >
     We compared dates, prices and party details with the sources stored beside them and
     reviewed the cases that did not agree or that had only the agreement or an old quote as a source.
-    We changed, filled or cleared 791 announcement dates, 84 closing dates, 500 price values (155 of
-    them were empty), 21 deal statuses, one target name, and 27 values for purpose, industry,
-    private equity ownership, public status or type of consideration.
+    We changed, filled or cleared 796 announcement dates, 88 closing dates, 503 price values (156 of
+    them were empty), 22 deal statuses, one target name, 70 industry codes, and 25 values for
+    purpose, private equity ownership, public status or type of consideration. Fifty-five of the
+    industry codes were not in the 2017 industry list that the dataset uses, for example 283, 459
+    and 513. No industry code is outside that list now.
 
     We looked up the 58 deals announced from 2023 to 2025 that were marked as pending. Seven had
     closed and four had ended without closing. The other 47 stay pending, because we found no
-    source that shows a final end. Eight pending deals announced in 2026 had also closed. We did not
-    check the status of the other 317.
+    source that shows a final end. Nine pending deals announced in 2026 had also closed. We did not
+    check the status of the other 316.
 
     A changed announcement date is the earliest day on which we found that a party disclosed the
     signed agreement. When that disclosure was an SEC filing, it is the filing date, and a later
@@ -702,6 +704,25 @@ unreleased:
     sources that were about another deal or an earlier event, quotes that were not in the document,
     and links that were not usable addresses. Each new source in metadata_sources names the AI model
     that judged it.
+  tables: [agreements]
+- type: data
+  severity: notable
+  summary: 'Comments stored as source quotes are removed: 28,782 citations now have no quote, and 2,627 have a shorter one.'
+  details: >
+    In agreements.metadata_sources, the excerpt of a citation is shown as a quotation from the source.
+    Many excerpts were comments that an AI model wrote about the source, for example "no indication
+    that the buyer is a private equity fund". We removed the text of the excerpts that read like
+    such comments, in 8,561 agreements together with the shortened ones. These citations have no
+    excerpt key now. Their link and all other keys stay, and no deal detail value changed. Most of
+    them support private equity ownership, attitude, purpose, industry or public status.
+
+    Many of these excerpts held a quotation followed by a comment. When a saved copy of the source
+    contains a long enough part of the quotation word for word, we kept that part and removed the
+    rest. In the other cases we removed the whole text, including any quotation in it. We chose the
+    excerpts with a rule and tested it on random samples: about 1 in 15 of the other excerpts still
+    reads like a comment or holds one, and some excerpts that were only a quotation were removed.
+    An excerpt can still be shortened or paraphrased: check it against the link before you quote it.
+    In the API and the MCP tools, quote is null for a citation without an excerpt.
   tables: [agreements]
 - type: api
   severity: minor
