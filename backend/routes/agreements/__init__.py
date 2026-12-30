@@ -11,6 +11,7 @@ from __future__ import annotations
 import gzip
 import os
 from collections.abc import Hashable
+from threading import Lock
 from typing import cast
 
 from flask import Flask, Response, abort, jsonify, request
@@ -45,7 +46,7 @@ from backend.schemas.public_api import (
 )
 from backend.routes.query import reject_unsupported_params
 from backend.schemas.sections import SearchArgsPayload
-from backend.services import tax_clauses_service
+from backend.services import entities, tax_clauses_service
 from backend.services.dumps import with_dump_version
 from backend.services.agreements import (
     filter_options,
@@ -59,12 +60,18 @@ from backend.core.ids import SECTION_ID_RE
 
 __all__ = [
     "AGREEMENTS_SUMMARY_TTL_SECONDS",
+    "ENTITY_INDEX_TTL_SECONDS",
     "FILTER_OPTIONS_TTL_SECONDS",
     "register_agreements_routes",
 ]
 
 AGREEMENTS_SUMMARY_TTL_SECONDS = int(os.environ.get("AGREEMENTS_SUMMARY_TTL_SECONDS", "60"))
 FILTER_OPTIONS_TTL_SECONDS = int(os.environ.get("FILTER_OPTIONS_TTL_SECONDS", "21600"))
+# The entity index reads every served agreement, so it is kept for the release.
+ENTITY_INDEX_TTL_SECONDS = 6 * 60 * 60
+ENTITY_BROWSER_MAX_AGE_SECONDS = 60 * 60
+# One thread builds the entity index; the others wait and read its result.
+_entity_index_lock = Lock()
 
 
 def _release_key(_deps: AgreementsDeps, /) -> Hashable:
@@ -100,6 +107,16 @@ def agreement_trends_cached(deps: AgreementsDeps) -> dict[str, object]:
 def default_filter_options_cached(deps: AgreementsDeps) -> dict[str, object]:
     """The full filter-options payload; a `fields=` subset is never cached."""
     return filter_options.filter_options_payload(deps, filter_options.FILTER_OPTION_FIELDS)
+
+
+@ttl_cached(ENTITY_INDEX_TTL_SECONDS, key=_release_key, max_keys=2, require_dump=True)
+def _entity_index_for_release(deps: AgreementsDeps) -> entities.EntityIndex:
+    return entities.load_entity_index(deps)
+
+
+def entity_index_cached(deps: AgreementsDeps) -> entities.EntityIndex:
+    with _entity_index_lock:
+        return _entity_index_for_release(deps)
 
 
 def register_agreements_routes(
@@ -444,6 +461,24 @@ def register_agreements_routes(
         )
         return jsonify({"options": options}), 200
 
+    def get_entity_names() -> tuple[Response, int]:
+        payload = entities.entity_names_payload(entity_index_cached(deps))
+        return public_cached_json(payload, max_age=ENTITY_BROWSER_MAX_AGE_SECONDS), 200
+
+    def get_entity_profile(kind: str, slug: str) -> tuple[Response, int]:
+        if kind not in ("company", "firm"):
+            abort(404)
+        payload = entities.entity_profile_payload(
+            entity_index_cached(deps), kind=cast(entities.EntityKind, kind), slug=slug
+        )
+        if payload is None:
+            abort(404, description="No profile for this name.")
+        return public_cached_json(payload, max_age=ENTITY_BROWSER_MAX_AGE_SECONDS), 200
+
+    target_app.add_url_rule("/v1/entity-names", view_func=get_entity_names, methods=["GET"])
+    target_app.add_url_rule(
+        "/v1/entities/<string:kind>/<string:slug>", view_func=get_entity_profile, methods=["GET"]
+    )
     target_app.add_url_rule("/v1/agreements-index", view_func=get_agreements_index, methods=["GET"])
     target_app.add_url_rule("/v1/agreements-summary", view_func=get_agreements_summary, methods=["GET"])
     target_app.add_url_rule(

@@ -15,6 +15,8 @@ import {
 } from "@/lib/example-agreement";
 import ExampleAgreement from "./ExampleAgreement";
 
+vi.mock("@/hooks/use-entities", () => ({ useEntityNames: () => ({ data: undefined }) }));
+
 const sectionTexts = textJson as unknown as Record<string, SectionText>;
 
 function renderExample() {

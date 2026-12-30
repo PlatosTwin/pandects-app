@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
 
+import type { EntityKind } from "@shared/entities";
 import { SourcedValue } from "@/components/deal-sources/SourcedValue";
+import { EntityName } from "@/components/entity/EntityName";
 import type { DealSource } from "@/lib/deal-sources";
 import { ExternalLink } from "@/components/ui/external-link";
 import { buttonVariants } from "@/components/ui/button";
@@ -9,6 +11,8 @@ import { cn } from "@/lib/utils";
 export interface ReaderDetailItem {
   label: string;
   value: string;
+  /** The value names a company or law firm, so it links to that profile. */
+  entity?: EntityKind;
   sources?: DealSource[];
 }
 
@@ -35,7 +39,9 @@ export function ReaderDetails({
               {item.label}
             </dt>
             <dd className="wrap-anywhere font-medium tabular-nums text-foreground">
-              <SourcedValue label={item.label} sources={item.sources ?? []}>{item.value}</SourcedValue>
+              <SourcedValue label={item.label} sources={item.sources ?? []}>
+                {item.entity ? <EntityName kind={item.entity} name={item.value} /> : item.value}
+              </SourcedValue>
             </dd>
           </div>
         ))}

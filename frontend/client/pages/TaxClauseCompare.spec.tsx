@@ -11,6 +11,7 @@ import { createQueryClient } from "@/lib/query-client";
 import Search from "./Search";
 import TaxClauseCompare from "./TaxClauseCompare";
 
+vi.mock("@/hooks/use-entities", () => ({ useEntityNames: () => ({ data: undefined }) }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ status: "anonymous" }) }));
 vi.mock("@/components/StarButton", () => ({ StarButton: () => null }));

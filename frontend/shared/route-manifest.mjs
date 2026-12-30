@@ -361,6 +361,15 @@ const DYNAMIC_ROUTES = [
     pageName: "Transaction Structure",
     robots: NOINDEX_FOLLOW,
   }),
+  defineRoute({
+    pathname: "/intel/:kind/:slug",
+    pattern: /^\/intel\/[^/]+\/[^/]+$/,
+    title: "Company and Law Firm Intel | Pandects",
+    description: "One company's or law firm's M&A deals in Pandects, with totals by year.",
+    pageType: "WebPage",
+    pageName: "Entity Intel",
+    robots: NOINDEX_FOLLOW,
+  }),
 ];
 
 const ROUTE_DEFINITION_BY_PATH = new Map(

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { CounselNames, EntityName } from "@/components/entity/EntityName";
 import { ExternalLink } from "@/components/ui/external-link";
 import { FlagAsInaccurateButton } from "@/components/FlagAsInaccurateButton";
 import { StarButton } from "@/components/StarButton";
@@ -171,7 +172,22 @@ function DealDetails({
           <Fact label={PE_LABELS.acquirer_pe}>{yesNo(result.acquirer_pe)}</Fact>
           <Fact label="Cash">{formatCompactCurrencyValue(result.transaction_price_cash)}</Fact>
           <Fact label="Stock">{formatCompactCurrencyValue(result.transaction_price_stock)}</Fact>
-          {result.target_counsel && <Fact label="Target counsel">{result.target_counsel}</Fact>}
+          {/* A phone row is one disclosure button, so its names link from here. */}
+          {onPhone && (
+            <>
+              <Fact label="Target">
+                <EntityName kind="company" name={result.target?.trim() || "Unknown target"} />
+              </Fact>
+              <Fact label="Acquirer">
+                <EntityName kind="company" name={result.acquirer?.trim() || "Unknown acquirer"} />
+              </Fact>
+            </>
+          )}
+          {result.target_counsel && (
+            <Fact label="Target counsel">
+              <CounselNames names={result.target_counsel} />
+            </Fact>
+          )}
           <div className="col-span-2">
             <Fact label="Target industry">{formatIndustry(result.target_industry, result.target_industry_label) ?? DASH}</Fact>
           </div>
@@ -388,10 +404,10 @@ function DealRow({
           {result.year ?? DASH}
         </td>
         <td className={cn("wrap-anywhere px-2 font-medium", sortBy === "target" && sorted)}>
-          {target}
+          <EntityName kind="company" name={target} />
         </td>
         <td className={cn("hidden wrap-anywhere px-2 md:table-cell", sortBy === "acquirer" && sorted)}>
-          {acquirer}
+          <EntityName kind="company" name={acquirer} />
         </td>
         <td className={cn("px-2 text-right whitespace-nowrap", sortBy === "value" && sorted)}>{value}</td>
         <td className="hidden wrap-anywhere px-2 text-muted-foreground deal-wide">
@@ -402,7 +418,7 @@ function DealRow({
         </td>
         {showCounsel && (
           <td className="hidden wrap-anywhere px-2 text-muted-foreground deal-wide">
-            {result.target_counsel || DASH}
+            {result.target_counsel ? <CounselNames names={result.target_counsel} /> : DASH}
           </td>
         )}
         {showMatches && (
