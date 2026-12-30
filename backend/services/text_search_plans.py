@@ -7,6 +7,7 @@ decide when a plan is exhausted.
 
 from __future__ import annotations
 
+import time
 from typing import Any, cast
 
 from marshmallow import ValidationError
@@ -70,14 +71,10 @@ _TEXT_PLAN_SHORT_ATTEMPT_SECONDS = 2
 # page of a common phrase miss that first budget while still being cheap in page
 # reads. When the FULLTEXT plan then overflows its result cache -- the sign of a
 # common phrase -- the date-ordered plan gets one more, longer try. Kept well
-# under the full text budget: the request still holds a FULLTEXT slot.
+# under the full text budget: the request still holds a FULLTEXT slot. For the
+# same reason, all tries for one page end within the time of a short and a full one.
 _TEXT_PLAN_COLD_RETRY_SECONDS = 8
-# No index can sort by target, acquirer, or value, so for those sorts the scan reads
-# and sorts every row before it returns one, which often takes 5 to 20 seconds. A
-# short first try is lost time there. FULLTEXT goes first under this limit, and the
-# scan keeps its full budget. The two together stay within the longest race of a
-# date sort (short try, full budget, and cold retry).
-_TEXT_PLAN_UNINDEXED_FULLTEXT_SECONDS = 10
+_TEXT_PLAN_RACE_SECONDS = _TEXT_PLAN_SHORT_ATTEMPT_SECONDS + TEXT_SEARCH_MAX_STATEMENT_SECONDS
 # What this budget really buys is latency, not safety: innodb_ft_result_cache_limit
 # already stops the phrases that threaten the server. Production measured 16.5s
 # average on search_sections at 15s -- the count spending the whole budget only to
@@ -102,8 +99,9 @@ def text_plan_cache_key(count_cache_key: str, *, sort_by: str, sort_direction: s
     """The key that remembers which plan served this phrase in this sort order.
 
     The count key leaves the sort out, because it does not change a total. It does
-    change the cost of the scan. By date the scan stops at the first full page. In
-    any other order it cannot stop, whatever the column or the direction.
+    change the cost of the scan. By date the scan stops at the first full page. No
+    index can sort by target, acquirer, or value, so in those orders the scan sorts
+    all the filtered rows first, whatever the column or the direction.
     """
     order = sort_direction if sort_by == "year" else "unindexed"
     return f"{count_cache_key}:plan:{order}"
@@ -303,42 +301,31 @@ def fetch_with_text_plan_race(
     offset: int,
     limit: int,
     filtered_terms: bool = False,
-    unindexed_sort: bool = False,
-    fulltext_count_key: str | None = None,
 ) -> tuple[list[object], Any]:
     """Serve a text page under whichever plan can actually run it.
 
     The alternate plan scans in sort order for phrases. For a term search
     within a clause family, it probes the text of filtered sections instead.
     Both plans select the same IDs in the same order.
-
-    ``unindexed_sort`` marks a phrase search whose scan cannot stop early. FULLTEXT
-    then goes first, unless the count under ``fulltext_count_key`` already failed: the
-    index needs long for so common a phrase, and it can run out of memory.
     """
     # Keep the window count under the count budget, even if it previously
     # won. The original page-only FULLTEXT query always gets its full budget.
     if filtered_terms:
         date_scan_query = date_scan_query.execution_options(max_statement_time=_TEXT_COUNT_BUDGET_SECONDS)
-    elif unindexed_sort:
-        fulltext_query = fulltext_query.execution_options(max_statement_time=_TEXT_PLAN_UNINDEXED_FULLTEXT_SECONDS)
-    # Each of these queries carries the limit that fits it, whichever goes first.
-    fixed_budgets = filtered_terms or unindexed_sort
     remembered = _remembered_text_plan(cache_key)
     ordered_plans: list[tuple[str, Any]] = [
         (TEXT_PLAN_DATE_SCAN, date_scan_query),
         (TEXT_PLAN_FULLTEXT, fulltext_query),
     ]
-    if remembered == TEXT_PLAN_FULLTEXT or (
-        remembered is None and unindexed_sort and not _count_known_unaffordable(fulltext_count_key)
-    ):
+    if remembered == TEXT_PLAN_FULLTEXT:
         ordered_plans.reverse()
     (first_plan, first_query), (second_plan, second_query) = ordered_plans
 
     # A deeper page can exhaust the previous winner.
     # Keep one full budget and one short budget across both attempts.
+    started = time.monotonic()
     first_attempt = first_query
-    if not fixed_budgets and remembered is None:
+    if not filtered_terms and remembered is None:
         first_attempt = first_query.execution_options(max_statement_time=_TEXT_PLAN_SHORT_ATTEMPT_SECONDS)
     try:
         rows = cast(list[object], first_attempt.offset(offset).limit(limit).all())
@@ -347,14 +334,14 @@ def fetch_with_text_plan_race(
             raise
         # The abort leaves the session unusable; the fallback needs a clean one.
         db.session.rollback()
-        first_cut_short = not fixed_budgets and remembered is None and is_statement_timeout_error(exc)
+        first_cut_short = not filtered_terms and remembered is None and is_statement_timeout_error(exc)
     else:
         if remembered is None:
             _remember_text_plan(cache_key, first_plan)
         return rows, first_query
 
     second_attempt = second_query
-    if not fixed_budgets and remembered is not None:
+    if not filtered_terms and remembered is not None:
         second_attempt = second_query.execution_options(max_statement_time=_TEXT_PLAN_SHORT_ATTEMPT_SECONDS)
     try:
         rows = cast(list[object], second_attempt.offset(offset).limit(limit).all())
@@ -363,7 +350,8 @@ def fetch_with_text_plan_race(
         # overflow earns a retry: the overflow says the phrase is common, so
         # its date-ordered page is cheap and was only slow from disk. A FULLTEXT
         # timeout says nothing of the kind, and a retry would grind the table.
-        if not (first_cut_short and is_fts_result_cache_error(exc)):
+        seconds_left = int(started + _TEXT_PLAN_RACE_SECONDS - time.monotonic())
+        if not (first_cut_short and is_fts_result_cache_error(exc)) or seconds_left < 1:
             raise
         db.session.rollback()
     else:
@@ -372,7 +360,7 @@ def fetch_with_text_plan_race(
 
     # The pages this reads stay cached for the requests after it.
     patient = first_query.execution_options(
-        max_statement_time=_TEXT_PLAN_COLD_RETRY_SECONDS
+        max_statement_time=min(_TEXT_PLAN_COLD_RETRY_SECONDS, seconds_left)
     )
     rows = cast(list[object], patient.offset(offset).limit(limit).all())
     _remember_text_plan(cache_key, first_plan)

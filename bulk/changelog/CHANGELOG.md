@@ -306,9 +306,9 @@ the MCP surface. Machine-readable version:
 
   A range whose two numbers share one scale is now one expression. Before, the list held only $20. A count of cash awards after an amount, as in "$1,000, 100 cash awards", no longer becomes part of the amount.
 
-- **API:** Phrase searches sorted by target, acquirer, or value are faster and time out less often.
+- **API:** A phrase search is faster when its sort changes from date to target, acquirer, or value.
 
-  This applies to GET /v1/sections and GET /v1/search/agreements with a phrase in text_query, and to the MCP tools that use the same searches. Agreement search is the only one of the two with a sort by value. A sort by target or acquirer can now return an exact total_count where it returned an approximate one before. A very common phrase can still take long or return 422.
+  This applies to GET /v1/sections and GET /v1/search/agreements with a phrase in text_query, and to the MCP tool search_sections. Agreement search is the only one with a sort by value. Such a request can now return an exact total_count where it returned an approximate one before. A very common phrase can still take long or return 422.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 

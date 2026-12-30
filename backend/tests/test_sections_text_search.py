@@ -1248,8 +1248,8 @@ class PhrasePlanRaceTests(unittest.TestCase):
         second_deps.db.session.rollback.assert_not_called()
 
 
-class UnindexedSortPlanTests(unittest.TestCase):
-    """No index can sort by target or acquirer, so in those orders the scan reads every row."""
+class SortPlanTests(unittest.TestCase):
+    """No index can sort by target or acquirer, so the plan that wins by date can lose there."""
 
     def setUp(self) -> None:
         for reset in (reset_text_plan_cache, search_count_store.clear):
@@ -1294,37 +1294,38 @@ class UnindexedSortPlanTests(unittest.TestCase):
     def test_the_winner_of_a_date_sort_does_not_choose_the_plan_of_another_sort(self) -> None:
         self.assertEqual(self._search(), [("scan", 2)])
         self.assertEqual(self._search(page=2), [("scan", 20)])  # remembered
-        for sort_by in ("target", "acquirer"):
-            with self.subTest(sort_by=sort_by):
-                self.assertEqual(self._search(sort_by=sort_by), [("fulltext", 10)])
+        self.assertEqual(self._search(sort_by="target"), [("scan", 2)])
+        # Target and acquirer cost the same, so they share a plan.
+        self.assertEqual(self._search(sort_by="acquirer"), [("scan", 20)])
         # The oldest filings can need the other plan than the newest.
         self.assertEqual(self._search(sort_direction="asc"), [("scan", 2)])
         # The other sorts left the choice for the date sort as it was.
         self.assertEqual(self._search(page=2), [("scan", 20)])
 
-    def test_the_scan_keeps_its_full_budget_after_the_fulltext_plan_fails(self) -> None:
-        for error in (_statement_timeout(), _fts_out_of_memory()):
-            with self.subTest(error=str(error)):
+    def test_a_new_sort_starts_with_its_own_short_try(self) -> None:
+        for sort_by in ("target", "acquirer"):
+            with self.subTest(sort_by=sort_by):
                 reset_text_plan_cache()
-                both = self._search(sort_by="target", fulltext=error)
-                self.assertEqual(both, [("fulltext", 10), ("scan", 20)])
-                # A slow request must not hold its FULLTEXT slot longer than a date sort can.
-                longest_date_race = 2 + 20 + _TEXT_PLAN_COLD_RETRY_SECONDS
-                self.assertLessEqual(sum(limit for _, limit in both), longest_date_race)
-                self.assertEqual(self._search(sort_by="acquirer"), [("scan", 20)])
-                again = self._search(sort_by="target", scan=_statement_timeout())
-                self.assertEqual(again, [("scan", 20), ("fulltext", 10)])
+                _ = self._search()  # the scan wins by date
+                first = self._search(sort_by=sort_by, scan=_statement_timeout())
+                self.assertEqual(first, [("scan", 2), ("fulltext", 20)])
+                self.assertEqual(self._search(sort_by=sort_by, page=2), [("fulltext", 20)])
 
-    def test_a_phrase_too_common_to_count_starts_with_the_scan(self) -> None:
-        for error in (_fts_out_of_memory(), _statement_timeout()):
-            with self.subTest(error=str(error)):
+    def test_no_search_page_holds_its_slot_longer_than_a_short_and_a_full_try(self) -> None:
+        # The clock is read before the first try and after the index runs out of memory.
+        for elapsed, retry in ((5, [("scan", 8)]), (16, [("scan", 6)]), (22, [])):
+            with self.subTest(elapsed=elapsed):
                 reset_text_plan_cache()
-                _ = self._search(scan=[{}] * 6, count=error)
-                self.assertEqual(self._search(sort_by="target"), [("scan", 20)])
+                with (
+                    patch("backend.services.text_search_plans.time.monotonic", side_effect=[100.0, 100.0 + elapsed]),
+                    self.assertRaises(ValidationError),
+                ):
+                    _ = self._search(sort_by="target", scan=_statement_timeout(), fulltext=_fts_out_of_memory())
+                self.assertEqual(self.attempts, [("scan", 2), ("fulltext", 20), *retry])
 
     def test_both_plans_failing_is_the_documented_422(self) -> None:
         with self.assertRaises(ValidationError) as caught:
-            _ = self._search(sort_by="target", scan=_statement_timeout(), fulltext=_fts_out_of_memory())
+            _ = self._search(sort_by="target", scan=_statement_timeout(), fulltext=_statement_timeout())
         self.assertEqual(caught.exception.messages, {"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]})
         self.assertEqual(len(self.attempts), 2)
 

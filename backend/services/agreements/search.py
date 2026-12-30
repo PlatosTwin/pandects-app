@@ -557,7 +557,6 @@ def _search_agreements_by_text(
     ).execution_options(max_statement_time=TEXT_SEARCH_MAX_STATEMENT_SECONDS)
 
     search_key = build_search_count_cache_key("agreements_search:text", parsed_args)
-    count_cache_key = f"{search_key}:count"
     offset = (page - 1) * page_size
     if phrase_mode:
         # Sort-ordered plan: a scalar `(SELECT ... LIMIT 1) IS NOT NULL` probe. An
@@ -588,8 +587,6 @@ def _search_agreements_by_text(
             deps.db,
             fulltext_query=fulltext_query,
             date_scan_query=scan_query,
-            unindexed_sort=parsed_args["sort_by"] != "year",
-            fulltext_count_key=count_cache_key,
             cache_key=text_plan_cache_key(
                 search_key, sort_by=parsed_args["sort_by"], sort_direction=parsed_args["sort_direction"]
             ),
@@ -631,7 +628,7 @@ def _search_agreements_by_text(
             deps.db,
             cached_exact_query_count=deps._cached_exact_query_count,
             query=fulltext_query,
-            cache_key=None if count_mode == "exact" else count_cache_key,
+            cache_key=None if count_mode == "exact" else f"{search_key}:count",
         )
         if counted is not None:
             total_count = counted

@@ -410,10 +410,6 @@ def _section_id_query(
     )
 
 
-def _candidate_count_key(count_cache_key: str) -> str:
-    return f"{count_cache_key}:fulltext-candidates"
-
-
 def _section_total_count(
     deps: SectionsServiceDeps,
     *,
@@ -463,7 +459,7 @@ def _section_total_count(
         deps.db,
         cached_exact_query_count=deps._cached_exact_query_count,
         query=queries.text_count_query if use_candidates else queries.count_query,
-        cache_key=_candidate_count_key(count_cache_key) if use_candidates else count_cache_key,
+        cache_key=f"{count_cache_key}:fulltext-candidates" if use_candidates else count_cache_key,
     )
     if counted is not None:
         if use_candidates and queries.phrase_mode:
@@ -612,8 +608,6 @@ def _select_section_page(
             fulltext_query=queries.page_query,
             date_scan_query=queries.alternate_query,
             filtered_terms=not queries.phrase_mode,
-            unindexed_sort=queries.phrase_mode and parsed_args["sort_by"] != "year",
-            fulltext_count_key=_candidate_count_key(count_cache_key),
             # The filtered term plan reads every match for its total in any order.
             cache_key=text_plan_cache_key(
                 count_cache_key, sort_by=parsed_args["sort_by"], sort_direction=parsed_args["sort_direction"]
