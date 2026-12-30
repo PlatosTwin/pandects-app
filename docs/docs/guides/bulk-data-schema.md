@@ -77,7 +77,7 @@ inspect the partial database before you retry.
 
 ## Agreements and documents
 
-The corpus itself: one row per merger agreement, plus the versioned XML conversions, the per-section breakdown of the latest XML, and the clause-level spans carved out of sections.
+The corpus itself: one row per filing, plus the versioned XML conversions, the per-section breakdown of the latest XML, and the clause-level spans carved out of sections.
 
 ### `agreements`
 

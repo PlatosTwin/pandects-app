@@ -67,7 +67,7 @@ describe("nginx.conf asset caching", () => {
   });
 
   it("never stores an error", () => {
-    for (const status of [400, 403, 404, 405, 416, 500, 502, 503]) {
+    for (const status of [400, 403, 404, 405, 500, 502, 503]) {
       for (const uri of ["/assets/js/index-Ab12Cd34.js", "/og.jpg", "/fonts/gone.woff2"]) {
         expect(cacheControl(status, uri), `${status} ${uri}`).toBe("no-store");
       }

@@ -12,7 +12,7 @@ Fails if any dump table or column lacks a description, or if a description
 refers to a table/column that no longer exists — so schema changes cannot
 reach the public dump undocumented (bulk/push_to_r2.sh runs this script).
 Also fails if a column has no value in any dumped row and table_docs.yml does
-not say so.
+not say so, or if a column that it calls "Always NULL" has one.
 
 Deliberately excludes volatile data (row counts) so the outputs only change
 when the schema or the prose changes.
@@ -250,47 +250,54 @@ def apply_docs(schema: dict[str, Table], docs: dict[str, object], allowlist: lis
 ALWAYS_NULL_RE = re.compile(r"\balways null\b", re.IGNORECASE)
 
 
-def find_undocumented_empty_columns(
+def find_misdocumented_columns(
     conn: pymysql.connections.Connection,
     schema: dict[str, Table],
     docs: dict[str, object],
     row_filters: dict[str, str],
-) -> list[str]:
-    """Columns that hold no value in the dump although table_docs.yml promises one.
+) -> tuple[list[str], list[str]]:
+    """Columns whose description is wrong about NULL: (empty, filled).
 
-    A column that is documented as empty is never read, because a scan of the
-    largest table takes about 30 seconds. A few rows settle most of the others.
-    The rest stop at the first value.
+    The first list holds columns without a value in the dump although
+    table_docs.yml promises one. The second holds columns with a value although
+    it says "Always NULL". A few rows settle most columns. The rest stop at the
+    first value. A column documented as empty is read in those few rows only,
+    because a scan of the largest table takes about 30 seconds.
     """
     can_be_empty = docs.get("columns_that_can_be_empty") or {}
     assert isinstance(can_be_empty, dict)
     empty: list[str] = []
+    filled: list[str] = []
     with conn.cursor() as cur:
         for table in schema.values():
             open_columns = [
-                column.name
+                column
                 for column in table.columns.values()
-                if column.nullable
-                and not ALWAYS_NULL_RE.search(column.description)
-                and f"{table.name}.{column.name}" not in can_be_empty
+                if column.nullable and f"{table.name}.{column.name}" not in can_be_empty
             ]
             if not open_columns:
                 continue
             row_filter = row_filters.get(table.name)
             where = f" WHERE {row_filter}" if row_filter else ""
-            flags = ", ".join(f"`{name}` IS NOT NULL" for name in open_columns)
+            flags = ", ".join(f"`{column.name}` IS NOT NULL" for column in open_columns)
             cur.execute(f"SELECT {flags} FROM `{table.name}`{where} LIMIT 200")
             rows = cur.fetchall()
             if not rows:
                 continue
-            for position, name in enumerate(open_columns):
-                if any(row[position] for row in rows):
+            for position, column in enumerate(open_columns):
+                name = column.name
+                has_value = any(row[position] for row in rows)
+                if ALWAYS_NULL_RE.search(column.description):
+                    if has_value:
+                        filled.append(f"{table.name}.{name}")
+                    continue
+                if has_value:
                     continue
                 condition = f"`{name}` IS NOT NULL" + (f" AND ({row_filter})" if row_filter else "")
                 cur.execute(f"SELECT 1 FROM `{table.name}` WHERE {condition} LIMIT 1")
                 if cur.fetchone() is None:
                     empty.append(f"{table.name}.{name}")
-    return empty
+    return empty, filled
 
 
 ENUM_RE = re.compile(r"^enum\((.*)\)$")
@@ -548,7 +555,7 @@ def main() -> None:
         schema = introspect(conn, allowlist)
         enforced_refs = fetch_enforced_fk_refs(conn, allowlist)
         groups = apply_docs(schema, docs, allowlist)
-        empty_columns = find_undocumented_empty_columns(
+        empty_columns, filled_columns = find_misdocumented_columns(
             conn, schema, docs, read_row_filters(ROW_FILTERS_PATH)
         )
     finally:
@@ -562,6 +569,12 @@ def main() -> None:
             "or add it to columns_that_can_be_empty.",
             file=sys.stderr,
         )
+    if filled_columns:
+        print('table_docs.yml says "Always NULL" for these columns, but they have values:', file=sys.stderr)
+        for name in filled_columns:
+            print(f"  - {name}", file=sys.stderr)
+        print("Describe the values.", file=sys.stderr)
+    if empty_columns or filled_columns:
         raise SystemExit(1)
 
     declared_refs = [str(ref) for ref in docs.get("relationships", [])]

@@ -1,7 +1,7 @@
-"""Tests for the empty-column check in bulk/schema_docs/generate_schema_docs.py.
+"""Tests for the check of NULL claims in bulk/schema_docs/generate_schema_docs.py.
 
 The check stops a release when a column is NULL in every dumped row and
-table_docs.yml describes it as filled. SQLite stands in for MariaDB here.
+table_docs.yml describes it as filled, or the other way round. SQLite stands in for MariaDB here.
 """
 
 from __future__ import annotations
@@ -77,9 +77,10 @@ class EmptyColumnCheckTests(unittest.TestCase):
     def _check(
         self, table: Any, docs: dict[str, object] | None = None, filters: dict[str, str] | None = None
     ) -> list[str]:
-        return _GENERATOR.find_undocumented_empty_columns(
+        empty, self.filled = _GENERATOR.find_misdocumented_columns(
             self.conn, {table.name: table}, docs or {}, filters or {}
         )
+        return empty
 
     def test_reports_an_empty_column_that_is_described_as_filled(self) -> None:
         table = self._table(
@@ -95,14 +96,20 @@ class EmptyColumnCheckTests(unittest.TestCase):
         )
         self.assertEqual(self._check(table), ["sections.label"])
 
-    def test_never_reads_a_column_documented_as_empty(self) -> None:
+    def test_never_scans_a_column_documented_as_empty(self) -> None:
         table = self._table(
             "sections",
             {"title": "Title.", "embedding": "Always NULL. Reserved."},
             [("a", None)],
         )
         self.assertEqual(self._check(table), [])
-        self.assertFalse([query for query in self.conn.queries if "embedding" in query])
+        self.assertEqual(self.filled, [])
+        self.assertFalse([query for query in self.conn.queries if "embedding" in query and "WHERE" in query])
+
+    def test_reports_a_filled_column_that_is_documented_as_empty(self) -> None:
+        table = self._table("sections", {"embedding": "Always NULL. Reserved."}, [(None,), ("x",)])
+        self.assertEqual(self._check(table), [])
+        self.assertEqual(self.filled, ["sections.embedding"])
 
     def test_accepts_a_listed_column(self) -> None:
         table = self._table("nodes", {"replaced_by": "Ids."}, [(None,)])

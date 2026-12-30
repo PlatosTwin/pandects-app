@@ -13,7 +13,7 @@
 groups:
   - name: Agreements and documents
     description: >-
-      The corpus itself: one row per merger agreement, plus the versioned XML
+      The corpus itself: one row per filing, plus the versioned XML
       conversions, the per-section breakdown of the latest XML, and the
       clause-level spans carved out of sections.
     tables: [agreements, xml, sections, clauses]
@@ -103,6 +103,8 @@ groups:
 columns_that_can_be_empty:
   taxonomy_nodes.deprecated_in: No node is retired yet.
   taxonomy_nodes.replaced_by: No node is retired yet.
+  xml.status_reason_code: A release can hold no invalid or retired XML.
+  xml.status_reason_detail: A release can hold no invalid or retired XML.
 
 tables:
   agreements:
