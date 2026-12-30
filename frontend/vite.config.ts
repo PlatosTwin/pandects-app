@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig, loadEnv, Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import fs from "fs";
@@ -18,6 +19,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     define: releaseDefines,
+    test: { setupFiles: ["scripts/vitest-setup.ts"] },
     server: {
       host,
       port: 8080,
