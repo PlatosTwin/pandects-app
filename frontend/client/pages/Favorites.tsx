@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/select";
 import { BulkTagActions } from "@/components/favorites/BulkTagActions";
 import { FavoriteRow } from "@/components/favorites/FavoriteRow";
+import { returnNotesOfRemoved } from "@/components/favorites/use-note-draft";
 import { useSavedReturn } from "@/components/favorites/use-saved-return";
 import { FilterBar } from "@/components/favorites/FilterBar";
 import { ProjectSidebar } from "@/components/favorites/ProjectSidebar";
@@ -103,6 +104,7 @@ function AccountFavorites() {
     ensureProjectsLoaded,
     setFavoriteTagsCache,
     savedReturns,
+    noteDrafts,
   } = useFavorites();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   // A choice counts only while its project exists: another device can remove it.
@@ -136,6 +138,7 @@ function AccountFavorites() {
       const rows = await listFavorites();
       // A canceled refresh must not overwrite tags in the shared star cache.
       signal.throwIfAborted();
+      returnNotesOfRemoved(noteDrafts, queryClient.getQueryData(listKey), rows);
       const normalized = rows.map((row) => ({
         ...row,
         project_ids: row.project_ids.length > 0 ? row.project_ids : [row.project_id],

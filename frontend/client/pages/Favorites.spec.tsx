@@ -12,7 +12,13 @@ const mocks = vi.hoisted(() => ({ toast: vi.fn(), userId: "u1" }));
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ status: "authenticated", user: { id: mocks.userId, email: "a@example.com" } }),
 }));
-vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: mocks.toast }) }));
+vi.mock("@/hooks/use-toast", () => ({
+  useToast: () => ({ toast: mocks.toast }),
+  toast: (message: unknown) => {
+    mocks.toast(message);
+    return { dismiss: vi.fn() };
+  },
+}));
 vi.mock("@/lib/favorites-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/favorites-api")>()),
   listFavorites: vi.fn(),
@@ -702,6 +708,29 @@ describe("Favorites page", () => {
     await waitFor(() => expect(api.bulkUpdateFavoriteTags.mock.calls).toEqual([
       [["a", "b"], ["t"], "add"], [["b"], ["t"], "add"],
     ]));
+  });
+
+  it("gives back only the unsaved note of an item that another device removed", async () => {
+    api.listTags.mockResolvedValueOnce([{ id: "t", name: "Review", color: "amber" }]);
+    api.listFavorites
+      .mockResolvedValueOnce(["a", "b", "c"].map(id => fav({ id, item_uuid: id, note: id === "c" ? "Saved" : null })))
+      .mockResolvedValue([fav({ id: "b", item_uuid: "b" })]);
+    api.bulkUpdateFavoriteTags.mockRejectedValueOnce(gone("favorites"));
+    await renderPage();
+    for (const text of ["Ask about the escrow", "Still here"]) {
+      fireEvent.click(screen.getAllByRole("button", { name: "Add a note…" })[0]);
+      fireEvent.change(screen.getAllByRole("textbox", { name: /^Note for/ }).at(-1)!, { target: { value: text } });
+    }
+    // An editor without a change has nothing to give back.
+    fireEvent.click(screen.getByRole("button", { name: "Edit note" }));
+    fireEvent.click(screen.getByLabelText("Select all visible favorites"));
+    fireEvent.click(screen.getByText("Apply/remove tags"));
+    fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await screen.findByText("1 of 1 shown");
+    expect(screen.getByRole("textbox", { name: /^Note for/, hidden: true })).toHaveProperty("value", "Still here");
+    const returned = mocks.toast.mock.calls.filter(([{ title }]) => title === "Couldn’t save your note");
+    expect(returned.map(([{ action }]) => action.props.value)).toEqual(["Ask about the escrow"]);
   });
 
   it("drops a chosen tag that another device removed", async () => {
