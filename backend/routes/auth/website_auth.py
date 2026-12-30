@@ -322,15 +322,17 @@ class WebsiteAuthService:
         """Ask for the terms. ``proven_since`` is set when the caller proved who they
         are (password, provider callback, emailed code); /zitadel/finalize gives a session
         only then. The sign-up form proves nothing, so its answer also does not say
-        whether the account accepted earlier versions of the documents."""
+        which versions of the documents the account accepted."""
         payload: dict[str, object] = {
             "status": "legal_required",
             "next_path": next_path,
             "user": _user_payload(user),
         }
         if proven_since is not None:
+            pending = self.deps._pending_legal_documents(user_id=user.id)
             earlier_acceptance = self.deps.LegalAcceptance.query.filter_by(user_id=user.id).first()
             payload["legal_documents_changed"] = earlier_acceptance is not None
+            payload["legal_pending_documents"] = pending
         resp = no_store(make_response(jsonify(payload)))
         set_terms_prompt_cookie(
             resp,

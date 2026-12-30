@@ -157,6 +157,7 @@ from backend.auth.legal_runtime import (
     _LEGAL_DOCS,
     ensure_current_legal_acceptances as _ensure_current_legal_acceptances,
     record_signon_event as _record_signon_event,
+    pending_legal_documents as _pending_legal_documents,
     require_legal_acceptance as _require_legal_acceptance,
     user_has_current_legal_acceptances as _user_has_current_legal_acceptances,
 )
@@ -447,6 +448,7 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         _turnstile_enabled=_turnstile_enabled,
         _require_turnstile_configured=_require_turnstile_configured,
         _turnstile_site_key=_turnstile_site_key,
+        _pending_legal_documents=_pending_legal_documents,
         _user_has_current_legal_acceptances=_user_has_current_legal_acceptances,
         _utc_now=_utc_now,
         _utc_today=_utc_today,

@@ -783,6 +783,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/legal/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the legal documents the user still has to accept */
+        get: operations["getAuthLegalPending"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/zitadel/finalize": {
         parameters: {
             query?: never;
@@ -2050,6 +2067,14 @@ export interface components {
             password: string;
             next?: string | null;
         };
+        AuthPendingLegalDocument: {
+            /** @enum {string} */
+            document: "tos" | "privacy" | "license";
+            /** @description Version to accept, as an ISO date. */
+            current_version: string;
+            /** @description Newest version the user accepted, or null. */
+            accepted_version: string | null;
+        };
         AuthFlowResponse: {
             /**
              * @description `authenticated` (session issued), `legal_required` (accept the terms via `/v1/auth/zitadel/finalize`), `verification_required` (check email), `password_required` (`/v1/auth/email/verify/confirm` only: send the same code again with a new `password`), or `mcp_token` (`/v1/auth/zitadel/complete` in the MCP-token flow only).
@@ -2062,6 +2087,8 @@ export interface components {
             user?: components["schemas"]["AuthUser"];
             /** @description `status=legal_required` after a proven sign-in: true when the account accepted an earlier version of the legal documents. Absent in the sign-up answer. */
             legal_documents_changed?: boolean;
+            /** @description `status=legal_required` after a proven sign-in: the documents to accept, with the version that the user accepted before. Absent in the sign-up answer. */
+            legal_pending_documents?: components["schemas"]["AuthPendingLegalDocument"][];
             /** @description Session token; only with `status=authenticated` under bearer session transport. */
             session_token?: string;
             /** @description MCP access token (`status=mcp_token`). */
@@ -2126,6 +2153,9 @@ export interface components {
             intent_id?: string;
             intent_token?: string;
             user_id?: string;
+        };
+        AuthPendingLegalDocumentsResponse: {
+            documents: components["schemas"]["AuthPendingLegalDocument"][];
         };
         AuthLegalAcceptance: {
             /** @description When the user checked the box (epoch ms). */
@@ -3678,6 +3708,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthFlowResponse"];
+                };
+            };
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    getAuthLegalPending: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthPendingLegalDocumentsResponse"];
                 };
             };
             default: components["responses"]["DEFAULT_ERROR"];
