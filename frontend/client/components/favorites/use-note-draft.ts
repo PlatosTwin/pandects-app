@@ -6,6 +6,7 @@ import { isApiError } from "@/lib/api/client";
 import { patchFavorite, type Favorite } from "@/lib/favorites-api";
 import { restoreFocus } from "@/lib/restore-focus";
 import { noteConflict } from "./helpers";
+import { showRemovedNote } from "./show-removed-note";
 import { updateFavoriteInLists } from "./update-favorite-in-lists";
 
 export function updateNoteDraft(store: NoteDraftStore, id: string, next?: NoteDraft) {
@@ -28,11 +29,10 @@ const editors = new Set<{ favoriteId: string }>();
 export function warnUnsavedNote(store: NoteDraftStore, id: string) {
   const draft = store.items.get(id);
   if (!draft || store.paused || [...editors].some(({ favoriteId }) => favoriteId === id)) return;
+  if (draft.status === "removed") return showRemovedNote(store, draft.text);
   toast({
     title: "Couldn’t save your note",
-    description: draft.status === "removed"
-      ? `The item was removed from Favorites. Your note was: ${draft.text}`
-      : "Your text is still there. Open the note again to save it.",
+    description: "Your text is still there. Open the note again to save it.",
     variant: "destructive",
   });
 }
@@ -116,7 +116,7 @@ export function useNoteDraft(userId: string, fav: Favorite) {
       close();
     },
     save: () => {
-      if (!draft || current() !== draft || draft.status === "saving") return;
+      if (!draft || current() !== draft || draft.status === "saving" || draft.status === "removed") return;
       const pending: NoteDraft = { ...draft, status: "saving" };
       update(pending);
       save.mutate(pending);

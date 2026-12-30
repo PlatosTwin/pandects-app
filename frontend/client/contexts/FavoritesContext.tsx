@@ -61,6 +61,8 @@ export interface NoteDraftStore {
   listeners: Set<() => void>;
   /** Set while the session is checked, and for good once another account replaces this one. */
   paused?: boolean;
+  /** Runs once another account, or a sign-out, replaces this account. */
+  onEnd?: () => void;
 }
 
 const EMPTY_TAGS: FavoriteTag[] = [];
@@ -175,6 +177,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   // still belong to this account until another account replaces it.
   const owner = useRef(requests);
   useLayoutEffect(() => {
+    if (owner.current !== requests) owner.current.noteDrafts.onEnd?.();
     owner.current = requests;
     owner.current.noteDrafts.paused = false;
     return () => { owner.current.noteDrafts.paused = true; };
