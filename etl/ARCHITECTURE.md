@@ -99,10 +99,11 @@ Steps: `pre_processing`, `tagging`, `xml_build`, `xml_verify` (hard rules only),
 |---|---|
 | Tables | `company` and `agreement_company`, from `etl/sql/migrations/20261229_company_entities.sql`. A dry run without them reports the migration; `--apply` stops with exit code 2. |
 | Identity | The filing's SEC CIK, when the filer's name is a party's name. A parent or a merger vehicle that filed gives no party its number. A party without a number joins the one number that other filings confirm for its name, or else is grouped by name. The legal form counts, so "Acme Inc." and "Acme Corp." stay apart. |
-| Shared names | A name with two CIKs, or one in `SHARED_NAME_KEYS` (`domain/company_entities.py`), never joins them. Its parties with no CIK go to one row with `is_shared_name = 1`, which is not one company. |
+| Unsafe names | A name joins nothing when it has two CIKs, is in `SHARED_NAME_KEYS` (`domain/company_entities.py`), was sold as a whole company and then appears in a different deal over a year later, would put both sides of a deal under one company, or is a bank-like name on a target. Each such party with no CIK of its own gets its own `party:` row with `is_shared_name = 1`. This misses true merges on purpose. |
 | Evidence | Each link keeps `method`, the CIK and the matched filer name, so a wrong link can be traced. |
 | Writes | Under the writer lock, one transaction. Only rows that differ change, so a company keeps its `company_id` while its identity is the same, and a second run changes nothing. |
-| Production | Private serving tables: a push carries them, and the public dump does not. |
+| Production | Local only for now. The change that first reads the tables in production adds them to `bulk/private_restore_tables.txt`, the backup tests, and `r2_publish.py`'s table checks. |
+| Ids | A company keeps its `company_id` while its identity stays the same. A name-only company that later files under its own CIK gets a new id, so do not put ids in public links. |
 
 ### Taxonomy labels
 

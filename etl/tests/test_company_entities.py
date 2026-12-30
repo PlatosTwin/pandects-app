@@ -2,15 +2,26 @@ from __future__ import annotations
 
 import unittest
 from typing import Any
+from unittest.mock import MagicMock, patch
 
 from sqlalchemy import create_engine, text
 
-from etl.agent.companies import apply_changes, plan_changes
+from etl.agent.companies import apply_changes, plan_changes, run_load
 from etl.domain.company_entities import build_company_entities, name_key, split_parties
 
 
-def _row(uuid: str, target: str, acquirer: str, filer: str = "", cik: str = "", filed: str = "2020-01-01") -> dict[str, Any]:
+def _row(
+    uuid: str,
+    target: str,
+    acquirer: str,
+    filer: str = "",
+    cik: str = "",
+    filed: str = "2020-01-01",
+    status: str = "complete",
+) -> dict[str, Any]:
     return {
+        "deal_status": status,
+        "deal_type": "merger",
         "agreement_uuid": uuid,
         "target": target,
         "acquirer": acquirer,
@@ -54,7 +65,7 @@ class IdentityTests(unittest.TestCase):
         self.assertEqual(links[("a", "target", 0)], ("cik:7", "filer_variant"))
 
     def test_a_name_on_both_sides_takes_no_number(self):
-        links = _links([_row("a", "First Bank", "First Bank", "First Bank", "7")])
+        links = _links([_row("a", "Acme Inc.", "Acme Inc.", "Acme Inc.", "7")])
         self.assertEqual({method for _, method in links.values()}, {"name"})
 
     def test_one_number_for_a_name_reaches_its_other_deals(self):
@@ -71,9 +82,9 @@ class IdentityTests(unittest.TestCase):
             _row("c", "T3", "Twin Inc."),
         ])
         by_uuid = {l.agreement_uuid: l for l in built.links if l.side == "acquirer"}
-        self.assertEqual(by_uuid["c"].identity_key, "shared:twin inc")
+        self.assertEqual(by_uuid["c"].identity_key, "party:c:acquirer:0")
         self.assertIsNone(by_uuid["c"].filer_cik)
-        self.assertTrue(built.companies["shared:twin inc"].is_shared_name)
+        self.assertTrue(built.companies["party:c:acquirer:0"].is_shared_name)
         self.assertEqual({by_uuid["a"].identity_key, by_uuid["b"].identity_key}, {"cik:5", "cik:6"})
 
     def test_a_buyer_that_took_the_targets_name_does_not_absorb_it(self):
@@ -82,12 +93,39 @@ class IdentityTests(unittest.TestCase):
             _row("b", "T2", "New Name Inc.", "New Name Inc.", "5"),
         ])
         self.assertEqual(links[("a", "acquirer", 0)], ("cik:5", "filer"))
-        self.assertEqual(links[("a", "target", 0)], ("name:new name inc", "name"))
+        self.assertEqual(links[("a", "target", 0)], ("party:a:target:0", "shared_name"))
         self.assertEqual(links[("b", "acquirer", 0)], ("cik:5", "filer"))
 
     def test_a_reviewed_shared_name_stays_apart(self):
-        links = _links([_row("a", "T1", "First Bancorp")])
-        self.assertEqual(links[("a", "acquirer", 0)], ("shared:first bancorp", "shared_name"))
+        links = _links([_row("a", "T1", "Gannett Co., Inc."), _row("b", "T2", "Gannett Co., Inc.")])
+        self.assertEqual(links[("a", "acquirer", 0)], ("party:a:acquirer:0", "shared_name"))
+        self.assertEqual(links[("b", "acquirer", 0)], ("party:b:acquirer:0", "shared_name"))
+
+    def test_a_name_reused_after_a_sale_joins_nothing(self):
+        rows = [
+            _row("a", "Acme Inc.", "Buyer One", filed="2003-01-01"),
+            _row("b", "T2", "Acme Inc.", "Acme Inc.", "9", "2015-01-01"),
+        ]
+        self.assertEqual(_links(rows)[("a", "target", 0)], ("party:a:target:0", "shared_name"))
+        self.assertEqual(_links(rows)[("b", "acquirer", 0)], ("cik:9", "filer"))
+        rows[0]["deal_status"] = "cancelled"
+        self.assertEqual(_links(rows)[("a", "target", 0)], ("cik:9", "name_of_filer"))
+
+    def test_the_same_deal_filed_again_is_not_reuse(self):
+        links = _links([
+            _row("a", "Acme Inc.", "Buyer One", filed="2003-01-01"),
+            _row("b", "Acme Inc.", "Buyer One", filed="2004-06-01"),
+        ])
+        self.assertEqual({links[("a", "target", 0)][0], links[("b", "target", 0)][0]}, {"name:acme inc"})
+
+    def test_a_bank_name_on_a_target_takes_no_other_filing_number(self):
+        links = _links([
+            _row("a", "T1", "First Bancshares Inc.", "First Bancshares Inc.", "5"),
+            _row("b", "First Bancshares Inc.", "Park Corp."),
+            _row("c", "T3", "First Bancshares Inc."),
+        ])
+        self.assertEqual(links[("b", "target", 0)], ("party:b:target:0", "shared_name"))
+        self.assertEqual(links[("c", "acquirer", 0)], ("cik:5", "name_of_filer"))
 
     def test_a_rename_under_one_number_is_one_company_with_the_latest_name(self):
         built = build_company_entities([
@@ -95,6 +133,30 @@ class IdentityTests(unittest.TestCase):
             _row("b", "T2", "New Name Inc.", "New Name Inc.", "5", "2020-01-01"),
         ])
         self.assertEqual(built.companies["cik:5"].name, "New Name Inc.")
+
+
+class RunLoadTests(unittest.TestCase):
+    def _run(self, missing: list[str], dry_run: bool) -> dict[str, Any]:
+        runtime = MagicMock()
+        runtime.db.database = "pdx"
+        with (
+            patch("etl.agent.companies.missing_tables", return_value=missing),
+            patch("etl.agent.companies.read_entities", return_value=build_company_entities([])),
+            patch("etl.agent.companies.writer_lock") as lock,
+        ):
+            try:
+                return run_load(runtime, dry_run=dry_run, emit=lambda _: None)
+            finally:
+                self.assertFalse(lock.called)
+
+    def test_a_dry_run_reports_missing_tables_and_takes_no_lock(self):
+        result = self._run(["company"], dry_run=True)
+        self.assertEqual(result["missing_tables"], ["company"])
+        self.assertNotIn("changes", result)
+
+    def test_apply_stops_on_missing_tables(self):
+        with self.assertRaisesRegex(RuntimeError, "20261229_company_entities.sql"):
+            _ = self._run(["company"], dry_run=False)
 
 
 class LoadTests(unittest.TestCase):

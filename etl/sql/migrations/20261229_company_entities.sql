@@ -5,15 +5,15 @@
 -- issues DDL. Law firms already have the same pair: counsel and
 -- agreement_counsel.
 --
--- The tables are private serving tables: they are in
--- bulk/private_restore_tables.txt, so a production push carries them, and they
--- are not in the public dump.
+-- The tables are local for now. Nothing serves them, so they are in neither
+-- public_tables.txt nor private_restore_tables.txt in bulk/. The change that
+-- first reads them in production adds them to the private list.
 --
 -- 1. company: identity_key is 'cik:<number>' when an SEC registrant number is
---    known, 'name:<name key>' when only the printed name is, and
---    'shared:<name key>' for the parties that carry a name two companies use
---    and have no registrant number of their own. A shared row
---    (is_shared_name = 1) is not one company and must never be shown as one.
+--    known, 'name:<name key>' when the printed name is safe to group by, and
+--    'party:<uuid>:<side>:<position>' for one party whose name is not: two
+--    companies used it, or may have. Such a row has is_shared_name = 1 and
+--    stands for that one party only. Other rows may carry the same name.
 -- 2. agreement_company: `position` is the party's place in the target or
 --    acquirer field, which ";" separates. raw_name is that part as printed,
 --    with a sold business ("Acme /Widget Business/"). `method` says how the
@@ -23,7 +23,7 @@
 --                     joining single letters (F.N.B. = FNB)
 --      name_of_filer  the name has exactly one registrant number in other filings
 --      name           the printed name only
---      shared_name    two companies use the name
+--      shared_name    the name is not safe, so the party has its own row
 --    filer_cik is the registrant number behind the first three, and filer_name
 --    is the filer name that matched, for the first two.
 

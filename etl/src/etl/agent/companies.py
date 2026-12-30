@@ -45,7 +45,7 @@ def read_entities(conn: Connection, schema: str) -> CompanyEntities:
         text(
             f"""
             SELECT agreement_uuid, target, acquirer, filing_date,
-                   filing_company_name, filing_company_cik
+                   deal_type, deal_status, filing_company_name, filing_company_cik
             FROM {schema}.agreements
             WHERE status IS NULL OR status <> 'invalid'
             """

@@ -8,9 +8,16 @@ A wrong merge is worse than a missed one. Identity comes from, in order:
 2. The printed name, when other filings confirm exactly one CIK for it.
 3. The printed name alone.
 
-A name that two companies use (two CIKs, or the reviewed list below) never
-joins them. Parties that carry it without a CIK of their own go to one row
-flagged as a shared name, which is not one company.
+The printed name is not proof when two companies used it, or may have. Such a
+name joins nothing: each party that carries it without a CIK of its own gets
+its own row, so no consumer can merge them by mistake. The signs are:
+
+- two CIKs, or the reviewed list below;
+- it was sold as a whole company, and a later deal with a different company
+  carries it again;
+- one CIK for it would put both sides of a deal under one company;
+- it reads as a bank's name and the party is a target. Small banks in different
+  states share names, and buyers that file under their own CIK do not need this.
 """
 
 from __future__ import annotations
@@ -20,6 +27,7 @@ import unicodedata
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from datetime import date
 from typing import Literal
 
 Side = Literal["target", "acquirer"]
@@ -44,9 +52,11 @@ SHARED_NAME_KEYS = frozenset(
         "nuance communications inc",  # ScanSoft took the name in 2005
         "sterling bancorp",  # Provident New York took the name in 2013
         "williams partners lp",  # Access Midstream took the name in 2015
+        "hostess brands inc",  # the old company sold its assets in 2013 and wound down
     }
 )
 
+_BANK_NAME_RE = re.compile(r"\b(?:banc|bancorp|bancorporation|bancshares|bank|bankshares|financial|savings)\b")
 _LEGAL_FORM_WORDS = {
     "incorporated": "inc",
     "corporation": "corp",
@@ -145,6 +155,9 @@ class _Party:
     cik: int | None
     method: Method | None
     filer_name: str | None
+    # Sold as a whole company in this deal, unless the deal did not close.
+    sold: bool
+    counterparties: frozenset[str]
 
 
 def _cik(value: object) -> int | None:
@@ -187,6 +200,8 @@ def _parties(rows: Iterable[Mapping[str, object]]) -> tuple[list[_Party], list[t
             if cik
             else {}
         )
+        closed = str(row.get("deal_status") or "complete") == "complete"
+        whole_company = closed and row.get("deal_type") != "asset_acquisition"
         for side, position, name, part in named:
             key = name_key(name)
             if not key or len(key) > MAX_KEY_LENGTH:
@@ -205,12 +220,38 @@ def _parties(rows: Iterable[Mapping[str, object]]) -> tuple[list[_Party], list[t
                     cik=cik if method else None,
                     method=method,
                     filer_name=filer_name[:1024] if method else None,
+                    sold=whole_company and side == "target" and part == name,
+                    counterparties=frozenset(name_key(other) for s, _, other, _ in named if s != side),
                 )
             )
     return parties, skipped
 
 
-def _names_to_leave_unmatched(parties: list[_Party], ciks_of_name: Mapping[str, set[int]]) -> set[str]:
+def _days_between(first: str, later: str) -> int:
+    try:
+        return (date.fromisoformat(later) - date.fromisoformat(first)).days
+    except ValueError:
+        return 0
+
+
+def _names_reused_after_a_sale(parties: list[_Party]) -> set[str]:
+    """Names sold as a whole company that a different deal carries over a year later."""
+    by_key: defaultdict[str, list[_Party]] = defaultdict(list)
+    for party in parties:
+        by_key[party.key].append(party)
+    return {
+        key
+        for key, group in by_key.items()
+        for sale in group
+        if sale.sold
+        and any(
+            _days_between(sale.filed, later.filed) > 365 and not later.counterparties & sale.counterparties
+            for later in group
+        )
+    }
+
+
+def _names_on_both_sides(parties: list[_Party], ciks_of_name: Mapping[str, set[int]]) -> set[str]:
     """Names whose one CIK would put both sides of a deal under one company.
 
     That happens when a buyer later took its target's name under its own CIK
@@ -242,7 +283,12 @@ def build_company_entities(rows: Iterable[Mapping[str, object]]) -> CompanyEntit
         if party.cik:
             ciks_of_name[party.key].add(party.cik)
 
-    name_only = _names_to_leave_unmatched(parties, ciks_of_name)
+    unsafe = (
+        SHARED_NAME_KEYS
+        | {key for key, ciks in ciks_of_name.items() if len(ciks) > 1}
+        | _names_reused_after_a_sale(parties)
+        | _names_on_both_sides(parties, ciks_of_name)
+    )
 
     links: list[PartyLink] = []
     # identity_key -> (filed date, company name) of every party linked to it.
@@ -253,8 +299,8 @@ def build_company_entities(rows: Iterable[Mapping[str, object]]) -> CompanyEntit
         cik = party.cik
         method = party.method
         if method is None:
-            found = set[int]() if party.key in name_only else ciks_of_name.get(party.key, set())
-            if party.key in SHARED_NAME_KEYS or len(found) > 1:
+            found = ciks_of_name.get(party.key, set())
+            if party.key in unsafe or (party.side == "target" and _BANK_NAME_RE.search(party.key)):
                 method = "shared_name"
             elif found:
                 method = "name_of_filer"
@@ -264,7 +310,7 @@ def build_company_entities(rows: Iterable[Mapping[str, object]]) -> CompanyEntit
         if cik:
             identity = f"cik:{cik}"
         elif method == "shared_name":
-            identity = f"shared:{party.key}"
+            identity = f"party:{party.agreement_uuid}:{party.side}:{party.position}"
             shared.add(identity)
         else:
             identity = f"name:{party.key}"
