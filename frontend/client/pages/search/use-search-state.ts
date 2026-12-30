@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useNavigationType, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/use-auth";
-import { useResetDraftOnOwnerChange } from "@/hooks/use-draft-owner";
+import { useDraftOwner, useResetDraftOnOwnerChange } from "@/hooks/use-draft-owner";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useSearch, type SortDirection, type SearchSnapshot } from "@/hooks/use-search";
 import { useTaxonomy } from "@/hooks/use-taxonomy";
@@ -17,6 +17,7 @@ import {
   SECTIONS_SEARCH_CONFIG,
   TAX_CLAUSES_SEARCH_CONFIG,
 } from "@/lib/search-configs";
+import { endCompareTrip } from "@/lib/tax-compare-handoff";
 import { buildSearchStateParams, createEmptySearchFilters, parseSearchFilters } from "@/lib/url-params";
 import {
   parseSearchMode,
@@ -76,6 +77,9 @@ function parseSort(
 export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: boolean) {
   const hydrated = useHydrated();
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  const draftOwner = useDraftOwner();
   // The prerendered HTML is the bare page's, so hydration starts from its mode;
   // the URL effect below then applies the real one.
   const [mode, setMode] = useState<SearchMode>(() =>
@@ -105,6 +109,7 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
   // Navigation and Clear all replace an unsent draft even when both searches have no keyword.
   const [draftRevision, resetDraft] = useReducer((revision: number) => revision + 1, 0);
   useResetDraftOnOwnerChange(() => {
+    taxSearch.actions.clearSelection();
     // A new owner can keep the visible search, but switching modes must
     // never bring back the previous owner's hidden fields.
     if (!KEYWORD_SEARCH_SUPPORT[mode] && filters.text_query) {
@@ -158,7 +163,12 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
     (
       targetMode: SearchMode,
       nextFilters: SearchQueryFilters,
-      options: { source?: "action" | "url"; sortBy?: SortField; sortDirection?: SortDirection } = {},
+      options: {
+        source?: "action" | "url";
+        sortBy?: SortField;
+        sortDirection?: SortDirection;
+        select?: readonly string[];
+      } = {},
     ) => {
       const nextSortBy = options.sortBy ?? currentSort;
       const nextDirection = options.sortDirection ?? sortDirection;
@@ -167,6 +177,7 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
       void searchesRef.current[targetMode].actions.performSearch({
         ...snapshot,
         markAsSearched: options.source !== undefined,
+        select: options.select,
       });
       // Back and shared links can replay a different account's query. Run
       // those searches as usual, but record only this user's actions.
@@ -223,13 +234,18 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
 
     const shouldSearch =
       nextMode === "transactions" || searchParams.has("page") || hasAnySearchFilter(nextFilters, nextMode);
+    const compared = endCompareTrip({
+      historyKey: navigationType === "POP" ? location.key : null,
+      fromComparison: location.state?.fromComparison,
+      owner: draftOwner,
+    });
     if (shouldSearch) {
-      runSearch(nextMode, nextFilters, { source: "url", ...sort });
+      runSearch(nextMode, nextFilters, { source: "url", select: compared, ...sort });
     } else {
       appliedKeyRef.current[nextMode] = applyKeyFor(nextMode, { filters: nextFilters, ...sort });
       searchesRef.current[nextMode].actions.clearResults();
     }
-    // runSearch is read at URL-change time only.
+    // runSearch and the arrival (location, account) are read at URL-change time only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams, hydrateFilters, setSortBy, setSortDirection, activateMode]);
 

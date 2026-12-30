@@ -20,6 +20,7 @@ import {
   buildCompareHref,
   compareOriginSearch,
   loadCompareClauses,
+  moveCompareTrip,
   stashCompareClauses,
   TAX_COMPARE_MAX,
   TAX_COMPARE_MIN,
@@ -86,10 +87,9 @@ export default function TaxClauseCompare() {
   }, [filteredClauses]);
 
   const replaceClauses = (next: TaxClauseSearchResult[]) => {
-    navigate(buildCompareHref(backHref), {
-      replace: true,
-      state: { taxComparison: stashCompareClauses(next, entryComparison) },
-    });
+    const edited = stashCompareClauses(next, entryComparison);
+    moveCompareTrip(taxComparison, edited);
+    navigate(buildCompareHref(backHref), { replace: true, state: { taxComparison: edited } });
   };
 
   const clearAll = () => {
@@ -122,7 +122,7 @@ export default function TaxClauseCompare() {
 
   const backLink = (
     <Button asChild variant="outline" size="sm">
-      <Link ref={backRef} to={backHref}>
+      <Link ref={backRef} to={backHref} state={{ fromComparison: taxComparison }}>
         <ArrowLeft className="mr-1.5 h-4 w-4" aria-hidden="true" />
         Back to tax search
       </Link>

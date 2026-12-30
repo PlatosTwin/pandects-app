@@ -159,6 +159,8 @@ export interface PerformSearchOptions {
   /** Sort to submit; defaults to the hook's sort state. `null` = unsorted. */
   sortBy?: SortField | null;
   sortDirection?: SortDirection;
+  /** Rows to select once this search's page loads. */
+  select?: readonly string[];
 }
 
 type ArrayFilterField = {
@@ -192,7 +194,8 @@ function isRetryableSearchError(error: Error): boolean {
  *   `sortBy` / `sortDirection` to search something other than this hook's
  *   own draft (a page that shares one draft across modes does this).
  * - The previous page stays rendered while the next one loads.
- * - Selection is cleared on every commit; CSV export uses the last commit
+ * - Selection is cleared on every commit, unless the commit restores one
+ *   (`select`); CSV export uses the last commit
  *   whose results actually loaded.
  */
 export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
@@ -201,6 +204,8 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const [committed, setCommitted] = useState<CommittedSearch | null>(null);
   const [selectedResults, setSelectedResults] = useState<Set<string>>(() => new Set());
+  // Rows that the current commit selects when its page arrives.
+  const [pendingSelection, setPendingSelection] = useState<readonly string[]>([]);
   const [showErrorModal, setShowErrorModal] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const nonceRef = useRef(0);
@@ -302,10 +307,16 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
     });
   }, [response, committed, config, query.isPlaceholderData]);
 
-  // Every commit hides the error modal and clears the row selection.
-  const commit = useCallback((next: SearchSnapshot) => {
+  const clearSelection = useCallback(() => {
+    setSelectedResults(new Set());
+    setPendingSelection([]);
+  }, []);
+
+  // Every commit hides the error modal and replaces the row selection.
+  const commit = useCallback((next: SearchSnapshot, select: readonly string[] = []) => {
     setShowErrorModal(false);
     setSelectedResults(new Set());
+    setPendingSelection(select);
     nonceRef.current += 1;
     setCommitted({ ...next, nonce: nonceRef.current });
   }, []);
@@ -313,8 +324,8 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
   /** Drop the committed search (back to "not searched yet"); keeps the draft. */
   const clearResults = useCallback(() => {
     setCommitted(null);
-    setSelectedResults(new Set());
-  }, []);
+    clearSelection();
+  }, [clearSelection]);
 
   const updateFilter = useCallback(
     <K extends keyof SearchQueryFilters>(field: K, value: SearchQueryFilters[K]) => {
@@ -379,7 +390,7 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
         if (performed) trackEvent(performed.event, performed.payload(snapshot));
       }
 
-      commit(snapshot);
+      commit(snapshot, options.select);
     },
     [filters, sortBy, sortDirection, config, commit],
   );
@@ -424,6 +435,12 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
     if ([...selectedResults].some((id) => !pageIds.has(id))) setSelectedResults(new Set());
   }
 
+  if (pendingSelection.length > 0 && response && !query.isPlaceholderData) {
+    const pageIds = new Set(results.map(config.getResultId));
+    setPendingSelection([]);
+    setSelectedResults(new Set(pendingSelection.filter((id) => pageIds.has(id))));
+  }
+
   const toggleResultSelection = useCallback((resultId: string) => {
     setSelectedResults((prev) => {
       const next = new Set(prev);
@@ -443,10 +460,6 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
       return next;
     });
   }, [results, config]);
-
-  const clearSelection = useCallback(() => {
-    setSelectedResults(new Set());
-  }, []);
 
   /**
    * Build a CSV. `"auto"` (the default) exports the selection when rows are

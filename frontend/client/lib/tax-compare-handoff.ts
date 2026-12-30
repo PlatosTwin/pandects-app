@@ -78,3 +78,42 @@ export function loadCompareClauses(id: string): TaxClauseSearchResult[] {
   if (!id) return [];
   return recentComparisons().find(item => item.id === id)?.clauses ?? [];
 }
+
+/** The tax search that opened a comparison, so that its selection can return. */
+interface CompareTrip {
+  /** History key of the search page. */
+  searchKey: string;
+  /** Draft owner at the time: a different account never gets the selection. */
+  owner: number;
+  comparison: string;
+}
+
+// One trip in this tab, like the reader's return point in search-return.tsx.
+let trip: CompareTrip | null = null;
+
+export function startCompareTrip(next: CompareTrip): void {
+  trip = next;
+}
+
+/** An edit on the compare page gives the comparison a new id. */
+export function moveCompareTrip(from: string, to: string): void {
+  if (trip?.comparison === from) trip = { ...trip, comparison: to };
+}
+
+/**
+ * Ids of the clauses to select again when a search opens. It returns them only
+ * on the way back from the comparison: by browser Back to the same history
+ * entry, or by the compare page's link. Each trip counts once.
+ */
+export function endCompareTrip(arrival: {
+  /** History key, when the browser's Back or Forward opened the search. */
+  historyKey: string | null;
+  fromComparison: string | undefined;
+  owner: number;
+}): string[] {
+  const last = trip;
+  trip = null;
+  if (!last || last.owner !== arrival.owner) return [];
+  if (arrival.historyKey !== last.searchKey && arrival.fromComparison !== last.comparison) return [];
+  return loadCompareClauses(last.comparison).map((clause) => clause.id);
+}

@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider, useLocation } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { loadCompareClauses, stashCompareClauses } from "@/lib/tax-compare-handoff";
 import type { TaxClauseSearchResult } from "@shared/tax-clauses";
 import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
+import { DraftOwnerContext } from "@/hooks/use-draft-owner";
 import { parseAgreementOrigin } from "@/lib/agreement-links";
 import { createQueryClient } from "@/lib/query-client";
 import Search from "./Search";
@@ -149,6 +150,68 @@ it("restores the clauses, agreement links and filters for each trip from tax sea
   await compare(2025);
   await act(() => router.navigate(-2));
   checkComparison(2026);
+});
+
+it("keeps the selected clauses on the way back from a comparison, but not for a new visit or another account", async () => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  const search = "/search?year=2026&mode=tax";
+  const router = createMemoryRouter([
+    { path: "/search", element: <Search /> },
+    { path: "/compare/tax", element: <TaxClauseCompare /> },
+  ], { initialEntries: [search] });
+  const client = createQueryClient();
+  const app = (owner: number) => (
+    <DraftOwnerContext.Provider value={owner}>
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </DraftOwnerContext.Provider>
+  );
+  const view = render(app(0));
+  const row = (id: string) => screen.findByRole("checkbox", { name: `Select transfer clause from ${id}2026` });
+  const selection = async () => {
+    const rows = [await row("A"), await row("B")];
+    return rows.map((box) => box.getAttribute("aria-checked"));
+  };
+  const compare = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Compare (2)" }));
+    await screen.findByRole("region", { name: "Clauses" });
+  };
+
+  await row("A");
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select all tax clauses on this page" }));
+  await compare();
+  await act(() => router.navigate(-1));
+  await waitFor(async () => expect(await selection()).toEqual(["true", "true"]));
+
+  // The page's own link does the same, and leaves out a clause removed there.
+  await compare();
+  fireEvent.click(screen.getAllByRole("button", { name: "Remove from compare" })[0]);
+  fireEvent.click(screen.getByRole("link", { name: "Back to tax search" }));
+  await waitFor(async () => expect(await selection()).toEqual(["false", "true"]));
+
+  // A new search drops it, and so does a later visit to the same address.
+  await act(() => router.navigate("/search?year=2025&mode=tax"));
+  await screen.findByRole("checkbox", { name: "Select transfer clause from A2025" });
+  await act(() => router.navigate(search));
+  expect(await selection()).toEqual(["false", "false"]);
+
+  fireEvent.click(await row("A"));
+  fireEvent.click(await row("B"));
+  await compare();
+  await act(() => router.navigate(search));
+  expect(await selection()).toEqual(["false", "false"]);
+
+  fireEvent.click(await row("A"));
+  fireEvent.click(await row("B"));
+  await compare();
+  view.rerender(app(1));
+  await act(() => router.navigate(-1));
+  expect(await selection()).toEqual(["false", "false"]);
+
+  fireEvent.click(await row("A"));
+  view.rerender(app(2));
+  expect(await selection()).toEqual(["false", "false"]);
 });
 
 it("returns from the reader to the same selection, even when another selection has the same search", async () => {
