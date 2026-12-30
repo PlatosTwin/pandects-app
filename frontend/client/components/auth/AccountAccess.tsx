@@ -410,14 +410,14 @@ function AccessForm({ signup }: { signup: boolean }) {
           </div>
         ) : (
           <div className="w-full border-t border-border pt-6">
-            <div className="grid gap-5">
-              <div className="grid gap-6">
+            <div className="grid grid-cols-1 gap-5">
+              <div className="grid grid-cols-1 gap-6">
                 <div>
                   <Button
                     onClick={() => void startGoogle()}
                     disabled={submitting || googleSubmitting}
                     variant="outline"
-                    className="h-11 w-full px-5 shadow-raised"
+                    className="h-auto min-h-11 w-full whitespace-normal px-5 shadow-raised"
                   >
                     <GoogleMark />
                     {googleSubmitting ? "Redirecting…" : "Continue with Google"}
@@ -425,7 +425,7 @@ function AccessForm({ signup }: { signup: boolean }) {
                 </div>
                 <div className={cn("flex items-center gap-4", eyebrowClassName)}>
                   <div className="flex-1 border-t border-border" aria-hidden="true" />
-                  <span>{signup ? "or sign up with email" : "or sign in with email"}</span>
+                  <span className="text-center">{signup ? "or sign up with email" : "or sign in with email"}</span>
                   <div className="flex-1 border-t border-border" aria-hidden="true" />
                 </div>
               </div>
@@ -469,7 +469,7 @@ function AccessForm({ signup }: { signup: boolean }) {
                   />
                 </div>
                 <div className="grid gap-2">
-                  <div className="flex items-center justify-between gap-4">
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                     <Label
                       htmlFor={`${mode}-password`}
                       className="text-sm/5 font-medium text-foreground/90"
