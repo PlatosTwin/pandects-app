@@ -48,11 +48,11 @@ the MCP surface. Machine-readable version:
 
 - **Data:** Deal details checked against their sources: 981 values changed in 876 agreements, and better sources in 1,778 more.
 
-  We compared dates, prices and party details with the sources stored beside them and reviewed the cases that did not agree. We changed, filled or cleared 680 announcement dates, 70 closing dates, 199 price values (132 of them were empty), 8 deal statuses, and 24 values for purpose, industry, private equity ownership, public status or type of consideration.
+  We compared dates, prices and party details with the sources stored beside them and reviewed the cases that did not agree or that had only the agreement as a source. We changed, filled or cleared 680 announcement dates, 70 closing dates, 199 price values (132 of them were empty), 8 deal statuses, and 24 values for purpose, industry, private equity ownership, public status or type of consideration.
 
-  A changed announcement date is the day a party first disclosed the signed agreement. When that disclosure was an SEC filing, it is the filing date. Most of these dates moved by one to seven days, because the earlier value was the signing day. For an amended and restated agreement, the date is the day that version was first disclosed. For a private target it can be later than the closing date. Four of the closing dates are now empty: for three of them no source gives the day, and one agreement was replaced by a later one that closed.
+  A changed announcement date is the earliest day on which we found that a party disclosed the signed agreement. When that disclosure was an SEC filing, it is the filing date. Most of these dates moved one to seven days later, because the earlier value was the signing day. For an amended and restated agreement, the date is the day that version was first disclosed. For a private target it can be later than the closing date. Four of the closing dates are now empty: for three of them no source gives the day, and one agreement was replaced by a later one that closed.
 
-  For a private target, the cash part of the price now includes assumed or repaid debt when the parties announce a price that includes debt. A cash part is filled as the rest of the total only when a source prints each other part or rules it out.
+  For some private targets, we filled or raised the cash part so that it includes assumed or repaid debt, when the parties announced a price that includes debt. Other rows still leave that debt out of the cash part, so cash can be less than the total. We filled a cash part as the rest of the total only when a source prints each other part or rules it out.
 
   We also replaced or removed sources that were about another deal or an earlier event, quotes that were not in the document, and links that were not usable addresses. Each new source in metadata_sources names the AI model that judged it.
 
