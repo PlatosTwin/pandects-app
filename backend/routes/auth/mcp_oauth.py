@@ -40,6 +40,7 @@ from backend.auth.mcp_oauth_runtime import (
 from backend.auth.mcp_runtime import mcp_resource_url
 from backend.auth.mcp_scopes import mcp_supported_scopes
 from backend.core.errors import oauth_error
+from backend.core.runtime_utils import utc_now
 from backend.routes.auth.cookies import _clear_oauth_authorize_cookie
 from backend.routes.auth.website_auth import no_store, set_terms_prompt_cookie
 from backend.routes.auth.zitadel_config import _build_pkce_challenge
@@ -703,7 +704,7 @@ window.location.replace({json.dumps(login_url)});
                 next_path=next_path,
                 action="login",
                 provider_name="session",
-                identity_proven=True,
+                proven_since=utc_now(),
             )
             return no_store(resp)
         linked_subject = ensure_linked_zitadel_subject_for_user(user=user)

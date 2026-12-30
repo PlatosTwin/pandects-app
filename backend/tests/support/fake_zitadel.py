@@ -77,6 +77,7 @@ class FakeZitadel:
         self._api_sessions: dict[str, tuple[str, bool]] = {}
         self._hosted_sessions: dict[str, str] = {}
         self._oauth_codes: dict[str, str] = {}
+        self._then: list[tuple[str, re.Pattern[str], Callable[[], None]]] = []
         self._failures: list[tuple[str, re.Pattern[str], HTTPException, Callable[[], None] | None]] = []
 
     # -- what a test arranges or reads --------------------------------------------
@@ -91,6 +92,10 @@ class FakeZitadel:
     ) -> None:
         """Answer the next matching call with ``error``. ``before`` runs first."""
         self._failures.append((method, re.compile(path_pattern), error, before))
+
+    def after_next(self, method: str, path_pattern: str, then: Callable[[], None]) -> None:
+        """Run ``then`` after the next matching call is answered, before the caller goes on."""
+        self._then.append((method, re.compile(path_pattern), then))
 
     def add_user(
         self, *, email: str, password: str | None, verified: bool, user_id: str | None = None
@@ -145,6 +150,24 @@ class FakeZitadel:
         )
 
     def fetch(
+        self,
+        url: str,
+        *,
+        data: dict[str, str] | None = None,
+        json_body: dict[str, object] | None = None,
+        headers: dict[str, str] | None = None,
+        method: str | None = None,
+    ) -> dict[str, object]:
+        answer = self._fetch(url, data=data, json_body=json_body, headers=headers, method=method)
+        called = (method or "POST", url.removeprefix(ISSUER))
+        for index, (then_method, pattern, then) in enumerate(self._then):
+            if then_method == called[0] and pattern.fullmatch(called[1]):
+                del self._then[index]
+                then()
+                break
+        return answer
+
+    def _fetch(
         self,
         url: str,
         *,

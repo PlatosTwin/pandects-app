@@ -140,18 +140,19 @@ def external_identity_verified_email(deps: AuthDeps, external_identity: Any) -> 
     return normalized
 
 
-def lock_user(deps: AuthDeps, user: Any) -> Any:
+def lock_user(deps: AuthDeps, user: Any, *, exclusive: bool = False) -> Any:
     """Re-read ``user`` and hold its row until the transaction ends.
 
-    Sign-up and email verification both replace the provider user of a pending
-    account. They run one after the other, so neither acts on what the other
-    changed. ``key_share`` keeps inserts that point at the user, such as a new
-    session, from waiting. SQLite ignores the lock.
+    Requests that replace the provider user of a pending account, that create a
+    session or an MCP token, or that end them all take this lock. They run one
+    after the other, so none acts on what another changed. ``exclusive`` also
+    waits for every insert that points at the user and is not committed yet.
+    SQLite ignores the lock.
     """
     return (
         deps.AuthUser.query.filter_by(id=user.id)
         .populate_existing()
-        .with_for_update(key_share=True)
+        .with_for_update(key_share=not exclusive)
         .one()
     )
 

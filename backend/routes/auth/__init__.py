@@ -34,6 +34,7 @@ from backend.routes.auth.mcp_oauth import register_mcp_oauth_routes
 from backend.routes.auth.website_auth import (
     WebsiteAuthService,
     pending_identity_proven,
+    pending_proven_since,
     website_auth_error_response,
 )
 from backend.routes.auth.zitadel_api import ZitadelApiClient
@@ -51,7 +52,7 @@ from backend.routes.auth.zitadel_config import (
 )
 from backend.core.config import SUPPORT_CONTACT_EMAIL
 from backend.core.deps import AuthDeps
-from backend.core.runtime_utils import utc_isoformat
+from backend.core.runtime_utils import utc_isoformat, utc_now
 
 
 # Re-export: tests clear the Zitadel API token cache through this module.
@@ -473,6 +474,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         next_path = deps._safe_next_path(cookie_payload.get("next")) or "/account"
         provider_name = "zitadel"
         flow = cookie_payload.get("flow")
+        proof_started_at = utc_now()
 
         try:
             if has_intent:
@@ -525,6 +527,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                     return resp
             resp = website_auth.complete_website_auth_for_identity(
                 external_identity=external_identity,
+                proof_started_at=proof_started_at,
                 next_path=next_path,
                 provider_name=provider_name,
                 notification_provider="google" if flow == "google_intent" else None,
@@ -589,15 +592,16 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             user = deps.db.session.get(deps.AuthUser, user_id)
             if user is None:
                 abort(401, description="Pending account no longer exists.")
+            user = identity_links.lock_user(deps, user)
             if user.email_verified_at is not None and not pending_identity_proven(pending):
                 # The sign-up form starts this prompt without proof of who the
                 # caller is. That can lead to a verification email, never to
                 # a session or to terms recorded for the account.
                 abort(400, description="No pending auth flow to complete.")
-            if pending_identity_proven(pending) and website_auth.terms_prompt_predates_password_reset(
-                user_id=user.id, pending=pending
-            ):
-                abort(400, description="Your password was reset. Please sign in again.")
+            if pending_identity_proven(pending):
+                website_auth.refuse_sign_in_older_than_reset(
+                    user=user, proven_since=pending_proven_since(pending)
+                )
             deps._ensure_current_legal_acceptances(user_id=user.id, checked_at=checked_at)
             if user.email_verified_at is None:
                 if not website_auth.send_email_verification_for_user(user=user):
@@ -613,7 +617,6 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                 resp = website_auth.verification_required_response(user=user, next_path=next_path)
             else:
                 deps._record_signon_event(user_id=user.id, provider=provider_name, action=action)
-                deps.db.session.commit()
                 resp = website_auth.auth_success_response(user=user, next_path=next_path)
         except HTTPException:
             deps.db.session.rollback()

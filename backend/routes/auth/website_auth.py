@@ -76,20 +76,29 @@ def pending_identity_proven(pending: dict[str, str]) -> bool:
     return pending.get(_PENDING_IDENTITY_PROVEN_FIELD) == "1"
 
 
+def pending_proven_since(pending: dict[str, str]) -> datetime | None:
+    value = pending.get(_PENDING_PROVEN_AT_FIELD)
+    return datetime.fromisoformat(value) if value else None
+
+
 def set_terms_prompt_cookie(
     resp: Response, *, user_id: str, next_path: str, action: str, provider_name: str,
-    identity_proven: bool,
+    proven_since: datetime | None,
 ) -> None:
-    """Let this browser answer the terms prompt for ``user_id`` at /zitadel/finalize."""
+    """Let this browser answer the terms prompt for ``user_id`` at /zitadel/finalize.
+
+    ``proven_since`` is the time just before the caller proved who they are, or
+    None when they did not.
+    """
     payload = {
         "user_id": user_id,
         "next": next_path,
         "action": action,
         "provider": provider_name,
     }
-    if identity_proven:
+    if proven_since is not None:
         payload[_PENDING_IDENTITY_PROVEN_FIELD] = "1"
-        payload[_PENDING_PROVEN_AT_FIELD] = utc_now().isoformat()
+        payload[_PENDING_PROVEN_AT_FIELD] = proven_since.isoformat()
     _set_zitadel_pending_cookie(resp, payload)
 
 
@@ -283,6 +292,8 @@ class WebsiteAuthService:
     # -- responses ----------------------------------------------------------
 
     def auth_success_response(self, *, user: Any, next_path: str, resp_code: int = 200) -> Response:
+        """Create the session. This commits everything the caller has pending, in one
+        transaction with the session, so a lock on the user covers both."""
         token = self.deps._issue_session_token(user.id)
         payload: dict[str, object] = {
             "status": "authenticated",
@@ -297,9 +308,15 @@ class WebsiteAuthService:
         return resp
 
     def pending_website_auth_response(
-        self, *, user: Any, next_path: str, action: str, provider_name: str, identity_proven: bool
+        self,
+        *,
+        user: Any,
+        next_path: str,
+        action: str,
+        provider_name: str,
+        proven_since: datetime | None,
     ) -> Response:
-        """Ask for the terms. ``identity_proven`` says whether the caller proved who they
+        """Ask for the terms. ``proven_since`` is set when the caller proved who they
         are (password, provider callback, emailed code); /zitadel/finalize gives a session
         only then. The sign-up form proves nothing, so its answer also does not say
         whether the account accepted earlier versions of the documents."""
@@ -308,7 +325,7 @@ class WebsiteAuthService:
             "next_path": next_path,
             "user": _user_payload(user),
         }
-        if identity_proven:
+        if proven_since is not None:
             earlier_acceptance = self.deps.LegalAcceptance.query.filter_by(user_id=user.id).first()
             payload["legal_documents_changed"] = earlier_acceptance is not None
         resp = no_store(make_response(jsonify(payload)))
@@ -318,7 +335,7 @@ class WebsiteAuthService:
             next_path=next_path,
             action=action,
             provider_name=provider_name,
-            identity_proven=identity_proven,
+            proven_since=proven_since,
         )
         return resp
 
@@ -356,16 +373,23 @@ class WebsiteAuthService:
         self,
         *,
         external_identity: Any,
+        proof_started_at: datetime,
         next_path: str,
         provider_name: str,
         notification_provider: str | None = None,
         email_verification: bool = False,
         email_proven: bool = False,
     ) -> Response:
+        """Sign the person in, or ask for the terms.
+
+        ``proof_started_at`` is a time before the password, the code or the
+        provider's answer was checked. A password reset after it wins.
+        """
         deps = self.deps
         action, user = identity_links.resolve_user_from_external_identity(
             deps, external_identity=external_identity, email_proven=email_proven
         )
+        self.refuse_sign_in_older_than_reset(user=user, proven_since=proof_started_at)
         if email_verification and next_path == "/account":
             next_path = verification_return(user.id) or next_path
         claims = getattr(external_identity, "claims", None)
@@ -384,16 +408,16 @@ class WebsiteAuthService:
                 next_path=next_path,
                 action=action,
                 provider_name=provider_name,
-                identity_proven=True,
+                proven_since=proof_started_at,
             )
 
         deps._record_signon_event(user_id=user.id, provider=provider_name, action=action)
-        deps.db.session.commit()
+        resp = self.auth_success_response(user=user, next_path=next_path)
         if action == "register":
             self._send_signup_notification(
                 user=user, provider=signup_provider, full_name=signup_full_name
             )
-        return self.auth_success_response(user=user, next_path=next_path)
+        return resp
 
     # -- email verification ---------------------------------------------------
 
@@ -456,6 +480,7 @@ class WebsiteAuthService:
         browser may repeat the request without a new code.
         """
         deps = self.deps
+        proof_started_at = utc_now()
         try:
             user = identity_links.linked_user_for_subject(
                 deps, issuer=mcp_oidc_issuer(), subject=user_id
@@ -479,6 +504,7 @@ class WebsiteAuthService:
                 )
             resp = self.complete_website_auth_for_identity(
                 external_identity=external_identity,
+                proof_started_at=proof_started_at,
                 next_path=next_path,
                 provider_name="zitadel",
                 email_verification=True,
@@ -652,10 +678,12 @@ class WebsiteAuthService:
             # without an artificial delay.
             self._pending_login_block(user=existing_user)
 
+        proof_started_at = utc_now()
         try:
             external_identity = self._password_identity(email=email, password=password)
             resp = self.complete_website_auth_for_identity(
                 external_identity=external_identity,
+                proof_started_at=proof_started_at,
                 next_path=next_path,
                 provider_name="zitadel",
             )
@@ -733,7 +761,7 @@ class WebsiteAuthService:
                     next_path=next_path,
                     action="register",
                     provider_name="zitadel",
-                    identity_proven=False,
+                    proven_since=None,
                 )
             set_signup_cookie(resp, subject=subject or str(uuid.uuid4()))
             return resp
@@ -807,7 +835,7 @@ class WebsiteAuthService:
                     next_path=next_path,
                     action="register",
                     provider_name="zitadel",
-                    identity_proven=False,
+                    proven_since=None,
                 )
             set_signup_cookie(resp, subject=subject if created else str(uuid.uuid4()))
             return resp
@@ -1052,7 +1080,6 @@ class WebsiteAuthService:
             user = identity_links.linked_user_for_subject(
                 deps, issuer=mcp_oidc_issuer(), subject=user_id
             )
-            local_user_id = user.id if user is not None else None
         except SQLAlchemyError:
             deps.db.session.rollback()
             abort(503, description="Auth backend is unavailable right now.")
@@ -1069,14 +1096,15 @@ class WebsiteAuthService:
             self._set_remote_password_with_code(user_id=user_id, code=code, password=password)
 
         try:
-            if local_user_id is not None:
+            if user is not None:
+                # Waits for a sign-in or an MCP token that is under way, so the
+                # updates below end it too.
+                user = identity_links.lock_user(deps, user, exclusive=True)
                 # An old local password would still sign in and move to the provider.
-                deps.AuthUser.query.filter_by(id=local_user_id).update(
-                    {"password_hash": None}, synchronize_session=False
-                )
-                self._sign_out_and_disconnect_apps(user_id=local_user_id, now=deps._utc_now())
+                user.password_hash = None
+                self._sign_out_and_disconnect_apps(user_id=user.id, now=deps._utc_now())
                 deps._record_signon_event(
-                    user_id=local_user_id, provider="zitadel", action=_PASSWORD_RESET_ACTION
+                    user_id=user.id, provider="zitadel", action=_PASSWORD_RESET_ACTION
                 )
                 deps.db.session.commit()
         except SQLAlchemyError:
@@ -1136,17 +1164,23 @@ class WebsiteAuthService:
             {"used_at": now}, synchronize_session=False
         )
 
-    def terms_prompt_predates_password_reset(self, *, user_id: str, pending: dict[str, str]) -> bool:
-        """Whether a sign-in that waits for the terms was made before the last password reset."""
+    def refuse_sign_in_older_than_reset(self, *, user: Any, proven_since: datetime | None) -> None:
+        """Lock the user, and stop if the password was reset after ``proven_since``.
+
+        The caller creates the session in the same transaction. A reset that
+        comes later waits for the lock and then ends that session.
+        """
+        _ = identity_links.lock_user(self.deps, user)
         last_reset = (
-            AuthSignonEvent.query.filter_by(user_id=user_id, action=_PASSWORD_RESET_ACTION)
+            AuthSignonEvent.query.filter_by(user_id=user.id, action=_PASSWORD_RESET_ACTION)
             .order_by(AuthSignonEvent.id.desc())
             .first()
         )
-        if last_reset is None:
-            return False
-        proven_at = pending.get(_PENDING_PROVEN_AT_FIELD)
-        return proven_at is None or datetime.fromisoformat(proven_at) <= last_reset.occurred_at
+        if last_reset is None or (
+            proven_since is not None and proven_since > last_reset.occurred_at
+        ):
+            return
+        abort(400, description="Your password was reset. Please sign in again.")
 
     # -- account deletion -------------------------------------------------------
 
