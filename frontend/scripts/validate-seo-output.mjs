@@ -44,6 +44,16 @@ for (const route of SITEMAP_ROUTES) {
     `Invalid or missing sitemap URL for ${route.pathname}.`);
 }
 
+const releaseDate = dumps[0].timestamp.slice(7, 17);
+for (const entry of sitemap.match(/<url>[\s\S]*?<\/url>/g) ?? []) {
+  const loc = entry.match(/<loc>(.*?)<\/loc>/)[1];
+  const lastmod = entry.match(/<lastmod>(.*?)<\/lastmod>/)?.[1];
+  const route = SITEMAP_ROUTES.find(({ pathname }) => PUBLIC_ORIGIN + pathname === loc);
+  assert(lastmod === (route?.releaseData ? releaseDate : undefined), `Wrong sitemap date for ${loc}.`);
+}
+const titles = PRERENDER_ROUTES.filter((route) => route.indexable).map((route) => route.title);
+assert(new Set(titles).size === titles.length, "Two indexable pages share a title.");
+
 for (const route of PRERENDER_ROUTES) {
   const filePath = path.join(prerenderDir, route.prerenderFilename);
   if (!fs.existsSync(filePath)) {
