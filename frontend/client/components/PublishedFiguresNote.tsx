@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { formatDateValue } from "@/lib/format-utils";
 import { published } from "@/lib/published-release";
+import { returnFocusToSection } from "@/lib/restore-focus";
 
 /**
  * Goes with the figures built into the page when the live ones do not load.
@@ -16,7 +17,7 @@ export function PublishedFiguresNote() {
     // Google ignores data-nosnippet on a paragraph.
     <div role="status" data-nosnippet="" className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
       The latest figures did not load. These are from the {formatDateValue(published?.version)} release.
-      <Button variant="outline" size="sm" onClick={retry}>Try again</Button>
+      <Button ref={returnFocusToSection} variant="outline" size="sm" onClick={retry}>Try again</Button>
     </div>
   );
 }

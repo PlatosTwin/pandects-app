@@ -18,7 +18,7 @@ vi.mock("@/lib/api-config", async (original) => ({
 function open(Page: ComponentType) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter><Page /></MemoryRouter>
+      <MemoryRouter><main tabIndex={-1}><Page /></main></MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -63,8 +63,12 @@ it("keeps the chart control, and repeats every failed request with one press", a
   expect(screen.getByLabelText("Deal type chart mode")).toBeTruthy();
   const paths = () => vi.mocked(fetch).mock.calls.map(([url]) => new URL(String(url instanceof Request ? url.url : url)).pathname);
   const first = new Set(paths());
-  vi.mocked(fetch).mockClear();
-  fireEvent.click(screen.getAllByRole("button", { name: "Try again" })[0]);
+  vi.mocked(fetch).mockClear().mockReturnValue(new Promise(() => {}));
+  const [button] = screen.getAllByRole("button", { name: "Try again" });
+  button.focus();
+  fireEvent.click(button);
   await vi.waitFor(() => expect(new Set(paths())).toEqual(first));
   expect(first.size).toBe(3);
+  // The button goes away, and the keyboard keeps its place.
+  await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("main")));
 });
