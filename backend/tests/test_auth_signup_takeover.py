@@ -136,7 +136,7 @@ class SignupTakeoverTests(AuthFlowTestCase):
         # The provider's user id is half of an emailed link.
         self.assertNotIn(mail.user_id, cookie.value)
         forged = Browser(self)
-        forged.client.set_cookie("pdcts_signup", cookie.value[:-2] + "xx", path=VERIFY_PATH)
+        forged.client.set_cookie("pdcts_signup", "x" + cookie.value, path=VERIFY_PATH)
         self.assert_password_required(forged.open_link(mail))
 
     def test_signup_for_an_open_account_changes_nothing_and_looks_like_a_pending_one(self) -> None:
