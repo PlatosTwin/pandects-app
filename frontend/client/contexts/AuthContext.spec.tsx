@@ -387,7 +387,7 @@ it.each(["u2", "u1", "anonymous"])("keeps reader Find only for its owner after s
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   vi.stubGlobal("fetch", vi.fn(async (url) => {
     if (String(url).endsWith("/reader-index")) return new Response(null, { status: 404 });
-    if (String(url).endsWith("/agreements/A")) {
+    if (String(url).split("?")[0].endsWith("/agreements/A")) {
       return Response.json({
         xml: '<document><body><article uuid="a" title="Article I"><section uuid="s" title="Section 1"><text>Hello world.</text></section></article></body></document>',
         target: "Acme Corp", acquirer: "Buyer Inc", is_redacted: false, year: 2020,
@@ -419,6 +419,9 @@ it.each(["u2", "u1", "anonymous"])("keeps reader Find only for its owner after s
   await act(async () => changeTab(next === "anonymous" ? "logout" : "login"));
   await screen.findByText(next);
   await screen.findByText("Hello world.");
+  expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).toContainEqual(
+    expect.stringMatching(/\/agreements\/A\?include_sources=true$/),
+  );
   if (!screen.queryByRole("searchbox", find)) fireEvent.keyDown(window, { key: "f", ctrlKey: true });
   expect((await screen.findByRole<HTMLInputElement>("searchbox", find)).value)
     .toBe(next === "u1" ? "unsent personal query" : "");

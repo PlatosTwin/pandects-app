@@ -30,6 +30,7 @@ U2 = "22222222-2222-2222-2222-222222222222"
 U3 = "33333333-3333-3333-3333-333333333333"
 U4 = "44444444-4444-4444-4444-444444444444"
 URL = "https://www.sec.gov/Archives/edgar/data/1/ex2-1.htm"
+MODEL = "claude-opus-5-6"
 PR = "https://www.sec.gov/Archives/edgar/data/1/ex99-1.htm"
 
 
@@ -105,6 +106,7 @@ def _output(**overrides: Any) -> dict[str, Any]:
         values[key.replace("__", ".")] = value
     out: dict[str, Any] = {
         "agreement_uuid": U1,
+        "model": MODEL,
         "consideration_type": None,
         "purchase_price": {leg: None for leg in D.PRICE_LEGS},
         "target_public": None,
@@ -460,6 +462,31 @@ class ValidateTests(_TempDir):
         # A manifest made before the rule has no stand-in key.
         _, notes = C.validate_one(U1, _output(), _manifest(empty_fields=empty))
         self.assertIn("already set, not used: announce_date", notes)
+
+    def test_the_model_is_required_and_must_be_an_exact_id(self) -> None:
+        out = _output()
+        del out["model"]
+        with self.assertRaisesRegex(ValueError, "missing keys: model"):
+            _ = C.validate_one(U1, out, _manifest())
+        placeholder = "<the exact ID of the model you run as>"
+        self.assertIn(f'"model": "{placeholder}"', D._brief())
+        aliases = ("claude-opus-5-6.", "gpt-5.", "gpt-5..4", "claude-opus-5-latest", "gpt-5.4-latest")
+        for bad in (None, "", placeholder, "Opus 5.6", "opus-5-6", "claude", "claude-opus-5-6[1m]", "a-1" * 30, *aliases):
+            with self.subTest(model=bad), self.assertRaisesRegex(ValueError, "model: .* is not an exact model ID"):
+                _ = C.validate_one(U1, {**_output(), "model": bad}, _manifest())
+        for good in ("claude-opus-5-6", "claude-haiku-4-5-20251001", "gpt-5.4-mini"):
+            with self.subTest(model=good):
+                _ = C.validate_one(U1, {**_output(), "model": good}, _manifest())
+
+    def test_every_citation_is_stamped_and_a_second_readers_own_model_stays(self) -> None:
+        out = _output()
+        out["metadata_sources"]["citations"][0]["model"] = "claude-fable-5-2"
+        citations = _judgment(out)["answer"]["metadata_sources"]["citations"]
+        self.assertEqual([c["model"] for c in citations], ["claude-fable-5-2", *[MODEL] * (len(citations) - 1)])
+        self.assertNotIn("model", out["metadata_sources"]["citations"][1])
+        out["metadata_sources"]["citations"][0]["model"] = None
+        with self.assertRaisesRegex(ValueError, r"citations\[0\].model: None is not an exact model ID"):
+            _ = C.validate_one(U1, out, _manifest())
 
     def test_validate_over_a_folder(self) -> None:
         manifest = {"contract": "deal-details", "items": {**_manifest(U1)["items"], **_manifest(U2)["items"]}}
@@ -885,6 +912,31 @@ class ApplyTests(unittest.TestCase):
         for note in ("outer note", "inner note", "settled from the release"):
             self.assertIn(note, notes)
         self.assertNotIn("citations", {k for k in stored if k != "metadata_sources"})
+
+    def test_new_citations_carry_the_model_and_stored_ones_do_not_change(self) -> None:
+        # One stored citation repeats one of the judge's word for word; neither stored one names a model.
+        repeated, other = _cite("target_pe"), _cite("target_pe", "https://example.test/old")
+        stored_sources = json.dumps(
+            {"metadata_sources": {"citations": [repeated, other], "notes": None}, "metadata_run_stats": None}
+        )
+        conn = self._conn(_current(metadata=1, target_pe=0, metadata_sources=stored_sources))
+        _ = self._apply(conn, _judgment())
+        citations = self._stored(self._update(conn))["metadata_sources"]["citations"]
+        self.assertEqual([c for c in citations if c["field"] == "target_pe"], [repeated, other])
+        new = [c for c in citations if c["field"] != "target_pe"]
+        self.assertEqual({c["field"] for c in new}, set(VALUES) - {"target_pe"})
+        self.assertEqual({c["model"] for c in new}, {MODEL})
+        # The review log holds the same JSON, so it records the model too.
+        _, after = self._logged(conn)
+        self.assertEqual(json.loads(after["metadata_sources"])["metadata_sources"]["citations"], citations)
+
+    def test_a_citation_another_model_wrote_keeps_that_model(self) -> None:
+        earlier = {**_cite("target_pe"), "model": "claude-opus-5-5"}
+        stored_sources = json.dumps({"metadata_sources": {"citations": [earlier], "notes": None}})
+        conn = self._conn(_current(metadata=1, target_pe=0, metadata_sources=stored_sources))
+        _ = self._apply(conn, _judgment())
+        citations = self._stored(self._update(conn))["metadata_sources"]["citations"]
+        self.assertEqual([c for c in citations if c["field"] == "target_pe"], [earlier])
 
     def test_values_the_builder_drops_get_a_reason(self) -> None:
         stored_sources = json.dumps(

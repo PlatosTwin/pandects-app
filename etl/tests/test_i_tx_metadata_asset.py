@@ -219,7 +219,9 @@ class _FakeResponsesClient:
         response_text: str,
         usage: dict[str, int] | None = None,
         search_count: int = 1,
+        answered_by: str | None = None,
     ) -> None:
+        self._answered_by = answered_by
         self._response_text = response_text
         self._usage = usage or {"input_tokens": 10, "output_tokens": 5, "total_tokens": 15}
         self._search_count = search_count
@@ -231,6 +233,7 @@ class _FakeResponsesClient:
         self.inputs.append(_kwargs.get("input"))
         return SimpleNamespace(
             output_text=self._response_text,
+            model=self._answered_by,
             usage=self._usage,
             output=_fake_web_search_output(self._search_count),
         )
@@ -1161,6 +1164,31 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         self.assertTrue(
             any(re.fullmatch(r"tx_metadata_asset \(web_search\): starting chunk \d+/\d+ with \d+ agreements using model gpt-5\.4", m) for m in fake_log.infos)
         )
+
+    def test_run_web_search_mode_records_the_model_that_answered(self) -> None:
+        # The response names the exact model; without a name, the requested one is recorded.
+        for answered_by, recorded in (("gpt-5.4-mini-2026-03-17", "gpt-5.4-mini-2026-03-17"), (None, "gpt-5.4-mini")):
+            with self.subTest(answered_by=answered_by):
+                conn = _FakeWebConn(select_rows=[self._agreement_row("agreement-initial", initial_metadata_pass=1)])
+                client = _FakeWebClient(response_text=self._valid_web_search_payload())
+                client.responses = _FakeResponsesClient(
+                    response_text=self._valid_web_search_payload(), answered_by=answered_by
+                )
+                with (
+                    patch("etl.defs.i_tx_metadata_asset._oai_client", return_value=client),
+                    patch("etl.defs.i_tx_metadata_asset.refresh_latest_sections_search"),
+                ):
+                    _ = _run_web_search_mode(
+                        context=cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_fake_log()))),
+                        engine=FakeEngine(conn),
+                        schema="pdx",
+                        agreements_table="pdx.agreements",
+                        batch_size=1,
+                    )
+                assert conn.last_update_params is not None
+                stored = json.loads(cast(str, conn.last_update_params["metadata_sources"]))
+                models = {c["model"] for c in stored["metadata_sources"]["citations"]}
+                self.assertEqual(models, {recorded})
 
     def test_run_web_search_mode_targets_retry_prompt_to_unresolved_fields(self) -> None:
         conn = _FakeWebConn(

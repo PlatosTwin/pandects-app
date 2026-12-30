@@ -11,7 +11,7 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-80 changes: 2 breaking, 41 notable, 37 minor.
+81 changes: 2 breaking, 41 notable, 38 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
@@ -19,7 +19,7 @@ the MCP surface. Machine-readable version:
 | API | 1 | 15 | 12 | 28 |
 | MCP | 1 | 17 | 16 | 34 |
 | Docs | – | 1 | 5 | 6 |
-| Pipeline | – | 7 | 4 | 11 |
+| Pipeline | – | 7 | 5 | 12 |
 
 ### Breaking (2)
 
@@ -219,7 +219,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (37)
+### Minor (38)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -360,6 +360,12 @@ the MCP surface. Machine-readable version:
 - **Pipeline:** Check the full text before merging same-day copies of an agreement.
 
   The duplicate check sends a similar filing to review when the complete text of the shorter copy cannot be confirmed inside the longer one. A legal description such as “a Delaware Corporation” no longer supplies a second party name.
+
+  **Tables:** `agreements`
+
+- **Pipeline:** New deal detail citations name the AI model that wrote them.
+
+  In agreements.metadata_sources, each new citation has a model key with the exact model ID, for example claude-opus-5-6. Citations from before this change do not have the key, because the model was not recorded. They stay as they are.
 
   **Tables:** `agreements`
 

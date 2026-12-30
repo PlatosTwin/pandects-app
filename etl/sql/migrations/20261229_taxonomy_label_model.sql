@@ -1,0 +1,43 @@
+-- Record which AI model made each taxonomy label. Idempotent; the maintainer
+-- applies it by hand to the pdx schema.
+--
+-- 1. model: the exact ID of the model that made the label (for example
+--    claude-sonnet-5-6), or `script` when a script made it. NULL when the
+--    labeling run did not record it.
+-- 2. fixed_by: the model whose review changed or added the label. `model` still
+--    names the first reader, so for a label whose concept the review changed,
+--    `fixed_by` names the model that chose the concept. A few values hold two
+--    IDs joined by `|`. NULL when no review changed the label, or when the run
+--    did not record the reviewer.
+--
+-- Apply this file before the next `python -m etl.agent taxonomy load --apply`:
+-- the loader writes both columns, checks that they exist, and never issues DDL.
+--
+-- Labels that are already loaded: run the normal load again on the folder of
+-- label files, from etl/:
+--
+--    .venv/bin/python -m etl.agent taxonomy load --dir LABEL_FILES
+--    .venv/bin/python -m etl.agent taxonomy load --dir LABEL_FILES --apply
+--
+-- LABEL_FILES is ma_validation_review/taxonomy_corpus_run/final, which holds
+-- every set. An unchanged file is not loaded again. The loader compares it with
+-- its rows that have no model, and updates only these two columns. label_id, loaded_at
+-- and every other value stay, so `taxonomy publish` need not run again. The dry
+-- run gives the counts in `would_fill_models`: null while the columns do not
+-- exist, and 0 after the fill. Both commands exit with a failure status even
+-- when the fill is complete, because agreement
+-- aa9c60f0-ffba-5699-ba31-efb7db0d611a has a label file but no current XML and is
+-- listed under `skipped`. Read `filled_models` and `skipped` in the result.
+--
+-- Release steps. section_taxonomy_labels is in the public dump, and the push
+-- stops on an undocumented column. After this file is applied and before the
+-- next push, land these together in one commit:
+--
+-- 1. the descriptions of both columns in bulk/schema_docs/table_docs.yml;
+-- 2. the files that bulk/schema_docs/generate_schema_docs.py regenerates;
+-- 3. a `type: schema` entry for the two columns under `unreleased:` in
+--    bulk/changelog/changelog.yml, with the rendered changelog.
+
+ALTER TABLE section_taxonomy_labels
+    ADD COLUMN IF NOT EXISTS model VARCHAR(64) NULL AFTER superseded_by,
+    ADD COLUMN IF NOT EXISTS fixed_by VARCHAR(64) NULL AFTER model;

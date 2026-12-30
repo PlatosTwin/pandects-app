@@ -19,14 +19,17 @@ Output   out/<uuid>.json   the web-search answer of the pipeline prompt
                            (`consideration_type`, `purchase_price`,
                            `target_public` ... `purpose`, `metadata_sources`),
                            plus `confidence` (field -> high, medium or low,
-                           one per value) and `null_reasons` (field -> why it
-                           is empty, one per null); an optional
+                           one per value), `null_reasons` (field -> why it
+                           is empty, one per null) and `model` (the exact ID
+                           of the model that did the research); an optional
                            `agreement_uuid` must match the file name
 Validate the asset's own parser and parameter builder
          (`build_tx_metadata_update_params`, strict: dates, enums, NAICS
          codes, date order, deal status against the dates, consideration
          against the price legs, citations), plus: a citation and a confidence
-         for every value, a reason for every null, full USD amounts.
+         for every value, a reason for every null, full USD amounts, and a
+         model ID that looks exact. Validate copies `model` onto each citation
+         that does not name its own, so every new citation says who wrote it.
 Apply    fills only empty fields. Stored values win: the judgment is merged
          over them, and an agreement whose stored values the merged answer
          would change is skipped. One stored value is replaceable: an
@@ -43,7 +46,8 @@ Apply    fills only empty fields. Stored values win: the judgment is merged
          within `PRICE_TOTAL_TOLERANCE` (1%, or $1) of it; legs that disagree
          are left empty, their reason records the conflict, the other fields
          are filled, and the agreement goes to `owner_actions.json`. Stored
-         citations (both JSON shapes), notes and run stats are kept. The merged answer goes through the asset's
+         citations (both JSON shapes), notes and run stats are kept, and a stored
+         citation never gets a model from a later answer. The merged answer goes through the asset's
          `build_tx_metadata_update_params_web_search_only` and its UPDATE
          (`web_search_update_sql`, which also sets `metadata = 1`,
          `metadata_sources` and `metadata_uncited_fields`), then the asset's
@@ -90,8 +94,10 @@ from etl.domain.i_tx_metadata import (
     _dedupe_citations,
     _existing_web_search_metadata_obj,
     _get_output_field_value,
+    _prefer_stored_citations,
     _set_output_field_value,
     parse_tx_metadata_response_text_web_search,
+    stamp_citation_model,
 )
 from etl.domain.i_tx_metadata_schema import (
     NON_POSITIVE_MEANS_NO_ANSWER_FIELDS,
@@ -119,11 +125,17 @@ FIELDS: tuple[str, ...] = WEB_SEARCH_CITABLE_FIELDS
 PRICE_LEGS = ("cash", "stock", "assets", "rollover", "buyer_owned")
 CONFIDENCES = ("high", "medium", "low")
 OPTIONAL_KEYS = ("agreement_uuid",)
-AGENT_KEYS = ("confidence", "null_reasons")
+AGENT_KEYS = ("confidence", "null_reasons", "model")
 OUTPUT_KEYS = (*sorted(REQUIRED_KEYS_WEB_SEARCH), *AGENT_KEYS)
 # A positive price under this is shorthand ("4.18" for $4.18 billion), not a full USD amount.
 MIN_PRICE_USD = 1_000
 REASON_MAX_CHARS = 500
+MODEL_MAX_CHARS = 64
+# An exact model ID: words joined by hyphens, with a version number (`claude-opus-5-6`, `gpt-5.4-mini`).
+# A `-latest` alias names a different model over time, so it is not exact.
+_MODEL_ID_RE = re.compile(r"(?=.*\d)(?!.*-latest$)[a-z]+(?:-[a-z0-9]+(?:\.[a-z0-9]+)*)+")
+# A Claude model's short name, such as `opus-5-6`, is not its ID.
+_CLAUDE_SHORT_NAME_RE = re.compile(r"(?:opus|sonnet|haiku|fable)\b")
 PAGE_CHARS = 5000
 SECTION_CHARS = 6000
 MAX_PRICE_SECTIONS = 4
@@ -240,9 +252,10 @@ with web search and write what you find, with a source for every value.
   the next.
 
 ## What to write
-The pipeline's web-search answer, plus `confidence` and `null_reasons`:
+The pipeline's web-search answer, plus `model`, `confidence` and `null_reasons`:
 ```json
 {"agreement_uuid": "<the uuid of the file name>",
+ "model": "<the exact ID of the model you run as>",
  "consideration_type": "all_cash",
  "purchase_price": {"cash": 1250000000, "stock": null, "assets": null,
                     "rollover": null, "buyer_owned": null},
@@ -267,6 +280,12 @@ The pipeline's web-search answer, plus `confidence` and `null_reasons`:
 - Every answer field is either a value or null. A value has a `confidence` entry and at least one
   citation. A null has a `null_reasons` entry: one short sentence that says what you looked at.
   No field is in both.
+- `model` is the exact ID of the model you run as, for example `claude-opus-5-6`, not a short name
+  such as "Opus". Your system prompt states it. If you cannot see it, ask the session that started
+  you; never guess. The pipeline records it on every citation of this file.
+- When you correct a file that another model wrote, keep its `model`, and add a `model` key with
+  your own ID to each citation that you add or change. When you only confirm a value, add a citation
+  of your own, with your ID, from another source or passage: an exact repeat is dropped.
 - `confidence`: `high` when a primary source states the value; `medium` or `low` otherwise. A value
   with medium or low confidence is not written: the agreement waits for a second reader. If you
   are not sure, prefer null with a reason.
@@ -662,6 +681,21 @@ def _check_number(field: str, value: Any, errors: list[str]) -> None:
         errors.append(f"{field}: {value} is not a full USD amount (write 4180000000, not 4.18)")
 
 
+def _model_problem(value: Any) -> str | None:
+    """Why `value` is not an exact model ID, or None when it looks like one."""
+    if (
+        isinstance(value, str)
+        and len(value) <= MODEL_MAX_CHARS
+        and _MODEL_ID_RE.fullmatch(value)
+        and not _CLAUDE_SHORT_NAME_RE.match(value)
+    ):
+        return None
+    return (
+        f"{value!r} is not an exact model ID "
+        + "(write it in full with its version and no suffix, for example claude-opus-5-6)"
+    )
+
+
 def _field_values(obj: dict[str, Any]) -> dict[str, Any]:
     return {field: _get_output_field_value(obj, field) for field in FIELDS}
 
@@ -868,6 +902,7 @@ class DealDetailsContract(Contract):
 
         confidence = obj.pop("confidence")
         null_reasons = obj.pop("null_reasons")
+        model = obj.pop("model")
         try:
             obj = parse_tx_metadata_response_text_web_search(json.dumps(obj))
         except ValueError as exc:
@@ -887,6 +922,9 @@ class DealDetailsContract(Contract):
             if obj[field] == UNKNOWN:
                 errors.append(f"{field}: write null with a reason instead of 'unknown'")
 
+        if problem := _model_problem(model):
+            errors.append(f"model: {problem}")
+
         values = _field_values(obj)
         if not isinstance(confidence, dict):
             errors.append("confidence: must be an object of field -> high, medium or low")
@@ -901,6 +939,9 @@ class DealDetailsContract(Contract):
         sources = obj.get("metadata_sources")
         citations = cast("list[Any]", sources.get("citations")) if isinstance(sources, dict) else []
         cited = {c.get("field") for c in citations if isinstance(c, dict)}
+        for index, c in enumerate(citations):
+            if isinstance(c, dict) and "model" in c and (problem := _model_problem(c["model"])):
+                errors.append(f"metadata_sources.citations[{index}].model: {problem}")
         for field in FIELDS:
             value = values[field]
             if value is not None:
@@ -921,6 +962,7 @@ class DealDetailsContract(Contract):
                     errors.append(f"{field}: is null, so it takes no confidence")
         if errors:
             raise problems(errors)
+        stamp_citation_model(obj, cast(str, model))
 
         # The asset's own parameter builder, strict: what it rejects, this rejects.
         filing = item.get("filing_date")
@@ -1047,9 +1089,11 @@ class DealDetailsContract(Contract):
 
         new_sources = cast("dict[str, Any]", answer["metadata_sources"])
         citations = [c for c in cast("list[dict[str, Any]]", new_sources["citations"]) if keep_new(str(c["field"]))]
+        usable: list[dict[str, Any]] = []
         refused: list[dict[str, Any]] = []
         for citation in _stored_citations(blob):
-            (citations if _citation_ok(citation) else refused).append(citation)
+            (usable if _citation_ok(citation) else refused).append(citation)
+        citations = [*_prefer_stored_citations(citations, usable), *usable]
         notes = _stored_notes(blob)
         if isinstance(new_note := new_sources.get("notes"), str) and new_note.strip() and new_note.strip() not in notes:
             notes.append(new_note.strip())

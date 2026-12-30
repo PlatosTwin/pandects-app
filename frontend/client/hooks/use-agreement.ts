@@ -20,9 +20,10 @@ export function fetchAgreement(
 ): Promise<Agreement> {
   return apiGet<Agreement>(
     `v1/agreements/${encodeURIComponent(agreementUuid)}`,
-    focusSectionUuid
-      ? { focus_section_uuid: focusSectionUuid, neighbor_sections: 1 }
-      : undefined,
+    {
+      include_sources: true,
+      ...(focusSectionUuid ? { focus_section_uuid: focusSectionUuid, neighbor_sections: 1 } : {}),
+    },
     { signal },
   );
 }
