@@ -731,6 +731,14 @@ unreleased:
     text_query, and to the MCP tool search_sections. Agreement search is the only one with
     a sort by value. Such a request can now return an exact total_count where it returned
     an approximate one before. A very common phrase can still take long or return 422.
+- type: mcp
+  severity: minor
+  summary: 'MCP submit_feedback returns recorded_at with its time zone.'
+  details: >
+    recorded_at now ends in Z, because the time is in UTC, like the times in the API.
+    A summary, detail, or suggestions text with a character that cannot be stored,
+    such as NUL, now gets an invalid-arguments error. Before, the call failed with an
+    internal error.
 
 releases:
 - version: '2026-12-26'

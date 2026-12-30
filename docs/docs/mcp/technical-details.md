@@ -202,4 +202,4 @@ Read the final JSON-RPC message even when the stream opens with HTTP 200. If the
 | `-32004` | Retry a temporary server failure when `data.retryable` is true. |
 | `-32603` | The tool failed internally or returned a result that failed schema validation. Record the tool and error for a bug report. |
 
-Use `get_server_metrics` for operational counters. Research tools are read-only. Only `submit_feedback` writes data. It sends feedback to the maintainer, so omit credentials and confidential material.
+Use `get_server_metrics` for operational counters. Research tools are read-only. The server adds every call to the usage counts of your account, and only `submit_feedback` stores text that you write. It sends feedback to the maintainer, so omit credentials and confidential material.

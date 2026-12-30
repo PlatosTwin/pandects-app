@@ -36,7 +36,7 @@ import {
   MAX_KEYWORD_SEARCH_PAGE,
 } from "@/lib/search-configs";
 import { readLocalStorage, writeLocalStorage } from "@/lib/storage";
-import { buildCompareHref, stashCompareClauses } from "@/lib/tax-compare-handoff";
+import { buildCompareHref, stashCompareClauses, unconfirmedOwner } from "@/lib/tax-compare-handoff";
 import type { SearchMode } from "@shared/search";
 import type { SearchResult } from "@shared/sections";
 import type { TaxClauseSearchResult } from "@shared/tax-clauses";
@@ -194,8 +194,10 @@ export default function Search() {
 
   const onTaxCompare = () => {
     const clauses = taxSearch.results.filter((r) => taxSearch.selectedResults.has(r.id));
-    const taxComparison = stashCompareClauses(clauses, undefined, owner === undefined ? undefined : {
-      searchKey: location.key, owner, selected: clauses.map((clause) => clause.id),
+    const taxComparison = stashCompareClauses(clauses, undefined, {
+      searchKey: location.key,
+      owner: owner === undefined ? unconfirmedOwner(draftOwner) : owner,
+      selected: clauses.map((clause) => clause.id),
     });
     trackEvent("tax_clauses_compare_click", { selected_count: clauses.length });
     navigate(buildCompareHref(currentUrl), { state: { taxComparison } });

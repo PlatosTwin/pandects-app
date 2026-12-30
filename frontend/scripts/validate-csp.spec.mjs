@@ -56,4 +56,20 @@ describe("validateConfigText", () => {
     expect(extractPolicies(text)).toHaveLength(1);
     expect(validateConfigText("nginx.conf", text, hashes)).toEqual([]);
   });
+
+  it("allows scripts, frames, styles, and fonts only from hosts that the site loads them from", () => {
+    const text = fs.readFileSync(path.resolve(import.meta.dirname, "../nginx.conf"), "utf8");
+    const hosts = (name) => {
+      const rule = extractPolicies(text)[0].split(";").find((part) => part.trim().startsWith(`${name} `));
+      return rule.match(/https:\S+/g) ?? [];
+    };
+    expect(hosts("script-src")).toEqual([
+      "https://www.googletagmanager.com", // client/lib/analytics.ts
+      "https://challenges.cloudflare.com", // client/components/auth/TurnstileWidget.tsx
+      "https://static.cloudflareinsights.com", // Cloudflare adds it to each page
+    ]);
+    expect(hosts("frame-src")).toEqual(["https://challenges.cloudflare.com"]);
+    expect(hosts("style-src")).toEqual([]);
+    expect(hosts("font-src")).toEqual([]);
+  });
 });
