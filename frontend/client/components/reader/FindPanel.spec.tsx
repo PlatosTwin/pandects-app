@@ -311,6 +311,25 @@ describe("find in agreement", () => {
     expect(screen.queryByRole("group", { name: "Search terms" })).toBeNull();
   });
 
+  it("clears every term at once and stays ready to type", async () => {
+    window.scrollTo = vi.fn();
+    const onClose = vi.fn();
+    const { container } = render(<Harness onClose={onClose} />);
+    const input = screen.getByRole<HTMLInputElement>("searchbox");
+    const clear = screen.getByRole<HTMLButtonElement>("button", { name: "Clear all terms" });
+    expect(clear.disabled).toBe(true);
+    fireEvent.change(input, { target: { value: "claim" } });
+    await waitFor(() => expect(container.querySelector("mark[data-find-hit]")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Add term" }));
+    expect(clear.disabled).toBe(false);
+    fireEvent.click(clear);
+    expect(container.querySelector("mark[data-find-hit]")).toBeNull();
+    expect(input.value).toBe("");
+    expect(document.activeElement).toBe(input);
+    expect(screen.queryByRole("group", { name: "Search terms" })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("closes on Escape and clears highlights when the query is cleared", async () => {
     window.scrollTo = vi.fn();
     const onClose = vi.fn();

@@ -64,7 +64,7 @@ function NavigationComponent() {
           <NavLogo pandaTarget="logo" />
           <span
             data-panda-target="brand"
-            className="text-[21px] leading-none font-[650] tracking-[-0.055em] text-foreground min-[701px]:text-[23px]"
+            className="nav-name text-[21px] leading-none font-[650] tracking-[-0.055em] text-foreground min-[701px]:text-[23px]"
           >
             Pandects
           </span>
