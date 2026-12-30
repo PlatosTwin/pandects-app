@@ -1,7 +1,8 @@
-import { Suspense, useId, useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 
 import { ChartDataTable } from "@/components/ChartDataTable";
 import { ChartPanel } from "@/components/ChartPanel";
+import { LazyPart } from "@/components/LazyPart";
 import { Badge } from "@/components/ui/badge";
 import { SECTOR_CONCENTRATION_LINE_COLOR } from "@/lib/chart-palette";
 import { annualShares } from "@/lib/chart-shares";
@@ -17,8 +18,10 @@ import {
   type OwnershipMetric,
 } from "./trends-data";
 import {
-  ChartSkeleton,
+  AREA_CHART_HEIGHT,
+  LINE_CHART_HEIGHT,
   MetricSwitch,
+  SourceSplitNote,
   TrendsPercentLineChart,
   TrendsStackedShareAreaChart,
   VALUE_METRIC_OPTIONS,
@@ -59,7 +62,7 @@ export function IndustryDynamicsPanel({
   );
 
   const compositionChart = (inModal: boolean) => (
-    <Suspense fallback={<ChartSkeleton />}>
+    <LazyPart name="This chart" className={AREA_CHART_HEIGHT}>
       <TrendsStackedShareAreaChart
         className={inModal ? "border-0 bg-background p-0" : undefined}
         ariaLabel="100 percent stacked area chart showing target-industry composition by filing year."
@@ -69,10 +72,10 @@ export function IndustryDynamicsPanel({
         tableId={compositionTableId}
         valueFormatter={formatComposition}
       />
-    </Suspense>
+    </LazyPart>
   );
   const concentrationChart = (inModal: boolean) => (
-    <Suspense fallback={<ChartSkeleton className="h-[220px] sm:h-[280px] lg:h-[320px]" />}>
+    <LazyPart name="This chart" className={LINE_CHART_HEIGHT}>
       <TrendsPercentLineChart
         className={inModal ? "border-0 bg-background p-0" : undefined}
         ariaLabel="Line chart showing the share of annual activity accounted for by the top five target industries."
@@ -81,7 +84,7 @@ export function IndustryDynamicsPanel({
         lineColor={SECTOR_CONCENTRATION_LINE_COLOR}
         tableId={concentrationTableId}
       />
-    </Suspense>
+    </LazyPart>
   );
 
   return (
@@ -139,6 +142,7 @@ export function IndustryDynamicsPanel({
             ariaLabel="Industry pairing metric"
           />
         }
+        footnote={<SourceSplitNote years={industryComposition.data} />}
       >
         <TrendsHeatmapTable
           caption="Target versus acquirer industry pairing heatmap"
