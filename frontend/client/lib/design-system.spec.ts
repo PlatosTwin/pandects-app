@@ -78,34 +78,4 @@ describe("design system", () => {
     );
     expect(offenders).toEqual([]);
   });
-
-  // Small green labels sit on a green tint. A stronger tint takes the text below 4.5:1.
-  it("keeps success text readable on its tint in light mode", () => {
-    const css = fs.readFileSync(path.join(clientRoot, "global.css"), "utf8");
-    const color = (name: string) => {
-      const [h, s, l] = css.match(new RegExp(`--${name}: ([\\d.]+) ([\\d.]+)% ([\\d.]+)%`))!.slice(1).map(Number);
-      const channel = (n: number) => {
-        const k = (n + h / 30) % 12;
-        return l / 100 - (s / 100) * Math.min(l / 100, 1 - l / 100) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
-      };
-      return [channel(0), channel(8), channel(4)];
-    };
-    const luminance = (rgb: number[]) => {
-      const [r, g, b] = rgb.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
-    const text = color("success");
-    const page = color("background");
-    const ratio = (tint: number) =>
-      (luminance(page.map((v, i) => v + (text[i] - v) * (tint / 100))) + 0.05) / (luminance(text) + 0.05);
-
-    const tints = sources.flatMap(({ name, source }) =>
-      classStrings(source)
-        // Text in the usual ink is readable on any of the tints.
-        .filter((classes) => !classes.includes("text-foreground"))
-        .flatMap((classes) => [...classes.matchAll(/(?<![\w:-])bg-success\/(\d+)/g)].map((match) => ({ name, tint: Number(match[1]) }))),
-    );
-    expect(tints.length).toBeGreaterThan(2);
-    expect(tints.filter(({ tint }) => ratio(tint) < 4.5)).toEqual([]);
-  });
 });

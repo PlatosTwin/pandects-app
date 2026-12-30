@@ -17,7 +17,7 @@ const badgeVariants = cva(
         outline: "text-foreground",
         /** Status chips: soft semantic tint with a soft ring (e.g. "Verified"). */
         success:
-          "border-transparent bg-success/8 px-2 font-medium text-success ring-1 ring-success/20",
+          "border-transparent bg-success/10 px-2 font-medium text-success ring-1 ring-success/20",
         warning:
           "border-transparent bg-warning/10 px-2 font-medium text-warning ring-1 ring-warning/20",
         info: "border-transparent bg-info/10 px-2 font-medium text-info ring-1 ring-info/20",

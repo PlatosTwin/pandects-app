@@ -125,7 +125,7 @@ Soft fills use the `/5`, `/10`, `/15`, `/20` opacity steps.
 
 | Token | Meaning | Text | Soft fill | Solid |
 |-------|---------|------|-----------|-------|
-| `success` | Verified, passed, complete | `text-success` | `bg-success/8` | `bg-success text-success-foreground` |
+| `success` | Verified, passed, complete | `text-success` | `bg-success/10` | `bg-success text-success-foreground` |
 | `warning` | Caution, unverified, markup highlight | `text-warning` | `bg-warning/10` | `bg-warning text-warning-foreground` |
 | `info` | Neutral notice | `text-info` | `bg-info/10` | `bg-info text-info-foreground` |
 | `destructive` | Errors, destructive actions | `text-destructive` | `bg-destructive/10` | `bg-destructive text-destructive-foreground` |

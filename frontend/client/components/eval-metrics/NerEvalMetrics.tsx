@@ -34,7 +34,7 @@ export function NerEvalMetrics({ data }: NerEvalMetricsProps) {
       contentClassName="mt-4 space-y-6"
       title="Model metrics"
     >
-      <div className="rounded-lg bg-success/8 p-4">
+      <div className="rounded-lg bg-success/10 p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-foreground">
           <div className="text-[11px] font-semibold uppercase tracking-wide">
             Entity-level micro metrics
@@ -73,7 +73,6 @@ export function NerEvalMetrics({ data }: NerEvalMetricsProps) {
             <EvalSummaryTile
               key={metric.label}
               label={metric.label}
-              muted
               value={formatEvalMetric(summary.lenient[metric.key])}
             />
           ))}

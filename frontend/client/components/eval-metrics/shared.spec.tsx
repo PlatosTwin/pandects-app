@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 
-import { ConfusionMatrixPanel, PerClassMetricsPanel } from "./shared";
+import { ConfusionMatrixPanel, EvalSummaryGrid, PerClassMetricsPanel } from "./shared";
 
 afterEach(cleanup);
 
@@ -20,4 +20,9 @@ it("puts each wide table in a named box that the keyboard can reach and scroll",
     expect(box.contains(table)).toBe(true);
     expect(box.tabIndex).toBe(0);
   }
+});
+
+it("does not set small labels in green on the green strip", () => {
+  render(<EvalSummaryGrid columnsClassName="" metrics={[{ label: "Accuracy", value: "0.99" }]} />);
+  expect(screen.getByText("Accuracy").className).toContain("text-muted-foreground");
 });

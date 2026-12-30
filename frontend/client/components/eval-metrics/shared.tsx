@@ -98,23 +98,15 @@ export function EvalPanel({
 /** Single summary metric tile (label over large value). */
 export function EvalSummaryTile({
   label,
-  muted = false,
   value,
 }: {
   label: string;
-  muted?: boolean;
   value: string;
 }) {
   return (
     <div className="text-center sm:text-left">
-      <div
-        className={cn(
-          "text-[11px] font-semibold uppercase tracking-wide",
-          muted
-            ? "text-muted-foreground"
-            : "text-success",
-        )}
-      >
+      {/* Green text this small is too faint on the green strip. */}
+      <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
         {label}
       </div>
       <div className="mt-1 text-2xl font-semibold text-foreground">{value}</div>
@@ -131,7 +123,7 @@ export function EvalSummaryGrid({
   metrics: Array<{ label: string; value: string }>;
 }) {
   return (
-    <div className="rounded-lg bg-success/8 p-3 lg:col-span-2">
+    <div className="rounded-lg bg-success/10 p-3 lg:col-span-2">
       <div
         className={cn(
           "grid gap-3 text-foreground",
