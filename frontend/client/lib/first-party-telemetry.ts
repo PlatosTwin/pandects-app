@@ -33,8 +33,13 @@ export function recordFirstPartyPageView(pagePath: string) {
   const payload: { path: string; referrer?: string } = { path: safePath };
   // Only meaningful on the landing view; after that document.referrer is
   // stale (SPA navigations don't update it), so send it once.
-  if (document.referrer && lastPageViewWasFirst) {
-    payload.referrer = document.referrer.slice(0, 512);
+  const { referrer } = document;
+  if (referrer && lastPageViewWasFirst) {
+    // Another tab of this site sends its full address, with any code in it.
+    const { origin } = window.location;
+    payload.referrer = (
+      referrer.startsWith(`${origin}/`) ? origin + sanitizeAnalyticsPath(referrer) : referrer
+    ).slice(0, 512);
   }
   lastPageViewWasFirst = false;
 

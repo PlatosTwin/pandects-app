@@ -14,9 +14,15 @@ import {
   finalizeZitadelWebsiteAuth,
   resendEmailVerification,
 } from "@/lib/auth-api";
-import { navigateToNextPath, nextPathRequiresDocumentNavigation, safeNextPath } from "@/lib/auth-next";
+import {
+  buildLoginPathWithNext,
+  navigateToNextPath,
+  nextPathRequiresDocumentNavigation,
+  safeNextPath,
+} from "@/lib/auth-next";
+import { useEmailedLink } from "@/hooks/use-emailed-link";
 import { useFinishSession } from "@/components/auth/SessionRecovery";
-import { errorMessage } from "@/lib/api/client";
+import { errorMessage, isApiError } from "@/lib/api/client";
 
 const linkClassName = "text-primary underline underline-offset-4 hover:text-primary/80";
 
@@ -47,13 +53,11 @@ export default function VerifyEmail() {
   const { finishSession, recovery } = useFinishSession();
   const navigate = useNavigate();
   const location = useLocation();
-  const params = useMemo(() => new URLSearchParams(location.search), [location.search]);
   const nextPath = useMemo(
-    () => safeNextPath(params.get("next")),
-    [params],
+    () => safeNextPath(new URLSearchParams(location.search).get("next")),
+    [location.search],
   );
-  const userId = params.get("user_id") ?? params.get("userID") ?? "";
-  const code = params.get("code") ?? "";
+  const { userId, code } = useEmailedLink();
   // An existing cookie can belong to a different account. A complete
   // verification link must finish its own exchange before we redirect.
   const linkComplete = Boolean(userId && code);

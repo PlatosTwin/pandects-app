@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useState } from "react";
+import { Link } from "react-router-dom";
 import { PageShell } from "@/components/PageShell";
 import { NewPasswordForm } from "@/components/auth/NewPasswordForm";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
+import { useEmailedLink } from "@/hooks/use-emailed-link";
 import { confirmPasswordReset } from "@/lib/auth-api";
 import { errorMessage, isApiError } from "@/lib/api/client";
 
@@ -18,10 +19,7 @@ type ResetState =
 
 export default function ResetPasswordConfirm() {
   const { status, retrySession } = useAuth();
-  const location = useLocation();
-  const params = useMemo(() => new URLSearchParams(location.search), [location.search]);
-  const userId = params.get("user_id") ?? params.get("userID") ?? "";
-  const code = params.get("code") ?? "";
+  const { userId, code } = useEmailedLink();
   const linkComplete = Boolean(userId && code);
   const [state, setState] = useState<ResetState>({ kind: "form" });
   const [submitting, setSubmitting] = useState(false);
