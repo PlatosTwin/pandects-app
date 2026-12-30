@@ -42,7 +42,7 @@ export function SegmentedControl<T extends string>({
       }}
       aria-label={rest["aria-label"]}
       className={cn(
-        "inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5",
+        "inline-flex max-w-full flex-wrap items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5",
         className,
       )}
     >

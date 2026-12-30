@@ -47,3 +47,19 @@ it("hides the transparent line of links and tabs in forced colors, and keeps a b
   );
   expect(matching(selectorOf("Canvas"))).toEqual(["Other page"]);
 });
+
+it("wraps a switch that is wider than the page, so that large text never cuts the selected choice", () => {
+  render(
+    <>
+      <SegmentedControl aria-label="Mode" value="a" onValueChange={() => {}} options={[{ value: "a", label: "Tax" }]} />
+      <Tabs value="b">
+        <TabsList>
+          <TabsTrigger value="b">Excerpts</TabsTrigger>
+        </TabsList>
+      </Tabs>
+    </>,
+  );
+  for (const group of [screen.getByRole("radiogroup"), screen.getByRole("tablist")]) {
+    expect(group.classList.contains("flex-wrap")).toBe(true);
+  }
+});
