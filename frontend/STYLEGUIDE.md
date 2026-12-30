@@ -87,7 +87,7 @@ Page titles come from `PageHeader` (through `PageShell`): the h1 uses
 Write page names, menu links, headings and labels in sentence case, for
 example "Bulk data" and "Sources & methods". Proper names and the titles of
 legal documents ("Privacy Policy") keep their capitals. In menus the legal
-links use sentence case too. When you relabel a menu link, keep its old name in
+links use sentence case too. When you relabel an internal menu link, keep its old name in
 `trackedName`, so analytics records one name for it.
 
 ## Color

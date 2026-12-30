@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 export const formatEvalMetric = (value: number) => `${(value * 100).toFixed(2)}%`;
 
-/** Badge pill shown next to a model title (e.g. "Binary Classifier"). */
+/** Badge pill shown next to a model title (e.g. "Binary classifier"). */
 export function EvalBadge({ children }: { children: ReactNode }) {
   return (
     <Badge

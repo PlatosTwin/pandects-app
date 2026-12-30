@@ -10,7 +10,7 @@ export const classifierEvalData: ClassifierEvalData = {
   models: [
     {
       id: "crf-typesafe-val",
-      title: "Validation Metrics",
+      title: "Validation metrics",
       badge: "CRF + TypeSafe",
       layout: "accordion",
       summary: {
@@ -31,7 +31,7 @@ export const classifierEvalData: ClassifierEvalData = {
     },
     {
       id: "crf-typesafe-final-test",
-      title: "Final Test Metrics",
+      title: "Final test metrics",
       badge: "Final CRF + TypeSafe",
       layout: "card",
       summary: {

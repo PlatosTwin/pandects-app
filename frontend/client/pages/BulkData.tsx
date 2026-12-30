@@ -555,7 +555,7 @@ export default function BulkData() {
                 <p>Save the dated filename and SHA-256 checksum to reproduce a download.</p>
               </li>
               <li>
-                <ExternalLink href="https://mariadb.org/documentation/">MariaDB Documentation</ExternalLink>
+                <ExternalLink href="https://mariadb.org/documentation/">MariaDB documentation</ExternalLink>
                 <p>Install and configure MariaDB to load the SQL dump.</p>
               </li>
               <li>
