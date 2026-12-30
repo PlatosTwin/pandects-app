@@ -227,6 +227,7 @@ _current_access_context = _access.current_access_context
 _require_verified_user = _access.require_verified_user
 
 _send_signup_notification_email = _notifications.send_signup_notification_email
+_send_welcome_email = _notifications.send_welcome_email
 _send_flag_notification_email = _notifications.send_flag_notification_email
 _is_agreement_section_eligible = _notifications.is_agreement_section_eligible
 
@@ -436,6 +437,7 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         _safe_next_path=_safe_next_path,
         _send_flag_notification_email=_send_flag_notification_email,
         _send_signup_notification_email=_send_signup_notification_email,
+        _send_welcome_email=_send_welcome_email,
         _set_auth_cookies=_set_auth_cookies,
         _set_csrf_cookie=_set_csrf_cookie,
         _status_response=_status_response,

@@ -28,7 +28,7 @@ vi.mock("@/lib/logger", () => ({
 
 import { authFetch } from "@/lib/auth-fetch";
 import { trackEvent } from "@/lib/analytics";
-import { describeSearchError, useSearch } from "@/hooks/use-search";
+import { describeSearchError, isSearchTimeout, useSearch } from "@/hooks/use-search";
 import { ApiError } from "@/lib/api/client";
 import * as csvExport from "@/lib/csv-export";
 import {
@@ -871,6 +871,23 @@ describe("useSearch (deals)", () => {
 });
 
 describe("describeSearchError", () => {
+  it("explains a keyword search that ran out of time in the words of the page", () => {
+    const tooSlow = "text_query matched too many sections to rank within the time limit. ";
+    for (const [advice, expected] of [
+      ["Use a longer or more distinctive phrase, or narrow the search to a filing date range with filed_after and filed_before.", /fewer years/],
+      ["Use rarer words, or search for a phrase with text_match_mode=phrase.", /switch to Exact phrase/],
+    ] as const) {
+      const message = tooSlow + advice;
+      const error = new ApiError({ message, status: 422, serverMessage: message });
+      expect(isSearchTimeout(error)).toBe(true);
+      expect(describeSearchError(error)).toMatch(expected);
+      expect(describeSearchError(error)).not.toMatch(/_|could not run/);
+    }
+    const invalid = new ApiError({ message: "Bad year.", status: 422, serverMessage: "Bad year." });
+    expect(isSearchTimeout(invalid)).toBe(false);
+    expect(describeSearchError(invalid)).toMatch(/could not run: Bad year/);
+  });
+
   it("shows the API's own message for a 503, such as a busy keyword search", () => {
     const busy = "Keyword search is busy right now. Please try again in a few seconds.";
     const error = new ApiError({ message: busy, status: 503, serverMessage: busy });

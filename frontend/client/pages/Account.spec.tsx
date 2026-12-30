@@ -240,6 +240,7 @@ describe("Account page", () => {
     const view = await renderAccount(signedIn());
     fireEvent.click(screen.getByRole("button", { name: "New key" }));
     await flush();
+    expect(screen.getByLabelText<HTMLInputElement>("Key name").maxLength).toBe(120);
     fireEvent.change(screen.getByLabelText("Key name"), { target: { value: "  research  " } });
     fireEvent.click(screen.getByRole("button", { name: "Create key" }));
     await waitFor(() => expect(calls.slice(2)).toEqual([

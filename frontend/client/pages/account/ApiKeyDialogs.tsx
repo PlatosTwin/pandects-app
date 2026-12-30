@@ -73,6 +73,7 @@ export function CreateApiKeyDialog({
             <Input
               id="api-key-new-dialog-name"
               value={newKeyName}
+              maxLength={120}
               onChange={(e) => setNewKeyName(e.target.value)}
               placeholder="e.g. laptop, CI, research"
               autoComplete="off"

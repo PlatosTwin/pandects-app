@@ -286,9 +286,16 @@ paths:
         style: form
       - in: query
         name: target_industry
+        description: 'NAICS codes from `GET /v1/naics`. A two-digit sector code also
+          matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors
+          over several codes. For all of Manufacturing, send `31`, `32`, and `33`;
+          for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48`
+          and `49`.'
         schema:
           type: array
           default: []
+          example: &id005
+          - '511'
           items:
             type: string
         required: false
@@ -296,9 +303,16 @@ paths:
         style: form
       - in: query
         name: acquirer_industry
+        description: 'NAICS codes from `GET /v1/naics`. A two-digit sector code also
+          matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors
+          over several codes. For all of Manufacturing, send `31`, `32`, and `33`;
+          for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48`
+          and `49`.'
         schema:
           type: array
           default: []
+          example: &id006
+          - '511'
           items:
             type: string
         required: false
@@ -436,13 +450,13 @@ paths:
         required: false
       - in: query
         name: text_query
-        description: Literal section-text query that ignores case and accents. It
-          searches the body of a section, not the article or section heading, so a
-          section with the words only in its heading does not match. To find a clause
-          by its subject, filter by `standard_id`, which returns labeled agreements
-          only. A single trailing `*` on a word enables prefix matching. Boolean-looking
-          punctuation is tokenized as literal separators rather than interpreted as
-          operators.
+        description: Literal section-text query that ignores case, accents, and whether
+          quotes and apostrophes are straight or curly. It searches the body of a
+          section, not the article or section heading, so a section with the words
+          only in its heading does not match. To find a clause by its subject, filter
+          by `standard_id`, which returns labeled agreements only. A single trailing
+          `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized
+          as literal separators rather than interpreted as operators.
         schema:
           type: string
           default: null
@@ -825,9 +839,16 @@ paths:
         style: form
       - in: query
         name: target_industry
+        description: 'NAICS codes from `GET /v1/naics`. A two-digit sector code also
+          matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors
+          over several codes. For all of Manufacturing, send `31`, `32`, and `33`;
+          for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48`
+          and `49`.'
         schema:
           type: array
           default: []
+          example:
+          - '511'
           items:
             type: string
         required: false
@@ -835,9 +856,16 @@ paths:
         style: form
       - in: query
         name: acquirer_industry
+        description: 'NAICS codes from `GET /v1/naics`. A two-digit sector code also
+          matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors
+          over several codes. For all of Manufacturing, send `31`, `32`, and `33`;
+          for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48`
+          and `49`.'
         schema:
           type: array
           default: []
+          example:
+          - '511'
           items:
             type: string
         required: false
@@ -1405,9 +1433,16 @@ paths:
         style: form
       - in: query
         name: target_industry
+        description: 'NAICS codes from `GET /v1/naics`. A two-digit sector code also
+          matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors
+          over several codes. For all of Manufacturing, send `31`, `32`, and `33`;
+          for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48`
+          and `49`.'
         schema:
           type: array
           default: []
+          example:
+          - '511'
           items:
             type: string
         required: false
@@ -1415,9 +1450,16 @@ paths:
         style: form
       - in: query
         name: acquirer_industry
+        description: 'NAICS codes from `GET /v1/naics`. A two-digit sector code also
+          matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors
+          over several codes. For all of Manufacturing, send `31`, `32`, and `33`;
+          for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48`
+          and `49`.'
         schema:
           type: array
           default: []
+          example:
+          - '511'
           items:
             type: string
         required: false
@@ -1872,9 +1914,15 @@ paths:
         style: form
       - in: query
         name: target_industry
+        description: 'NAICS codes from `GET /v1/naics`. A two-digit sector code also
+          matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors
+          over several codes. For all of Manufacturing, send `31`, `32`, and `33`;
+          for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48`
+          and `49`.'
         schema:
           type: array
           default: []
+          example: *id005
           items:
             type: string
         required: false
@@ -1882,9 +1930,15 @@ paths:
         style: form
       - in: query
         name: acquirer_industry
+        description: 'NAICS codes from `GET /v1/naics`. A two-digit sector code also
+          matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors
+          over several codes. For all of Manufacturing, send `31`, `32`, and `33`;
+          for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48`
+          and `49`.'
         schema:
           type: array
           default: []
+          example: *id006
           items:
             type: string
         required: false
@@ -1980,13 +2034,13 @@ paths:
         required: false
       - in: query
         name: text_query
-        description: Literal section-text query that ignores case and accents. It
-          searches the body of a section, not the article or section heading, so a
-          section with the words only in its heading does not match. To find a clause
-          by its subject, filter by `standard_id`, which returns labeled agreements
-          only. A single trailing `*` on a word enables prefix matching. Boolean-looking
-          punctuation is tokenized as literal separators rather than interpreted as
-          operators.
+        description: Literal section-text query that ignores case, accents, and whether
+          quotes and apostrophes are straight or curly. It searches the body of a
+          section, not the article or section heading, so a section with the words
+          only in its heading does not match. To find a clause by its subject, filter
+          by `standard_id`, which returns labeled agreements only. A single trailing
+          `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized
+          as literal separators rather than interpreted as operators.
         schema:
           type: string
           default: null

@@ -16,7 +16,7 @@ import { TagPill } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { CatalogStatus } from "./CatalogStatus";
 import { restoreFocus } from "@/lib/restore-focus";
-import { changedLabel, isNameSubmitKey } from "./helpers";
+import { changedLabel, isNameSubmitKey, MAX_TAG_NAME_LENGTH } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/api/client";
 import { type FavoriteTag, type TagColor } from "@/lib/favorites-api";
@@ -126,7 +126,7 @@ export function TagsManager({
         <div className="p-3">
           <CatalogStatus name="tags" empty="No tags yet." />
           {tags.length > 0 && (
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {tags.map((tag) => {
                 const editing = editingTag?.id === tag.id;
                 const busy = busyId === tag.id;
@@ -140,6 +140,7 @@ export function TagsManager({
                         <Input
                           aria-label={`Tag name for ${tag.name}`}
                           value={draftName}
+                          maxLength={MAX_TAG_NAME_LENGTH}
                           onChange={(e) => setDraftName(e.target.value)}
                           onKeyDown={(e) => {
                             if (isNameSubmitKey(e) && !busy) {

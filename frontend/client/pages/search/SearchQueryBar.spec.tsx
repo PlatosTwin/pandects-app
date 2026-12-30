@@ -70,6 +70,28 @@ it("shows a failed tax taxonomy load and retries without losing the current filt
   }
 });
 
+it("offers another try only for a keyword search that ran out of time", async () => {
+  const fetch = vi.mocked(authFetch);
+  const original = fetch.getMockImplementation()!;
+  let message = "text_query matched too many sections to rank within the time limit. Use a longer or more distinctive "
+    + "phrase, or narrow the search to a filing date range with filed_after and filed_before.";
+  fetch.mockImplementation(async (input, init) => /taxonomy|filter-options/.test(String(input))
+    ? original(input, init)
+    : Response.json({ error: "validation_error", message }, { status: 422 }));
+  try {
+    showSearch("/search?q=the+company", false);
+    const retry = await screen.findByRole("button", { name: "Try again", hidden: true });
+    expect(document.body.textContent).toMatch(/longer or less common phrase, or choose fewer years/);
+    expect(document.body.textContent).not.toMatch(/text_query|filed_after/);
+    message = "Bad filter.";
+    fireEvent.click(retry);
+    expect((await screen.findAllByText(/could not run: Bad filter/)).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Try again", hidden: true })).toBeNull();
+  } finally {
+    fetch.mockImplementation(original);
+  }
+});
+
 it("opens the Tax taxonomy from the Tax query bar", () => {
   showSearch("/search?mode=tax", false);
   const link = screen.getByRole("link", { name: /About the clause taxonomy/ });

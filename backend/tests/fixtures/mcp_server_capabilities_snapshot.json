@@ -137,6 +137,7 @@
           "list_agreements"
         ],
         "returned_by_tools": [
+          "search_agreements",
           "search_sections",
           "search_tax_clauses",
           "list_agreements",
@@ -1019,8 +1020,8 @@
         "get_section_snippet"
       ],
       "representation": "taxonomy_assignment",
-      "canonical_or_proxy": "canonical",
-      "scope_note": "Specific performance is typically represented through clause-family assignments and supporting section text."
+      "canonical_or_proxy": "proxy",
+      "scope_note": "One node covers specific performance and the clause that remedies are cumulative. Check the section text to tell them apart."
     },
     {
       "concept": "antitrust efforts",
@@ -1031,7 +1032,7 @@
       ],
       "representation": "taxonomy_assignment",
       "canonical_or_proxy": "proxy",
-      "scope_note": "Antitrust-efforts concepts may span several nearby clause families and should be validated in the returned section text."
+      "scope_note": "The efforts standard, the antitrust filings, and the remedies that a buyer must accept have separate nodes. Check the section text."
     },
     {
       "canonical_or_proxy": "canonical",
@@ -1594,9 +1595,10 @@
             "enum": [
               "year",
               "target",
-              "acquirer"
+              "acquirer",
+              "value"
             ],
-            "description": "Sort key. One of: `year`, `target`, `acquirer`."
+            "description": "`value` sorts by transaction_price_total, with missing values last in either direction, and adds that field to each row."
           },
           "sort_dir": {
             "type": "string",
@@ -1761,13 +1763,21 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`.",
+            "example": [
+              "511"
+            ]
           },
           "acquirer_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`.",
+            "example": [
+              "511"
+            ]
           },
           "deal_status": {
             "type": "array",
@@ -1873,6 +1883,7 @@
                 "url",
                 "pandects_url",
                 "verified",
+                "transaction_price_total",
                 "section_count",
                 "target_counsel",
                 "acquirer_counsel"
@@ -1993,6 +2004,12 @@
                   "description": "Page on pandects.org for this agreement. A link to give the user. The SEC filing is a separate link.",
                   "type": [
                     "string",
+                    "null"
+                  ]
+                },
+                "transaction_price_total": {
+                  "type": [
+                    "number",
                     "null"
                   ]
                 }
@@ -2140,6 +2157,10 @@
               "dump_ts"
             ],
             "type": "object"
+          },
+          "labeled_agreement_count": {
+            "description": "With standard_id: the agreements with clause-family labels that match all the other filters. total_count divided by it says how often the clause appears.",
+            "type": "integer"
           }
         },
         "additionalProperties": true,
@@ -2377,13 +2398,21 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`.",
+            "example": [
+              "511"
+            ]
           },
           "acquirer_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`.",
+            "example": [
+              "511"
+            ]
           },
           "deal_status": {
             "type": "array",
@@ -2506,7 +2535,7 @@
               "string",
               "null"
             ],
-            "description": "Literal section-text query that ignores case and accents (maximum 256 characters and 24 terms). It searches the body of a section, not its heading. Append `*` only to the end of a word for prefix matching; at most four prefix terms are allowed and each prefix stem must contain at least three characters. Boolean punctuation is treated as a separator.",
+            "description": "Literal section-text query that ignores case, accents, and quote style (maximum 256 characters and 24 terms). It searches the body of a section, not its heading. Append `*` only to the end of a word for prefix matching; at most four prefix terms are allowed and each prefix stem must contain at least three characters. Boolean punctuation is treated as a separator.",
             "example": "material adverse effect",
             "maxLength": 256,
             "examples": [
@@ -3099,13 +3128,21 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`.",
+            "example": [
+              "511"
+            ]
           },
           "acquirer_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`.",
+            "example": [
+              "511"
+            ]
           },
           "deal_status": {
             "type": "array",
@@ -3688,13 +3725,21 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`.",
+            "example": [
+              "511"
+            ]
           },
           "acquirer_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`.",
+            "example": [
+              "511"
+            ]
           },
           "deal_status": {
             "type": "array",
@@ -7259,6 +7304,15 @@
               },
               "note": {
                 "type": "string"
+              },
+              "latest_changes": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
               }
             },
             "additionalProperties": false,
@@ -7266,6 +7320,7 @@
               "latest_version",
               "latest_released",
               "breaking_changes_in_latest",
+              "latest_changes",
               "url",
               "api_route",
               "note"
@@ -7950,7 +8005,7 @@
         "properties": {
           "query": {
             "type": "string",
-            "description": "Case-insensitive substring filter on canonical_name. Omit to return all entries."
+            "description": "Part of the firm name. Punctuation, accents, and endings such as LLP do not matter. Omit to return all entries."
           },
           "limit": {
             "type": "integer",
@@ -7981,6 +8036,21 @@
                 "canonical_name"
               ]
             }
+          },
+          "interpretation": {
+            "additionalProperties": false,
+            "properties": {
+              "notes": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "notes"
+            ],
+            "type": "object"
           }
         },
         "additionalProperties": false,
@@ -8097,9 +8167,11 @@
         {
           "description": "Response excerpt. Corpus count summary.",
           "content": {
-            "agreements": 9902,
-            "sections": 967121,
-            "pages": 943587
+            "agreements": 12332,
+            "sections": 1210993,
+            "pages": 943587,
+            "agreements_with_clause_labels": 4648,
+            "agreements_with_tax_clause_labels": 4644
           }
         }
       ],
@@ -8128,11 +8200,19 @@
           },
           "pages": {
             "type": "integer"
+          },
+          "agreements_with_clause_labels": {
+            "type": "integer"
+          },
+          "agreements_with_tax_clause_labels": {
+            "type": "integer"
           }
         },
         "additionalProperties": false,
         "required": [
           "agreements",
+          "agreements_with_clause_labels",
+          "agreements_with_tax_clause_labels",
           "sections",
           "pages"
         ]

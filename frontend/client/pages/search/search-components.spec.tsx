@@ -32,7 +32,7 @@ import { SearchReturn, useSearchReturn } from "./search-return";
 import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
 import { parseAgreementOrigin } from "@/lib/agreement-links";
 import { ClampedText } from "./ResultBits";
-import { keywordHighlightPattern, literalTermsPattern } from "./Highlight";
+import { keywordHighlightPattern } from "./Highlight";
 import type { SearchResult } from "@shared/sections";
 import type { TransactionSearchResult } from "@shared/transactions";
 
@@ -435,13 +435,11 @@ describe("SearchResultsTable (sections)", () => {
     const prefix = "Oﬃce. ".repeat(40);
     const text = prefix + "Conﬁdential Inﬂuence applies.";
     const start = text.indexOf("applies");
-    const { container, rerender } = render(<ClampedText text={text}
+    const { container } = render(<ClampedText text={text}
       pattern={keywordHighlightPattern("confidential influence")} saved={[{ start, end: start + 7 }]} />);
     expect(container.textContent).toMatch(/^… Conﬁdential Inﬂuence applies/);
     expect(container.querySelector("mark")?.textContent).toBe("Conﬁdential Inﬂuence");
     expect(container.querySelector("span")?.textContent).toBe("applies");
-    rerender(<ClampedText text={text} pattern={literalTermsPattern(["Conﬁdential Inﬂuence"])} />);
-    expect(container.querySelector("mark")?.textContent).toBe("Conﬁdential Inﬂuence");
   });
 
   it("keeps the entire hit near the start on compact rows and restores all text on expansion", () => {
@@ -607,7 +605,7 @@ describe("TransactionResultsList (deals table)", () => {
   });
 
   it("uses an em dash for a missing value and expands a row to show why it matched", () => {
-    renderDeals();
+    renderDeals({ highlightPattern: keywordHighlightPattern("reverse termination fee") });
     const row = screen.getAllByRole("row")[1];
     expect(within(row).getAllByText("—").length).toBeGreaterThan(0);
     expect(screen.queryByText("Why this matched")).toBeNull();
@@ -617,9 +615,26 @@ describe("TransactionResultsList (deals table)", () => {
     expect(screen.getByRole("link", { name: "Section 8.3 Termination Fee" }).getAttribute("href")).toBe(
       "/agreements/A#sec-1",
     );
-    // matched_terms are highlighted inside the snippet.
     expect(screen.getByText("Reverse Termination Fee").tagName).toBe("MARK");
     expect(screen.getByText("Showing 1 of 4 matching sections.")).toBeTruthy();
+  });
+
+  it("marks every whole word that the keyword search matches, and no part of a word", () => {
+    const [matched] = deal({}).matched_sections;
+    renderDeals({
+      highlightPattern: keywordHighlightPattern("act indemnif*", "all_terms"),
+      results: [deal({
+        matched_sections: [{
+          ...matched,
+          snippet: "This Transaction and the Act: indemnify, or give indemnification.",
+          matched_terms: ["Act", "indemnify"],
+        }],
+      })],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Show details for Target Co" }));
+    expect([...document.querySelectorAll("mark")].map((mark) => mark.textContent)).toEqual([
+      "Act", "indemnify", "indemnification",
+    ]);
   });
 
   it("toggles a row from a plain click on the row, but not from its links", () => {

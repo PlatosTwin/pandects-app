@@ -14,7 +14,7 @@ import { errorMessage } from "@/lib/api/client";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { type FavoriteTag, type TagColor } from "@/lib/favorites-api";
 import { CatalogStatus } from "./CatalogStatus";
-import { isNameSubmitKey } from "./helpers";
+import { isNameSubmitKey, MAX_TAG_NAME_LENGTH } from "./helpers";
 import { ColorPicker } from "./ColorPicker";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 import { TagPill } from "./TagPill";
@@ -182,6 +182,7 @@ export function TagEditor({
               aria-label="New tag name"
               placeholder="Tag name"
               value={newName}
+              maxLength={MAX_TAG_NAME_LENGTH}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => {
                 if (isNameSubmitKey(e)) {

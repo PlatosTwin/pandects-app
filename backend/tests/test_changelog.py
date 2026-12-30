@@ -554,6 +554,24 @@ class ChangelogInfoFetchTests(unittest.TestCase):
         self.assertEqual(seen["timeout"], self.module._FETCH_TIMEOUT_SECONDS)
         self.assertEqual(section["latest_version"], "2026-07-19")
 
+    def test_the_latest_changes_are_summed_up(self) -> None:
+        changes: list[object] = [
+            {"severity": "minor", "summary": "m"},
+            {"severity": "notable", "summary": "n0"},
+            {"severity": "breaking", "summary": "b"},
+            {"severity": "notable", "summary": None},
+            {"severity": ["notable"], "summary": "list"},
+            "junk",
+        ]
+        with patch.object(self.module, "_fetch_changelog_json", return_value={"releases": [{"changes": changes}]}):
+            self.assertEqual(self.module.changelog_capabilities_section()["latest_changes"], ["b", "n0"])
+        changes.extend({"severity": "notable", "summary": f"n{index}"} for index in range(1, 25))
+        with patch.object(self.module, "_fetch_changelog_json", return_value={"releases": [{"changes": changes}]}):
+            lines = cast(list[str], self.module.changelog_capabilities_section()["latest_changes"])
+        # The newest changes show, and the oldest are left out.
+        self.assertEqual((lines[0], lines[1], lines[-2]), ("b", "n24", "n6"))
+        self.assertEqual((len(lines), lines[-1]), (21, "6 more changes are at the url."))
+
     def test_fetch_failure_degrades_to_nulls(self) -> None:
         def _boom(request: Any, timeout: float | None = None) -> object:
             raise OSError("network down")
@@ -562,6 +580,7 @@ class ChangelogInfoFetchTests(unittest.TestCase):
             section = self.module.changelog_capabilities_section()
         self.assertIsNone(section["latest_version"])
         self.assertIsNone(section["breaking_changes_in_latest"])
+        self.assertIsNone(section["latest_changes"])
         self.assertEqual(section["api_route"], "/v1/changelog")
 
     def test_fetch_disabled_by_env_makes_no_request(self) -> None:
