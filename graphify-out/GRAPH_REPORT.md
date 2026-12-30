@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `78e8b509`
+- Built from commit: `23a1bc46`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -576,14 +576,14 @@
 ## Surprising Connections (you probably didn't know these)
 - `basedpyright JSON Error Gate` --semantically_similar_to--> `Backend Testing Guardrails`  [INFERRED] [semantically similar]
   .github/workflows/backend-quality.yml → backend/ARCHITECTURE.md
-- `6.1 Enricher (ETL)` --references--> `text_hash()`  [INFERRED]
-  design/smart-reader.md → etl/src/etl/domain/reader_index/texts.py
-- `10.23 Enricher 0.10.0: run-on paragraph letters (2026-11-22)` --references--> `_runon_letters()`  [INFERRED]
-  design/smart-reader.md → etl/src/etl/domain/reader_index/outline.py
 - `10.9 Phase 3: the reader (2026-10-30)` --references--> `_collect_texts()`  [INFERRED]
+  design/smart-reader.md → etl/src/etl/domain/reader_index/texts.py
+- `6.1 Enricher (ETL)` --references--> `text_hash()`  [INFERRED]
   design/smart-reader.md → etl/src/etl/domain/reader_index/texts.py
 - `6.3 Payload and the anchor contract` --references--> `normalizeXmlText()`  [INFERRED]
   design/smart-reader.md → frontend/client/lib/agreement-toc-text.ts
+- `10.23 Enricher 0.10.0: run-on paragraph letters (2026-11-22)` --references--> `_runon_letters()`  [INFERRED]
+  design/smart-reader.md → etl/src/etl/domain/reader_index/outline.py
 
 ## Import Cycles
 - None detected.
@@ -2209,13 +2209,13 @@ Nodes (12): build_status(), _invalid_xml_reasons(), _open_duplicate_pairs(), _st
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20)` connect `re` to `Smart reader: live TOC, defined terms and cross-references`, `public_api.py`, `ReaderOverlayLayer.tsx`, `reader-index.ts`?**
-  _High betweenness centrality (0.167) - this node is a cross-community bridge._
+  _High betweenness centrality (0.158) - this node is a cross-community bridge._
 - **What connects `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)`, `RFC-8252` to the rest of the system?**
   _44 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `test_taxonomy_aliases.py` be split into smaller, more focused modules?**
   _Cohesion score 0.08708708708708708 - nodes in this community are weakly interconnected._
 - **Why does `ReaderOutlineNode` connect `ReaderOverlayLayer.tsx` to `re`, `reader-index.ts`, `use-reader-jump.ts`?**
-  _High betweenness centrality (0.150) - this node is a cross-community bridge._
+  _High betweenness centrality (0.139) - this node is a cross-community bridge._
 - **Should `PipelineConfig` be split into smaller, more focused modules?**
   _Cohesion score 0.03900497512437811 - nodes in this community are weakly interconnected._
 
