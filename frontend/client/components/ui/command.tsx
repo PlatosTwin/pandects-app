@@ -1,6 +1,6 @@
 import * as React from "react";
 import { type DialogProps } from "@radix-ui/react-dialog";
-import { Command as CommandPrimitive } from "cmdk";
+import { Command as CommandPrimitive, useCommandState } from "cmdk";
 import { Search } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -54,16 +54,33 @@ const CommandInput = React.forwardRef<
 
 CommandInput.displayName = CommandPrimitive.Input.displayName;
 
-const CommandList = React.forwardRef<
-  React.ElementRef<typeof CommandPrimitive.List>,
-  React.ComponentPropsWithoutRef<typeof CommandPrimitive.List>
->(({ className, ...props }, ref) => (
+/**
+ * New text puts the best match first, so the list shows its top. cmdk scrolls
+ * only when the highlighted value changes, and the browser keeps the old rows in
+ * view while cmdk sorts. The next frame comes after both, and before the paint.
+ */
+function useTopAfterTyping() {
+  const list = React.useRef<HTMLDivElement>(null);
+  const search = useCommandState((state) => state.search);
+  React.useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      if (list.current) list.current.scrollTop = 0;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [search]);
+  return list;
+}
+
+const CommandList = ({
+  className,
+  ...props
+}: Omit<React.ComponentPropsWithoutRef<typeof CommandPrimitive.List>, "ref">) => (
   <CommandPrimitive.List
-    ref={ref}
+    ref={useTopAfterTyping()}
     className={cn("max-h-[300px] overflow-y-auto overflow-x-hidden", className)}
     {...props}
   />
-));
+);
 
 CommandList.displayName = CommandPrimitive.List.displayName;
 

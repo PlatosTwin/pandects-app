@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CheckboxFilter } from "./CheckboxFilter";
 
@@ -40,6 +40,22 @@ it("announces the option that Enter selects, from the first letter on", async ()
   expect(onToggle).toHaveBeenCalledExactlyOnceWith(FIRMS[1]);
   fireEvent.change(input, { target: { value: "zzz" } });
   await waitFor(() => expect(announced()).toBeNull());
+});
+
+it("returns to the top of the list for each new text, and not for an arrow key", async () => {
+  const { input } = await openFilter();
+  const list = screen.getByRole("listbox");
+  const frames = () => act(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  for (const query of ["l", "la", "lat"]) {
+    list.scrollTop = 521;
+    fireEvent.change(input, { target: { value: query } });
+    await frames();
+    expect([query, list.scrollTop]).toEqual([query, 0]);
+  }
+  list.scrollTop = 521;
+  fireEvent.keyDown(input, { key: "ArrowDown" });
+  await frames();
+  expect(list.scrollTop).toBe(521);
 });
 
 it("finds a firm by the usual forms of its name", async () => {
