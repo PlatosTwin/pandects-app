@@ -78,6 +78,12 @@ class McpOutputPinTests(mcp_fixture.McpFixtureCase):
                 )
                 conn.execute(
                     text(
+                        "INSERT INTO agreement_filter_option_summary (field_name, option_value, agreement_count) "
+                        "VALUES ('targets', 'Farm Target', 1), ('acquirers', 'Grain Buyer', 1)"
+                    )
+                )
+                conn.execute(
+                    text(
                         "INSERT INTO xml (agreement_uuid, xml, version, status, latest) VALUES "
                         "('a5', '<document><article><section uuid=\"00000000-0000-0000-0000-000000000005\">"
                         "<text>Farm</text></section></article></document>', 1, 'verified', 1)"

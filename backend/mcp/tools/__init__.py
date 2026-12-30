@@ -141,8 +141,8 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         **_YEAR_RANGE_OVERRIDES,
         "query": {
             "type": "string",
-            "description": "Optional prefix search over target and acquirer names, or a 4-digit year string.",
-            "examples": ["Slack", "2020"],
+            "description": "Company name or 4-digit filing year. A name matches the start of any word in the target or acquirer name. Case, accents, and punctuation do not matter.",
+            "examples": ["Kroger", "2020"],
         },
     }
     tax_clauses_search_overrides: dict[str, dict[str, object]] = {
@@ -269,7 +269,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
                 {"description": "Section search result page.", "content": {"results": [{"section_uuid": "00000000-0000-0000-0000-000000000001", "agreement_uuid": "a1", "pandects_url": "https://pandects.org/agreements/a1?focusSectionUuid=00000000-0000-0000-0000-000000000001", "standard_id": ["ma.governing_law"]}], "access": {"tier": "mcp"}}},
             ),
             scopes=("sections:search",),
-            selection_hint="Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+            selection_hint="Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
             negative_guidance=(
                 "Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections.",
                 "Do not treat a missing taxonomy hit as proof that an agreement lacks the clause: labels cover part of the agreements. Check with text_query.",
@@ -766,7 +766,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
             name="get_counsel_catalog",
             title="Law firm catalog",
             description=(
-                "Return canonical law-firm names used as counsel filters. "
+                "Return canonical law-firm names on served agreements, for use as counsel filters. "
                 "Pass `query` for the names that contain it, in any case and without regard to punctuation, accents, 'and' or '&', or an ending such as LLP: query='Paul Weiss' returns Paul, Weiss, Rifkind, Wharton & Garrison. "
                 "Without `query` the full catalog is returned, more than a thousand firms; prefer a scoped query whenever you know the firm name."
             ),
@@ -1396,6 +1396,13 @@ def call_tool(
     spec = _tool_spec_map().get(name)
     if spec is None:
         raise KeyError(name)
+    if arguments and not spec.input_schema["properties"]:
+        # The answer covers the whole dataset, so an ignored filter would mislead. Any other
+        # argument is ignored, because some clients always send one field.
+        filters = cast(dict[str, object], _tool_spec_map()["search_agreements"].input_schema["properties"])
+        refused = {argument: ["This tool takes no arguments."] for argument in arguments if argument in filters}
+        if refused:
+            raise ValidationError(refused)
     values: dict[str, object] = {
         "principal": principal,
         "payload": arguments,

@@ -34,7 +34,10 @@ import { ReaderHeader, type AgreementTextSize } from "@/components/reader/Reader
 import { ReaderDetails } from "@/components/reader/ReaderDetails";
 import { ReaderContentsPanel } from "@/components/reader/ReaderContentsPanel";
 import { ReaderFacts } from "@/components/reader/ReaderFacts";
-import { ReaderSkeleton } from "@/components/reader/ReaderSkeleton";
+import { servedPage } from "@/lib/served-page";
+import { ApiError } from "@/lib/api/client";
+import { AboutAgreement } from "@/components/reader/AboutAgreement";
+import { ReaderSkeleton, ServedAgreement } from "@/components/reader/ReaderSkeleton";
 import { dealMetadata } from "@/components/reader/deal-facts";
 import { useTransactionChart } from "@/hooks/use-transaction-chart";
 import { isTransactionChartsEnabled, transactionStructureHref } from "@/lib/transaction-charts";
@@ -56,6 +59,8 @@ import { useOutlineNav } from "@/components/reader/use-outline-nav";
 import { useExcerptPins } from "@/components/reader/use-excerpt-pins";
 import { useReaderFind } from "@/components/reader/use-reader-find";
 import { useReaderHistory } from "@/components/reader/use-reader-history";
+import { agreementTitle } from "@/lib/agreement-page";
+import { usePageTitle } from "@/hooks/use-page-title";
 import { decodeXmlEntities } from "@/lib/text-utils";
 import { useKeepPlace } from "@/components/reader/use-keep-place";
 import { useReaderJump } from "@/components/reader/use-reader-jump";
@@ -179,6 +184,8 @@ export function AgreementReader({
     contentKey: docReady ? renderedXml : null,
     enabled: docReady,
   });
+
+  usePageTitle(agreement && agreementTitle(agreement));
 
   // ---- Document indexes ----------------------------------------------------
   // Batch-load section favorites once so starred sections show their star
@@ -308,11 +315,14 @@ export function AgreementReader({
 
   // ---- Render ----------------------------------------------------------------
   if (isLoading && !agreement) {
-    return <ReaderSkeleton />;
+    return <ReaderSkeleton agreementUuid={agreementUuid} />;
   }
 
   // A failed refresh leaves the text that is already open.
   if (!agreement) {
+    const missing = agreementQuery.error instanceof ApiError && agreementQuery.error.status === 404;
+    const served = missing ? null : servedPage(`/agreements/${agreementUuid}`);
+    if (served) return <ServedAgreement html={served.html} onRetry={() => void agreementQuery.refetch()} />;
     return (
       <div className="mx-auto max-w-2xl px-4 py-10 sm:px-6 lg:px-8">
         <ErrorState
@@ -577,6 +587,7 @@ export function AgreementReader({
               )}
             </div>
           </article>
+          {docReady && <AboutAgreement agreementUuid={agreementUuid} />}
         </div>
       </section>
 

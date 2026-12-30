@@ -404,6 +404,7 @@ class ValidateTests(_TempDir):
             "attitude": ("hostile-ish", "attitude must be one of"),
             "purpose": ("synergy", "purpose must be one of"),
             "target_industry": ("3341", "NAICS"),
+            "acquirer_industry": ("513", "511 for software"),
             "consideration_type": ("unknown", "instead of 'unknown'"),
             "target_public": ("yes", "true, false or null"),
             "announce_date": ("27 Oct 2026", "YYYY-MM-DD"),

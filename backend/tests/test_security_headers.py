@@ -3,6 +3,7 @@
 import os
 import unittest
 from unittest.mock import patch
+from urllib.robotparser import RobotFileParser
 
 from backend.tests.support.app_case import AuthDbTestCase
 
@@ -29,6 +30,20 @@ class SecurityHeaderTests(AuthDbTestCase):
         with patch.dict(os.environ, {"FLY_APP_NAME": "pandects-test"}):
             res = self.app.test_client().get(_V1_PATH)
         self.assertEqual(res.headers.get("Strict-Transport-Security"), _HSTS)
+
+    def test_robots_txt_stops_only_the_crawlers_that_run_scripts(self) -> None:
+        res = self.app.test_client().get("/robots.txt")
+        self.assertEqual((res.status_code, res.mimetype), (200, "text/plain"))
+        rules = RobotFileParser()
+        rules.parse(res.get_data(as_text=True).splitlines())
+        for agent, path, allowed in (
+            ("Googlebot", "agreements/x/sections", False),
+            ("bingbot", "auth/me", False),
+            ("Googlebot", "taxonomy", True),
+            ("Googlebot", "agreements-summary", True),
+            ("Claude-User", "agreements/x", True),
+        ):
+            self.assertEqual(rules.can_fetch(agent, f"https://api.pandects.org/v1/{path}"), allowed, (agent, path))
 
     def test_healthz_has_no_csp_but_keeps_base_headers(self) -> None:
         res = self.app.test_client().get("/healthz")

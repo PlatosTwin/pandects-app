@@ -443,8 +443,9 @@ def _enum_lines() -> str:
                 lines.append(f"- `{name}`: {', '.join(f'`{v}`' for v in allowed)}, or null")
     lines += [
         "- `target_public`, `acquirer_public`, `target_pe`, `acquirer_pe`: true, false or null",
-        "- `target_industry`, `acquirer_industry`: a NAICS code as a string of 3 digits (2 when only the "
-        + "sector is known), or null",
+        "- `target_industry`, `acquirer_industry`: a NAICS 2017 code as a string of 3 digits (2 when only the "
+        + "sector is known; software and publishing are 511 and broadcasting is 515, not the 2022 "
+        + "codes 513 and 516), or null",
         "- `announce_date`, `close_date`: YYYY-MM-DD, or null",
         "- `purchase_price.<leg>`: at least 1,000 USD, null, or 0 for a confirmed absent cash, stock, or assets leg",
     ]

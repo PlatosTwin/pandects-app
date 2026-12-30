@@ -14,10 +14,10 @@ from backend.core.caching import current_dump_version_token, ttl_cached
 from backend.core.deps import AgreementsDeps
 from backend.core.text_search import searchable_form
 from backend.services.agreements.listing import served_agreements_query
+from backend.services.company_names import matching_company_names
 from backend.services.filtering import (
     INDUSTRY_FILTER_FIELDS,
     agreement_is_public_eligible_expr,
-    escape_like_literal,
     industry_code_filter,
     is_sector_code,
 )
@@ -117,28 +117,8 @@ def filter_option_counts(deps: AgreementsDeps, fields: tuple[str, ...]) -> dict[
 def filter_option_values(
     deps: AgreementsDeps, *, field_name: str, query: str, limit: int
 ) -> list[str]:
-    """Prefix-matched option values for the ``target``/``acquirer`` typeahead."""
-    params: dict[str, object] = {
-        "field_name": "targets" if field_name == "target" else "acquirers",
-        "limit_value": limit,
-    }
-    where_sql = "field_name = :field_name"
-    if query:
-        where_sql += " AND option_value LIKE :query_like ESCAPE '!'"
-        params["query_like"] = f"{escape_like_literal(query)}%"
-    rows = deps.db.session.execute(
-        text(
-            f"""
-            SELECT option_value
-            FROM {deps._schema_prefix()}agreement_filter_option_summary
-            WHERE {where_sql}
-            ORDER BY option_value ASC
-            LIMIT :limit_value
-            """
-        ),
-        params,
-    ).all()
-    return [cast(str, row[0]) for row in rows if isinstance(row[0], str) and row[0].strip()]
+    """The ``target`` or ``acquirer`` names for the typeahead: those that start with the query first."""
+    return matching_company_names(deps, "targets" if field_name == "target" else "acquirers", query)[:limit]
 
 
 # ---------------------------------------------------------------------------
