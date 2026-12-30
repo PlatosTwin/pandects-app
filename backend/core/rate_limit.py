@@ -3,7 +3,8 @@
 Three layers, all fixed one-minute windows held in process memory:
 
 - a per-caller bucket keyed by access tier (API key, user, or anonymous IP);
-  paginated search reads get their own higher-ceiling bucket;
+  paginated search reads get their own higher-ceiling bucket, and so do the
+  reads that a signed-out visit to a page makes;
 - per-endpoint, per-IP limits for abuse-prone POSTs (sign-up, login, ...);
 - a per-account failure throttle with a back-off window, for password login
   (keyed on the email) and for the emailed-code confirm endpoints (keyed on
@@ -20,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import time
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -59,13 +61,38 @@ SEARCH_READ_RATE_LIMITS_BY_TIER = {
     "user": 600,
     "api_key": 1200,
 }
+# A signed-out visit to a page makes several of these cheap reads, and a class
+# or an office shares one address. 40 people who each open the front page and
+# then an agreement in a new tab make 240 of them. None returns agreement text.
+PAGE_READ_RATE_LIMIT_PATHS = frozenset(
+    {
+        "/v1/agreement-trends",
+        "/v1/agreements-deal-types-summary",
+        "/v1/agreements-status-summary",
+        "/v1/agreements-summary",
+        "/v1/auth/me",
+        "/v1/changelog",
+        "/v1/counsel-leaderboards",
+        "/v1/dumps",
+        "/v1/taxonomy",
+        "/v1/taxonomy/counts",
+        "/v1/taxonomy/tax-clauses",
+        "/v1/taxonomy/tax-clauses/counts",
+    }
+)
+PAGE_READ_RATE_LIMIT = 300
+# The reader makes one of each for an agreement. Each kind has its own bucket at
+# the general signed-out limit, so an address can open 60 agreements a minute.
+# That is as many agreement texts as when all reads shared one bucket.
+READER_READ_PATTERN = re.compile(r"/v1/agreements/[^/]+(/sections|/reader-index)?")
 # The web server asks for these when it builds a page, so every visitor's
 # request comes from its one address. It keeps the answers for a while.
 AGREEMENT_PAGES_PATH = "/v1/agreement-pages"
 AGREEMENT_PAGES_RATE_LIMIT = 300
 
+PAGE_VIEWS_PATH = "/v1/page-views"
 ENDPOINT_RATE_LIMITS: dict[tuple[str, str], int] = {
-    ("POST", "/v1/page-views"): 60,
+    ("POST", PAGE_VIEWS_PATH): 60,
     ("POST", "/v1/auth/flag-inaccurate"): 10,
     ("POST", "/v1/auth/signup/password"): 5,
     ("POST", "/v1/auth/login/password"): 10,
@@ -176,9 +203,15 @@ def apply_search_read_rate_limit(
         path == AGREEMENT_PAGES_PATH or path.startswith(f"{AGREEMENT_PAGES_PATH}/")
     ):
         return f"pages:{key}", AGREEMENT_PAGES_RATE_LIMIT
-    if not is_search_read_request():
-        return key, per_minute
-    return f"search:{key}", SEARCH_READ_RATE_LIMITS_BY_TIER.get(ctx.tier, per_minute)
+    if is_search_read_request():
+        return f"search:{key}", SEARCH_READ_RATE_LIMITS_BY_TIER.get(ctx.tier, per_minute)
+    if ctx.tier == "anonymous" and request.method == "GET":
+        if path in PAGE_READ_RATE_LIMIT_PATHS:
+            return f"page:{key}", PAGE_READ_RATE_LIMIT
+        reader_read = READER_READ_PATTERN.fullmatch(path)
+        if reader_read:
+            return f"reader{reader_read[1] or ''}:{key}", per_minute
+    return key, per_minute
 
 
 def endpoint_rate_limit_key(method: str, path: str) -> tuple[str, int] | None:
@@ -235,6 +268,9 @@ def _consume(state: dict[str, dict[str, float | int]], key: str, per_minute: int
 
 def check_rate_limit(ctx: AccessContext) -> None:
     if not request.path.startswith("/v1/"):
+        return
+    # The site sends one per page. Its own limit in ENDPOINT_RATE_LIMITS counts it.
+    if request.method == "POST" and request.path == PAGE_VIEWS_PATH:
         return
     key, per_minute = rate_limit_key(ctx)
     key, per_minute = apply_search_read_rate_limit(ctx, key, per_minute)
