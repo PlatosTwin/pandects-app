@@ -1063,6 +1063,13 @@ unreleased:
     The description of text_query in search_sections says that it matches whole words, and that
     pandemic* also finds "pandemics". A note in search_tax_clauses says how to find how common a tax
     clause is. The searches work as before.
+- type: api
+  severity: notable
+  summary: 'The tax clauses of one agreement come in document order.'
+  details: >
+    GET /v1/agreements/{agreement_uuid}/tax-clauses and the MCP get_agreement_tax_clauses sorted the
+    sections by their ID, so a client read them out of order. They now follow the document, as the
+    section outline does. The clauses themselves are unchanged.
 
 releases:
 - version: '2026-12-26'

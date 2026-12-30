@@ -4411,6 +4411,36 @@ class McpTests(McpFixtureCase):
         self.assertIn("count the different agreement_uuid values", notes("search_tax_clauses", {"tax_standard_id": ["1.1"]}))
         self.assertNotIn("count the different agreement_uuid values", notes("search_sections", {"standard_id": ["2.1"]}))
 
+    def test_agreement_tax_clauses_follow_the_document(self):
+        early, late = "00000000-0000-0000-0000-000000000003", "00000000-0000-0000-0000-000000000001"
+
+        def write(*statements: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                for statement in statements:
+                    conn.execute(text(statement))
+
+        self.addCleanup(
+            write,
+            "DELETE FROM clauses WHERE clause_uuid = 'clause-early'",
+            "UPDATE sections SET article_order = NULL, section_order = NULL WHERE agreement_uuid = 'a1'",
+        )
+        write(
+            "INSERT INTO clauses (clause_uuid, agreement_uuid, section_uuid, xml_version, module, clause_order, "
+            "anchor_label, start_char, end_char, clause_text, source_method, context_type) VALUES "
+            f"('clause-early', 'a1', '{early}', 1, 'tax', 1, '(a)', 0, 5, 'Taxes', 'enumerated_split', 'operative')",
+            f"UPDATE sections SET article_order = 2, section_order = 1 WHERE section_uuid = '{early}'",
+            f"UPDATE sections SET article_order = 2, section_order = 2 WHERE section_uuid = '{late}'",
+        )
+        expected = ["clause-early", "clause-a1-1", "clause-a1-2"]
+        rest = self.client.get("/v1/agreements/a1/tax-clauses").get_json()
+        self.assertEqual([row["clause_uuid"] for row in rest["clauses"]], expected)
+        pages = [
+            self._call_tool("get_agreement_tax_clauses", {"agreement_uuid": "a1", "page_size": 1, "page": page})
+            .get_json()["result"]["structuredContent"]["clauses"][0]["clause_uuid"]
+            for page in (1, 2, 3)
+        ]
+        self.assertEqual(pages, expected)
+
     def test_unknown_ids_are_named(self):
         section = "00000000-0000-0000-0000-000000000001"
         for tool in ("search_agreements", "list_agreements", "search_sections", "search_tax_clauses"):

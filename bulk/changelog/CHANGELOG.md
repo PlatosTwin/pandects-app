@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-129 changes: 2 breaking, 55 notable, 72 minor.
+130 changes: 2 breaking, 56 notable, 72 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
-| API | 1 | 21 | 23 | 45 |
+| API | 1 | 22 | 23 | 46 |
 | MCP | 1 | 24 | 34 | 59 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
@@ -36,7 +36,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (55)
+### Notable (56)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -151,6 +151,10 @@ the MCP surface. Machine-readable version:
 - **API:** Text searches match straight and curly apostrophes to each other.
 
   A search for arm's length with a straight apostrophe now also finds text printed with a curly one, and the other way around. In agreements filed in 2024, both forms find 332 sections. Before, the straight form found 15 and the curly form 317. REST, MCP, and the website use the same rule in every match mode. Excerpts, matched_terms, and focus terms treat straight and curly apostrophes and double quotes alike too.
+
+- **API:** The tax clauses of one agreement come in document order.
+
+  GET /v1/agreements/{agreement_uuid}/tax-clauses and the MCP get_agreement_tax_clauses sorted the sections by their ID, so a client read them out of order. They now follow the document, as the section outline does. The clauses themselves are unchanged.
 
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 
