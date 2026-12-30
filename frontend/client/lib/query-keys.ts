@@ -41,6 +41,8 @@ export const keys = {
         ? (["agreement", uuid, "focus", focusSectionUuid] as const)
         : (["agreement", uuid] as const),
     sections: (uuid: string) => ["agreement", uuid, "sections"] as const,
+    /** Deal details, counsel and related agreements (`v1/agreement-pages/<uuid>`). */
+    page: (uuid: string) => ["agreement", uuid, "page"] as const,
     /** Smart-reader index; anonymous callers get it redacted around the focus. */
     readerIndex: (uuid: string, focusSectionUuid?: string | null) =>
       ["agreement", uuid, "reader-index", focusSectionUuid ?? null] as const,
@@ -52,6 +54,8 @@ export const keys = {
       ["agreement", uuid, "transaction-chart", signedIn] as const,
   },
   agreements: {
+    /** Every agreement of a filing year (`v1/agreement-pages?year=`). */
+    year: (year: string) => ["agreements", "year", year] as const,
     summary: ["agreements", "summary"] as const,
     index: (params: {
       page: number;

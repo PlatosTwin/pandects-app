@@ -1,0 +1,70 @@
+@reference "../global.css";
+
+/* The page nginx serves for an agreement stands in the reader's place: same
+   header row, same columns, same text width. */
+.agreement-page {
+  h1 { @apply font-semibold tracking-tight; }
+  header { @apply border-b border-border bg-background shadow-raised; }
+  header h1 {
+    @apply app-frame truncate text-base leading-12 sm:text-lg sm:leading-14;
+    > span { @apply text-muted-foreground font-normal; }
+  }
+}
+
+.agreement-columns { @apply app-frame pb-8; }
+.agreement-main { @apply mx-auto w-full max-w-[720px] pt-5 sm:pt-6; }
+.agreement-facts {
+  @apply mb-5 border-b border-border pb-5 text-sm tabular-nums text-muted-foreground;
+  a { @apply font-medium text-primary underline-offset-4 hover:underline; }
+}
+.agreement-opening p { @apply mb-4 wrap-break-word; }
+.agreement-outline {
+  @apply mx-auto mt-4 w-full max-w-[720px] rounded-xl bg-(--surface-mist) p-3.5 text-sm;
+  h2 { @apply mb-2 font-semibold tracking-tight; }
+  li { @apply py-1 wrap-anywhere; }
+  ol ol { @apply pl-4 text-muted-foreground; }
+}
+
+.agreement-about {
+  @apply mt-10 border-t border-border pt-6 print:hidden;
+  h2 { @apply mb-3 text-lg font-semibold tracking-tight; }
+  dl { @apply mb-8 divide-y divide-border text-sm; }
+  dl div { @apply grid grid-cols-[140px_minmax(0,1fr)] gap-3 py-1.5; }
+  dt { @apply text-muted-foreground; }
+  dd { @apply wrap-anywhere font-medium tabular-nums; }
+  > p { @apply mt-5 text-sm; }
+  > p a { @apply text-primary underline underline-offset-4; }
+}
+
+.agreement-list {
+  @apply divide-y divide-border text-sm;
+  li { @apply flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2; }
+  a { @apply font-medium text-primary underline-offset-4 wrap-anywhere hover:underline; }
+  span { @apply tabular-nums text-muted-foreground; }
+}
+
+.agreement-year {
+  @apply app-frame py-6 sm:py-9 lg:py-11;
+  h1 { @apply text-3xl; }
+  > p { @apply mt-3 text-muted-foreground; }
+  > h2 { @apply mt-8 mb-2 text-lg font-semibold tracking-tight; }
+  nav ul { @apply mt-5 flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums; }
+  nav a { @apply text-primary underline-offset-4 hover:underline; }
+  [aria-current] { @apply font-semibold; }
+}
+
+@media (min-width: 1024px) {
+  .agreement-columns:has(.agreement-outline) {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 0 2rem;
+    .agreement-main { grid-column: 2; }
+    .agreement-outline {
+      grid-row: 1 / span 2;
+      grid-column: 1;
+      align-self: start;
+      max-height: calc(100dvh - 10rem);
+      overflow-y: auto;
+    }
+  }
+}

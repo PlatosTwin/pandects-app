@@ -22,6 +22,8 @@ const agreement = {
 };
 const matches = vi.hoisted(() => ({ sectionUuids: [] as string[] }));
 const index = vi.hoisted(() => ({ rows: [] as unknown[] }));
+// It has its own spec, and would add a request here.
+vi.mock("@/components/reader/AboutAgreement", () => ({ AboutAgreement: () => null }));
 vi.mock("@/lib/auth-fetch", () => ({ authFetch: vi.fn() }));
 vi.mock("@/hooks/use-agreement", () => ({
   useAgreementQuery: () => ({ agreement }),

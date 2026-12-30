@@ -19,6 +19,10 @@ const EXACT_LOCATION = /^[ \t]*location = (\/\S*) \{/gm;
 const PRERENDER_LOCATION =
   /^[ \t]*location = (\/[^\s{]*) \{[^}]*?try_files \/prerender\/[^\s;]+ \/index\.html;/gm;
 const CLIENT_ROUTE_EXACT = /^ {2}location = (\/\S*) \{ rewrite \^ \/index\.html last; \}$/gm;
+// Pages that nginx/pages.ts builds from the API.
+const BUILT_ROUTE_REGEX = /^ {2}location ~ (\^\/agreements\S+\$) \{ [^}]*js_content pages\.\w+; \}$/gm;
+// Locations for something other than a page.
+const OTHER_LOCATIONS = ["/_pages/agreement-pages", "/sitemap-agreements.xml"];
 const CLIENT_ROUTE_REGEX = /^ {2}location ~ (\^\S+\$) \{ rewrite \^ \/index\.html last; \}$/gm;
 
 function captures(text, pattern) {
@@ -39,7 +43,7 @@ describe("nginx.conf client routes", () => {
   it("names every static router path in exactly one exact location, and nothing else", () => {
     const exact = captures(nginxConf, EXACT_LOCATION);
     expect(new Set(exact).size).toBe(exact.length);
-    expect([...exact].sort()).toEqual(staticRouterPaths);
+    expect(exact.filter((location) => !OTHER_LOCATIONS.includes(location)).sort()).toEqual(staticRouterPaths);
   });
 
   it("serves each static path from a prerendered page or from index.html", () => {
@@ -51,7 +55,8 @@ describe("nginx.conf client routes", () => {
 
   it("names every dynamic router path in a regex location, and nothing else", () => {
     expect(dynamicRouterPaths.length).toBeGreaterThan(0);
-    expect(captures(nginxConf, CLIENT_ROUTE_REGEX).sort()).toEqual(
+    const named = [...captures(nginxConf, CLIENT_ROUTE_REGEX), ...captures(nginxConf, BUILT_ROUTE_REGEX)];
+    expect(named.sort()).toEqual(
       dynamicRouterPaths.map(nginxPatternFor).sort(),
     );
   });

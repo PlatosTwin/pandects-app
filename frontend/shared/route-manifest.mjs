@@ -358,6 +358,14 @@ const DYNAMIC_ROUTES = [
     robots: NOINDEX_FOLLOW,
   }),
   defineRoute({
+    pathname: "/agreements/year/:year",
+    pattern: /^\/agreements\/year\/\d{4}$/,
+    title: "M&A agreements by filing year | Pandects",
+    description: "Merger and acquisition agreements filed with the SEC in one year.",
+    pageType: "CollectionPage",
+    pageName: "M&A agreements by filing year",
+  }),
+  defineRoute({
     pathname: "/agreements/:agreementUuid/transaction-structure",
     // Only a UUID-shaped segment matches; any other path stays a 404.
     pattern:

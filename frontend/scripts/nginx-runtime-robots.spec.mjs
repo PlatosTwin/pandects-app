@@ -51,9 +51,11 @@ const runtimeManifestPaths = ROUTE_MANIFEST.filter(
   (route) => route.renderStrategy === "runtime",
 ).map((route) => route.pathname);
 
-const dynamicRouterPaths = ROUTES.filter((route) => !route.catchAll && route.path.includes(":")).map(
-  (route) => route.path,
-);
+// nginx/pages.ts builds the other dynamic pages and sets their robots rule.
+const builtPaths = ["/agreements/:agreementUuid", "/agreements/year/:year"];
+const dynamicRouterPaths = ROUTES.filter((route) => !route.catchAll && route.path.includes(":"))
+  .map((route) => route.path)
+  .filter((routerPath) => !builtPaths.includes(routerPath));
 
 function samples(routerPath) {
   return [UUID, "not-a-uuid"].map((value) => routerPath.replace(/:[^/]+/g, value));
@@ -99,6 +101,12 @@ describe("nginx.conf runtime route robots headers", () => {
   it("keeps text copies out of search results", () => {
     for (const uri of ["/llms.txt", "/llms.txt?v=1", "/openapi.yaml", "/legal/terms.md", "/legal/archive/a.md"]) {
       expect(mapValue(map, uri), uri).toBe("noindex");
+    }
+  });
+
+  it("leaves the pages built from the API to nginx/pages.ts", () => {
+    for (const routerPath of builtPaths) {
+      for (const uri of samples(routerPath)) expect(mapValue(map, uri), uri).toBe("");
     }
   });
 

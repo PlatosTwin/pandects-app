@@ -14,6 +14,8 @@ const agreement = {
   xml: '<document><body><section uuid="s1" title="Section 1.1"><text>Buyer agrees.</text></section></body></document>',
 };
 const mocks = vi.hoisted(() => ({ user: null as { id: string } | null, listFavorites: vi.fn() }));
+// It has its own spec, and would add a request here.
+vi.mock("@/components/reader/AboutAgreement", () => ({ AboutAgreement: () => null }));
 vi.mock("@/lib/auth-fetch", () => ({ authFetch: vi.fn() }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: mocks.user }) }));
 vi.mock("@/hooks/use-taxonomy", () => ({ useTaxonomy: () => ({ taxonomyTree: null }) }));

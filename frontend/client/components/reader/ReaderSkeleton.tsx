@@ -1,7 +1,11 @@
+import { ServedHtml } from "@/components/ServedHtml";
 import { Skeleton } from "@/components/ui/skeleton";
+import { servedPage } from "@/lib/served-page";
 
-/** Placeholder for the whole reader until the agreement arrives. */
-export function ReaderSkeleton() {
+/** Placeholder for the whole reader until the agreement arrives: the page nginx served, or blocks. */
+export function ReaderSkeleton({ agreementUuid }: { agreementUuid: string }) {
+  const served = servedPage(`/agreements/${agreementUuid}`);
+  if (served) return <ServedHtml id="served-page" html={served.html} />;
   return (
     <div className="app-frame py-6" role="status">
       <span className="sr-only">Loading agreement</span>

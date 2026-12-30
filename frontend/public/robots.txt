@@ -28,3 +28,4 @@ User-agent: __usage_ai-training
 Disallow: /
 
 Sitemap: https://pandects.org/sitemap.xml
+Sitemap: https://pandects.org/sitemap-agreements.xml

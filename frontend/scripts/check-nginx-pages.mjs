@@ -1,0 +1,120 @@
+// Runs the built site in the nginx image, as the Dockerfile sets it up, with a
+// small stand-in for the API. Unit tests cannot tell if nginx accepts the
+// config, or if its JavaScript engine can run nginx/pages.ts. Needs Docker.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const UUID = "0fda38e0-7c88-50ad-ae06-b69ce29d868e";
+const THIN = UUID.replace("0f", "1f");
+const deal = {
+  agreement_uuid: UUID, target: "Target <One>, Inc.", acquirer: "Acquirer $& LP; Second LLC",
+  filing_date: "2023-09-21", announce_date: null, deal_type: "merger", transaction_price_total: 2.8e10,
+  indexable: true, modified_date: "2026-11-01",
+};
+const page = {
+  ...deal, url: "https://www.sec.gov/x.htm", counsel: { target: ["Firm A"], acquirer: [] }, opening: ["Opening words."],
+  outline: [{ title: "ARTICLE I", sections: [{ section_uuid: null, title: "1.1 Merger" }] }], related: [],
+};
+let down = false;
+const requests = [];
+const api = http.createServer((request, response) => {
+  requests.push(request);
+  const { pathname, search } = new URL(request.url, "http://api");
+  const body = {
+    "/v1/agreement-pages": { years: [{ year: 2023, count: 1 }] },
+    "/v1/agreement-pages?year=2023": { years: [{ year: 2023, count: 1 }], year: 2023, results: [deal] },
+    [`/v1/agreement-pages/${UUID}`]: page,
+    [`/v1/agreement-pages/${THIN}`]: { ...page, agreement_uuid: THIN, indexable: false },
+  }[pathname + search];
+  response.writeHead(down ? 500 : body ? 200 : 404, {
+    "Content-Type": "application/json",
+    ...(body && !down && { "Cache-Control": "public, max-age=1" }),
+  });
+  response.end(JSON.stringify(body ?? {}));
+});
+await new Promise((resolve) => api.listen(0, "0.0.0.0", resolve));
+
+const docker = (...args) => execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
+const setup = fs.readFileSync(path.join(root, "Dockerfile"), "utf8").match(/^RUN (sed .*nginx\.conf)$/m)[1];
+const mounts = {
+  "dist/spa": "/usr/share/nginx/html",
+  "nginx.conf": "/etc/nginx/conf.d/default.conf",
+  "dist/nginx/pages.js": "/etc/nginx/njs/pages.js",
+  "nginx/pages-api.conf.template": "/etc/nginx/templates/pages-api.conf.template",
+};
+const container = docker(
+  "run", "-d", "-p", "127.0.0.1::80", "--add-host", "host.docker.internal:host-gateway",
+  ...Object.entries(mounts).flatMap(([from, to]) => ["-v", `${path.join(root, from)}:${to}:ro`]),
+  "-e", "NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1",
+  "-e", `PAGES_API_ORIGIN=http://${process.platform === "linux" ? docker("network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}") : "host.docker.internal"}:${api.address().port}`,
+  "--entrypoint", "sh", "nginx", "-c", `${setup} && exec /docker-entrypoint.sh nginx -g 'daemon off;'`,
+);
+try {
+  const origin = `http://${docker("port", container, "80").split("\n")[0]}`;
+  for (let tries = 0; ; tries += 1) {
+    try {
+      await fetch(`${origin}/robots.txt`);
+      break;
+    } catch (error) {
+      if (tries === 50) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+  const get = async (pathname) => {
+    const response = await fetch(origin + pathname, { headers: { Cookie: "session=secret", Authorization: "Bearer secret" } });
+    return { status: response.status, robots: response.headers.get("x-robots-tag"), headers: response.headers, text: await response.text() };
+  };
+
+  const served = await get(`/agreements/${UUID}?focusSectionUuid=x`);
+  assert.equal(served.status, 200);
+  assert.equal(served.robots, null);
+  assert.match(served.headers.get("content-security-policy"), /nonce-/);
+  assert.equal(served.headers.get("cache-control"), "no-cache");
+  assert.ok(served.text.includes("<title>Target &lt;One&gt; / Acquirer $&amp; and others merger agreement (2023) | Pandects</title>"));
+  assert.ok(served.text.includes(`rel="canonical" href="https://pandects.org/agreements/${UUID}"`));
+  assert.ok(served.text.includes('name="robots" content="index,follow'));
+  assert.ok(served.text.includes("Opening words.") && served.text.includes("1.1 Merger") && served.text.includes("Firm A"));
+  assert.ok(requests.length > 0 && requests.every(({ headers }) => !headers.cookie && !headers.authorization),
+    "The visitor's credentials reached the API");
+
+  const thin = await get(`/agreements/${THIN}`);
+  assert.deepEqual([thin.status, thin.robots], [200, "noindex, follow"]);
+  assert.ok(thin.text.includes('name="robots" content="noindex,follow"'));
+
+  for (const missing of [`/agreements/${UUID.replace("0f", "2f")}`, "/agreements/nope", "/agreements/year/1999", "/agreements/year/x"]) {
+    const { status, robots, text } = await get(missing);
+    assert.deepEqual([status, robots], [404, "noindex, follow"], missing);
+    assert.ok(text.includes('<div id="root"></div>'), missing);
+  }
+
+  const year = await get("/agreements/year/2023");
+  assert.equal(year.status, 200);
+  assert.ok(year.text.includes(`href="/agreements/${UUID}"`));
+  const index = await get("/sitemap-agreements.xml");
+  assert.match(index.headers.get("content-type"), /^text\/xml/);
+  assert.ok(index.text.includes("<loc>https://pandects.org/sitemap-agreements-2023.xml</loc>"));
+  assert.ok((await get("/sitemap-agreements-2023.xml")).text.includes(`<loc>https://pandects.org/agreements/${UUID}</loc><lastmod>`));
+  assert.equal((await get("/sitemap-agreements-1999.xml")).status, 404);
+  assert.equal((await get("/_pages/agreement-pages")).status, 404);
+
+  // Without the API: a page nginx has kept still shows, and a new one asks crawlers to come back.
+  down = true;
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  assert.equal((await get(`/agreements/${UUID}`)).status, 200);
+  const failed = await get(`/agreements/${UUID.replace("0f", "3f")}`);
+  assert.deepEqual([failed.status, failed.robots, failed.headers.get("retry-after")], [503, null, "120"]);
+  assert.ok(failed.text.includes('<div id="root"></div>'));
+  console.log("Checked the agreement pages in the nginx image.");
+} catch (error) {
+  console.error(docker("logs", container));
+  throw error;
+} finally {
+  docker("rm", "-f", container);
+  api.close();
+  api.closeAllConnections();
+}
