@@ -4,6 +4,7 @@ import { parseXMLContent } from "@/lib/xml-parser";
 import {
   buildReaderOverlay,
   collectTextAnchors,
+  declLocation,
   excerpt,
   normalizeOutlineLabel,
   tocEntryOutlineId,
@@ -34,6 +35,12 @@ function indexFrom(payload: typeof expected.payload): ReaderIndex {
     ...payload,
   };
 }
+
+it("names each part of the filing that can hold a definition", () => {
+  const where = (region: string) => declLocation({ in: region } as Parameters<typeof declLocation>[0]);
+  expect(where("tableOfContents")).toBe("the table of contents");
+  expect(where("Section 1.1")).toBe("Section 1.1");
+});
 
 describe("reader index anchor contract", () => {
   const anchors = collectTextAnchors(parseXMLContent(xml));

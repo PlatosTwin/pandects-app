@@ -101,13 +101,15 @@ function normalizeAgreementTocChunk(content: string, splitEntries: (line: string
     .filter(Boolean);
 }
 
+/** All text of the block. An index of definitions keeps its text in `<definition>` elements. */
 function tocTexts(
   nodes: XMLNode[] | undefined,
   element?: XMLNode,
 ): Array<{ content: string; element?: XMLNode }> {
   return (nodes ?? []).flatMap((node) => {
     if (node.type === "text") return { content: node.content, element };
-    return node.tagName === "text" ? tocTexts(node.children, node) : [];
+    if (node.tagName === "page" || node.tagName === "pageUUID") return [];
+    return tocTexts(node.children, node.tagName === "text" ? node : element);
   });
 }
 

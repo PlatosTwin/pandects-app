@@ -239,6 +239,7 @@ export function buildReaderOverlay(index: ReaderIndex, anchors: TextAnchors): Re
 
 const REGION_LABELS: Record<string, string> = {
   frontMatter: "the front matter",
+  tableOfContents: "the table of contents",
   body: "the preamble",
   backMatter: "the back matter",
   sigPages: "the signature pages",
