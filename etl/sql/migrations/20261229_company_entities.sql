@@ -28,8 +28,8 @@
 --      name_of_filer  the name has exactly one registrant number in other filings
 --      name           the printed name only
 --      shared_name    the name is not safe, so the party has its own row
---    filer_cik is the registrant number behind the first four, and filer_name
---    is the filing's filer name, for filer, filer_variant and filer_former.
+--    filer_cik and filer_name are what the link's own filing shows, so a joined
+--    link can carry another number than its company.
 
 CREATE TABLE IF NOT EXISTS company (
     company_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,

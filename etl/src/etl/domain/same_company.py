@@ -9,7 +9,9 @@ Identities are written as the loader stores them ("cik:N", "name:...", or
 
 from __future__ import annotations
 
-# identity -> the company it is part of.
+# Two identities that are one company. The order does not matter: the loader keeps
+# a member with an SEC number where there is one, and a name stands for its number
+# once the name files under one.
 SAME_COMPANY: tuple[tuple[str, str], ...] = (
     ("name:discovery inc", "name:warner bros discovery inc"),  # renamed in 2022
     ("name:valeant pharmaceuticals intl", "cik:930184"),  # the old US Valeant
@@ -18,7 +20,6 @@ SAME_COMPANY: tuple[tuple[str, str], ...] = (
     ("name:minnesota mining and manufacturing co", "cik:66740"),
     # Abbott Medical Optics Inc. -> Advanced Medical Optics, Inc.
     ("name:abbott medical optics inc", "cik:1168335"),
-    ("cik:1013761", "cik:1122304"),  # Aetna Inc. -> Aetna Inc.
     ("party:71f73887-9723-5946-9d97-17d8da3553a5:target:0", "cik:1122304"),  # Aetna Inc. -> Aetna Inc.
     ("party:839c4fc3-717f-599a-b837-cac427d47592:target:0", "cik:1122304"),  # Aetna Inc. -> Aetna Inc.
     ("party:e9378f9f-431a-5356-9188-d61519d04b80:target:0", "cik:1122304"),  # Aetna Inc. -> Aetna Inc.
@@ -89,11 +90,6 @@ SAME_COMPANY: tuple[tuple[str, str], ...] = (
     ("party:eb3cf6f6-a8b3-50e4-94a1-3beb95286c41:acquirer:0", "cik:1012569"),
     ("name:new public rangers llc", "cik:1592000"),  # New Public Rangers, L.L.C. -> EnLink Midstream, LLC
     ("cik:885721", "name:express scripts holding co"),  # Express Scripts, Inc. -> Express Scripts Holding Co.
-    ("cik:809398", "cik:1331875"),  # Fidelity National Financial, Inc. -> Fidelity National Financial, Inc.
-    # Fidelity National Financial, Inc. -> Fidelity National Financial, Inc.
-    ("party:2a3be39c-1ec7-5f8b-a69c-2f16122a80cb:acquirer:0", "cik:1331875"),
-    # Fidelity National Financial, Inc. -> Fidelity National Financial, Inc.
-    ("party:522ebbdc-a69c-5471-be13-4ad2a8160dee:target:0", "cik:1331875"),
     # Fidelity National Financial, Inc. -> Fidelity National Financial, Inc.
     ("party:71652358-b990-5818-b2bb-38f7c8657b42:acquirer:0", "cik:1331875"),
     # Fidelity National Financial, Inc. -> Fidelity National Financial, Inc.

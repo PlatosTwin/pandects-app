@@ -25,7 +25,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from typing import Literal
@@ -516,18 +516,48 @@ def _names_on_both_sides(parties: list[_Party], ciks_of_name: Mapping[str, set[i
     return names
 
 
-_JOINED = dict(SAME_COMPANY)
+_JOINED = list(SAME_COMPANY)
 _JOINED_RECORDS = {(uuid, identity): kept for uuid, identity, kept in SAME_RECORDS}
 
 
-def _joined(uuid: str, identity: str) -> str:
-    """The company that a record is part of, following listed joins."""
-    seen = {identity}
-    kept = _JOINED_RECORDS.get((uuid, identity), _JOINED.get(identity, identity))
-    while kept not in seen:
-        seen.add(kept)
-        kept = _JOINED.get(kept, kept)
-    return kept
+def _join_groups(
+    latest: Mapping[str, str], ciks_of_name: Mapping[str, set[int]], unsafe: set[str]
+) -> tuple[dict[str, str], Callable[[str], str]]:
+    """Each listed identity's kept identity, and how a listed name is read today.
+
+    `latest` has the last filing date of every identity that has a record.
+    """
+
+    def current(identity: str) -> str:
+        # A name that now files under one number is that number's company.
+        kind, _, key = identity.partition(":")
+        ciks = ciks_of_name.get(key, set())
+        if kind == "name" and key not in unsafe and len(ciks) == 1:
+            return f"cik:{next(iter(ciks))}"
+        return identity
+
+    parent: dict[str, str] = {}
+
+    def root(identity: str) -> str:
+        while parent.setdefault(identity, identity) != identity:
+            identity = parent[identity]
+        return identity
+
+    for first, second in _JOINED:
+        parent[root(current(first))] = root(current(second))
+    members: defaultdict[str, list[str]] = defaultdict(list)
+    for identity in list(parent):
+        members[root(identity)].append(identity)
+
+    kept: dict[str, str] = {}
+    for group in members.values():
+        present = [identity for identity in group if identity in latest]
+        if not present:
+            continue
+        # An SEC number first, then a name, then a lone record; the latest filer of those.
+        best = max(present, key=lambda i: (i.startswith("cik:"), i.startswith("name:"), latest[i], i))
+        kept.update(dict.fromkeys(group, best))
+    return kept, current
 
 
 def build_company_entities(rows: Iterable[Mapping[str, object]]) -> CompanyEntities:
@@ -547,11 +577,8 @@ def build_company_entities(rows: Iterable[Mapping[str, object]]) -> CompanyEntit
         | _names_on_both_sides(parties, ciks_of_name)
     )
 
-    links: list[PartyLink] = []
-    # identity_key -> (its own record, filed date, company name) of every party linked to it.
-    printed: defaultdict[str, list[tuple[bool, str, str]]] = defaultdict(list)
-    cik_of: dict[str, int | None] = {}
-    shared: set[str] = set()
+    # (party, identity, method, number) as the rules alone have them.
+    read: list[tuple[_Party, str, Method, int | None]] = []
     for party in parties:
         cik = party.cik
         method = party.method
@@ -577,18 +604,29 @@ def build_company_entities(rows: Iterable[Mapping[str, object]]) -> CompanyEntit
             identity = f"cik:{kept}"
         elif method == "shared_name":
             identity = f"party:{party.agreement_uuid}:{party.side}:{party.position}"
-            shared.add(identity)
         else:
             identity = f"name:{party.key}"
-        own = True
-        joined = _joined(party.agreement_uuid, identity)
+        read.append((party, identity, method, cik))
+
+    latest: dict[str, str] = {}
+    for party, identity, _, _ in read:
+        latest[identity] = max(latest.get(identity, ""), party.filed)
+    joins, current = _join_groups(latest, ciks_of_name, unsafe)
+    moved = {(uuid, current(identity)): current(kept) for (uuid, identity), kept in _JOINED_RECORDS.items()}
+
+    links: list[PartyLink] = []
+    # identity_key -> (filed date, company name) of every party linked to it.
+    printed: defaultdict[str, list[tuple[str, str]]] = defaultdict(list)
+    shared: set[str] = set()
+    for party, identity, method, cik in read:
+        record = moved.get((party.agreement_uuid, identity), identity)
+        joined = joins.get(record, record)
         if joined != identity:
-            shared.discard(identity)
-            identity, method, own = joined, "joined", False
-            kept = int(joined[4:]) if joined.startswith("cik:") else None
-            cik = kept
-        cik_of[identity] = kept
-        printed[identity].append((own, party.filed, party.name))
+            # The number and filer name stay: they are what the filing shows.
+            identity, method = joined, "joined"
+        elif method == "shared_name":
+            shared.add(identity)
+        printed[identity].append((party.filed, party.name))
         links.append(
             PartyLink(
                 agreement_uuid=party.agreement_uuid,
@@ -605,10 +643,9 @@ def build_company_entities(rows: Iterable[Mapping[str, object]]) -> CompanyEntit
     companies = {
         identity: Company(
             identity_key=identity,
-            # The name on its latest own filing, so a rename shows the current name and a
-            # joined spelling does not take its place.
-            name=max(names)[2],
-            cik=cik_of[identity],
+            # The name printed on the latest filing, so a rename shows the current name.
+            name=max(names)[1],
+            cik=int(identity[4:]) if identity.startswith("cik:") else None,
             is_shared_name=identity in shared,
         )
         for identity, names in printed.items()

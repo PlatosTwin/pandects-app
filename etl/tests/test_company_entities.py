@@ -183,16 +183,29 @@ class IdentityTests(unittest.TestCase):
         rows = [_row("a", "Target Co.", "Blue Acquisition Corp.", "Blue Acquisition Corp.", "9", "2026-01-01", "pending")]
         self.assertEqual(_links(rows)[("a", "acquirer", 0)], ("cik:9", "filer"))
 
-    def test_a_listed_join_keeps_the_current_name(self):
+    def test_a_listed_join_keeps_the_number_and_the_latest_name(self):
         rows = [
             _row("a", "Small Co. A", "Acme Corp.", "Acme Corp.", "7", "2015-01-01"),
             _row("b", "Small Co. B", "Acme, Darmstadt", filed="2025-01-01"),
         ]
-        with patch.dict(company_entities._JOINED, {"name:acme darmstadt": "cik:7"}):
+        # The order of a listed pair does not matter.
+        with patch.object(company_entities, "_JOINED", [("cik:7", "name:acme darmstadt")]):
             built = build_company_entities(rows)
-        links = {(link.agreement_uuid, link.side): (link.identity_key, link.method, link.filer_cik) for link in built.links}
-        self.assertEqual(links[("b", "acquirer")], ("cik:7", "joined", 7))
-        self.assertEqual(built.companies["cik:7"].name, "Acme Corp.")
+        links = {(link.agreement_uuid, link.side): (link.identity_key, link.method) for link in built.links}
+        self.assertEqual(links[("b", "acquirer")], ("cik:7", "joined"))
+        self.assertEqual((built.companies["cik:7"].cik, built.companies["cik:7"].name), (7, "Acme, Darmstadt"))
+
+    def test_a_join_holds_after_a_listed_name_files_under_its_own_number(self):
+        rows = [
+            _row("a", "Small Co. A", "Acme Inc.", "Acme Inc.", "7", "2012-01-01"),
+            _row("b", "Small Co. B", "Acme LLC", "Acme LLC", "9", "2025-01-01"),
+        ]
+        with patch.object(company_entities, "_JOINED", [("cik:7", "name:acme llc")]):
+            built = build_company_entities(rows)
+        links = {(link.agreement_uuid, link.side): link for link in built.links}
+        self.assertEqual(links[("a", "acquirer")].identity_key, "cik:9")
+        # The link still says which number its own filing showed.
+        self.assertEqual((links[("a", "acquirer")].filer_cik, links[("a", "acquirer")].method), (7, "joined"))
 
     def test_a_listed_record_join_leaves_the_other_records(self):
         rows = [_row("a", "Small Co. A", "Acme Ltd."), _row("b", "Small Co. B", "Acme Ltd.")]
