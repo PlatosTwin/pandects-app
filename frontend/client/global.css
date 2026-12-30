@@ -115,7 +115,7 @@
   }
 }
 
-.split-intro, .landing-inventory {
+.split-intro, .landing {
   --feature-inset: clamp(16px, 2vw, 21px);
   @media (max-width: 820px) { --feature-inset: clamp(8px, 2.6vw, 14px); }
 }

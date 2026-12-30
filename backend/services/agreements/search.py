@@ -30,6 +30,7 @@ from backend.services.text_search_plans import (
     build_section_text_phrase_expression,
     fetch_with_text_plan_race,
     is_text_plan_exhausted_error,
+    text_plan_cache_key,
 )
 from backend.services.snippets import (
     extract_text_from_xml,
@@ -555,7 +556,7 @@ def _search_agreements_by_text(
         parsed_args=parsed_args,
     ).execution_options(max_statement_time=TEXT_SEARCH_MAX_STATEMENT_SECONDS)
 
-    plan_cache_key = build_search_count_cache_key("agreements_search:text", parsed_args)
+    search_key = build_search_count_cache_key("agreements_search:text", parsed_args)
     offset = (page - 1) * page_size
     if phrase_mode:
         # Sort-ordered plan: a scalar `(SELECT ... LIMIT 1) IS NOT NULL` probe. An
@@ -586,7 +587,9 @@ def _search_agreements_by_text(
             deps.db,
             fulltext_query=fulltext_query,
             date_scan_query=scan_query,
-            cache_key=plan_cache_key,
+            cache_key=text_plan_cache_key(
+                search_key, sort_by=parsed_args["sort_by"], sort_direction=parsed_args["sort_direction"]
+            ),
             offset=offset,
             limit=page_size + 1,
         )
@@ -625,7 +628,7 @@ def _search_agreements_by_text(
             deps.db,
             cached_exact_query_count=deps._cached_exact_query_count,
             query=fulltext_query,
-            cache_key=None if count_mode == "exact" else f"{plan_cache_key}:count",
+            cache_key=None if count_mode == "exact" else f"{search_key}:count",
         )
         if counted is not None:
             total_count = counted
