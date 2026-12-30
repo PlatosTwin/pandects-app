@@ -82,10 +82,9 @@ function readEntry(state: unknown): ReaderHistoryState | null {
   return load?.type === "navigate" ? { ...saved, readerY: undefined, readerPlace: undefined } : saved;
 }
 
-/** Enter opens links. The others are the browser's keys for Back and Forward. */
-function mayLeave({ key, repeat, altKey, metaKey }: KeyboardEvent) {
-  if (repeat) return false;
-  return key === "Enter" || ((altKey || metaKey) && ["ArrowLeft", "ArrowRight", "[", "]"].includes(key));
+/** Enter opens links. F5 and most keys with a modifier are for the browser: Back, Forward, reload. */
+function mayLeave({ key, repeat, altKey, ctrlKey, metaKey }: KeyboardEvent) {
+  return !repeat && (key === "Enter" || key === "F5" || altKey || ctrlKey || metaKey);
 }
 
 /**
@@ -134,6 +133,7 @@ export function useReaderHistory({
   const location = useLocation();
   const navigationType = useNavigationType();
   const historyState = useMemo(() => readEntry(location.state), [location.state]);
+  const ignoredPosition = historyState !== null && "readerY" in historyState && historyState.readerY === undefined;
   const excerptId = excerptIdFromHash(location.hash);
   const outlineHash = excerptId ? "" : location.hash;
   const requestedExcerpt = historyState?.readerExcerpt ?? excerptId;
@@ -189,9 +189,12 @@ export function useReaderHistory({
     const flushInput = () => { if (recentSaves().length < MAX_SAVES) flush(); };
     const onKeyDown = (event: KeyboardEvent) => { if (mayLeave(event)) flushInput(); };
     // A jump scrolls before its own entry gets here.
-    if (unsaved.current) onScroll();
+    // An ignored position is still on the entry, where a reload would find it.
+    if (unsaved.current || ignoredPosition) onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("click", flushInput, true);
+    // The pointer may be on its way to the browser's own buttons.
+    document.documentElement.addEventListener("mouseleave", flushInput);
     window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("pagehide", flush);
     document.addEventListener("visibilitychange", flush);
@@ -199,11 +202,12 @@ export function useReaderHistory({
       window.clearTimeout(timer);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("click", flushInput, true);
+      document.documentElement.removeEventListener("mouseleave", flushInput);
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("pagehide", flush);
       document.removeEventListener("visibilitychange", flush);
     };
-  }, [currentPosition, docReady, location.key]);
+  }, [currentPosition, docReady, ignoredPosition, location.key]);
 
   // A jump from the text is a history entry: Back returns to the word that
   // started it (the entry left behind keeps its position), and the new entry's

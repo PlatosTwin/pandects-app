@@ -1684,10 +1684,10 @@ describe("AgreementReader saved positions", () => {
   });
 
   describe("in the browser's history", () => {
-    const page = () => (
+    const page = (focus = "s1") => (
       <BrowserRouter>
         <QueryClientProvider client={new QueryClient()}>
-          <AgreementReader agreementUuid="A" focusSectionUuid="s1" />
+          <AgreementReader agreementUuid="A" focusSectionUuid={focus} />
         </QueryClientProvider>
       </BrowserRouter>
     );
@@ -1717,14 +1717,15 @@ describe("AgreementReader saved positions", () => {
       layOut();
       const { now } = performance;
       /** Load the page in document `timeOrigin`, return where it opens, and leave it at 1500. */
-      const visit = async (type: string, timeOrigin: number) => {
+      const visit = async (type: string, timeOrigin: number, leaveAt: number | null = 1500) => {
         vi.stubGlobal("performance", { now: now.bind(performance), timeOrigin, getEntriesByType: () => [{ type }] });
         window.scrollY = 0;
-        const view = render(page());
+        const linked = new URLSearchParams(window.location.search).get("focusSectionUuid");
+        const view = render(page(linked ?? ""));
         await documentRendered();
         await settle();
         const y = window.scrollY;
-        scrollBy(1500);
+        if (leaveAt !== null) scrollBy(leaveAt);
         fireEvent(window, new Event("pagehide"));
         view.unmount();
         vi.unstubAllGlobals();
@@ -1740,6 +1741,9 @@ describe("AgreementReader saved positions", () => {
       expect(await visit("navigate", 4)).toBe(section);
       window.history.replaceState(window.history.state, "", "/agreements/A?focusSectionUuid=s1#s5.2(c)");
       expect(await visit("navigate", 5)).toBe(TOPS["s52/1"] - LANDING_OFFSET);
+      window.history.replaceState(window.history.state, "", "/agreements/A");
+      expect(await visit("navigate", 6, null)).toBe(0);
+      expect(await visit("reload", 7)).toBe(0);
     });
 
     it("returns to the citing link again and again, until the reader moves away", async () => {
@@ -1834,6 +1838,9 @@ describe("AgreementReader saved positions", () => {
           () => fireEvent.click(document.body),
           () => fireEvent.keyDown(document.body, { key: "Enter" }),
           () => fireEvent.keyDown(document.body, { key: "ArrowLeft", altKey: true }),
+          () => fireEvent.keyDown(document.body, { key: "r", metaKey: true }),
+          () => fireEvent.keyDown(document.body, { key: "F5" }),
+          () => fireEvent.mouseLeave(document.documentElement),
           () => fireEvent(window, new Event("pagehide")),
           () => fireEvent(document, new Event("visibilitychange")),
         ]) {
