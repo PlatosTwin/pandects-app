@@ -189,6 +189,27 @@ describe("SearchSidebar", () => {
     expect(screen.queryByRole("button", { name: "Reset Parties filters" })).toBeNull();
   });
 
+  it("keeps focus in the filter rail when Reset and Clear filters go away", async () => {
+    function Rail() {
+      const [filters, setFilters] = useState({ ...createEmptySearchFilters(), deal_status: ["pending"], target_counsel: ["Firm A"] });
+      return (
+        <SearchSidebar
+          mode="sections" taxTree={{}} filters={filters}
+          target_counsels={[]} acquirer_counsels={[]} target_industries={[]} acquirer_industries={[]}
+          isLoadingFilterOptions={false} onToggleFilterValue={vi.fn()} onTextFilterChange={vi.fn()} onCollapse={vi.fn()}
+          onPatchFilters={(patch) => setFilters((prev) => ({ ...prev, ...patch }) as typeof prev)}
+        />
+      );
+    }
+    wrap(<Rail />);
+    for (const [name, next] of [["Reset Counsel filters", "Counsel"], ["Clear sidebar filters", "Collapse filters"]]) {
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: next })));
+    }
+  });
+
   it.each([
     ["to", "100M - 250M", "under $100M", "under $500M", ["100M - 250M", "250M - 500M"]],
     ["from", "100M - 250M", "$250M", "$0", ["0 - 100M", "100M - 250M"]],

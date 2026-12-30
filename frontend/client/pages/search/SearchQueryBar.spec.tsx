@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -145,4 +145,29 @@ it("leaves the full query bar in place on desktop", async () => {
   expect(await screen.findByText("0 sections")).toBeTruthy();
   expect(screen.getByDisplayValue("termination")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Edit search/ })).toBeNull();
+});
+
+it("returns to the keyword field after a keyboard clear, and leaves a mouse user alone", () => {
+  showSearch("/search?q=termination", false);
+  const clear = () => screen.getByRole("button", { name: "Clear keyword" });
+  fireEvent.click(clear(), { detail: 1 });
+  const input = screen.getByRole<HTMLInputElement>("searchbox");
+  expect(input.value).toBe("");
+  expect(document.activeElement).not.toBe(input);
+
+  fireEvent.change(input, { target: { value: "indemnity" } });
+  clear().focus();
+  fireEvent.click(clear(), { detail: 0 });
+  expect(input.value).toBe("");
+  expect(document.activeElement).toBe(input);
+});
+
+it("moves focus between Collapse filters and Expand filters", async () => {
+  showSearch("/search?mode=transactions", false);
+  for (const [used, next] of [["Collapse", "Expand"], ["Expand", "Collapse"]]) {
+    const button = await screen.findByRole("button", { name: `${used} filters` });
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: `${next} filters` })));
+  }
 });
