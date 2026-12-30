@@ -150,6 +150,16 @@ class IdentityTests(unittest.TestCase):
         self.assertEqual(links[("a", "acquirer", 0)], ("cik:1125057", "filer"))
         self.assertEqual(links[("a", "target", 0)][1], "name")
 
+    def test_a_reverse_merger_in_doubt_joins_neither(self):
+        rows = [
+            _row("7c63a18d-aa32-57d2-999a-3d39a303f6c7", "SideChannel, Inc.", "Cipherloc Corp.", "Cipherloc Corp", "1022505"),
+            _row("z-old", "Old Unit LLC", "Cipherloc Corp.", "Cipherloc Corp", "1022505", "2015-01-01"),
+        ]
+        links = _links(rows)
+        self.assertEqual(links[("7c63a18d-aa32-57d2-999a-3d39a303f6c7", "target", 0)], ("name:sidechannel inc", "name"))
+        self.assertEqual(links[("7c63a18d-aa32-57d2-999a-3d39a303f6c7", "acquirer", 0)], ("name:cipherloc corp", "name"))
+        self.assertEqual(links[("z-old", "acquirer", 0)], ("name:cipherloc corp", "name"))
+
     def test_two_operating_companies_that_merged_stay_apart(self):
         rows = [
             _row("a", "TCF Financial Corp.", "Chemical Financial Corp.", "Chemical Financial Corp.", "19612"),
