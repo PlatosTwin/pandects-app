@@ -11,7 +11,7 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-96 changes: 2 breaking, 45 notable, 49 minor.
+97 changes: 2 breaking, 45 notable, 50 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
@@ -19,7 +19,7 @@ the MCP surface. Machine-readable version:
 | Data | – | 2 | – | 2 |
 | API | 1 | 18 | 18 | 37 |
 | MCP | 1 | 17 | 18 | 36 |
-| Docs | – | 1 | 7 | 8 |
+| Docs | – | 1 | 8 | 9 |
 | Pipeline | – | 7 | 5 | 12 |
 
 ### Breaking (2)
@@ -242,7 +242,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (49)
+### Minor (50)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -417,6 +417,12 @@ the MCP surface. Machine-readable version:
   The schema described the column as an embedding used for semantic search. It is NULL in every row, and no search in the app, the API, or MCP uses it. The column stays, and its VECTOR type still needs MariaDB 11.7.1 or later. A release now stops if a column has no value in any row and the schema does not say so. The data did not change.
 
   **Tables:** `sections`
+
+- **Docs:** The bulk schema relates taxonomy labels to taxonomy_nodes.
+
+  tax_clause_assignments.standard_id and latest_sections_search_standard_ids.standard_id were related to the third taxonomy level only, but a label can be a node of another level. A join on that relationship lost those rows. Both now relate to taxonomy_nodes.node_id. The data did not change.
+
+  **Tables:** `tax_clause_assignments`, `latest_sections_search_standard_ids`
 
 - **Pipeline:** Release checks reject section labels without a matching section and agreement in the search index.
 

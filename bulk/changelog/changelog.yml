@@ -771,6 +771,15 @@ unreleased:
   details: >
     The error -32004 with data.category database now tells the client to retry, as the error
     for a busy keyword search already did.
+- type: docs
+  severity: minor
+  summary: 'The bulk schema relates taxonomy labels to taxonomy_nodes.'
+  details: >
+    tax_clause_assignments.standard_id and latest_sections_search_standard_ids.standard_id were
+    related to the third taxonomy level only, but a label can be a node of another level. A
+    join on that relationship lost those rows. Both now relate to taxonomy_nodes.node_id. The
+    data did not change.
+  tables: [tax_clause_assignments, latest_sections_search_standard_ids]
 
 releases:
 - version: '2026-12-26'
