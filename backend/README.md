@@ -19,7 +19,7 @@
 ## Local setup
 
 ```bash
-python3 -m venv backend/venv
+python3.11 -m venv backend/venv
 backend/venv/bin/python -m pip install -r backend/requirements-dev.txt
 cp -n backend/.env.example backend/.env
 ```
