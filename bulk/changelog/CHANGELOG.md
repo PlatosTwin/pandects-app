@@ -11,10 +11,11 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-80 changes: 2 breaking, 41 notable, 37 minor.
+81 changes: 2 breaking, 41 notable, 38 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
+| Schema | – | – | 1 | 1 |
 | Data | – | 1 | – | 1 |
 | API | 1 | 15 | 12 | 28 |
 | MCP | 1 | 17 | 15 | 33 |
@@ -219,7 +220,13 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (37)
+### Minor (38)
+
+- **Schema:** Taxonomy labels name the AI model that made them.
+
+  section_taxonomy_labels has two new columns. model is the exact ID of the AI model that made the label. fixed_by is the model whose review changed or added it, and is NULL for the other labels. When a review changed the concept, fixed_by chose the current one and model still names the first reader. The labels themselves did not change.
+
+  **Tables:** `section_taxonomy_labels`
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
