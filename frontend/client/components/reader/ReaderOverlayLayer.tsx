@@ -6,6 +6,7 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { buildLoginPathWithNext } from "@/lib/auth-next";
 import { decodeXmlEntities } from "@/lib/text-utils";
+import { focusInText } from "./jump-focus";
 import {
   anchorKey,
   declLocation,
@@ -79,7 +80,8 @@ export function ReaderOverlayLayer({
   const openTimer = useRef<number | null>(null);
   const closeTimer = useRef<number | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
-  const keyboardOrigin = useRef<HTMLElement | null>(null);
+  /** The term that gets focus back when its card closes. */
+  const origin = useRef<{ term: HTMLElement; keyboard: boolean } | null>(null);
   const activeRef = useRef(active);
   useEffect(() => {
     activeRef.current = active;
@@ -102,10 +104,10 @@ export function ReaderOverlayLayer({
 
   const restoreFocus = (event: Event) => {
     event.preventDefault();
-    const origin = keyboardOrigin.current;
-    keyboardOrigin.current = null;
+    const from = origin.current;
+    origin.current = null;
     if (claimFocus(event)) return;
-    if (origin?.isConnected && document.activeElement === document.body) origin.focus({ preventScroll: true });
+    if (from?.term.isConnected && document.activeElement === document.body) focusInText(from.term, from.keyboard);
   };
 
   useEffect(() => {
@@ -141,7 +143,7 @@ export function ReaderOverlayLayer({
       } else if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
         clearTimers();
-        keyboardOrigin.current = term;
+        origin.current = { term, keyboard: true };
         setActive({ kind: "term", termId: Number(term.dataset.termId), element: term, pinned: true, keyboard: true });
       }
     };
@@ -239,6 +241,8 @@ export function ReaderOverlayLayer({
         return;
       }
       clearTimers();
+      // The phone's sheet takes focus away from the text. The popover does not.
+      if (isMobile) origin.current = { term: target.element, keyboard: false };
       setActive((current) =>
         current?.element === target.element && current.pinned ? null : { ...target, pinned: true },
       );

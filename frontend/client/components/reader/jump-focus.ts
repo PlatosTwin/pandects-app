@@ -12,20 +12,22 @@ function isIdle(element: Element | null) {
 }
 
 /**
- * Focus text that is not a control, without a new tab stop and without
+ * Focus text, also when it is not a control, without a new tab stop and without
  * scrolling. Browsers outline what a script focuses when nothing had focus
  * before, so `outlined` says whether the reader is on the keyboard.
  */
 export function focusInText(element: HTMLElement, outlined = true) {
-  element.focus({ preventScroll: true });
-  if (document.activeElement === element) return true;
-  const reset = () => {
-    element.removeAttribute("tabindex");
-    element.style.removeProperty("outline");
-  };
-  element.tabIndex = -1;
   if (!outlined) element.style.outline = "none";
   element.focus({ preventScroll: true });
+  const plain = document.activeElement !== element;
+  const reset = () => {
+    if (plain) element.removeAttribute("tabindex");
+    element.style.removeProperty("outline");
+  };
+  if (plain) {
+    element.tabIndex = -1;
+    element.focus({ preventScroll: true });
+  }
   if (document.activeElement !== element) {
     reset();
     return false;

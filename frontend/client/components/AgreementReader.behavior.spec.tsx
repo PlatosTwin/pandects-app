@@ -1216,6 +1216,27 @@ describe("AgreementReader definition previews", () => {
     await screen.findByRole("dialog", { name: "Company" });
   });
 
+  it("returns focus to a tapped term when its sheet closes, without a ring or a scroll", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width"), addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    renderReader("/agreements/A");
+    const term = await screen.findByRole("button", { name: "Company" });
+    const focus = vi.spyOn(term, "focus");
+    // A touch browser does not focus the text that is tapped.
+    fireEvent.click(term);
+    const sheet = await screen.findByRole("dialog", { name: "Company" });
+    await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(document.activeElement).toBe(term));
+    expect(term.getAttribute("style")).toContain("outline");
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    // The keyboard shows its ring again, and the term keeps its own tab stop.
+    term.blur();
+    expect(term.getAttribute("style") ?? "").toBe("");
+    expect(term.tabIndex).toBe(0);
+  });
+
   it("keeps term text selectable and restores keyboard access after Find", async () => {
     mocks.user = { id: "reader" };
     storeNewExcerpts();
