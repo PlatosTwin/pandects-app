@@ -1,6 +1,21 @@
 import { ServedHtml } from "@/components/ServedHtml";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { servedPage } from "@/lib/served-page";
+
+/** The page nginx served, when the agreement itself did not load. */
+export function ServedAgreement({ html, onRetry }: { html: string; onRetry: () => void }) {
+  return (
+    <>
+      {/* Google and Bing see this line too, because they do not call the API. It must not read like an error page. */}
+      <p role="status" data-nosnippet="" className="app-frame flex items-center gap-3 py-3 text-sm text-muted-foreground">
+        The full text did not load.
+        <Button variant="outline" size="sm" onClick={onRetry}>Try again</Button>
+      </p>
+      <ServedHtml id="served-page" html={html} />
+    </>
+  );
+}
 
 /** Placeholder for the whole reader until the agreement arrives: the page nginx served, or blocks. */
 export function ReaderSkeleton({ agreementUuid }: { agreementUuid: string }) {

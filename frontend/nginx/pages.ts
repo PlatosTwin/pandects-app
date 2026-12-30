@@ -1,7 +1,10 @@
 /**
- * The pages and sitemaps nginx builds from the API at request time, so they
- * follow the served data. `vite.config.nginx.ts` bundles this file, and
- * `nginx.conf` names the exported functions.
+ * The agreement pages and sitemaps, which nginx builds at request time. The
+ * data is in the image, collected once for each release
+ * (scripts/capture-agreement-pages.mjs), so a crawler does not wake the API and
+ * its database. nginx asks the API only for what is not there, such as a new
+ * deal. `vite.config.nginx.ts` bundles this file, and `nginx.conf` names the
+ * exported functions.
  *
  * It runs in the QuickJS engine of the nginx JavaScript module: no DOM, no
  * `Intl`, no Node.
@@ -32,6 +35,7 @@ export interface NginxRequest {
 }
 
 const ORIGIN = "https://pandects.org";
+const COLLECTED = "/srv/agreement-pages";
 const SLOT = '<div id="served-page"></div>';
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const RELEASE_DAYS = dumps.map(({ timestamp }) => timestamp.slice(7, 17)).sort();
@@ -167,8 +171,18 @@ export function sitemapIndex(years: AgreementYearData["years"]): string {
   return sitemapFile("sitemapindex", years.map(({ year }) => entry("sitemap", `/sitemap-agreements-${year}.xml`, null)));
 }
 
-/** The API's answer, or null if it does not have the page. */
-async function load<T>(r: NginxRequest, path: string, args = ""): Promise<T | null> {
+function collected(name: string): string | null {
+  try {
+    return fs.readFileSync(`${COLLECTED}/${name}.json`, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+/** The data of a page, or null if there is no such page. */
+async function load<T>(r: NginxRequest, name: string, path: string, args = ""): Promise<T | null> {
+  const file = collected(name);
+  if (file) return JSON.parse(file) as T;
   const reply = await r.subrequest(`/_pages/${path}`, { args });
   if (reply.status === 404) return null;
   if (reply.status !== 200 || !reply.responseText) throw new Unavailable();
@@ -177,7 +191,7 @@ async function load<T>(r: NginxRequest, path: string, args = ""): Promise<T | nu
 
 function loadYear(r: NginxRequest): Promise<AgreementYearData | null> {
   const year = r.uri.match(/\b(\d{4})(?:\.xml)?$/)?.[1];
-  return year ? load<AgreementYearData>(r, "agreement-pages", `year=${year}`) : Promise.resolve(null);
+  return year ? load<AgreementYearData>(r, `year-${year}`, "agreement-pages", `year=${year}`) : Promise.resolve(null);
 }
 
 function read(r: NginxRequest, file: string): string {
@@ -221,7 +235,7 @@ async function answerSitemap(r: NginxRequest, build: () => Promise<string | null
 export default {
   agreement: (r: NginxRequest) => answer(r, async () => {
     const uuid = r.uri.slice("/agreements/".length).toLowerCase();
-    const page = UUID.test(uuid) ? await load<AgreementPageData>(r, `agreement-pages/${uuid}`) : null;
+    const page = UUID.test(uuid) ? await load<AgreementPageData>(r, uuid, `agreement-pages/${uuid}`) : null;
     return page && agreementDocument(page);
   }),
   year: (r: NginxRequest) => answer(r, async () => {
@@ -229,7 +243,7 @@ export default {
     return data && yearDocument(data);
   }),
   sitemapIndex: (r: NginxRequest) => answerSitemap(r, async () => {
-    const data = await load<Pick<AgreementYearData, "years">>(r, "agreement-pages");
+    const data = await load<Pick<AgreementYearData, "years">>(r, "years", "agreement-pages");
     return data && sitemapIndex(data.years);
   }),
   sitemap: (r: NginxRequest) => answerSitemap(r, async () => {

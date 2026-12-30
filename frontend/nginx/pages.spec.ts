@@ -24,9 +24,17 @@ function request(uri: string, status: number, body?: unknown) {
   return { r, sent };
 }
 
+let collected: Record<string, unknown> = {};
+function readCollected(file: string) {
+  const data = collected[file.replace("/srv/agreement-pages/", "")];
+  if (!data) throw new Error("ENOENT");
+  return JSON.stringify(data);
+}
+
 beforeEach(() => {
+  collected = {};
   files.readFileSync.mockImplementation((file: string) =>
-    file.endsWith("/index.html") ? "PLAIN APP"
+    file.startsWith("/srv/") ? readCollected(file) : file.endsWith("/index.html") ? "PLAIN APP"
       : '<title>x</title><!-- SEO:BEGIN --><!-- SEO:END --><div id="served-page"></div>');
 });
 
@@ -44,6 +52,22 @@ describe("pages built by nginx", () => {
     expect(crumbs.map((crumb: { item: string }) => crumb.item)).toEqual([
       "https://pandects.org/", "https://pandects.org/agreements/year/2023", `https://pandects.org/agreements/${UUID}`,
     ]);
+  });
+
+  it("does not ask the API for what the image holds", async () => {
+    collected = { [`${UUID}.json`]: page, "year-2023.json": list, "years.json": list };
+    for (const [handler, uri, text] of [
+      [pages.agreement, `/agreements/${UUID}`, "Acme / Bolt merger"],
+      [pages.year, "/agreements/year/2023", `/agreements/${UUID}`],
+      [pages.sitemapIndex, "/sitemap-agreements.xml", "sitemap-agreements-2023.xml"],
+      [pages.sitemap, "/sitemap-agreements-2023.xml", `/agreements/${UUID}`],
+    ] as const) {
+      const { r, sent } = request(uri, 503);
+      await handler(r);
+      expect(sent.status).toBe(200);
+      expect(sent.body).toContain(text);
+      expect(r.subrequest).not.toHaveBeenCalled();
+    }
   });
 
   it("keeps a thin agreement out of search results", async () => {

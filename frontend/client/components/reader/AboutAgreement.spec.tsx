@@ -15,13 +15,14 @@ const page = {
   counsel: { target: ["Firm A"], acquirer: [] }, related: [],
 };
 const year = { years: [{ year: 2023, count: 1 }], year: 2023, results: [page] };
+const retry = vi.fn();
 const SERVED = '<div data-path="/agreements/a1"><h1>Served deal</h1><section class="agreement-about">Served facts</section></div>';
 
 /** The module reads the page once, as a browser does when it loads the code. */
 async function show(path: string, served = "") {
   document.body.innerHTML = served && `<div id="served-page">${served}</div>`;
   vi.resetModules();
-  const [{ AboutAgreement }, { ReaderSkeleton }, { default: AgreementYear }] = await Promise.all([
+  const [{ AboutAgreement }, { ReaderSkeleton, ServedAgreement }, { default: AgreementYear }] = await Promise.all([
     import("./AboutAgreement"), import("./ReaderSkeleton"), import("@/pages/AgreementYear"),
   ]);
   const Where = () => <output>{useLocation().pathname}</output>;
@@ -33,6 +34,7 @@ async function show(path: string, served = "") {
           <Where />
           <Routes>
             <Route path="/agreements/year/:year" element={<AgreementYear />} />
+            <Route path="/failed/:id" element={<ServedAgreement html={SERVED} onRetry={retry} />} />
             <Route path="*" element={<><ReaderSkeleton agreementUuid={id} /><AboutAgreement agreementUuid={id} /></>} />
           </Routes>
         </MemoryRouter>
@@ -52,6 +54,14 @@ it("keeps the served page until the reader is ready, and its facts after that", 
   expect(screen.getAllByText("Served facts").length).toBeGreaterThan(1);
   expect(screen.queryByRole("status", { name: "" })?.textContent ?? "").not.toContain("Loading agreement");
   expect(apiGet).not.toHaveBeenCalled();
+});
+
+it("keeps the served page under the note when the agreement does not load", async () => {
+  await show("/failed/a1", SERVED);
+  expect(screen.getByText("The full text did not load.").closest("[data-nosnippet]")).toBeTruthy();
+  expect(screen.getAllByText("Served facts").length).toBeGreaterThan(1);
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(retry).toHaveBeenCalledOnce();
 });
 
 it("loads the facts of another agreement and follows its links in the app", async () => {

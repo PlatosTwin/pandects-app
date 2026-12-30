@@ -21,8 +21,7 @@ primary_region = 'iad'
 
 # 512 MB since 2026-11-02: this serves the built Vite bundle as static files and
 # measured 152 MB resident at 1 GB, 62 MB at 512 MB. Since the agreement pages
-# (nginx/pages.ts), nginx also fills pages from the API and keeps the answers on
-# disk.
+# (nginx/pages.ts), nginx also fills pages with data from its disk or the API.
 [[vm]]
   memory = '512mb'
   cpu_kind = 'shared'

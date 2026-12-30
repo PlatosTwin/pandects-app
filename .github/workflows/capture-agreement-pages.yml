@@ -1,0 +1,70 @@
+name: Capture Agreement Pages
+
+# Collects what the pages of all agreements show, once for each data release,
+# and then deploys the frontend with it. deploy-frontend.yml starts this when
+# the cache has no full set for the release in published-dumps.json. The job
+# asks the live API for one page at a time, so it runs for hours.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: capture-agreement-pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+jobs:
+  capture:
+    # A dispatch from another branch would save a cache that main cannot read.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    permissions:
+      contents: read
+      actions: write  # start the deploy
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: ".nvmrc"
+
+      - name: Name the release
+        id: release
+        run: echo "sha256=$(jq -r '.[0].sha256' frontend/scripts/published-dumps.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore an earlier part of this release
+        uses: actions/cache/restore@v6
+        with:
+          path: frontend/nginx/data
+          key: agreement-pages-${{ steps.release.outputs.sha256 }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: agreement-pages-${{ steps.release.outputs.sha256 }}-
+
+      - name: Collect the pages
+        id: capture
+        if: hashFiles('frontend/nginx/data/complete') == ''
+        run: node frontend/scripts/capture-agreement-pages.mjs frontend/nginx/data 330
+
+      # A stopped or failed run keeps what it has.
+      - name: Save the pages
+        if: always() && steps.capture.outcome != 'skipped'
+        uses: actions/cache/save@v6
+        with:
+          path: frontend/nginx/data
+          key: agreement-pages-${{ steps.release.outputs.sha256 }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # Also after a part, so that the deploy starts the next run for the rest.
+      # A failed run stops here, and the next deploy tries again.
+      - name: Deploy the frontend with them
+        if: steps.capture.outcome == 'success'
+        run: gh workflow run deploy-frontend.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

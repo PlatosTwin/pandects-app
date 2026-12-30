@@ -21,6 +21,7 @@ const page = {
   ...deal, url: "https://www.sec.gov/x.htm", counsel: { target: ["Firm A"], acquirer: [] }, opening: ["Opening words."],
   outline: [{ title: "ARTICLE I", sections: [{ section_uuid: null, title: "1.1 Merger" }] }], related: [],
 };
+const COLLECTED = UUID.replace("0f", "4f");
 let down = false;
 const requests = [];
 
@@ -33,6 +34,8 @@ const address = process.platform === "linux"
 // A chain as long as the live API's. nginx checks it, and refuses a chain
 // that is longer than the config allows.
 const certs = fs.mkdtempSync(path.join(os.tmpdir(), "nginx-pages-"));
+fs.mkdirSync(path.join(certs, "data"));
+fs.writeFileSync(path.join(certs, `data/${COLLECTED}.json`), JSON.stringify({ ...page, agreement_uuid: COLLECTED }));
 const openssl = (...args) => execFileSync("openssl", args, { cwd: certs, stdio: "pipe" });
 openssl("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "2",
   "-subj", "/CN=root", "-keyout", "0.key", "-out", "0.crt", "-addext", "basicConstraints=critical,CA:TRUE");
@@ -77,6 +80,7 @@ const container = docker(
   ...Object.entries(mounts).flatMap(([from, to]) => ["-v", `${path.join(root, from)}:${to}:ro`]),
   "-e", "NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1",
   "-v", `${path.join(certs, "0.crt")}:/etc/ssl/certs/ca-certificates.crt:ro`,
+  "-v", `${path.join(certs, "data")}:/srv/agreement-pages:ro`,
   "-e", `PAGES_API_ORIGIN=https://${address}:${api.address().port}`,
   "--entrypoint", "sh", "nginx", "-c", `${setup} && exec /docker-entrypoint.sh nginx -g 'daemon off;'`,
 );
@@ -95,6 +99,12 @@ try {
     const response = await fetch(origin + pathname, { headers: { Cookie: "session=secret", Authorization: "Bearer secret" } });
     return { status: response.status, robots: response.headers.get("x-robots-tag"), headers: response.headers, text: await response.text() };
   };
+
+  // A page from the image needs no API.
+  const collected = await get(`/agreements/${COLLECTED}`);
+  assert.equal(collected.status, 200);
+  assert.ok(collected.text.includes(`data-path="/agreements/${COLLECTED}"`));
+  assert.equal(requests.length, 0);
 
   const served = await get(`/agreements/${UUID}?focusSectionUuid=x`);
   assert.equal(served.status, 200);

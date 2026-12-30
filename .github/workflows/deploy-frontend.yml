@@ -31,6 +31,9 @@ jobs:
   deploy:
     needs: quality
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write  # start the capture of the agreement pages
 
     steps:
       - name: Checkout code
@@ -44,7 +47,33 @@ jobs:
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 
+      - name: Name the release
+        id: release
+        run: echo "sha256=$(jq -r '.[0].sha256' frontend/scripts/published-dumps.json)" >> "$GITHUB_OUTPUT"
+
+      # What the agreement pages show, from capture-agreement-pages.yml. While
+      # a new release has none, the last release's pages stay. nginx asks the
+      # API for a page that is not here.
+      - name: Get the agreement pages
+        uses: actions/cache/restore@v6
+        with:
+          path: frontend/nginx/data
+          key: agreement-pages-${{ steps.release.outputs.sha256 }}-
+          restore-keys: agreement-pages-
+
       - name: Deploy Frontend
         run: flyctl deploy --remote-only --config frontend/fly.toml --dockerfile frontend/Dockerfile
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+
+      - name: Collect the agreement pages if this release has no full set
+        run: |
+          cd frontend/nginx/data
+          if [ ! -f complete ] || [ "$(cat release)" != "$RELEASE" ]; then
+            gh workflow run capture-agreement-pages.yml --ref main ||
+              echo "::warning::Could not start capture-agreement-pages.yml. Start it by hand."
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE: ${{ steps.release.outputs.sha256 }}

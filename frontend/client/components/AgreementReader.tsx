@@ -34,8 +34,10 @@ import { ReaderHeader, type AgreementTextSize } from "@/components/reader/Reader
 import { ReaderDetails } from "@/components/reader/ReaderDetails";
 import { ReaderContentsPanel } from "@/components/reader/ReaderContentsPanel";
 import { ReaderFacts } from "@/components/reader/ReaderFacts";
+import { servedPage } from "@/lib/served-page";
+import { ApiError } from "@/lib/api/client";
 import { AboutAgreement } from "@/components/reader/AboutAgreement";
-import { ReaderSkeleton } from "@/components/reader/ReaderSkeleton";
+import { ReaderSkeleton, ServedAgreement } from "@/components/reader/ReaderSkeleton";
 import { dealMetadata } from "@/components/reader/deal-facts";
 import { useTransactionChart } from "@/hooks/use-transaction-chart";
 import { isTransactionChartsEnabled, transactionStructureHref } from "@/lib/transaction-charts";
@@ -309,6 +311,9 @@ export function AgreementReader({
 
   // A failed refresh leaves the text that is already open.
   if (!agreement) {
+    const missing = agreementQuery.error instanceof ApiError && agreementQuery.error.status === 404;
+    const served = missing ? null : servedPage(`/agreements/${agreementUuid}`);
+    if (served) return <ServedAgreement html={served.html} onRetry={() => void agreementQuery.refetch()} />;
     return (
       <div className="mx-auto max-w-2xl px-4 py-10 sm:px-6 lg:px-8">
         <ErrorState
