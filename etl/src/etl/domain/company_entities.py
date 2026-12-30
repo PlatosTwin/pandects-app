@@ -33,6 +33,7 @@ from typing import Literal
 from etl.domain.going_public import (
     NOT_SHELLS,
     OTHER_SHELLS,
+    OWN_NUMBER_DEALS,
     REVERSE_MERGERS,
     SAME_BUSINESS_CIKS,
     SPAC_NAME_RE,
@@ -360,6 +361,15 @@ def _going_public(
     """
     old: set[tuple[str, int]] = set()
     found: list[tuple[str, int, Side, str]] = []
+    # The numbers a name files under, each with the deals that show it.
+    filed_as: defaultdict[str, defaultdict[int, set[str]]] = defaultdict(lambda: defaultdict(set))
+    for row in rows:
+        cik = _cik(row.get("filing_company_cik"))
+        named = _filing_parties(row)
+        confirmed = _confirmations(named, str(row.get("filing_company_name") or "").strip(), cik)
+        for side, position, name, _ in named:
+            if cik and (side, position) in confirmed:
+                filed_as[name_key(name)][SAME_BUSINESS_CIKS.get(cik, cik)].add(str(row["agreement_uuid"]))
     for row in rows:
         uuid = str(row["agreement_uuid"])
         cik = _cik(row.get("filing_company_cik"))
@@ -376,8 +386,15 @@ def _going_public(
             continue
         old.update((name_key(name), cik) for side, _, name, _ in named if side == old_side)
         others = [name_key(name) for side, _, name, _ in named if side != old_side]
-        if len(others) == 1:
-            found.append((uuid, cik, "target" if old_side == "acquirer" else "acquirer", others[0]))
+        if len(others) != 1 or uuid in OWN_NUMBER_DEALS:
+            continue
+        # A new holding company files under its own number. Where the business
+        # files under another number elsewhere, this one does not stand for it.
+        numbers = filed_as.get(others[0], {})
+        own = SAME_BUSINESS_CIKS.get(cik, cik)
+        if any(number != own and deals - {uuid} for number, deals in numbers.items()):
+            continue
+        found.append((uuid, cik, "target" if old_side == "acquirer" else "acquirer", others[0]))
     # A shell that bought two businesses does not say which of them its number is.
     names_of_cik: defaultdict[int, set[str]] = defaultdict(set)
     for _, cik, _, key in found:

@@ -133,6 +133,23 @@ class IdentityTests(unittest.TestCase):
         self.assertEqual(links[("b", "target", 0)], ("name:alta mesa holdings lp", "name"))
         self.assertEqual(links[("a", "acquirer", 0)][1], "name")
 
+    def test_a_new_holding_company_keeps_its_own_number(self):
+        # Screaming Eagle filed; Lions Gate files under its own number.
+        rows = [
+            _row("a", "Lions Gate Entertainment Corp.", "Screaming Eagle Acquisition Corp.",
+                 "Screaming Eagle Acquisition Corp.", "1893325"),
+            _row("b", "Starz", "Lions Gate Entertainment Corp.", "Lions Gate Entertainment Corp.", "929351", "2016-06-30"),
+        ]
+        links = _links(rows)
+        self.assertEqual(links[("a", "target", 0)], ("cik:929351", "name_of_filer"))
+        self.assertEqual(links[("a", "acquirer", 0)], ("name:screaming eagle acquisition corp", "name"))
+
+    def test_an_operating_company_with_acquisition_in_its_name_is_no_shell(self):
+        rows = [_row("a", "Cortez Oil & Gas, Inc.", "Encore Acquisition Co.", "ENCORE ACQUISITION CO", "1125057")]
+        links = _links(rows)
+        self.assertEqual(links[("a", "acquirer", 0)], ("cik:1125057", "filer"))
+        self.assertEqual(links[("a", "target", 0)][1], "name")
+
     def test_two_operating_companies_that_merged_stay_apart(self):
         rows = [
             _row("a", "TCF Financial Corp.", "Chemical Financial Corp.", "Chemical Financial Corp.", "19612"),
