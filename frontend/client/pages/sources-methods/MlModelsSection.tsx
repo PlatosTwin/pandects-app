@@ -83,7 +83,7 @@ export function MlModelsSection({
       className="scroll-mt-32 space-y-4"
       aria-labelledby="ml-models-heading"
     >
-      <SectionHeader id="ml-models-heading" title="ML Models" />
+      <SectionHeader id="ml-models-heading" title="ML models" />
       <p className="prose-copy">
         We evaluate exhibit selection, page classification, and tagging
         separately. Each score describes one step. Overall coverage also
@@ -99,7 +99,7 @@ export function MlModelsSection({
       </p>
       <div id="exhibit-model" className="scroll-mt-32 pt-2 space-y-4">
         <h3 className="text-lg font-[550] tracking-tight text-foreground">
-          Exhibit Model
+          Exhibit model
         </h3>
         <div className="prose-copy">
           We start with the{" "}
@@ -150,7 +150,7 @@ export function MlModelsSection({
         className="scroll-mt-32 pt-2 space-y-4"
       >
         <h3 className="text-lg font-[550] tracking-tight text-foreground">
-          Page Classifier Model
+          Page classifier model
         </h3>
         <div className="prose-copy">
           A conditional random field (CRF) predicts a sequence of page
@@ -203,7 +203,7 @@ export function MlModelsSection({
       </div>
       <div id="tagging-model" className="scroll-mt-32 pt-2 space-y-4">
         <h3 className="text-lg font-[550] tracking-tight text-foreground">
-          Tagging Model
+          Tagging model
         </h3>
         <div className="prose-copy">
           We fine-tuned{" "}

@@ -10,6 +10,7 @@ import {
   SEARCH_LINK,
   isGroupActive,
   linkKey,
+  trackedName,
   type NavLinkItem,
 } from "@/components/navigation-links";
 import { NavItemLink, NavLinkContent } from "@/components/NavLinkParts";
@@ -35,7 +36,7 @@ function NavigationDesktopMenusComponent({ desktop }: { desktop: boolean }) {
 
   const trackPrimary = (link: NavLinkItem) => () =>
     trackEvent("nav_primary_click", {
-      nav_item: link.label,
+      nav_item: trackedName(link),
       from_path: location.pathname,
       to_path: linkKey(link),
     });

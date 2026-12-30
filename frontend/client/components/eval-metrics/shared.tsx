@@ -163,7 +163,7 @@ export function ConfusionMatrixPanel({
   minTableWidthClass: string;
 }) {
   return (
-    <EvalPanel title="Confusion Matrix">
+    <EvalPanel title="Confusion matrix">
       <div className="mt-3 space-y-2">
         <div className="text-center text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
           Predicted
@@ -265,7 +265,7 @@ export function PerClassMetricsPanel({
   matrix: number[][];
 }) {
   return (
-    <EvalPanel title="Per-class Metrics">
+    <EvalPanel title="Per-class metrics">
       <div className="mt-3 w-full overflow-x-auto">
         <table className="w-full min-w-[320px] text-xs">
           <caption className="sr-only">{caption}</caption>

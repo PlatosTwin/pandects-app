@@ -1,7 +1,7 @@
 ---
 id: getting-started
 title: Getting started with the Pandects REST API
-sidebar_label: Getting Started
+sidebar_label: Getting started
 description: Search SEC-filed M&A agreements and sections with curl. Learn when to use an API key, how to page through results, and how to identify a data release.
 sidebar_position: 1
 ---
@@ -41,7 +41,7 @@ Check `access.tier` in this response. It should be `api_key`. Anonymous requests
 
 - `200`: request succeeded
 - `422`: a query or path parameter failed validation
-- For errors, check the HTTP status and the `error` field. See [Error Models](./error-model.md) for codes and retry guidance.
+- For errors, check the HTTP status and the `error` field. See [Error models](./error-model.md) for codes and retry guidance.
 
 ## Data provenance
 
@@ -49,7 +49,7 @@ The `X-Pandects-Dump-Hash` header identifies the public dump that matches the ve
 
 Four endpoints also include `dump_version.hash` and `dump_version.dump_ts` in the JSON response by default: `/v1/sections`, `/v1/agreements`, `/v1/search/agreements`, and `/v1/tax-clauses`. Pass `include_dump=false` to omit the body field. This leaves the header unchanged.
 
-During a restore or when the release cannot be verified, both the header and the body field can be absent. A successful response alone does not identify the release. See [Request Patterns](./request-patterns.md#track-data-provenance-across-requests) for a command that prints the header.
+During a restore or when the release cannot be verified, both the header and the body field can be absent. A successful response alone does not identify the release. See [Request patterns](./request-patterns.md#track-data-provenance-across-requests) for a command that prints the header.
 
 ## For LLMs and agents
 

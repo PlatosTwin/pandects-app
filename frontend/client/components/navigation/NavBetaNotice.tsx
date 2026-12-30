@@ -34,7 +34,7 @@ export default function NavBetaNotice({
         }}
       >
         <AlertDialogHeader>
-          <AlertDialogTitle>Beta Notice</AlertDialogTitle>
+          <AlertDialogTitle>Beta notice</AlertDialogTitle>
           <AlertDialogDescription className="text-left">
             {BETA_DISCLAIMER}
           </AlertDialogDescription>

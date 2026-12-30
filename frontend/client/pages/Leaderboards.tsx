@@ -337,12 +337,12 @@ export default function Leaderboards() {
         {!loading && !error && data ? (
           <>
             <LeaderboardSection
-              title="Buy-Side Counsel"
+              title="Buy-side counsel"
               description="The top law firms that advised acquirers."
               side={data.buy_side}
             />
             <LeaderboardSection
-              title="Sell-Side Counsel"
+              title="Sell-side counsel"
               description="The top law firms that advised targets."
               side={data.sell_side}
             />
