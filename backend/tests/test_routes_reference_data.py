@@ -484,6 +484,14 @@ class ReferenceDataRoutesTests(MainRoutesTestCase):
         )
 
     def test_counsel_reference_list(self):
+        # Neither a firm with no link nor one named only on an unserved agreement (a4) is listed.
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO counsel (counsel_id, canonical_name, canonical_name_normalized) "
+                    "VALUES (8, 'Folded Spelling', 'folded spelling')"
+                )
+            )
         client = self.app.test_client()
         res = client.get("/v1/counsel")
         self.assertEqual(res.status_code, 200)
@@ -497,16 +505,8 @@ class ReferenceDataRoutesTests(MainRoutesTestCase):
                         "canonical_name": "Goodwin Procter",
                     },
                     {
-                        "counsel_id": 7,
-                        "canonical_name": "Simpson Thacher & Bartlett",
-                    },
-                    {
                         "counsel_id": 4,
                         "canonical_name": "Skadden, Arps, Slate, Meagher & Flom",
-                    },
-                    {
-                        "counsel_id": 6,
-                        "canonical_name": "Sullivan & Cromwell",
                     },
                     {
                         "counsel_id": 5,

@@ -23,6 +23,14 @@
 # minor = additive/cosmetic.
 
 unreleased:
+- type: api
+  severity: notable
+  summary: 'GET /v1/counsel and the MCP get_counsel_catalog list only law firms named on a served agreement.'
+  details: >
+    Both used to list every stored firm name, including names that no served
+    agreement uses, such as ones left over from corrected values. Filtering by
+    such a name returned nothing. Firm IDs and names are otherwise unchanged, and the filter options
+    already worked this way.
 - type: pipeline
   severity: notable
   summary: 'Public SQL exports omit database triggers, routines, and events.'
