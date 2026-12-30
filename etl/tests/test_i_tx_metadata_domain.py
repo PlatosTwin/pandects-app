@@ -1196,6 +1196,16 @@ class TxMetadataDomainTests(unittest.TestCase):
             _ = _validate_naics(52, field_name="target_industry")
         with self.assertRaisesRegex(TypeError, "^target_industry must be a 2- or 3-digit NAICS code string or null.$"):
             _ = _validate_naics("5231", field_name="target_industry")
+
+    def test_an_industry_code_must_be_in_the_catalog(self) -> None:
+        # NAICS 2022 codes, sector 92's other parts, and numbers that are no code.
+        for code in ("513", "459", "922", "283", "679", "38"):
+            with self.subTest(code=code), self.assertRaisesRegex(TypeError, f"^acquirer_industry {code} is not in"):
+                _ = _validate_naics(code, field_name="acquirer_industry")
+        for code in ("511", "453", "92", "31"):
+            self.assertEqual(_validate_naics(code, field_name="acquirer_industry"), code)
+
+    def test_field_validators_read_dates(self) -> None:
         self.assertIsNone(_validate_date_str(None, field_name="close_date"))
         self.assertEqual(_validate_date_str(" 2024-02-29 ", field_name="close_date"), "2024-02-29")
         with self.assertRaisesRegex(TypeError, "^close_date must be a string or null.$"):

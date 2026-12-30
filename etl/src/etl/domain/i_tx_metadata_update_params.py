@@ -23,6 +23,22 @@ from etl.domain.i_tx_metadata_schema import (
 # date this many years ago or more gets no deal_status.
 PENDING_MAX_AGE_YEARS = 3
 
+# The codes of `naics_sectors` and `naics_sub_sectors`, the public catalog. The
+# site and the API read names, filters, and trends from it, so an agreement with
+# another code is in no industry. It follows NAICS 2017: NAICS 2022 codes such as
+# 513 or 459 are not in it. Change this set together with those tables.
+NAICS_CATALOG_CODES = frozenset(
+    (
+        "11 21 22 23 31 32 33 42 44 45 48 49 51 52 53 54 55 56 61 62 71 72 81 92 "
+        "111 112 113 114 115 211 212 213 221 236 237 238 311 312 313 314 315 316 "
+        "321 322 323 324 325 326 327 331 332 333 334 335 336 337 339 423 424 425 "
+        "441 442 443 444 445 446 447 448 451 452 453 454 481 482 483 484 485 486 "
+        "487 488 491 492 493 511 512 515 516 517 518 519 521 522 523 524 525 531 "
+        "532 533 541 551 561 562 611 621 622 623 624 711 712 713 721 722 811 812 "
+        "813 814 921"
+    ).split()
+)
+
 
 class TxMetadataUpdateParams(TypedDict):
     """Bind params for the web-search tx metadata UPDATE; keys match its SQL bind names."""
@@ -224,6 +240,10 @@ def _validate_naics(code: object | None, *, field_name: str) -> str | None:
     c = code.strip()
     if not re.fullmatch(r"\d{2}|\d{3}", c):
         raise TypeError(f"{field_name} must be a 2- or 3-digit NAICS code string or null.")
+    if c not in NAICS_CATALOG_CODES:
+        raise TypeError(
+            f"{field_name} {c} is not in the NAICS 2017 catalog. Use its 2017 code, or the 2-digit sector."
+        )
     return c
 
 
