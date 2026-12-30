@@ -4,7 +4,7 @@
  * match stepping, and the find shortcut. The data hooks are mocked; the
  * document, overlay and history run for real.
  */
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, type ReactElement } from "react";
 import {
@@ -20,6 +20,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AgreementReader } from "./AgreementReader";
+import { useReaderHistory } from "./reader/use-reader-history";
 import type { FavoriteCreateInput } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
 import type { ReaderIndex } from "@/lib/reader-index";
@@ -1608,6 +1609,25 @@ describe("AgreementReader saved positions", () => {
     await documentRendered();
     // 1580 is the paragraph and 7 the first line in it.
     await waitFor(() => expect(window.scrollY).toBe(1580 + 7 - 100));
+  });
+
+  it("reads the state of an older entry once, not on every render", () => {
+    const state = { readerY: 9000, readerSource: { kind: "xref", id: "0", top: 100, anchor: "s53/1" } };
+    const none = () => null;
+    const options = {
+      overlay: null, docReady: false, focusSectionUuid: undefined, jumpToOutline: () => false,
+      scrollToTextAnchor: none, restorePosition: none, currentPosition: none, holdsFocus: () => false,
+    };
+    const { result, rerender } = renderHook(() => useReaderHistory(options), {
+      wrapper: ({ children }) => (
+        <MemoryRouter initialEntries={[{ pathname: "/agreements/A", state }]}>{children}</MemoryRouter>
+      ),
+    });
+    const first = result.current;
+    expect(first.historyState?.readerPlace?.top).toBe(100);
+    rerender();
+    expect(result.current.historyState).toBe(first.historyState);
+    expect(result.current.followXref).toBe(first.followXref);
   });
 
   it("waits for no link: the words place it before the reader index loads", async () => {

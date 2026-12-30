@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, type MouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type MouseEvent } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { outlineNodeName } from "@/components/reader/ReaderOverlayLayer";
 import { excerptIdFromHash } from "@/lib/agreement-links";
@@ -133,7 +133,7 @@ export function useReaderHistory({
   const navigate = useNavigate();
   const location = useLocation();
   const navigationType = useNavigationType();
-  const historyState = readEntry(location.state);
+  const historyState = useMemo(() => readEntry(location.state), [location.state]);
   const excerptId = excerptIdFromHash(location.hash);
   const outlineHash = excerptId ? "" : location.hash;
   const requestedExcerpt = historyState?.readerExcerpt ?? excerptId;
