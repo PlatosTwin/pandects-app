@@ -391,6 +391,24 @@ it("loads the text again, and keeps the place, when the page's own retry says si
 });
 
 it.each([
+  ["keeps the results that a guest got already", "anonymous", 1],
+  ["loads results with a member's rights again", "api_key", 2],
+])("%s when the page's own retry says signed out", async (_name, tier, reads) => {
+  vi.useFakeTimers();
+  api.fetchMe.mockRejectedValueOnce(offline).mockRejectedValue(guest);
+  const read = vi.fn().mockResolvedValue({ access: { tier } });
+  function Page() {
+    useQuery({ queryKey: ["results"], queryFn: read, meta: { dependsOnAccess: true } });
+    return null;
+  }
+  render(<QueryClientProvider client={new QueryClient()}><AuthProvider><Page /></AuthProvider></QueryClientProvider>);
+  await settle(10);
+  await act(async () => returnToTab());
+  await settle(10);
+  expect(read).toHaveBeenCalledTimes(reads);
+});
+
+it.each([
   ["a member", () => Promise.resolve({ user }), "u1"],
   ["signed out", () => Promise.reject(guest), "anonymous"],
   ["another failure", () => Promise.reject(offline), "unavailable"],

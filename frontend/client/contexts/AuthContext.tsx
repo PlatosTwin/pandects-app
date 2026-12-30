@@ -66,6 +66,9 @@ const showSessionEnded = () => toast({
 
 // The same URL can return a preview or full text, and different page sizes.
 const dependsOnAccess = (query: Query) => query.meta?.dependsOnAccess === true;
+/** Search results that a guest got already. To load them again can only lose them. */
+const isGuestPage = ({ state }: Query) =>
+  state.status !== "error" && (state.data as { access?: { tier?: string } } | undefined)?.access?.tier === "anonymous";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
@@ -250,7 +253,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (refusedOn.current && user && !changedTab) return setEnded({ path: refusedOn.current });
       apply(clearSession);
       // A guest keeps the place in the preview while it loads again.
-      if (own) void queryClient.invalidateQueries({ predicate: dependsOnAccess });
+      if (own) void queryClient.invalidateQueries({ predicate: (query) => dependsOnAccess(query) && !isGuestPage(query) });
       else if (user || changedTab) resetAccessQueries();
     }
   }, [checkFailed, clearSession, ended, markTab, queryClient, releasePage, reload, resetAccessQueries, status, user]);
