@@ -1,6 +1,6 @@
 # Pandects Privacy Policy
 
-Effective date: **January 5, 2027**
+Effective date: **December 29, 2026**
 
 **In short**
 - We use cookies and similar storage for authentication, security, analytics, and certain site preferences.
@@ -58,7 +58,7 @@ When you use the Service, we and our service providers may collect:
 - **Sign-up source:** if you arrive from another site or a campaign link, a cookie stores the referring page, the campaign details in the link, and the first page you visited. If you then create an account, we may save this information with your account.
 - **Signed-in usage data:** hourly counts of the requests your account makes through the site, with the type of request, the result, response times, and data sizes.
 - **Client-side error telemetry:** limited browser-side error data, such as JavaScript error messages and file or line references, sent through Google Analytics.
-- **Session and security data:** cookies or similar identifiers used for session management, OAuth state handling, authentication, and CSRF protection. We record the time, IP address, and user agent of account events, such as when you create an account, sign in, sign out, or accept our legal documents.
+- **Session and security data:** cookies or similar identifiers used for session management, OAuth state handling, authentication, and CSRF protection. We record the time, IP address, and user agent of account events, such as when you create an account, sign in, sign out, reset your password, or accept our legal documents.
 - **API usage data:** if you use an API key, we collect request counts, timestamps, key metadata, and related abuse-prevention or usage records. These records include the endpoint, status, response time, data size, user agent, a country or server-region code, and a hashed form of your IP address. API keys are stored only as a cryptographic hash, along with a short prefix to help you identify a key.
 - **AI app connection data:** if you connect an AI app to the Pandects MCP server, we store the app's name and registration details, the IP address that registered it, the access you approved, and hashed authorization codes and refresh tokens. We also keep hourly counts of the tools the app uses with your account, with the result, response times, and request sizes.
 - **AI app feedback:** a connected AI app can send us feedback about the MCP server, and it may do so on its own. We store the feedback with your account and the app that sent it.
