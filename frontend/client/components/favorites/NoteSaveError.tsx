@@ -18,6 +18,13 @@ export function NoteSaveError({ draft }: { draft: NoteDraft }) {
       </div>
     );
   }
+  if (draft.status === "removed") {
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        This item was removed from Favorites, so the note can’t be saved. Copy your text to keep it.
+      </p>
+    );
+  }
   if (draft.status !== "failed") return null;
   return <p role="alert" className="text-sm text-destructive">Couldn’t save the note. Try again.</p>;
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Star } from "lucide-react";
 import { useLocation } from "react-router-dom";
@@ -17,7 +17,7 @@ import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import { setFavoriteProjects } from "@/components/favorites/api";
 import { noteConflict } from "@/components/favorites/helpers";
 import { updateFavoriteInLists } from "@/components/favorites/update-favorite-in-lists";
-import { noteAfterFailure, patchNote, updateNoteDraft } from "@/components/favorites/use-note-draft";
+import { noteAfterFailure, patchNote, updateNoteDraft, warnUnsavedNote } from "@/components/favorites/use-note-draft";
 import {
   Select,
   SelectContent,
@@ -39,6 +39,9 @@ import { keys } from "@/lib/query-keys";
 import { updateFavoriteList } from "@/lib/update-favorite-list";
 
 type FavoriteDetails = Pick<Favorite, "id" | "note" | "tags" | "project_id">;
+
+/** Marks a note draft that was last typed in a star editor, not in Favorites. */
+const STAR_EDITOR = "star";
 
 interface StarButtonProps {
   itemType: FavoriteItemType;
@@ -108,6 +111,7 @@ function StarControl({
   const {
     isStarred,
     favoriteIdFor,
+    setStar,
     cacheFavorite,
     upsertFavorite,
     deleteFavorite,
@@ -124,7 +128,6 @@ function StarControl({
   const [removing, setRemoving] = useState(false);
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [original, setOriginal] = useState<(FavoriteDetails & { request: number; draft?: NoteDraft }) | null>(null);
-  const editor = useId();
   const openRequest = useRef(0);
   const [note, setNote] = useState("");
   const [savingNote, setSavingNote] = useState(false);
@@ -134,6 +137,7 @@ function StarControl({
   const [optimisticStarred, setOptimisticStarred] = useState<boolean | null>(
     null,
   );
+  const trigger = useRef<HTMLButtonElement>(null);
   // Read out once when a press of the star saves the item. The editor and the
   // error messages announce themselves.
   const [announcement, setAnnouncement] = useState("");
@@ -158,6 +162,7 @@ function StarControl({
   }, [popoverOpen, userId, ensureProjectsLoaded]);
 
   const displayedStarred = optimisticStarred ?? starred;
+  const removedElsewhere = original?.draft?.status === "removed";
 
   const baseContext = useCallback(
     () => ({
@@ -236,6 +241,23 @@ function StarControl({
     toast,
   ]);
 
+  // A click outside, Escape, or a new page closes the editor. None of them
+  // discards a typed note: the next editor of this favorite shows it again.
+  const keepNote = () => {
+    if (!original || original.request !== openRequest.current) return;
+    const { id, draft } = original;
+    // A save in progress has its own draft.
+    if (noteDrafts.items.get(id) !== draft || note === draft?.text) return;
+    const changed = note !== (original.note ?? "") && (note.trim() || null) !== original.note;
+    updateNoteDraft(noteDrafts, id, changed || draft?.status === "removed" ? {
+      text: note,
+      editor: STAR_EDITOR,
+      base: original.note,
+      sent: draft?.sent,
+      status: draft?.status === "conflict" || draft?.status === "removed" ? draft.status : "editing",
+    } : undefined);
+  };
+
   const closeEditor = useCallback(() => {
     openRequest.current++;
     setConfirming(false);
@@ -246,9 +268,9 @@ function StarControl({
   // A session recheck disconnects effects without discarding the draft.
   // Cancel reads that could create a favorite, but keep a loaded editor
   // paired with its save and retry callbacks for the same account.
-  const trigger = useRef<HTMLButtonElement>(null);
   const disconnectEditor = useEffectEvent((button: HTMLButtonElement | null) => {
     if (button?.isConnected && popoverOpen && original) return;
+    keepNote();
     openRequest.current++;
     setPopoverOpen(false);
     onEditorOpenChange?.(false);
@@ -273,8 +295,26 @@ function StarControl({
     try {
       // A save from Favorites can finish while this request still holds the old note.
       const draftsAtOpen = new Map(noteDrafts.items);
+      const knownId = favoriteIdFor(itemType, itemUuid);
       let details: FavoriteDetails | undefined = await readDetails(userId, request);
       if (request !== openRequest.current) return;
+      const lost = knownId && knownId !== details?.id ? noteDrafts.items.get(knownId) : undefined;
+      if (!details && knownId) {
+        // Another tab removed it. Do not add it back, but give an unsaved note back.
+        if (!lost) {
+          setStar(itemType, itemUuid, null);
+          closeEditor();
+          toast({ title: "This item was removed from Favorites", description: "Press the star to add it again." });
+          return;
+        }
+        const draft: NoteDraft = { ...lost, status: "removed" };
+        updateNoteDraft(noteDrafts, knownId, draft);
+        setOriginal({ id: knownId, note: lost.base, tags: [], project_id: "", request, draft });
+        setNote(lost.text);
+        setDraftTagIds([]);
+        setDraftProjectId(null);
+        return;
+      }
       if (!details) {
         const result = await upsertFavorite({
           item_type: itemType,
@@ -293,6 +333,12 @@ function StarControl({
         closeEditor();
         toast({ title: "This note is being updated", description: "Open the favorite again in a moment." });
         return;
+      }
+      if (lost && knownId && !draft) {
+        // Another tab removed this item and added it again. The unsaved note moves along.
+        updateNoteDraft(noteDrafts, knownId);
+        draft = { ...lost, sent: undefined, status: "editing" };
+        updateNoteDraft(noteDrafts, details.id, draft);
       }
       if (draft && draft.base !== details.note) {
         // The draft started from an older note. Show the newer one before a save replaces it.
@@ -318,6 +364,8 @@ function StarControl({
   }, [
     userId,
     readDetails,
+    favoriteIdFor,
+    setStar,
     noteDrafts,
     popoverOpen,
     onEditorOpenChange,
@@ -338,6 +386,7 @@ function StarControl({
       updateFavoriteList<Favorite>(client, keys.favorites.list(userId), items =>
         items.filter(item => item.id !== original.id),
       );
+      updateNoteDraft(noteDrafts, original.id);
       closeEditor();
     } catch (error) {
       toast({ title: "Couldn't remove favorite", description: errorMessage(error, "Please try again."), variant: "destructive" });
@@ -345,6 +394,17 @@ function StarControl({
       setRemoving(false);
     }
   }
+
+  const cancelEdit = () => {
+    if (original) {
+      if (removedElsewhere) setStar(itemType, itemUuid, null);
+      // A draft that was typed in Favorites is canceled there.
+      if (removedElsewhere || noteDrafts.items.get(original.id)?.editor === STAR_EDITOR) {
+        updateNoteDraft(noteDrafts, original.id);
+      }
+    }
+    closeEditor();
+  };
 
   // A browser can recognize a double-click after the single-click delay.
   // Neither gesture may delete a favorite or its annotations.
@@ -359,52 +419,53 @@ function StarControl({
   });
 
   const handleSaveNote = useCallback(async () => {
-    if (!userId || !original || savingNote || creatingTag) return;
+    if (!userId || !original || savingNote || creatingTag || removedElsewhere) return;
     if (original.draft !== noteDrafts.items.get(original.id)) {
       toast({ title: "The note changed in Favorites", description: "Review the latest note before saving.", variant: "destructive" });
       return;
     }
     setSavingNote(true);
+    const button = trigger.current;
     let addedTags = false;
     try {
       const existingIds = original.tags.map((tag) => tag.id);
       const additions = draftTagIds.filter(id => !existingIds.includes(id));
       const removals = existingIds.filter(id => !draftTagIds.includes(id));
-      const patch: Partial<Pick<Favorite, "note">> = {};
       const nextNote = note.trim() || null;
-      if (note !== (original.note ?? "") && nextNote !== original.note) patch.note = nextNote;
-      if (original.draft || Object.keys(patch).length) {
-        const pending: NoteDraft | undefined = "note" in patch
-          ? { text: note, editor, base: original.note, sent: original.draft?.sent, status: "saving" }
-          : original.draft;
-        if (pending && pending !== original.draft) updateNoteDraft(noteDrafts, original.id, pending);
+      const noteChanged = note !== (original.note ?? "") && nextNote !== original.note;
+      if (noteChanged) {
+        const pending: NoteDraft = {
+          text: note, editor: STAR_EDITOR, base: original.note, sent: original.draft?.sent, status: "saving",
+        };
+        updateNoteDraft(noteDrafts, original.id, pending);
         try {
-          if (Object.keys(patch).length) {
-            const { favorite } = "note" in patch && pending
-              ? await patchNote(original.id, patch, pending)
-              : await patchFavorite(original.id, patch);
-            if ("note" in patch) {
-              updateFavoriteInLists(client, userId, favorite, { note: favorite.note, updated_at: favorite.updated_at });
-            }
-            void client.invalidateQueries({ queryKey: keys.favorites.list(userId), exact: true });
-          }
+          const { favorite } = await patchNote(original.id, { note: nextNote }, pending);
+          updateFavoriteInLists(client, userId, favorite, { note: favorite.note, updated_at: favorite.updated_at });
+          void client.invalidateQueries({ queryKey: keys.favorites.list(userId), exact: true });
         } catch (error) {
           const saved = noteConflict(error);
           if (saved) updateFavoriteInLists(client, userId, saved, { note: saved.note, updated_at: saved.updated_at });
-          if (pending?.status === "saving" && noteDrafts.items.get(original.id) === pending) {
+          if (noteDrafts.items.get(original.id) === pending) {
             const failed: NoteDraft = saved
               ? { ...pending, base: saved.note, sent: undefined, status: "conflict" }
-              : noteAfterFailure(pending, error, patch.note ?? null);
+              : noteAfterFailure(pending, error, nextNote);
             updateNoteDraft(noteDrafts, original.id, failed);
             if (original.request === openRequest.current) {
               setOriginal({ ...original, note: failed.base, draft: failed });
+              // The editor says why, beside the text to copy.
+              if (failed.status === "removed") return;
+            } else {
+              warnUnsavedNote(noteDrafts, original.id);
+              return;
             }
           }
           throw error;
         }
-        // A tag failure must not bring a successfully saved note back as a draft.
-        if (pending && noteDrafts.items.get(original.id) === pending) updateNoteDraft(noteDrafts, original.id);
-        if (original.request === openRequest.current) setOriginal({ ...original, ...patch, draft: undefined });
+        // A later failure must not bring a successfully saved note back as a draft.
+        if (noteDrafts.items.get(original.id) === pending) updateNoteDraft(noteDrafts, original.id);
+      } else if (original.draft) updateNoteDraft(noteDrafts, original.id);
+      if (original.request === openRequest.current) {
+        setOriginal({ ...original, note: noteChanged ? nextNote : original.note, draft: undefined });
       }
       if (draftProjectId && draftProjectId !== original.project_id) {
         const { favorite } = await patchFavorite(original.id, { project_id: draftProjectId });
@@ -431,9 +492,11 @@ function StarControl({
       closeEditor();
       toast({ title: "Saved" });
     } catch (error) {
-      if (original.request !== openRequest.current) return;
+      // Nobody else sees the failure of an account that is gone.
+      if (noteDrafts.paused && !button?.isConnected) return;
+      const left = original.request !== openRequest.current;
       toast({
-        title: addedTags ? "Tags added, but removal failed" : "Couldn't save",
+        title: addedTags ? "Tags added, but removal failed" : left ? "Couldn't save your changes to a favorite" : "Couldn't save",
         description: errorMessage(error, "Please try again."),
         variant: "destructive",
       });
@@ -444,8 +507,8 @@ function StarControl({
     original,
     userId,
     client,
-    editor,
     noteDrafts,
+    removedElsewhere,
     savingNote,
     creatingTag,
     closeEditor,
@@ -504,7 +567,11 @@ function StarControl({
 
   return (
     <div className={cn("inline-flex flex-col items-center", className)}>
-      <Popover open={popoverOpen} onOpenChange={(open) => { if (!open && !savingNote && !confirming) closeEditor(); }}>
+      <Popover open={popoverOpen} onOpenChange={(open) => {
+        if (open || savingNote || confirming) return;
+        keepNote();
+        closeEditor();
+      }}>
         <PopoverTrigger asChild>{button}</PopoverTrigger>
         <PopoverContent
           align="end"
@@ -518,7 +585,7 @@ function StarControl({
           ) : (
             <>
               <div className="text-sm font-medium">Add a note</div>
-              {original.draft?.status === "conflict" ? <NoteSaveError draft={original.draft} /> : original.draft && (
+              {original.draft && (removedElsewhere || original.draft.status === "conflict") ? <NoteSaveError draft={original.draft} /> : original.draft && (
                 <p role="status" className="text-xs text-muted-foreground">
                   This note has unsaved changes. Save will apply them to Favorites.
                 </p>
@@ -533,7 +600,7 @@ function StarControl({
                 placeholder="Why is this interesting? Anything to remember…"
                 rows={4}
               />
-              <fieldset disabled={savingNote || removing} className="min-w-0 space-y-2">
+              <fieldset disabled={savingNote || removing || removedElsewhere} className="min-w-0 space-y-2">
                 <div className="space-y-1">
                   <div className="text-xs font-medium text-muted-foreground">
                     Tags
@@ -611,7 +678,7 @@ function StarControl({
                   size="sm"
                   className="mr-auto text-destructive"
                   aria-label="Remove favorite"
-                  disabled={savingNote || removing}
+                  disabled={savingNote || removing || removedElsewhere}
                   onClick={() => setConfirming(true)}
                 >
                   Remove
@@ -620,7 +687,7 @@ function StarControl({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  onClick={closeEditor}
+                  onClick={cancelEdit}
                   disabled={savingNote || removing}
                 >
                   Cancel
@@ -629,7 +696,7 @@ function StarControl({
                   type="button"
                   size="sm"
                   onClick={() => void handleSaveNote()}
-                  disabled={creatingTag || removing}
+                  disabled={creatingTag || removing || removedElsewhere}
                   inactive={savingNote}
                 >
                   {savingNote ? "Saving…" : "Save"}

@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useSyncExternalStore } from "react";
 import { useFavorites, type NoteDraft, type NoteDraftStore } from "@/contexts/FavoritesContext";
+import { toast } from "@/hooks/use-toast";
 import { isApiError } from "@/lib/api/client";
 import { patchFavorite, type Favorite } from "@/lib/favorites-api";
 import { noteConflict, restoreFocus } from "./helpers";
@@ -15,7 +16,24 @@ export function updateNoteDraft(store: NoteDraftStore, id: string, next?: NoteDr
 /** A failed save can still have reached the server, unless the server refused it. */
 export function noteAfterFailure(pending: NoteDraft, error: unknown, note: string | null): NoteDraft {
   const refused = isApiError(error) && error.status >= 400 && error.status < 500;
-  return { ...pending, sent: refused ? pending.sent : note, status: "failed" };
+  const removed = isApiError(error) && error.status === 404;
+  return { ...pending, sent: refused ? pending.sent : note, status: removed ? "removed" : "failed" };
+}
+
+/** One entry for each mounted editor. It shows by itself why its note is not saved. */
+const editors = new Set<{ favoriteId: string }>();
+
+/** Say that a note was not saved, when the person has left the page that would show it. */
+export function warnUnsavedNote(store: NoteDraftStore, id: string) {
+  const draft = store.items.get(id);
+  if (!draft || store.paused || [...editors].some(({ favoriteId }) => favoriteId === id)) return;
+  toast({
+    title: "Couldn’t save your note",
+    description: draft.status === "removed"
+      ? `The item was removed from Favorites. Your note was: ${draft.text}`
+      : "Your text is still there. Open the note again to save it.",
+    variant: "destructive",
+  });
 }
 
 /** Save over the note that the draft started from, or over this tab's own earlier save whose answer was lost. */
@@ -41,9 +59,14 @@ export function useNoteDraft(userId: string, fav: Favorite) {
   const { noteDrafts } = useFavorites();
   const editor = useId();
   const subscribe = useCallback((notify: () => void) => {
+    const mounted = { favoriteId };
+    editors.add(mounted);
     noteDrafts.listeners.add(notify);
-    return () => { noteDrafts.listeners.delete(notify); };
-  }, [noteDrafts]);
+    return () => {
+      editors.delete(mounted);
+      noteDrafts.listeners.delete(notify);
+    };
+  }, [noteDrafts, favoriteId]);
   const current = () => noteDrafts.items.get(favoriteId);
   const draft = useSyncExternalStore(subscribe, current, () => undefined);
   const update = (next?: NoteDraft) => updateNoteDraft(noteDrafts, favoriteId, next);
@@ -67,6 +90,7 @@ export function useNoteDraft(userId: string, fav: Favorite) {
       update(saved
         ? { ...pending, base: saved.note, sent: undefined, status: "conflict" }
         : noteAfterFailure(pending, error, pending.text.trim() || null));
+      warnUnsavedNote(noteDrafts, favoriteId);
     },
   });
 
@@ -83,10 +107,13 @@ export function useNoteDraft(userId: string, fav: Favorite) {
         editor,
         base: open ? open.base : fav.note,
         sent: open?.sent,
-        status: open?.status === "conflict" ? "conflict" : "editing",
+        status: open?.status === "conflict" || open?.status === "removed" ? open.status : "editing",
       });
     },
-    cancel: close,
+    cancel: () => {
+      if (current()?.status === "removed") updateFavoriteInLists(client, userId, fav, null);
+      close();
+    },
     save: () => {
       if (!draft || current() !== draft || draft.status === "saving") return;
       const pending: NoteDraft = { ...draft, status: "saving" };

@@ -43,17 +43,24 @@ type StarMap = Partial<Record<string, string | null>>;
 export interface NoteDraft {
   text: string;
   editor: string;
+  /** For a passage that is not saved yet: the id that every try to save it uses. */
+  itemUuid?: string;
   /** The saved note this text started from. The server refuses the save when it has changed. */
   base: string | null;
   /** The note of the last failed save. It may have arrived although its answer did not. */
   sent?: string | null;
-  /** "conflict": another save came first. `base` is then the note saved now. */
-  status: "editing" | "saving" | "failed" | "conflict";
+  /**
+   * "conflict": another save came first. `base` is then the note saved now.
+   * "removed": the favorite no longer exists, so no save can work.
+   */
+  status: "editing" | "saving" | "failed" | "conflict" | "removed";
 }
 
 export interface NoteDraftStore {
   items: Map<string, NoteDraft>;
   listeners: Set<() => void>;
+  /** Set while the session is checked, and for good once another account replaces this one. */
+  paused?: boolean;
 }
 
 const EMPTY_TAGS: FavoriteTag[] = [];
@@ -73,6 +80,8 @@ interface FavoritesContextValue {
     itemType: FavoriteItemType,
     itemUuid: string,
   ) => string | null | undefined;
+  /** Records an item as starred, or with null as not starred. */
+  setStar: (itemType: FavoriteItemType, itemUuid: string, favoriteId: string | null) => void;
   cacheFavorite: (favorite: Favorite) => void;
   ensureLoaded: (itemType: FavoriteItemType, itemUuids: string[]) => void;
   upsertFavorite: (
@@ -140,7 +149,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   const requests = useMemo(() => ({
     userId,
     savedReturns: { favorites: new Map(), excerpts: new Map() },
-    noteDrafts: { items: new Map<string, NoteDraft>(), listeners: new Set<() => void>() },
+    noteDrafts: { items: new Map(), listeners: new Set() } as NoteDraftStore,
     pending: new Map<FavoriteItemType, string[]>(),
     section: new Set<string>(),
     excerpt: new Set<string>(),
@@ -165,11 +174,10 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   // A session check pauses new actions, but completed saves and rollbacks
   // still belong to this account until another account replaces it.
   const owner = useRef(requests);
-  const activeRequests = useRef<typeof requests | null>(requests);
   useLayoutEffect(() => {
     owner.current = requests;
-    activeRequests.current = requests;
-    return () => { activeRequests.current = null; };
+    owner.current.noteDrafts.paused = false;
+    return () => { owner.current.noteDrafts.paused = true; };
   }, [requests]);
   useEffect(() => {
     // The new account's own queries may already be loading.
@@ -218,10 +226,10 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
         // An interrupted lookup cannot populate the cache. Release its IDs
         // so the star effects can request them when this account resumes.
         const release = () => batch.forEach((uuid) => requested.delete(uuid));
-        if (activeRequests.current !== requests) return release();
+        if (requests.noteDrafts.paused) return release();
         try {
           const map = await favoritesExists(itemType, batch);
-          if (activeRequests.current !== requests) return release();
+          if (requests.noteDrafts.paused) return release();
           // A newer edit or deletion takes precedence over a pending read.
           const found = Object.fromEntries(batch.map((uuid) => [uuid, map[uuid] ?? null]));
           setByType((prev) => ({
@@ -260,19 +268,23 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     [queryClient, requests, userId],
   );
 
-  const cacheFavorite = useCallback(
-    (favorite: Favorite) => {
+  const setStar = useCallback(
+    (itemType: FavoriteItemType, itemUuid: string, favoriteId: string | null) => {
       if (owner.current !== requests) return;
       setByType((prev) => ({
         ...prev,
-        [favorite.item_type]: {
-          ...prev[favorite.item_type],
-          [favorite.item_uuid]: favorite.id,
-        },
+        [itemType]: { ...prev[itemType], [itemUuid]: favoriteId },
       }));
+    },
+    [requests],
+  );
+
+  const cacheFavorite = useCallback(
+    (favorite: Favorite) => {
+      setStar(favorite.item_type, favorite.item_uuid, favorite.id);
       setFavoriteTagsCache(favorite.id, favorite.tags);
     },
-    [requests, setFavoriteTagsCache],
+    [setStar, setFavoriteTagsCache],
   );
 
   // --- Favorite mutations ---
@@ -301,26 +313,19 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       itemUuid: string,
       favoriteId: string,
     ) => {
-      setByType((prev) => ({
-        ...prev,
-        [itemType]: { ...prev[itemType], [itemUuid]: null },
-      }));
+      setStar(itemType, itemUuid, null);
       try {
         await apiDeleteFavorite(favoriteId);
       } catch (error) {
         // A second tab may have deleted the same favorite first.
         if (!isApiError(error) || error.status !== 404) {
-          if (owner.current !== requests) throw error;
-          setByType((prev) => ({
-            ...prev,
-            [itemType]: { ...prev[itemType], [itemUuid]: favoriteId },
-          }));
+          setStar(itemType, itemUuid, favoriteId);
           throw error;
         }
       }
       queryClient.removeQueries({ queryKey: [...favoriteKeys.swatches(userId), favoriteId] });
     },
-    [queryClient, requests, userId],
+    [queryClient, setStar, userId],
   );
 
   // --- Projects ---
@@ -426,7 +431,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   const updateFavoriteTags = useCallback(
     async (favoriteId: string, tagIds: string[], action: "add" | "remove") => {
       // An empty list means the edit succeeded and no tags remain.
-      if (activeRequests.current !== requests) throw new Error("Session changed");
+      if (requests.noteDrafts.paused) throw new Error("Session changed");
       const { tags_by_favorite } = await bulkUpdateFavoriteTags([favoriteId], tagIds, action);
       const fresh = tags_by_favorite[favoriteId];
       setFavoriteTagsCache(favoriteId, fresh);
@@ -442,6 +447,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       noteDrafts: requests.noteDrafts,
       isStarred,
       favoriteIdFor,
+      setStar,
       cacheFavorite,
       ensureLoaded,
       upsertFavorite,
@@ -465,6 +471,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       requests,
       isStarred,
       favoriteIdFor,
+      setStar,
       cacheFavorite,
       ensureLoaded,
       upsertFavorite,

@@ -20,6 +20,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AgreementReader } from "./AgreementReader";
+import { Toaster } from "./ui/toaster";
 import { useReaderHistory } from "./reader/use-reader-history";
 import type { FavoriteCreateInput } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
@@ -1168,7 +1169,197 @@ describe("AgreementReader excerpts", () => {
   });
 });
 
-describe("AgreementReader saved passages", () => {
+describe("AgreementReader notes on unsaved passages", () => {
+  const note = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note (optional)" });
+  const type = (value: string) => fireEvent.change(note(), { target: { value } });
+  const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  const close = async () => {
+    fireEvent.keyDown(document, { key: "Escape" });
+    await closed();
+  };
+  async function openSave(text?: string) {
+    selectReaderText(text);
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+  }
+  const other = "Section 5.2 Conduct.";
+  const save = () => fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
+
+  it.each(["Escape", "a click on the dimmed page", "the close button", "leaving the agreement"])(
+    "shows a typed note again after %s, for its own passage only", async how => {
+      mocks.user = { id: "reader" };
+      storeNewExcerpts();
+      let view = renderReader("/agreements/A");
+      await documentRendered();
+      const dismiss = async () => {
+        if (how === "Escape") return close();
+        if (how === "the close button") fireEvent.click(screen.getByRole("button", { name: "Close" }));
+        else if (how === "leaving the agreement") {
+          view.unmount();
+          view = renderReader("/agreements/A");
+          return documentRendered();
+        } else {
+          await act(() => new Promise(resolve => setTimeout(resolve)));
+          const overlay = screen.getByRole("dialog").previousElementSibling!;
+          fireEvent.pointerDown(overlay, { button: 0 });
+          fireEvent.click(overlay);
+        }
+        return closed();
+      };
+      await openSave();
+      type("For the first");
+      await dismiss();
+      await openSave(other);
+      expect(note().value).toBe("");
+      type("For the second");
+      await dismiss();
+      expect(mocks.upsertFavorite).not.toHaveBeenCalled();
+      await openSave();
+      expect(note().value).toBe("For the first");
+      save();
+      await closed();
+      expect(mocks.upsertFavorite.mock.calls[0][0]).toMatchObject({ note: "For the first", context: { quote: "Access text." } });
+      await openSave(other);
+      expect(note().value).toBe("For the second");
+      // An empty note leaves nothing to keep.
+      type(" ");
+      await dismiss();
+      await openSave(other);
+      expect(note().value).toBe("");
+      expect(mocks.noteDrafts.items.size).toBe(0);
+    });
+
+  it("shows a kept note from the pin of its passage, and to its own account only", async () => {
+    mocks.user = { id: "one" };
+    const { rerenderWithFocus } = renderReader("/agreements/A");
+    await documentRendered();
+    await openSave();
+    type("Private");
+    await close();
+    selectReaderText();
+    fireEvent.click(await screen.findByRole("button", { name: "Pin to top" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save pinned excerpt" }));
+    expect(note().value).toBe("Private");
+    await close();
+    mocks.user = { id: "two" };
+    rerenderWithFocus();
+    await openSave();
+    expect(note().value).toBe("");
+  });
+
+  it("adds a kept note once to a passage that another tab saved", async () => {
+    mocks.user = { id: "reader" };
+    const first = renderReader("/agreements/A");
+    await documentRendered();
+    await openSave();
+    type("Mine");
+    await close();
+    first.unmount();
+    const point = { kind: "paragraph", key: "s53/0" };
+    mocks.listFavorites.mockResolvedValue([{
+      id: "fav", item_uuid: "theirs", agreement_uuid: "A", note: "Theirs", context: { quote: "Access text.", location: {
+        region: "body", start: { ...point, offset: 0 }, end: { ...point, offset: 12 },
+      } },
+    }]);
+    renderReader("/agreements/A");
+    await screen.findByRole("button", { name: "Saved excerpts (1)" });
+    for (let visit = 0; visit < 2; visit++) {
+      await openSave();
+      expect(screen.getByRole("textbox")).toHaveProperty("value", "Theirs\n\nMine");
+      if (!visit) await close();
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await close();
+    await openSave();
+    expect(screen.getByText("Theirs")).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(mocks.upsertFavorite).not.toHaveBeenCalled();
+    expect(mocks.patchFavorite).not.toHaveBeenCalled();
+  });
+
+  it("does not write over a newer note when the failed save did arrive", async () => {
+    mocks.user = { id: "reader" };
+    mocks.upsertFavorite.mockImplementationOnce(async input => {
+      // Another tab has edited the note since.
+      mocks.listFavorites.mockResolvedValue([{ ...input, id: "fav", agreement_uuid: "A", note: "Newer" }]);
+      throw new Error("The answer was lost");
+    });
+    renderReader("/agreements/A");
+    await documentRendered();
+    await openSave();
+    type("First");
+    save();
+    await screen.findByText(/Could not save this excerpt/);
+    await close();
+    await openSave();
+    expect(note().value).toBe("First");
+    type("First, longer");
+    save();
+    await screen.findByRole("dialog", { name: "Saved excerpt" });
+    expect(screen.getByRole("textbox")).toHaveProperty("value", "Newer\n\nFirst, longer");
+    expect(mocks.upsertFavorite).toHaveBeenCalledOnce();
+  });
+
+  it("tries again with the same id after the dialog closed on a failed save", async () => {
+    mocks.user = { id: "reader" };
+    mocks.upsertFavorite.mockRejectedValueOnce(new Error("offline")).mockImplementation(savedExcerpt);
+    renderReader("/agreements/A");
+    await documentRendered();
+    await openSave();
+    type("Keep");
+    save();
+    await screen.findByText(/Could not save this excerpt/);
+    await close();
+    await openSave();
+    save();
+    await closed();
+    expect(mocks.upsertFavorite.mock.calls[1]).toEqual(mocks.upsertFavorite.mock.calls[0]);
+  });
+
+  it.each(["Typed", ""])("says that a save failed after the person left (note: %j)", async text => {
+    mocks.user = { id: "reader" };
+    let fail!: () => void;
+    mocks.upsertFavorite.mockReturnValueOnce(new Promise((_, reject) => { fail = () => reject(new Error("offline")); }));
+    const view = renderReader("/agreements/A");
+    await documentRendered();
+    await openSave();
+    type(text);
+    save();
+    view.unmount();
+    render(<Toaster />);
+    await act(async () => fail());
+    expect(await screen.findByText("Couldn’t save the excerpt")).toBeTruthy();
+    expect(Boolean(screen.queryByText(/Your note is still there/))).toBe(Boolean(text));
+    cleanup();
+    renderReader("/agreements/A");
+    await documentRendered();
+    await openSave();
+    expect(note().value).toBe(text);
+  });
+
+  it("keeps what the person types while an earlier save of the passage is still running", async () => {
+    mocks.user = { id: "reader" };
+    let finish!: () => void;
+    mocks.upsertFavorite.mockImplementationOnce(input => new Promise(resolve => {
+      finish = () => {
+        mocks.listFavorites.mockResolvedValue([{ ...input, id: "fav", agreement_uuid: "A" }]);
+        resolve(savedExcerpt(input));
+      };
+    }));
+    const view = renderReader("/agreements/A");
+    await documentRendered();
+    await openSave();
+    type("First");
+    save();
+    view.unmount();
+    const { client } = renderReader("/agreements/A");
+    await documentRendered();
+    await openSave();
+    type("First, and more");
+    await act(async () => finish());
+    await act(async () => { await client.refetchQueries({ queryKey: keys.favorites.excerpts("reader") }); });
+    await waitFor(() => expect(screen.getByRole("textbox")).toHaveProperty("value", "First\n\nFirst, and more"));
+  });
+
   it("knows a passage that another browser saved with other line breaks", async () => {
     mocks.user = { id: "reader" };
     const point = { kind: "paragraph", key: "s53/0" };
@@ -1179,8 +1370,7 @@ describe("AgreementReader saved passages", () => {
     }]);
     renderReader("/agreements/A");
     await screen.findByRole("button", { name: "Saved excerpts (1)" });
-    selectReaderText();
-    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    await openSave();
     expect(screen.getByRole("dialog", { name: "Saved excerpt" })).toBeTruthy();
     expect(screen.getByText("From the phone")).toBeTruthy();
   });

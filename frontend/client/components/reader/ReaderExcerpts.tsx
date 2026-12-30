@@ -2,18 +2,19 @@ import { useId, useLayoutEffect, useRef, useState, type RefObject } from "react"
 import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Bookmark, Pin, PinOff, X } from "lucide-react";
-import { useFavorites } from "@/contexts/FavoritesContext";
+import { useFavorites, type NoteDraft } from "@/contexts/FavoritesContext";
 import { ExcerptActions } from "@/components/favorites/ExcerptActions";
 import { useSavedExcerpts } from "@/hooks/use-saved-excerpts";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NoteTextarea } from "@/components/favorites/NoteTextarea";
+import { updateNoteDraft } from "@/components/favorites/use-note-draft";
 import { ApiError } from "@/lib/api/client";
 import { MAX_EXCERPT_LENGTH, type Favorite } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
 import { useExcerptSelection, type Passage } from "./use-excerpt-selection";
-import { sameExcerpt, type ExcerptDraft, type ExcerptPins } from "./use-excerpt-pins";
+import { passageKey, sameExcerpt, type ExcerptDraft, type ExcerptPins } from "./use-excerpt-pins";
 import { pointSelector, regionNames } from "./excerpt-location";
 import { focusInText } from "./jump-focus";
 import { sectionShortLabel, splitSearchHeading } from "@/lib/section-heading";
@@ -43,7 +44,7 @@ function excerptLabel(label: string | null) {
 
 /** Mounted only for signed-in readers and keyed by account and agreement. */
 export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target, acquirer, onGoToSection, onGoToExcerpt, claimFocus }: ReaderExcerptsProps) {
-  const { upsertFavorite } = useFavorites();
+  const { upsertFavorite, noteDrafts } = useFavorites();
   const client = useQueryClient();
   const { toast } = useToast();
   const { selection, actionsRef, clearSelection } = useExcerptSelection(contentRef);
@@ -83,13 +84,26 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const tooLong = draft && draft.quote.length > MAX_EXCERPT_LENGTH && Array.from(draft.quote).length > MAX_EXCERPT_LENGTH;
-  const draftFor = (passage: Passage): ExcerptDraft =>
-    pins.find(passage) ?? { ...passage, id: savedFor(passage)?.item_uuid ?? crypto.randomUUID() };
+  // A passage without a favorite has no favorite id to keep its note by.
+  const draftKey = (passage: Passage) => JSON.stringify([userId, agreementUuid, passageKey(passage)]);
+  const keptNote = (passage: Passage) => noteDrafts.items.get(draftKey(passage));
+  /** An earlier save has failed or has no answer yet, so it can still arrive. */
+  const unsettled = (passage: Passage) => (keptNote(passage)?.status ?? "editing") !== "editing";
+  const draftFor = (passage: Passage): ExcerptDraft => pins.find(passage) ?? {
+    ...passage,
+    // A failed save can have arrived. The next one must not add a second excerpt.
+    id: savedFor(passage)?.item_uuid ?? keptNote(passage)?.itemUuid ?? crypto.randomUUID(),
+  };
+  const keepNote = (passage: ExcerptDraft, text: string, status: NoteDraft["status"]) => {
+    const kept: NoteDraft | undefined = text.trim() ? { text, editor: "", itemUuid: passage.id, base: null, status } : undefined;
+    updateNoteDraft(noteDrafts, draftKey(passage), kept);
+    return kept;
+  };
   const openDraft = (passage: Passage, button?: HTMLElement) => {
     opener.current = { button, passage };
     clearSelection();
     setDraft(draftFor(passage));
-    setNote("");
+    setNote(keptNote(passage)?.text ?? "");
     setError("");
   };
   const pinSelection = () => {
@@ -101,7 +115,19 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
     if (!draft || savedDraft || saving || tooLong || excerpts.isLoading) return;
     setSaving(true);
     setError("");
+    const tried = unsettled(draft);
+    const pending = keepNote(draft, note, "saving");
+    const settle = (status?: "failed") => {
+      // The person can have come back and typed more while this save ran.
+      if (pending && keptNote(draft) === pending) keepNote(draft, status ? note : "", status ?? "saving");
+    };
     try {
+      if (tried) {
+        // That save can have arrived, and its note can have changed since.
+        // Then the dialog shows the saved excerpt, with this note added for review.
+        const { data } = await excerpts.refetch();
+        if (data?.some(item => item.item_uuid === draft.id)) return settle("failed");
+      }
       const { created: _created, ...favorite } = await upsertFavorite({
         item_type: "excerpt",
         item_uuid: draft.id,
@@ -129,9 +155,18 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
         setConfirmed(items => [row, ...items]);
         void client.invalidateQueries({ queryKey, exact: true });
       }
+      settle();
       setDraft(null);
       toast({ title: "Excerpt saved", description: savedLink, className: "max-sm:fixed max-sm:inset-x-4 max-sm:bottom-4 max-sm:w-auto" });
     } catch (err) {
+      settle("failed");
+      if (!document.getElementById(noteId) && !noteDrafts.paused) {
+        toast({
+          title: "Couldn’t save the excerpt",
+          description: `Select the passage again to save it.${pending ? " Your note is still there." : ""}`,
+          variant: "destructive",
+        });
+      }
       setError(err instanceof ApiError && err.status === 401
         ? "Your session expired. Sign in again to save this excerpt."
         : "Could not save this excerpt. Your note is still here. Try again.");
@@ -239,7 +274,10 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
             </>
           ) : savedDraft && draft ? (
             <ExcerptActions reader fav={savedDraft} userId={userId} quote={draft.quote}
-              pendingNote={savedDraft.item_uuid === draft.id ? undefined : note}
+              pending={{
+                note: note.trim() === savedDraft.note ? "" : note,
+                onKept: () => updateNoteDraft(noteDrafts, draftKey(draft)),
+              }}
               source={draft.sectionTitle ?? "Agreement text"} onDeleted={() => setDraft(null)} />
           ) : tooLong ? (
             <p role="alert" className="text-sm text-destructive">Select up to {MAX_EXCERPT_LENGTH.toLocaleString("en-US")} characters to save.</p>
@@ -249,7 +287,10 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
               <NoteTextarea
                 id={noteId}
                 value={note}
-                onChange={event => setNote(event.target.value)}
+                onChange={event => {
+                  setNote(event.target.value);
+                  if (draft) keepNote(draft, event.target.value, unsettled(draft) ? "failed" : "editing");
+                }}
                 onSave={save}
                 saving={saving}
               />
