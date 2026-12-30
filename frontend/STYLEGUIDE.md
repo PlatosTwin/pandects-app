@@ -229,7 +229,8 @@ The reader keeps article headings whole and uses the margin for sections.
 In narrow columns, put the number above the caption. Keep the original heading for accessible
 names and copying. Use a short vermilion rule for the current match and
 the same warm `search-hit` highlight in previews and agreement text.
-While Find is active, show only its highlights.
+While the Find panel is open, show only its highlights. After it closes, its terms
+win where the two overlap.
 
 Find opens in a panel under the reader's header and leaves the header as it
 is, so the back link never reads as a way out of Find. Give each term its own
@@ -237,6 +238,12 @@ row and make the selected row the search field. Label **Add term** and
 **Close** in words. Jump to a match without smooth scrolling, and keep it clear
 of the panel. `clearTop` in `lib/scroll.ts` holds that rule for every scroll in
 the reader.
+
+Closing Find keeps its terms highlighted, and **Clear** removes them all. List up to
+three terms, then "+N", at the end of the section path's line, or above the pins when
+they share the header with Contents. The name edits a term without moving the page,
+and the × removes it. On a phone, show the colors under the Find icon. Links, defined terms, and folded sections work
+again as soon as the panel closes.
 
 A deal detail that has a stored source is a `SourcedValue`: a dotted underline that
 opens the source on hover, tap, or Enter. A value without one stays plain text. Show

@@ -51,19 +51,19 @@
               "description": "Find clause language by concept with deal filters",
               "prompt": "Show reverse termination fee clauses from 2023 deals valued between $1B and $2B.",
               "tools_triggered": "suggest_clause_families, search_sections",
-              "expected_behavior": "Maps the concept to the clause family 'Termination Fee / Reverse Termination Fee; Expense Reimbursement' (standard_id 4207f2e8f6698935), then returns 2023 sections in the 1B - 2B price range with snippets, for example Section 7.3 Termination Fee in the SP Plus Corporation / Metropolis Technologies agreement and Section 9.03 Termination Fees in the POINT Biopharma / Eli Lilly agreement. A handful of agreements match (10 sections from 9 agreements on 2026-11-17); the total the server reports for these filters can be an estimate."
+              "expected_behavior": "Maps the concept to the clause family 'Reverse Termination Fee' (standard_id ma.termination.fee.reverse), then returns 2023 sections in the 1B - 2B price range with snippets, for example Section 8.03 Termination Fees in the Vista Outdoor Inc. / CZECHOSLOVAK GROUP a.s. agreement and Section 7.6 Termination Fees in the EQRx, Inc. / Revolution Medicines, Inc. agreement. A handful of agreements match (9 sections from 6 agreements on 2026-12-29). The number can grow as more agreements get labels."
             },
             {
               "description": "Filter deals by law firm and year",
               "prompt": "Which 2022 deals had Wachtell, Lipton, Rosen & Katz as target counsel?",
               "tools_triggered": "search_agreements",
-              "expected_behavior": "Lists 2022 agreements where Wachtell, Lipton, Rosen & Katz advised the target, for example Continental Resources, Inc. / Omega Acquisition, Inc. and TEGNA Inc. / Teton Parent Corp. About 10 agreements."
+              "expected_behavior": "Lists 2022 agreements where Wachtell, Lipton, Rosen & Katz advised the target, for example Black Knight, Inc. / Intercontinental Exchange, Inc. and Meritor, Inc. / Cummins Inc. 14 agreements match on 2026-12-29."
             },
             {
               "description": "Find tax clauses by tax concept",
               "prompt": "Find 2024 merger agreement clauses saying the merger is intended to qualify as a tax-free reorganization.",
               "tools_triggered": "suggest_clause_families, search_tax_clauses",
-              "expected_behavior": "Maps the concept to the tax node 'Intended Tax-Free Reorganization' (tax.1.1.1), then returns 2024 tax clauses that refer to a reorganization under Section 368(a) of the Code, for example from the Penns Woods Bancorp, Inc. / Northwest Bancshares, Inc. agreement. About 10 clauses."
+              "expected_behavior": "Maps the concept to the tax node 'Intended Tax-Free Reorganization' (tax.treatment.reorganization), then returns 2024 tax clauses about the intended reorganization, for example one that cites Section 368(a) of the Code in the Bremer Financial Corp. / Old National Bancorp agreement. 156 clauses match on 2026-12-29, so the answer shows a selection. The number can grow as more agreements get labels."
             },
             {
               "description": "Corpus trends",

@@ -174,3 +174,53 @@ button.reader-find-field { gap: 1.25rem; padding-inline: calc(.5rem + 1px) .5rem
 }
 
 .reader-find-steps { display: flex; margin-inline: auto .5rem; }
+
+/* The smallest phones have no room to spare in the actions row. */
+@media (width < 22.5rem) {
+  .reader-find-actions > button { padding-inline: .375rem; gap: .25rem; }
+  .reader-find-steps { margin-right: 0; }
+  .reader-find-step { width: 2.25rem; }
+}
+
+/* Terms that stay highlighted after the panel closes. They share the line of
+   the section path, so they have no box of their own. */
+.reader-find-chips {
+  display: flex;
+  justify-content: flex-end;
+  gap: .5rem;
+  min-width: 0;
+  max-width: 65%;
+  margin-left: auto;
+  /* Line up the last button's icon with the header's edge. */
+  margin-right: -.375rem;
+}
+
+.reader-find-chip {
+  display: flex;
+  min-width: 0;
+  height: 1.5rem;
+  margin-top: -.25rem;
+  border-radius: .375rem;
+  font-size: .75rem;
+  &:hover, &:focus-within { background: hsl(var(--muted)); }
+
+  > button {
+    display: flex;
+    align-items: center;
+    gap: .375rem;
+    min-width: 1.5rem;
+    max-width: 14rem;
+    padding-inline: .5rem .25rem;
+    border-radius: .375rem;
+    &:hover { text-decoration: underline; }
+    &:focus-visible { outline: 2px solid hsl(var(--ring)); }
+  }
+
+  > .reader-find-chip-remove {
+    flex: none;
+    justify-content: center;
+    padding: 0;
+    color: hsl(var(--muted-foreground));
+    &:hover { color: hsl(var(--foreground)); }
+  }
+}

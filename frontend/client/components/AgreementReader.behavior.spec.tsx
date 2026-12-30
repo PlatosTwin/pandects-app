@@ -389,6 +389,111 @@ describe("AgreementReader excerpts", () => {
     await waitFor(checkHeading);
   });
 
+  it("keeps terms after Find closes, to edit or remove one at a time", async () => {
+    renderReader("/agreements/A");
+    await documentRendered();
+    const field = { name: "Find in agreement" };
+    const marks = (text: string) =>
+      Array.from(document.querySelectorAll("mark[data-find-hit]")).filter(mark => mark.textContent === text);
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    fireEvent.change(await screen.findByRole("searchbox", field), { target: { value: "Notice" } });
+    await screen.findByText("1 of 2");
+    fireEvent.click(screen.getByRole("button", { name: "Add term" }));
+    fireEvent.change(screen.getByRole("searchbox", field), { target: { value: "Access" } });
+    await screen.findByText("1 of 2");
+    // An unfinished third term goes when the panel closes.
+    fireEvent.click(screen.getByRole("button", { name: "Add term" }));
+    expect(screen.queryByRole("list", { name: "Highlighted terms" })).toBeNull();
+    fireEvent.keyDown(screen.getByRole("searchbox", field), { key: "Escape" });
+
+    const kept = screen.getByRole("list", { name: "Highlighted terms" });
+    expect(within(kept).getAllByRole("listitem").map(item => item.textContent)).toEqual(["Notice", "Access"]);
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(marks("Notice")).toHaveLength(2);
+    expect(marks("Access")).toHaveLength(2);
+    expect(document.querySelector("[data-find-current]")).toBeNull();
+
+    fireEvent.click(within(kept).getByRole("button", { name: "Edit Notice" }));
+    const input = screen.getByRole<HTMLInputElement>("searchbox", field);
+    expect(input.value).toBe("Notice");
+    await screen.findByText("1 of 2");
+    fireEvent.change(input, { target: { value: "Buyer" } });
+    // Close before the pause in typing: the edit still counts.
+    fireEvent.click(screen.getByRole("button", { name: "Close find" }));
+    expect(screen.getByRole("button", { name: "Edit Buyer" })).toBeTruthy();
+    await waitFor(() => expect(marks("Buyer")).toHaveLength(1));
+    expect(marks("Notice")).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove Buyer" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove Access" })));
+    fireEvent.click(screen.getByRole("button", { name: "Remove Access" }));
+    await waitFor(() => expect(document.activeElement?.textContent).toContain("Find"));
+    expect(document.querySelector("mark[data-find-hit]")).toBeNull();
+    expect(screen.queryByRole("list", { name: "Highlighted terms" })).toBeNull();
+  });
+
+  it.each(["at once", "after a new color", "after closing again"])("leaves the page in place when a kept term is opened, until a step %s", async (when) => {
+    renderReader("/agreements/A");
+    await documentRendered();
+    const field = { name: "Find in agreement" };
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    fireEvent.change(await screen.findByRole("searchbox", field), { target: { value: "the" } });
+    await screen.findByText(/^1 of \d+$/);
+    fireEvent.click(screen.getByRole("button", { name: "Add term" }));
+    fireEvent.change(screen.getByRole("searchbox", field), { target: { value: "Access" } });
+    await screen.findByText("1 of 2");
+    fireEvent.click(screen.getByRole("button", { name: "Close find" }));
+    scrollTo.mockClear();
+    // Every match is out of view from here on.
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 5000, 10, 10));
+    fireEvent.click(screen.getByRole("button", { name: "Edit the" }));
+    await screen.findByText(/^1 of \d+$/);
+    if (when === "after a new color") {
+      fireEvent.keyDown(screen.getByRole("button", { name: /^Highlight color/ }), { key: "ArrowDown" });
+      fireEvent.click(await screen.findByRole("menuitemradio", { name: "Violet" }));
+    } else if (when === "after closing again") {
+      fireEvent.keyDown(screen.getByRole("searchbox", field), { key: "Escape" });
+      fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    }
+    await screen.findByText(/^1 of \d+$/);
+    expect(scrollTo).not.toHaveBeenCalled();
+    const step = () => fireEvent.keyDown(screen.getByRole("searchbox", field), { key: "Enter" });
+    step();
+    expect(scrollTo).toHaveBeenCalledOnce();
+    expect(screen.getByText(/^1 of \d+$/)).toBeTruthy();
+    step();
+    expect(screen.getByText(/^2 of \d+$/)).toBeTruthy();
+    rect.mockRestore();
+  });
+
+  it("restores links and folding under kept terms, and keeps the place for the next open", async () => {
+    renderReader("/agreements/A");
+    await documentRendered();
+    const field = { name: "Find in agreement" };
+    const links = () => document.querySelectorAll(".agreement-reader-content a.reader-xref").length;
+    const before = links();
+    expect(before).toBeGreaterThan(0);
+    const toggles = () => screen.getAllByRole<HTMLButtonElement>("button", { name: /^(Collapse|Expand) section$/ });
+    fireEvent.click(toggles().at(-1)!);
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const input = await screen.findByRole("searchbox", field);
+    fireEvent.change(input, { target: { value: "in Section" } });
+    await screen.findByText("1 of 1");
+    expect(links()).toBeLessThan(before);
+    fireEvent.change(input, { target: { value: "the" } });
+    await screen.findByText(/^1 of \d+$/);
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    const place = document.getElementById("reader-find-status")!.textContent;
+    fireEvent.change(input, { target: { value: "the" } });
+    fireEvent.click(screen.getByRole("button", { name: "Close find" }));
+    expect(toggles().at(-1)!.getAttribute("aria-expanded")).toBe("false");
+    expect(toggles().every(button => !button.disabled)).toBe(true);
+    expect(links()).toBe(before);
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    await waitFor(() => expect(document.getElementById("reader-find-status")!.textContent).toBe(place));
+  });
+
   it("keeps a note across section jumps, passage jumps and the pin and margin editors", async () => {
     mocks.user = { id: "reader" };
     measureSavedLine();
@@ -1520,6 +1625,33 @@ describe("AgreementReader match stepping", () => {
     expect(y).toBeGreaterThan(TOPS.s52);
     expect(hitY).toBeGreaterThan(LANDING_OFFSET);
     expect(hitY).toBeLessThan(window.innerHeight / 2);
+  });
+
+  it.each([
+    { term: "shall", left: ["Company", "act"], covered: [] },
+    { term: "Company", left: ["act"], covered: ["Company"] },
+    { term: "pany shall", left: ["Com", "act"], covered: ["pany", " shall"] },
+  ])("keeps the search's marks and its arrows beside the kept term $term", async ({ term, left, covered }) => {
+    mocks.matches = { sectionUuids: ["s52", "s53"] };
+    renderReader("/agreements/A", "s52", "/search?q=company+act&match=any_terms");
+    await documentRendered();
+    await waitFor(() => expect(scrollTops().length).toBeGreaterThan(0));
+    const landed = scrollTops()[0];
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const input = await screen.findByRole("searchbox", { name: "Find in agreement" });
+    fireEvent.change(input, { target: { value: term } });
+    await screen.findByText(/^1 of \d+$/);
+    expect(document.querySelector("mark.search-hit")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close find" }));
+    const text = (selector: string) => Array.from(document.querySelectorAll('[data-section-uuid="s52"] ' + selector), mark => mark.textContent);
+    expect(text("mark.search-hit")).toEqual(left);
+    expect(text("mark[data-search-hit]")).toEqual(covered);
+    fireEvent.click(screen.getByRole("button", { name: "Next matched section" }));
+    await waitFor(() => expect(scrollTops()).toContain(TOPS.s53 - LANDING_OFFSET));
+    scrollTo.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Previous matched section" }));
+    await waitFor(() => expect(scrollTops().length).toBeGreaterThan(0));
+    if (!covered.length) expect(scrollTops().at(-1)).toBe(landed);
   });
 
   it("ignores a dormant keyword in tax mode", async () => {

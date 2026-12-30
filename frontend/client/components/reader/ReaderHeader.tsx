@@ -4,6 +4,7 @@ import { Info, ListTree, MoreHorizontal, Search } from "lucide-react";
 import type { Agreement } from "@shared/agreement";
 import { StarButton } from "@/components/StarButton";
 import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
+import { findColors, type FindTerm } from "@/components/reader/find-highlight";
 import type { ReadingOptions, TermHighlightMode } from "@/components/reader/reader-preferences";
 import { Button } from "@/components/ui/button";
 import { useCopyToClipboard } from "@/components/ui/copy-button";
@@ -49,6 +50,9 @@ interface ReaderHeaderProps {
   findPanel: ReactNode;
   findButtonRef: Ref<HTMLButtonElement>;
   onToggleFind: () => void;
+  /** Terms highlighted while the panel is closed: dots on the phone's Find button, `findTerms` elsewhere. */
+  keptTerms: FindTerm[];
+  findTerms: ReactNode;
   contentsOpen: boolean;
   contentsButtonRef: Ref<HTMLButtonElement>;
   showContentsPanel: boolean;
@@ -89,6 +93,8 @@ export function ReaderHeader({
   findPanel,
   findButtonRef,
   onToggleFind,
+  keptTerms,
+  findTerms,
   contentsOpen,
   contentsButtonRef,
   showContentsPanel,
@@ -115,6 +121,8 @@ export function ReaderHeader({
   const { copy } = useCopyToClipboard();
   const [detailsOpen, setDetailsOpen] = useState(false);
 
+  // Pins sit beside Contents, which leaves the breadcrumb no room for the terms.
+  const columns = showContentsPanel && hasPins;
   const shortcutHint = isMacPlatform() ? "⌘F" : "Ctrl F";
   const iconButtonClass = "size-10 max-w-[44px] shrink-0 text-muted-foreground hover:text-foreground";
   const labeledButtonClass =
@@ -155,6 +163,7 @@ export function ReaderHeader({
             size="sm"
             className={cn(
               isMobile ? iconButtonClass : labeledButtonClass,
+              "relative",
               findOpen && "bg-primary/10 text-primary",
             )}
             onClick={onToggleFind}
@@ -163,11 +172,19 @@ export function ReaderHeader({
             }}
             aria-expanded={findOpen}
             aria-controls={findOpen ? "reader-find" : undefined}
-            aria-label={isMobile ? "Find in agreement" : undefined}
+            aria-label={isMobile
+              ? "Find in agreement" + (keptTerms.length ? `, ${keptTerms.length} highlighted` : "")
+              : undefined}
             aria-keyshortcuts={isMacPlatform() ? "Meta+F" : "Control+F"}
           >
             <Search className="h-4 w-4" aria-hidden="true" />
-            {isMobile ? null : (
+            {isMobile ? keptTerms.length > 0 && (
+              <span aria-hidden="true" className="absolute inset-x-0 bottom-1 flex justify-center gap-0.5">
+                {keptTerms.slice(0, 4).map((term) => (
+                  <span key={term.id} className={cn("size-1.5 rounded-full", findColors[term.color].dot)} />
+                ))}
+              </span>
+            ) : (
               <>
                 Find
                 <kbd className="ml-0.5 hidden rounded border border-border bg-muted px-1 font-sans text-[10px] font-medium text-muted-foreground md:inline">
@@ -333,35 +350,42 @@ export function ReaderHeader({
           </DropdownMenu>
         </div>
 
-        <div className={cn(showContentsPanel && hasPins && "reader-columns items-center")}>
+        <div className={cn(columns && "reader-columns items-center")}>
           <div className="min-w-0">
-            {hasOverlay || breadcrumb ? (
-              <nav
-                aria-label="Current section"
-                className="-mt-1 hidden h-6 min-w-0 text-xs text-muted-foreground md:block"
-              >
-                <ol className="flex min-w-0 items-center gap-1.5">
-                  {(breadcrumb ?? []).map((item, index) => (
-                    <li key={item.id} className="flex min-w-0 items-center gap-1.5">
-                      {index > 0 ? <span aria-hidden="true">›</span> : null}
-                      <button
-                        type="button"
-                        className="min-w-0 truncate rounded-sm hover:text-foreground hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-                        onClick={() => onJumpToOutline(item.id)}
-                        aria-current={
-                          index === (breadcrumb?.length ?? 0) - 1 ? "location" : undefined
-                        }
-                      >
-                        {item.text}
-                      </button>
-                    </li>
-                  ))}
-                </ol>
-              </nav>
+            {hasOverlay || breadcrumb || findTerms ? (
+              <div className="-mt-1 hidden h-6 items-start gap-4 md:flex">
+                <nav
+                  aria-label="Current section"
+                  className="min-w-0 flex-1 text-xs text-muted-foreground"
+                >
+                  <ol className="flex min-w-0 items-center gap-1.5">
+                    {(breadcrumb ?? []).map((item, index) => (
+                      <li key={item.id} className="flex min-w-0 items-center gap-1.5">
+                        {index > 0 ? <span aria-hidden="true">›</span> : null}
+                        <button
+                          type="button"
+                          className="min-w-0 truncate rounded-sm hover:text-foreground hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                          onClick={() => onJumpToOutline(item.id)}
+                          aria-current={
+                            index === (breadcrumb?.length ?? 0) - 1 ? "location" : undefined
+                          }
+                        >
+                          {item.text}
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                </nav>
+                {!columns && findTerms}
+              </div>
             ) : null}
             {matchStrip && <div className="flex pb-2">{matchStrip}</div>}
           </div>
-          {excerpts}
+          {/* One wrapper in both layouts, so an open excerpt note keeps its state. */}
+          <div className={columns ? "min-w-0" : "contents"}>
+            {columns && findTerms}
+            {excerpts}
+          </div>
         </div>
       </div>
       {findOpen && findPanel}

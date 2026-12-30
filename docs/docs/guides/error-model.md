@@ -26,8 +26,8 @@ Error responses from the public data endpoints include an `error` code and a `me
 | --- | --- | --- |
 | `400` | `bad_request` | The request is malformed or a parameter value is not allowed. |
 | `400` | `validation_error` | A JSON body or query string failed validation before it reached the endpoint. |
-| `401` | `unauthorized` | The endpoint needs a signed-in session or a valid API key. |
-| `403` | `forbidden` | The caller is authenticated but may not perform this action. |
+| `401` | `unauthorized` | An account endpoint needs a signed-in session. An API key does not work there. |
+| `403` | `forbidden` | The caller may not perform this action. For example, `GET /v1/agreements` with `include_xml=true` needs a valid API key or a signed-in session. |
 | `404` | `not_found` | The resource (for example an agreement or section UUID) does not exist or is not public. |
 | `405` | `method_not_allowed` | The path exists but not for this HTTP method. |
 | `409` | `conflict` | The request conflicts with existing state (for example a duplicate name). |
@@ -37,6 +37,8 @@ Error responses from the public data endpoints include an `error` code and a `me
 | `503` | `service_unavailable` | A backing service (usually the database) is temporarily unavailable. |
 
 Any other status uses the snake_case form of its HTTP reason phrase (for example `410` is `gone`).
+
+The data endpoints do not reject a missing or invalid API key with `401`. They treat the caller as anonymous. To confirm that your key works, check that `access.tier` is `api_key`, as in [Getting Started](./getting-started.md#api-keys-and-access).
 
 Some endpoints return a more specific code for a condition the status alone does not describe:
 

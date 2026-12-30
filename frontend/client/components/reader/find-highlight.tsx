@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { escapeRegExp } from "@/lib/text-utils";
 import { expandLigatures, sourceMatches } from "@/lib/normalized-matches";
+import { markedSlice, searchMark, type Hit } from "./search-highlights";
 
 /** DOM contract between the highlighter and the find panel. */
 export const FIND_HIT_ATTR = "data-find-hit";
@@ -56,6 +57,8 @@ export type FindHit = Pick<FindTerm, "id" | "color"> & {
   start: number;
   end: number;
   continuation?: boolean;
+  /** Also covers a hit of the search that led here, which the match arrows look for. */
+  searched?: boolean;
 };
 
 /** Find the active term first. Later terms can only occupy unmarked gaps. */
@@ -87,23 +90,44 @@ export function renderFindHighlights(text: string, patterns: FindPattern[] | nul
 }
 
 export function renderFindRanges(text: string, hits?: FindHit[]): ReactNode {
-  if (!hits?.length) return text;
-  const parts: ReactNode[] = [];
-  let cursor = 0;
-  for (const { id, color, start, end, continuation } of hits) {
-    if (cursor < start) parts.push(text.slice(cursor, start));
-    parts.push(
-      <mark
-        key={start}
-        data-find-hit={id}
-        data-find-continuation={continuation || undefined}
-        className={findColors[color].mark + " rounded-sm text-foreground data-find-current:outline-2 data-find-current:outline-foreground"}
-      >
-        {text.slice(start, end)}
-      </mark>,
-    );
-    cursor = end;
+  return hits?.length ? markedSlice(text, hits, 0, text.length, findMark) : text;
+}
+
+/** One mark for a hit, or for the part of it inside a link or defined term. */
+function findMark({ id, color, start, continuation, searched }: FindHit, from: number, content: string) {
+  return (
+    <mark
+      key={from}
+      data-find-hit={id}
+      data-find-continuation={continuation || from > start || undefined}
+      data-search-hit={searched || undefined}
+      className={findColors[color].mark + " rounded-sm text-foreground data-find-current:outline-2 data-find-current:outline-foreground"}
+    >
+      {content}
+    </mark>
+  );
+}
+
+/** Find hits win. Hits of the originating search fill the gaps they leave. */
+export function combineHits(found: FindHit[] | undefined, searched: Hit[] | undefined): (FindHit | Hit)[] | undefined {
+  if (!found?.length || !searched?.length) return found?.length ? found : searched;
+  const all: (FindHit | Hit)[] = found.map((hit) => ({
+    ...hit,
+    searched: searched.some(({ start, end }) => start < hit.end && end > hit.start),
+  }));
+  for (const { start, end } of searched) {
+    let cursor = start;
+    for (const hit of found) {
+      if (hit.end <= cursor) continue;
+      if (hit.start >= end) break;
+      if (hit.start > cursor) all.push({ start: cursor, end: hit.start });
+      cursor = hit.end;
+    }
+    if (cursor < end) all.push({ start: cursor, end });
   }
-  if (cursor < text.length) parts.push(text.slice(cursor));
-  return parts;
+  return all.sort((a, b) => a.start - b.start);
+}
+
+export function readerMark(hit: FindHit | Hit, from: number, content: string) {
+  return "id" in hit ? findMark(hit, from, content) : searchMark(hit, from, content);
 }
