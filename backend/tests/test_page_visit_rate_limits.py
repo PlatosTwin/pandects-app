@@ -4,6 +4,8 @@ import unittest
 from collections.abc import Callable
 from unittest.mock import patch
 
+from backend.tests.support.app_case import AuthDbTestCase
+
 import backend.app as backend_app
 from backend.auth.session_runtime import AccessContext
 from backend.core.rate_limit import (
@@ -12,7 +14,6 @@ from backend.core.rate_limit import (
     record_account_login_failure,
     reset_rate_limit_state,
 )
-from backend.tests.support.app_case import AuthDbTestCase
 from werkzeug.exceptions import HTTPException
 
 _AGREEMENT = "/v1/agreements/d974d050-2831-5432-b8d6-bdb6c7197c07"
