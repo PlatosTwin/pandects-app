@@ -44,7 +44,7 @@ function ProjectDropButton({
       type="button"
       onClick={() => onSelect(project.id)}
       aria-pressed={active}
-      className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
+      className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-sm lg:px-2 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
         active
           ? "bg-primary/10 text-primary"
           : "hover:bg-muted"
@@ -52,7 +52,7 @@ function ProjectDropButton({
     >
       <span className="flex min-w-0 items-center gap-2">
         <TagSwatch color={project.color} className="h-3 w-3 shrink-0" />
-        <span className="truncate font-medium">{project.name}</span>
+        <span className="line-clamp-3 font-medium wrap-anywhere">{project.name}</span>
       </span>
       <Badge variant="muted" className="px-1.5 text-xs tabular-nums">
         {count}
@@ -174,7 +174,7 @@ export function ProjectSidebar({
   };
 
   return (
-    <aside className="min-w-0 self-start border-b border-border bg-muted/50 p-3">
+    <aside className="min-w-0 self-start border-b border-border bg-muted/50 p-3 lg:bg-transparent lg:px-0">
       <Collapsible open={open} onOpenChange={setOpen}>
         <div className="flex items-center justify-between gap-2">
           <h2 className="flex items-center gap-1.5 text-base font-semibold tracking-tight text-foreground">
@@ -208,7 +208,7 @@ export function ProjectSidebar({
               ref={allProjects}
               onClick={() => onSelectProject(null)}
               aria-pressed={activeProjectId === null}
-              className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
+              className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-sm lg:px-2 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
                 activeProjectId === null
                   ? "bg-primary/10 text-primary"
                   : "hover:bg-muted"
@@ -266,7 +266,7 @@ export function ProjectSidebar({
                     </div>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1">
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 lg:gap-0">
                     <ProjectDropButton
                       project={project}
                       active={activeProjectId === project.id}
