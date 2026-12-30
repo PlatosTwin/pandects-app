@@ -21,6 +21,7 @@ const agreement = {
     '<section uuid="s1" title="Section 1.1"><text>Buyer agrees.</text></section></article></body></document>',
 };
 const matches = vi.hoisted(() => ({ sectionUuids: [] as string[] }));
+vi.mock("@/hooks/use-entities", () => ({ useEntityNames: () => ({ data: undefined }) }));
 vi.mock("@/lib/auth-fetch", () => ({ authFetch: vi.fn() }));
 vi.mock("@/hooks/use-agreement", () => ({
   useAgreementQuery: () => ({ agreement }),
