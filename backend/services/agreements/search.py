@@ -24,13 +24,13 @@ from backend.services.agreements.metadata import (
 )
 from backend.services.text_search_plans import (
     SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE,
-    TEXT_QUERY_TOO_EXPENSIVE_MESSAGE,
     budgeted_page_total,
     build_section_text_candidate_expression,
     build_section_text_phrase_expression,
     fetch_with_text_plan_race,
     is_text_plan_exhausted_error,
     text_plan_cache_key,
+    text_query_too_expensive_message,
 )
 from backend.services.snippets import (
     extract_text_from_xml,
@@ -111,7 +111,7 @@ def search_agreements(
             if not is_text_plan_exhausted_error(exc):
                 raise
             deps.db.session.rollback()
-            raise ValidationError({"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]}) from exc
+            raise ValidationError({"text_query": [text_query_too_expensive_message(parsed_args["text_match_mode"])]}) from exc
 
     section_uuid = parsed_args["section_uuid"]
     if parsed_args["standard_id"] or (section_uuid and section_uuid.strip()):

@@ -28,10 +28,15 @@ from backend.services.search_counts import known_exact_count
 
 
 SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE = "Section text search is not available on this server yet."
-TEXT_QUERY_TOO_EXPENSIVE_MESSAGE = (
-    "text_query matched too many sections to rank within the time limit. "
+_TEXT_QUERY_TOO_EXPENSIVE = "text_query matched too many sections to rank within the time limit. "
+# Only a phrase search has the date-ordered plan, which a shorter date range makes
+# cheaper. The full-text plan of a word search reads every match before any filter.
+_PHRASE_TOO_EXPENSIVE_MESSAGE = _TEXT_QUERY_TOO_EXPENSIVE + (
     "Use a longer or more distinctive phrase, or narrow the search to a filing date range "
     "with filed_after and filed_before."
+)
+_TERMS_TOO_EXPENSIVE_MESSAGE = _TEXT_QUERY_TOO_EXPENSIVE + (
+    "Use rarer words, or search for a phrase with text_match_mode=phrase."
 )
 _STATEMENT_TIMEOUT_ERROR_CODE = 1969
 # HA_ERR_ABORTED_BY_USER. A FULLTEXT query runs to the end inside InnoDB before
@@ -86,14 +91,22 @@ _TEXT_PLAN_RACE_SECONDS = _TEXT_PLAN_SHORT_ATTEMPT_SECONDS + TEXT_SEARCH_MAX_STA
 _COUNT_BUDGET_SECONDS = 4
 _TEXT_PLAN_CACHE_TTL_SECONDS = 900.0
 _TEXT_PLAN_CACHE_MAX_KEYS = 512
+# Long enough to page through one search, short enough that one slow moment does
+# not hide a total that the server can count a little later.
+_COUNT_FAILURE_TTL_SECONDS = 120.0
 _text_plan_cache: TtlStore[str, str] = TtlStore(
     ttl_seconds=_TEXT_PLAN_CACHE_TTL_SECONDS, max_keys=_TEXT_PLAN_CACHE_MAX_KEYS
 )
 # Counts that already blew the budget once. Re-running them on every page of the
 # same search burns the budget again to reach the same verdict.
 _count_unaffordable: TtlStore[str, bool] = TtlStore(
-    ttl_seconds=_TEXT_PLAN_CACHE_TTL_SECONDS, max_keys=_TEXT_PLAN_CACHE_MAX_KEYS
+    ttl_seconds=_COUNT_FAILURE_TTL_SECONDS, max_keys=_TEXT_PLAN_CACHE_MAX_KEYS
 )
+
+
+def text_query_too_expensive_message(match_mode: str) -> str:
+    """The advice for a text search that no plan could answer in time."""
+    return _PHRASE_TOO_EXPENSIVE_MESSAGE if match_mode == "phrase" else _TERMS_TOO_EXPENSIVE_MESSAGE
 
 
 def text_plan_cache_key(count_cache_key: str, *, sort_by: str, sort_direction: str) -> str:

@@ -21,6 +21,7 @@ from backend.services.filtering import (
 )
 from backend.core.deps import AccessContextProtocol, AgreementsDeps, SectionsServiceDeps
 from backend.services.search_counts import (
+    DistinctCount,
     build_search_count_cache_key,
     estimated_latest_sections_search_table_rows,
     known_exact_count,
@@ -29,7 +30,6 @@ from backend.services.search_counts import (
 from backend.services.dumps import current_dump_version_token
 from backend.services.text_search_plans import (
     SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE,
-    TEXT_QUERY_TOO_EXPENSIVE_MESSAGE,
     apply_section_text_join,
     budgeted_exact_count,
     build_section_text_candidate_expression,
@@ -37,6 +37,7 @@ from backend.services.text_search_plans import (
     fetch_with_text_plan_race,
     is_text_plan_exhausted_error,
     text_plan_cache_key,
+    text_query_too_expensive_message,
 )
 from backend.schemas.sections import SectionsArgsPayload
 from backend.models.main_db import (
@@ -137,7 +138,7 @@ def _clause_count_query(
     parsed_args: SectionsArgsPayload,
     ineligible_uuids: tuple[str, ...],
     column: str = "section_uuid",
-) -> Any:
+) -> DistinctCount:
     """Count distinct sections or agreements whose labels match the page query.
 
     Do not count the page query itself. Inside COUNT(*), MariaDB cannot turn its
@@ -145,15 +146,23 @@ def _clause_count_query(
     """
     mapping = deps.LatestSectionsSearchStandardId
     filter_args = cast(dict[str, object], cast(object, parsed_args))
-    query = join_indexed_label_sections(
-        deps.db.session.query(getattr(mapping, column)), mapping, deps.LatestSectionsSearch
-    ).filter(mapping.standard_id.in_(expanded_standard_ids))
+    counted = getattr(mapping, column)
+    query = deps.db.session.query(counted)
     if has_agreement_filters(filter_args):
         matching = _labeled_agreements_query(deps, filter_args).subquery()
-        query = query.join(matching, matching.c.agreement_uuid == mapping.agreement_uuid)
+        # Start from the matching agreements. With a long list of labels, MariaDB
+        # would otherwise read the whole label table and join the agreements last.
+        query = (
+            query.select_from(matching)
+            .join(mapping, mapping.agreement_uuid == matching.c.agreement_uuid)
+            .prefix_with("STRAIGHT_JOIN", dialect="mysql")
+        )
+    query = join_indexed_label_sections(query, mapping, deps.LatestSectionsSearch).filter(
+        mapping.standard_id.in_(expanded_standard_ids)
+    )
     if ineligible_uuids:
         query = query.filter(mapping.agreement_uuid.notin_(list(ineligible_uuids)))
-    return query.distinct()
+    return DistinctCount(query, counted)
 
 
 def _sections_count_metadata_payload(
@@ -705,7 +714,7 @@ def run_sections(
         if not (text_active and is_text_plan_exhausted_error(exc)):
             raise
         deps.db.session.rollback()
-        raise ValidationError({"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]}) from exc
+        raise ValidationError({"text_query": [text_query_too_expensive_message(parsed_args["text_match_mode"])]}) from exc
 
     section_uuids = [
         section_id
@@ -767,7 +776,6 @@ def run_sections(
 __all__ = [
     # The two messages stay only for the frozen MCP tests; drop them when the freeze ends.
     "SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE",
-    "TEXT_QUERY_TOO_EXPENSIVE_MESSAGE",
     "apply_section_visibility",
     "section_text_matches_source",
     "run_sections",

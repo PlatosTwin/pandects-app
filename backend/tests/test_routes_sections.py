@@ -1,14 +1,19 @@
 """Section routes on the SQLite main-DB stand-in: search, counts, statement budget, get section."""
 
 import unittest
+from typing import Any, cast
 from datetime import datetime, timezone
 from unittest.mock import patch
 
-from sqlalchemy import insert, select, text
+from sqlalchemy import insert, select, text, update
+from sqlalchemy.dialects import mysql
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Query
 
 from backend.core.caching import clear_all_ttl_caches
+from backend.schemas.sections import SectionsArgsSchema
 from backend.services.search_counts import search_count_store
+from backend.services.sections_service import _clause_count_query
 from backend.services.taxonomy_service import clear_reference_caches
 from backend.services.text_search_plans import reset_text_plan_cache
 
@@ -451,7 +456,7 @@ class SectionRoutesTests(MainRoutesTestCase):
                     for label in labels for section in ids
                 ])
 
-    def test_filtered_clause_count_joins_from_the_labels_and_keeps_the_total(self):
+    def test_filtered_clause_count_starts_from_the_matching_agreements(self):
         self._add_labeled_sections()
         # A section with two matching labels counts once.
         for filters, total in (
@@ -468,10 +473,44 @@ class SectionRoutesTests(MainRoutesTestCase):
                 counts = [s for s in statements if "count(" in s.lower()]
                 self.assertEqual(len(counts), 2, statements)
                 for statement in counts:
+                    self.assertRegex(statement, r"^SELECT count\(DISTINCT (\w+\.)?latest_sections_search_standard_ids\.")
                     self.assertRegex(
-                        statement, r"FROM (\w+\.)?latest_sections_search_standard_ids JOIN (\w+\.)?latest_sections_search "
+                        statement,
+                        r"\) AS anon_1 JOIN (\w+\.)?latest_sections_search_standard_ids .* "
+                        r"JOIN (\w+\.)?latest_sections_search ON (?!.* JOIN )",
                     )
                     self.assertNotIn("EXISTS", statement)
+
+    def test_mariadb_keeps_the_join_order_of_the_filtered_clause_count(self):
+        # With a long list of labels, MariaDB would read the whole label table first.
+        deps = self.app_module._build_sections_service_deps()
+        with self.app.app_context(), patch.object(Query, "scalar", autospec=True, return_value=7) as scalar:
+            for filters, start in (({"year": [2020]}, "SELECT STRAIGHT_JOIN count(distinct "), ({}, "SELECT count(distinct ")):
+                with self.subTest(filters=filters):
+                    count = _clause_count_query(
+                        deps, ["s1"], parsed_args=SectionsArgsSchema().load(filters), ineligible_uuids=()
+                    )
+                    self.assertEqual(count.execution_options(max_statement_time=4).count(), 7)
+                    counted = scalar.call_args.args[0]
+                    sql = str(counted.statement.compile(dialect=mysql.dialect()))
+                    self.assertTrue(sql.lower().startswith(start.lower()), sql)
+                    self.assertEqual(counted.get_execution_options()["max_statement_time"], 4)
+
+    def test_clause_count_leaves_out_an_agreement_that_is_not_served(self):
+        self._add_labeled_sections()
+        models = self.app_module
+        with self.app.app_context(), models.db.engine.begin() as conn:
+            conn.execute(
+                update(models.Agreements.__table__)
+                .where(models.Agreements.__table__.c.agreement_uuid == "a2")
+                .values(gated=1, verified=0)
+            )
+        for filters in ("", "&filed_after=2020-01-01"):
+            with self.subTest(filters=filters):
+                body = self.app.test_client().get(
+                    f"/v1/sections?standard_id=s1&standard_id=multi{filters}&page_size=1&count_mode=exact"
+                ).get_json()
+                self.assertEqual((body["total_count"], body["total_agreement_count"]), (4, 1))
 
     def test_tax_clause_count_keeps_the_taxonomy_filter_out_of_the_outer_count(self):
         # MariaDB merges a plain derived table into COUNT(*) and then tests the
@@ -509,6 +548,54 @@ class SectionRoutesTests(MainRoutesTestCase):
                         self.assertEqual(body["count_metadata"]["planning_reliability"], "low")
                     # The second page does not pay for the same failure again.
                     count.assert_called_once()
+
+    def test_unfiltered_tax_total_is_an_estimate_when_the_exact_count_times_out(self):
+        self.addCleanup(reset_text_plan_cache)
+        timeout = OperationalError("SELECT 1", {}, Exception(1969, "max_statement_time exceeded"))
+        clauses = self.app_module.Clauses.__table__
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            row = conn.execute(select(clauses).where(clauses.c.module == "tax")).mappings().all()[0]
+            contexts = ("operative", "operative", "rep_warranty")
+            conn.execute(insert(clauses), [
+                {**row, "clause_uuid": f"extra-{n}", "clause_order": 10 + n, "context_type": context}
+                for n, context in enumerate(contexts)
+            ])
+
+        def slow_join(query, _to_int):
+            sql = str(cast(Any, query).statement)
+            if "JOIN" in sql:
+                raise timeout
+            return cast(Any, query).count()
+
+        for query in ("", "&include_rep_warranty=true", "&year=2020"):
+            path = f"/v1/tax-clauses?page_size=1{query}"
+            exact = self.client.get(path).get_json()["total_count"]
+            search_count_store.clear()
+            with self.subTest(query=query), patch(
+                "backend.services.search_counts.exact_query_count", side_effect=slow_join
+            ):
+                for page in (1, 2):
+                    body = self.client.get(f"{path}&page={page}").get_json()
+                    self.assertTrue(body["total_count_is_approximate"])
+                    metadata = (body["count_metadata"]["method"], body["count_metadata"]["planning_reliability"])
+                    if query == "&year=2020":
+                        self.assertEqual(metadata, ("filtered_lower_bound", "low"))
+                    else:
+                        self.assertEqual((body["total_count"], metadata), (exact, ("table_estimate", "medium")))
+
+    def test_advice_for_a_search_that_is_too_broad_fits_the_match_mode(self):
+        timeout = OperationalError("SELECT 1", {}, Exception(1969, "max_statement_time exceeded"))
+        for path, search in (
+            ("/v1/sections", "backend.services.sections_service._select_section_page"),
+            ("/v1/search/agreements", "backend.services.agreements.search._search_agreements_by_text"),
+        ):
+            for mode in ("phrase", "all_terms", "any_terms"):
+                with self.subTest(path=path, mode=mode), patch(search, side_effect=timeout):
+                    res = self.client.get(f"{path}?text_query=agreement party&text_match_mode={mode}")
+                    self.assertEqual(res.status_code, 422)
+                    message = res.get_data(as_text=True)
+                    self.assertEqual("filed_after" in message, mode == "phrase", message)
+                    self.assertEqual("text_match_mode=phrase" in message, mode != "phrase", message)
 
     def test_unfiltered_total_is_a_table_estimate_unless_the_page_shows_more(self):
         self._add_labeled_sections()

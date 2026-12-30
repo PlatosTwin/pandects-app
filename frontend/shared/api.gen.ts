@@ -1736,6 +1736,7 @@ export interface components {
             page_size: number;
             total_count: number;
             total_count_is_approximate: boolean;
+            /** @description How total_count was computed: `mode` (exact/estimated), `method`, `planning_reliability`, `exact_count_requested`. When the total is approximate, `method` says what it is. `filtered_lower_bound` is a minimum. `table_estimate`, for a search without filters, is a database estimate. */
             count_metadata: {
                 [key: string]: unknown;
             };
@@ -3006,6 +3007,7 @@ export interface operations {
                 clause_uuid?: string | null;
                 /** @description Include clauses found inside representations & warranties. When omitted, they are left out, unless `tax_standard_id` names the tax representations branch (`tax.nav.reps`) or a type below it. An explicit value always applies. */
                 include_rep_warranty?: boolean | null;
+                /** @description `auto` can reuse a recent total. `exact` counts again. If the count times out, the total is approximate in both modes. Check count_metadata. */
                 count_mode?: "auto" | "exact";
                 sort_by?: "year" | "target" | "acquirer";
                 sort_direction?: "asc" | "desc";

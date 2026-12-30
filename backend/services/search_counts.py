@@ -14,7 +14,7 @@ import os
 from collections.abc import Mapping
 from typing import Any, Protocol, cast
 
-from sqlalchemy import text
+from sqlalchemy import func, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.caching import TtlStore, unverified_dump_request
@@ -63,6 +63,28 @@ _NON_FILTER_ARG_KEYS = frozenset(
 def exact_query_count(query: object, to_int: ToIntProtocol) -> int:
     """Run an exact `COUNT(*)` for a query, dropping any ORDER BY first."""
     return to_int(cast(_StatementQuery, query).order_by(None).count())
+
+
+class DistinctCount:
+    """Counts the distinct values of one column, in the form the count helpers take.
+
+    MariaDB runs ``COUNT(DISTINCT column)`` in memory. ``COUNT(*)`` over a
+    ``SELECT DISTINCT`` first writes every value to a temporary table, which took
+    more than twice as long for a few hundred thousand IDs.
+    """
+
+    def __init__(self, query: Any, column: Any) -> None:
+        self._query = query
+        self._column = column
+
+    def execution_options(self, **options: object) -> DistinctCount:
+        return DistinctCount(self._query.execution_options(**options), self._column)
+
+    def order_by(self, *_clauses: object) -> DistinctCount:
+        return self
+
+    def count(self) -> object:
+        return self._query.with_entities(func.count(self._column.distinct())).scalar()
 
 
 def build_search_count_cache_key(scope: str, parsed_args: Mapping[str, object]) -> str:

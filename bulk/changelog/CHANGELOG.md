@@ -332,11 +332,11 @@ the MCP surface. Machine-readable version:
 
 - **API:** A clause type search with a deal filter returns its total much sooner, and a slow count no longer fails the page.
 
-  GET /v1/sections with standard_id and another filter, such as year, could take most of a minute to count its results, and then answer 503. The count now checks the filter once for each agreement, not once for each section. The totals did not change. Every count in /v1/sections, /v1/search/agreements, and /v1/tax-clauses, and in the MCP tools search_sections and search_tax_clauses, now stops after 4 seconds. The page then returns a minimum, with total_count_is_approximate true and count_metadata.method filtered_lower_bound. This already applied to keyword searches. With count_mode=exact, a section search also uses a total that the server already holds after a count timed out.
+  GET /v1/sections with standard_id and another filter, such as year, could take most of a minute to count its results, and then answer 503. The count now checks the filter once for each agreement, not once for each section. The totals did not change. Every count in /v1/sections, /v1/search/agreements, and /v1/tax-clauses, and in the MCP tools search_sections and search_tax_clauses, now stops after 4 seconds. The page then returns a minimum, with total_count_is_approximate true and count_metadata.method filtered_lower_bound. This already applied to keyword searches. A tax clause search without filters returns an estimate instead of a minimum, with the method table_estimate. The server tries a count that timed out again after 2 minutes, not 15. With count_mode=exact, a section search also uses a total that the server already holds after a count timed out.
 
 - **API:** Error messages name the unknown ID, and the API reference gives the range of neighbor_sections.
 
-  A read of an unknown agreement or section still answers 404 with the code not_found. Its message now says that no agreement or section has this ID, not that the URL is wrong. neighbor_sections accepts 0 to 5, and its error message now uses that name. The 422 for a keyword search that is too broad now suggests a filing date range.
+  A read of an unknown agreement or section still answers 404 with the code not_found. Its message now says that no agreement or section has this ID, not that the URL is wrong. neighbor_sections accepts 0 to 5, and its error message now uses that name. The 422 for a keyword search that is too broad now suggests a filing date range for a phrase, and rarer words or a phrase search for all_terms and any_terms.
 
 - **API:** GET /v1/agreements/{agreement_uuid}/reader-index gives anonymous callers the use count of each term.
 

@@ -1994,6 +1994,7 @@
           {
             "in": "query",
             "name": "count_mode",
+            "description": "`auto` can reuse a recent total. `exact` counts again. If the count times out, the total is approximate in both modes. Check count_metadata.",
             "schema": {
               "type": "string",
               "default": "auto",
@@ -6837,6 +6838,7 @@
           },
           "count_metadata": {
             "type": "object",
+            "description": "How total_count was computed: `mode` (exact/estimated), `method`, `planning_reliability`, `exact_count_requested`. When the total is approximate, `method` says what it is. `filtered_lower_bound` is a minimum. `table_estimate`, for a search without filters, is a database estimate.",
             "additionalProperties": {}
           },
           "total_pages": {

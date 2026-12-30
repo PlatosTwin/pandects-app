@@ -27,7 +27,6 @@ from backend.services.text_search_plans import (
     SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE,
     TEXT_PLAN_DATE_SCAN,
     TEXT_PLAN_FULLTEXT,
-    TEXT_QUERY_TOO_EXPENSIVE_MESSAGE,
     _TEXT_PLAN_CACHE_MAX_KEYS,
     _TEXT_PLAN_COLD_RETRY_SECONDS,
     _TEXT_PLAN_SHORT_ATTEMPT_SECONDS,
@@ -35,6 +34,7 @@ from backend.services.text_search_plans import (
     _text_plan_cache,
     _remembered_text_plan,
     apply_section_text_join,
+    budgeted_exact_count,
     fetch_with_text_plan_race,
     is_fts_result_cache_error,
     is_text_plan_exhausted_error,
@@ -42,6 +42,7 @@ from backend.services.text_search_plans import (
     is_statement_timeout_error,
     reset_text_plan_cache,
     text_plan_cache_key,
+    text_query_too_expensive_message,
 )
 from backend.schemas.sections import SectionsArgsPayload, SectionsArgsSchema
 from backend.core.text_search import (
@@ -863,10 +864,8 @@ class StatementTimeoutTests(unittest.TestCase):
 
         self.assertEqual(
             caught.exception.messages,
-            {"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]},
+            {"text_query": [text_query_too_expensive_message("phrase")]},
         )
-        # A date range shortens the date-ordered scan, so it can make the search fit.
-        self.assertIn("filed_after and filed_before", TEXT_QUERY_TOO_EXPENSIVE_MESSAGE)
         # A phrase search races both plans, so a query that times out under each
         # one rolls back per aborted attempt before the error surfaces.
         deps.db.session.rollback.assert_called()
@@ -898,6 +897,21 @@ class SectionExactCountCacheTests(unittest.TestCase):
                 self.assertEqual(response["count_metadata"]["method"], "filtered_lower_bound")
                 self.assertEqual(response["count_metadata"]["planning_reliability"], "low")
                 self.assertTrue(response["total_count_is_approximate"])
+
+    def test_a_failed_count_is_tried_again_after_two_minutes(self) -> None:
+        self.addCleanup(reset_text_plan_cache)
+        now = 1000.0
+        attempts = MagicMock(side_effect=[_statement_timeout(), 18652])
+        with patch("backend.core.caching.time.time", side_effect=lambda: now):
+            totals = []
+            for now in (1000.0, 1100.0, 1121.0):
+                totals.append(
+                    budgeted_exact_count(
+                        MagicMock(), cached_exact_query_count=attempts, query=MagicMock(), cache_key="slow-moment"
+                    )
+                )
+        self.assertEqual(totals, [None, None, 18652])
+        self.assertEqual(attempts.call_count, 2)
 
     def test_empty_page_offset_cannot_be_a_lower_bound_on_matches(self) -> None:
         for mode in ("exact", "auto"):
@@ -1121,7 +1135,7 @@ class PhrasePlanRaceTests(unittest.TestCase):
             )
 
         self.assertEqual(
-            caught.exception.messages, {"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]}
+            caught.exception.messages, {"text_query": [text_query_too_expensive_message("phrase")]}
         )
         self.assertEqual(query.all.call_count, 3)
 
@@ -1327,7 +1341,7 @@ class SortPlanTests(unittest.TestCase):
     def test_both_plans_failing_is_the_documented_422(self) -> None:
         with self.assertRaises(ValidationError) as caught:
             _ = self._search(sort_by="target", scan=_statement_timeout(), fulltext=_statement_timeout())
-        self.assertEqual(caught.exception.messages, {"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]})
+        self.assertEqual(caught.exception.messages, {"text_query": [text_query_too_expensive_message("phrase")]})
         self.assertEqual(len(self.attempts), 2)
 
     def test_a_remembered_plan_belongs_to_one_search_and_the_store_is_bounded(self) -> None:
@@ -1400,7 +1414,7 @@ class FtsResultCacheLimitTests(unittest.TestCase):
         # Never a 500: the caller gets the same actionable message as a timeout.
         self.assertEqual(
             caught.exception.messages,
-            {"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]},
+            {"text_query": [text_query_too_expensive_message("phrase")]},
         )
 
     def test_unrelated_database_errors_still_propagate(self) -> None:
@@ -1511,7 +1525,7 @@ class FulltextInterruptedTests(unittest.TestCase):
         self.assertEqual(query.all.call_count, 2)
 
     def test_188_in_every_plan_is_the_documented_422(self) -> None:
-        for mode in ("phrase", "all_terms"):
+        for mode in ("phrase", "all_terms", "any_terms"):
             with self.subTest(mode=mode):
                 reset_text_plan_cache()
                 query = _chained_query()
@@ -1525,7 +1539,7 @@ class FulltextInterruptedTests(unittest.TestCase):
                         ),
                     )
                 self.assertEqual(
-                    caught.exception.messages, {"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]}
+                    caught.exception.messages, {"text_query": [text_query_too_expensive_message(mode)]}
                 )
 
     def test_188_in_the_count_keeps_the_page_and_its_fallback_total(self) -> None:

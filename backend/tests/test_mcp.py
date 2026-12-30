@@ -3467,12 +3467,12 @@ class McpTests(McpFixtureCase):
     def test_search_sections_surfaces_text_search_service_errors_as_invalid_params(self):
         from marshmallow import ValidationError
 
-        from backend.services.sections_service import (
+        from backend.services.text_search_plans import (
             SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE,
-            TEXT_QUERY_TOO_EXPENSIVE_MESSAGE,
+            text_query_too_expensive_message,
         )
 
-        for message in (SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE, TEXT_QUERY_TOO_EXPENSIVE_MESSAGE):
+        for message in (SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE, text_query_too_expensive_message("phrase")):
             with self.subTest(message=message), patch(
                 "backend.mcp.tools.handlers.run_sections",
                 side_effect=ValidationError({"text_query": [message]}),
@@ -3487,6 +3487,21 @@ class McpTests(McpFixtureCase):
             self.assertEqual(body["error"]["code"], -32602)
             self.assertIn(message, body["error"]["message"])
             self.assertEqual(body["error"]["data"], {"text_query": [message]})
+
+    def test_advice_for_a_search_that_is_too_broad_fits_the_match_mode(self):
+        from sqlalchemy.exc import OperationalError
+
+        too_slow = OperationalError("SELECT 1", {}, Exception(1969, "max_statement_time exceeded"))
+        for mode in ("phrase", "all_terms", "any_terms"):
+            with self.subTest(mode=mode), patch(
+                "backend.services.sections_service._select_section_page", side_effect=too_slow
+            ):
+                res = self._call_tool(
+                    "search_sections", {"text_query": "agreement party", "text_match_mode": mode}
+                )
+                message = res.get_json()["error"]["message"]
+                self.assertEqual("filed_after" in message, mode == "phrase", message)
+                self.assertEqual("text_match_mode=phrase" in message, mode != "phrase", message)
 
     def test_search_sections_text_query_rate_limit_is_enforced_and_resets(self):
         from backend.mcp.tools.handlers import _TEXT_QUERY_RATE_LIMIT_PER_MINUTE
