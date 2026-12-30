@@ -58,7 +58,7 @@ export default function VerifyEmail() {
     () => safeNextPath(new URLSearchParams(location.search).get("next")),
     [location.search],
   );
-  const { userId, code } = useEmailedLink();
+  const { userId, code, forgetLink } = useEmailedLink();
   // An existing cookie can belong to a different account. A complete
   // verification link must finish its own exchange before we redirect.
   const linkComplete = Boolean(userId && code);
@@ -66,7 +66,7 @@ export default function VerifyEmail() {
 
   const [state, setState] = useState<VerifyState>({ kind: linkComplete ? "loading" : "done" });
   const [error, setError] = useState<string | null>(
-    linkComplete ? null : "The verification link is missing required information.",
+    linkComplete ? null : "This link is incomplete, or it was already used. Get a new email, or sign in.",
   );
   const [submitting, setSubmitting] = useState(false);
   const [legalAccepted, setLegalAccepted] = useState(false);
@@ -88,6 +88,7 @@ export default function VerifyEmail() {
         setState({ kind: "password" });
         return;
       }
+      forgetLink();
       if (result.status === "legal_required") {
         setState({
           kind: "legal",

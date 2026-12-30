@@ -238,6 +238,8 @@ it.each(["login", "signup", "verify", "verify-legal", "callback", "callback-lega
     }
     const retry = await screen.findByRole("button", { name: "Retry session check" });
     expect(screen.getByRole("alert").textContent).toContain("confirm your session");
+    const step = screen.getByRole("heading", { name: "Finish signing in" });
+    expect(step.contains(document.activeElement)).toBe(true);
     expect(screen.queryByLabelText("Password")).toBeNull();
     expect(screen.queryByText("Account overview")).toBeNull();
     fireEvent.click(retry);
@@ -250,6 +252,21 @@ it.each(["login", "signup", "verify", "verify-legal", "callback", "callback-lega
     expect(api.finalizeZitadelWebsiteAuth).toHaveBeenCalledTimes(Number(needsTerms));
   },
 );
+
+it("keeps the focus in the page when a retried session check fails again", async () => {
+  refresh.mockRejectedValue(new Error("Unavailable"));
+  api.loginWithPassword.mockResolvedValue({ status: "authenticated", next_path: "/account", user });
+  renderPage("/login");
+  fillCredentials();
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  const retry = await screen.findByRole("button", { name: "Retry session check" });
+  retry.focus();
+  fireEvent.click(retry);
+  await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+  await screen.findByRole("button", { name: "Retry session check" });
+  const step = screen.getByRole("heading", { name: "Finish signing in" });
+  expect(step.contains(document.activeElement)).toBe(true);
+});
 
 it("returns a declined session to a fresh sign-in form with the same destination", async () => {
   refresh.mockRejectedValueOnce(new ApiError({ status: 401, message: "Sign in required." }));
@@ -781,7 +798,7 @@ it.each([
   ["callback", changedTerms, "Updates to our terms"],
   ["callback", { status: "legal_required", next_path: "/account", user }, "One more step"],
   ["verify", changedTerms, "Updates to our terms"],
-])("moves the focus and the browser title to the next step (%s, case %#)", async (flow, answer, title) => {
+])("moves the focus, and not the browser title, to the next step (%s, case %#)", async (flow, answer, title) => {
   document.title = "Sign In | Pandects";
   api.loginWithPassword.mockResolvedValue(answer);
   api.completeZitadelWebsiteAuth.mockResolvedValue(answer);
@@ -798,7 +815,6 @@ it.each([
   }
   const heading = await screen.findByRole("heading", { name: title });
   expect(heading.contains(document.activeElement)).toBe(true);
-  expect(document.title).toBe(`${title} | Pandects`);
-  cleanup();
+  // Analytics sends the browser title as the title of the page.
   expect(document.title).toBe("Sign In | Pandects");
 });

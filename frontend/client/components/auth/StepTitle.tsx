@@ -1,22 +1,13 @@
-import { useLayoutEffect, useRef } from "react";
+const focus = (node: HTMLElement | null) => node?.focus();
 
 /**
  * The title of a step that replaces a form the person just sent. The focus was
- * in that form, so it moves here, and a screen reader reads the title. The
- * browser title names the step until it closes.
+ * in that form, so it moves here, and a screen reader reads the title. Do not
+ * put it in an alert, which would read the title a second time.
  */
 export function StepTitle({ children }: { children: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    ref.current?.focus();
-    const pageTitle = document.title;
-    document.title = `${children} | Pandects`;
-    return () => {
-      document.title = pageTitle;
-    };
-  }, [children]);
   return (
-    <span ref={ref} tabIndex={-1} className="outline-hidden">
+    <span ref={focus} tabIndex={-1} className="outline-hidden">
       {children}
     </span>
   );
