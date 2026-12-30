@@ -329,9 +329,8 @@ def check_account_login_rate_limit(email_normalized: str) -> None:
     retry_after = _account_backoff_retry_after(account_login_key(email_normalized))
     if retry_after is None:
         return
-    _abort_rate_limited(
-        "Too many failed sign-in attempts for this account. Please retry shortly.",
-        retry_after=retry_after,
+    _abort_account_backoff(
+        "Too many failed sign-in attempts for this account.", retry_after=retry_after
     )
 
 

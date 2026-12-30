@@ -1,5 +1,5 @@
 import { lazy } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { createPath, Link, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { trackEvent } from "@/lib/analytics";
 import { AvatarInitial, useNavAuth } from "@/components/NavLinkParts";
@@ -12,7 +12,7 @@ export function AuthMenu() {
   const location = useLocation();
 
   // /account resolves the session too, so the public link is safe to use
-  // while the first session check is in flight.
+  // while the first session check is in flight. ProtectedRoute reads `next`.
   if (!user || !logout) {
     return (
       <Button
@@ -22,6 +22,7 @@ export function AuthMenu() {
       >
         <Link
           to="/account"
+          state={{ next: createPath(location) }}
           onClick={() => {
             trackEvent("nav_signin_click", { from_path: location.pathname, to_path: "/account" });
             trackEvent("auth_open", { from_path: location.pathname, kind: "link" });

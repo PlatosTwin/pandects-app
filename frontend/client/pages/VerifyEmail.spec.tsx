@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/client";
 
 const mocks = vi.hoisted(() => ({
   refresh: vi.fn(async () => undefined),
@@ -156,6 +157,23 @@ describe("VerifyEmail", () => {
     expect(document.activeElement).not.toBe(document.body);
     expect(mocks.resendEmailVerification).toHaveBeenLastCalledWith({ email: "a@example.com" });
     expect(screen.queryByText("Could not send the email")).toBeNull();
+    expect(screen.getByRole("link", { name: "Back to sign in" })).toBeTruthy();
+  });
+
+  it("closes the password form when the link does not work any more", async () => {
+    mocks.completeEmailVerification
+      .mockResolvedValueOnce({ status: "password_required", next_path: "/account" })
+      .mockRejectedValueOnce(
+        new ApiError({ status: 400, code: "verification_link_invalid", message: "This link expired, or it was already used or replaced." }),
+      );
+    await renderAt("/verify-email?user_id=u1&code=123");
+    for (const label of ["New password", "Confirm password"]) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value: "a-new-password-1" } });
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Set password and continue" }));
+    expect(await screen.findByText("This link expired, or it was already used or replaced.")).toBeTruthy();
+    expect(screen.queryByLabelText("New password")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Get a new email" }));
     expect(screen.getByRole("link", { name: "Back to sign in" })).toBeTruthy();
   });
 
