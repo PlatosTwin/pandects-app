@@ -146,6 +146,20 @@ for (const route of PRERENDER_ROUTES) {
   const json = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1];
   if (json) {
     const ids = JSON.parse(json)["@graph"].map((node) => node["@id"]);
+    const dataset = JSON.parse(json)["@graph"].find((node) => node["@type"] === "Dataset");
+    assert(Boolean(dataset) === (route.pathname === "/bulk-data"), `Wrong dataset markup on ${route.pathname}.`);
+    if (dataset) {
+      const example = html.match(/href="(\/sample\/[a-z0-9-]+\.csv)"/)?.[1];
+      assert(dataset.version === releases[0].version && dataset.dateModified === releaseDate
+        && dataset.temporalCoverage === "2000/.." && dataset.isAccessibleForFree
+        && dataset.license === `${PUBLIC_ORIGIN}/license/data`
+        && JSON.parse(json)["@graph"].some((node) => node.mainEntity?.["@id"] === dataset["@id"])
+        && dataset.description.includes(index.summary.processed_agreements.toLocaleString("en-US")),
+        "Wrong dataset release facts on Bulk Data.");
+      const files = dataset.distribution.map((file) => file.contentUrl);
+      assert(files.join() === [`https://bulk.pandects.org/dumps/${dumps[0].timestamp}.sql.gz`, PUBLIC_ORIGIN + example].join(),
+        "Wrong dataset files on Bulk Data.");
+    }
     assert(ids.every(Boolean) && new Set(ids).size === ids.length, `Invalid JSON-LD IDs for ${route.pathname}.`);
   }
   assert(!html.includes('<div id="root"></div>'), `${route.pathname} prerendered output has an empty root.`);
