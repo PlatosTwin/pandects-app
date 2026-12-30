@@ -793,6 +793,29 @@ describe("Favorites page", () => {
     expect(bar.className).toContain("[@media(height<32rem)]:static");
   });
 
+  it("uses the phone text size of the shared input in each text field, so iOS does not zoom in", async () => {
+    api.listFavorites.mockResolvedValue([fav({})]);
+    api.listFavoriteProjects.mockResolvedValueOnce([
+      { id: "p1", name: "Work", color: "blue", sort_order: 0, is_default: true, created_at: null },
+    ]);
+    api.listTags.mockResolvedValueOnce([{ id: "t", name: "Review", color: "blue", created_at: null }]);
+    await renderPage();
+    fireEvent.click(screen.getByLabelText("Select all visible favorites"));
+    const seen = new Set<string>();
+    for (const name of ["Edit project Work", "Open tag manager", "Edit tag Review", "Open filters", "Apply/remove tags", /^Add tags/]) {
+      fireEvent.click(await screen.findByRole("button", { name, hidden: true }));
+      for (const field of document.querySelectorAll<HTMLInputElement>("input:not([type=checkbox])")) {
+        const label = field.getAttribute("aria-label") ?? field.labels?.[0]?.textContent ?? "";
+        seen.add(label);
+        expect([label, field.classList.contains("text-base"), field.classList.contains("text-sm")]).toEqual([label, true, false]);
+      }
+    }
+    expect([...seen].sort()).toEqual([
+      "Acquirer filter", "Maximum year", "Minimum year", "New bulk tag name", "New project name", "New tag name",
+      "Project name for Work", "Tag name for Review", "Target filter",
+    ]);
+  });
+
   it("names the item of each row control for assistive technology", async () => {
     api.listFavorites.mockResolvedValue([
       fav({ id: "1", agreement_uuid: "a", context: { target: "Acme", acquirer: "Buyer" } }),

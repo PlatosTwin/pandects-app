@@ -148,7 +148,7 @@ export function TagsManager({
                               void handleSave();
                             }
                           }}
-                          className="h-11 text-sm sm:h-8"
+                          className="h-11 sm:h-8"
                           autoFocus
                         />
                         <div className="flex flex-wrap gap-1.5">

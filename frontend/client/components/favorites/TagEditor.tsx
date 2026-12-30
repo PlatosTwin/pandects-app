@@ -195,7 +195,7 @@ export function TagEditor({
                   if (!creating) void handleCreate();
                 }
               }}
-              className="h-11 text-sm sm:h-8"
+              className="h-11 sm:h-8"
             />
             <div className="flex flex-wrap items-center gap-1.5">
               <ColorPicker

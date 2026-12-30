@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CheckboxFilter } from "./CheckboxFilter";
+import { TextFilter } from "./TextFilter";
 
 const FIRMS = [
   "Cooley LLP", "Latham & Watkins LLP", "Wachtell, Lipton, Rosen & Katz", "White & Case LLP", "Wilson Sonsini Goodrich & Rosati",
@@ -106,4 +107,10 @@ it("announces the first name that loads from the server", async () => {
   const { input } = await openFilter({ options: [], asyncSearch: { loadOptions: async (query) => [`${query} Corp`, "Other"] } });
   fireEvent.change(input, { target: { value: "Acme" } });
   await waitFor(() => expect(announced()).toBe("Acme Corp"));
+});
+
+it("uses the phone text size of the shared input in the ID filters, so iOS does not zoom in", () => {
+  render(<TextFilter label="Agreement ID" value="" onCommit={vi.fn()} />);
+  const { classList } = screen.getByRole("textbox", { name: "Agreement ID" });
+  expect([classList.contains("text-base"), classList.contains("text-sm")]).toEqual([true, false]);
 });
