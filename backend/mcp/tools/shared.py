@@ -721,8 +721,8 @@ _PAYMENT_QUALIFIER = rf"""
         | (?:and|or) \s+ (?:[A-Z]{{0,3}}\$|\d|in\s+the\s+aggregate\b)
     ))
 """
-_MONEY_CONTINUATION = rf"""
-    (?i:
+_AFTER_AMOUNT = rf"""
+    (?:
         # "solely in cash" continues the amount, "fully vested shares" does not.
         (?:[a-z]{{2,24}}ly\s+)? {_PAYMENT_CLAUSE}
         | as | for | from | with | under | plus | less | minus
@@ -731,7 +731,7 @@ _MONEY_CONTINUATION = rf"""
         | each(?!\s+of\b)
         | otherwise\s+(?:due|payable) | aggregate\s+amount
         | is | are | was | were | has | have | shall | will | may | must | would | can
-        | cash(?!\s+settled\b) | value | paid(?!\s+up\b) | payable | received | due | deposited
+        | value | paid(?!\s+up\b) | payable | received | due | deposited
         | (?:representing|constituting|equall?ing)
           (?=\s+(?:approximately\s+)?\d+(?:\.\d+)?\s*(?:%|percent\b))
         | {_PAYMENT_QUALIFIER}
@@ -741,6 +741,14 @@ _MONEY_CONTINUATION = rf"""
           (?:fees?|price|deposit|premium|deductible|threshold|balance|cap|fine|penalty|budget|limit|
              consideration|reimbursement|bonus|allowance|installment|loan|payment|principal\s+amount)
         | {_DOLLAR_UNIT} | USD | CAD | AUD
+    )
+"""
+# "Cash" can end an amount or describe a counted noun. "500,000 cash at closing"
+# continues the amount, "100 cash awards" is a separate quantity.
+_MONEY_CONTINUATION = rf"""
+    (?i:
+        {_AFTER_AMOUNT}
+        | cash (?= \s*(?:$|[^\w\s]) | \s+{_AFTER_AMOUNT}\b(?!{_HYPHEN}) )
     )\b(?!{_HYPHEN}[^\W\d_])
 """
 _POSSIBLE_QUANTITY = r"[1-9]\d{2}(?:,\d{3}|[,\s]+0\d{2})*+(?:\.\d+)?+"
@@ -764,12 +772,15 @@ _MONEY_GROUP = rf"""
 # A four-digit year cannot start a grouped number. Possessive repeats
 # prevent a bad suffix from turning "$1 500xyz" into "$1".
 _MONEY_NUMBER = rf"(?:(?:\d{{4,}}+|\d{{1,3}}+(?:{_MONEY_GROUP})*+)(?:\.\d+)?|\.\d+)"
+# In "$20–30 million" the scale belongs to both numbers. A second dollar sign after
+# the dash often marks a subtraction, so those stay two amounts.
+_RANGE_END = rf"(?:[-‐‑‒–—]\s*{_MONEY_NUMBER}(?={_SCALE_SUFFIX}))?"
 _MONEY_RE = re.compile(
     rf"""
     # Keep "pay us $5" and "A $5 payment" distinct from US$5 and A$5.
     (?: \b (?: [ARS] | (?: U\.S\. | USD? | C | CAD? | (?:CDN|Cdn)\.?
                            | AUD? | NZD? | HKD? | SGD? | NT | MXN? ) \s* ) )?
-    \$ \s* {_MONEY_NUMBER}
+    \$ \s* {_MONEY_NUMBER} {_RANGE_END}
     {_SCALE_SUFFIX}?
     (?!\w|[.,]\d)
     |
@@ -782,7 +793,7 @@ _MONEY_RE = re.compile(
     )
     |
     # Do not retry long runs of grouped digits from every internal space.
-    (?<![\w.,]) (?! (?<=\d\s) \d{{3}} (?!\d) ) {_MONEY_NUMBER}
+    (?<![\w.,]) (?! (?<=\d\s) \d{{3}} (?!\d) ) {_MONEY_NUMBER} {_RANGE_END}
     {_DOLLAR_SUFFIX}
     """,
     re.VERBOSE,

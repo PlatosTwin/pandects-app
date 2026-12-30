@@ -560,7 +560,7 @@
           {
             "in": "query",
             "name": "text_query",
-            "description": "Case-insensitive literal section-text query. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators.",
+            "description": "Literal section-text query that ignores case and accents. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators.",
             "schema": {
               "type": "string",
               "default": null,
@@ -636,6 +636,7 @@
             "schema": {
               "type": "integer",
               "default": 1,
+              "maximum": 10000000,
               "example": 1
             },
             "required": false
@@ -2031,7 +2032,8 @@
             "name": "page",
             "schema": {
               "type": "integer",
-              "default": 1
+              "default": 1,
+              "maximum": 10000000
             },
             "required": false
           },
@@ -2584,7 +2586,7 @@
           {
             "in": "query",
             "name": "text_query",
-            "description": "Case-insensitive literal section-text query. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators.",
+            "description": "Literal section-text query that ignores case and accents. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators.",
             "schema": {
               "type": "string",
               "default": null,
@@ -2661,6 +2663,7 @@
             "schema": {
               "type": "integer",
               "default": 1,
+              "maximum": 10000000,
               "example": 1
             },
             "required": false
@@ -3034,6 +3037,7 @@
             "schema": {
               "type": "integer",
               "default": 1,
+              "maximum": 10000000,
               "example": 1
             },
             "required": false
@@ -3626,7 +3630,7 @@
           "auth"
         ],
         "operationId": "postAuthPasswordResetConfirm",
-        "summary": "Set a new password with a reset code",
+        "summary": "Set a new password with a reset code, sign out every browser and disconnect MCP apps",
         "responses": {
           "200": {
             "description": "Success",
@@ -5705,6 +5709,7 @@
           },
           "count_metadata": {
             "type": "object",
+            "description": "How total_count was computed: `mode` (exact/estimated), `method`, `planning_reliability`, `exact_count_requested`. When the total is approximate, `method` says what it is. `filtered_lower_bound` is a minimum. `fulltext_candidate_count` is a maximum: it counts the sections that contain the indexed words of a phrase in any order. `table_estimate` is a database estimate.",
             "additionalProperties": {}
           },
           "interpretation": {
@@ -8587,21 +8592,26 @@
               "authenticated",
               "legal_required",
               "verification_required",
+              "password_required",
               "mcp_token"
             ],
-            "description": "`authenticated` (session issued), `legal_required` (accept the terms via `/v1/auth/zitadel/finalize`), `verification_required` (check email), or `mcp_token` (`/v1/auth/zitadel/complete` in the MCP-token flow only)."
+            "description": "`authenticated` (session issued), `legal_required` (accept the terms via `/v1/auth/zitadel/finalize`), `verification_required` (check email), `password_required` (`/v1/auth/email/verify/confirm` only: send the same code again with a new `password`), or `mcp_token` (`/v1/auth/zitadel/complete` in the MCP-token flow only)."
           },
           "next_path": {
             "type": "string",
             "description": "Where the client goes next."
           },
           "user": {
-            "description": "Present for every status except `mcp_token`.",
+            "description": "Present for every status except `mcp_token` and `password_required`.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/AuthUser"
               }
             ]
+          },
+          "legal_documents_changed": {
+            "type": "boolean",
+            "description": "`status=legal_required` after a proven sign-in: true when the account accepted an earlier version of the legal documents. Absent in the sign-up answer."
           },
           "session_token": {
             "type": "string",
@@ -8691,6 +8701,10 @@
           },
           "password": {
             "type": "string"
+          },
+          "sign_out_only": {
+            "type": "boolean",
+            "description": "Send true after a `sign_out_incomplete` error to repeat only the sign-out. The password does not change again."
           }
         },
         "required": [
@@ -8708,6 +8722,10 @@
           },
           "code": {
             "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "description": "A new password for the account, 8 to 128 characters. Send it after a `password_required` answer."
           },
           "next": {
             "type": "string"

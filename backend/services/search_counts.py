@@ -88,6 +88,12 @@ def known_exact_count(cache_key: str) -> int | None:
     return search_count_store.get(f"{current_dump_version_token()}|{cache_key}")
 
 
+def remember_exact_count(cache_key: str, total: int) -> None:
+    """Keep an exact total that a page query already returned."""
+    if not unverified_dump_request():
+        search_count_store.set(f"{current_dump_version_token()}|{cache_key}", total)
+
+
 def cached_exact_query_count(query: object, *, cache_key: str | None) -> int:
     """Exact `COUNT(*)` for a search query, memoized per filter signature and dump.
 
@@ -115,5 +121,6 @@ __all__ = [
     "build_search_count_cache_key",
     "cached_exact_query_count",
     "known_exact_count",
+    "remember_exact_count",
     "search_count_store",
 ]

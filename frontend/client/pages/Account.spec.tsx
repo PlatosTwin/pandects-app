@@ -358,7 +358,9 @@ describe("Account page", () => {
     expect(screen.getByText("person@example.com")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2, name: "Profile" })).toBeTruthy();
     expect(screen.getByText(/revokes your API keys and MCP access/)).toBeTruthy();
-    expect(screen.getByText(/retains usage records, projects, favorites, and notes/)).toBeTruthy();
+    // The privacy policy lists the same kept items under "Account deletion".
+    expect(screen.getByText(/keeps your saved items, projects, tags, and notes, and your usage, page-view, session, sign-in, and legal acceptance records, including IP addresses/)).toBeTruthy();
+    expect(screen.getByText(/keeps your sign-up source, API key and connected AI app records, and AI app feedback/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
     await flush();
     const dialog = screen.getByRole("alertdialog");

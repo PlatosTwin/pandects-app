@@ -671,6 +671,58 @@ unreleased:
     removed 67 links that were not usable addresses. Each new source in metadata_sources names
     the AI model that judged it.
   tables: [agreements]
+- type: api
+  severity: minor
+  summary: 'REST and MCP keyword searches no longer fail with 503 when they reach their time limit.'
+  details: >
+    MariaDB can report the limit in a different way when it ends the full-text part of a
+    search. The API then answered "Database is unavailable". It now returns the page with the
+    fallback total, tries the second search plan, or returns the documented 422.
+- type: api
+  severity: notable
+  summary: 'The default total of a phrase search is exact more often, and an upper bound is marked as low reliability.'
+  details: >
+    For text_match_mode=phrase, GET /v1/sections and the MCP tool search_sections could
+    report the number of sections that contain the words of the phrase in any order. For
+    "S&P 500" that total was 21,455, and only 12 sections contain the phrase. The total is
+    now exact for rare phrases. For common phrases, count_metadata.method is still
+    fulltext_candidate_count, but planning_reliability is now low, not medium. Report that
+    total as a maximum, or send count_mode=exact to count the phrase itself.
+    That count can time out for a very common phrase.
+- type: api
+  severity: notable
+  summary: 'Phrase searches ignore accents, as the other match modes already do.'
+  details: >
+    In GET /v1/sections, GET /v1/search/agreements, and the MCP tool search_sections,
+    "Société Générale" and "societe generale" now find the same sections in every
+    text_match_mode. Before, a phrase had to have the same accents as the filing. The
+    snippet is now centered on an accented match, and matched_terms holds its spelling in the
+    filing. Before, matched_terms was empty for such a match. The focus_terms of the MCP
+    snippet tools ignore accents too. Letters such as ø, æ, and ł are still separate letters.
+- type: api
+  severity: notable
+  summary: 'Tax clause reads answer 404 for an agreement or section that is not served.'
+  details: >
+    GET /v1/agreements/{agreement_uuid}/tax-clauses and
+    GET /v1/sections/{section_uuid}/tax-clauses answered 200 with an empty list for an
+    unknown ID. They now answer 404, like the other reads of one agreement or section. The
+    MCP tools get_agreement_tax_clauses and get_section_tax_clauses return the not-found
+    error, not extraction_status not_extracted. A served record without tax clauses still
+    returns an empty list.
+- type: api
+  severity: minor
+  summary: 'The largest page value is 10,000,000.'
+  details: >
+    Paged REST endpoints and MCP tools now refuse a larger page with their normal validation
+    error. Before, a page too large for a database integer gave 503. The same maximum applies
+    to limit in the MCP tool get_counsel_catalog. No search has that many pages.
+- type: api
+  severity: minor
+  summary: 'MCP monetary_values keeps a range such as $20–30 million together.'
+  details: >
+    A range whose two numbers share one scale is now one expression. Before, the list held
+    only $20. A count of cash awards after an amount, as in "$1,000, 100 cash awards", no
+    longer becomes part of the amount.
 
 releases:
 - version: '2026-12-26'

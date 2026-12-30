@@ -724,7 +724,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set a new password with a reset code */
+        /** Set a new password with a reset code, sign out every browser and disconnect MCP apps */
         post: operations["postAuthPasswordResetConfirm"];
         delete?: never;
         options?: never;
@@ -1426,6 +1426,7 @@ export interface components {
             total_count: number;
             total_agreement_count?: number;
             total_count_is_approximate: boolean;
+            /** @description How total_count was computed: `mode` (exact/estimated), `method`, `planning_reliability`, `exact_count_requested`. When the total is approximate, `method` says what it is. `filtered_lower_bound` is a minimum. `fulltext_candidate_count` is a maximum: it counts the sections that contain the indexed words of a phrase in any order. `table_estimate` is a database estimate. */
             count_metadata: {
                 [key: string]: unknown;
             };
@@ -2153,14 +2154,16 @@ export interface components {
         };
         AuthFlowResponse: {
             /**
-             * @description `authenticated` (session issued), `legal_required` (accept the terms via `/v1/auth/zitadel/finalize`), `verification_required` (check email), or `mcp_token` (`/v1/auth/zitadel/complete` in the MCP-token flow only).
+             * @description `authenticated` (session issued), `legal_required` (accept the terms via `/v1/auth/zitadel/finalize`), `verification_required` (check email), `password_required` (`/v1/auth/email/verify/confirm` only: send the same code again with a new `password`), or `mcp_token` (`/v1/auth/zitadel/complete` in the MCP-token flow only).
              * @enum {string}
              */
-            status: "authenticated" | "legal_required" | "verification_required" | "mcp_token";
+            status: "authenticated" | "legal_required" | "verification_required" | "password_required" | "mcp_token";
             /** @description Where the client goes next. */
             next_path: string;
-            /** @description Present for every status except `mcp_token`. */
+            /** @description Present for every status except `mcp_token` and `password_required`. */
             user?: components["schemas"]["AuthUser"];
+            /** @description `status=legal_required` after a proven sign-in: true when the account accepted an earlier version of the legal documents. Absent in the sign-up answer. */
+            legal_documents_changed?: boolean;
             /** @description Session token; only with `status=authenticated` under bearer session transport. */
             session_token?: string;
             /** @description MCP access token (`status=mcp_token`). */
@@ -2190,10 +2193,14 @@ export interface components {
             user_id: string;
             code: string;
             password: string;
+            /** @description Send true after a `sign_out_incomplete` error to repeat only the sign-out. The password does not change again. */
+            sign_out_only?: boolean;
         };
         AuthEmailVerifyConfirmBody: {
             user_id: string;
             code: string;
+            /** @description A new password for the account, 8 to 128 characters. Send it after a `password_required` answer. */
+            password?: string;
             next?: string;
         };
         AuthEmailVerifyResendBody: {
@@ -2648,7 +2655,7 @@ export interface operations {
                 agreement_uuid?: string | null;
                 /** @description Filter to one section UUID. */
                 section_uuid?: string | null;
-                /** @description Case-insensitive literal section-text query. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators. */
+                /** @description Literal section-text query that ignores case and accents. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators. */
                 text_query?: string | null;
                 /** @description Text matching behavior. `phrase` preserves term order; `all_terms` requires every term; `any_terms` requires at least one term. */
                 text_match_mode?: "phrase" | "all_terms" | "any_terms";
@@ -3008,7 +3015,7 @@ export interface operations {
                 agreement_uuid?: string | null;
                 /** @description Filter to one section UUID. */
                 section_uuid?: string | null;
-                /** @description Case-insensitive literal section-text query. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators. */
+                /** @description Literal section-text query that ignores case and accents. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators. */
                 text_query?: string | null;
                 /** @description Text matching behavior. `phrase` preserves term order; `all_terms` requires every term; `any_terms` requires at least one term. */
                 text_match_mode?: "phrase" | "all_terms" | "any_terms";

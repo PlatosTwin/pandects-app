@@ -57,6 +57,7 @@ class _FakeZitadel:
     def __init__(self) -> None:
         self.email_verified = True
         self.calls: list[tuple[str | None, str]] = []
+        self.user_id = _ZITADEL_USER_ID
         self.sent_verification_emails = 0
         self._sessions_with_password: set[str] = set()
 
@@ -75,7 +76,12 @@ class _FakeZitadel:
         path = url[len(_ISSUER) :]
         self.calls.append((method, path))
         body = json_body or {}
-        if (method, path) == ("GET", f"/v2/users/{_ZITADEL_USER_ID}"):
+        if (method, path) == ("DELETE", f"/v2/users/{self.user_id}"):
+            return {}
+        if (method, path) == ("POST", "/v2/users/human"):
+            self.user_id = f"{self.user_id}-new"
+            return {"userId": self.user_id}
+        if (method, path) == ("GET", f"/v2/users/{self.user_id}"):
             return {
                 "user": {
                     "human": {
@@ -84,7 +90,7 @@ class _FakeZitadel:
                     }
                 }
             }
-        if (method, path) == ("POST", f"/v2/users/{_ZITADEL_USER_ID}/email/send"):
+        if (method, path) == ("POST", f"/v2/users/{self.user_id}/email/send"):
             self.sent_verification_emails += 1
             return {}
         if (method, path) == ("POST", "/v2/sessions"):
@@ -96,7 +102,7 @@ class _FakeZitadel:
             self._sessions_with_password.add("session-1")
             return {}
         if (method, path) == ("GET", "/v2/sessions/session-1"):
-            factors: dict[str, object] = {"user": {"id": _ZITADEL_USER_ID}}
+            factors: dict[str, object] = {"user": {"id": self.user_id}}
             if "session-1" in self._sessions_with_password:
                 factors["password"] = {"verifiedAt": "2026-01-01T00:00:00Z"}
             return {"session": {"factors": factors}}

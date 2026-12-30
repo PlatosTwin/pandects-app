@@ -396,7 +396,12 @@ def register_agreements_routes(
             agreement_uuid = agreement_uuid.strip()
             if agreement_uuid == "":
                 abort(400, description="Invalid agreement_uuid.")
-            return {"clauses": tax_clauses_service.tax_clause_rows(deps, agreement_uuid=agreement_uuid)}
+            clauses = tax_clauses_service.tax_clause_rows(deps, agreement_uuid=agreement_uuid)
+            if not clauses and not tax_clauses_service.tax_record_is_served(
+                deps, agreement_uuid=agreement_uuid
+            ):
+                abort(404)
+            return {"clauses": clauses}
 
     @sections_blp.route("/<string:section_uuid>/tax-clauses")
     class SectionTaxClausesResource(MethodView):
@@ -413,7 +418,12 @@ def register_agreements_routes(
             section_uuid = section_uuid.strip()
             if not SECTION_ID_RE.match(section_uuid):
                 abort(400, description="Invalid section_uuid.")
-            return {"clauses": tax_clauses_service.tax_clause_rows(deps, section_uuid=section_uuid)}
+            clauses = tax_clauses_service.tax_clause_rows(deps, section_uuid=section_uuid)
+            if not clauses and not tax_clauses_service.tax_record_is_served(
+                deps, section_uuid=section_uuid
+            ):
+                abort(404)
+            return {"clauses": clauses}
 
     def get_agreements_index() -> dict[str, object]:
         ctx = deps._current_access_context()

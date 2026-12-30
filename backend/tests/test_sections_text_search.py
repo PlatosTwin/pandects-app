@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import dataclasses
 import os
+import re
+import unicodedata
 import unittest
 from types import SimpleNamespace
 from typing import Any, cast
@@ -19,7 +21,7 @@ from sqlalchemy.orm import Query, Session
 from backend.core.config import bounded_statement, configure_auth_bind, configure_main_db
 from backend.core.deps import SectionsServiceDeps
 from backend.models.main_db import Agreements, LatestSectionsSearch, SectionTextSearch
-from backend.services.search_counts import build_search_count_cache_key
+from backend.services.search_counts import build_search_count_cache_key, search_count_store
 from backend.services.search_count_policy import sections_total_count_metadata
 from backend.services.sections_service import run_sections
 from backend.services.text_search_plans import (
@@ -48,6 +50,7 @@ from backend.core.text_search import (
     TEXT_SEARCH_MAX_STATEMENT_SECONDS,
     compile_boolean_text_query,
     compile_phrase_text_pattern,
+    compile_term_text_patterns,
 )
 
 
@@ -68,7 +71,7 @@ def _query_mock() -> MagicMock:
 
 def _chained_query() -> MagicMock:
     query = _query_mock()
-    for method in ("execution_options", "join", "filter", "order_by", "offset", "limit", "with_entities"):
+    for method in ("execution_options", "join", "filter", "order_by", "offset", "limit", "with_entities", "add_columns"):
         getattr(query, method).return_value = query
     query.all.return_value = []
     return query
@@ -113,6 +116,36 @@ def _fts_out_of_memory(statement: str = "SELECT 1") -> InternalError:
     in tests while a real overflow escaped as a 500.
     """
     return InternalError(statement, {}, Exception(128, "Table handler out of memory"))
+
+
+def _bounded(statement: str = "SELECT 1") -> str:
+    """The statement as the driver gets it when the query carries its own limit."""
+    bounded, _ = bounded_statement(
+        SimpleNamespace(dialect=SimpleNamespace(name="mysql")),
+        None,
+        statement,
+        (),
+        SimpleNamespace(execution_options={"max_statement_time": 4}),
+        False,
+    )
+    return bounded
+
+
+def _fts_interrupted(statement: str | None = None) -> InternalError:
+    """What the driver raises when the limit ends a query inside the FULLTEXT engine."""
+    return InternalError(
+        _bounded() if statement is None else statement,
+        {},
+        Exception(188, "Operation was interrupted by end user (probably kill command?)"),
+    )
+
+
+def _phrase_found(query: str, normalized_text: str) -> bool:
+    """Run the phrase check in Python, with the POSIX classes of MariaDB translated."""
+    pattern = compile_phrase_text_pattern(query)
+    for posix, python in (("[[:>:]]", r"\b"), ("[:alnum:]", r"\w")):
+        pattern = pattern.replace(posix, python)
+    return re.search(pattern, normalized_text, re.IGNORECASE) is not None
 
 
 class CompileBooleanTextQueryTests(unittest.TestCase):
@@ -208,19 +241,23 @@ class CompileBooleanTextQueryTests(unittest.TestCase):
             compile_boolean_text_query("it’s", "phrase")
 
     def test_phrase_pattern_preserves_order_and_supports_prefixes(self) -> None:
-        self.assertEqual(
-            compile_phrase_text_pattern("material adverse eff*"),
-            "[[:<:]]material[^[:alnum:]_]+adverse"
-            "[^[:alnum:]_]+eff[[:alnum:]_]*[[:>:]]",
-        )
+        for normalized_text, found in (
+            ("a material, adverse effect", True),
+            ("material adverse eff", True),
+            ("adverse material effect", False),
+            ("material and adverse effect", False),
+            ("material adverse side effect", False),
+        ):
+            with self.subTest(text=normalized_text):
+                self.assertEqual(_phrase_found("material adverse eff*", normalized_text), found)
 
     def test_phrase_pattern_requires_whole_token_boundaries(self) -> None:
-        pattern = compile_phrase_text_pattern("no shop")
-        self.assertEqual(
-            pattern,
-            "[[:<:]]no[^[:alnum:]_]+shop[[:>:]]",
-        )
-        self.assertNotEqual(pattern, "no[^[:alnum:]_]+shop")
+        for normalized_text, found in (
+            ("a “no-shop” clause", True), ("no shopping", False), ("piano shop", False),
+            ("x_no shop", False), ("no_shop", False), ("éno shop", False), ("no shopé", False),
+        ):
+            with self.subTest(text=normalized_text):
+                self.assertEqual(_phrase_found("no shop", normalized_text), found)
 
     def test_short_terms_require_phrase_context(self) -> None:
         self.assertEqual(
@@ -238,6 +275,68 @@ class CompileBooleanTextQueryTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             compile_boolean_text_query("the agreement", "all_terms")
+
+
+class AccentTests(unittest.TestCase):
+    """Phrases ignore accents, as MATCH does with the utf8mb4_unicode_ci column."""
+
+    def test_a_phrase_matches_the_same_words_with_and_without_accents(self) -> None:
+        for spellings in (
+            ("société générale", "societe generale"),
+            ("van cleef noël", "van cleef noel"),
+            ("sacré-cœur school", "sacre-coeur school"),
+            # İ becomes i and a combining dot in lower case.
+            ("borsa i̇stanbul", "borsa istanbul"),
+        ):
+            for query in spellings:
+                for normalized_text in spellings:
+                    with self.subTest(query=query, text=normalized_text):
+                        self.assertTrue(_phrase_found(query, f"shares of {normalized_text}, a company"))
+                        self.assertEqual(
+                            compile_boolean_text_query(query, "phrase"),
+                            compile_boolean_text_query(spellings[1], "phrase"),
+                        )
+
+    def test_letters_that_match_keeps_apart_stay_apart(self) -> None:
+        for query, normalized_text in (("soren berg", "søren berg"), ("societe generale", "sociétés générale")):
+            with self.subTest(query=query):
+                self.assertFalse(_phrase_found(query, normalized_text))
+
+    def test_an_accent_never_makes_a_stop_word_required(self) -> None:
+        self.assertEqual(compile_boolean_text_query("thé vert", "phrase"), "+vert")
+
+    def test_one_pattern_with_the_fast_boundary_checks_every_spelling(self) -> None:
+        # [[:<:]] before a character class makes MariaDB scan about ten times slower.
+        column = Table("section_text_search", MetaData(), Column("normalized_text", Text)).c.normalized_text
+        for query, mode in (
+            ("état major", "phrase"), ("500 index", "phrase"), ("œuvre d’art", "phrase"),
+            ("borrower’s cons*", "all_terms"), ("borrower’s cons*", "any_terms"),
+        ):
+            with self.subTest(query=query, mode=mode):
+                statement = select(column).where(
+                    build_section_text_match_expression(column, text_query=query, match_mode=mode)
+                ).compile(dialect=mysql.dialect())
+                self.assertEqual(str(statement).count("REGEXP"), 1)
+                pattern = list(statement.params.values())[-1]
+                self.assertTrue(pattern.startswith(r"\b"), pattern)
+                self.assertNotIn("[[:<:]]", pattern)
+
+    def test_the_excerpt_shows_and_names_the_accented_match(self) -> None:
+        from backend.services.snippets import text_match_patterns, text_match_snippet
+
+        filler = "Œuvre and İstanbul terms. "  # both change length when accents go
+        for original in ("Société Générale", "SOCIÉTÉ GÉNÉRALE", "Societe Generale", "Socie\u0301te\u0301 Générale"):
+            for query in ("societe generale", "Société Générale"):
+                for mode in ("phrase", "all_terms"):
+                    with self.subTest(original=original, query=query, mode=mode):
+                        snippet, matched = text_match_snippet(
+                            filler * 20 + original + ", as agent. " + filler * 20,
+                            patterns=text_match_patterns(query, mode),
+                            max_chars=120,
+                        )
+                        shown = unicodedata.normalize("NFC", original)
+                        self.assertEqual(" ".join(matched), shown)
+                        self.assertIn(shown + ", as agent", snippet)
 
 
 class TextMatchSnippetTests(unittest.TestCase):
@@ -435,9 +534,9 @@ class SnippetPageMarkerTests(unittest.TestCase):
 class SectionTextMatchExpressionTests(unittest.TestCase):
     def test_term_modes_verify_apostrophes_without_interpolating_user_text(self) -> None:
         column = Table("section_text_search", MetaData(), Column("normalized_text", Text)).c.normalized_text
-        for mode, params in (
-            ("all_terms", ["+borrower +cons*", "[[:<:]]borrower’s[[:>:]]"]),
-            ("any_terms", ["borrower cons*", "[[:<:]](?:borrower’s|cons[[:alnum:]_]*)[[:>:]]"]),
+        for mode, candidates in (
+            ("all_terms", "+borrower +cons*"),
+            ("any_terms", "borrower cons*"),
         ):
             with self.subTest(mode=mode):
                 predicate = build_section_text_match_expression(
@@ -447,7 +546,10 @@ class SectionTextMatchExpressionTests(unittest.TestCase):
                 self.assertIn("AGAINST (%s IN BOOLEAN MODE)", str(statement))
                 self.assertIn("REGEXP %s", str(statement))
                 self.assertNotIn("borrower", str(statement))
-                self.assertEqual(list(statement.params.values()), params)
+                self.assertEqual(
+                    list(statement.params.values()),
+                    [candidates, *compile_term_text_patterns("borrower’s cons*", mode)],
+                )
 
     def test_mysql_fulltext_query_is_parameterized(self) -> None:
         metadata = MetaData()
@@ -498,7 +600,7 @@ class SectionTextMatchExpressionTests(unittest.TestCase):
             list(compiled.params.values()),
             [
                 "+shop*",
-                "[[:<:]]no[^[:alnum:]_]+shop[[:alnum:]_]*[[:>:]]",
+                compile_phrase_text_pattern("no shop*"),
             ],
         )
 
@@ -1264,3 +1366,183 @@ class PhraseCountQueryShapeTests(unittest.TestCase):
             candidate_calls,
             "the counted query must retain the FULLTEXT candidate predicate",
         )
+
+
+class FulltextInterruptedTests(unittest.TestCase):
+    """The time limit reaches the client as error 188 inside the FULLTEXT engine."""
+
+    def setUp(self) -> None:
+        reset_text_plan_cache()
+
+    def tearDown(self) -> None:
+        reset_text_plan_cache()
+
+    def test_188_is_the_time_limit_only_on_a_statement_with_its_own_limit(self) -> None:
+        self.assertTrue(is_statement_timeout_error(_fts_interrupted()))
+        self.assertTrue(is_text_plan_exhausted_error(_fts_interrupted()))
+        self.assertFalse(is_text_plan_exhausted_error(_fts_interrupted("SELECT 1")))
+        # A KILL outside the FULLTEXT engine is error 1317, with or without a limit.
+        self.assertFalse(
+            is_text_plan_exhausted_error(
+                OperationalError(_bounded(), {}, Exception(1317, "Query execution was interrupted"))
+            )
+        )
+
+    def test_a_driver_error_keeps_the_limit_in_its_statement(self) -> None:
+        engine = create_engine("sqlite://")
+        mysql_connection = SimpleNamespace(dialect=SimpleNamespace(name="mysql"))
+
+        @event.listens_for(engine, "before_cursor_execute", retval=True)
+        def _bound(conn: object, *args: Any) -> tuple[str, object]:
+            return bounded_statement(mysql_connection, *args)
+
+        # SQLite rejects SET STATEMENT, so SQLAlchemy wraps a real driver error.
+        with engine.connect() as connection, self.assertRaises(OperationalError) as caught:
+            _ = connection.execute(select(1).execution_options(max_statement_time=4))
+        self.assertTrue(is_statement_timeout_error(_fts_interrupted(caught.exception.statement)))
+
+    def test_188_falls_back_to_the_other_plan(self) -> None:
+        query = _chained_query()
+        query.all.side_effect = [_fts_interrupted(), []]
+        result = run_sections(
+            _service_deps(query),
+            ctx=cast(Any, _CTX),
+            parsed_args=_parsed_args(text_query="consideration effect"),
+        )
+        self.assertEqual(result["results"], [])
+        self.assertEqual(query.all.call_count, 2)
+
+    def test_188_in_every_plan_is_the_documented_422(self) -> None:
+        for mode in ("phrase", "all_terms"):
+            with self.subTest(mode=mode):
+                reset_text_plan_cache()
+                query = _chained_query()
+                query.all.side_effect = _fts_interrupted()
+                with self.assertRaises(ValidationError) as caught:
+                    _ = run_sections(
+                        _service_deps(query),
+                        ctx=cast(Any, _CTX),
+                        parsed_args=_parsed_args(
+                            text_query="consideration effect", text_match_mode=mode
+                        ),
+                    )
+                self.assertEqual(
+                    caught.exception.messages, {"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]}
+                )
+
+    def test_188_in_the_count_keeps_the_page_and_its_fallback_total(self) -> None:
+        for mode in ("auto", "exact"):
+            with self.subTest(mode=mode):
+                reset_text_plan_cache()
+                query = _chained_query()
+                query.all.return_value = [{}] * 6
+                deps = _service_deps(query)
+                deps._cached_exact_query_count.side_effect = _fts_interrupted()
+                with patch("backend.services.sections_service.estimated_query_row_count", return_value=None):
+                    response = run_sections(
+                        deps,
+                        ctx=_CTX,
+                        parsed_args=_parsed_args(
+                            text_query="consideration effect", page_size=5, count_mode=mode
+                        ),
+                    )
+                self.assertEqual(response["count_metadata"]["method"], "filtered_lower_bound")
+                self.assertTrue(response["has_next"])
+
+    def test_a_kill_without_an_own_limit_stays_a_database_error(self) -> None:
+        query = _chained_query()
+        query.all.side_effect = _fts_interrupted("SELECT 1")
+        with self.assertRaises(InternalError):
+            _ = run_sections(
+                _service_deps(query),
+                ctx=cast(Any, _CTX),
+                parsed_args=_parsed_args(text_query="consideration effect"),
+            )
+
+
+class PhraseTotalTests(unittest.TestCase):
+    """The default total of a phrase search says what it counts."""
+
+    def setUp(self) -> None:
+        for reset in (reset_text_plan_cache, search_count_store.clear):
+            reset()
+            self.addCleanup(reset)
+
+    def _run(self, deps: MagicMock, **args: object) -> dict[str, Any]:
+        parsed_args = _parsed_args(**{"text_query": "S&P 500", "page_size": 5, **args})
+        return cast("dict[str, Any]", run_sections(deps, ctx=_CTX, parsed_args=parsed_args))
+
+    def test_the_fulltext_plan_carries_the_exact_phrase_total(self) -> None:
+        query, with_total = _chained_query(), _chained_query()
+        query.add_columns.return_value = with_total
+        query.all.side_effect = _statement_timeout()  # the date-ordered plan
+        with_total.all.return_value = [{"matched_total": 12}] * 6
+        deps = _service_deps(query)
+
+        response = self._run(deps)
+
+        self.assertEqual(response["total_count"], 12)
+        self.assertFalse(response["total_count_is_approximate"])
+        self.assertEqual(response["count_metadata"]["method"], "query_count")
+        deps._cached_exact_query_count.assert_not_called()
+        window = str(query.add_columns.call_args.args[0].compile(dialect=mysql.dialect()))
+        self.assertEqual(window, "count(*) OVER ()")
+
+    def test_few_candidates_are_recounted_as_a_phrase(self) -> None:
+        query = _chained_query()
+        query.all.return_value = [{}] * 6
+        deps = _service_deps(query)
+        deps._cached_exact_query_count.side_effect = [1431, 838]
+
+        response = self._run(deps)
+
+        self.assertEqual(response["total_count"], 838)
+        self.assertEqual(response["count_metadata"]["planning_reliability"], "high")
+
+    def test_a_recount_that_times_out_leaves_the_requested_exact_count_open(self) -> None:
+        query = _chained_query()
+        query.all.return_value = [{}] * 6
+        deps = _service_deps(query)
+        deps._cached_exact_query_count.side_effect = [1431, _statement_timeout(), 1431]
+        for _ in range(2):  # the second page view does not repeat the recount
+            self.assertEqual(self._run(deps)["count_metadata"]["method"], "fulltext_candidate_count")
+        self.assertEqual(deps._cached_exact_query_count.call_count, 3)
+
+        deps._cached_exact_query_count.side_effect = None
+        deps._cached_exact_query_count.return_value = 838
+        response = self._run(deps, count_mode="exact")
+
+        self.assertEqual((response["total_count"], response["total_count_is_approximate"]), (838, False))
+
+    def test_the_total_of_the_fulltext_plan_serves_the_other_pages(self) -> None:
+        query, with_total = _chained_query(), _chained_query()
+        query.add_columns.return_value = with_total
+        query.all.side_effect = _statement_timeout()
+        with_total.all.return_value = [{"matched_total": 12}] * 6
+        deps = _service_deps(query)
+        self.assertEqual(self._run(deps)["total_count"], 12)
+
+        # The other plan serves these pages, without a total of its own.
+        reset_text_plan_cache()
+        query.all.side_effect = None
+        for rows, args in (([{}] * 6, {"sort_by": "target"}), ([], {"page": 40})):
+            with self.subTest(args=args):
+                query.all.return_value = rows
+                response = self._run(deps, **args)
+                self.assertEqual((response["total_count"], response["total_count_is_approximate"]), (12, False))
+        deps._cached_exact_query_count.assert_not_called()
+
+    def test_many_candidates_are_an_upper_bound_of_low_reliability(self) -> None:
+        query = _chained_query()
+        query.all.return_value = [{}] * 6
+        deps = _service_deps(query)
+        deps._cached_exact_query_count.return_value = 21_455
+
+        response = self._run(deps)
+
+        deps._cached_exact_query_count.assert_called_once()
+        self.assertEqual(response["total_count"], 21_455)
+        self.assertTrue(response["total_count_is_approximate"])
+        self.assertEqual(response["count_metadata"]["method"], "fulltext_candidate_count")
+        self.assertEqual(response["count_metadata"]["planning_reliability"], "low")
+        self.assertIn("upper bound", " ".join(response["interpretation"]["notes"]))

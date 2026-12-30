@@ -247,6 +247,20 @@ def _bearer_challenge(*, error: str | None = None, description: str | None = Non
     return f"Bearer {', '.join(attrs)}"
 
 
+def _invalid_or_expired_token_error() -> McpAuthError:
+    return _auth_error(
+        status_code=401,
+        message="Invalid bearer token.",
+        www_authenticate=_bearer_challenge(
+            error="invalid_token",
+            description="The bearer access token is invalid or expired.",
+        ),
+        reason="expired_token",
+        action="relogin",
+        client_message="Your access token is invalid or expired. Sign in again and retry.",
+    )
+
+
 def _authenticate_pandects_access_token(token: str) -> McpPrincipal | None:
     try:
         active_keys = AuthOAuthSigningKey.query.filter_by(active=True).all()
@@ -272,6 +286,10 @@ def _authenticate_pandects_access_token(token: str) -> McpPrincipal | None:
                 public_key_pem=public_pem_from_private_pem(key.private_pem),
                 audience=mcp_resource_url(),
             )
+        except jwt.ExpiredSignatureError as exc:
+            # PyJWT checks the signature before the dates, so Pandects issued
+            # this token. The external provider has nothing to say about it.
+            raise _invalid_or_expired_token_error() from exc
         except Exception:
             continue
         subject = payload.get("sub")
@@ -427,17 +445,7 @@ def _decode_access_token(token: str) -> dict[str, object]:
             leeway=60,
         )
     except InvalidTokenError as exc:
-        raise _auth_error(
-            status_code=401,
-            message="Invalid bearer token.",
-            www_authenticate=_bearer_challenge(
-                error="invalid_token",
-                description="The bearer access token is invalid or expired.",
-            ),
-            reason="expired_token",
-            action="relogin",
-            client_message="Your access token is invalid or expired. Sign in again and retry.",
-        ) from exc
+        raise _invalid_or_expired_token_error() from exc
     if not isinstance(payload_obj, dict):
         raise _auth_error(
             status_code=401,
@@ -509,17 +517,7 @@ def _introspect_access_token(token: str) -> dict[str, object]:
         raise RuntimeError("MCP token introspection returned invalid data.")
     active = payload_obj.get("active")
     if active is not True:
-        raise _auth_error(
-            status_code=401,
-            message="Invalid bearer token.",
-            www_authenticate=_bearer_challenge(
-                error="invalid_token",
-                description="The bearer access token is invalid or expired.",
-            ),
-            reason="expired_token",
-            action="relogin",
-            client_message="Your access token is invalid or expired. Sign in again and retry.",
-        )
+        raise _invalid_or_expired_token_error()
     # Defense-in-depth: the JWT decode path validates `aud` via PyJWT; the
     # introspection path only sees what the AS returns, so re-check the
     # audience against the configured allowlist before trusting the payload.

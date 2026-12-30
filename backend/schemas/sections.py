@@ -13,6 +13,7 @@ from backend.schemas.labels import (
     pe_flag_description,
     pe_flag_field,
 )
+from backend.core.pagination import MAX_PAGING_VALUE
 from backend.core.text_search import compile_boolean_text_query, validate_text_query_syntax
 
 
@@ -276,7 +277,7 @@ class SectionsArgsSchema(Schema):
         ),
         metadata={
             "description": (
-                "Case-insensitive literal section-text query. A single trailing `*` "
+                "Literal section-text query that ignores case and accents. A single trailing `*` "
                 "on a word enables prefix matching. Boolean-looking punctuation is "
                 "tokenized as literal separators rather than interpreted as operators."
             ),
@@ -342,6 +343,7 @@ class SectionsArgsSchema(Schema):
     )
     page = fields.Int(
         load_default=1,
+        validate=validate.Range(max=MAX_PAGING_VALUE),
         metadata={"description": "1-based page number.", "example": 1},
     )
     page_size = fields.Int(
@@ -449,7 +451,18 @@ class SectionsResponseSchema(Schema):
     total_count = fields.Int(required=True)
     total_agreement_count = fields.Int(required=False)
     total_count_is_approximate = fields.Bool(required=True)
-    count_metadata = fields.Dict(required=True)
+    count_metadata = fields.Dict(
+        required=True,
+        metadata={
+            "description": (
+                "How total_count was computed: `mode` (exact/estimated), `method`, "
+                "`planning_reliability`, `exact_count_requested`. When the total is approximate, "
+                "`method` says what it is. `filtered_lower_bound` is a minimum. "
+                "`fulltext_candidate_count` is a maximum: it counts the sections that contain the "
+                "indexed words of a phrase in any order. `table_estimate` is a database estimate."
+            ),
+        },
+    )
     interpretation = fields.Dict(required=True)
     total_pages = fields.Int(required=True)
     has_next = fields.Bool(required=True)

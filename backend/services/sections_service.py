@@ -19,7 +19,7 @@ from backend.services.filtering import (
     join_indexed_label_sections,
 )
 from backend.core.deps import AccessContextProtocol, AgreementsDeps, SectionsServiceDeps
-from backend.services.search_counts import build_search_count_cache_key, known_exact_count
+from backend.services.search_counts import build_search_count_cache_key, known_exact_count, remember_exact_count
 from backend.services.dumps import current_dump_version_token
 from backend.services.search_count_policy import (
     estimated_query_row_count,
@@ -31,11 +31,11 @@ from backend.services.text_search_plans import (
     apply_section_text_join,
     budgeted_exact_count,
     build_section_text_candidate_expression,
+    build_section_text_phrase_expression,
     fetch_with_text_plan_race,
     is_text_plan_exhausted_error,
 )
 from backend.schemas.sections import SectionsArgsPayload
-from backend.core.text_search import compile_phrase_text_pattern
 from backend.models.main_db import (
     XML,
     expand_taxonomy_standard_ids_cached,
@@ -55,6 +55,12 @@ from backend.core.runtime_utils import (
 # Cache the exclusion probe by database and release. It scans agreements
 # and can find rows invalidated since the last section index rebuild.
 _INELIGIBLE_UUIDS_TTL_SECONDS = 60
+
+
+# The most candidates for which a phrase search also counts the phrase itself. The
+# recount reads pages that the candidate count just read, so it costs CPU but
+# almost no disk reads. Common phrases have more candidates and skip it.
+_PHRASE_RECOUNT_MAX_CANDIDATES = 2000
 
 
 class SectionIndexUnavailable(ServiceUnavailable):
@@ -120,9 +126,8 @@ def _sections_count_metadata_payload(
     planning_reliability = "high"
     if total_count_is_approximate:
         planning_reliability = (
-            "medium"
-            if count_method in {"table_estimate", "fulltext_candidate_count"}
-            else "low"
+            # The other methods are bounds, and the exact total can be far away.
+            "medium" if count_method == "table_estimate" else "low"
         )
     return {
         "mode": "estimated" if total_count_is_approximate else "exact",
@@ -211,7 +216,7 @@ def _sections_interpretation_payload(
             }
         )
         notes.append(
-            "Text search is case-insensitive and literal; a trailing `*` performs word-prefix matching."
+            "Text search ignores case and accents and is otherwise literal; a trailing `*` performs word-prefix matching."
         )
     if taxonomy_filters:
         notes.extend(TAXONOMY_FILTER_NOTES)
@@ -220,8 +225,9 @@ def _sections_interpretation_payload(
             notes.append("The count timed out. The total is a lower bound. Follow has_next to page through matches.")
         elif count_method == "fulltext_candidate_count":
             notes.append(
-                "The text count is a stable upper bound from indexed all-term candidates; "
-                "use count_mode=exact when phrase-filtered pagination certainty matters."
+                "The total is an upper bound. It counts the sections that contain the phrase's indexed "
+                "words in any order, so it can be far above the number of phrase matches. "
+                "Use count_mode=exact to count the phrase itself. That count can time out for a very common phrase."
             )
         else:
             notes.append("Counts are approximate under the current mode; use count_mode=exact when pagination certainty matters.")
@@ -378,8 +384,8 @@ def _section_id_query(
     text_count_query = candidate_query
 
     if phrase_mode:
-        phrase_expression = cast(Any, section_text_search.normalized_text).op("REGEXP")(
-            compile_phrase_text_pattern(cast(str, text_query))
+        phrase_expression = build_section_text_phrase_expression(
+            section_text_search.normalized_text, text_query=cast(str, text_query)
         )
         # Both plans select the same rows: the REGEXP is the authoritative phrase
         # filter, and the FULLTEXT predicate only narrows candidates ahead of it.
@@ -395,6 +401,11 @@ def _section_id_query(
     # candidate predicate: counting it means running the phrase REGEXP across the
     # whole corpus instead of across the phrase's candidates.
     count_query = q
+    page_query = q
+    if phrase_mode:
+        # This plan reads the text of every candidate and collects all matches before
+        # it can sort them, so the page can carry the exact total at no extra read.
+        page_query = q.add_columns(func.count().over().label("matched_total"))
     agreement_count_query = q.order_by(None).with_entities(latest.agreement_uuid).distinct()
     if (
         expanded_standard_ids
@@ -412,7 +423,7 @@ def _section_id_query(
             column="agreement_uuid",
         )
     return _SectionQueries(
-        page_query=q,
+        page_query=page_query,
         alternate_query=alternate_query,
         text_count_query=text_count_query,
         count_query=count_query,
@@ -476,6 +487,16 @@ def _section_total_count(
     )
     if counted_exactly:
         if use_candidates and queries.phrase_mode:
+            if cast(int, counted) <= _PHRASE_RECOUNT_MAX_CANDIDATES:
+                phrase_total = budgeted_exact_count(
+                    deps.db,
+                    cached_exact_query_count=deps._cached_exact_query_count,
+                    query=queries.count_query,
+                    cache_key=count_cache_key,
+                    failure_key=f"{count_cache_key}:phrase-recount",
+                )
+                if phrase_total is not None:
+                    return phrase_total, False, "query_count"
             return cast(int, counted), True, "fulltext_candidate_count"
         return cast(int, counted), False, "query_count"
 
@@ -626,6 +647,8 @@ def _select_section_page(
     item_rows = page_rows[:page_size]
     matched_total = row_mapping_as_dict(item_rows[0]).get("matched_total") if item_rows else None
     if isinstance(matched_total, int):
+        # Another sort order, or a page past the end, can come from a plan without it.
+        remember_exact_count(count_cache_key, matched_total)
         total_count, total_count_is_approximate, count_method = matched_total, False, "query_count"
     else:
         total_count, total_count_is_approximate, count_method = _section_total_count(

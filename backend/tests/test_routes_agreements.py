@@ -11,6 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.caching import clear_all_ttl_caches
+from backend.core.pagination import MAX_PAGING_VALUE
 from backend.schemas.public_api import AgreementResponseSchema
 
 from backend.tests.support.main_dataset import MainRoutesTestCase
@@ -1386,14 +1387,16 @@ class AgreementRoutesTests(MainRoutesTestCase):
         import contextlib
         import re
 
-        from sqlalchemy import and_, event, or_
+        from sqlalchemy import and_, event, func, or_
+
+        from backend.core.text_search import searchable_form
 
         def fake_match(column, *, against: str, in_boolean_mode: bool):
             # InnoDB splits a possessive and drops its short suffix. Keep
             # the service's literal checks in place after this broad scan.
             self.assertTrue(in_boolean_mode)
             words = re.findall(r"\w{3,}", against)
-            likes = [column.like(f"%{word}%") for word in words]
+            likes = [func.searchable_form(column).like(f"%{word}%") for word in words]
             return and_(*likes) if against.startswith("+") else or_(*likes)
 
         def regexp(pattern: str, value: str | None) -> bool:
@@ -1406,6 +1409,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
 
         def on_connect(dbapi_connection, _record) -> None:
             dbapi_connection.create_function("regexp", 2, regexp)
+            dbapi_connection.create_function("searchable_form", 1, searchable_form)
 
         @contextlib.contextmanager
         def active():
@@ -1427,6 +1431,49 @@ class AgreementRoutesTests(MainRoutesTestCase):
                 reset_text_plan_cache()
 
         return active()
+
+    def test_a_page_beyond_the_database_range_is_a_validation_error(self):
+        paths = ("/v1/sections", "/v1/search/agreements", "/v1/tax-clauses", "/v1/agreements-index")
+        for path in paths:
+            with self.subTest(path=path):
+                last = self.client.get(f"{path}?page={MAX_PAGING_VALUE}&page_size=100")
+                self.assertEqual((last.status_code, last.get_json()["results"]), (200, []))
+                # Each route keeps its own form of the validation error.
+                invalid = self.client.get(f"{path}?page=abc").status_code
+                for page in (MAX_PAGING_VALUE + 1, 2**63, 10**30):
+                    response = self.client.get(f"{path}?page={page}")
+                    assert_error(self, response, invalid, "validation_error")
+
+    def test_every_match_mode_ignores_accents_and_names_the_match(self):
+        self._seed_text_search_rows()
+        self.addCleanup(self._clear_text_search_rows)
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            for agreement, clause in (
+                ("a1", "Societe Generale is the agent."),
+                ("a2", "Notice goes to Société Générale."),
+            ):
+                conn.execute(
+                    text("UPDATE section_text_search SET normalized_text = :words WHERE agreement_uuid = :id"),
+                    {"words": clause.casefold(), "id": agreement},
+                )
+                conn.execute(
+                    text("UPDATE sections SET xml_content = :xml WHERE agreement_uuid = :id"),
+                    {"xml": f"<section><text>{clause}</text></section>", "id": agreement},
+                )
+
+        with self._sqlite_text_search():
+            for query in ("societe generale", "Société Générale"):
+                for mode in ("phrase", "all_terms", "any_terms"):
+                    for endpoint in ("sections", "search/agreements"):
+                        with self.subTest(endpoint=endpoint, mode=mode, query=query):
+                            params = {"text_query": query, "text_match_mode": mode}
+                            body = self.client.get(f"/v1/{endpoint}", query_string=params).get_json()
+                            rows = {row["agreement_uuid"]: row for row in body["results"]}
+                            self.assertEqual(set(rows), {"a1", "a2"})
+                    matched = {
+                        key: " ".join(row["matched_sections"][0]["matched_terms"]) for key, row in rows.items()
+                    }
+                    self.assertEqual(matched, {"a1": "Societe Generale", "a2": "Société Générale"})
 
     def test_search_requires_the_literal_apostrophe_before_pagination_and_counts(self):
         self._seed_text_search_rows()
@@ -1676,17 +1723,24 @@ class AgreementRoutesTests(MainRoutesTestCase):
             self._clear_text_search_rows()
 
     def test_search_agreements_text_query_too_expensive_is_a_422(self):
-        from sqlalchemy.exc import OperationalError
+        from sqlalchemy.exc import InternalError, OperationalError
 
-        timeout = OperationalError(
-            "SELECT 1", {}, Exception(1969, "Query execution was interrupted (max_statement_time exceeded)")
-        )
-        with patch(
-            "backend.services.agreements.search._search_agreements_by_text", side_effect=timeout
+        def interrupted(statement: str) -> InternalError:
+            return InternalError(statement, {}, Exception(188, "Operation was interrupted by end user"))
+
+        for error, status in (
+            (OperationalError("SELECT 1", {}, Exception(1969, "max_statement_time exceeded")), 422),
+            # The FULLTEXT engine reports the same limit as error 188.
+            (interrupted("SET STATEMENT max_statement_time=8 FOR SELECT 1"), 422),
+            (interrupted("SELECT 1"), 503),
         ):
-            res = self.app.test_client().get("/v1/search/agreements?text_query=material+adverse+effect")
-        self.assertEqual(res.status_code, 422)
-        self.assertIn("text_query", json.dumps(res.get_json()).lower())
+            with self.subTest(error=str(error)), patch(
+                "backend.services.agreements.search._search_agreements_by_text", side_effect=error
+            ):
+                res = self.app.test_client().get("/v1/search/agreements?text_query=material+adverse+effect")
+                self.assertEqual(res.status_code, status)
+                if status == 422:
+                    self.assertIn("text_query", json.dumps(res.get_json()).lower())
 
     def test_search_agreements_text_count_falls_back_to_lower_bound(self):
         self._seed_text_search_rows()
