@@ -153,6 +153,8 @@ Every node of the provision taxonomy, both packs in one table. An id never chang
 
 **Relationships**:
 - `section_taxonomy_labels.concept_id` → `taxonomy_nodes.node_id` (one-to-many)
+- `tax_clause_assignments.standard_id` → `taxonomy_nodes.node_id` (one-to-many)
+- `latest_sections_search_standard_ids.standard_id` → `taxonomy_nodes.node_id` (one-to-many)
 
 ### `section_taxonomy_labels`
 
@@ -205,7 +207,6 @@ Leaf level of the section taxonomy, the concepts of the `ma` pack: provisions, t
 
 **Relationships**:
 - `taxonomy_l3.parent_id` → `taxonomy_l2.standard_id` (many-to-one)
-- `latest_sections_search_standard_ids.standard_id` → `taxonomy_l3.standard_id` (one-to-many)
 
 ## Clause taxonomy (tax module)
 
@@ -238,7 +239,6 @@ Leaf level of the tax-module clause taxonomy: the concepts of the `tax` pack tha
 
 **Relationships**:
 - `tax_clause_taxonomy_l3.parent_id` → `tax_clause_taxonomy_l2.standard_id` (many-to-one)
-- `tax_clause_assignments.standard_id` → `tax_clause_taxonomy_l3.standard_id` (one-to-many)
 
 ### `tax_clause_assignments`
 
@@ -248,7 +248,7 @@ Taxonomy ids of the tax clauses. A clause has one row for each `tax.*` concept w
 
 **Relationships**:
 - `tax_clause_assignments.clause_uuid` → `clauses.clause_uuid` (many-to-one)
-- `tax_clause_assignments.standard_id` → `tax_clause_taxonomy_l3.standard_id` (many-to-one)
+- `tax_clause_assignments.standard_id` → `taxonomy_nodes.node_id` (many-to-one)
 
 ## Search denormalizations
 
@@ -273,7 +273,7 @@ Exploded one-row-per-(taxonomy node, section) form of `latest_sections_search.se
 
 **Relationships**:
 - `latest_sections_search_standard_ids.section_uuid` → `latest_sections_search.section_uuid` (many-to-one)
-- `latest_sections_search_standard_ids.standard_id` → `taxonomy_l3.standard_id` (many-to-one)
+- `latest_sections_search_standard_ids.standard_id` → `taxonomy_nodes.node_id` (many-to-one)
 
 ## Counsel
 

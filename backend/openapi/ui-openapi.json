@@ -1274,6 +1274,8 @@
             "schema": {
               "type": "integer",
               "default": 1,
+              "minimum": 0,
+              "maximum": 5,
               "example": 1
             },
             "required": false
@@ -1383,6 +1385,8 @@
             "schema": {
               "type": "integer",
               "default": 1,
+              "minimum": 0,
+              "maximum": 5,
               "example": 1
             },
             "required": false
@@ -1990,6 +1994,7 @@
           {
             "in": "query",
             "name": "count_mode",
+            "description": "`auto` can reuse a recent total. `exact` counts again. If the count times out, the total is approximate in both modes. Check count_metadata.",
             "schema": {
               "type": "string",
               "default": "auto",
@@ -2713,7 +2718,7 @@
         ],
         "operationId": "searchAgreements",
         "summary": "Search agreements with matched section previews",
-        "description": "Searches agreements with the same structured filters as `/v1/sections`, including taxonomy IDs and `text_query`, and returns one row per agreement. With `standard_id`, `section_uuid`, or `text_query`, an agreement matches when at least one of its latest sections matches them all; `match_count` counts those sections and `matched_sections` previews the first three in document order (with `text_query`, each snippet is centered on the match and `matched_terms` lists the matched text). Every row includes the full agreement metadata."
+        "description": "Searches agreements with the same structured filters as `/v1/sections`, including taxonomy IDs and `text_query`, and returns one row per agreement. With `standard_id`, `section_uuid`, or `text_query`, an agreement matches when at least one of its latest sections matches them all; `match_count` counts those sections and `matched_sections` previews the first three in document order (with `text_query`, each snippet is centered on the match and `matched_terms` lists the matched text). `text_query` searches section bodies, not headings. Every row includes the full agreement metadata."
       }
     },
     "/v1/taxonomy": {
@@ -6833,6 +6838,7 @@
           },
           "count_metadata": {
             "type": "object",
+            "description": "How total_count was computed: `mode` (exact/estimated), `method`, `planning_reliability`, `exact_count_requested`. When the total is approximate, `method` says what it is. `filtered_lower_bound` is a minimum. `table_estimate`, for a search without filters, is a database estimate.",
             "additionalProperties": {}
           },
           "total_pages": {
@@ -7160,7 +7166,7 @@
           },
           "count_metadata": {
             "type": "object",
-            "description": "How total_count was computed: `mode` (exact/estimated), `method`, `planning_reliability`, `exact_count_requested`. With `text_query`, a total too expensive to count in time is reported as a lower bound (`method: filtered_lower_bound`, `total_count_is_approximate: true`).",
+            "description": "How total_count was computed: `mode` (exact/estimated), `method`, `planning_reliability`, `exact_count_requested`. A total that takes too long to count is reported as a lower bound (`method: filtered_lower_bound`, `total_count_is_approximate: true`).",
             "additionalProperties": {}
           },
           "dump_version": {

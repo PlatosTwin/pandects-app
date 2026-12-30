@@ -11,15 +11,15 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-102 changes: 2 breaking, 48 notable, 52 minor.
+107 changes: 2 breaking, 48 notable, 57 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
-| API | 1 | 19 | 17 | 37 |
-| MCP | 1 | 19 | 22 | 42 |
-| Docs | – | 1 | 7 | 8 |
+| API | 1 | 19 | 19 | 39 |
+| MCP | 1 | 19 | 24 | 44 |
+| Docs | – | 1 | 8 | 9 |
 | Pipeline | – | 7 | 5 | 12 |
 
 ### Breaking (2)
@@ -262,7 +262,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (52)
+### Minor (57)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -330,6 +330,14 @@ the MCP surface. Machine-readable version:
 
   This applies to GET /v1/sections and GET /v1/search/agreements with a phrase in text_query, and to the MCP tool search_sections. Agreement search is the only one with a sort by value. Such a request can now return an exact total_count where it returned an approximate one before. A very common phrase can still take long or return 422.
 
+- **API:** A clause type search with a deal filter returns its total much sooner, and a slow count no longer fails the page.
+
+  GET /v1/sections with standard_id and another filter, such as year, could take most of a minute to count its results, and then answer 503. The count now checks the filter once for each agreement, not once for each section. The totals did not change. Every count in /v1/sections, /v1/search/agreements, and /v1/tax-clauses, and in the MCP tools search_sections and search_tax_clauses, now stops after 4 seconds. The page then returns a minimum, with total_count_is_approximate true and count_metadata.method filtered_lower_bound. This already applied to keyword searches. A tax clause search without filters returns an estimate instead of a minimum, with the method table_estimate. The server tries a count that timed out again after 2 minutes, not 15. With count_mode=exact, a section search also uses a total that the server already holds after a count timed out.
+
+- **API:** Error messages name the unknown ID, and the API reference gives the range of neighbor_sections.
+
+  A read of an unknown agreement or section still answers 404 with the code not_found. Its message now says that no agreement or section has this ID, not that the URL is wrong. neighbor_sections accepts 0 to 5, and its error message now uses that name. The 422 for a keyword search that is too broad now suggests a filing date range for a phrase, and rarer words or a phrase search for all_terms and any_terms.
+
 - **API:** GET /v1/agreements/{agreement_uuid}/reader-index gives anonymous callers the use count of each term.
 
   When is_redacted is true, each term has a new field, use_count: how often the whole agreement uses the term. The uses map still lists only the uses in visible text.
@@ -396,6 +404,14 @@ the MCP surface. Machine-readable version:
 
   recorded_at now ends in Z, because the time is in UTC, like the times in the API. A summary, detail, or suggestions text with a character that cannot be stored, such as NUL, now gets an invalid-arguments error. Before, the call failed with an internal error.
 
+- **MCP:** A password reset disconnects the MCP apps of the account.
+
+  After a password reset, an app must connect again and ask for consent again. An access token that an app already holds works until it expires. API keys keep working.
+
+- **MCP:** The MCP error for an unavailable database has data.retryable true.
+
+  The error -32004 with data.category database now tells the client to retry, as the error for a busy keyword search already did.
+
 - **MCP:** The MCP server answers every notification with 202 and no body.
 
   Only notifications/initialized did. Other notifications, such as notifications/cancelled, got HTTP 200 with a JSON-RPC error, which the protocol does not allow. A message without an id is a notification, so a request must send one.
@@ -449,6 +465,12 @@ the MCP surface. Machine-readable version:
   The schema described the column as an embedding used for semantic search. It is NULL in every row, and no search in the app, the API, or MCP uses it. The column stays, and its VECTOR type still needs MariaDB 11.7.1 or later. A release now stops if a column has no value in any row and the schema does not say so. The data did not change.
 
   **Tables:** `sections`
+
+- **Docs:** The bulk schema relates taxonomy labels to taxonomy_nodes.
+
+  tax_clause_assignments.standard_id and latest_sections_search_standard_ids.standard_id were related to the third taxonomy level only, but a label can be a node of another level. A join on that relationship lost those rows. Both now relate to taxonomy_nodes.node_id. The data did not change.
+
+  **Tables:** `tax_clause_assignments`, `latest_sections_search_standard_ids`
 
 - **Pipeline:** Release checks reject section labels without a matching section and agreement in the search index.
 

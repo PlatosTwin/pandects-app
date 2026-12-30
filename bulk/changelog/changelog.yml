@@ -757,6 +757,50 @@ unreleased:
     internal error.
 - type: api
   severity: minor
+  summary: 'A clause type search with a deal filter returns its total much sooner, and a slow count no longer fails the page.'
+  details: >
+    GET /v1/sections with standard_id and another filter, such as year, could take most of a
+    minute to count its results, and then answer 503. The count now checks the filter once for
+    each agreement, not once for each section. The totals did not change. Every count in
+    /v1/sections, /v1/search/agreements, and /v1/tax-clauses, and in the MCP tools
+    search_sections and search_tax_clauses, now stops after 4 seconds. The page then returns
+    a minimum, with total_count_is_approximate true and count_metadata.method
+    filtered_lower_bound. This already applied to keyword searches. A tax clause search without
+    filters returns an estimate instead of a minimum, with the method table_estimate. The
+    server tries a count that timed out again after 2 minutes, not 15. With count_mode=exact,
+    a section search also uses a total that the server already holds after a count timed out.
+- type: api
+  severity: minor
+  summary: 'Error messages name the unknown ID, and the API reference gives the range of neighbor_sections.'
+  details: >
+    A read of an unknown agreement or section still answers 404 with the code not_found. Its
+    message now says that no agreement or section has this ID, not that the URL is wrong.
+    neighbor_sections accepts 0 to 5, and its error message now uses that name. The 422 for a
+    keyword search that is too broad now suggests a filing date range for a phrase, and rarer
+    words or a phrase search for all_terms and any_terms.
+- type: mcp
+  severity: minor
+  summary: 'A password reset disconnects the MCP apps of the account.'
+  details: >
+    After a password reset, an app must connect again and ask for consent again. An access
+    token that an app already holds works until it expires. API keys keep working.
+- type: mcp
+  severity: minor
+  summary: 'The MCP error for an unavailable database has data.retryable true.'
+  details: >
+    The error -32004 with data.category database now tells the client to retry, as the error
+    for a busy keyword search already did.
+- type: docs
+  severity: minor
+  summary: 'The bulk schema relates taxonomy labels to taxonomy_nodes.'
+  details: >
+    tax_clause_assignments.standard_id and latest_sections_search_standard_ids.standard_id were
+    related to the third taxonomy level only, but a label can be a node of another level. A
+    join on that relationship lost those rows. Both now relate to taxonomy_nodes.node_id. The
+    data did not change.
+  tables: [tax_clause_assignments, latest_sections_search_standard_ids]
+- type: api
+  severity: minor
   summary: 'GET /v1/agreements/{agreement_uuid}/reader-index gives anonymous callers the use count of each term.'
   details: >
     When is_redacted is true, each term has a new field, use_count: how often the whole
