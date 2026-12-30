@@ -38,7 +38,13 @@ describe("favorites batch fetchers", () => {
     expect(result.a3).toBeNull();
   });
 
-  it("resolves a failed chunk or a missing map to nulls", async () => {
+  it("leaves out the agreements of a failed chunk, because null means no longer available", async () => {
+    apiPost.mockRejectedValueOnce(new Error("boom")).mockResolvedValueOnce({ agreements: {} });
+    const uuids = Array.from({ length: 501 }, (_, i) => `a${i}`);
+    expect(await fetchAgreementMetadataBatch(uuids)).toEqual({ a500: null });
+  });
+
+  it("resolves a failed section chunk or a missing map to nulls", async () => {
     apiPost.mockRejectedValueOnce(new Error("boom"));
     expect(await fetchSectionDetailsBatch(["s1"])).toEqual({ s1: null });
 

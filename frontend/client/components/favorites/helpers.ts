@@ -69,7 +69,7 @@ export function filterFavorites(
     activeProjectId: string | null;
     filter: Filter;
     filters: FavoriteFilters;
-    agreementByUuid: Record<string, AgreementMetadata | null>;
+    agreementByUuid: Partial<Record<string, AgreementMetadata | null>>;
   },
 ): Favorite[] {
   const yearMin = filters.yearMin.trim() ? Number(filters.yearMin) : null;
@@ -142,7 +142,7 @@ export function favoriteHref(fav: Favorite, from: string = "/favorites"): string
 
 export function favoriteHeading(
   fav: Favorite,
-  agreement: AgreementMetadata | null,
+  agreement: AgreementMetadata | null | undefined,
 ): string {
   const ctxTarget =
     agreement?.target ??

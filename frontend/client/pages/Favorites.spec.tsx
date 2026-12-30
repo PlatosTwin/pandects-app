@@ -495,7 +495,7 @@ describe("Favorites page", () => {
     let finish!: () => void;
     vi.mocked(fetchAgreementMetadataBatch)
       .mockResolvedValueOnce({ a, b: { ...a, agreement_uuid: "b" } })
-      .mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ a: null }); }))
+      .mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({}); }))
       .mockResolvedValueOnce({ a });
     const client = await renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Open filters" }));
@@ -508,6 +508,31 @@ describe("Favorites page", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Retry deal details" }));
     expect(screen.queryByText("No favorites match these filters")).toBeNull();
     expect(await screen.findByText("1 of 1 shown")).toBeTruthy();
+  });
+
+  it("settles a deal that is no longer available and keeps its row, note and remove action", async () => {
+    const a = { agreement_uuid: "a", year: 2021, acquirer: "Buyer", target: "Target", transaction_price_total: null };
+    vi.mocked(fetchAgreementMetadataBatch).mockResolvedValueOnce({ a, gone: null });
+    api.listFavorites.mockResolvedValue([
+      fav({ id: "1", agreement_uuid: "a", item_type: "agreement", item_uuid: "a" }),
+      fav({
+        id: "2", agreement_uuid: "gone", item_type: "agreement", item_uuid: "gone", note: "Read the escrow terms",
+        context: { target: "Old target", acquirer: "Old buyer" },
+      }),
+    ]);
+    await renderPage();
+    expect(await screen.findByText("This agreement is no longer available.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Old target — Old buyer" })).toBeTruthy();
+    expect(screen.getByText("Read the escrow terms")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Remove favorite" })).toHaveLength(2);
+    expect(screen.getAllByRole("link", { name: "Open" }).map((link) => link.getAttribute("href")))
+      .toEqual(["/agreements/a?from=%2Ffavorites"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Open filters" }));
+    fireEvent.change(screen.getByLabelText("Minimum year"), { target: { value: "2020" } });
+    fireEvent.keyDown(screen.getByLabelText("Minimum year"), { key: "Escape" });
+    expect(await screen.findByText("1 of 2 shown")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry deal details" })).toBeNull();
   });
 
   it.each(["Move", "Copy"])("%s keeps each batch's assignments after a late reconnect refresh", async (action) => {

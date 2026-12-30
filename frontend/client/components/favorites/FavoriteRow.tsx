@@ -82,7 +82,8 @@ export function FavoriteRow({
 }: {
   userId: string;
   fav: Favorite;
-  agreement: AgreementMetadata | null;
+  /** undefined = not known (yet), null = no longer available. */
+  agreement: AgreementMetadata | null | undefined;
   /** undefined = fetch pending, null = fetch failed. */
   sectionDetails: SectionDetails | null | undefined;
   selected: boolean;
@@ -100,7 +101,7 @@ export function FavoriteRow({
   const [pendingTags, setPendingTags] = useState<TagEdit[]>([]);
   const busy = rowBusy || note.saving || pendingTags.length > 0;
 
-  const href = favoriteHref(fav);
+  const href = agreement === null ? null : favoriteHref(fav);
   const excerptState = fav.item_type === "excerpt" ? { readerExcerpt: fav.id } : undefined;
   const heading = favoriteHeading(fav, agreement);
 
@@ -247,6 +248,11 @@ export function FavoriteRow({
           <h3 className="wrap-anywhere text-lg font-semibold leading-snug tracking-tight text-foreground sm:pr-36">
             {heading}
           </h3>
+          {agreement === null ? (
+            <p className="text-sm text-muted-foreground">
+              This agreement is no longer available.
+            </p>
+          ) : null}
 
           {fav.item_type === "tax_clause" && <TaxClausePreview fav={fav} />}
 
