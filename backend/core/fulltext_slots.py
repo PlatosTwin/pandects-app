@@ -49,8 +49,8 @@ FULLTEXT_SEARCH_SLOTS = max(
 )
 # How long a search waits for a slot before answering 503. A slot is held for the
 # text queries; the statements are each capped (2s, 4s, 8s and 20s budgets, so
-# up to about 54s for an agreement search whose first try hits a cold cache), so
-# this bounds the queue, not the search.
+# up to about 46s for an agreement search whose tries, count and preview all run
+# out of time), so this bounds the queue, not the search.
 FULLTEXT_SLOT_WAIT_SECONDS = max(0, int(os.environ.get("FULLTEXT_SLOT_WAIT_SECONDS", "8")))
 _SLOT_POLL_SECONDS = 0.25
 FULLTEXT_BUSY_MESSAGE = (
