@@ -1,7 +1,6 @@
 """Write what the pages of all agreements show, for the web server image.
 
-A crawler can then read every page without a request to the API or its
-database. ``.github/workflows/agreement-pages.yml`` runs this once for each data
+A crawler can then read every page without a request to the API. ``.github/workflows/agreement-pages.yml`` runs this once for each data
 release, on a copy of the public dump:
 
     python -m backend.scripts.export_agreement_pages <new folder>
@@ -17,6 +16,7 @@ import json
 import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from pathlib import Path
 from typing import Any, cast
 
@@ -83,7 +83,8 @@ def main(folder: Path) -> None:
     folder.mkdir(parents=True)
     uuids = write_lists(_app(), folder)
     print(f"PROGRESS 0/{len(uuids)}", flush=True)
-    with ProcessPoolExecutor(_WORKERS) as pool:
+    # A forked worker would share this process's database connection.
+    with ProcessPoolExecutor(_WORKERS, mp_context=get_context("spawn")) as pool:
         for done, _result in enumerate(pool.map(write_page, [folder] * len(uuids), uuids, chunksize=20), 1):
             if done % 1000 == 0:
                 print(f"PROGRESS {done}/{len(uuids)}", flush=True)

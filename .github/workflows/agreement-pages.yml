@@ -1,8 +1,8 @@
 name: Agreement Pages
 
 # Writes what the page of each agreement shows, once for each data release, and
-# deploys the frontend with it. A crawl of all pages then wakes neither the API
-# nor its database. It reads the release's public dump, not the live site.
+# deploys the frontend with it. A crawl of all pages then does not wake the API.
+# It reads the release's public dump, not the live site.
 # deploy-frontend.yml starts this when the last set is not for the release in
 # published-dumps.json, and takes the set from this workflow's last good run.
 
