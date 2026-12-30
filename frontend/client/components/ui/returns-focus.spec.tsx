@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useState, type ReactElement } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import { restoreFocus } from "@/lib/restore-focus";
 
@@ -97,4 +97,15 @@ it("prefers the dialog's own trigger, because Safari does not focus a clicked bu
   fireEvent.click(screen.getByText("Trigger"));
   fireEvent.keyDown(document.activeElement!, { key: "Escape" });
   await waitFor(() => expect(document.activeElement).toBe(screen.getByText("Trigger")));
+});
+
+it.each(Object.keys(KINDS))("does not focus the opener when the caller of a %s prevents the default", async (kind) => {
+  const onCloseAutoFocus = vi.fn((event: Event) => event.preventDefault());
+  const { opener, close } = show(kind, onCloseAutoFocus);
+  const focus = vi.spyOn(opener, "focus");
+  close();
+  await waitFor(() => expect(onCloseAutoFocus).toHaveBeenCalled());
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  expect(focus).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(document.body);
 });
