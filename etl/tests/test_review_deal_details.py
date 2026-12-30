@@ -677,9 +677,9 @@ class ApplyTests(unittest.TestCase):
         self.assertNotIn("for the owner", outcome)
 
     def test_a_stand_in_is_replaced_by_a_late_first_disclosure(self) -> None:
-        # Signed 2026-10-06, first disclosed 21 days later by the filing itself.
-        current = _current(announce_date=date(2026, 10, 6), filing_date=date(2026, 10, 27))
-        conn = self._conn(current, stand_in="2026-10-06")
+        # Signed 2026-02-06, first disclosed more than eight months later by the filing itself.
+        current = _current(announce_date=date(2026, 2, 6), filing_date=date(2026, 10, 27))
+        conn = self._conn(current, stand_in="2026-02-06")
         manifest = _manifest(filing_date="2026-10-27")
         outcome, _ = self._apply(conn, _judgment(manifest=manifest), manifest)
         self.assertEqual(self._update(conn)["announce_date"], "2026-10-27")

@@ -329,10 +329,11 @@ Price:
 - Private target or carve-out: the price includes assumed or repaid debt. Use the printed base
   purchase price, also on a cash-free, debt-free basis, or the debt-inclusive value the parties
   announce, and not the smaller amount that reaches the sellers. The stock leg is the printed
-  stock amount. A cash amount that a source prints is the cash leg. When none is printed, compute
-  the cash leg as that price less the other parts, but only when each other part (stock, notes,
-  rolled equity) has a printed amount or the price clause rules it out. When a part has no stated
-  size, do not compute cash: write null. Say in the notes what the sellers receive.
+  stock amount. The cash leg is the printed cash part of that price, never the net amount after
+  debt is repaid. When no source prints it, compute it as that price less the other parts, but
+  only when each other part (stock, notes, rolled equity) has a printed amount or the price clause
+  rules it out. When a part has no stated size, do not compute cash: write null. Say in the notes
+  what the sellers receive.
 - For every mixed deal, account for cash, stock, and assets. Write 0 only when the price
   clause rules out that leg. Cite the clause and give the zero high confidence. For example,
   if the entire price is cash and stock, write 0 for assets. If sellers also receive notes
@@ -981,7 +982,8 @@ class DealDetailsContract(Contract):
         if stand_in is not None and judged_announce is not None and judged_announce != stand_in:
             notes.append(
                 f"announce_date: the stored {stand_in.isoformat()} is the agreement date; apply replaces it only "
-                + "when yours is later, is not after the filing date and has high confidence "
+                + "when yours is later, has high confidence, and is not after the filing date or (unless the "
+                + "target is private) the closing date "
                 + f"(yours is {_stand_in_gap(stand_in, judged_announce)})"
             )
             filed = _as_date(filing)
