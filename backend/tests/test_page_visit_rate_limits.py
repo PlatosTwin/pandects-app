@@ -140,7 +140,7 @@ class PageVisitRateLimitTests(AuthDbTestCase):
             return None
 
         def sign_in_check() -> None:
-            check_account_login_rate_limit("reader@example.com")
+            check_account_login_rate_limit("reader@example.com", lambda: None)
 
         checks: dict[str, tuple[Callable[[], None], int]] = {
             "caller": (lambda: backend_app._check_rate_limit(_ANONYMOUS), 60),

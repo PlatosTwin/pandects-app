@@ -41,6 +41,12 @@ export const ActionEmail = ({
       </Link>
     </Section>
 
+    <ActionFooter year={year} />
+  </EmailLayout>
+);
+
+export const ActionFooter = ({ year }: { year: string }) => (
+  <>
     <Hr style={divider} />
 
     <Text style={note}>
@@ -53,7 +59,7 @@ export const ActionEmail = ({
     </Text>
 
     <Text style={footer}>© {year} Pandects</Text>
-  </EmailLayout>
+  </>
 );
 
 const titleStyle = {
@@ -64,19 +70,19 @@ const titleStyle = {
   margin: '0 0 10px',
 };
 
-const copy = {
+export const copy = {
   color: '#344964',
   fontSize: '14px',
   lineHeight: '22px',
   margin: '0',
 };
 
-const buttonSection = {
+export const buttonSection = {
   margin: '24px 0',
   textAlign: 'center' as const,
 };
 
-const button = {
+export const button = {
   backgroundColor: '#2563eb',
   color: '#ffffff',
   display: 'inline-block',
