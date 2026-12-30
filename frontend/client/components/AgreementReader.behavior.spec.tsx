@@ -1345,6 +1345,34 @@ describe("AgreementReader notes on unsaved passages", () => {
     expect(mocks.upsertFavorite).toHaveBeenCalledOnce();
   });
 
+  it("closes on one Escape when it opened again before its closing animation ended", async () => {
+    const computed = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      const style = computed(element, pseudo);
+      // Radix keeps the style and reads the animation of each state from it.
+      return element.getAttribute("role") === "dialog" ? new Proxy(style, { get: (target, key) => {
+        const value = key === "animationName" ? element.getAttribute("data-state") : Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : value;
+      } }) : style;
+    });
+    mocks.user = { id: "reader" };
+    storeNewExcerpts();
+    render(<Toaster />);
+    renderReader("/agreements/A");
+    await documentRendered();
+    selectReaderText();
+    fireEvent.click(await screen.findByRole("button", { name: "Pin to top" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save pinned excerpt" }));
+    save();
+    await screen.findByText("Excerpt saved");
+    // Still on the page, on its way out.
+    expect(document.querySelector('[role="dialog"][data-state="closed"]')).toBeTruthy();
+    fireEvent.click(document.querySelector('[aria-label="View saved excerpt"]')!);
+    await waitFor(() => expect(document.querySelector('[role="dialog"][data-state="open"]')).toBeTruthy());
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(document.querySelector('[role="dialog"][data-state="open"]')).toBeNull();
+  });
+
   it("tries again with the same id after the dialog closed on a failed save", async () => {
     mocks.user = { id: "reader" };
     mocks.upsertFavorite.mockRejectedValueOnce(new Error("offline")).mockImplementation(savedExcerpt);
