@@ -723,6 +723,14 @@ unreleased:
     A range whose two numbers share one scale is now one expression. Before, the list held
     only $20. A count of cash awards after an amount, as in "$1,000, 100 cash awards", no
     longer becomes part of the amount.
+- type: mcp
+  severity: minor
+  summary: 'MCP submit_feedback returns recorded_at with its time zone.'
+  details: >
+    recorded_at now ends in Z, because the time is in UTC, like the times in the API.
+    A summary, detail, or suggestions text with a character that cannot be stored,
+    such as NUL, now gets an invalid-arguments error. Before, the call failed with an
+    internal error.
 
 releases:
 - version: '2026-12-26'

@@ -4854,7 +4854,8 @@ class McpTests(McpFixtureCase):
             self.assertEqual(row.tool_name, "search_sections")
             self.assertEqual(row.severity, "medium")
             self.assertEqual(row.context, {"concept": "ticking fee"})
-            self.assertIsNotNone(row.created_at)
+            # The column holds UTC. A client reads a time with no zone as local time.
+            self.assertEqual(payload["recorded_at"], f"{row.created_at.isoformat()}Z")
 
     def test_submit_feedback_defaults_optional_fields(self):
         from backend.models import McpFeedback
@@ -4884,6 +4885,14 @@ class McpTests(McpFixtureCase):
         error = res.get_json()["error"]
         self.assertEqual(error["code"], -32602)
         self.assertIn("summary must contain non-whitespace text", error["message"])
+
+    def test_submit_feedback_rejects_text_that_cannot_be_stored(self):
+        for field in ("summary", "detail", "suggestions"):
+            for value in ("A\x00B", "A\ud800B"):
+                with self.subTest(field=field, value=ascii(value)):
+                    arguments = {"summary": "s", "detail": "d", "category": "other", field: value}
+                    response = self._call_tool("submit_feedback", arguments)
+                    self.assertIn(f"{field} has an invalid character.", response.get_data(as_text=True))
 
     def test_submit_feedback_rejects_oversized_and_invalid_arguments(self):
         overlong = self._call_tool(
