@@ -8,20 +8,23 @@ import { DraftOwnerContext } from "@/hooks/use-draft-owner";
 
 const state = vi.hoisted(() => ({
   status: "anonymous",
+  user: { id: "first", email: "first@example.com" },
   mobile: false,
   submit: vi.fn(),
   toast: vi.fn(),
   retrySession: vi.fn(),
 }));
-vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ status: state.status, retrySession: state.retrySession }) }));
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ status: state.status, user: state.user, retrySession: state.retrySession }) }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => state.mobile }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: state.toast }) }));
 vi.mock("@/lib/auth-api", () => ({ flagAsInaccurate: state.submit }));
 
 const path = "/search?year=2024#section";
 
-// Drafts last as long as the tab. A new account per test keeps the tests apart.
-let account = 0;
+const account = 0;
+function signIn(id: string) {
+  state.user = { id, email: `${id}@example.com` };
+}
 function report(owner: number, section = "part") {
   return (
     <MemoryRouter initialEntries={[path]}>
@@ -48,7 +51,7 @@ function openReport(status: string, mobile: boolean) {
 
 afterEach(() => {
   cleanup();
-  account += 2;
+  signIn("first");
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
@@ -57,6 +60,7 @@ describe.each([true, false])("report an issue (mobile=%s)", (mobile) => {
   it("discards an unsent report when the account changes", () => {
     const { page } = openReport("authenticated", mobile);
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "personal notes" } });
+    signIn("second");
     page.rerender(report(account + 1));
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Report an issue" }));
@@ -161,11 +165,19 @@ describe.each([true, false])("report an issue (mobile=%s)", (mobile) => {
     expect(text()).toBe("");
   });
 
-  it("never shows one account's draft to the next account, even after the button unmounts", () => {
+  it("never shows one account's draft to the next account, even when the owner number starts again", () => {
     const { page } = openReport("authenticated", mobile);
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "personal notes" } });
     page.unmount();
-    render(report(account + 1));
+    // The app-level error screen remounts the session, so the count of owners starts again.
+    signIn("second");
+    const next = render(report(account));
+    fireEvent.click(screen.getByRole("button", { name: "Report an issue" }));
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("");
+    next.unmount();
+    // The first account's text is gone, not stored for its next session.
+    signIn("first");
+    render(report(account));
     fireEvent.click(screen.getByRole("button", { name: "Report an issue" }));
     expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("");
   });

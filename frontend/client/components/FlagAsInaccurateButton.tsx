@@ -25,6 +25,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { flagAsInaccurate, type FlagInaccurateSource } from "@/lib/auth-api";
 import { useToast } from "@/hooks/use-toast";
 import { buildLoginPathWithNext } from "@/lib/auth-next";
+import type { AuthUser } from "@/lib/auth-types";
 import { errorMessage, isApiError } from "@/lib/api/client";
 
 const ISSUE_OPTIONS = [
@@ -55,15 +56,16 @@ interface ReportDraft {
 
 const EMPTY_DRAFT: ReportDraft = { message: "", requestFollowUp: false, issues: [] };
 
-// Unsent reports in this tab. They outlive the button, which unmounts when a
-// phone menu closes or the results change. The key holds the draft owner: that
-// number changes with every account, so no other account can reach a draft.
-const drafts = new Map<string, ReportDraft>();
+// Unsent reports in this tab, by item. They outlive the button, which unmounts
+// when a phone menu closes or the results change. The signed-in session's user
+// object holds them: another account has its own object, and the browser frees
+// the drafts with the session.
+const drafts = new WeakMap<AuthUser, Map<string, ReportDraft>>();
 
 export function FlagAsInaccurateButton(props: FlagAsInaccurateButtonProps) {
   const owner = useDraftOwner();
-  const draftKey = [owner, props.source, props.agreement_uuid, props.section_uuid].join(":");
-  return <IssueReport key={draftKey} draftKey={draftKey} {...props} />;
+  const item = [props.source, props.agreement_uuid, props.section_uuid].join(":");
+  return <IssueReport key={`${owner}:${item}`} item={item} {...props} />;
 }
 
 function IssueReport({
@@ -73,9 +75,9 @@ function IssueReport({
   className,
   tooltipSide = "bottom",
   label = "Report an issue",
-  draftKey,
-}: FlagAsInaccurateButtonProps & { draftKey: string }) {
-  const { status, retrySession } = useAuth();
+  item,
+}: FlagAsInaccurateButtonProps & { item: string }) {
+  const { status, user, retrySession } = useAuth();
   const location = useLocation();
   const { toast } = useToast();
   const isMobile = useIsMobile();
@@ -91,12 +93,12 @@ function IssueReport({
   const canSubmit = isLoggedIn && draft.issues.length > 0 && !submitting;
   const editDraft = (patch: Partial<ReportDraft>) => {
     const next = { ...draft, ...patch };
-    drafts.set(draftKey, next);
+    if (user) drafts.set(user, (drafts.get(user) ?? new Map<string, ReportDraft>()).set(item, next));
     setDraft(next);
   };
   const handleOpenChange = (nextOpen: boolean) => {
     setIsOpen(nextOpen);
-    if (nextOpen) setDraft(drafts.get(draftKey) ?? EMPTY_DRAFT);
+    if (nextOpen) setDraft((user && drafts.get(user)?.get(item)) ?? EMPTY_DRAFT);
     else setSubmitError(null);
   };
 
@@ -120,7 +122,7 @@ function IssueReport({
         request_follow_up: draft.requestFollowUp,
         issue_types: draft.issues,
       });
-      drafts.delete(draftKey);
+      if (user) drafts.get(user)?.delete(item);
       toast({
         title: "Flag submitted",
         description:
@@ -224,7 +226,7 @@ function IssueReport({
                           editDraft({
                             issues: value === true
                               ? [...draft.issues, option]
-                              : draft.issues.filter((item) => item !== option),
+                              : draft.issues.filter((issue) => issue !== option),
                           });
                         }}
                       />
