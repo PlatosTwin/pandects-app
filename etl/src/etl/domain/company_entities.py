@@ -30,9 +30,17 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Literal
 
+from etl.domain.going_public import (
+    NOT_SHELLS,
+    OTHER_SHELLS,
+    REVERSE_MERGERS,
+    SAME_BUSINESS_CIKS,
+    SPAC_NAME_RE,
+)
+
 Side = Literal["target", "acquirer"]
 SIDES: tuple[Side, Side] = ("target", "acquirer")
-Method = Literal["filer", "filer_variant", "filer_former", "name_of_filer", "name", "shared_name"]
+Method = Literal["filer", "filer_variant", "filer_former", "successor", "name_of_filer", "name", "shared_name"]
 
 # The identity_key column is this wide. A longer name is a list of parties that
 # was not split, so it is left out and reported.
@@ -308,23 +316,87 @@ def _former_name_parties(parties: list[tuple[Side, int, str]], cik: int) -> dict
     return found if len({side for side, _ in found}) == 1 else {}
 
 
-def _parties(rows: Iterable[Mapping[str, object]]) -> tuple[list[_Party], list[tuple[str, Side, str]]]:
+_OTHER_SHELL_KEYS = frozenset(_variant_key(name) for name in OTHER_SHELLS)
+
+
+_NOT_SHELL_KEYS = frozenset(_variant_key(name) for name in NOT_SHELLS)
+
+
+def _is_shell_name(name: str) -> bool:
+    if _variant_key(name) in _NOT_SHELL_KEYS:
+        return False
+    return bool(SPAC_NAME_RE.search(name)) or _variant_key(name) in _OTHER_SHELL_KEYS
+
+
+def _filing_parties(row: Mapping[str, object]) -> list[tuple[Side, int, str, str]]:
+    """(side, position, name, part) of every party of one agreement."""
+    return [
+        (side, position, name, part)
+        for side in SIDES
+        for position, (name, part) in enumerate(split_parties(row.get(side), side))
+    ]
+
+
+def _confirmations(
+    named: list[tuple[Side, int, str, str]], filer_name: str, cik: int | None
+) -> dict[tuple[Side, int], Method]:
+    if not cik:
+        return {}
+    names_of: list[tuple[Side, int, str]] = [(side, position, name) for side, position, name, _ in named]
+    return _confirmed_filer(names_of, filer_name) or _former_name_parties(names_of, cik)
+
+
+def _closed(row: Mapping[str, object]) -> bool:
+    return str(row.get("deal_status") or "complete") == "complete"
+
+
+def _going_public(
+    rows: list[Mapping[str, object]],
+) -> tuple[set[tuple[str, int]], dict[str, tuple[Side, str]]]:
+    """The old companies, as (name key, filer number), and each deal's business.
+
+    After these deals the filer number stands for the business, so no party with
+    an old company's name takes it (see `etl.domain.going_public`).
+    """
+    old: set[tuple[str, int]] = set()
+    found: list[tuple[str, int, Side, str]] = []
+    for row in rows:
+        uuid = str(row["agreement_uuid"])
+        cik = _cik(row.get("filing_company_cik"))
+        if not cik or not _closed(row):
+            continue
+        named = _filing_parties(row)
+        old_side: Side | None = REVERSE_MERGERS.get(uuid)
+        if old_side is None:
+            confirmed = _confirmations(named, str(row.get("filing_company_name") or "").strip(), cik)
+            if any(side == "acquirer" and (side, position) in confirmed and _is_shell_name(name)
+                   for side, position, name, _ in named):
+                old_side = "acquirer"
+        if old_side is None:
+            continue
+        old.update((name_key(name), cik) for side, _, name, _ in named if side == old_side)
+        others = [name_key(name) for side, _, name, _ in named if side != old_side]
+        if len(others) == 1:
+            found.append((uuid, cik, "target" if old_side == "acquirer" else "acquirer", others[0]))
+    # A shell that bought two businesses does not say which of them its number is.
+    names_of_cik: defaultdict[int, set[str]] = defaultdict(set)
+    for _, cik, _, key in found:
+        if (key, cik) not in old:
+            names_of_cik[cik].add(key)
+    return old, {uuid: (side, key) for uuid, cik, side, key in found if len(names_of_cik[cik]) == 1}
+
+
+def _parties(rows: list[Mapping[str, object]]) -> tuple[list[_Party], list[tuple[str, Side, str]]]:
+    old_companies, businesses = _going_public(rows)
     parties: list[_Party] = []
     skipped: list[tuple[str, Side, str]] = []
     for row in rows:
         uuid = str(row["agreement_uuid"])
-        named: list[tuple[Side, int, str, str]] = [
-            (side, position, name, part)
-            for side in SIDES
-            for position, (name, part) in enumerate(split_parties(row.get(side), side))
-        ]
+        named = _filing_parties(row)
         filer_name = str(row.get("filing_company_name") or "").strip()
         cik = _cik(row.get("filing_company_cik"))
-        confirmed: dict[tuple[Side, int], Method] = {}
-        if cik:
-            names_of: list[tuple[Side, int, str]] = [(side, position, name) for side, position, name, _ in named]
-            confirmed = _confirmed_filer(names_of, filer_name) or _former_name_parties(names_of, cik)
-        closed = str(row.get("deal_status") or "complete") == "complete"
+        confirmed = _confirmations(named, filer_name, cik)
+        closed = _closed(row)
         sale = closed and row.get("deal_type") != "asset_acquisition"
         targets = sum(side == "target" for side, _, _, _ in named)
         filer_key = _variant_key(filer_name)
@@ -334,6 +406,13 @@ def _parties(rows: Iterable[Mapping[str, object]]) -> tuple[list[_Party], list[t
                 skipped.append((uuid, side, name))
                 continue
             method = confirmed.get((side, position))
+            party_cik = cik if method else None
+            party_filer = filer_name[:1024] if method else None
+            became_public = businesses.get(uuid) == (side, key)
+            if cik and (key, cik) in old_companies:
+                method, party_cik, party_filer = "name", None, None
+            elif became_public:
+                method, party_cik, party_filer = "successor", cik, filer_name[:1024]
             parties.append(
                 _Party(
                     agreement_uuid=uuid,
@@ -343,11 +422,12 @@ def _parties(rows: Iterable[Mapping[str, object]]) -> tuple[list[_Party], list[t
                     raw_name=part[:1024],
                     key=key,
                     filed=str(row.get("filing_date") or "")[:10],
-                    cik=cik if method else None,
+                    cik=party_cik,
                     method=method,
-                    filer_name=filer_name[:1024] if method else None,
+                    filer_name=party_filer,
                     whole_target=side == "target" and targets == 1 and part == name,
-                    sold=sale and side == "target" and targets == 1 and part == name,
+                    # Going public is not a sale of the business.
+                    sold=sale and not became_public and side == "target" and targets == 1 and part == name,
                     counterparties=frozenset(name_key(other) for s, _, other, _ in named if s != side),
                     buyer_group=side == "acquirer" and bool(_SOLD_BUSINESS_RE.search(name)),
                     near_filer_cik=(
@@ -403,7 +483,8 @@ def _names_on_both_sides(parties: list[_Party], ciks_of_name: Mapping[str, set[i
         matched: list[tuple[_Party, int]] = []
         for party in group:
             found = ciks_of_name.get(party.key, set())
-            cik = party.cik or (next(iter(found)) if len(found) == 1 else None)
+            own = SAME_BUSINESS_CIKS.get(party.cik, party.cik) if party.cik else None
+            cik = own or (next(iter(found)) if len(found) == 1 else None)
             if cik:
                 matched.append((party, cik))
         for side in SIDES:
@@ -420,7 +501,7 @@ def build_company_entities(rows: Iterable[Mapping[str, object]]) -> CompanyEntit
     ciks_of_name: defaultdict[str, set[int]] = defaultdict(set)
     for party in parties:
         if party.cik:
-            ciks_of_name[party.key].add(party.cik)
+            ciks_of_name[party.key].add(SAME_BUSINESS_CIKS.get(party.cik, party.cik))
 
     unsafe = (
         SHARED_NAME_KEYS
@@ -444,9 +525,8 @@ def build_company_entities(rows: Iterable[Mapping[str, object]]) -> CompanyEntit
                 and _BANK_NAME_RE.search(party.key)
                 and party.key not in CONTINUING_NAME_KEYS
             )
-            other_filer = (
-                party.near_filer_cik is not None and bool(found) and party.near_filer_cik not in found
-            )
+            near = party.near_filer_cik
+            other_filer = near is not None and bool(found) and SAME_BUSINESS_CIKS.get(near, near) not in found
             read_as_other = (party.agreement_uuid, party.key) in _OWN_ROW_PARTIES
             if party.key in unsafe or lone_bank or party.buyer_group or other_filer or read_as_other:
                 method = "shared_name"
@@ -455,14 +535,15 @@ def build_company_entities(rows: Iterable[Mapping[str, object]]) -> CompanyEntit
                 cik = next(iter(found))
             else:
                 method = "name"
-        if cik:
-            identity = f"cik:{cik}"
+        kept = SAME_BUSINESS_CIKS.get(cik, cik) if cik else None
+        if kept:
+            identity = f"cik:{kept}"
         elif method == "shared_name":
             identity = f"party:{party.agreement_uuid}:{party.side}:{party.position}"
             shared.add(identity)
         else:
             identity = f"name:{party.key}"
-        cik_of[identity] = cik
+        cik_of[identity] = kept
         printed[identity].append((party.filed, party.name))
         links.append(
             PartyLink(
