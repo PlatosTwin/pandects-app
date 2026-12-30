@@ -28,6 +28,7 @@ const api = vi.hoisted(() => ({
   fetchPendingLegalDocuments: vi.fn(),
   startZitadelGoogleWebsiteAuth: vi.fn(),
   loginWithPassword: vi.fn(),
+  resendEmailVerification: vi.fn(),
 }));
 vi.mock("@/lib/auth-api", () => api);
 vi.mock("@/lib/auth-wake", () => ({
@@ -508,13 +509,58 @@ it("preserves the destination from sign-in through signup, terms and verificatio
     checked_at_ms: expect.any(Number), docs: ["tos", "privacy", "license"],
   });
   expect(refresh).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  fireEvent.click(screen.getByRole("link", { name: "Sign in" }));
   expect(screen.getByDisplayValue(email)).toBeTruthy();
   fillCredentials();
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
   expect(await screen.findByText("My favorites")).toBeTruthy();
   expect(api.loginWithPassword).toHaveBeenCalledWith({ email, password, next: "/favorites" });
   expect(refresh).toHaveBeenCalledOnce();
+});
+
+// The server gives a new account and an existing verified one the same answer, and the
+// verified one gets no email.
+it("claims no sent email after sign-up, and leads an existing account on", async () => {
+  api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: false });
+  api.signupWithPassword.mockResolvedValue({ status: "verification_required", next_path: "/favorites", user });
+  api.resendEmailVerification
+    .mockRejectedValueOnce(new ApiError({ status: 429, message: "Too many requests." }))
+    .mockResolvedValueOnce({ status: "verification_required", user: { email } });
+  renderPage("/signup?next=%2Ffavorites");
+  const submit = screen.getByRole<HTMLButtonElement>("button", { name: "Create account" });
+  await waitFor(() => expect(submit.disabled).toBe(false));
+  fillCredentials();
+  fireEvent.click(submit);
+  await screen.findByText("Check your email");
+  expect(document.body.textContent).toContain(
+    `A new account for ${email} gets an email with a link. Open the link to verify your address.`,
+  );
+  const request = screen.getByRole("button", { name: "Request a new email" });
+  fireEvent.click(request);
+  expect(await screen.findByRole("heading", { name: "Could not send the email" })).toBeTruthy();
+  fireEvent.click(request);
+  expect(await screen.findByRole("button", { name: "New email requested" })).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/\bsent\b/i);
+  const account = `email=${encodeURIComponent(email)}&next=%2Ffavorites`;
+  expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe(`/login?${account}`);
+  const reset = screen.getByRole("link", { name: "reset your password" });
+  expect(reset.getAttribute("href")).toBe(`/reset-password?${account}`);
+  fireEvent.click(reset);
+  expect(screen.getByLabelText<HTMLInputElement>("Email").value).toBe(email);
+  expect(screen.getByRole("link", { name: "Back to sign in" }).getAttribute("href")).toBe("/login?next=%2Ffavorites");
+});
+
+it("keeps the request for a new email within reach when it fails after a sign-in", async () => {
+  api.loginWithPassword.mockRejectedValue(
+    new ApiError({ status: 400, message: "Verify your email before signing in." }),
+  );
+  api.resendEmailVerification.mockRejectedValue(new ApiError({ status: 429, message: "Too many requests." }));
+  renderPage("/login");
+  fillCredentials();
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Resend verification email" }));
+  expect(await screen.findByRole("heading", { name: "Could not send the email" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Request a new email" })).toBeTruthy();
 });
 
 it.each([true, false])("returns from a new verification tab after closing signup (terms first %s)", async (termsFirst) => {

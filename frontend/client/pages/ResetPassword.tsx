@@ -21,7 +21,7 @@ export default function ResetPassword() {
     () => safeNextPath(new URLSearchParams(location.search).get("next")),
     [location.search],
   );
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => new URLSearchParams(location.search).get("email") ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

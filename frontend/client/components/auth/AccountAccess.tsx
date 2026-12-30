@@ -41,6 +41,8 @@ type AuthState =
   | { kind: "legal"; email: string; documentsChanged?: boolean; pendingDocuments?: PendingLegalDocument[] }
   | { kind: "verify"; email: string };
 
+const linkClassName = "text-primary underline underline-offset-4 hover:text-primary/80";
+
 function GoogleMark() {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5">
@@ -278,6 +280,8 @@ function AccessForm({ signup }: { signup: boolean }) {
       }, 30_000);
     } catch (err) {
       setError(errorMessage(err, String(err)));
+      // The step keeps the button, so the person can try again.
+      setState({ kind: "verify", email: targetEmail });
     } finally {
       setResending(false);
     }
@@ -298,6 +302,9 @@ function AccessForm({ signup }: { signup: boolean }) {
   }
 
   const mode = signup ? "signup" : "login";
+  const accountQuery = state.kind === "verify"
+    ? `email=${encodeURIComponent(state.email)}&next=${encodeURIComponent(nextPath)}`
+    : "";
   const updateTitle = legal ? legalUpdateTitle(legal.documentsChanged, legal.pendingDocuments) : null;
   return (
     <PageShell
@@ -313,7 +320,9 @@ function AccessForm({ signup }: { signup: boolean }) {
         {error && !legal ? (
           <Alert variant="destructive">
             <AlertTitle as="h2">
-              {signup ? "Could not create account" : state.kind === "form" ? "Could not sign in" : "Could not finish sign-in"}
+              {state.kind === "verify"
+                ? "Could not send the email"
+                : signup ? "Could not create account" : "Could not sign in"}
             </AlertTitle>
             <AlertDescription>
               <div className="grid gap-3">
@@ -364,10 +373,12 @@ function AccessForm({ signup }: { signup: boolean }) {
                 <h2 className="text-base font-medium">
                   <StepTitle>Check your email</StepTitle>
                 </h2>
+                {/* The server gives a new and an existing account the same answer, and an
+                    account that is already verified gets no email. Do not say more here. */}
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Verify the email for{" "}
-                  <span className="font-medium text-foreground">{state.email}</span> to finish
-                  activating the account, then sign in.
+                  A new account for{" "}
+                  <span className="font-medium text-foreground">{state.email}</span> gets an email
+                  with a link. Open the link to verify your address.
                 </p>
               </div>
               <div>
@@ -378,32 +389,23 @@ function AccessForm({ signup }: { signup: boolean }) {
                   disabled={resending || resendCooldown}
                 >
                   {resending
-                    ? "Resending verification email…"
+                    ? "Requesting…"
                     : resendCooldown
-                      ? "Verification email sent"
-                      : "Resend verification email"}
+                      ? "New email requested"
+                      : "Request a new email"}
                 </Button>
               </div>
-              <div className="text-sm text-muted-foreground">
-                Already verified?{" "}
-                <button
-                  type="button"
-                  className="text-primary underline underline-offset-4 hover:text-primary/80"
-                  onClick={() => {
-                    setEmail(state.email);
-                    setPassword("");
-                    setError(null);
-                    setState({ kind: "form" });
-                    navigate(
-                      `/login?email=${encodeURIComponent(state.email)}&next=${encodeURIComponent(nextPath)}`,
-                      { replace: true },
-                    );
-                  }}
-                >
+              <p className="text-sm text-muted-foreground">
+                Already have an account?{" "}
+                <Link replace to={`/login?${accountQuery}`} className={linkClassName}>
                   Sign in
-                </button>
+                </Link>{" "}
+                or{" "}
+                <Link to={`/reset-password?${accountQuery}`} className={linkClassName}>
+                  reset your password
+                </Link>
                 .
-              </div>
+              </p>
             </div>
           </div>
         ) : (
