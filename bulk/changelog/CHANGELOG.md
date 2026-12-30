@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-92 changes: 2 breaking, 45 notable, 45 minor.
+93 changes: 2 breaking, 45 notable, 46 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
-| API | 1 | 18 | 16 | 35 |
+| API | 1 | 18 | 17 | 36 |
 | MCP | 1 | 17 | 16 | 34 |
 | Docs | – | 1 | 7 | 8 |
 | Pipeline | – | 7 | 5 | 12 |
@@ -242,7 +242,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (45)
+### Minor (46)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -309,6 +309,10 @@ the MCP surface. Machine-readable version:
 - **API:** A phrase search is faster when its sort changes from date to target, acquirer, or value.
 
   This applies to GET /v1/sections and GET /v1/search/agreements with a phrase in text_query, and to the MCP tool search_sections. Agreement search is the only one with a sort by value. Such a request can now return an exact total_count where it returned an approximate one before. A very common phrase can still take long or return 422.
+
+- **API:** A clause type search with a deal filter returns its total much sooner, and a slow count no longer fails the page.
+
+  GET /v1/sections with standard_id and another filter, such as year, could take most of a minute to count its results, and then answer 503. The count now starts from the labels or from the filter, whichever is smaller. The totals did not change. Every count in /v1/sections, /v1/search/agreements, and /v1/tax-clauses, and in the MCP tools search_sections and search_tax_clauses, now stops after 4 seconds. The page then returns a minimum, with total_count_is_approximate true and count_metadata.method filtered_lower_bound. This already applied to keyword searches. With count_mode=exact, a section search also uses a total that the server already holds after a count timed out.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 

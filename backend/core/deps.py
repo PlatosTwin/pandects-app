@@ -161,7 +161,6 @@ class SectionsServiceDeps:
     LatestSectionsSearchStandardId: Any
     SectionTextSearch: Any
     Sections: Any
-    _SEARCH_EXPLAIN_ESTIMATE_ENABLED: bool
     _cached_exact_query_count: CachedExactQueryCountProtocol
 
 

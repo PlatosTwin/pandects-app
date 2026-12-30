@@ -23,6 +23,7 @@ from backend.core.deps import (
 )
 from backend.services.search_counts import build_search_count_cache_key
 from backend.services.taxonomy_service import names_tax_representation
+from backend.services.text_search_plans import budgeted_page_total
 from backend.schemas.tax_clauses import TaxClausesArgsPayload
 from backend.core.runtime_utils import pagination_metadata, row_mapping_as_dict
 
@@ -46,6 +47,7 @@ class TaxClausesServiceDeps:
 class _Query(Protocol):
     def filter(self, *args: object) -> "_Query": ...
     def order_by(self, *args: object) -> "_Query": ...
+    def distinct(self) -> "_Query": ...
     def offset(self, n: int) -> "_Query": ...
     def limit(self, n: int) -> "_Query": ...
     def all(self) -> list[object]: ...
@@ -167,14 +169,19 @@ def run_tax_clauses(
         if isinstance(value, str):
             clause_uuids.append(value)
 
-    count_cache_key = (
-        None
-        if count_mode == "exact"
-        else build_search_count_cache_key("tax_clauses", parsed_args)
+    total_count, total_count_is_approximate, count_method = budgeted_page_total(
+        db,
+        cached_exact_query_count=deps._cached_exact_query_count,
+        # DISTINCT changes no row here. It keeps MariaDB from merging the query into
+        # COUNT(*), where it would test the taxonomy EXISTS on every tax clause.
+        query=q.distinct() if tax_standard_ids else q,
+        cache_key=build_search_count_cache_key("tax_clauses", parsed_args),
+        fresh=count_mode == "exact",
+        page=page,
+        page_size=page_size,
+        item_count=len(item_rows),
+        has_next=has_next,
     )
-    total_count = deps._cached_exact_query_count(q, cache_key=count_cache_key)
-    total_count_is_approximate = False
-    count_method = "query_count"
 
     details_by_uuid: dict[str, dict[str, object]] = {}
     assignments_by_uuid: dict[str, list[str]] = {}

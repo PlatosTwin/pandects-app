@@ -4659,19 +4659,18 @@ class McpTests(McpFixtureCase):
         self.enterContext(patch("backend.services.dumps.fetch_latest_dump_version", return_value={
             "hash": "a" * 64, "dump_ts": "release-a",
         }))
-        with patch("backend.services.search_count_policy.estimated_query_row_count", return_value=125):
-            for page in (3, 1, 2, 8):
-                with self.subTest(page=page):
-                    response = self._call_tool(
-                        "search_sections",
-                        {"target": ["Target A"], "page_size": 1, "page": page},
-                        scope="sections:search",
-                    )
-                    payload = response.get_json()["result"]["structuredContent"]
-                    self.assertEqual(payload["total_count"], 3)
-                    self.assertEqual(payload["total_pages"], 3)
-                    self.assertFalse(payload["total_count_is_approximate"])
-                    self.assertEqual(payload["has_next"], page < 3)
+        for page in (3, 1, 2, 8):
+            with self.subTest(page=page):
+                response = self._call_tool(
+                    "search_sections",
+                    {"target": ["Target A"], "page_size": 1, "page": page},
+                    scope="sections:search",
+                )
+                payload = response.get_json()["result"]["structuredContent"]
+                self.assertEqual(payload["total_count"], 3)
+                self.assertEqual(payload["total_pages"], 3)
+                self.assertFalse(payload["total_count_is_approximate"])
+                self.assertEqual(payload["has_next"], page < 3)
 
     def test_search_sections_default_count_mode_and_interpretation(self):
         res = self._call_tool(

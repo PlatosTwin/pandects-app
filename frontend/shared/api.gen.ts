@@ -1781,7 +1781,7 @@ export interface components {
             has_prev: boolean;
             next_num: number | null;
             prev_num: number | null;
-            /** @description How total_count was computed: `mode` (exact/estimated), `method`, `planning_reliability`, `exact_count_requested`. With `text_query`, a total too expensive to count in time is reported as a lower bound (`method: filtered_lower_bound`, `total_count_is_approximate: true`). */
+            /** @description How total_count was computed: `mode` (exact/estimated), `method`, `planning_reliability`, `exact_count_requested`. A total that takes too long to count is reported as a lower bound (`method: filtered_lower_bound`, `total_count_is_approximate: true`). */
             count_metadata: {
                 [key: string]: unknown;
             };

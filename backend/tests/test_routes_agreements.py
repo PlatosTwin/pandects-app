@@ -573,7 +573,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
     def test_search_agreements_count_mode_exact_bypasses_cache(self):
         import backend.services.search_counts as search_counts
 
-        self._seed_industry_agreements(industry="zexact", count=4)
+        self._seed_industry_agreements(industry="zexact", count=6)
         client = self.app.test_client()
 
         original = search_counts.exact_query_count
@@ -1769,7 +1769,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
         self._seed_text_search_rows()
         try:
             with self._sqlite_text_search(), patch(
-                "backend.services.agreements.search.budgeted_exact_count", return_value=None
+                "backend.services.text_search_plans.budgeted_exact_count", return_value=None
             ):
                 res = self.app.test_client().get(
                     "/v1/search/agreements?text_query=termination+fee&text_match_mode=all_terms"
@@ -1789,7 +1789,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
         self._seed_text_search_rows()
         try:
             with self._sqlite_text_search(), patch(
-                "backend.services.agreements.search.budgeted_exact_count", return_value=None
+                "backend.services.text_search_plans.budgeted_exact_count", return_value=None
             ):
                 response = self.client.get(
                     "/v1/search/agreements?text_query=termination+fee&text_match_mode=all_terms"

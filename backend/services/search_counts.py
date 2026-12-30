@@ -12,7 +12,10 @@ import hashlib
 import json
 import os
 from collections.abc import Mapping
-from typing import Protocol, cast
+from typing import Any, Protocol, cast
+
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.caching import TtlStore, unverified_dump_request
 from backend.core.deps import ToIntProtocol
@@ -114,12 +117,37 @@ def cached_exact_query_count(query: object, *, cache_key: str | None) -> int:
     return value
 
 
+def estimated_latest_sections_search_table_rows(db: Any) -> int | None:
+    """Read MariaDB's table estimate for the unfiltered search corpus."""
+    if db.session.get_bind().dialect.name == "sqlite":
+        return None
+    try:
+        row = (
+            db.session.execute(
+                text(
+                    """
+                    SELECT TABLE_ROWS
+                    FROM information_schema.TABLES
+                    WHERE TABLE_SCHEMA = DATABASE()
+                      AND TABLE_NAME = 'latest_sections_search'
+                    """
+                )
+            )
+            .mappings()
+            .first()
+        )
+    except SQLAlchemyError:
+        return None
+    return None if row is None else to_int(row.get("TABLE_ROWS"))
+
+
 __all__ = [
     "SEARCH_COUNT_CACHE_MAX_KEYS",
     "SEARCH_COUNT_CACHE_TTL_SECONDS",
     "exact_query_count",
     "build_search_count_cache_key",
     "cached_exact_query_count",
+    "estimated_latest_sections_search_table_rows",
     "known_exact_count",
     "remember_exact_count",
     "search_count_store",

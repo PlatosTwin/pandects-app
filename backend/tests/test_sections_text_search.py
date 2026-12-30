@@ -21,8 +21,7 @@ from sqlalchemy.orm import Query, Session
 from backend.core.config import bounded_statement, configure_auth_bind, configure_main_db
 from backend.core.deps import SectionsServiceDeps
 from backend.models.main_db import Agreements, LatestSectionsSearch, SectionTextSearch
-from backend.services.search_counts import build_search_count_cache_key, search_count_store
-from backend.services.search_count_policy import sections_total_count_metadata
+from backend.services.search_counts import build_search_count_cache_key, remember_exact_count, search_count_store
 from backend.services.sections_service import run_sections
 from backend.services.text_search_plans import (
     SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE,
@@ -57,7 +56,6 @@ from backend.core.text_search import (
 )
 
 
-_COUNT_POLICY = "backend.services.search_count_policy"
 
 # The fields have no class defaults, so spec=SectionsServiceDeps would not list them.
 _SECTIONS_DEPS_FIELDS = [field.name for field in dataclasses.fields(SectionsServiceDeps)]
@@ -637,48 +635,6 @@ class SectionTextMatchExpressionTests(unittest.TestCase):
         query.join.assert_not_called()
 
 
-class SectionTextCountTests(unittest.TestCase):
-    def test_text_auto_count_prefers_a_credible_planner_estimate(self) -> None:
-        deps = _deps_mock()
-        self.enterContext(patch(f"{_COUNT_POLICY}.estimated_query_row_count", return_value=125))
-
-        result = sections_total_count_metadata(
-            deps,
-            query=_query_mock(),
-            page=1,
-            page_size=10,
-            item_count=10,
-            has_next=True,
-            has_filters=True,
-            count_mode="auto",
-            count_cache_key="text-search",
-            prefer_estimate=True,
-        )
-
-        self.assertEqual(result, (125, True, "table_estimate"))
-        deps._cached_exact_query_count.assert_not_called()
-
-    def test_auto_count_uses_exact_count_instead_of_a_page_lower_bound(self) -> None:
-        deps = _deps_mock()
-        self.enterContext(patch(f"{_COUNT_POLICY}.estimated_query_row_count", return_value=10))
-        deps._cached_exact_query_count.return_value = 37
-
-        result = sections_total_count_metadata(
-            deps,
-            query=_query_mock(),
-            page=3,
-            page_size=10,
-            item_count=10,
-            has_next=True,
-            has_filters=True,
-            count_mode="auto",
-            count_cache_key="filtered-search",
-        )
-
-        self.assertEqual(result, (37, False, "query_count"))
-        deps._cached_exact_query_count.assert_called_once()
-
-
 class SectionTextSearchAvailabilityTests(unittest.TestCase):
     def test_text_query_is_rejected_when_index_table_is_unavailable(self) -> None:
         query = _chained_query()
@@ -968,27 +924,28 @@ class SectionExactCountCacheTests(unittest.TestCase):
         self.assertNotEqual(first, second)
         self.assertNotEqual(first_agreements, second_agreements)
 
-    def test_exact_count_metadata_uses_the_shared_cache_key(self) -> None:
-        deps = _deps_mock()
-        deps._cached_exact_query_count.return_value = 41
+    def test_a_stored_total_answers_a_count_that_timed_out_before(self) -> None:
+        reset_text_plan_cache()
+        self.addCleanup(reset_text_plan_cache)
+        self.enterContext(patch("backend.services.search_counts.unverified_dump_request", return_value=False))
+        query = _chained_query()
+        query.all.return_value = [{}] * 6
+        deps = _service_deps(query)
+        deps._cached_exact_query_count.side_effect = _statement_timeout()
+        args = {"target": ["Stored After Timeout"], "page_size": 5}
+        exact = _parsed_args(**args, count_mode="exact")
+        self.addCleanup(search_count_store.clear)
 
-        result = sections_total_count_metadata(
-            deps,
-            query=_query_mock(),
-            page=4,
-            page_size=10,
-            item_count=10,
-            has_next=True,
-            has_filters=True,
-            count_mode="exact",
-            count_cache_key="filtered-search",
-        )
+        first = run_sections(deps, ctx=_CTX, parsed_args=exact)
+        remember_exact_count(build_search_count_cache_key("sections", exact), 18_652)
+        for mode in ("auto", "exact"):
+            with self.subTest(mode=mode):
+                response = run_sections(deps, ctx=_CTX, parsed_args=_parsed_args(**args, count_mode=mode))
+                self.assertEqual(
+                    (response["total_count"], response["total_count_is_approximate"]), (18_652, False)
+                )
 
-        self.assertEqual(result, (41, False, "query_count"))
-        self.assertEqual(
-            deps._cached_exact_query_count.call_args.kwargs["cache_key"],
-            "filtered-search",
-        )
+        self.assertEqual((first["total_count"], first["count_metadata"]["method"]), (6, "filtered_lower_bound"))
 
 
 class SectionTextSchemaTests(unittest.TestCase):
