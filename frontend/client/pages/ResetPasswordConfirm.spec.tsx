@@ -33,6 +33,7 @@ function submitNewPassword() {
 
 afterEach(() => {
   cleanup();
+  window.sessionStorage.clear();
   mocks.retrySession.mockClear();
   mocks.confirmPasswordReset.mockReset();
 });
@@ -40,7 +41,11 @@ afterEach(() => {
 it("says what a reset ended and links to the API keys", async () => {
   mocks.confirmPasswordReset.mockResolvedValue({ status: "updated" });
   submitNewPassword();
-  expect(await screen.findByRole("heading", { name: "Password updated" })).toBeTruthy();
+  const title = await screen.findByRole("heading", { name: "Password updated" });
+  expect(title.contains(document.activeElement)).toBe(true);
+  // The focus reads the title, so the alert reads only the rest.
+  expect(title.closest("[role=alert]")).toBeNull();
+  expect(screen.getByRole("alert").textContent).toMatch(/^Every browser/);
   expect(mocks.confirmPasswordReset).toHaveBeenCalledExactlyOnceWith(request);
   expect(screen.getByText(/Every browser that used this account is signed out/)).toBeTruthy();
   expect(screen.getByText(/MCP apps are disconnected/)).toBeTruthy();
@@ -61,7 +66,10 @@ it("repeats only the sign-out when the password already changed", async () => {
   expect(await screen.findByText(message)).toBeTruthy();
   expect(screen.queryByText("Could not reset password")).toBeNull();
   expect(screen.queryByLabelText("New password")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  const retry = screen.getByRole("button", { name: "Try again" });
+  expect(document.activeElement).toBe(retry);
+  fireEvent.click(retry);
+  expect(document.activeElement).toBe(retry);
   expect(await screen.findByRole("heading", { name: "Password updated" })).toBeTruthy();
   expect(mocks.confirmPasswordReset).toHaveBeenLastCalledWith({ ...request, sign_out_only: true });
 });

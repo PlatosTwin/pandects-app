@@ -15,7 +15,8 @@ import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog"
 import { TagPill } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { CatalogStatus } from "./CatalogStatus";
-import { changedLabel, isNameSubmitKey, restoreFocus } from "./helpers";
+import { restoreFocus } from "@/lib/restore-focus";
+import { changedLabel, isNameSubmitKey } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/api/client";
 import { type FavoriteTag, type TagColor } from "@/lib/favorites-api";

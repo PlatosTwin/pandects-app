@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthContext } from "@/contexts/AuthContext";
 import { THEME_STORAGE_KEY } from "@/lib/theme";
 import { lazy } from "react";
 import { DeferredMenu, type MenuProps } from "./DeferredMenu";
 import Navigation from "./Navigation";
+
+function ReturnTo() {
+  return <output>{useLocation().state?.next}</output>;
+}
 
 function renderHeader(desktop: boolean) {
   vi.stubGlobal("matchMedia", (query: string) => ({
@@ -28,8 +32,9 @@ function renderHeader(desktop: boolean) {
         logout,
       }}
     >
-      <MemoryRouter initialEntries={["/search"]}>
+      <MemoryRouter initialEntries={["/search?q=fee#results"]}>
         <Navigation />
+        <ReturnTo />
         <main id="main-content" tabIndex={-1} />
       </MemoryRouter>
     </AuthContext.Provider>
@@ -95,6 +100,13 @@ describe("Header first interaction", () => {
     await waitFor(() => {
       expect(document.activeElement).toBe(screen.getByRole("button", { name: "Data" }));
     });
+  });
+
+  it.each([true, false])("remembers the page that Sign in was pressed on (desktop %s)", async (desktop) => {
+    renderHeader(desktop);
+    if (!desktop) fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Sign in" }));
+    expect(await screen.findByText("/search?q=fee#results")).toBeTruthy();
   });
 
   it("keeps the theme control in the compact bar and applies the selected theme", async () => {
