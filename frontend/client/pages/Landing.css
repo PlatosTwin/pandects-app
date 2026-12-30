@@ -306,11 +306,19 @@
   .bulk-releases thead { font-size: 12px; }
 }
 
-/* A ground of its own sets the example apart from the overview above it. */
+/* The example is one more panel, with the same edges and gap as the band above. */
 .example, .example-loading {
-  margin-top: clamp(22px, 2.6vw, 38px);
-  background: var(--surface-light), var(--surface-mist);
-  border-top: 1px solid hsl(var(--border));
+  position: relative;
+  isolation: isolate;
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 var(--feature-inset) var(--feature-inset);
+    background: var(--surface-light), var(--surface-mist);
+    border-radius: var(--radius-feature);
+    box-shadow: var(--elevation-lifted);
+  }
 }
 
 /* Holds the footer down until the example loads. */
