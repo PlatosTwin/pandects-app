@@ -871,6 +871,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
         self.assertTrue(body["is_redacted"])
         self.assertEqual(body["terms"][0]["decls"], [{"redacted": True, "label": "Section 1.2"}])
         self.assertEqual(list(body["uses"]), [f"{self._KEEP}/0"])
+        self.assertEqual(body["terms"][0]["use_count"], 2)
         self.assertEqual([x["text"] for x in body["xrefs"]], ["Section 1.2"])
         self.assertEqual(body["outline"][0]["children"][0]["title"], "")
         # an inferred number is not hidden text: the flag stays on both nodes
@@ -878,9 +879,9 @@ class AgreementRoutesTests(MainRoutesTestCase):
         self.assertTrue(body["outline"][0]["children"][0]["inferred"])
         self.assertNotIn("HIDE", res.get_data(as_text=True))
         # the redacted variant has its own validator: redaction rules version and window
-        self.assertEqual(res.headers["ETag"], f'W/"2-0.4.0-r4-{self._KEEP}-0"')
+        self.assertEqual(res.headers["ETag"], f'W/"2-0.4.0-r5-{self._KEEP}-0"')
         self.assertEqual(
-            client.get("/v1/agreements/a1/reader-index").headers["ETag"], 'W/"2-0.4.0-r4--1"'
+            client.get("/v1/agreements/a1/reader-index").headers["ETag"], 'W/"2-0.4.0-r5--1"'
         )
 
         wide = client.get(f"/v1/agreements/a1/reader-index?focus_section_uuid={self._KEEP}&neighbor_sections=1")

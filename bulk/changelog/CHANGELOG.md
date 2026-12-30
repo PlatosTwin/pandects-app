@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-92 changes: 2 breaking, 45 notable, 45 minor.
+102 changes: 2 breaking, 48 notable, 52 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
-| API | 1 | 18 | 16 | 35 |
-| MCP | 1 | 17 | 16 | 34 |
+| API | 1 | 19 | 17 | 37 |
+| MCP | 1 | 19 | 22 | 42 |
 | Docs | – | 1 | 7 | 8 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -36,7 +36,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (45)
+### Notable (48)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -132,6 +132,14 @@ the MCP surface. Machine-readable version:
 
   GET /v1/agreements/{agreement_uuid}/tax-clauses and GET /v1/sections/{section_uuid}/tax-clauses answered 200 with an empty list for an unknown ID. They now answer 404, like the other reads of one agreement or section. The MCP tools get_agreement_tax_clauses and get_section_tax_clauses return the not-found error, not extraction_status not_extracted. A served record without tax clauses still returns an empty list.
 
+- **API:** A keyword prefix that also matches a common word finds all its sections.
+
+  The text index leaves out common words such as "with" and "the". The phrase "wit* prejudice" therefore missed sections with the words "with prejudice", and the total could still say that it was exact. In phrase and all_terms, another word of the query now finds the sections, and the prefix is checked in their text. This applies to GET /v1/sections, GET /v1/search/agreements, and the MCP tool search_sections.
+
+  If no other word can carry the search, or in any_terms, such a prefix now gets the documented 422 (an invalid-arguments error in MCP). The message names the common word.
+
+  **Migration:** Use a longer prefix, such as withh* for withhold, or add another word.
+
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 
   The default is the same as in GET /v1/tax-clauses. When a value of tax_standard_id is tax.nav.reps or a type below it, the search includes clauses inside representations and warranties for the whole request. An explicit include_rep_warranty always applies.
@@ -198,6 +206,16 @@ the MCP surface. Machine-readable version:
 
   Existing connections, refresh tokens, and pending authorization codes stop working. The same access checks cover previously deleted accounts.
 
+- **MCP:** MCP suggest_clause_families says when a label is broader than the concept.
+
+  The tool called some labels a direct fit for a concept that is only a part of them. For "section 338(h)(10) election" it returned the label for all Section 338, 336, and similar elections with fit canonical. Such a match still comes first, but its fit and the coverage are now proxy, and scope_note and coverage_note say that the label is broader. Other examples are "reasonable best efforts", "HSR", "stock options", and "Form W-9". The same is true for one part of a combined label, such as "counterparts" in "Severability; Counterparts". "FIRPTA certificate" now finds the label for tax forms, and "fiduciary termination right" the label for termination to accept a superior proposal. The labels and the searches that use them did not change.
+
+- **MCP:** The default answers of MCP list_filter_options and get_agreement_trends are much smaller.
+
+  Without fields, list_filter_options no longer returns the long name lists: targets, acquirers, target_counsels, and acquirer_counsels. The new omitted_fields gives the number of values in each. Without sections, get_agreement_trends returns ownership only, and no longer target_industries. The new omitted_sections gives the number of rows in each section left out. The default answers fell from about 750,000 and 426,000 characters to about 30,000 each.
+
+  **Migration:** Name the lists or sections that you need in fields or sections, for example {"sections": ["ownership", "target_industries"]}.
+
 - **Docs:** Distinguish sponsor control of a target from the role of a private equity buyer.
 
   The app, REST API, and MCP descriptions now distinguish the two flags. A sponsor must own a majority of the target or control it for target_pe. For acquirer_pe, the buyer must be a sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name has acquirer_pe set to zero. This clarification leaves the data and filters unchanged.
@@ -242,7 +260,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (45)
+### Minor (52)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -310,6 +328,10 @@ the MCP surface. Machine-readable version:
 
   This applies to GET /v1/sections and GET /v1/search/agreements with a phrase in text_query, and to the MCP tool search_sections. Agreement search is the only one with a sort by value. Such a request can now return an exact total_count where it returned an approximate one before. A very common phrase can still take long or return 422.
 
+- **API:** GET /v1/agreements/{agreement_uuid}/reader-index gives anonymous callers the use count of each term.
+
+  When is_redacted is true, each term has a new field, use_count: how often the whole agreement uses the term. The uses map still lists only the uses in visible text.
+
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 
   suggest_clause_families lists canonical matches before all others, so a match can come before one with a higher score. It knows more common names, such as "choice of law", and it names the other taxonomy when only that one has a direct match. It no longer suggests ma.nav.covenants.tax (Tax Matters), which has no labels.
@@ -371,6 +393,30 @@ the MCP surface. Machine-readable version:
 - **MCP:** MCP submit_feedback returns recorded_at with its time zone.
 
   recorded_at now ends in Z, because the time is in UTC, like the times in the API. A summary, detail, or suggestions text with a character that cannot be stored, such as NUL, now gets an invalid-arguments error. Before, the call failed with an internal error.
+
+- **MCP:** The MCP server answers every notification with 202 and no body.
+
+  Only notifications/initialized did. Other notifications, such as notifications/cancelled, got HTTP 200 with a JSON-RPC error, which the protocol does not allow. A message without an id is a notification, so a request must send one.
+
+- **MCP:** MCP prompts/get returns an error if a required argument is missing.
+
+  The error code is -32602, and the message names the arguments. Before, the prompt text held "(unspecified)" in their place. An optional argument that is missing still does.
+
+- **MCP:** MCP tool descriptions no longer state old counts.
+
+  get_counsel_catalog said that the full catalog has about 1,300 firms, and it has more. list_agreement_sections_batch named an old maximum of sections per agreement. The results did not change.
+
+- **MCP:** The MCP section outlines explain a standard_id filter.
+
+  With standard_id, list_agreement_sections and list_agreement_sections_batch now return an interpretation, as list_agreements does. Its notes say that labels cover part of the agreements, and unrecognized_standard_ids names ids that are not in the taxonomy. In the batch tool, an interpretation can now be present without unresolved_agreement_uuids.
+
+- **MCP:** MCP searches name a filter value that matches nothing.
+
+  For search_agreements, list_agreements, search_sections, and search_tax_clauses, interpretation.notes now names an unknown company, firm, industry code, or category, such as deal_status "completed", and the tool that finds the valid value. list_agreements and search_tax_clauses can now return an interpretation without a taxonomy filter. The notes cover the first 100 values of each filter. The results did not change.
+
+- **MCP:** The API and the MCP server say that a text search reads section bodies, not headings.
+
+  text_query searches the body of a section and not its article or section heading, so a section titled "Governing Law" matches only if its body has those words too. The search did not change. The text_query descriptions in REST and MCP now say so, and MCP search_sections adds a note to each text search. To find a clause by its subject, use suggest_clause_families and standard_id. Only part of the agreements have labels.
 
 - **Docs:** Clarify when the API returns the release hash.
 

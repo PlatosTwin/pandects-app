@@ -1631,6 +1631,8 @@ export interface components {
             decls: components["schemas"]["ReaderTermDecl"][];
             /** @description `high`, or `low` for common words like "Law". */
             confidence: string;
+            /** @description With `is_redacted`: how often the whole agreement uses the term, hidden text included. */
+            use_count?: number;
         };
         ReaderXref: {
             at: components["schemas"]["ReaderAnchor"];
@@ -2713,7 +2715,7 @@ export interface operations {
                 agreement_uuid?: string | null;
                 /** @description Filter to one section UUID. */
                 section_uuid?: string | null;
-                /** @description Literal section-text query that ignores case and accents. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators. */
+                /** @description Literal section-text query that ignores case and accents. It searches the body of a section, not the article or section heading, so a section with the words only in its heading does not match. To find a clause by its subject, filter by `standard_id`, which returns labeled agreements only. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators. */
                 text_query?: string | null;
                 /** @description Text matching behavior. `phrase` preserves term order; `all_terms` requires every term; `any_terms` requires at least one term. */
                 text_match_mode?: "phrase" | "all_terms" | "any_terms";
@@ -3073,7 +3075,7 @@ export interface operations {
                 agreement_uuid?: string | null;
                 /** @description Filter to one section UUID. */
                 section_uuid?: string | null;
-                /** @description Literal section-text query that ignores case and accents. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators. */
+                /** @description Literal section-text query that ignores case and accents. It searches the body of a section, not the article or section heading, so a section with the words only in its heading does not match. To find a clause by its subject, filter by `standard_id`, which returns labeled agreements only. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators. */
                 text_query?: string | null;
                 /** @description Text matching behavior. `phrase` preserves term order; `all_terms` requires every term; `any_terms` requires at least one term. */
                 text_match_mode?: "phrase" | "all_terms" | "any_terms";

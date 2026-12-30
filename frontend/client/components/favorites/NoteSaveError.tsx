@@ -1,5 +1,14 @@
 import type { NoteDraft } from "@/contexts/FavoritesContext";
 
+/** Shown with a note that an earlier editor left unsaved. */
+export function UnsavedNote() {
+  return (
+    <p role="status" className="text-xs text-muted-foreground">
+      This note has unsaved changes. Save will apply them to Favorites.
+    </p>
+  );
+}
+
 /** Why a note is not saved. Renders nothing while there is no problem. */
 export function NoteSaveError({ draft }: { draft: NoteDraft }) {
   if (draft.status === "conflict") {
@@ -16,6 +25,13 @@ export function NoteSaveError({ draft }: { draft: NoteDraft }) {
         ) : <p>The saved note is now empty.</p>}
         <p>Save replaces it with your text. Cancel keeps it.</p>
       </div>
+    );
+  }
+  if (draft.status === "removed") {
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        This item was removed from Favorites, so the note can’t be saved. Copy your text to keep it.
+      </p>
     );
   }
   if (draft.status !== "failed") return null;

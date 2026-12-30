@@ -135,6 +135,15 @@ describe("filterFavorites", () => {
     expect(ids({ filters: { target: "context target" } })).toEqual(["c"]);
   });
 
+  it("matches a printed party name however it is typed", () => {
+    const agreementByUuid = {
+      big: { ...AGREEMENTS.big!, target: "Moody’s\u00a0 Analytics", acquirer: "Nestlé Holdings–US" },
+    };
+    expect(ids({ filters: { target: "moody's analytics" }, agreementByUuid })).toEqual(["a"]);
+    expect(ids({ filters: { target: "Moody’s analytics" }, agreementByUuid })).toEqual(["a"]);
+    expect(ids({ filters: { acquirer: "nestle  holdings-us" }, agreementByUuid })).toEqual(["a"]);
+  });
+
   it("filters by year and size, leaving out favorites without metadata", () => {
     expect(ids({ filters: { yearMin: "2020" } })).toEqual(["a"]);
     expect(ids({ filters: { yearMax: "2016" } })).toEqual(["b"]);
