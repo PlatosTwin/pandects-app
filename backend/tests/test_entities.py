@@ -168,12 +168,21 @@ class PartyTests(unittest.TestCase):
         self.assertIn("Widget Co.", [row["name"] for row in buyer["parties"]])
         self.assertNotIn("Widget Co. /Feed Additive Products/", [row["name"] for row in buyer["parties"]])
         self.assertEqual(
-            entities.company_parties("Widget Co. /Feed Additive Products/; Acme d/b/a Anvil"),
+            entities.company_parties("Widget Co. /Feed Additive Products/; Acme d/b/a Anvil", "target"),
             [
                 ("Widget Co.", "Widget Co. /Feed Additive Products/"),
                 ("Acme d/b/a Anvil", "Acme d/b/a Anvil"),
             ],
         )
+
+    def test_a_buyer_group_is_not_the_company_it_names(self):
+        rows = [_agreement(f"g{i}", f"T{i}", "Acme Inc.") for i in range(5)]
+        rows.append(_agreement("g9", "Acme Inc.", "Acme Inc. /Management/"))
+        index = entities.build_entity_index(rows, [])
+        acme = entities.entity_profile_payload(index, kind="company", slug="acme-inc")
+        assert acme is not None
+        self.assertEqual((acme["target_count"], acme["acquirer_count"]), (1, 5))
+        self.assertNotIn("Acme Inc. /Management/", index.company_names)
 
     def test_listed_parties_alone_do_not_earn_a_page(self):
         rows = [_agreement(f"f{i}", f"T{i}", "Fund A, L.P.; Fund B, L.P.") for i in range(6)]

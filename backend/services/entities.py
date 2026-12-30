@@ -93,16 +93,21 @@ def company_key(name: str) -> str:
     return " ".join(_LEGAL_FORM_WORDS.get(word, word) for word in text.split())
 
 
-# The business a company sold, printed after its name between slashes.
-_SOLD_BUSINESS_RE = re.compile(r"\s+/[^\s/].*/\s*$")
+# The business a company sold, printed after the target's name between slashes.
+# "/Old/" marks a predecessor company and stays part of the name.
+_SOLD_BUSINESS_RE = re.compile(r"\s+/(?![Oo]ld/)[^\s/].*/\s*$")
 
 
-def company_parties(printed: str) -> list[tuple[str, str]]:
-    """Each party of a target or acquirer field, as (company name, printed part)."""
+def company_parties(printed: str, side: Side) -> list[tuple[str, str]]:
+    """Each party of a target or acquirer field, as (company name, printed part).
+
+    As an acquirer, "Acme /Management/" or "Acme /Private Group/" is a buyer
+    group, which is not Acme, so the slashes stay part of its name.
+    """
     parties: list[tuple[str, str]] = []
     for part in printed.split(";"):
         part = part.strip()
-        name = _SOLD_BUSINESS_RE.sub("", part).strip()
+        name = _SOLD_BUSINESS_RE.sub("", part).strip() if side == "target" else part
         if name:
             parties.append((name, part))
     return parties
@@ -250,7 +255,7 @@ def build_entity_index(
         cik = _cik(row.get("filing_company_cik"))
         fields: tuple[tuple[Side, str], ...] = (("target", target), ("acquirer", acquirer))
         for side, printed in fields:
-            parties = company_parties(printed)
+            parties = company_parties(printed, side)
             for name, part in parties:
                 key = company_key(name)
                 if not key:
@@ -475,7 +480,8 @@ def entity_profile_payload(
         for side in roles:
             opposite: Side = "acquirer" if side == "target" else "target"
             # A firm's parties are its clients; a company's are the other side.
-            for name, _part in company_parties(deal.party(side if kind == "firm" else opposite)):
+            listed: Side = side if kind == "firm" else opposite
+            for name, _part in company_parties(deal.party(listed), listed):
                 key = company_key(name)
                 if key and not (kind == "company" and key == entity.key):
                     parties.add(key, name, deal)
