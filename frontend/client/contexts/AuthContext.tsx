@@ -68,9 +68,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const transport = authSessionTransport();
 
   // The same URL can return a preview or full text, and different page sizes.
-  const resetAccessQueries = useCallback(() => {
+  const resetAccessQueries = useCallback((failedOnly = false) => {
     void queryClient.resetQueries({
-      predicate: (query) => query.meta?.dependsOnAccess === true,
+      predicate: (query) => query.meta?.dependsOnAccess === true &&
+        (!failedOnly || query.state.status === "error"),
     });
   }, [queryClient]);
   const initialToken = transport === "bearer" ? getSessionToken() : null;
@@ -96,6 +97,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     tabPhase.current = phase;
     setTabCheck(phase);
   }, []);
+  // The page's own check failed, and no other tab changed the cookie since. The
+  // page then stays as it is until an answer comes, and keeps what it loaded.
+  const ownCheckFailed = useRef(false);
+  const retryDelay = useRef(0);
+  const checkFailed = useCallback((error: unknown) => {
+    // Another origin cannot read Retry-After. The server never asks for more than a minute.
+    retryDelay.current = isApiError(error) && error.status === 429 ? 60_000 : 5_000;
+    markTab("failed");
+    setStatus((last) => last === "authenticated" ? last : "unavailable");
+  }, [markTab]);
   // The page of a refused change, until its session check ends. A confirmed 401
   // then keeps that page and its unsaved text. AppLayout ends this on another page.
   const refusedOn = useRef<string | null>(null);
@@ -162,14 +173,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (current === request.current) {
           if (isApiError(error) && error.status === 401) apply(clearSession);
           else apply(() => {
-            setStatus("unavailable");
+            checkFailed(error);
+            // After a sign-in, the sign-in page offers its own retry.
+            if (afterLogin) markTab(null);
+            ownCheckFailed.current = true;
             setWakePending(false);
           });
         }
         if (afterLogin) throw error;
       }
     },
-    [clearSession, markTab, releasePage, transport],
+    [checkFailed, clearSession, markTab, releasePage, transport],
   );
 
   const reload = useCallback(async () => {
@@ -195,9 +209,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // would discard unsaved notes and one-time key dialogs on browser Back.
   const recheck = useCallback(async (changedTab = false) => {
     if (!changedTab && tabPhase.current) return;
+    const own = changedTab && ownCheckFailed.current;
     if (changedTab) {
       markTab("checking");
-      if (!user) setStatus("loading");
+      if (!user && !own) setStatus("loading");
       setWakePending(false);
     } else if (status === "loading" || status === "unavailable") return reload();
     const current = Symbol();
@@ -210,22 +225,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (me.user.id === user?.id) return;
       setUser(me.user);
       setStatus("authenticated");
-      resetAccessQueries();
+      resetAccessQueries(own);
     } catch (error) {
       if (current !== request.current) return;
       if (!isApiError(error) || error.status !== 401) {
         if (!ended) refusedOn.current = null;
-        if (changedTab) {
-          markTab("failed");
-          if (!user) setStatus("unavailable");
-        }
+        if (changedTab) checkFailed(error);
         return;
       }
       if (refusedOn.current && user && !changedTab) return setEnded({ path: refusedOn.current });
       clearSession();
       if (user) resetAccessQueries();
     }
-  }, [clearSession, ended, markTab, releasePage, reload, resetAccessQueries, status, user]);
+  }, [checkFailed, clearSession, ended, markTab, releasePage, reload, resetAccessQueries, status, user]);
 
   const retryTab = useCallback(() => {
     if (tabPhase.current === "failed") void recheck(true);
@@ -236,10 +248,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { request.current = null; };
   }, [load]);
 
+  // One more check without any event. A failed one leaves the status as it is,
+  // so it does not start another timer.
+  useEffect(() => {
+    if (status !== "unavailable") return;
+    const timer = setTimeout(retryTab, retryDelay.current);
+    return () => clearTimeout(timer);
+  }, [retryTab, status]);
+
   useEffect(() => {
     if (transport !== "cookie") return;
     const changed = (event: StorageEvent) => {
       if (event.key !== SESSION_CHANGE) return;
+      ownCheckFailed.current = false;
       // Another tab can change the cookie before the first check ever succeeds.
       setDrafts((old) => old.owner === undefined ? { ...old, key: old.key + 1 } : old);
       if (event.newValue?.startsWith("logout:")) {
@@ -250,17 +271,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     };
     const restored = (event: PageTransitionEvent) => {
-      if (event.persisted) void recheck();
+      if (!event.persisted) return;
+      retryTab();
+      void recheck();
+    };
+    // A return to the tab fires both events, and offline a check fails at once.
+    let lastReturn = 0;
+    const returned = () => {
+      if (document.hidden || Date.now() - lastReturn < 1_000) return;
+      lastReturn = Date.now();
+      retryTab();
     };
     window.addEventListener("storage", changed);
     window.addEventListener("pageshow", restored);
     window.addEventListener("online", retryTab);
-    window.addEventListener("focus", retryTab);
+    window.addEventListener("focus", returned);
+    document.addEventListener("visibilitychange", returned);
     return () => {
       window.removeEventListener("storage", changed);
       window.removeEventListener("pageshow", restored);
       window.removeEventListener("online", retryTab);
-      window.removeEventListener("focus", retryTab);
+      window.removeEventListener("focus", returned);
+      document.removeEventListener("visibilitychange", returned);
     };
   }, [clearSession, recheck, resetAccessQueries, retryTab, transport]);
 
