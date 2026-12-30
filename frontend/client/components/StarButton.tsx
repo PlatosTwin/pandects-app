@@ -202,6 +202,7 @@ function StarControl({
     }
     if (adding.current) return;
     adding.current = true;
+    const button = trigger.current;
     setAnnouncement("");
     try {
       const id = favoriteIdFor(itemType, itemUuid);
@@ -209,7 +210,8 @@ function StarControl({
       if (id === undefined) {
         const request = openRequest.current;
         const existing = await readDetails(userId, request);
-        if (request !== openRequest.current) return;
+        // Leaving the page does not take the press back. The editor or a session check does.
+        if (noteDrafts.paused || (request !== openRequest.current && button?.isConnected)) return;
         if (existing) return setAnnouncement("Already in favorites.");
       }
       setOptimisticStarred(true);
@@ -237,6 +239,7 @@ function StarControl({
     favoriteIdFor,
     upsertFavorite,
     baseContext,
+    noteDrafts,
     requireSignIn,
     toast,
   ]);

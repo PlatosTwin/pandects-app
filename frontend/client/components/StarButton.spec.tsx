@@ -1073,3 +1073,34 @@ it.each([true, false])("reports a late failure to move the project to its own ac
   await act(async () => fail());
   expect(mocks.toast.mock.calls.map(([{ title }]) => title)).toEqual(same ? ["Couldn't save your changes to a favorite"] : []);
 });
+
+it("saves a pressed star after the person leaves during a slow lookup", async () => {
+  let finish!: (rows: favoritesApi.Favorite[]) => void;
+  const page = showPage();
+  page.leave();
+  api.favoritesExists.mockReturnValue(new Promise(() => {}));
+  mocks.userId = "u3";
+  page.as("u3");
+  page.back();
+  api.listFavorites.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  api.upsertFavorite.mockResolvedValue({ favorite: existing, created: true });
+  fireEvent.click(screen.getByRole("button", { name: "First star" }));
+  await waitFor(() => expect(api.listFavorites).toHaveBeenCalledOnce());
+  page.leave();
+  await act(async () => finish([]));
+  await waitFor(() => expect(api.upsertFavorite).toHaveBeenCalledOnce());
+});
+
+it("does not save a pressed star for the next account", async () => {
+  let finish!: (rows: favoritesApi.Favorite[]) => void;
+  api.favoritesExists.mockReturnValue(new Promise(() => {}));
+  const page = showPage();
+  api.favoritesExists.mockReturnValue(new Promise(() => {}));
+  page.as("u4");
+  api.listFavorites.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  fireEvent.click(screen.getByRole("button", { name: "First star" }));
+  await waitFor(() => expect(api.listFavorites).toHaveBeenCalledOnce());
+  page.as("u5");
+  await act(async () => finish([]));
+  expect(api.upsertFavorite).not.toHaveBeenCalled();
+});
