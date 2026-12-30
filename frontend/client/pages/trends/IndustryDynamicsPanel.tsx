@@ -19,6 +19,7 @@ import {
 import {
   ChartSkeleton,
   MetricSwitch,
+  SourceSplitNote,
   TrendsPercentLineChart,
   TrendsStackedShareAreaChart,
   VALUE_METRIC_OPTIONS,
@@ -139,6 +140,7 @@ export function IndustryDynamicsPanel({
             ariaLabel="Industry pairing metric"
           />
         }
+        footnote={<SourceSplitNote years={industryComposition.data} />}
       >
         <TrendsHeatmapTable
           caption="Target versus acquirer industry pairing heatmap"

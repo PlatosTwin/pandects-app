@@ -21,6 +21,7 @@ import {
   ChartSkeleton,
   HEATMAP_METRIC_OPTIONS,
   MetricSwitch,
+  SourceSplitNote,
   TrendsMedianBandChart,
   TrendsStackedShareAreaChart,
   VALUE_METRIC_OPTIONS,
@@ -178,7 +179,14 @@ export function OwnershipStructurePanel({
             ariaLabel="Target type by buyer type metric"
           />
         }
-        footnote="Private targets include PE-controlled companies. Private equity buyers include sponsors, their funds, and their acquisition vehicles. A portfolio company buying in its own name counts under its own company type."
+        footnote={
+          <div className="space-y-2">
+            <SourceSplitNote years={ownership.mix_by_year} />
+            <p>
+              Private targets include PE-controlled companies. Private equity buyers include sponsors, their funds, and their acquisition vehicles. A portfolio company buying in its own name counts under its own company type.
+            </p>
+          </div>
+        }
       >
         <TrendsHeatmapTable
           caption="Target type by buyer type heatmap"

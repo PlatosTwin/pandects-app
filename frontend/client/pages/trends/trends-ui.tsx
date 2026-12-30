@@ -1,4 +1,5 @@
 import { lazy } from "react";
+import { Link } from "react-router-dom";
 
 import { Eyebrow } from "@/components/ui/eyebrow";
 import {
@@ -6,6 +7,8 @@ import {
   type SegmentedControlOption,
 } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
+import { getYearRange } from "@/lib/agreement-index-overview";
+import { SOURCE_SPLIT_LABEL, spansSourceSplit } from "@/lib/chart-palette";
 import type { HeatmapMetric, OwnershipMetric } from "./trends-data";
 
 export const TrendsStackedShareAreaChart = lazy(async () => {
@@ -61,4 +64,16 @@ export function MetricSwitch<T extends string>({
 
 export function ChartSkeleton({ className = "h-[260px] sm:h-[320px] lg:h-[360px]" }: { className?: string }) {
   return <Skeleton className={`w-full ${className}`} />;
+}
+
+/** For a table over all years, which has no year axis for the charts' dashed line. */
+export function SourceSplitNote({ years }: { years: ReadonlyArray<{ year: number }> }) {
+  if (!spansSourceSplit(getYearRange(years))) return null;
+  return (
+    <p>
+      <Link to="/sources-methods#overview" className="underline underline-offset-2 hover:text-foreground">
+        {SOURCE_SPLIT_LABEL}
+      </Link>
+    </p>
+  );
 }
