@@ -69,6 +69,8 @@ import { cn } from "@/lib/utils";
 interface AgreementReaderProps {
   agreementUuid: string;
   focusSectionUuid?: string | null;
+  /** The link names a section, but not by an id. */
+  focusDamaged?: boolean;
   /** The `from` query param: app path the reader was opened from (see lib/agreement-links). */
   backTo?: string | null;
 }
@@ -78,6 +80,7 @@ const DESKTOP_CONTENTS_QUERY = "(min-width: 1024px)";
 export function AgreementReader({
   agreementUuid,
   focusSectionUuid: requestedFocus,
+  focusDamaged = false,
   backTo,
 }: AgreementReaderProps) {
   const focusSectionUuid = requestedFocus?.trim().toLowerCase();
@@ -188,7 +191,7 @@ export function AgreementReader({
   }, [ensureLoaded, sectionIndex, user]);
 
   // ---- Matches from the originating search ---------------------------------
-  const { docSections, matchedUuids, matchedSet, searchPattern, definitions } =
+  const { docSections, matchedUuids, matchedSet, searchPattern, definitions, focusMissing } =
     useSearchMatches(xml, matchesQuery.data, focusSectionUuid, origin, agreementUuid, sectionIndex);
   const { sectionType, setSectionType, sectionTypeOptions, visibleSectionUuids } =
     useSectionTypeFilter(sectionIndex, docSections);
@@ -226,6 +229,7 @@ export function AgreementReader({
     overlay,
     docReady,
     focusSectionUuid,
+    focusMissing: focusMissing || focusDamaged,
     jumpToOutline,
     scrollToTextAnchor,
     restorePosition,

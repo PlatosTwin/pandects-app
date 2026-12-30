@@ -4,6 +4,7 @@ import { anchorKey, type ReaderOverlay } from "@/lib/reader-index";
 import { clearTop, prefersReducedMotion, readerViewport, READER_JUMP_GAP } from "@/lib/scroll";
 import { excerptRange, pointSelector, startPoint, type ExcerptLocation } from "./excerpt-location";
 import { useJumpFocus, type JumpFocus } from "./jump-focus";
+import { sayMissingSection } from "./missing-section";
 import {
   containerOf,
   locatePoint,
@@ -247,7 +248,11 @@ export function useReaderJump({
           if (container) {
             scrollToElement(container, options?.instant ?? false);
             landFocus(container);
-          } else finishJump();
+          } else {
+            finishJump();
+            // Not while the text itself loads.
+            if (root?.querySelector("[data-anchor], [data-section-uuid]")) sayMissingSection();
+          }
           return;
         }
         scrollToElement(element, options?.instant ?? false, options?.preferHit, range);

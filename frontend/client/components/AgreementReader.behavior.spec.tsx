@@ -21,6 +21,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AgreementReader } from "./AgreementReader";
 import { Toaster } from "./ui/toaster";
+import { useToast } from "@/hooks/use-toast";
 import { useReaderHistory } from "./reader/use-reader-history";
 import type { FavoriteCreateInput } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
@@ -39,6 +40,7 @@ const mocks = vi.hoisted(() => ({
   redacted: false,
   withToc: false,
   backMatter: false,
+  sections: [] as object[],
   loading: false,
   fetchNextPage: vi.fn(),
   isFetchingNextPage: false,
@@ -132,7 +134,6 @@ const INDEX: ReaderIndex = {
   ],
 };
 
-const NO_SECTIONS: never[] = [];
 const WITH_TOC = {
   ...AGREEMENT,
   xml: XML.replace(
@@ -153,7 +154,7 @@ vi.mock("@/hooks/use-agreement", () => ({
     error: null,
     query: { error: null, refetch: () => Promise.resolve() },
   }),
-  useAgreementSections: () => ({ sections: NO_SECTIONS, error: null }),
+  useAgreementSections: () => ({ sections: mocks.sections, error: null }),
   useReaderIndex: (...args: unknown[]) => mocks.useReaderIndex(...args),
 }));
 vi.mock("@/components/reader/use-reader-data", () => ({
@@ -237,6 +238,7 @@ beforeEach(() => {
   mocks.redacted = false;
   mocks.withToc = false;
   mocks.backMatter = false;
+  mocks.sections = [];
   mocks.loading = false;
   mocks.fetchNextPage.mockReset();
   mocks.isFetchingNextPage = false;
@@ -760,6 +762,23 @@ describe("AgreementReader excerpts", () => {
     await waitFor(() => expect(marked()).toEqual([]));
     fireEvent.click(section.getByRole("button", { name: "Expand section" }));
     await waitFor(() => expect(marked()).toEqual(["text.Notice"]));
+  });
+
+  it("says that the section of a saved passage is gone", async () => {
+    mocks.user = { id: "u1" };
+    mocks.listFavorites.mockResolvedValue([{
+      id: "8", item_type: "excerpt", item_uuid: "e8", agreement_uuid: "A", note: null,
+      context: {
+        quote: "Access text.", section_uuid: "gone", section_title: "Section 9.9 Gone", agreement_uuid: "A",
+        location: { region: "body", start: { kind: "paragraph", key: "gone/0", offset: 0 }, end: { kind: "paragraph", key: "gone/0", offset: 12 } },
+      },
+    }]);
+    render(<Toaster />);
+    renderReader("/agreements/A");
+    await documentRendered();
+    fireEvent.click(await screen.findByRole("button", { name: "Saved excerpts (1)" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Go to passage/ }));
+    await screen.findByText("This section is no longer in this agreement.");
   });
 
   it("shows ambiguous and stale quotes without relocating them or showing another agreement’s saves", async () => {
@@ -1717,6 +1736,38 @@ describe("AgreementReader deep links", () => {
     expect(scrollTops().at(-1)).toBe(640);
   });
 
+  const MISSING = "This section is no longer in this agreement.";
+
+  it.each([
+    { name: "an outline id", entry: "/agreements/A#s9.9", focus: undefined, message: true },
+    { name: "an outline id, with a focus", entry: "/agreements/A#x-exhibit-q", focus: "s53", message: true },
+    { name: "a hash that is no outline id", entry: "/agreements/A#main-content", focus: undefined, message: false },
+    { name: "an old focus", entry: "/agreements/A", focus: "gone", message: true },
+    { name: "an old focus, with a good hash", entry: "/agreements/A#s5.2(c)", focus: "gone", message: false },
+    { name: "an old focus of a saved place", entry: { pathname: "/agreements/A", state: { readerY: 640 } }, focus: "gone", message: false },
+    { name: "a section that has no heading", entry: "/agreements/A", focus: "unheaded", message: false },
+  ])("says when a link names a section that is gone: $name", async ({ entry, focus, message }) => {
+    mocks.sections = [{ section_uuid: "unheaded", standard_id: [], article_order: 1, section_order: 9 }];
+    // An earlier test can leave its toast open.
+    const { result } = renderHook(() => useToast());
+    act(() => result.current.dismiss());
+    renderReader(entry, focus);
+    await documentRendered();
+    const said = () => result.current.toasts.some(({ open, title }) => open && title === MISSING);
+    if (message) await waitFor(() => expect(said()).toBe(true));
+    else {
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+      expect(said()).toBe(false);
+    }
+  });
+
+  it("opens the agreement at the top when a link names a section that is gone", async () => {
+    mocks.sections = [{ section_uuid: "s53", standard_id: [], article_order: 1, section_order: 9 }];
+    enterReader({ focus: "gone" });
+    await documentRendered();
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, left: 0, behavior: "instant" }));
+  });
+
   it("falls back to the search focus for an unknown fragment", async () => {
     renderReader("/agreements/A#unknown", "s53");
     await documentRendered();
@@ -1954,7 +2005,7 @@ describe("AgreementReader saved positions", () => {
     const none = () => null;
     const options = {
       overlay: null, docReady: false, focusSectionUuid: undefined, jumpToOutline: () => false,
-      scrollToTextAnchor: none, restorePosition: none, currentPosition: none, holdsFocus: () => false,
+      scrollToTextAnchor: none, restorePosition: none, currentPosition: none, holdsFocus: () => false, focusMissing: false,
     };
     const { result, rerender } = renderHook(() => useReaderHistory(options), {
       wrapper: ({ children }) => (
