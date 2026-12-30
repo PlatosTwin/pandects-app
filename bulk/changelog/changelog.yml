@@ -23,6 +23,14 @@
 # minor = additive/cosmetic.
 
 unreleased:
+- type: api
+  severity: notable
+  summary: 'GET /v1/counsel and the MCP get_counsel_catalog list only law firms named on a served agreement.'
+  details: >
+    Both used to list every stored firm name, including names that no served
+    agreement uses, such as ones left over from corrected values. Filtering by
+    such a name returned nothing. Firm IDs and names are otherwise unchanged, and the filter options
+    already worked this way.
 - type: pipeline
   severity: notable
   summary: 'Public SQL exports omit database triggers, routines, and events.'
@@ -1024,6 +1032,38 @@ unreleased:
   details: >
     This happens only when the server has no earlier copy to serve. Before, /v1/dumps answered
     500, and /v1/changelog answered 200 with an empty list, as if there were no releases.
+- type: mcp
+  severity: notable
+  summary: 'search_agreements finds a company by the start of any word in its name.'
+  details: >
+    query matched only the start of a target or acquirer name, so "Kroger" and "Boeing" returned
+    nothing for The Kroger Co. and The Boeing Co., and a buyer that was second in a list of names was
+    missed. The query now also ignores accents, punctuation, and the difference between "and" and "&",
+    "Company" and "Co.". Every earlier match stays. A note gives the number of matching names, and an
+    empty answer says that it does not prove that there is no such deal and what to try next.
+
+    Spaces do not matter (ExxonMobil finds Exxon Mobil Corp.), and the usual company endings
+    count as one: Microsoft Corporation finds Microsoft Corp. GET /v1/filter-options/target and
+    /v1/filter-options/acquirer match the same way, with the names that start with the query first.
+- type: mcp
+  severity: notable
+  summary: 'search_sections centers a snippet on the words that the label rests on.'
+  details: >
+    With standard_id, include_snippet=true, and no text_query or snippet_focus_terms, each snippet was
+    the start of its section, which often does not name the subject: no snippet of 50 for
+    ma.mae.definition named a material adverse effect. The snippet now shows the quoted words that
+    support the label, and matched_terms holds them. If a section does not have them, the snippet
+    stays the start of the section, and a note says so. An explicit snippet_focus_terms or a text_query
+    works as before.
+- type: mcp
+  severity: minor
+  summary: 'search_agreements returns deal_status, and tools without arguments refuse a filter.'
+  details: >
+    fields accepts deal_status. With sort_by=value, each row has deal_status unless fields leaves it
+    out, and a note says that pending and cancelled deals are included if there is no deal_status filter.
+
+    A tool that takes no arguments, such as get_agreements_summary, now refuses a search filter. Before,
+    get_agreements_summary with a year ignored it and answered for the whole dataset.
 
 releases:
 - version: '2026-12-26'

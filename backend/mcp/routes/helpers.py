@@ -571,7 +571,7 @@ _PROMPT_TEMPLATES: tuple[dict[str, object], ...] = (
             "Agreement A: {agreement_a}\n"
             "Agreement B: {agreement_b}\n"
             "Focus: {focus}\n\n"
-            "1. For a name, pass the party name prefix as `query` to `search_agreements`.\n"
+            "1. For a name, pass the party name as `query` to `search_agreements`.\n"
             "   Check the parties and filing date. If given an SEC link, verify the returned `url` against it.\n"
             "   The tools have no URL filter. Ask for a UUID or party name if needed.\n"
             "   Call `get_agreement` with the confirmed `agreement_uuid`.\n"
