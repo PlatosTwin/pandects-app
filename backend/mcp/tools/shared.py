@@ -1159,12 +1159,13 @@ def _counsel_payload(
                 }
             )
     payload: dict[str, object] = {"counsel": payload_rows}
-    if query and not payload_rows:
-        is_legal_form = _FIRM_ENDING_RE.fullmatch(f" {' '.join(name_words(query))}")
-        reason = (
-            f"{_quoted_query(query)} is a legal form, not the name of a law firm."
-            if is_legal_form else f"No law firm matches {_quoted_query(query)}."
-        )
+    is_legal_form = _FIRM_ENDING_RE.fullmatch(f" {' '.join(name_words(query))}")
+    if is_legal_form or (query and not payload_rows):
+        reason = f"No law firm matches {_quoted_query(query)}."
+        if is_legal_form:
+            reason = f"{_quoted_query(query)} is a legal form, not the name of a law firm."
+            if payload_rows:
+                reason += " The firms listed only have these letters in their names."
         payload["interpretation"] = {
             "notes": [f"{reason} Search for one distinctive word of the name, such as Latham."]
         }

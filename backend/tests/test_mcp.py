@@ -2370,6 +2370,16 @@ class McpTests(McpFixtureCase):
                 body = self._call_tool("get_counsel_catalog", {"query": query}).get_json()["result"]["structuredContent"]
                 self.assertEqual(body["counsel"], [])
                 self.assertIn("is a legal form, not the name of a law firm", body["interpretation"]["notes"][0])
+        # "PC" is also in the name of a firm, which stays in the answer.
+        def set_name(name: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text("UPDATE counsel SET canonical_name = :name WHERE counsel_id = 2"), {"name": name})
+
+        self.addCleanup(set_name, "Skadden, Arps, Slate, Meagher & Flom LLP")
+        set_name("Upcott Partners")
+        body = self._call_tool("get_counsel_catalog", {"query": "PC"}).get_json()["result"]["structuredContent"]
+        self.assertEqual([row["canonical_name"] for row in body["counsel"]], ["Upcott Partners"])
+        self.assertIn("only have these letters", body["interpretation"]["notes"][0])
 
     def test_a_search_names_a_firm_that_no_served_agreement_has(self):
         def run(statement: str) -> None:
