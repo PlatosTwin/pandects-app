@@ -786,11 +786,11 @@ describe("Favorites page", () => {
     api.bulkUpdateFavoriteTags.mockRejectedValueOnce(gone("favorites"));
     await renderPage();
     for (const text of ["Ask about the escrow", "Still here"]) {
-      fireEvent.click(screen.getAllByRole("button", { name: "Add a note…" })[0]);
+      fireEvent.click(screen.getAllByRole("button", { name: /^Add a note/ })[0]);
       fireEvent.change(screen.getAllByRole("textbox", { name: /^Note for/ }).at(-1)!, { target: { value: text } });
     }
     // An editor without a change has nothing to give back.
-    fireEvent.click(screen.getByRole("button", { name: "Edit note" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Edit note/ }));
     fireEvent.click(screen.getByLabelText("Select all visible favorites"));
     fireEvent.click(screen.getByText("Apply/remove tags"));
     fireEvent.click(await screen.findByRole("button", { name: "Review" }));
