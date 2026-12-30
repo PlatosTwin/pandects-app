@@ -747,6 +747,15 @@ describe("Favorites page", () => {
     expect(client.getQueryData(["favorites", "list", "u1"])).toBeUndefined();
   });
 
+  it("lets the selection bar scroll away in a short window, by the rule of the site header", async () => {
+    api.listFavorites.mockResolvedValue([fav({})]);
+    await renderPage();
+    fireEvent.click(screen.getByLabelText("Select all visible favorites"));
+    const bar = screen.getByText("1 selected").parentElement!;
+    expect(bar.className).toContain("sticky top-16");
+    expect(bar.className).toContain("[@media(height<32rem)]:static");
+  });
+
   it("filters by the type tab", async () => {
     api.listFavorites.mockResolvedValue([
       fav({ id: "a", item_uuid: "s1" }),

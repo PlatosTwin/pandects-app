@@ -582,7 +582,7 @@ function AccountFavorites() {
               </div>
 
               {selectedIds.size > 0 ? (
-                <div ref={toCurrentTab} className="sticky top-16 z-20 flex flex-col gap-2 border-y border-border bg-background py-3 sm:flex-row sm:items-center">
+                <div ref={toCurrentTab} className="sticky top-16 z-20 [@media(height<32rem)]:static flex flex-col gap-2 border-y border-border bg-background py-3 sm:flex-row sm:items-center">
                   <span className="shrink-0 text-sm font-medium tabular-nums text-vermilion">
                     {selectedIds.size} selected
                   </span>
