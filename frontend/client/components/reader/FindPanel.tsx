@@ -108,6 +108,11 @@ export function FindPanel({ id, panelRef, inputRef, onClose, find, className }: 
     find.removeTerm(termId);
   };
 
+  const clear = () => {
+    focusEditor.current = true;
+    find.reset();
+  };
+
   const editor = (
     <div key="editor" className="reader-find-row">
       <div className="reader-find-field rounded-lg border border-input bg-background">
@@ -226,6 +231,18 @@ export function FindPanel({ id, panelRef, inputRef, onClose, find, className }: 
             <ChevronDown aria-hidden="true" />
           </Button>
         </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="px-2 text-muted-foreground hover:text-foreground"
+          onClick={clear}
+          disabled={!multiple && !activeTerm.query}
+          aria-label="Clear all terms"
+          title="Clear all terms"
+        >
+          Clear
+        </Button>
         <Button
           type="button"
           variant="ghost"

@@ -24,6 +24,8 @@ interface UseFindInDocumentOptions {
   panelRef?: RefObject<HTMLElement | null>;
   /** Identity of the rendered document; a change re-attaches the observer. */
   contentKey?: unknown;
+  /** False while the panel is closed: terms stay, but no match is current. */
+  enabled?: boolean;
   debounceMs?: number;
 }
 
@@ -57,6 +59,7 @@ export function useFindInDocument({
   matchDockRef,
   panelRef,
   contentKey,
+  enabled = true,
   debounceMs = DEBOUNCE_MS,
 }: UseFindInDocumentOptions) {
   const [terms, setTerms] = useState([FIRST_TERM]);
@@ -93,6 +96,14 @@ export function useFindInDocument({
     if (id === activeId) return;
     // Discard an unfinished or duplicate draft when returning to another term.
     commit(canAdd ? terms : terms.filter((term) => term.id !== activeId), id);
+  };
+
+  /** Keep the finished terms and drop an empty or duplicate draft. */
+  const settle = () => {
+    if (canAdd) return commit(terms, activeId);
+    const finished = terms.filter((term) => term.id !== activeId);
+    if (!finished.length) return reset();
+    commit(finished, finished.at(-1)!.id);
   };
 
   const removeTerm = (id: number) => {
@@ -140,10 +151,15 @@ export function useFindInDocument({
     return hits;
   }, [applied, containerRef]);
 
+  const unmark = useCallback(() => {
+    for (const mark of current.current) mark.removeAttribute(FIND_CURRENT_ATTR);
+    current.current = [];
+  }, []);
+
   const moveTo = useCallback((hits: HTMLElement[][], index: number, scroll: boolean) => {
     const fragments = hits[index] ?? [];
     const hit = fragments[0];
-    for (const mark of current.current) mark.removeAttribute(FIND_CURRENT_ATTR);
+    unmark();
     for (const mark of fragments) mark.setAttribute(FIND_CURRENT_ATTR, "");
     current.current = fragments;
     cursor.current = { key, index };
@@ -153,11 +169,14 @@ export function useFindInDocument({
         : { key, count: hits.length, index },
     );
     if (scroll && hit) scrollHitIntoView(hit, topOffsetRef.current, matchDockRef?.current?.offsetHeight ?? 0, panelRef?.current);
-  }, [key, matchDockRef, panelRef]);
+  }, [key, matchDockRef, panelRef, unmark]);
 
   // Count the selected term in the rendered document. Observe expansion,
   // body-only view changes and term changes that reuse existing mark nodes.
   useEffect(() => {
+    // Sections fold again while the panel is closed. Keep the position, since
+    // the count would drop with the matches inside them.
+    if (!enabled) return unmark();
     const container = containerRef.current;
     if (!container || !key) {
       moveTo([], -1, false);
@@ -188,7 +207,7 @@ export function useFindInDocument({
     });
     sync();
     return () => observer.disconnect();
-  }, [containerRef, contentKey, getHits, key, moveTo, panelRef]);
+  }, [containerRef, contentKey, enabled, getHits, key, moveTo, panelRef, unmark]);
 
   const isPending = terms !== settled || isRendering || tally.key !== key;
   const step = (delta: 1 | -1) => {
@@ -210,6 +229,7 @@ export function useFindInDocument({
     addTerm,
     selectTerm,
     removeTerm,
+    settle,
     reset,
     setQuery: (query: string) => updateTerm({ query }),
     setColor: (color: FindColor) => updateTerm({ color }),

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { escapeRegExp } from "@/lib/text-utils";
 import { expandLigatures, sourceMatches } from "@/lib/normalized-matches";
+import { markedSlice } from "./search-highlights";
 
 /** DOM contract between the highlighter and the find panel. */
 export const FIND_HIT_ATTR = "data-find-hit";
@@ -87,23 +88,19 @@ export function renderFindHighlights(text: string, patterns: FindPattern[] | nul
 }
 
 export function renderFindRanges(text: string, hits?: FindHit[]): ReactNode {
-  if (!hits?.length) return text;
-  const parts: ReactNode[] = [];
-  let cursor = 0;
-  for (const { id, color, start, end, continuation } of hits) {
-    if (cursor < start) parts.push(text.slice(cursor, start));
-    parts.push(
-      <mark
-        key={start}
-        data-find-hit={id}
-        data-find-continuation={continuation || undefined}
-        className={findColors[color].mark + " rounded-sm text-foreground data-find-current:outline-2 data-find-current:outline-foreground"}
-      >
-        {text.slice(start, end)}
-      </mark>,
-    );
-    cursor = end;
-  }
-  if (cursor < text.length) parts.push(text.slice(cursor));
-  return parts;
+  return hits?.length ? markedSlice(text, hits, 0, text.length, findMark) : text;
+}
+
+/** One mark for a hit, or for the part of it inside a link or defined term. */
+export function findMark({ id, color, start, continuation }: FindHit, from: number, content: string) {
+  return (
+    <mark
+      key={from}
+      data-find-hit={id}
+      data-find-continuation={continuation || from > start || undefined}
+      className={findColors[color].mark + " rounded-sm text-foreground data-find-current:outline-2 data-find-current:outline-foreground"}
+    >
+      {content}
+    </mark>
+  );
 }

@@ -16,7 +16,8 @@ interface UseReaderFindOptions {
 
 /**
  * The reader's find panel: open state, terms, the search over the rendered
- * text, and focus moves between the Find button and the input. Cmd+F (Ctrl+F
+ * text, and focus moves between the Find button and the input. Terms stay
+ * highlighted after the panel closes, until the reader removes them. Cmd+F (Ctrl+F
  * elsewhere) opens it; a second press while the input has focus falls
  * through to the browser's own find.
  */
@@ -31,6 +32,7 @@ export function useReaderFind({ containerRef, topOffset, matchDockRef, panelRef,
     matchDockRef,
     panelRef,
     contentKey,
+    enabled: findOpen,
   });
 
   // Jumps land below the panel where it floats over the text, so the section
@@ -67,11 +69,16 @@ export function useReaderFind({ containerRef, topOffset, matchDockRef, panelRef,
     reset();
   });
 
-  const closeFind = useCallback(() => {
+  const closeFind = () => {
     setFindOpen(false);
-    reset();
+    find.settle();
     window.requestAnimationFrame(() => findButtonRef.current?.focus());
-  }, [reset]);
+  };
+
+  const editTerm = (id: number) => {
+    find.selectTerm(id);
+    openFind();
+  };
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -92,6 +99,9 @@ export function useReaderFind({ containerRef, topOffset, matchDockRef, panelRef,
     find,
     openFind,
     closeFind,
+    editTerm,
+    /** Terms still highlighted while the panel is closed. */
+    keptTerms: findOpen ? [] : find.appliedTerms.length ? find.terms : [],
     findInputRef,
     findButtonRef,
   };

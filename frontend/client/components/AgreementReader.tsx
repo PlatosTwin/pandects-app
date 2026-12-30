@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FindPanel } from "@/components/reader/FindPanel";
+import { FindTerms } from "@/components/reader/FindTerms";
 import { MatchStrip } from "@/components/reader/MatchStrip";
 import { ReaderContents } from "@/components/reader/ReaderContents";
 import { ReaderExcerpts } from "@/components/reader/ReaderExcerpts";
@@ -155,6 +156,8 @@ export function AgreementReader({
     find,
     openFind,
     closeFind,
+    editTerm,
+    keptTerms,
     findInputRef,
     findButtonRef,
   } = useReaderFind({
@@ -433,6 +436,10 @@ export function AgreementReader({
         findPanel={findPanel}
         findButtonRef={findButtonRef}
         onToggleFind={findOpen ? closeFind : openFind}
+        keptTerms={keptTerms}
+        findTerms={!isMobile && keptTerms.length > 0 && (
+          <FindTerms terms={keptTerms} onEdit={editTerm} onRemove={find.removeTerm} findButtonRef={findButtonRef} />
+        )}
         contentsOpen={contentsOpen}
         contentsButtonRef={contentsButtonRef}
         showContentsPanel={showContentsPanel}
@@ -529,6 +536,7 @@ export function AgreementReader({
                   )}
                   showBodyOnly={showBodyOnly}
                   findTerms={find.appliedTerms}
+                  findOpen={findOpen}
                   readingOptions={readingOptions}
                   searchPattern={searchPattern}
                   matchedSectionUuids={matchedSet}

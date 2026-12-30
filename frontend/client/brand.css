@@ -14,12 +14,19 @@
   background: center / cover no-repeat url("../assets/logo-128.webp?inline");
 
   @media (width >= 701px) { width: 2rem; }
-  /* Each click on the home link plays this from the start. */
+}
+
+/* Each click on the home link plays this from the start, on the mark and the
+   name together. The name is wider, so it moves less. */
+.nav-logo { --press: .82; --release: 1.07; }
+.nav-name { --press: .93; --release: 1.02; transform-origin: 0 50%; }
+
+.nav-logo, .nav-name {
   @media (prefers-reduced-motion: no-preference) { animation: nav-logo-press .4s both paused; }
   @media (prefers-reduced-motion: reduce) { a:active > & { opacity: .6; } }
 }
 
 @keyframes nav-logo-press {
-  25% { scale: .82; }
-  60% { scale: 1.07; }
+  25% { scale: var(--press); }
+  60% { scale: var(--release); }
 }
