@@ -35,6 +35,7 @@ import {
   KEYWORD_SEARCH_SUPPORT,
   MAX_KEYWORD_SEARCH_PAGE,
 } from "@/lib/search-configs";
+import { restoreFocus } from "@/lib/restore-focus";
 import { readLocalStorage, writeLocalStorage } from "@/lib/storage";
 import { buildCompareHref, stashCompareClauses, unconfirmedOwner } from "@/lib/tax-compare-handoff";
 import type { SearchMode } from "@shared/search";
@@ -359,12 +360,17 @@ export default function Search() {
     ) : null,
   };
 
+  // Each button removes itself and shows the other one.
+  const toggleRail = (collapse: boolean) => {
+    setCollapsed(collapse);
+    restoreFocus(() => workspace.current?.querySelector<HTMLElement>(`[aria-label="${collapse ? "Expand" : "Collapse"} filters"]`));
+  };
   const mobileFiltersButtonRef = useRef<HTMLButtonElement>(null);
   const mobileFilters = (
     <>
     {collapsed && (
       <Button type="button" variant="ghost" size="sm" className="hidden gap-2 lg:inline-flex"
-        onClick={() => setCollapsed(false)} aria-label="Expand filters">
+        onClick={() => toggleRail(false)} aria-label="Expand filters">
         <PanelLeftOpen aria-hidden="true" /> Filters{railCount ? ` (${railCount})` : ""}
       </Button>
     )}
@@ -468,7 +474,7 @@ export default function Search() {
       <div className="flex min-h-[calc(100vh-4rem)]">
         {collapsed ? null : hydrated ? (
           <Suspense fallback={<SearchSidebarFallback />}>
-            <SearchSidebar key={draftOwner} {...sidebarProps} onCollapse={() => setCollapsed(true)} />
+            <SearchSidebar key={draftOwner} {...sidebarProps} onCollapse={() => toggleRail(true)} />
           </Suspense>
         ) : (
           <SearchSidebarFallback />

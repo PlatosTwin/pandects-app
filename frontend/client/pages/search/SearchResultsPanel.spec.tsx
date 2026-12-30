@@ -22,7 +22,7 @@ function renderPanel(
   unknownTotal = false,
   overrides: Partial<SearchResultsPanelProps> = {},
 ) {
-  render(
+  const panel = (more: Partial<SearchResultsPanelProps> = {}) => (
     <SearchResultsPanel
       mode="sections"
       hasSearched
@@ -53,8 +53,11 @@ function renderPanel(
       pagination={null}
       skeleton={null}
       {...overrides}
-    />,
+      {...more}
+    />
   );
+  const { rerender } = render(panel());
+  return (more: Partial<SearchResultsPanelProps>) => rerender(panel(more));
 }
 
 it.each(["transactions", "sections", "tax"] as const)("offers sign-in instead of unrelated %s results past the guest limit", (mode) => {
@@ -226,4 +229,45 @@ it("offers the first page instead of claiming there are no matches on an empty l
   expect(screen.getByText("17 sections")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Go to first page" }));
   expect(onFirstPage).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ["the same control", <button key="sort">Sort</button>, () => screen.getByText("Sort")],
+  ["the panel when new rows replaced it", <a key="new" href="#new">New row</a>, () => document.getElementById("search-results")],
+] as const)("returns focus after a load to %s", (_where, nextResults, target) => {
+  const update = renderPanel([], LABELS, false, {
+    totalCount: 1, resultsLength: 1, results: <button key="sort">Sort</button>,
+  });
+  screen.getByText("Sort").focus();
+  update({ resultsStale: true });
+  // A browser takes focus from an inert part when it paints. jsdom does not.
+  (document.activeElement as HTMLElement).blur();
+  update({ results: nextResults });
+  expect(document.activeElement).toBe(target());
+});
+
+it("leaves focus alone after a load when the user moved on", () => {
+  const update = renderPanel([], LABELS, false, {
+    totalCount: 1, resultsLength: 1, results: <button>Sort</button>, sortControls: <button>Density</button>,
+  });
+  screen.getByText("Sort").focus();
+  update({ resultsStale: true });
+  screen.getByText("Density").focus();
+  update({});
+  expect(document.activeElement).toBe(screen.getByText("Density"));
+});
+
+it("moves focus to the results when Clear selection goes away", async () => {
+  const update = renderPanel([], LABELS, false, { totalCount: 1, resultsLength: 1, selectedSize: 1 });
+  screen.getByRole("button", { name: "Clear selection" }).focus();
+  update({ selectedSize: 0 });
+  await waitFor(() => expect(document.activeElement).toBe(document.getElementById("search-results")));
+});
+
+it("moves focus to the results when Try again goes away", async () => {
+  const update = renderPanel([], LABELS, false, { error: new Error("offline"), onRetry: vi.fn() });
+  screen.getByRole("button", { name: "Try again" }).focus();
+  update({ error: null, isSearching: true });
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  await waitFor(() => expect(document.activeElement?.id).toBe("search-results"));
 });

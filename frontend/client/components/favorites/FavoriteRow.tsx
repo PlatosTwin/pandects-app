@@ -21,6 +21,7 @@ import { useToast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/api/client";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { indexClauseTypeLabels } from "@/lib/clause-type-index";
+import { returnFocusTo } from "@/lib/restore-focus";
 import { cn } from "@/lib/utils";
 import {
   bulkUpdateFavoriteTags,
@@ -181,11 +182,13 @@ export function FavoriteRow({
     stripXmlText(sectionDetails?.xml ?? contextString(fav, "xml")),
     25,
   );
-  const { attributes, listeners, setNodeRef, transform, isDragging } =
+  const { listeners, setNodeRef, transform, isDragging } =
     useDraggable({
       id: fav.id,
       data: { favoriteId: fav.id, projectId: fav.project_id },
     });
+  // Removing a tag can take the row out of the current filter.
+  const toNextRow = useMemo(() => returnFocusTo(() => besideSavedRow(fav.id)), [fav.id]);
   const style = {
     transform: CSS.Translate.toString(transform),
   };
@@ -201,19 +204,18 @@ export function FavoriteRow({
         isDragging && "z-10 bg-card opacity-90 shadow-overlay ring-2 ring-primary",
       )}
     >
-      <div className="relative p-4">
+      <div ref={toNextRow} className="relative p-4">
         <div className="min-w-0 space-y-2">
           <div className="flex flex-wrap items-center gap-1.5 tabular-nums sm:pr-36">
-            <button
-              type="button"
-              className="inline-flex h-10 w-10 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground active:cursor-grabbing sm:h-6 sm:w-6"
-              aria-label="Drag favorite to project"
+            {/* For a pointer only. "Move to project" does the same job from the keyboard. */}
+            <span
+              className="inline-flex h-10 w-10 cursor-grab select-none items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground active:cursor-grabbing sm:h-6 sm:w-6"
+              aria-hidden="true"
               title="Drag to project"
-              {...attributes}
               {...listeners}
             >
-              <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
+              <GripVertical className="h-3.5 w-3.5" />
+            </span>
             <Checkbox
               checked={selected}
               onCheckedChange={(checked) =>

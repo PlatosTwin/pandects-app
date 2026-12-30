@@ -6,6 +6,10 @@ const LAST_BRANCH = "└── ";
 const TRUNK = "│   ";
 const GAP = "    ";
 
+/** "1 type", "2 types". */
+export const countOf = (count: number, one: string, many = `${one}s`) =>
+  `${count} ${count === 1 ? one : many}`;
+
 const line = (prefix: string, label: string, id: string, counts?: string) =>
   `${prefix}${label} [${id}]${counts ? ` (${counts})` : ""}`;
 
@@ -23,7 +27,7 @@ export const formatTaxonomyTreeText = (entries: TaxonomyLevel1[]): string => {
         "",
         entry.label,
         entry.id,
-        `${entry.groupCount} groups, ${entry.typeCount} types`,
+        `${countOf(entry.groupCount, "group")}, ${countOf(entry.typeCount, "type")}`,
       ),
     );
 
@@ -34,7 +38,7 @@ export const formatTaxonomyTreeText = (entries: TaxonomyLevel1[]): string => {
           isLastChild ? LAST_BRANCH : BRANCH,
           child.label,
           child.id,
-          child.children.length > 0 ? `${child.children.length} types` : undefined,
+          child.children.length > 0 ? countOf(child.children.length, "type") : undefined,
         ),
       );
 
