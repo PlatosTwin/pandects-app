@@ -253,6 +253,7 @@ function IssueReport({
                 disabled={submitting}
                 placeholder="Describe the issue..."
                 value={draft.message}
+                maxLength={2000}
                 onChange={(event) => editDraft({ message: event.target.value })}
               />
             </div>

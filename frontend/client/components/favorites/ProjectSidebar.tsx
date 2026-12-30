@@ -17,7 +17,7 @@ import { TagSwatch } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { CatalogStatus } from "./CatalogStatus";
 import { restoreFocus } from "@/lib/restore-focus";
-import { changedLabel, isNameSubmitKey } from "./helpers";
+import { changedLabel, isNameSubmitKey, MAX_PROJECT_NAME_LENGTH } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/api/client";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -226,6 +226,7 @@ export function ProjectSidebar({
                     <Input
                       aria-label={`Project name for ${project.name}`}
                       value={draftName}
+                      maxLength={MAX_PROJECT_NAME_LENGTH}
                       onChange={(e) => setDraftName(e.target.value)}
                       onKeyDown={(e) => {
                         if (isNameSubmitKey(e) && !busy) {
@@ -312,6 +313,7 @@ export function ProjectSidebar({
             <Input
               aria-label="New project name"
               value={newName}
+              maxLength={MAX_PROJECT_NAME_LENGTH}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => {
                 if (isNameSubmitKey(e) && !busy) {

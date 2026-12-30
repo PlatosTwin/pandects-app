@@ -130,12 +130,12 @@ afterEach(() => {
 
 describe("Favorites page", () => {
   it.each([
-    { field: "New project name", open: [], write: api.createProject },
-    { field: "Project name for Work", open: ["Edit project Work"], write: api.patchProject },
-    { field: "New tag name", open: ["Add tags"], write: api.createTag },
-    { field: "New bulk tag name", open: ["Apply/remove tags"], write: api.createTag },
-    { field: "Tag name for Review", open: ["Open tag manager", "Edit tag Review"], write: api.patchTag },
-  ])("lets the IME confirm text in $field before Enter saves", async ({ field, open, write }) => {
+    { field: "New project name", limit: 120, open: [], write: api.createProject },
+    { field: "Project name for Work", limit: 120, open: ["Edit project Work"], write: api.patchProject },
+    { field: "New tag name", limit: 64, open: ["Add tags"], write: api.createTag },
+    { field: "New bulk tag name", limit: 64, open: ["Apply/remove tags"], write: api.createTag },
+    { field: "Tag name for Review", limit: 64, open: ["Open tag manager", "Edit tag Review"], write: api.patchTag },
+  ])("lets the IME confirm text in $field before Enter saves", async ({ field, limit, open, write }) => {
     const project = { id: "p1", name: "Work", color: "blue", sort_order: 0, is_default: true, created_at: null } as const;
     const tag = { id: "t", name: "Review", color: "blue", created_at: null } as const;
     const newTag = { ...tag, id: "t2", name: "日本" };
@@ -152,7 +152,9 @@ describe("Favorites page", () => {
     await renderPage();
     if (field === "New bulk tag name") fireEvent.click(screen.getByLabelText("Select all visible favorites"));
     for (const name of open) fireEvent.click(await screen.findByRole("button", { name }));
-    const input = await screen.findByLabelText(field);
+    const input = await screen.findByLabelText<HTMLInputElement>(field);
+    // The API refuses a longer name.
+    expect(input.maxLength).toBe(limit);
     fireEvent.compositionStart(input);
     fireEvent.change(input, { target: { value: "にほん" } });
     expect(fireEvent.keyDown(input, { key: "Enter", isComposing: true })).toBe(true);

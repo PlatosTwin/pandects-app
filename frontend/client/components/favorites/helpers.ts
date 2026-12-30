@@ -13,6 +13,10 @@ export function noteConflict(error: unknown): Favorite | null {
   return (JSON.parse(error.bodyText) as components["schemas"]["FavoriteNoteConflict"]).favorite;
 }
 
+// Name limits of the API (backend/schemas/favorites.py).
+export const MAX_PROJECT_NAME_LENGTH = 120;
+export const MAX_TAG_NAME_LENGTH = 64;
+
 type Label = Pick<FavoriteTag, "name" | "color">;
 
 /** Only the fields that the user changed, so an older tab does not undo a newer edit of the other one. */
