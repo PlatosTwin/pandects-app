@@ -1664,13 +1664,15 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`"
           },
           "acquirer": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`"
           },
           "transaction_price_total": {
             "type": "array",
@@ -1731,67 +1733,78 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error."
           },
           "target_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "acquirer_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "target_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the target, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused."
           },
           "acquirer_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the acquirer, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused."
           },
           "target_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error."
           },
           "acquirer_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error."
           },
           "deal_status": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error."
           },
           "attitude": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error."
           },
           "deal_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error."
           },
           "purpose": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error."
           },
           "target_pe": {
             "type": "array",
@@ -2333,67 +2346,78 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error."
           },
           "target_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "acquirer_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "target_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the target, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused."
           },
           "acquirer_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the acquirer, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused."
           },
           "target_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error."
           },
           "acquirer_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error."
           },
           "deal_status": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error."
           },
           "attitude": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error."
           },
           "deal_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error."
           },
           "purpose": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error."
           },
           "target_pe": {
             "type": "array",
@@ -2973,13 +2997,15 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`"
           },
           "acquirer": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`"
           },
           "tax_standard_id": {
             "type": "array",
@@ -3055,67 +3081,78 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error."
           },
           "target_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "acquirer_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "target_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the target, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused."
           },
           "acquirer_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the acquirer, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused."
           },
           "target_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error."
           },
           "acquirer_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error."
           },
           "deal_status": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error."
           },
           "attitude": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error."
           },
           "deal_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error."
           },
           "purpose": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error."
           },
           "target_pe": {
             "type": "array",
@@ -3167,7 +3204,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Filter to one tax clause UUID."
           },
           "include_rep_warranty": {
             "type": [
@@ -3205,7 +3243,8 @@
           },
           "page": {
             "type": "integer",
-            "maximum": 10000000
+            "maximum": 10000000,
+            "description": "1-based page number."
           },
           "page_size": {
             "type": "integer",
@@ -3577,13 +3616,15 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`"
           },
           "acquirer": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`"
           },
           "transaction_price_total": {
             "type": "array",
@@ -3644,67 +3685,78 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error."
           },
           "target_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "acquirer_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "target_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the target, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused."
           },
           "acquirer_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the acquirer, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused."
           },
           "target_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error."
           },
           "acquirer_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error."
           },
           "deal_status": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error."
           },
           "attitude": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error."
           },
           "deal_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error."
           },
           "purpose": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error."
           },
           "target_pe": {
             "type": "array",

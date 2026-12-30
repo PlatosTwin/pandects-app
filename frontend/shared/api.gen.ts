@@ -2701,7 +2701,9 @@ export interface operations {
             query?: {
                 /** @description Agreement year filter. Repeat the query key for multiple values, such as `year=2022&year=2023`. */
                 year?: number[];
+                /** @description Earliest filing year to include (inclusive). */
                 year_min?: number | null;
+                /** @description Latest filing year to include (inclusive). */
                 year_max?: number | null;
                 /** @description Only agreements filed on or after this date (YYYY-MM-DD). */
                 filed_after?: string | null;
@@ -2719,16 +2721,27 @@ export interface operations {
                 transaction_price_assets?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_rollover?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_buyer_owned?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error. */
                 transaction_consideration?: string[];
+                /** @description Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error. */
                 target_type?: string[];
+                /** @description Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error. */
                 acquirer_type?: string[];
+                /** @description Law firm that advised the target, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused. */
                 target_counsel?: string[];
+                /** @description Law firm that advised the acquirer, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused. */
                 acquirer_counsel?: string[];
+                /** @description NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error. */
                 target_industry?: string[];
+                /** @description NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error. */
                 acquirer_industry?: string[];
+                /** @description Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error. */
                 deal_status?: string[];
+                /** @description Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error. */
                 attitude?: string[];
+                /** @description Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error. */
                 deal_type?: string[];
+                /** @description Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error. */
                 purpose?: string[];
                 /** @description A named private equity buyout sponsor holds a majority stake in the target or controls it. Both "true" and "false" exclude unknown values. */
                 target_pe?: ("true" | "false")[];
@@ -2787,6 +2800,7 @@ export interface operations {
                 page_size?: number;
                 /** @description When true, include full agreement XML for each result. */
                 include_xml?: boolean;
+                /** @description Agreement year filter. Repeat the query key for multiple values, such as `year=2022&year=2023`. */
                 year?: number[];
                 /** @description Earliest filing year to include (inclusive). */
                 year_min?: number | null;
@@ -2796,7 +2810,9 @@ export interface operations {
                 filed_after?: string | null;
                 /** @description Only agreements filed before this date (YYYY-MM-DD, exclusive). */
                 filed_before?: string | null;
+                /** @description Exact target company names to include, such as `Slack Technologies, Inc.` */
                 target?: string[];
+                /** @description Exact acquirer company names to include, such as `salesforce.com, inc.` */
                 acquirer?: string[];
                 transaction_price_total?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_stock?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
@@ -2804,22 +2820,35 @@ export interface operations {
                 transaction_price_assets?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_rollover?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_buyer_owned?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error. */
                 transaction_consideration?: string[];
+                /** @description Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error. */
                 target_type?: string[];
+                /** @description Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error. */
                 acquirer_type?: string[];
+                /** @description Law firm that advised the target, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused. */
                 target_counsel?: string[];
+                /** @description Law firm that advised the acquirer, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused. */
                 acquirer_counsel?: string[];
+                /** @description NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error. */
                 target_industry?: string[];
+                /** @description NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error. */
                 acquirer_industry?: string[];
+                /** @description Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error. */
                 deal_status?: string[];
+                /** @description Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error. */
                 attitude?: string[];
+                /** @description Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error. */
                 deal_type?: string[];
+                /** @description Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error. */
                 purpose?: string[];
                 /** @description A named private equity buyout sponsor holds a majority stake in the target or controls it. Both "true" and "false" exclude unknown values. */
                 target_pe?: ("true" | "false")[];
                 /** @description The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Both "true" and "false" exclude unknown values. */
                 acquirer_pe?: ("true" | "false")[];
+                /** @description Filter to one agreement UUID. */
                 agreement_uuid?: string | null;
+                /** @description Filter to one section UUID. */
                 section_uuid?: string | null;
                 /** @description When false, omit `dump_version` from the response body. The API still sends the `X-Pandects-Dump-Hash` header when the release manifest is available. */
                 include_dump?: boolean;
@@ -3024,8 +3053,11 @@ export interface operations {
     listTaxClauses: {
         parameters: {
             query?: {
+                /** @description Agreement year filter. Repeat the query key for multiple values, such as `year=2022&year=2023`. */
                 year?: number[];
+                /** @description Exact target company names to include, such as `Slack Technologies, Inc.` */
                 target?: string[];
+                /** @description Exact acquirer company names to include, such as `salesforce.com, inc.` */
                 acquirer?: string[];
                 /** @description Tax clause taxonomy standard IDs from `GET /v1/taxonomy/tax-clauses`, such as `tax.transfer.allocation`. Parent IDs expand to descendants. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. */
                 tax_standard_id?: string[];
@@ -3035,23 +3067,37 @@ export interface operations {
                 transaction_price_assets?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_rollover?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_buyer_owned?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error. */
                 transaction_consideration?: string[];
+                /** @description Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error. */
                 target_type?: string[];
+                /** @description Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error. */
                 acquirer_type?: string[];
+                /** @description Law firm that advised the target, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused. */
                 target_counsel?: string[];
+                /** @description Law firm that advised the acquirer, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused. */
                 acquirer_counsel?: string[];
+                /** @description NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error. */
                 target_industry?: string[];
+                /** @description NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error. */
                 acquirer_industry?: string[];
+                /** @description Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error. */
                 deal_status?: string[];
+                /** @description Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error. */
                 attitude?: string[];
+                /** @description Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error. */
                 deal_type?: string[];
+                /** @description Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error. */
                 purpose?: string[];
                 /** @description A named private equity buyout sponsor holds a majority stake in the target or controls it. Both "true" and "false" exclude unknown values. */
                 target_pe?: ("true" | "false")[];
                 /** @description The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Both "true" and "false" exclude unknown values. */
                 acquirer_pe?: ("true" | "false")[];
+                /** @description Filter to one agreement UUID. */
                 agreement_uuid?: string | null;
+                /** @description Filter to one section UUID. */
                 section_uuid?: string | null;
+                /** @description Filter to one tax clause UUID. */
                 clause_uuid?: string | null;
                 /** @description Include clauses found inside representations & warranties. When omitted, they are left out, unless `tax_standard_id` names the tax representations branch (`tax.nav.reps`) or a type below it. An explicit value always applies. */
                 include_rep_warranty?: boolean | null;
@@ -3059,7 +3105,9 @@ export interface operations {
                 count_mode?: "auto" | "exact";
                 sort_by?: "year" | "target" | "acquirer";
                 sort_direction?: "asc" | "desc";
+                /** @description 1-based page number. */
                 page?: number;
+                /** @description Page size. Effective max is 10 for unauthenticated callers and 100 for authenticated callers. */
                 page_size?: number;
                 /** @description When false, omit `dump_version` from the response body. The API still sends the `X-Pandects-Dump-Hash` header when the release manifest is available. */
                 include_dump?: boolean;
@@ -3088,7 +3136,9 @@ export interface operations {
             query?: {
                 /** @description Agreement year filter. Repeat the query key for multiple values, such as `year=2022&year=2023`. */
                 year?: number[];
+                /** @description Earliest filing year to include (inclusive). */
                 year_min?: number | null;
+                /** @description Latest filing year to include (inclusive). */
                 year_max?: number | null;
                 /** @description Only agreements filed on or after this date (YYYY-MM-DD). */
                 filed_after?: string | null;
@@ -3106,16 +3156,27 @@ export interface operations {
                 transaction_price_assets?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_rollover?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_buyer_owned?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error. */
                 transaction_consideration?: string[];
+                /** @description Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error. */
                 target_type?: string[];
+                /** @description Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error. */
                 acquirer_type?: string[];
+                /** @description Law firm that advised the target, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused. */
                 target_counsel?: string[];
+                /** @description Law firm that advised the acquirer, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused. */
                 acquirer_counsel?: string[];
+                /** @description NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error. */
                 target_industry?: string[];
+                /** @description NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error. */
                 acquirer_industry?: string[];
+                /** @description Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error. */
                 deal_status?: string[];
+                /** @description Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error. */
                 attitude?: string[];
+                /** @description Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error. */
                 deal_type?: string[];
+                /** @description Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error. */
                 purpose?: string[];
                 /** @description A named private equity buyout sponsor holds a majority stake in the target or controls it. Both "true" and "false" exclude unknown values. */
                 target_pe?: ("true" | "false")[];

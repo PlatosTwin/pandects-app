@@ -903,6 +903,14 @@ unreleased:
     returns data. Before, GET /v1/agreements answered 400 and two searches found nothing,
     because their examples contradicted each other. The input schemas of the MCP search tools
     no longer give those examples. No endpoint, tool, or parameter changed.
+- type: docs
+  severity: minor
+  summary: 'The API reference describes every search filter.'
+  details: >
+    deal_type, deal_status, attitude, purpose, transaction_consideration, target_type, and
+    acquirer_type now list their values. The industry and law firm filters name the endpoint
+    that lists theirs. The text also says that an unknown value matches nothing and gives no
+    error. The endpoints did not change.
 
 releases:
 - version: '2026-12-26'

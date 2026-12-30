@@ -11,7 +11,7 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-108 changes: 2 breaking, 48 notable, 58 minor.
+109 changes: 2 breaking, 48 notable, 59 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
@@ -19,7 +19,7 @@ the MCP surface. Machine-readable version:
 | Data | – | 2 | – | 2 |
 | API | 1 | 19 | 20 | 40 |
 | MCP | 1 | 19 | 24 | 44 |
-| Docs | – | 1 | 8 | 9 |
+| Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
 
 ### Breaking (2)
@@ -264,7 +264,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (58)
+### Minor (59)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -477,6 +477,10 @@ the MCP surface. Machine-readable version:
   tax_clause_assignments.standard_id and latest_sections_search_standard_ids.standard_id were related to the third taxonomy level only, but a label can be a node of another level. A join on that relationship lost those rows. Both now relate to taxonomy_nodes.node_id. The data did not change.
 
   **Tables:** `tax_clause_assignments`, `latest_sections_search_standard_ids`
+
+- **Docs:** The API reference describes every search filter.
+
+  deal_type, deal_status, attitude, purpose, transaction_consideration, target_type, and acquirer_type now list their values. The industry and law firm filters name the endpoint that lists theirs. The text also says that an unknown value matches nothing and gives no error. The endpoints did not change.
 
 - **Pipeline:** Release checks reject section labels without a matching section and agreement in the search index.
 

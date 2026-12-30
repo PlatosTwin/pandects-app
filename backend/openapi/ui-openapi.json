@@ -31,6 +31,7 @@
           {
             "in": "query",
             "name": "year_min",
+            "description": "Earliest filing year to include (inclusive).",
             "schema": {
               "type": "integer",
               "default": null,
@@ -43,6 +44,7 @@
           {
             "in": "query",
             "name": "year_max",
+            "description": "Latest filing year to include (inclusive).",
             "schema": {
               "type": "integer",
               "default": null,
@@ -285,6 +287,7 @@
           {
             "in": "query",
             "name": "transaction_consideration",
+            "description": "Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -299,6 +302,7 @@
           {
             "in": "query",
             "name": "target_type",
+            "description": "Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -313,6 +317,7 @@
           {
             "in": "query",
             "name": "acquirer_type",
+            "description": "Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -327,6 +332,7 @@
           {
             "in": "query",
             "name": "target_counsel",
+            "description": "Law firm that advised the target, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused.",
             "schema": {
               "type": "array",
               "default": [],
@@ -342,6 +348,7 @@
           {
             "in": "query",
             "name": "acquirer_counsel",
+            "description": "Law firm that advised the acquirer, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused.",
             "schema": {
               "type": "array",
               "default": [],
@@ -357,6 +364,7 @@
           {
             "in": "query",
             "name": "target_industry",
+            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -371,6 +379,7 @@
           {
             "in": "query",
             "name": "acquirer_industry",
+            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -385,6 +394,7 @@
           {
             "in": "query",
             "name": "deal_status",
+            "description": "Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -399,6 +409,7 @@
           {
             "in": "query",
             "name": "attitude",
+            "description": "Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -413,6 +424,7 @@
           {
             "in": "query",
             "name": "deal_type",
+            "description": "Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -427,6 +439,7 @@
           {
             "in": "query",
             "name": "purpose",
+            "description": "Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -726,6 +739,7 @@
           {
             "in": "query",
             "name": "year",
+            "description": "Agreement year filter. Repeat the query key for multiple values, such as `year=2022&year=2023`.",
             "schema": {
               "type": "array",
               "default": [],
@@ -792,6 +806,7 @@
           {
             "in": "query",
             "name": "target",
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`",
             "schema": {
               "type": "array",
               "default": [],
@@ -806,6 +821,7 @@
           {
             "in": "query",
             "name": "acquirer",
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`",
             "schema": {
               "type": "array",
               "default": [],
@@ -976,6 +992,7 @@
           {
             "in": "query",
             "name": "transaction_consideration",
+            "description": "Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -990,6 +1007,7 @@
           {
             "in": "query",
             "name": "target_type",
+            "description": "Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1004,6 +1022,7 @@
           {
             "in": "query",
             "name": "acquirer_type",
+            "description": "Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1018,6 +1037,7 @@
           {
             "in": "query",
             "name": "target_counsel",
+            "description": "Law firm that advised the target, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1033,6 +1053,7 @@
           {
             "in": "query",
             "name": "acquirer_counsel",
+            "description": "Law firm that advised the acquirer, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1048,6 +1069,7 @@
           {
             "in": "query",
             "name": "target_industry",
+            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1062,6 +1084,7 @@
           {
             "in": "query",
             "name": "acquirer_industry",
+            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1076,6 +1099,7 @@
           {
             "in": "query",
             "name": "deal_status",
+            "description": "Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1090,6 +1114,7 @@
           {
             "in": "query",
             "name": "attitude",
+            "description": "Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1104,6 +1129,7 @@
           {
             "in": "query",
             "name": "deal_type",
+            "description": "Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1118,6 +1144,7 @@
           {
             "in": "query",
             "name": "purpose",
+            "description": "Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1170,6 +1197,7 @@
           {
             "in": "query",
             "name": "agreement_uuid",
+            "description": "Filter to one agreement UUID.",
             "schema": {
               "type": "string",
               "default": null,
@@ -1180,6 +1208,7 @@
           {
             "in": "query",
             "name": "section_uuid",
+            "description": "Filter to one section UUID.",
             "schema": {
               "type": "string",
               "default": null,
@@ -1541,6 +1570,7 @@
           {
             "in": "query",
             "name": "year",
+            "description": "Agreement year filter. Repeat the query key for multiple values, such as `year=2022&year=2023`.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1555,6 +1585,7 @@
           {
             "in": "query",
             "name": "target",
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`",
             "schema": {
               "type": "array",
               "default": [],
@@ -1569,6 +1600,7 @@
           {
             "in": "query",
             "name": "acquirer",
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`",
             "schema": {
               "type": "array",
               "default": [],
@@ -1757,6 +1789,7 @@
           {
             "in": "query",
             "name": "transaction_consideration",
+            "description": "Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1771,6 +1804,7 @@
           {
             "in": "query",
             "name": "target_type",
+            "description": "Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1785,6 +1819,7 @@
           {
             "in": "query",
             "name": "acquirer_type",
+            "description": "Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1799,6 +1834,7 @@
           {
             "in": "query",
             "name": "target_counsel",
+            "description": "Law firm that advised the target, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1814,6 +1850,7 @@
           {
             "in": "query",
             "name": "acquirer_counsel",
+            "description": "Law firm that advised the acquirer, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1829,6 +1866,7 @@
           {
             "in": "query",
             "name": "target_industry",
+            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1843,6 +1881,7 @@
           {
             "in": "query",
             "name": "acquirer_industry",
+            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1857,6 +1896,7 @@
           {
             "in": "query",
             "name": "deal_status",
+            "description": "Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1871,6 +1911,7 @@
           {
             "in": "query",
             "name": "attitude",
+            "description": "Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1885,6 +1926,7 @@
           {
             "in": "query",
             "name": "deal_type",
+            "description": "Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1899,6 +1941,7 @@
           {
             "in": "query",
             "name": "purpose",
+            "description": "Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1951,6 +1994,7 @@
           {
             "in": "query",
             "name": "agreement_uuid",
+            "description": "Filter to one agreement UUID.",
             "schema": {
               "type": "string",
               "default": null,
@@ -1961,6 +2005,7 @@
           {
             "in": "query",
             "name": "section_uuid",
+            "description": "Filter to one section UUID.",
             "schema": {
               "type": "string",
               "default": null,
@@ -1971,6 +2016,7 @@
           {
             "in": "query",
             "name": "clause_uuid",
+            "description": "Filter to one tax clause UUID.",
             "schema": {
               "type": "string",
               "default": null,
@@ -2033,6 +2079,7 @@
           {
             "in": "query",
             "name": "page",
+            "description": "1-based page number.",
             "schema": {
               "type": "integer",
               "default": 1,
@@ -2043,6 +2090,7 @@
           {
             "in": "query",
             "name": "page_size",
+            "description": "Page size. Effective max is 10 for unauthenticated callers and 100 for authenticated callers.",
             "schema": {
               "type": "integer",
               "default": 25
@@ -2107,6 +2155,7 @@
           {
             "in": "query",
             "name": "year_min",
+            "description": "Earliest filing year to include (inclusive).",
             "schema": {
               "type": "integer",
               "default": null,
@@ -2119,6 +2168,7 @@
           {
             "in": "query",
             "name": "year_max",
+            "description": "Latest filing year to include (inclusive).",
             "schema": {
               "type": "integer",
               "default": null,
@@ -2361,6 +2411,7 @@
           {
             "in": "query",
             "name": "transaction_consideration",
+            "description": "Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2375,6 +2426,7 @@
           {
             "in": "query",
             "name": "target_type",
+            "description": "Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2389,6 +2441,7 @@
           {
             "in": "query",
             "name": "acquirer_type",
+            "description": "Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2403,6 +2456,7 @@
           {
             "in": "query",
             "name": "target_counsel",
+            "description": "Law firm that advised the target, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2418,6 +2472,7 @@
           {
             "in": "query",
             "name": "acquirer_counsel",
+            "description": "Law firm that advised the acquirer, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2433,6 +2488,7 @@
           {
             "in": "query",
             "name": "target_industry",
+            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2447,6 +2503,7 @@
           {
             "in": "query",
             "name": "acquirer_industry",
+            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2461,6 +2518,7 @@
           {
             "in": "query",
             "name": "deal_status",
+            "description": "Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2475,6 +2533,7 @@
           {
             "in": "query",
             "name": "attitude",
+            "description": "Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2489,6 +2548,7 @@
           {
             "in": "query",
             "name": "deal_type",
+            "description": "Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2503,6 +2563,7 @@
           {
             "in": "query",
             "name": "purpose",
+            "description": "Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
