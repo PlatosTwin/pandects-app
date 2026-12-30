@@ -28,6 +28,7 @@ import {
 } from "@shared/search";
 import type { SearchFilters } from "@shared/sections";
 import {
+  activeKeyword,
   clearUnscopedSearches,
   describeSearch,
   filtersForModeSwitch,
@@ -40,7 +41,7 @@ import {
 const EMPTY_TREE: ClauseTypeTree = {};
 /** Facet edits apply on their own after this pause (see the Search page notes). */
 const LIVE_APPLY_DELAY_MS = 350;
-/** Commits closer together than this replace the newest recent search instead of adding one. */
+/** Changes to one search that come closer together than this update its entry instead of adding one. */
 const RECENT_REFINE_WINDOW_MS = 20_000;
 
 /** Every draft field, cleared (hydrate merges, so absent keys must be listed). */
@@ -121,10 +122,10 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
   }, [owner]);
   const [saved, setSaved] = useState<{ history: typeof history; items: RecentSearch[] } | null>(null);
   const recentSearches = saved?.history === history ? saved.items : history?.items ?? [];
-  const recording = useRef({ history, lastRecordAt: 0 });
+  const recording = useRef({ history, lastRecordAt: 0, keyword: "" });
   useEffect(clearUnscopedSearches, []);
   useLayoutEffect(() => {
-    recording.current = { history, lastRecordAt: 0 };
+    recording.current = { history, lastRecordAt: 0, keyword: "" };
     // Invalidate callbacks from a hidden or replaced account immediately.
     return () => { recording.current.history = null; };
   }, [history]);
@@ -177,8 +178,11 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
           sortDirection: nextDirection,
         });
         const now = Date.now();
-        const refine = now - recording.current.lastRecordAt < RECENT_REFINE_WINDOW_MS;
-        recording.current.lastRecordAt = now;
+        const keyword = activeKeyword(nextFilters, targetMode);
+        // A different keyword is another search, however soon it follows.
+        const refine = keyword === recording.current.keyword &&
+          now - recording.current.lastRecordAt < RECENT_REFINE_WINDOW_MS;
+        recording.current = { history, lastRecordAt: now, keyword };
         const entry: RecentSearch = {
           search: params.toString(),
           label: describeSearch(targetMode, nextFilters, clauseTypeLabelById),

@@ -129,6 +129,29 @@ it("does not put a signed-in query into guest history when a session check fails
   expect(loadRecentSearches(null)).toEqual([]);
 });
 
+it("keeps each keyword in recent searches but merges quick filter changes to one of them", async () => {
+  const result = renderSearch("/search");
+  const recent = () => result.current.recentSearches.map((item) => item.search);
+  act(() => result.current.onKeywordSubmit("earnout", "phrase"));
+  act(() => result.current.onKeywordSubmit("termination fee", "phrase"));
+  expect(recent()).toEqual(["q=termination+fee", "q=earnout"]);
+  act(() => result.current.patchFilters({ year: ["2024"] }));
+  await waitFor(() => expect(recent()).toEqual(["year=2024&q=termination+fee", "q=earnout"]));
+  act(() => result.current.patchFilters({ year: ["2023"] }));
+  await waitFor(() => expect(recent()).toEqual(["year=2023&q=termination+fee", "q=earnout"]));
+  act(() => result.current.onKeywordSubmit("termination fee", "all_terms"));
+  expect(recent()).toHaveLength(2);
+});
+
+it("keeps a keyword search when the user moves to Tax, which has no keywords", async () => {
+  const result = renderSearch("/search");
+  act(() => result.current.onKeywordSubmit("earnout", "phrase"));
+  act(() => result.current.onModeChange("tax"));
+  act(() => result.current.patchFilters({ year: ["2024"] }));
+  await waitFor(() => expect(result.current.recentSearches.map((item) => item.search))
+    .toEqual(["year=2024&mode=tax", "q=earnout"]));
+});
+
 it("runs a pending filter change without copying it to another account's history", async () => {
   session.owner = "first";
   const { result, rerender } = mountSearch("/search");
