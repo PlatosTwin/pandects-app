@@ -31,6 +31,8 @@ from backend.services.agreements.metadata import to_float_or_none
 from backend.services.taxonomy_service import standard_id_labels
 
 DEFAULT_PROJECT_NAME = "Scratchpad"
+PROJECT_NAME_TAKEN = "A project with that name already exists."
+TAG_NAME_TAKEN = "A tag with that name already exists."
 
 
 @dataclass(frozen=True)
@@ -168,6 +170,16 @@ def ensure_default_project(deps: FavoritesDeps, *, user_id: str) -> Any:
         if project is None:
             raise
     return project
+
+
+def _commit_name(deps: FavoritesDeps, *, taken: str) -> None:
+    """Commit a new or changed name. Another request can take the name after the check."""
+    session = db_session(deps)
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise FavoritesError(409, taken) from exc
 
 
 def _owned_project(deps: FavoritesDeps, *, user_id: str, project_id: str) -> Any:
@@ -513,7 +525,7 @@ def create_project(deps: FavoritesDeps, *, user_id: str, name: str, color: str) 
     _ = ensure_default_project(deps, user_id=user_id)
     project_model = cast(Any, deps.FavoriteProject)
     if project_model.query.filter_by(user_id=user_id, name=name).first() is not None:
-        raise FavoritesError(409, "A project with that name already exists.")
+        raise FavoritesError(409, PROJECT_NAME_TAKEN)
     project = project_model()
     project.id = str(uuid.uuid4())
     project.user_id = user_id
@@ -522,7 +534,7 @@ def create_project(deps: FavoritesDeps, *, user_id: str, name: str, color: str) 
     project.is_default = False
     project.sort_order = _next_project_sort_order(deps, user_id=user_id)
     db_session(deps).add(project)
-    db_session(deps).commit()
+    _commit_name(deps, taken=PROJECT_NAME_TAKEN)
     return serialize_project(project)
 
 
@@ -541,13 +553,13 @@ def update_project(
                 user_id=user_id, name=new_name
             ).first()
             if clash is not None and clash.id != project.id:
-                raise FavoritesError(409, "A project with that name already exists.")
+                raise FavoritesError(409, PROJECT_NAME_TAKEN)
             project.name = new_name
     if "color" in data:
         project.color = cast(str, data["color"])
     if "sort_order" in data:
         project.sort_order = cast(int, data["sort_order"])
-    db_session(deps).commit()
+    _commit_name(deps, taken=PROJECT_NAME_TAKEN)
     return serialize_project(project)
 
 
@@ -959,8 +971,17 @@ def create_tag(
     tag.user_id = user_id
     tag.name = name
     tag.color = color
-    db_session(deps).add(tag)
-    db_session(deps).commit()
+    session = db_session(deps)
+    session.add(tag)
+    try:
+        session.commit()
+    except IntegrityError:
+        # Another request created the tag after the check above.
+        session.rollback()
+        existing = tag_model.query.filter_by(user_id=user_id, name=name).first()
+        if existing is None:
+            raise
+        return serialize_tag(existing), False
     return serialize_tag(tag), True
 
 
@@ -978,11 +999,11 @@ def update_tag(
         if new_name != tag.name:
             clash = tag_model.query.filter_by(user_id=user_id, name=new_name).first()
             if clash is not None and clash.id != tag.id:
-                raise FavoritesError(409, "A tag with that name already exists.")
+                raise FavoritesError(409, TAG_NAME_TAKEN)
             tag.name = new_name
     if "color" in data:
         tag.color = cast(str, data["color"])
-    db_session(deps).commit()
+    _commit_name(deps, taken=TAG_NAME_TAKEN)
     return serialize_tag(tag)
 
 

@@ -252,6 +252,28 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
             self.assertEqual(FavoriteProject.query.count(), 1)
             self.assertEqual(FavoriteProjectAssignment.query.count(), 1)
 
+    def test_two_tabs_can_use_one_new_name_at_the_same_time(self):
+        headers = {"Authorization": f"Bearer {self._create_user_and_bearer()}"}
+        # A person's first project request also creates the default project.
+        _ = self.app.test_client().get("/v1/me/favorite-projects", headers=headers)
+        answers: list[dict[str, Any]] = []
+
+        def create(path: str) -> Callable[[], int]:
+            def send() -> int:
+                res = self.app.test_client().post(path, headers=headers, json={"name": "Escrow"})
+                answers.append(cast(dict[str, Any], res.get_json()))
+                return res.status_code
+
+            return send
+
+        self.assertEqual(self._race_inserts(("favorite_tags",), create("/v1/me/tags")), [200, 201])
+        self.assertEqual(answers[0]["tag"], answers[1]["tag"])
+        self.assertEqual(sorted(answer["created"] for answer in answers), [False, True])
+        # A project name that is taken gets the same answer as without a race.
+        self.assertEqual(
+            self._race_inserts(("favorite_projects",), create("/v1/me/favorite-projects")), [201, 409]
+        )
+
     def test_resaving_from_another_tab_keeps_the_favorites_projects(self):
         client = self._client_with_bearer()
         project = client.post("/v1/me/favorite-projects", json={"name": "Review"}).get_json()["project"]
