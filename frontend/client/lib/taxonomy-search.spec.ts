@@ -7,7 +7,7 @@ import {
   filterTaxonomySearchEntries,
   groupTaxonomyResults,
   normalizeForTaxonomySearch,
-  taxonomyMatcher,
+  taxonomyPattern,
 } from "@/lib/taxonomy-search";
 
 describe("taxonomy search", () => {
@@ -50,7 +50,7 @@ describe("taxonomy search", () => {
   });
 });
 
-describe("taxonomyMatcher", () => {
+describe("taxonomyPattern", () => {
   it.each([
     ["go shop", "Go-Shop", true],
     ["goshop", "Go-Shop", true],
@@ -68,7 +68,7 @@ describe("taxonomyMatcher", () => {
     ["d&o", "D&O Insurance", true],
     [" - ", "Go-Shop", false],
   ])("%s in %s: %s", (query, text, expected) => {
-    expect(taxonomyMatcher(query)(normalizeForTaxonomySearch(text))).toBe(expected);
+    expect(taxonomyPattern(query)?.test(normalizeForTaxonomySearch(text)) ?? false).toBe(expected);
   });
 });
 

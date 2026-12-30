@@ -8,7 +8,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 import { useIsMobile } from "@/hooks/use-mobile";
 import { withDescendantIds } from "@/lib/clause-type-index";
 import type { ClauseTypeNode, ClauseTypeTree } from "@/lib/clause-types";
-import { normalizeForTaxonomySearch, taxonomyMatcher } from "@/lib/taxonomy-search";
+import { normalizeForTaxonomySearch, taxonomyPattern } from "@/lib/taxonomy-search";
 
 type TreeValue = ClauseTypeTree[string];
 
@@ -107,7 +107,7 @@ interface LeafMatch {
 
 function searchLeaves(
   tree: ClauseTypeTree,
-  isMatch: (normalized: string) => boolean,
+  pattern: RegExp | null,
   path: string[] = [],
   chain: TreeValue[] = [],
 ): LeafMatch[] {
@@ -115,13 +115,13 @@ function searchLeaves(
   for (const [key, value] of Object.entries(tree)) {
     if (isLeaf(value)) {
       const id = nodeIdOf(value);
-      if (id && [[...path, key].join(" "), id].some((text) => isMatch(normalizeForTaxonomySearch(text)))) {
+      if (id && [[...path, key].join(" "), id].some((text) => pattern?.test(normalizeForTaxonomySearch(text)))) {
         matches.push({ key, id, path, chain: [...chain, value] });
       }
     } else {
       const children = childrenOf(value);
       if (children) {
-        matches.push(...searchLeaves(children, isMatch, [...path, key], [...chain, value]));
+        matches.push(...searchLeaves(children, pattern, [...path, key], [...chain, value]));
       }
     }
   }
@@ -174,7 +174,7 @@ export function NestedCheckboxTree({
     [data, selectedValues],
   );
   const hits = useMemo(
-    () => (searchTerm.trim() ? searchLeaves(data, taxonomyMatcher(searchTerm)) : []),
+    () => (searchTerm.trim() ? searchLeaves(data, taxonomyPattern(searchTerm)) : []),
     [data, searchTerm],
   );
   const matches = hits.filter(({ path }) => !folded.has(path[0]));

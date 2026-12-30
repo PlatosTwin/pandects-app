@@ -1,45 +1,30 @@
 import type { ReactNode } from "react";
 
 /**
- * The label with each match of the normalized query wrapped in a highlight
- * span. Matching ignores case and every character that is not a letter or
- * digit, as the taxonomy search does.
+ * The label with each match wrapped in a highlight span. `pattern` is the
+ * search's own rule (`taxonomyPattern`), so the page marks what matched.
  */
 export function highlightTaxonomyLabel(
   label: string,
-  normalizedQueryValue: string,
+  pattern: RegExp | null,
   renderText: (text: string) => ReactNode = (text) => text,
 ): ReactNode {
-  if (normalizedQueryValue.length === 0) {
-    return renderText(label);
-  }
+  if (!pattern) return renderText(label);
 
+  // The same text as normalizeForTaxonomySearch(label), with the place of each character.
   let normalizedLabel = "";
   const indexMap: number[] = [];
   for (let i = 0; i < label.length; i += 1) {
-    const char = label[i];
-    if (/[a-z0-9]/i.test(char)) {
-      normalizedLabel += char.toLowerCase();
-      indexMap.push(i);
-    }
+    const isWord = /[a-z0-9]/i.test(label[i]);
+    if (!isWord && (!normalizedLabel || normalizedLabel.endsWith(" "))) continue;
+    normalizedLabel += isWord ? label[i].toLowerCase() : " ";
+    indexMap.push(i);
   }
 
-  if (!normalizedLabel) {
-    return renderText(label);
-  }
-
-  const ranges: Array<{ start: number; end: number }> = [];
-  let searchStart = 0;
-  while (true) {
-    const matchIndex = normalizedLabel.indexOf(normalizedQueryValue, searchStart);
-    if (matchIndex === -1) {
-      break;
-    }
-    const start = indexMap[matchIndex];
-    const end = indexMap[matchIndex + normalizedQueryValue.length - 1] + 1;
-    ranges.push({ start, end });
-    searchStart = matchIndex + normalizedQueryValue.length;
-  }
+  const ranges = Array.from(normalizedLabel.matchAll(new RegExp(pattern, "g")), (match) => ({
+    start: indexMap[match.index],
+    end: indexMap[match.index + match[0].length - 1] + 1,
+  }));
 
   if (ranges.length === 0) {
     return renderText(label);

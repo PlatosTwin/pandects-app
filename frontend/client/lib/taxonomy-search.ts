@@ -42,22 +42,23 @@ export const normalizeForTaxonomySearch = (value: string) =>
   value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 /**
- * One match rule for the Taxonomy page and the clause type pickers. It tests
- * normalized text. One typed word can match inside a word. Every other match
- * begins at the start of a word, and spaces do not count for it: "go shop",
- * "goshop", and "Go-Shop" are the same, and "top up" is not in "stop upon". A
- * match cannot end at the first letter of a word that the person did not start,
- * or "mae" is in "ma.equity" and "employees" is in "Employee Stock". Two letters
- * are too few to ignore the spaces: "D&O" is not in "Documents".
+ * One match rule for the Taxonomy page, its highlights, and the clause type
+ * pickers. It reads normalized text. One typed word can match inside a word.
+ * Every other match begins at the start of a word, and spaces do not count for
+ * it: "go shop", "goshop", and "Go-Shop" are the same, and "top up" is not in
+ * "stop upon". A match cannot end at the first letter of a word that the person
+ * did not start, or "mae" is in "ma.equity" and "employees" is in "Employee
+ * Stock". Two letters are too few to ignore the spaces: "D&O" is not in
+ * "Documents". Null means that the query has no letters or digits.
  */
-export function taxonomyMatcher(query: string): (normalized: string) => boolean {
+export function taxonomyPattern(query: string): RegExp | null {
   const words = normalizeForTaxonomySearch(query);
-  if (!words) return () => false;
+  if (!words) return null;
   const letters = words.replaceAll(" ", "");
-  const inWord = words.includes(" ") ? `(?:^| )${words}` : words;
-  const anySpacing = `(?:^| )${[...letters.slice(0, -1)].join(" ?")}(?:${letters.slice(-1)}| ${letters.slice(-1)}\\b)`;
-  const pattern = new RegExp(letters.length > 2 ? `${inWord}|${anySpacing}` : inWord);
-  return (normalized) => pattern.test(normalized);
+  const last = letters.slice(-1);
+  const typed = words.includes(" ") ? `\\b${words}` : words;
+  const anySpacing = `\\b${[...letters.slice(0, -1)].join(" ?")}(?:${last}| ${last}\\b)`;
+  return new RegExp(letters.length > 2 ? `${typed}|${anySpacing}` : typed);
 }
 
 /** An entry without children is a type, unless it is a group that has no types yet. */
@@ -138,8 +139,9 @@ export const filterTaxonomySearchEntries = (
   entries: TaxonomySearchEntry[],
   query: string,
 ): TaxonomySearchEntry[] => {
-  const matches = taxonomyMatcher(query);
-  return entries.filter((entry) => matches(entry.idNormalized) || matches(entry.pathNormalized));
+  const pattern = taxonomyPattern(query);
+  if (!pattern) return [];
+  return entries.filter((entry) => pattern.test(entry.idNormalized) || pattern.test(entry.pathNormalized));
 };
 
 /** Keep each match and its ancestors once, in the same order as the full tree. */
