@@ -90,6 +90,12 @@ the results table. `npm run capture:insights` refreshes it, and the page hides
 counts from an older release. The API serves this agreement in full to everyone
 (`OPEN_AGREEMENT_UUIDS` in `backend/services/redaction.py`).
 
+`client/data/example-agreement-sources.json` holds the sources behind the facts of
+the example deal: the `field`, `url`, `published_at`, and `quote` of the entries for
+those facts in `sources` from
+`GET /v1/agreements/{agreement_uuid}?include_sources=true`. Update it when a data
+release changes the example deal's facts or their sources.
+
 ## API types
 
 `shared/api.gen.ts` is generated from the backend's UI OpenAPI spec (`backend/openapi/ui-openapi.json`); never edit it by hand. API response types in `shared/*.ts` (`Agreement`, `SearchResponse`, `TransactionSearchResult`, the insights types, ...) are aliases of its `components["schemas"]` entries, so a backend response change reaches the client as a type error instead of a runtime surprise.

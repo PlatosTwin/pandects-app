@@ -2,17 +2,21 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { Link, useLocation, useNavigationType } from "react-router-dom";
 import { openingIndex, example, exampleHref } from "@/lib/example-agreement";
+import { SourcedValue } from "@/components/deal-sources/SourcedValue";
+import exampleSources from "@/data/example-agreement-sources.json";
+import { sourcesFor } from "@/lib/deal-sources";
 import { ExampleQueries } from "./ExampleQueries";
 import { ExampleViewer } from "./ExampleViewer";
 import "./ExampleAgreement.css";
 
-const facts = [
+/** Each fact, with the API fields whose sources it shows. */
+const facts: [label: string, value: string, ...fields: string[]][] = [
   ["Target", "Splunk Inc."],
   ["Acquirer", "Cisco Systems, Inc."],
-  ["Price", "$28.0 billion, all cash"],
-  ["Deal type", "Merger, public target"],
-  ["Announced", "Sep 21, 2023"],
-  ["Closed", "Mar 18, 2024"],
+  ["Price", "$28.0 billion, all cash", "transaction_price_cash", "transaction_consideration"],
+  ["Deal type", "Merger, public target", "target_type"],
+  ["Announced", "Sep 21, 2023", "announce_date"],
+  ["Closed", "Mar 18, 2024", "close_date"],
   ["Target counsel", "Skadden, Arps, Slate, Meagher & Flom"],
   ["Acquirer counsel", "Simpson Thacher & Bartlett"],
 ];
@@ -43,10 +47,12 @@ export default function ExampleAgreement() {
         </div>
         <div className="example-record">
           <dl className="example-facts">
-            {facts.map(([label, value]) => (
+            {facts.map(([label, value, ...fields]) => (
               <div key={label}>
                 <dt>{label}</dt>
-                <dd>{value}</dd>
+                <dd>
+                  <SourcedValue label={label} sources={sourcesFor(exampleSources, fields)}>{value}</SourcedValue>
+                </dd>
               </div>
             ))}
           </dl>

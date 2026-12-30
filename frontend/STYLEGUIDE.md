@@ -238,6 +238,10 @@ row and make the selected row the search field. Label **Add term** and
 of the panel. `clearTop` in `lib/scroll.ts` holds that rule for every scroll in
 the reader.
 
+A deal detail that has a stored source is a `SourcedValue`: a dotted underline that
+opens the source on hover, tap, or Enter. A value without one stays plain text. Show
+the recorded words without adding quotation marks, because some are shortened.
+
 ## Elevation and motion
 
 Depth comes from one scale shared with the docs in `branding/surfaces.css`.
