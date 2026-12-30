@@ -77,9 +77,9 @@ The ETL writes to the main MariaDB dataset. Schema changes are SQL files in `sql
 
 ## Changing data by hand
 
-Never make a backup table in the database. The old values go to one of two places:
+Never make a backup table in the database. (The one exception is `legacy_taxonomy_bak_20261226_*`, which `taxonomy publish` made for the switch of 2026-12-26.) The old values go to one of two places:
 
-- **A fix of single rows:** write the fixes to a JSON Lines file and run `etl.tools.row_fixes`. It changes the rows and writes each old and new value to `agent_review_log` in one transaction. `undo --name NAME` puts the run back. Both commands are dry runs without `--apply`. The module docstring gives the file format and the limits.
+- **A fix of single rows:** write the fixes to a JSON Lines file and run `etl.tools.row_fixes`. It changes the rows and writes each old and new value to `agent_review_log` in one transaction. `undo --name NAME` puts the run back, once. Columns that a trigger sets, such as `updated_date`, are not logged. Both commands are dry runs without `--apply`. The module docstring gives the file format and the limits.
 - **A rewrite of a large part of a table:** first dump the rows to a file outside the database and outside every worktree. Put the date and the reason in the file name, and write down the day it can be deleted, at the latest after the next monthly push is verified. `mariadb-dump` rounds `FLOAT` columns to about six digits.
 
 No code may read a backup or a dump as data. When a later step needs to know who wrote a value, store that with the value, as citations store `model`.
