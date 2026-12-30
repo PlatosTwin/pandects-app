@@ -3,6 +3,7 @@
 # defusedxml does not provide a tostring/SubElement constructor.
 import copy
 import xml.etree.ElementTree as ET
+from collections import Counter
 from typing import Any
 
 import defusedxml.ElementTree as DET
@@ -147,7 +148,7 @@ def redact_agreement_xml(
 
 # Bump when the reader-index redaction rules change, so clients holding an older
 # anonymous payload refetch it instead of revalidating it with a 304.
-READER_INDEX_REDACTION_VERSION = 4
+READER_INDEX_REDACTION_VERSION = 5
 
 
 def _visible_text_anchors(root: ET.Element, allowed: set[str]) -> set[str]:
@@ -210,7 +211,8 @@ def redact_reader_index(
 
     Term uses and cross-references outside the visible text are dropped. A
     declaration outside it becomes ``{"redacted": true, "label": "Section 1.1"}``, so
-    the reader can say where a term is defined without showing the definition.
+    the reader can say where a term is defined without showing the definition. Each term
+    keeps the number of its uses in the whole agreement, without their places.
     Outline titles that quote hidden text (subsections, attachment headings) are
     blanked; section and article titles stay, as they do in the redacted XML."""
     root = DET.fromstring(xml_content)
@@ -223,7 +225,9 @@ def redact_reader_index(
     def _is_visible(anchor: object) -> bool:
         return isinstance(anchor, dict) and f"{anchor.get('s')}/{anchor.get('t')}" in visible
 
+    use_counts = Counter(use[2] for row in out.get("uses", {}).values() for use in row)
     for term in out.get("terms", []):
+        term["use_count"] = use_counts[term.get("id")]
         term["decls"] = [
             d if _is_visible(d.get("anchor")) else {"redacted": True, "label": d.get("in")}
             for d in term.get("decls", [])

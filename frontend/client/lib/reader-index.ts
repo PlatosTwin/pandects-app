@@ -88,7 +88,7 @@ export type OverlayRange =
 export interface ReaderOverlay {
   index: ReaderIndex;
   termsById: Map<number, ReaderTerm>;
-  /** Number of validated uses per term id. */
+  /** Uses in the whole agreement per term id, also where some of its text is hidden. */
   useCounts: Map<number, number>;
   outlineById: Map<string, ReaderOutlineNode>;
   /** Outline id -> ids of its ancestors, outermost first. */
@@ -191,6 +191,11 @@ export function buildReaderOverlay(index: ReaderIndex, anchors: TextAnchors): Re
       push(key, { kind: "term", start, end, termId });
       overlay.useCounts.set(termId, (overlay.useCounts.get(termId) ?? 0) + 1);
     }
+  }
+
+  // A redacted index lists only the uses in visible text, and gives the total apart.
+  for (const { id, use_count: total } of index.terms) {
+    if (total !== undefined) overlay.useCounts.set(id, total);
   }
 
   // Cross-references win over term uses they overlap.

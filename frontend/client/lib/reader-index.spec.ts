@@ -77,6 +77,19 @@ describe("reader index anchor contract", () => {
   });
 });
 
+it("counts every use of a term when the index hides some of them", () => {
+  const payload = structuredClone(expected.payload);
+  const anchors = collectTextAnchors(parseXMLContent(xml));
+  const full = buildReaderOverlay(indexFrom(payload), anchors).useCounts;
+  const key = Object.keys(payload.uses)[0];
+  payload.uses = { [key]: payload.uses[key] };
+  for (const term of payload.terms) term.use_count = full.get(term.id) ?? 0;
+  const overlay = buildReaderOverlay({ ...indexFrom(payload), is_redacted: true }, anchors);
+  for (const term of payload.terms) expect(overlay.useCounts.get(term.id) ?? 0).toBe(full.get(term.id) ?? 0);
+  expect([...overlay.rangesByKey.keys()].filter((k) => overlay.rangesByKey.get(k)!.some((r) => r.kind === "term")))
+    .toEqual([key]);
+});
+
 describe("declaration and subsection anchors", () => {
   const anchors = collectTextAnchors(parseXMLContent(xml));
 
