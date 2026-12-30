@@ -1199,8 +1199,8 @@ class TxMetadataDomainTests(unittest.TestCase):
 
     def test_an_industry_code_must_be_in_the_catalog(self) -> None:
         # NAICS 2022 codes, sector 92's other parts, and numbers that are no code.
-        for code in ("513", "459", "922", "283", "679", "38"):
-            with self.subTest(code=code), self.assertRaisesRegex(TypeError, f"^acquirer_industry {code} is not in"):
+        for code in ("513", "516", "459", "922", "283", "679", "38"):
+            with self.subTest(code=code), self.assertRaisesRegex(TypeError, f"^acquirer_industry {code} is not a code"):
                 _ = _validate_naics(code, field_name="acquirer_industry")
         for code in ("511", "453", "92", "31"):
             self.assertEqual(_validate_naics(code, field_name="acquirer_industry"), code)

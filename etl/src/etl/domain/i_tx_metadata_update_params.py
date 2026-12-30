@@ -23,17 +23,19 @@ from etl.domain.i_tx_metadata_schema import (
 # date this many years ago or more gets no deal_status.
 PENDING_MAX_AGE_YEARS = 3
 
-# The codes of `naics_sectors` and `naics_sub_sectors`, the public catalog. The
-# site and the API read names, filters, and trends from it, so an agreement with
-# another code is in no industry. It follows NAICS 2017: NAICS 2022 codes such as
-# 513 or 459 are not in it. Change this set together with those tables.
+# The codes that a new answer can use. They are the codes of `naics_sectors` and
+# `naics_sub_sectors`, the public catalog, which holds NAICS 2017 codes. The site
+# leaves another code out of its subsector's name, filter, and trend. The catalog
+# also has 516, an old code for internet publishing. NAICS 2022 uses 516 for
+# broadcasting, so a new answer must say 515 (broadcasting) or 519 (internet
+# publishing). Change this set together with those tables.
 NAICS_CATALOG_CODES = frozenset(
     (
         "11 21 22 23 31 32 33 42 44 45 48 49 51 52 53 54 55 56 61 62 71 72 81 92 "
         "111 112 113 114 115 211 212 213 221 236 237 238 311 312 313 314 315 316 "
         "321 322 323 324 325 326 327 331 332 333 334 335 336 337 339 423 424 425 "
         "441 442 443 444 445 446 447 448 451 452 453 454 481 482 483 484 485 486 "
-        "487 488 491 492 493 511 512 515 516 517 518 519 521 522 523 524 525 531 "
+        "487 488 491 492 493 511 512 515 517 518 519 521 522 523 524 525 531 "
         "532 533 541 551 561 562 611 621 622 623 624 711 712 713 721 722 811 812 "
         "813 814 921"
     ).split()
@@ -242,7 +244,9 @@ def _validate_naics(code: object | None, *, field_name: str) -> str | None:
         raise TypeError(f"{field_name} must be a 2- or 3-digit NAICS code string or null.")
     if c not in NAICS_CATALOG_CODES:
         raise TypeError(
-            f"{field_name} {c} is not in the NAICS 2017 catalog. Use its 2017 code, or the 2-digit sector."
+            f"{field_name} {c} is not a code of the Pandects industry catalog (NAICS 2017). Use the matching "
+            + "code there: 511 for software and publishing, 515 for broadcasting, 519 for internet publishing. "
+            + "If there is none, use the 2-digit sector."
         )
     return c
 
