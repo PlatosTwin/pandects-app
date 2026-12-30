@@ -10,24 +10,16 @@ etl/sql/migrations/20261229_company_entities.sql), and it writes no other table.
 
 from __future__ import annotations
 
-import gzip
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
 from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
 
 from etl.agent.runtime import Runtime, writer_lock
-from etl.domain.company_entities import (
-    CompanyEntities,
-    PartyLink,
-    build_company_entities,
-    filing_ciks,
-    sec_names_by_cik,
-)
+from etl.domain.company_entities import CompanyEntities, PartyLink, build_company_entities
 from etl.utils.schema_guards import validate_schema_name
 
 TABLES = ("company", "agreement_company")
@@ -48,14 +40,8 @@ def missing_tables(conn: Connection, schema: str) -> list[str]:
     return [name for name in TABLES if name not in found]
 
 
-def uses_sec_names(conn: Connection, schema: str) -> bool:
-    """Whether stored links came from SEC's name list, so a load without it undoes them."""
-    query = text(f"SELECT 1 FROM {schema}.agreement_company WHERE method = 'filer_former' LIMIT 1")
-    return conn.execute(query).first() is not None
-
-
-def read_entities(conn: Connection, schema: str, sec_names_path: Path | None = None) -> CompanyEntities:
-    result = conn.execute(
+def read_entities(conn: Connection, schema: str) -> CompanyEntities:
+    rows = conn.execute(
         text(
             f"""
             SELECT agreement_uuid, target, acquirer, filing_date,
@@ -65,15 +51,7 @@ def read_entities(conn: Connection, schema: str, sec_names_path: Path | None = N
             """
         )
     ).mappings()
-    rows = [dict(row) for row in result]
-    sec_names: dict[int, set[str]] = {}
-    if sec_names_path is not None:
-        opener = gzip.open if sec_names_path.suffix == ".gz" else open
-        with opener(sec_names_path, "rt", encoding="latin-1") as lines:
-            sec_names = sec_names_by_cik(lines, filing_ciks(rows))
-        if not sec_names:
-            raise ValueError(f"no name of any filer found in {sec_names_path}: not SEC's cik-lookup-data.txt?")
-    return build_company_entities(rows, sec_names)
+    return build_company_entities([dict(row) for row in rows])
 
 
 @dataclass
@@ -243,7 +221,6 @@ def run_load(
     *,
     dry_run: bool,
     wait_lock_seconds: int = 0,
-    sec_names_path: Path | None = None,
     emit: Printer,
 ) -> dict[str, Any]:
     schema = validate_schema_name(runtime.db.database)
@@ -255,11 +232,7 @@ def run_load(
             raise RuntimeError(
                 f"missing tables {', '.join(missing)}: apply etl/sql/migrations/20261229_company_entities.sql"
             )
-        if not missing and not dry_run and sec_names_path is None and uses_sec_names(conn, schema):
-            raise RuntimeError(
-                "stored links use SEC's name list: pass --sec-names, or this load would undo them"
-            )
-        entities = read_entities(conn, schema, sec_names_path)
+        entities = read_entities(conn, schema)
         changes = None if missing else plan_changes(conn, schema, entities)
     result: dict[str, Any] = {"command": "companies load", "dry_run": dry_run, **_summary(entities)}
     if missing:
@@ -273,7 +246,7 @@ def run_load(
     with writer_lock(runtime.db, holder="companies_load", wait_seconds=wait_lock_seconds) as lock:
         with engine.begin() as conn:
             # Read and planned again under the lock: another step may have written since.
-            changes = plan_changes(conn, schema, read_entities(conn, schema, sec_names_path))
+            changes = plan_changes(conn, schema, read_entities(conn, schema))
             lock.ensure_held()
             apply_changes(conn, schema, changes)
     result["changes"] = changes.counts()

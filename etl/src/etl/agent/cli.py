@@ -324,13 +324,7 @@ def _cmd_companies(args: argparse.Namespace) -> int:
     from etl.agent.companies import run_load
 
     runtime = build_runtime("companies_load", env_file=args.env_file, quiet=args.quiet)
-    result = run_load(
-        runtime,
-        dry_run=not args.apply,
-        wait_lock_seconds=args.wait_lock,
-        sec_names_path=args.sec_names,
-        emit=_emit,
-    )
+    result = run_load(runtime, dry_run=not args.apply, wait_lock_seconds=args.wait_lock, emit=_emit)
     return finish(result, result_path=args.result, ok=True)
 
 
@@ -458,11 +452,6 @@ def build_parser() -> argparse.ArgumentParser:
     _ = companies.add_argument("action", choices=["load"])
     _ = companies.add_argument("--apply", action="store_true", help="write; the default is a dry run")
     _ = companies.add_argument("--wait-lock", type=int, default=0, help="seconds to wait for the writer lock")
-    _ = companies.add_argument(
-        "--sec-names",
-        type=Path,
-        help="a copy of SEC's cik-lookup-data.txt (or .gz), to link parties by a filer's former names",
-    )
     add_common_arguments(companies)
     companies.set_defaults(handler=_cmd_companies)
 

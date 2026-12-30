@@ -21,7 +21,7 @@
 --      filer          the filing's filer name equals this party's name
 --      filer_variant  the same after removing a state tag such as /DE/ and
 --                     joining single letters (F.N.B. = FNB)
---      filer_former   SEC lists this party's name among the filer's former names
+--      filer_former   a reviewed former name of the filing's filer
 --      name_of_filer  the name has exactly one registrant number in other filings
 --      name           the printed name only
 --      shared_name    the name is not safe, so the party has its own row

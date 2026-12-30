@@ -10,7 +10,6 @@ from etl.agent.companies import apply_changes, plan_changes, run_load
 from etl.domain.company_entities import (
     build_company_entities,
     name_key,
-    sec_names_by_cik,
     split_parties,
 )
 
@@ -69,20 +68,31 @@ class IdentityTests(unittest.TestCase):
         links = _links([_row("a", "F.N.B. Corp.", "Big Inc.", "FNB CORP/FL/", "7")])
         self.assertEqual(links[("a", "target", 0)], ("cik:7", "filer_variant"))
 
-    def test_a_former_name_of_the_filer_is_the_filer(self):
-        sec = sec_names_by_cik(["OLD NAME CORP:0000000005:\n", "NEW NAME INC:0000000005:\n", "X:9:\n"], {5})
-        self.assertEqual(sec, {5: {"old name corp", "new name inc"}})
-        rows = [_row("a", "Old Name Corp.", "Big Inc.", "NEW NAME INC", "5")]
-        built = build_company_entities(rows, sec)
-        self.assertEqual(
-            {(link.side, link.identity_key, link.method) for link in built.links},
-            {("target", "cik:5", "filer_former"), ("acquirer", "name:big inc", "name")},
-        )
-        self.assertEqual(_links(rows)[("a", "target", 0)], ("name:old name corp", "name"))
+    def test_a_reviewed_former_name_of_the_filer_is_the_filer(self):
+        rows = [_row("a", "Small LLC", "Woodward, Inc.", "WOODWARD GOVERNOR CO", "108312")]
+        self.assertEqual(_links(rows)[("a", "acquirer", 0)], ("cik:108312", "filer_former"))
+        rows[0]["filing_company_cik"] = "5"
+        self.assertEqual(_links(rows)[("a", "acquirer", 0)], ("name:woodward inc", "name"))
 
-    def test_a_name_on_both_sides_takes_no_number(self):
+    def test_a_buyer_group_never_joins_another_deal(self):
+        links = _links([
+            _row("a", "T1", "Acme Inc. /Private Group/"),
+            _row("b", "T2", "Acme Inc. /Private Group/"),
+        ])
+        self.assertEqual({method for _, method in links.values()}, {"name", "shared_name"})
+        self.assertEqual(links[("a", "acquirer", 0)][0], "party:a:acquirer:0")
+
+    def test_a_filer_with_a_close_name_and_another_number_blocks_the_number(self):
+        links = _links([
+            _row("a", "T1", "Swift Co.", "Swift Co.", "5"),
+            _row("b", "T2", "Swift Co.", "SWIFT CO INC", "6"),
+        ])
+        self.assertEqual(links[("b", "acquirer", 0)], ("party:b:acquirer:0", "shared_name"))
+
+    def test_a_name_on_both_sides_is_two_companies(self):
         links = _links([_row("a", "Acme Inc.", "Acme Inc.", "Acme Inc.", "7")])
-        self.assertEqual({method for _, method in links.values()}, {"name"})
+        self.assertEqual({method for _, method in links.values()}, {"shared_name"})
+        self.assertNotEqual(links[("a", "target", 0)][0], links[("a", "acquirer", 0)][0])
 
     def test_one_number_for_a_name_reaches_its_other_deals(self):
         links = _links([
@@ -185,11 +195,6 @@ class RunLoadTests(unittest.TestCase):
         result = self._run(["company"], dry_run=True)
         self.assertEqual(result["missing_tables"], ["company"])
         self.assertNotIn("changes", result)
-
-    def test_apply_stops_without_the_sec_list_once_links_use_it(self):
-        with patch("etl.agent.companies.uses_sec_names", return_value=True):
-            with self.assertRaisesRegex(RuntimeError, "--sec-names"):
-                _ = self._run([], dry_run=False)
 
     def test_apply_stops_on_missing_tables(self):
         with self.assertRaisesRegex(RuntimeError, "20261229_company_entities.sql"):
