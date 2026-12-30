@@ -62,9 +62,12 @@ interface StarButtonProps {
 
 export function StarButton(props: StarButtonProps) {
   const { user } = useAuth();
+  // Another user gets a new star. The first user of the page keeps this one, and its focus.
+  const [owner, setOwner] = useState({ id: user?.id, key: 0 });
+  if (owner.id !== user?.id) setOwner({ id: user?.id, key: owner.id ? owner.key + 1 : owner.key });
   return (
     <StarControl
-      key={JSON.stringify([user?.id, props.itemType, props.itemUuid])}
+      key={JSON.stringify([owner.key, props.itemType, props.itemUuid])}
       userId={user?.id}
       {...props}
     />

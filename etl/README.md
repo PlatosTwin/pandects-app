@@ -54,6 +54,16 @@ CI runs these checks (see "Checks" in the root `ARCHITECTURE.md`). CI sets no da
 
 When a helper that tests patch or import moves to another module, make it public in its new home and update the `patch(...)` targets and imports in the same commit. Do not leave tests pointing at a private name in the old module.
 
+### Duplicate-detection eval
+
+`etl.tools.eval_dedupe_similarity` scores the duplicate check against the labeled pairs in `data/dedupe_eval/labels.json`. It reads the agreement texts from the local table `pdx.dedupe_eval_documents` (418 rows) and checks them against `data/dedupe_eval/corpus_manifest.json`.
+
+The table was collected once, on 2026-08-05. It cannot be rebuilt from `pdx.pages`, because the duplicates it holds were later deleted. The maintainer keeps a copy on the backup drive, in `pdx-backups-2026-12-30/tables/dedupe_eval_documents.sql.zst`. If the table is lost, load that copy. The file drops and recreates the table:
+
+```bash
+zstd -dc dedupe_eval_documents.sql.zst | mariadb pdx
+```
+
 ## Migrations
 
 The ETL writes to the main MariaDB dataset. Schema changes are SQL files in `sql/migrations/`, named `YYYYMMDD_<what>.sql` and written with `IF NOT EXISTS` so a second run does no harm. The maintainer applies them by hand. Assets check their tables with `assert_tables_exist` (`src/etl/utils/schema_guards.py`). New code follows that pattern: put a new table, column or index in a migration, not in asset code.

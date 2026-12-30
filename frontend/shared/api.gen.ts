@@ -710,7 +710,7 @@ export interface paths {
         put?: never;
         /**
          * Create an account with email and password
-         * @description Returns `verification_required` or `legal_required`.
+         * @description Returns `legal_required` for a new and for an existing email. The user id in the answer is a placeholder.
          */
         post: operations["postAuthPasswordSignup"];
         delete?: never;

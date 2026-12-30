@@ -9,12 +9,10 @@ including the Wood Sage pair -- the hardest known negative). Each pair carries
 an orientation-insensitive pair id and its adjudication provenance.
 
 Document text comes exclusively from the local pdx.dedupe_eval_documents
-corpus, materialized by etl.tools.build_dedupe_eval_corpus and pinned by the
-committed etl/data/dedupe_eval/corpus_manifest.json; a missing or drifted
-corpus fails loudly before any scoring. The pdx.dedupe_plan_20260805{,b,c}
-and pdx.dedupe_bak_20260805* tables are pure disaster-recovery backups now --
-dropping them does not affect this eval (only re-materializing the corpus
-would need the *_pages backups).
+corpus, collected once on 2026-08-05 and pinned by the committed
+etl/data/dedupe_eval/corpus_manifest.json; a missing or drifted corpus fails
+loudly before any scoring. The corpus cannot be rebuilt from pdx.pages. If it
+is lost, load the saved copy: see "Duplicate-detection eval" in etl/README.md.
 
 Requirement: ZERO auto-dedupe decisions across all 28 negatives; report recall
 on all 187 positives.
@@ -257,8 +255,8 @@ def main() -> None:
     unlisted = missing_from_manifest(pairs, manifest)
     if unlisted:
         raise RuntimeError(
-            "Labeled documents missing from corpus_manifest.json (regenerate"
-            + " with build_dedupe_eval_corpus --write-manifest and commit): "
+            "Labeled documents missing from corpus_manifest.json (add each"
+            + " document to the corpus table and the manifest): "
             + ", ".join(unlisted)
         )
     db = build_engine_from_env()

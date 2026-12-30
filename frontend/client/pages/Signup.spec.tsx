@@ -522,7 +522,7 @@ it("preserves the destination from sign-in through signup, terms and verificatio
 });
 
 // The server gives a new account and an existing verified one the same answer, and the
-// verified one gets no email.
+// owner of the verified one gets another email.
 it("claims no sent email after sign-up, and leads an existing account on", async () => {
   api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: false });
   api.signupWithPassword.mockResolvedValue({ status: "verification_required", next_path: "/favorites", user });

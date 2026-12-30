@@ -110,7 +110,8 @@ class SignupTakeoverTests(AuthFlowTestCase):
         victim_mail = victim.sign_up_and_get_email(_VICTIM_PASSWORD)
         self.assertEqual(self.finish(victim, victim.open_link(victim_mail)), EMAIL)
 
-        self.assert_no_session(stranger.accept_terms())
+        self.assert_only_told_to_check_email(stranger.accept_terms())
+        self.assertEqual(self.account_exists_emails, [EMAIL])
         self.assert_only_password(_VICTIM_PASSWORD, fail=(_STRANGER_PASSWORD,))
 
     def test_a_link_from_before_the_deploy_works_through_the_password_form(self) -> None:
@@ -189,7 +190,9 @@ class SignupTakeoverTests(AuthFlowTestCase):
     def test_signup_for_an_open_account_changes_nothing_and_looks_like_a_pending_one(self) -> None:
         owner = Browser(self)
         mail = owner.sign_up_and_get_email(_VICTIM_PASSWORD)
-        pending_answer = Browser(self).sign_up(_VICTIM_PASSWORD)
+        again = Browser(self)
+        pending_answer = again.sign_up(_VICTIM_PASSWORD)
+        _ = again.accept_terms()
         mail = self.zitadel.last_email()
         self.assertEqual(self.finish(owner, owner.open_link(mail, _VICTIM_PASSWORD)), EMAIL)
         subject = self.zitadel.user_for(EMAIL).id
@@ -198,11 +201,11 @@ class SignupTakeoverTests(AuthFlowTestCase):
 
         open_answer = stranger.sign_up(_STRANGER_PASSWORD)
 
-        self.assertEqual(len(self.zitadel.calls), calls)
+        # Only a lookup, which takes the time of the calls for a pending account.
+        self.assertEqual(self.zitadel.calls[calls:], [("POST", "/v2/users")])
         self.assertEqual(self.zitadel.user_for(EMAIL).id, subject)
         self.assertEqual(open_answer.status_code, pending_answer.status_code)
-        self.assertEqual(open_answer.get_json().keys(), pending_answer.get_json().keys())
-        self.assertEqual(open_answer.get_json()["status"], pending_answer.get_json()["status"])
+        self.assertEqual(open_answer.get_json(), pending_answer.get_json())
 
         def cookie_shapes(answer: Any) -> list[str]:
             # Expires is a clock time, so it can differ by a second. Max-Age says the same.
@@ -305,7 +308,7 @@ class SignupTakeoverTests(AuthFlowTestCase):
         mail = second.sign_up_and_get_email(_VICTIM_PASSWORD)
 
         self.assertEqual(self.finish(second, second.open_link(mail)), EMAIL)
-        self.assert_no_session(first.accept_terms())
+        self.assert_only_told_to_check_email(first.accept_terms())
         self.assert_only_password(_VICTIM_PASSWORD, fail=(_STRANGER_PASSWORD,))
         self.assertEqual(len(self.zitadel.users), 1)
 
