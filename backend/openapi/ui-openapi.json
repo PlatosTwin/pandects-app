@@ -8239,6 +8239,10 @@
               }
             ]
           },
+          "legal_documents_changed": {
+            "type": "boolean",
+            "description": "`status=legal_required` after a proven sign-in: true when the account accepted an earlier version of the legal documents. Absent in the sign-up answer."
+          },
           "session_token": {
             "type": "string",
             "description": "Session token; only with `status=authenticated` under bearer session transport."

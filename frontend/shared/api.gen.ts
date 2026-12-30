@@ -2059,6 +2059,8 @@ export interface components {
             next_path: string;
             /** @description Present for every status except `mcp_token`. */
             user?: components["schemas"]["AuthUser"];
+            /** @description `status=legal_required` after a proven sign-in: true when the account accepted an earlier version of the legal documents. Absent in the sign-up answer. */
+            legal_documents_changed?: boolean;
             /** @description Session token; only with `status=authenticated` under bearer session transport. */
             session_token?: string;
             /** @description MCP access token (`status=mcp_token`). */

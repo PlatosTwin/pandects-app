@@ -3725,6 +3725,116 @@ class AuthFlowTests(AuthDbTestCase):
         self.assertEqual(next_query["state"], ["test-state"])
         self.assertEqual(next_query["code_challenge"], ["test-challenge"])
 
+    def _accept_an_older_version_of(self, *, email: str, document: str) -> None:
+        with self.app.app_context():
+            acceptance = LegalAcceptance.query.filter_by(
+                user_id=self._require_user(email).id, document=document
+            ).one()
+            acceptance.version = "2025-01-01"
+            acceptance.document_hash = "0" * 64
+            db.session.commit()
+
+    def test_oauth_authorize_shows_changed_terms_once_and_then_the_consent_page(self):
+        for transport in ("cookie", "bearer"):
+            with self.subTest(transport=transport):
+                os.environ["AUTH_SESSION_TRANSPORT"] = transport
+                email = f"terms-changed-{transport}@example.com"
+                user_id = self._create_local_user(email=email)
+                self._accept_an_older_version_of(email=email, document="privacy")
+                with self.app.app_context():
+                    db.session.add(
+                        self._auth_external_subject(
+                            user_id=user_id,
+                            issuer=os.environ["MCP_OIDC_ISSUER"],
+                            subject=f"zitadel-terms-{transport}",
+                        )
+                    )
+                    db.session.commit()
+                client = self.app.test_client()
+                headers: dict[str, str] = {}
+                if transport == "cookie":
+                    self._set_cookie_session(client, email=email)
+                    client.get("/v1/auth/csrf")
+                    headers["X-CSRF-Token"] = self._csrf_cookie_value(client)
+                else:
+                    headers["Authorization"] = f"Bearer {self._issue_bearer_session(email=email)}"
+                client_id = client.post(
+                    "/v1/auth/oauth/register",
+                    json={"client_name": "Codex MCP", "redirect_uris": ["https://codex.example.com/callback"]},
+                    headers=headers,
+                ).get_json()["client_id"]
+                query = {
+                    "client_id": client_id,
+                    "redirect_uri": "https://codex.example.com/callback",
+                    "response_type": "code",
+                    "scope": "agreements:read",
+                    "state": "terms-state",
+                    "code_challenge": "test-challenge",
+                    "code_challenge_method": "S256",
+                }
+
+                first = client.get("/v1/auth/oauth/authorize", query_string=query, headers=headers)
+
+                self.assertEqual(first.status_code, 302)
+                prompt = urlparse(first.headers["Location"])
+                self.assertEqual(prompt.path, "/login")
+                prompt_query = parse_qs(prompt.query)
+                # The login page sends a signed-in person back at once, unless
+                # the link says that the terms are the reason for the visit.
+                self.assertEqual(prompt_query.get("terms"), ["required"])
+                resume = prompt_query["next"][0]
+
+                accepted = client.post(
+                    "/v1/auth/zitadel/finalize",
+                    json={
+                        "legal": {
+                            "checked_at_ms": 1_715_000_000_000,
+                            "docs": ["tos", "privacy", "license"],
+                        }
+                    },
+                    headers=headers,
+                )
+
+                self.assertEqual(accepted.status_code, 200, accepted.get_json())
+                payload = accepted.get_json()
+                self.assertEqual(payload["status"], "authenticated")
+                self.assertEqual(payload["user"], {"id": user_id, "email": email})
+                self.assertEqual(payload["next_path"], resume)
+                if transport == "bearer":
+                    headers = {"Authorization": f"Bearer {payload['session_token']}"}
+                second = client.get(payload["next_path"], headers=headers)
+                self.assertEqual(second.status_code, 302)
+                consent = urlparse(second.headers["Location"])
+                self.assertEqual(consent.path, "/oauth/consent")
+                self.assertEqual(parse_qs(consent.query)["state"], ["terms-state"])
+
+    def test_terms_prompt_after_sign_in_says_when_the_documents_changed(self):
+        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
+        os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
+        for accepted_before in (True, False):
+            with self.subTest(accepted_before=accepted_before):
+                email = f"prompt-{accepted_before}@example.com".lower()
+                subject = f"zitadel-prompt-{accepted_before}"
+                user_id = self._create_local_user(email=email, verified=True, legal=accepted_before)
+                if accepted_before:
+                    self._accept_an_older_version_of(email=email, document="tos")
+                with self.app.app_context():
+                    db.session.add(
+                        self._auth_external_subject(
+                            user_id=user_id, issuer=os.environ["MCP_OIDC_ISSUER"], subject=subject
+                        )
+                    )
+                    db.session.commit()
+                fake_fetch, _calls = self._verify_confirm_fake_fetch(subject=subject, email=email)
+                with patch.object(backend_app, "_oauth_fetch_json", fake_fetch):
+                    res = self.app.test_client().post(
+                        "/v1/auth/email/verify/confirm", json={"user_id": subject, "code": "123456"}
+                    )
+                self.assertEqual(res.status_code, 200, res.get_json())
+                payload = res.get_json()
+                self.assertEqual(payload["status"], "legal_required")
+                self.assertIs(payload.get("legal_documents_changed"), accepted_before)
+
     def test_oauth_register_accepts_refresh_token_metadata_for_public_code_clients(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         client = self.app.test_client()

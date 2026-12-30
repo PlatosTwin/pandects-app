@@ -14,7 +14,7 @@ import { errorMessage } from "@/lib/api/client";
 
 type VerifyState =
   | { kind: "loading" }
-  | { kind: "legal"; email: string; nextPath: string }
+  | { kind: "legal"; email: string; documentsChanged?: boolean; nextPath: string }
   | { kind: "done" };
 
 export default function VerifyEmail() {
@@ -70,6 +70,7 @@ export default function VerifyEmail() {
           setState({
             kind: "legal",
             email: result.user.email,
+            documentsChanged: result.legal_documents_changed,
             nextPath: safeNextPath(result.next_path),
           });
           return;
@@ -126,6 +127,7 @@ export default function VerifyEmail() {
         {state.kind === "legal" ? (
           <LegalAcceptancePrompt
             email={state.email}
+            documentsChanged={state.documentsChanged}
             checked={legalAccepted}
             disabled={submitting}
             onCheckedChange={(checked) => {

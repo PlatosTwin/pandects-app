@@ -41,6 +41,7 @@ from backend.auth.mcp_runtime import mcp_resource_url
 from backend.auth.mcp_scopes import mcp_supported_scopes
 from backend.core.errors import oauth_error
 from backend.routes.auth.cookies import _clear_oauth_authorize_cookie
+from backend.routes.auth.website_auth import no_store, set_terms_prompt_cookie
 from backend.routes.auth.zitadel_config import _build_pkce_challenge
 from backend.core.deps import AuthDeps
 
@@ -681,10 +682,22 @@ window.location.replace({json.dumps(login_url)});
 
         if not deps._user_has_current_legal_acceptances(user_id=user.id):
             next_path = _oauth_resume_authorize_path(pending_payload)
-            return redirect(
-                f"{deps._frontend_base_url()}/login?{urlencode({'next': next_path})}",
-                code=302,
+            # The login page sends a signed-in person straight to `next`. The
+            # `terms` parameter makes it show the terms prompt first, and the
+            # cookie lets that prompt finish for the account in this session.
+            params = urlencode({"next": next_path, "terms": "required"})
+            resp = make_response(
+                redirect(f"{deps._frontend_base_url()}/login?{params}", code=302)
             )
+            set_terms_prompt_cookie(
+                resp,
+                user_id=user.id,
+                next_path=next_path,
+                action="login",
+                provider_name="session",
+                identity_proven=True,
+            )
+            return no_store(resp)
         linked_subject = ensure_linked_zitadel_subject_for_user(user=user)
         if not linked_subject:
             linked_subject = linked_zitadel_subject_for_email(email=user.email)

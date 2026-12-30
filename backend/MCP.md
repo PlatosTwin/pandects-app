@@ -31,8 +31,9 @@ The flow:
 
 1. The client reads the resource metadata, then the authorization server metadata, and registers.
 2. `/authorize` sends a signed-out user to the web app's `/login` page with a `next` link back to `/authorize`.
-3. A signed-in user who has not granted the client the requested scopes goes to `/oauth/consent`. The page records the grant and returns to `/authorize`.
-4. `/authorize` redirects to the client with a code. The client trades the code at `/token` for an access token and a refresh token.
+3. `/authorize` sends a signed-in user who has not accepted the current legal documents to `/login` with `terms=required`. The page shows the terms prompt, then returns to `/authorize`.
+4. A signed-in user who has not granted the client the requested scopes goes to `/oauth/consent`. The page records the grant and returns to `/authorize`.
+5. `/authorize` redirects to the client with a code. The client trades the code at `/token` for an access token and a refresh token.
 
 Users sign in to the web app through Zitadel or with email and password (see "Auth" in `backend/ARCHITECTURE.md`). The OAuth server issues tokens for the local Pandects user.
 

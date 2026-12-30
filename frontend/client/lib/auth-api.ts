@@ -20,8 +20,12 @@ export type WebsiteAuthResult =
       status: "authenticated";
       user: Schemas["AuthUser"];
     })
+  | (Pick<AuthFlowResponse, "next_path" | "legal_documents_changed"> & {
+      status: "legal_required";
+      user: Schemas["AuthUser"];
+    })
   | (Pick<AuthFlowResponse, "next_path"> & {
-      status: "legal_required" | "verification_required";
+      status: "verification_required";
       user: Schemas["AuthUser"];
     });
 

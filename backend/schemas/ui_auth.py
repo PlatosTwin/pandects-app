@@ -67,6 +67,14 @@ class AuthFlowResponseSchema(Schema):
         AuthUserSchema,
         metadata={"description": "Present for every status except `mcp_token`."},
     )
+    legal_documents_changed = fields.Bool(
+        metadata={
+            "description": (
+                "`status=legal_required` after a proven sign-in: true when the account accepted "
+                "an earlier version of the legal documents. Absent in the sign-up answer."
+            )
+        }
+    )
     session_token = fields.Str(
         metadata={
             "description": "Session token; only with `status=authenticated` under bearer session transport."

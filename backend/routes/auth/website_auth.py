@@ -60,6 +60,22 @@ def pending_identity_proven(pending: dict[str, str]) -> bool:
     return pending.get(_PENDING_IDENTITY_PROVEN_FIELD) == "1"
 
 
+def set_terms_prompt_cookie(
+    resp: Response, *, user_id: str, next_path: str, action: str, provider_name: str,
+    identity_proven: bool,
+) -> None:
+    """Let this browser answer the terms prompt for ``user_id`` at /zitadel/finalize."""
+    payload = {
+        "user_id": user_id,
+        "next": next_path,
+        "action": action,
+        "provider": provider_name,
+    }
+    if identity_proven:
+        payload[_PENDING_IDENTITY_PROVEN_FIELD] = "1"
+    _set_zitadel_pending_cookie(resp, payload)
+
+
 def _user_payload(user: Any) -> dict[str, object]:
     return {"id": user.id, "email": user.email}
 
@@ -228,27 +244,25 @@ class WebsiteAuthService:
     ) -> Response:
         """Ask for the terms. ``identity_proven`` says whether the caller proved who they
         are (password, provider callback, emailed code); /zitadel/finalize gives a session
-        only then. The sign-up form proves nothing."""
-        resp = no_store(
-            make_response(
-                jsonify(
-                    {
-                        "status": "legal_required",
-                        "next_path": next_path,
-                        "user": _user_payload(user),
-                    }
-                )
-            )
-        )
-        cookie_payload = {
-            "user_id": user.id,
-            "next": next_path,
-            "action": action,
-            "provider": provider_name,
+        only then. The sign-up form proves nothing, so its answer also does not say
+        whether the account accepted earlier versions of the documents."""
+        payload: dict[str, object] = {
+            "status": "legal_required",
+            "next_path": next_path,
+            "user": _user_payload(user),
         }
         if identity_proven:
-            cookie_payload[_PENDING_IDENTITY_PROVEN_FIELD] = "1"
-        _set_zitadel_pending_cookie(resp, cookie_payload)
+            earlier_acceptance = self.deps.LegalAcceptance.query.filter_by(user_id=user.id).first()
+            payload["legal_documents_changed"] = earlier_acceptance is not None
+        resp = no_store(make_response(jsonify(payload)))
+        set_terms_prompt_cookie(
+            resp,
+            user_id=user.id,
+            next_path=next_path,
+            action=action,
+            provider_name=provider_name,
+            identity_proven=identity_proven,
+        )
         return resp
 
     def verification_required_response(self, *, user: Any, next_path: str) -> Response:
