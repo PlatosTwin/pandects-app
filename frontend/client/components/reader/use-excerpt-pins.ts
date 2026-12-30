@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { isExcerptLocation } from "./excerpt-location";
+import { isExcerptLocation, type ExcerptLocation } from "./excerpt-location";
 import type { Passage } from "./use-excerpt-selection";
 
 export interface ExcerptDraft extends Passage {
@@ -8,13 +8,23 @@ export interface ExcerptDraft extends Passage {
 
 type PassageKey = Pick<Passage, "quote" | "location">;
 
+function place({ region, start, end }: ExcerptLocation) {
+  return JSON.stringify([region, start.kind, start.key, start.offset, end.kind, end.key, end.offset]);
+}
+
+// Safari puts two line breaks between a heading and its text, and Chrome puts one.
+const letters = (quote: string) => quote.replace(/\s+/g, "");
+
+/** One name for a passage in every browser. */
+export function passageKey({ quote, location }: PassageKey) {
+  return place(location) + letters(quote);
+}
+
 // The same offsets can hold different text after a filing is corrected.
 export function sameExcerpt(candidate: { quote?: unknown; location?: unknown } | null, passage: PassageKey) {
-  const a = candidate?.location;
-  const b = passage.location;
-  return candidate?.quote === passage.quote && isExcerptLocation(a) && a.region === b.region &&
-    a.start.kind === b.start.kind && a.start.key === b.start.key && a.start.offset === b.start.offset &&
-    a.end.kind === b.end.kind && a.end.key === b.end.key && a.end.offset === b.end.offset;
+  const { quote, location } = candidate ?? {};
+  return typeof quote === "string" && isExcerptLocation(location) &&
+    place(location) === place(passage.location) && letters(quote) === letters(passage.quote);
 }
 
 /** Pins belong to one signed-in reading session. They never write to Favorites. */

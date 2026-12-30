@@ -1168,6 +1168,24 @@ describe("AgreementReader excerpts", () => {
   });
 });
 
+describe("AgreementReader saved passages", () => {
+  it("knows a passage that another browser saved with other line breaks", async () => {
+    mocks.user = { id: "reader" };
+    const point = { kind: "paragraph", key: "s53/0" };
+    mocks.listFavorites.mockResolvedValue([{
+      id: "fav", item_uuid: "phone", agreement_uuid: "A", note: "From the phone", context: { quote: "Access\ntext.", location: {
+        region: "body", start: { ...point, offset: 0 }, end: { ...point, offset: 12 },
+      } },
+    }]);
+    renderReader("/agreements/A");
+    await screen.findByRole("button", { name: "Saved excerpts (1)" });
+    selectReaderText();
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    expect(screen.getByRole("dialog", { name: "Saved excerpt" })).toBeTruthy();
+    expect(screen.getByText("From the phone")).toBeTruthy();
+  });
+});
+
 describe("AgreementReader definition previews", () => {
   it.each([false, true])("uses one tab stop, arrow navigation and keyboard dismissal (mobile=%s)", async mobile => {
     if (mobile) vi.stubGlobal("matchMedia", (query: string) => ({
