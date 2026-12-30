@@ -94,8 +94,9 @@ def _agreement_search_result_schema() -> dict[str, object]:
                     "ungated agreements can appear with either value."
                 ),
             },
-            # Present with sort_by=value, or when `fields` asks for it.
+            # The next two are present with sort_by=value, or when `fields` asks for them.
             "transaction_price_total": {"type": ["number", "null"]},
+            "deal_status": {"type": ["string", "null"]},
             "section_count": {"type": ["integer", "null"]},
             "target_counsel": _array_of({"type": "string"}),
             "acquirer_counsel": _array_of({"type": "string"}),

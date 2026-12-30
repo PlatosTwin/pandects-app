@@ -437,6 +437,21 @@ class McpFixtureCase(MainDbTestCase):
                 )
                 conn.execute(
                     text(
+                        "CREATE TABLE IF NOT EXISTS section_taxonomy_labels ("
+                        "section_uuid TEXT NOT NULL, concept_id TEXT NOT NULL, quote TEXT NULL, superseded_by TEXT NULL)"
+                    )
+                )
+                conn.execute(
+                    text(
+                        "INSERT INTO section_taxonomy_labels (section_uuid, concept_id, quote, superseded_by) VALUES "
+                        "('00000000-0000-0000-0000-000000000003', '2.1', 'any  effect, except', NULL), "
+                        "('00000000-0000-0000-0000-000000000003', '2.1.1', 'participants in the Industry', NULL), "
+                        "('00000000-0000-0000-0000-000000000003', '2.1.1', 'Material Adverse Effect means', 'wave2'), "
+                        "('00000000-0000-0000-0000-000000000004', '2.1.1', 'words of another text', NULL)"
+                    )
+                )
+                conn.execute(
+                    text(
                         "INSERT INTO clauses (clause_uuid, agreement_uuid, section_uuid, xml_version, module, clause_order, "
                         "anchor_label, start_char, end_char, clause_text, source_method, context_type) VALUES "
                         "('clause-a1-1', 'a1', '00000000-0000-0000-0000-000000000001', 1, 'tax', 1, "
@@ -1580,7 +1595,7 @@ class McpTests(McpFixtureCase):
 
         with self.subTest(name="compare_agreements"):
             comparison = prompt("compare_agreements", agreement_a="a1", agreement_b="Company B")
-            self.assertIn("party name prefix", comparison)
+            self.assertIn("pass the party name as `query`", comparison)
             self.assertIn("verify the returned `url`", comparison)
             self.assertIn("`get_agreement` with the confirmed `agreement_uuid`", comparison)
             self.assertIn("`extraction_status`", comparison)
@@ -2201,6 +2216,25 @@ class McpTests(McpFixtureCase):
                         result = body["result"]["structuredContent"]
                         self.assertEqual(result["results"][0]["agreement_uuid"], row["agreement_uuid"])
 
+    def test_a_long_query_is_cut_in_the_note(self):
+        for filler in ("Zzyzx ", "Target A "):
+            payload = self._call_tool("search_agreements", {"query": filler * 100}).get_json()["result"]["structuredContent"]
+            for note in payload["interpretation"]["notes"]:
+                self.assertLess(len(note), 500)
+        self.assertIn("Zzyzx Zzyzx", self._call_tool(
+            "search_agreements", {"query": "Zzyzx Zzyzx"}
+        ).get_json()["result"]["structuredContent"]["interpretation"]["notes"][0])
+
+    def _restore_company_names(self) -> None:
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text("UPDATE agreements SET target = 'Target A', acquirer = 'Acquirer A' WHERE agreement_uuid = 'a1'"))
+            conn.execute(
+                text(
+                    "DELETE FROM agreement_filter_option_summary WHERE field_name IN ('targets', 'acquirers') "
+                    "AND option_value NOT IN ('Target A', 'Target B', 'Acquirer A')"
+                )
+            )
+
     def test_search_agreements_matches_literal_company_prefixes(self):
         def set_target(target: str) -> None:
             with self.app.app_context(), self.app_module.db.engine.begin() as conn:
@@ -2208,8 +2242,12 @@ class McpTests(McpFixtureCase):
                     text("UPDATE agreements SET target = :target WHERE agreement_uuid = 'a1'"),
                     {"target": target},
                 )
+                conn.execute(
+                    text("INSERT INTO agreement_filter_option_summary VALUES ('targets', :target, 1)"),
+                    {"target": target},
+                )
 
-        self.addCleanup(set_target, "Target A")
+        self.addCleanup(self._restore_company_names)
         set_target("3% Corporation")
         for query, expected in (
             ("3", ["a1"]), ("3%", ["a1"]), ("%", []), ("_", []), ("2021", ["a2"]),
@@ -2221,6 +2259,69 @@ class McpTests(McpFixtureCase):
                 self.assertEqual([row["agreement_uuid"] for row in result["results"]], expected)
                 heuristics = result["interpretation"]["heuristics_used"]
                 self.assertEqual(heuristics, [] if query == "2021" else ["prefix_name_match"])
+
+    def test_search_agreements_query_matches_the_start_of_any_word_in_a_name(self):
+        def set_names(target: str, acquirer: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(
+                    text("UPDATE agreements SET target = :target, acquirer = :acquirer WHERE agreement_uuid = 'a1'"),
+                    {"target": target, "acquirer": acquirer},
+                )
+                conn.execute(
+                    text(
+                        "INSERT INTO agreement_filter_option_summary VALUES "
+                        "('targets', :target, 1), ('acquirers', :acquirer, 1)"
+                    ),
+                    {"target": target, "acquirer": acquirer},
+                )
+
+        def search(arguments: dict[str, object]) -> dict[str, Any]:
+            return self._call_tool("search_agreements", arguments).get_json()["result"]["structuredContent"]
+
+        self.addCleanup(self._restore_company_names)
+        for acquirer, queries in {
+            "The Kroger Co.": ("Kroger", "The Kroger Company"),
+            "Silver Lake Partners L.P.; TPG Capital, L.P.": ("TPG", "tpg capital"),
+        }.items():
+            set_names("Target A", acquirer)
+            for query in queries:
+                with self.subTest(acquirer=acquirer, query=query):
+                    payload = search({"query": query})
+                    self.assertEqual([row["agreement_uuid"] for row in payload["results"]], ["a1"])
+                    self.assertIn("a word starts with", payload["interpretation"]["notes"][0])
+        # The middle of a word is no match, and a legal form alone matches only the start of a name.
+        for query in ("rade", "Corp", "Corporation"):
+            with self.subTest(query=query):
+                self.assertEqual(search({"query": query})["total_count"], 0)
+        set_names("Corporate Express, Inc.", "E*TRADE Financial Corp.")
+        self.assertEqual(search({"query": "Corp"})["total_count"], 1)
+
+        missing = search({"query": "Zzyzx"})["interpretation"]["notes"]
+        self.assertEqual(len(missing), 1)
+        self.assertIn("does not prove", missing[0])
+        filtered = search({"query": "Express", "year": [1999]})["interpretation"]["notes"]
+        self.assertIn("finds 1 company name(s)", filtered[0])
+        self.assertIn("with query alone", filtered[0])
+        unknown = search({"target": ["Express"]})["interpretation"]["notes"]
+        self.assertIn("the start of any word", unknown[0])
+
+    def test_a_query_that_matches_many_names_says_so(self):
+        from backend.mcp.tools.shared import company_query_note
+
+        self.assertNotIn("longer query", company_query_note("Kroger", name_count=100, total_count=120))
+        self.assertIn("longer query", company_query_note("S", name_count=101, total_count=120))
+
+    def test_counsel_catalog_omits_a_firm_on_no_served_agreement(self):
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO counsel (counsel_id, canonical_name, canonical_name_normalized) "
+                    "VALUES (99, 'Wachtell Folded Spelling', 'wachtell folded spelling')"
+                )
+            )
+        body = self._call_tool("get_counsel_catalog", {"query": "Wachtell"}).get_json()
+        names = [row["canonical_name"] for row in body["result"]["structuredContent"]["counsel"]]
+        self.assertEqual(names, ["Wachtell, Lipton, Rosen & Katz"])
 
     def test_counsel_query_finds_the_usual_forms_of_a_firm_name(self):
         firms = {
@@ -2239,6 +2340,13 @@ class McpTests(McpFixtureCase):
                     conn.execute(
                         text("DELETE FROM counsel WHERE counsel_id = :id" if delete else
                              "INSERT INTO counsel (counsel_id, canonical_name, canonical_name_normalized) VALUES (:id, :name, :name)"),
+                        {"id": 900 + index} if delete else {"id": 900 + index, "name": name},
+                    )
+                    # The catalog lists only firms on a served agreement.
+                    conn.execute(
+                        text("DELETE FROM agreement_counsel WHERE counsel_id = :id" if delete else
+                             "INSERT INTO agreement_counsel (agreement_uuid, side, position, raw_name, counsel_id) "
+                             "VALUES ('a1', 'target', :id, :name, :id)"),
                         {"id": 900 + index} if delete else {"id": 900 + index, "name": name},
                     )
 
@@ -3494,6 +3602,58 @@ class McpTests(McpFixtureCase):
             },
         }
 
+    def test_a_label_search_centers_each_snippet_on_the_words_behind_the_label(self):
+        def search(arguments: dict[str, object]) -> tuple[dict[str, dict[str, Any]], list[str]]:
+            payload = self._call_tool(
+                "search_sections", {"include_snippet": True, "snippet_max_chars": 120, **arguments}
+            ).get_json()["result"]["structuredContent"]
+            return {row["agreement_uuid"]: row for row in payload["results"]}, payload["interpretation"]["notes"]
+
+        rows, notes = search({"standard_id": ["2.1.1"]})
+        # The words are spelled as in the section. A replaced label has no say.
+        self.assertEqual(rows["a1"]["matched_terms"], ["participants in the industry"])
+        self.assertIn("participants in the industry", rows["a1"]["snippet"])
+        self.assertTrue(rows["a1"]["snippet"].startswith("..."))
+        # Words that the section does not have leave its start, and a note says so.
+        self.assertEqual(rows["a2"]["matched_terms"], [])
+        self.assertTrue(rows["a2"]["snippet"].startswith("Material Adverse Effect excludes"))
+        self.assertTrue(any("the start of its section" in note and "snippet_focus_terms" in note for note in notes))
+
+        # A parent label finds its descendants, and matched_terms names only what the snippet shows.
+        rows, notes = search({"standard_id": ["2.1"], "agreement_uuid": "a1"})
+        self.assertEqual(rows["a1"]["matched_terms"], ["any effect except"])
+        self.assertIn("any effect except", rows["a1"]["snippet"])
+        self.assertFalse(any("the start of its section" in note for note in notes))
+
+        # An explicit focus or a text query decides alone.
+        for arguments, expected in (
+            ({"snippet_focus_terms": ["reasonable"]}, ["reasonable"]),
+            ({"text_query": "best efforts"}, ["best efforts"]),
+        ):
+            with (
+                self.subTest(arguments=arguments),
+                patch("backend.mcp.tools.handlers.run_sections", return_value=self._text_search_service_response()),
+                patch("backend.mcp.tools.handlers.label_quotes") as quotes,
+            ):
+                rows, _ = search({"standard_id": ["2.1.1"], "text_match_mode": "phrase", **arguments})
+                self.assertEqual([row["matched_terms"] for row in rows.values()], [expected])
+                quotes.assert_not_called()
+
+    def test_a_label_search_answers_when_the_label_words_cannot_be_read(self):
+        def drop_or_restore(drop: bool) -> None:
+            names = ("section_taxonomy_labels", "section_taxonomy_labels_away")
+            old, new = names if drop else reversed(names)
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text(f"ALTER TABLE {old} RENAME TO {new}"))
+
+        drop_or_restore(True)
+        self.addCleanup(drop_or_restore, False)
+        with self.assertLogs("backend.services.taxonomy_service", level="WARNING"):
+            res = self._call_tool("search_sections", {"standard_id": ["2.1"], "include_snippet": True})
+        payload = res.get_json()["result"]["structuredContent"]
+        self.assertEqual(len(payload["results"]), 2)
+        self.assertTrue(all(row["snippet"] and not row["matched_terms"] for row in payload["results"]))
+
     def test_search_sections_text_query_focuses_snippet_and_preserves_exact_agreement_count(self):
         service_response = self._text_search_service_response()
         with patch("backend.mcp.tools.handlers.run_sections", return_value=service_response) as run_search:
@@ -4212,6 +4372,47 @@ class McpTests(McpFixtureCase):
         self.assertEqual(
             set(only["result"]["structuredContent"]["results"][0]), {"agreement_uuid", "transaction_price_total"}
         )
+
+    def test_search_agreements_tells_the_status_of_the_largest_deals(self):
+        def search(arguments: dict[str, object]) -> dict[str, Any]:
+            return self._call_tool("search_agreements", arguments).get_json()["result"]["structuredContent"]
+
+        def is_noted(payload: dict[str, Any]) -> bool:
+            return any("cancelled deals are included" in note for note in payload["interpretation"]["notes"])
+
+        with self.app.app_context():
+            status = self.app_module.db.session.execute(
+                text("SELECT deal_status FROM agreements WHERE agreement_uuid = 'a1'")
+            ).scalar_one()
+        by_value = search({"sort_by": "value"})
+        self.assertEqual({r["agreement_uuid"]: r["deal_status"] for r in by_value["results"]}["a1"], status)
+        self.assertTrue(is_noted(by_value))
+        self.assertFalse(is_noted(search({"sort_by": "value", "deal_status": ["complete"]})))
+        # The note sends the reader to the rows only if they have the status.
+        for fields, where in ((None, "in each row"), (["deal_status"], "in each row"), (["target"], "add it to fields")):
+            with self.subTest(fields=fields):
+                payload = search({"sort_by": "value", **({"fields": fields} if fields else {})})
+                self.assertEqual("deal_status" in payload["results"][0], where == "in each row")
+                self.assertTrue(any(where in note for note in payload["interpretation"]["notes"]))
+
+        plain = search({})
+        self.assertNotIn("deal_status", plain["results"][0])
+        self.assertFalse(is_noted(plain))
+        for row in search({"fields": ["deal_status"]})["results"]:
+            self.assertEqual(set(row), {"agreement_uuid", "deal_status"})
+
+    def test_tools_without_arguments_refuse_a_filter(self):
+        from backend.mcp.tools import tool_definitions
+
+        names = [tool["name"] for tool in tool_definitions() if not tool["inputSchema"]["properties"]]
+        self.assertIn("get_agreements_summary", names)
+        self.assertGreaterEqual(len(names), 5)
+        for name in names:
+            with self.subTest(tool=name):
+                error = self._call_tool(name, {"year": [2024]}).get_json()["error"]
+                self.assertEqual(error["code"], -32602)
+                self.assertIn("year", json.dumps(error["data"]))
+                self.assertIn("result", self._call_tool(name, {}).get_json())
 
     def test_unknown_ids_are_named(self):
         section = "00000000-0000-0000-0000-000000000001"

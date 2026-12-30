@@ -197,6 +197,8 @@ class AgreementsDeps:
 
 @dataclass(frozen=True)
 class ReferenceDataDeps:
+    AgreementCounsel: Any
+    Agreements: Any
     Counsel: Any
     NaicsSector: Any
     NaicsSubSector: Any
@@ -208,6 +210,7 @@ class ReferenceDataDeps:
     TaxonomyL1: Any
     TaxonomyL2: Any
     TaxonomyL3: Any
+    XML: Any
     client: Any
     db: Any
 

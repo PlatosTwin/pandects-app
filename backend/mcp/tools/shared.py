@@ -24,12 +24,13 @@ from backend.services.filtering import (
     agreement_is_public_eligible_expr,
     is_filing_year_query,
 )
-from backend.core.text_search import searchable_form
 from backend.services.agreements_service import (
     industry_pairings,
     ownership_trends,
     target_industries_by_year,
 )
+from backend.services.company_names import name_words
+from backend.services.reference_data_service import served_counsel_id_list
 from backend.services.reference_labels import naics_label_by_code, resolve_naics_label
 from backend.services.sections_service import apply_section_visibility
 from backend.services.snippets import extract_text_from_xml, focused_snippet
@@ -302,6 +303,7 @@ def _agreement_filter_interpretation(
     parsed_args: Mapping[str, object],
     *,
     query: str,
+    query_note: str | None = None,
     taxonomy_filters: list[dict[str, str]] | None = None,
     unrecognized_standard_ids: list[str] | None = None,
 ) -> dict[str, object]:
@@ -349,7 +351,8 @@ def _agreement_filter_interpretation(
             notes.append("The free-text query was interpreted as a 4-digit agreement year.")
         else:
             heuristics_used.append("prefix_name_match")
-            notes.append("The free-text query uses prefix matching on target and acquirer names.")
+        if query_note is not None:
+            notes.append(query_note)
     if taxonomy_filters:
         notes.append(TAXONOMY_PROXY_NOTE)
         notes.append(
@@ -1048,10 +1051,8 @@ _FIRM_ENDING_RE = re.compile(r"(?: (?:llp|llc|lllp|lp|pllc|plc|pc|pa|ltd|inc|cha
 
 
 def _firm_match_form(name: str) -> str:
-    """A law firm name as people type it: no accents, punctuation, "and", or ending such as LLP."""
-    plain = re.sub(r"['.]", "", searchable_form(name))
-    words = " ".join(word for word in re.findall(r"[^\W_]+", plain) if word != "and")
-    return _FIRM_ENDING_RE.sub("", words)
+    """The words of a law firm name without an ending such as LLP."""
+    return _FIRM_ENDING_RE.sub("", " ".join(name_words(name)))
 
 
 def _firm_name_matches(name: str, query: str) -> bool:
@@ -1066,6 +1067,34 @@ def _firm_name_matches(name: str, query: str) -> bool:
     return wanted in form
 
 
+# A query that finds more names than this is too short to name one company.
+_BROAD_NAME_QUERY = 100
+_MAX_QUOTED_QUERY_CHARS = 100
+
+
+def company_query_note(query: str, *, name_count: int, total_count: int) -> str:
+    """How the query matched, or why an empty answer does not prove that there is no such deal."""
+    if len(query) > _MAX_QUOTED_QUERY_CHARS:
+        query = f"{query[:_MAX_QUOTED_QUERY_CHARS]}…"
+    quoted = json.dumps(query, ensure_ascii=False)
+    if total_count:
+        note = (
+            f"query found {name_count} target or acquirer name(s) in which a word starts with {quoted}. Case, "
+            "accents, and punctuation do not matter. Check that each row names the company you mean."
+        )
+        return note + (" Use a longer query to find one company." if name_count > _BROAD_NAME_QUERY else "")
+    if name_count:
+        return (
+            f"query {quoted} finds {name_count} company name(s), but no agreement with them passes the other "
+            "filters. Search again with query alone."
+        )
+    return (
+        f"No target or acquirer name has a word that starts with {quoted}. This does not prove that there is no "
+        "such deal: the filing can name a subsidiary, a parent, or an earlier name. Search for one distinctive "
+        "word of the name, such as Kroger, or for one of those other names."
+    )
+
+
 def _counsel_payload(
     deps: ReferenceDataDeps,
     *,
@@ -1075,7 +1104,8 @@ def _counsel_payload(
     q = deps.db.session.query(
         deps.Counsel.counsel_id,
         deps.Counsel.canonical_name,
-    ).order_by(deps.Counsel.canonical_name.asc(), deps.Counsel.counsel_id.asc())
+    ).filter(deps.Counsel.counsel_id.in_(served_counsel_id_list(deps)))
+    q = q.order_by(deps.Counsel.canonical_name.asc(), deps.Counsel.counsel_id.asc())
     query = (query or "").strip()
     rows = cast(list[tuple[object, object]], q.all())
     payload_rows: list[dict[str, object]] = []
