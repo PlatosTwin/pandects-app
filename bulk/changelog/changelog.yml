@@ -780,7 +780,10 @@ unreleased:
     "section 338(h)(10) election" it returned the label for all Section 338, 336, and similar
     elections with fit canonical. Such a match still comes first, but its fit and the coverage
     are now proxy, and scope_note and coverage_note say that the label is broader. Other
-    examples are "reasonable best efforts", "HSR", "stock options", and "Form W-9".
+    examples are "reasonable best efforts", "HSR", "stock options", and "Form W-9". The same is
+    true for one part of a combined label, such as "counterparts" in "Severability; Counterparts".
+    "FIRPTA certificate" now finds the label for tax forms, and "fiduciary termination right"
+    the label for termination to accept a superior proposal.
     The labels and the searches that use them did not change.
 - type: mcp
   severity: minor

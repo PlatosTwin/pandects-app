@@ -22,9 +22,9 @@ TAXONOMY_ALIASES: dict[str, tuple[str, ...]] = {
     "ma.structure.purchase_and_sale": ("equity purchase",),
     "ma.tender.back_end_merger": ("second-step merger",),
     "ma.closing.deliverables": ("closing deliveries",),
-    "ma.spac.pipe": ("pipe financing", "subscription agreement"),
+    "ma.spac.pipe": ("pipe investment", "pipe financing", "subscription agreement"),
     # Consideration
-    "ma.consideration.merger_consideration": ("conversion of shares", "per share price"),
+    "ma.consideration.merger_consideration": ("merger consideration", "conversion of shares", "per share price"),
     "ma.consideration.earnout": ("earnout", "earn-out", "contingent consideration"),
     "ma.consideration.cvr": ("cvr", "contingent value right"),
     "ma.consideration.deposit": ("earnest money", "good faith deposit"),
@@ -69,7 +69,6 @@ TAXONOMY_ALIASES: dict[str, tuple[str, ...]] = {
     ),
     "ma.recommendation.change_superior_proposal": (
         "fiduciary out",
-        "fiduciary termination right",
         "superior proposal exception",
     ),
     "ma.recommendation.change_intervening_event": ("intervening event",),
@@ -86,7 +85,7 @@ TAXONOMY_ALIASES: dict[str, tuple[str, ...]] = {
     "ma.regulatory.cfius": ("foreign investment review", "national security review"),
     # Financing
     "ma.financing.debt_commitment": ("debt financing", "debt commitment letter"),
-    "ma.financing.equity_commitment": ("equity commitment letter",),
+    "ma.financing.equity_commitment": ("equity financing", "equity commitment letter"),
     "ma.financing.limited_guarantee": ("guaranty", "guaranties", "guarantee", "guarantees"),
     "ma.financing.cooperation": ("debt financing cooperation", "cooperation with financing"),
     "ma.financing.source_protections": ("xerox provisions", "lender protective provisions"),
@@ -125,13 +124,16 @@ TAXONOMY_ALIASES: dict[str, tuple[str, ...]] = {
         "buyer termination fee",
         "rtf",
     ),
-    "ma.termination.right.superior_proposal": ("superior proposal termination right",),
+    "ma.termination.right.superior_proposal": (
+        "superior proposal termination right",
+        "fiduciary termination right",
+    ),
     # Indemnification
     "ma.indemn.obligation": ("indemnification", "indemnity"),
     "ma.indemn.survival": ("survival", "survival period"),
     "ma.indemn.cap": ("cap", "liability cap"),
     "ma.indemn.basket": ("basket",),
-    "ma.indemn.escrow": ("escrow", "indemnification escrow", "escrow fund"),
+    "ma.indemn.escrow": ("escrow", "indemnity escrow", "indemnification escrow", "escrow fund"),
     "ma.indemn.rwi": (
         "rwi",
         "representations and warranties insurance",
@@ -140,7 +142,7 @@ TAXONOMY_ALIASES: dict[str, tuple[str, ...]] = {
     "ma.seller_representative": ("stockholder representative", "shareholder representative"),
     # Remedies
     "ma.specific_performance": ("equitable relief", "injunctive relief"),
-    "ma.forum_selection": ("jurisdiction", "venue", "exclusive forum"),
+    "ma.forum_selection": ("forum selection", "submission to jurisdiction", "jurisdiction", "venue", "exclusive forum"),
     "ma.governing_law": ("choice of law",),
     "ma.jury_waiver": ("jury trial waiver",),
     # Definitions
@@ -157,10 +159,9 @@ TAXONOMY_ALIASES: dict[str, tuple[str, ...]] = {
     "ma.def.knowledge": ("knowledge definition", "knowledge qualifier"),
     "ma.def.superior_proposal": ("superior proposal", "superior proposal definition"),
     "ma.def.acquisition_proposal": ("acquisition proposal", "takeover proposal"),
-    "ma.def.fraud": ("fraud", "fraud carveout", "fraud carve-out", "fraud exception"),
+    "ma.def.fraud": ("fraud",),
     "ma.def.marketing_period": ("marketing period",),
     "ma.def.working_capital": ("net working capital", "working capital definition"),
-    # General
     # Tax: deal treatment and elections
     "tax.treatment.reorganization": (
         "tax-free reorganization",
@@ -189,7 +190,7 @@ TAXONOMY_ALIASES: dict[str, tuple[str, ...]] = {
     "tax.international.cfc": ("controlled foreign corporation",),
     "tax.international.pfic": ("pfic",),
     "tax.passthrough.reit": ("reit status",),
-    "tax.rep.firpta": ("firpta", "section 1445", "section 897", "firpta certificate"),
+    "tax.rep.firpta": ("firpta", "section 1445", "section 897"),
     "tax.rep.section_355": ("spin-off tax representation", "355 distribution"),
     "tax.rep.reportable_transactions": ("reportable transactions",),
     "tax.attribute.nol": ("nol", "nols", "net operating loss"),
@@ -200,11 +201,15 @@ TAXONOMY_ALIASES: dict[str, tuple[str, ...]] = {
 # node first, but the match is a "proxy", not "canonical": a count of the label is not a
 # count of the concept. "338(h)(10) election" finds the label of every Section 338 and 336
 # election. Put an alias here when some clauses with the label would not be about it.
+#
+# A label can join several subjects, as in "Severability; Counterparts". A concept inside one
+# part of such a label is a "proxy" too, with no alias here. If one part names the whole
+# label, as "dissenting shares" does, put it in TAXONOMY_ALIASES.
 NARROWER_ALIASES: dict[str, tuple[str, ...]] = {
     "ma.structure.merger": ("reverse triangular merger",),
     "ma.structure.purchase_and_sale": ("stock purchase", "share purchase"),
     "ma.tender.offer": ("exchange offer",),
-    "ma.tender.offer_conditions": ("minimum tender condition", "minimum condition"),
+    "ma.tender.offer_conditions": ("minimum tender condition",),
     "ma.tender.back_end_merger": ("section 251(h)", "short-form merger"),
     "ma.closing.deliverables": ("closing certificates",),
     "ma.spac.trust_account": ("trust account waiver",),
@@ -212,13 +217,11 @@ NARROWER_ALIASES: dict[str, tuple[str, ...]] = {
     "ma.consideration.earnout": ("milestone payments",),
     "ma.consideration.rollover": ("management rollover",),
     "ma.equity.awards": ("stock options", "restricted stock units", "rsu"),
-    "ma.exchange.procedures": ("paying agent", "exchange agent", "letter of transmittal"),
+    "ma.exchange.procedures": ("exchange agent", "letter of transmittal"),
     "ma.price_adjustment.mechanism": ("working capital adjustment", "net working capital adjustment"),
     "ma.rep.absence_of_changes": ("no mae rep",),
-    "ma.rep.employee_benefits": ("erisa",),
-    "ma.rep.compliance_permits": ("compliance with laws",),
     "ma.rep.anti_corruption_sanctions": ("fcpa", "ofac", "export controls"),
-    "ma.rep.privacy_cybersecurity": ("data privacy", "cybersecurity", "data security"),
+    "ma.rep.privacy_cybersecurity": ("data security",),
     "ma.noshop.standstill_waiver": ("don't ask don't waive",),
     "ma.approval.voting_agreements": ("drag-along", "drag-along rights", "lock-up agreement"),
     "ma.takeover.statutes": ("section 203",),
@@ -227,15 +230,13 @@ NARROWER_ALIASES: dict[str, tuple[str, ...]] = {
     "ma.regulatory.remedies": ("hell or high water", "divestiture commitment"),
     "ma.regulatory.cfius": ("cfius",),
     "ma.financing.limited_guarantee": ("limited guaranty", "parent guaranty"),
-    "ma.listing.stock_exchange": ("nasdaq listing", "nyse listing", "delisting"),
+    "ma.listing.stock_exchange": ("nasdaq listing", "nyse listing"),
     "ma.restrictive.non_solicit": ("employee non-solicitation", "no-hire"),
-    "ma.termination.willful_breach_liability": ("willful breach",),
-    "ma.indemn.basket": ("deductible", "tipping basket", "de minimis"),
-    "ma.indemn.sandbagging": ("pro-sandbagging", "anti-sandbagging", "benefit of the bargain"),
-    "ma.indemn.escrow": ("holdback",),
+    "ma.termination.willful_breach_liability": ("willful breach", "benefit of the bargain"),
+    "ma.indemn.basket": ("tipping basket",),
+    "ma.indemn.sandbagging": ("pro-sandbagging", "anti-sandbagging"),
     "ma.damages_waiver": ("consequential damages", "punitive damages", "lost profits"),
-    "ma.amendment": ("waiver", "amendments"),
-    "ma.severability": ("counterparts",),
+    "ma.def.fraud": ("fraud exception", "fraud carveout", "fraud carve-out"),
     "tax.election.338h10": (
         "338(h)(10)",
         "338(h)(10) election",
@@ -245,13 +246,11 @@ NARROWER_ALIASES: dict[str, tuple[str, ...]] = {
         "section 336(e) election",
         "338(g)",
         "section 338 election",
-        "section 338",
     ),
     "tax.election.754": ("754 election", "section 754 election"),
     "tax.allocation.purchase_price": ("section 1060", "1060 allocation"),
     "tax.transfer.allocation": ("stamp taxes", "sales and use taxes"),
-    "tax.withholding.form_delivery": ("form w-9", "w-9", "w-8"),
-    "tax.international.cfc": ("gilti", "subpart f"),
+    "tax.withholding.form_delivery": ("form w-9", "w-9", "w-8", "firpta certificate"),
     "tax.rep.firpta": ("usrphc", "united states real property holding corporation"),
     "tax.rep.reportable_transactions": ("listed transactions",),
 }

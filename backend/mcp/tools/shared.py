@@ -465,10 +465,32 @@ def _taxonomy_alias_terms(entry: _TaxonomyEntry) -> tuple[str, ...]:
     return (*TAXONOMY_ALIASES.get(entry.standard_id, ()), *NARROWER_ALIASES.get(entry.standard_id, ()))
 
 
+def _label_parts(entry: _TaxonomyEntry) -> list[str]:
+    """The subjects that a combined label joins, as in "Severability; Counterparts"."""
+    parts = [part.strip() for part in re.split(r"[;/]", entry.label)]
+    return parts if len(parts) > 1 else []
+
+
+_BROADER_LABEL_NOTE = (
+    "This label is broader than the concept: some clauses with it are about something else. "
+    "A count of the label is not a count of the concept."
+)
+
+
 def _label_is_broader(entry: _TaxonomyEntry, concept: str) -> bool:
-    """Whether the concept is a name for only a part of what the node's label covers."""
+    """Whether the concept names only a part of what the node's label covers."""
     concept_form = _match_form(concept)
-    return any(_match_form(alias) == concept_form for alias in NARROWER_ALIASES.get(entry.standard_id, ()))
+
+    def is_alias(aliases: dict[str, tuple[str, ...]]) -> bool:
+        return any(_match_form(alias) == concept_form for alias in aliases.get(entry.standard_id, ()))
+
+    if is_alias(NARROWER_ALIASES):
+        return True
+    return (
+        concept_form != ""
+        and not is_alias(TAXONOMY_ALIASES)
+        and any(_contains_words(_match_form(part), concept_form) for part in _label_parts(entry))
+    )
 
 
 def _score_taxonomy_entry(entry: _TaxonomyEntry, concept: str) -> tuple[float, list[str]]:
@@ -481,6 +503,9 @@ def _score_taxonomy_entry(entry: _TaxonomyEntry, concept: str) -> tuple[float, l
     if concept_form == "":
         return 0.0, []
     concept_tokens = set(concept_form.split(" "))
+    for part in _label_parts(entry):
+        if _match_form(part) == concept_form:
+            return 1.0, [part]
 
     own_terms = (entry.label, *_taxonomy_alias_terms(entry))
     search_terms = own_terms if len(entry.path) < 2 else (*own_terms, " > ".join(entry.path))
@@ -528,10 +553,7 @@ def _taxonomy_confidence(score: float) -> str:
 
 def _taxonomy_scope_note(*, fit: str, label_is_broader: bool) -> str:
     if label_is_broader:
-        return (
-            "This label is broader than the concept: some clauses with it are about something else. "
-            "A count of the label is not a count of the concept."
-        )
+        return _BROADER_LABEL_NOTE
     if fit == "canonical":
         return "This taxonomy node is a close canonical match for the concept."
     if fit == "proxy":
