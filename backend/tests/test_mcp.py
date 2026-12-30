@@ -4441,6 +4441,38 @@ class McpTests(McpFixtureCase):
         ]
         self.assertEqual(pages, expected)
 
+    def test_a_range_that_ends_before_it_starts_is_named(self):
+        years: dict[str, object] = {"year_min": 2022, "year_max": 2020}
+        dates: dict[str, object] = {"filed_after": "2021-01-01", "filed_before": "2021-01-01"}
+        for tool in ("search_agreements", "list_agreements", "search_sections"):
+            for arguments, wanted in ((years, "year_min 2022 is later"), (dates, "filed_after 2021-01-01 is not earlier")):
+                with self.subTest(tool=tool, wanted=wanted):
+                    payload = self._call_tool(tool, arguments).get_json()["result"]["structuredContent"]
+                    self.assertEqual(payload["results"], [])
+                    self.assertIn(wanted, " ".join(payload["interpretation"]["notes"]))
+        trends = self._call_tool("get_agreement_trends", years).get_json()["result"]["structuredContent"]
+        self.assertIn("year_min 2022 is later", trends["year_filter"]["note"])
+        good = self._call_tool("search_agreements", {"year_min": 2020, "year_max": 2020}).get_json()
+        self.assertNotIn("No year matches", json.dumps(good))
+
+    def test_list_agreements_cursor_refuses_other_filters(self):
+        def page(arguments: dict[str, object]) -> dict[str, Any]:
+            return self._call_tool("list_agreements", {"page_size": 1, **arguments}).get_json()
+
+        filters: dict[str, object] = {"year": [2020, 2021], "year_min": 2019}
+        cursor = page(filters)["result"]["structuredContent"]["next_cursor"]
+        self.assertIsNotNone(cursor)
+        for changed in ({}, {"year": [2020, 2021]}, {**filters, "deal_type": ["merger"]}, {**filters, "year_min": 2020}):
+            with self.subTest(changed=changed):
+                error = page({**changed, "cursor": cursor})["error"]
+                self.assertEqual(error["code"], -32602)
+                self.assertIn("other filters", error["message"])
+        # The order of a list, the page size, and the shown fields can change.
+        again: dict[str, object] = {"year": [2021, 2020], "year_min": 2019, "page_size": 5, "fields": ["target"], "cursor": cursor}
+        self.assertEqual(
+            [row["agreement_uuid"] for row in page(again)["result"]["structuredContent"]["results"]], ["a2"]
+        )
+
     def test_unknown_ids_are_named(self):
         section = "00000000-0000-0000-0000-000000000001"
         for tool in ("search_agreements", "list_agreements", "search_sections", "search_tax_clauses"):

@@ -1070,6 +1070,16 @@ unreleased:
     GET /v1/agreements/{agreement_uuid}/tax-clauses and the MCP get_agreement_tax_clauses sorted the
     sections by their ID, so a client read them out of order. They now follow the document, as the
     section outline does. The clauses themselves are unchanged.
+- type: mcp
+  severity: minor
+  summary: 'list_agreements refuses a cursor with other filters, and a reversed range is named.'
+  details: >
+    A list_agreements cursor worked with other filters than those of its first page and then skipped
+    agreements. The call is now refused and says what to do. A cursor from before this change is
+    refused too: start again without it.
+
+    When year_min is later than year_max, or filed_after is not earlier than filed_before, the MCP
+    searches still return nothing, and a note now says why.
 
 releases:
 - version: '2026-12-26'

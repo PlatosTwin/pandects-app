@@ -80,6 +80,8 @@ from backend.mcp.tools.shared import (
     _ranked_taxonomy_matches,
     _taxonomy_coverage,
     company_query_note,
+    cursor_filters_digest,
+    empty_range_notes,
     replaced_taxonomy_id_note,
     unrecognized_standard_ids_note,
 )
@@ -290,7 +292,7 @@ def _filter_value_notes(deps: AgreementsDeps, parsed_args: dict[str, object]) ->
     }
     unknown = unknown_filter_values(deps, values_by_field)
 
-    notes: list[str] = []
+    notes = empty_range_notes(parsed_args)
     for field, missing in unknown.items():
         names = ", ".join(json.dumps(value, ensure_ascii=False) for value in missing)
         if field in COUNSEL_FILTER_FIELDS:
@@ -366,8 +368,9 @@ def _list_agreements(
     # XML has its own opt-in and scope check. Only metadata goes in fields.
     if include_xml and requested_fields:
         requested_fields = [*requested_fields, "xml"]
+    filters = cursor_filters_digest(parsed_args_raw)
     cursor_position = _decode_list_agreements_cursor(
-        cast(str | None, parsed_args["cursor"]), sort_by=sort_by, sort_dir=sort_dir
+        cast(str | None, parsed_args["cursor"]), sort_by=sort_by, sort_dir=sort_dir, filters=filters
     )
 
     page_size = _normalized_page_size(parsed_args["page_size"])
@@ -446,6 +449,7 @@ def _list_agreements(
         next_cursor = _encode_list_agreements_cursor(
             sort_by=sort_by,
             sort_dir=sort_dir,
+            filters=filters,
             last_sort_value=last_row.get(sort_by),
             last_agreement_uuid=last_agreement_uuid,
         )

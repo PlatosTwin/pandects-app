@@ -40,7 +40,7 @@ For a long list, pass `"fields": ["pandects_url", "url"]` to `search_agreements`
 | Task | Tool | How to use it |
 | --- | --- | --- |
 | Find a party or deal | `search_agreements` | Use `query` for discovery. Narrow the results with filing dates, party names, or counsel. |
-| Page through a filtered set | `list_agreements` | Pass `next_cursor` back as `cursor`. Keep the same filters and sort order. |
+| Page through a filtered set | `list_agreements` | Pass `next_cursor` back as `cursor`. Keep the same filters and sort order: with others, the call is refused. |
 | Read one agreement | `get_agreement` | Supply `agreement_uuid` for metadata, including canonical counsel names by side. Add `include_sources: true` to also get the sources recorded for the deal details: a link, its date, and supporting text. The text can be shortened or paraphrased, so check it against the link before you quote it. `uncited_fields` lists the deal details that have a value but no source. Add `include_xml: true` to request the document. For a redacted document, pass the section ID from search as `focus_section_uuid`. This also works for text indexed under an article ID. |
 | Read several agreements | `get_agreements_batch` | Pass up to 25 IDs in `agreement_uuids` for the same metadata in one call. |
 | Find valid filter values | `list_filter_options` | Request just the groups you need, e.g. `{"fields":["target_industries"]}`. Use the returned codes in `target_industry`. Without `fields`, the company and law firm lists are left out, and `omitted_fields` gives the size of each. If a filter value or an ID matches nothing, `interpretation.notes` in the search result names it. |

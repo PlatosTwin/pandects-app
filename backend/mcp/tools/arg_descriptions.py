@@ -76,7 +76,7 @@ _PER_TOOL: dict[str, dict[str, str]] = {
     "list_agreements": {
         "standard_id": _AGREEMENT_STANDARD_ID,
         "fields": _AGREEMENT_FIELDS,
-        "cursor": "Cursor from the previous page.",
+        "cursor": "next_cursor of the previous page. Keep its filters.",
         "include_xml": "Include full agreement XML (large; needs agreements:read_fulltext).",
         "sort_by": "Sort key (default agreement_uuid). A cursor works only with the sort_by/sort_dir it came from.",
     },

@@ -331,7 +331,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
             selection_hint="Use when filters are already known and you expect to paginate deeply or export exact result sets.",
             negative_guidance=(
                 "Do not use this tool for free-text exploration; prefer search_agreements when you are still discovering names or years.",
-                "Do not reuse a cursor after changing sort_by or sort_dir; it is rejected with an agent-visible error instead of silently producing a corrupted page sequence -- restart pagination without a cursor.",
+                "Do not reuse a cursor after changing a filter, sort_by, or sort_dir. The call is refused: start again without a cursor.",
                 "Do not pull full agreement text through this tool at corpus scale; project fields=[\"agreement_uuid\", \"url\", ...] and fetch bodies from the returned EDGAR url out-of-band.",
             ),
             pagination="cursor",

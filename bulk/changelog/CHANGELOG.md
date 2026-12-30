@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-130 changes: 2 breaking, 56 notable, 72 minor.
+131 changes: 2 breaking, 56 notable, 73 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
 | API | 1 | 22 | 23 | 46 |
-| MCP | 1 | 24 | 34 | 59 |
+| MCP | 1 | 24 | 35 | 60 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -298,7 +298,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (72)
+### Minor (73)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -529,6 +529,12 @@ the MCP surface. Machine-readable version:
 - **MCP:** MCP texts say how text_query matches words and how to count agreements with a tax clause.
 
   The description of text_query in search_sections says that it matches whole words, and that pandemic* also finds "pandemics". A note in search_tax_clauses says how to find how common a tax clause is. The searches work as before.
+
+- **MCP:** list_agreements refuses a cursor with other filters, and a reversed range is named.
+
+  A list_agreements cursor worked with other filters than those of its first page and then skipped agreements. The call is now refused and says what to do. A cursor from before this change is refused too: start again without it.
+
+  When year_min is later than year_max, or filed_after is not earlier than filed_before, the MCP searches still return nothing, and a note now says why.
 
 - **Docs:** Clarify when the API returns the release hash.
 
