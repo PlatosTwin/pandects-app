@@ -3065,13 +3065,14 @@ describe("AgreementReader on a page that nginx served", () => {
   const opening = (text: string) => XML.replace("<body>", `<body><text>First words.</text><text>${text}</text>`);
   const landed = () => act(() => new Promise<void>((resolve) => { setTimeout(resolve, 100); }));
 
+  let lastView: ReturnType<typeof renderReader>;
   async function open(xml: string, scrolled: boolean, focus?: string) {
     layOut();
     mocks.served = SERVED;
     mocks.loading = true;
     const original = AGREEMENT.xml;
     AGREEMENT.xml = xml;
-    const view = renderReader("/agreements/A", focus);
+    const view = lastView = renderReader("/agreements/A", focus);
     if (scrolled) {
       fireEvent.wheel(window);
       window.scrollY = 300;
@@ -3101,6 +3102,33 @@ describe("AgreementReader on a page that nginx served", () => {
     observer.disconnect();
     expect(added.join()).toContain("Access text.");
     expect(added.join()).not.toContain("Loading agreement text");
+  });
+
+  it("goes from redacted to full text without empty text, at the reader's own place", async () => {
+    const original = AGREEMENT.xml;
+    await open(original, true);
+    window.scrollY = 1400;
+    fireEvent.scroll(window);
+    await act(() => new Promise<void>((resolve) => { setTimeout(resolve, 350); }));
+    const added: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const { addedNodes } of records) for (const node of addedNodes) added.push(node.textContent ?? "");
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    mocks.loading = true;
+    lastView.rerenderWithFocus();
+    // The served page is shorter, so the browser moves up.
+    window.scrollY = 300;
+    fireEvent.scroll(window);
+    AGREEMENT.xml = opening("Full text.");
+    mocks.loading = false;
+    lastView.rerenderWithFocus();
+    await screen.findByText("Full text.");
+    await landed();
+    observer.disconnect();
+    AGREEMENT.xml = original;
+    expect(added.join()).not.toContain("Loading agreement text");
+    expect(window.scrollY).toBe(1400);
   });
 
   it.each([undefined, "s52"])("keeps the words that the person scrolled to (link to %s)", async (focus) => {
