@@ -401,7 +401,10 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
     hydrateFilters(patch);
     runSearch(mode, { ...filters, ...patch });
     // The count stays in view in the sticky header even at the bottom of the list.
-    document.getElementById("search-results")?.scrollIntoView({ block: "start" });
+    const results = document.getElementById("search-results");
+    results?.scrollIntoView({ block: "start" });
+    // The pager turns inert while the page loads, which would drop focus to the document.
+    results?.focus({ preventScroll: true });
   };
 
   // Carry the server's actual page size into the link so signing in keeps the same rows.

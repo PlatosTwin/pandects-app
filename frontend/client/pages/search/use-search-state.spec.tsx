@@ -268,9 +268,10 @@ it.each([false, true])("resumes a paused search after reconnecting (prior result
   expect(authFetch).toHaveBeenCalledOnce();
 });
 
-it("scrolls the result list below the header on both page and page size changes", async () => {
+it("moves the view and focus to the result list on both page and page size changes", async () => {
   const results = document.createElement("section");
   results.id = "search-results";
+  results.tabIndex = -1;
   const scroll = vi.fn();
   results.scrollIntoView = scroll;
   document.body.append(results);
@@ -281,6 +282,8 @@ it("scrolls the result list below the header on both page and page size changes"
   expect(scroll).not.toHaveBeenCalled();
   act(() => result.current.goToPage(2));
   expect(scroll).toHaveBeenNthCalledWith(1, { block: "start" });
+  // The pager is inert while a page loads, so focus on it would be lost.
+  expect(document.activeElement).toBe(results);
   await waitFor(() => expect(result.current.active.currentPage).toBe(2));
   act(() => result.current.changePageSize(50));
   expect(scroll).toHaveBeenNthCalledWith(2, { block: "start" });
