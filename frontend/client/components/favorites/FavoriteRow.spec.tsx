@@ -168,3 +168,13 @@ it("cancels stale tag refreshes without interrupting first loads or another acco
   expect(client.getQueryData(initial)).toEqual(rows);
   expect(screen.queryByLabelText("Remove tag Review")).toBeNull();
 });
+
+it("moves focus from a removed tag to the next tag, then to Add tags", async () => {
+  api.mockResolvedValueOnce(response([compare], "remove")).mockResolvedValueOnce(response([], "remove"));
+  show([review, compare]);
+  screen.getByLabelText("Remove tag Review").focus();
+  click("Remove tag Review");
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Remove tag Compare")));
+  click("Remove tag Compare");
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add tags" })));
+});
