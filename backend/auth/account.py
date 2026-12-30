@@ -186,6 +186,8 @@ def parse_flag_report(data: dict[str, object]) -> FlagReport:
     agreement_uuid = agreement_uuid_raw.strip() if isinstance(agreement_uuid_raw, str) else ""
     raw_message = data.get("message")
     message = raw_message.strip() if isinstance(raw_message, str) else None
+    if message is not None and STORABLE_TEXT_RE.match(message) is None:
+        raise AccountInputError("Message has an invalid character.")
     section_uuid_raw = data.get("section_uuid")
     section_uuid = section_uuid_raw.strip() if isinstance(section_uuid_raw, str) else None
     request_follow_up = data.get("request_follow_up")

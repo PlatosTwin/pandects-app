@@ -1,16 +1,69 @@
 import json
+import sqlite3
 import unittest
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any, cast
 from unittest.mock import patch
 
+from sqlalchemy import event, text
+from sqlalchemy.exc import SQLAlchemyError
+
 from backend.tests.support.app_case import AuthDbTestCase
 from backend.core.caching import TESTING_OPT_IN_CONFIG_KEY, clear_all_ttl_caches
+from backend.core.errors import handle_sqlalchemy_error
+from backend.extensions import db
 from backend.services import dumps, reference_data_service
 
 # The cached payload builders ignore their deps argument for keying.
 _ANY_DEPS = cast(Any, None)
+
+
+class DatabaseErrorLogTests(AuthDbTestCase):
+    _EMAIL = "private@example.com"
+
+    def _logged(self, bind: str | None, path: str) -> str:
+        """What the server logs when a statement with an email address fails."""
+        with self.app.test_request_context(path, method="POST", json={"id": 1}):
+            engine = db.engines[bind]
+            try:
+                with engine.connect() as connection:
+                    connection.execute(text("SELECT :email FROM missing"), {"email": self._EMAIL})
+            except SQLAlchemyError as error:
+                with self.assertLogs(self.app.logger, "ERROR") as logs:
+                    self.assertEqual(handle_sqlalchemy_error(error).status_code, 503)
+                return "\n".join(logs.output)
+        self.fail("The statement did not fail.")
+
+    def test_the_log_of_a_failed_statement_has_no_values(self) -> None:
+        def on_postgresql(*_args: object) -> None:
+            raise sqlite3.IntegrityError(
+                "duplicate key value"
+                f"\nLINE 1: ... WHERE email = '{self._EMAIL}'\n                      ^"
+                f"\nDETAIL:  Key (email)=({self._EMAIL}) already exists.\n"
+            )
+
+        with self.app.app_context():
+            auth_engine = db.engines["auth"]
+        for path in ("/v1/auth/me", "/mcp"):
+            with self.subTest(path=path, error="missing table"):
+                logged = self._logged("auth", path)
+                self.assertIn("SELECT ? FROM missing", logged)
+                self.assertNotIn(self._EMAIL, logged)
+            event.listen(auth_engine, "do_execute", on_postgresql)
+            try:
+                with self.subTest(path=path, error="duplicate key"):
+                    logged = self._logged("auth", path)
+                    self.assertIn("duplicate key value", logged)
+                    self.assertNotIn(self._EMAIL, logged)
+            finally:
+                event.remove(auth_engine, "do_execute", on_postgresql)
+
+    def test_every_engine_hides_statement_values(self) -> None:
+        with self.app.app_context():
+            for bind, engine in db.engines.items():
+                with self.subTest(bind=bind):
+                    self.assertTrue(engine.hide_parameters)
 
 
 class ApiValidationTests(AuthDbTestCase):

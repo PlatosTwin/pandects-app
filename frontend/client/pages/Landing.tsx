@@ -170,7 +170,7 @@ export function LandingPage({ example }: { example: ReactElement }) {
             ) : loadingYears ? (
               <> <span className="landing-placeholder date-range" aria-hidden="true" />.</>
             ) : published ? `. ${formatDateValue(published.version)} release.` : "."}{" "}
-            <Link to="/license">Free and open source</Link>.
+            <Link to="/license">Free, open-source database</Link>.
           </p>
           <div className="coverage-ruler">
             {years.length > 1 ? (

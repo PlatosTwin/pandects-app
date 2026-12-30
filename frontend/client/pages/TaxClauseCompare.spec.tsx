@@ -73,7 +73,7 @@ function showComparison(clauses: TaxClauseSearchResult[]) {
   return router;
 }
 
-it("keeps both sources in order and highlights a shared phrase in each column", () => {
+it("keeps both sources in order and highlights a shared phrase in each column", async () => {
   const first = { ...clause("A", "transfer"), anchor_label: "4.2" };
   const second = { ...clause("B", "transfer"), target: "Company with a longer name", clause_text: "Here, seller pays transfer taxes." };
   const router = showComparison([first, second, clause("C", "returns")]);
@@ -87,11 +87,18 @@ it("keeps both sources in order and highlights a shared phrase in each column", 
   fireEvent.click(screen.getByRole("button", { name: /seller pays transfer taxes/ }));
   expect(columns.map(column => column.querySelector("mark")?.textContent))
     .toEqual(["Seller pays transfer taxes", "seller pays transfer taxes", undefined]);
+  expect(region.getAllByRole("button").map(button => button.getAttribute("aria-label"))).toEqual([
+    "Remove from compare: A, Acquirer: Buyer, Clause 4.2",
+    "Remove from compare: Company with a longer name, Acquirer: Buyer",
+    "Remove from compare: C, Acquirer: Buyer",
+  ]);
+  screen.getByRole("button", { name: "Clear highlight" }).focus();
   fireEvent.click(screen.getByRole("button", { name: "Clear highlight" }));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: /seller pays transfer taxes/ })));
   expect(columns.every(column => !column.querySelector("mark"))).toBe(true);
-  fireEvent.click(within(columns[1]).getByRole("button", { name: "Remove from compare" }));
+  fireEvent.click(within(columns[1]).getByRole("button", { name: /^Remove from compare/ }));
   expect(loadCompareClauses(router.state.location.state.taxComparison).map(item => item.id)).toEqual(["A", "C"]);
-  expect(document.activeElement).toBe(within(columns[2]).getByRole("button", { name: "Remove from compare" }));
+  expect(document.activeElement).toBe(within(columns[2]).getByRole("button", { name: /^Remove from compare/ }));
   expect(region.getAllByRole("listitem")).toHaveLength(2);
   fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
   expect(loadCompareClauses(router.state.location.state.taxComparison)).toEqual([]);
@@ -109,10 +116,10 @@ it("keeps remaining clauses visible when the filtered type and shared phrase dis
   expect(screen.queryByText("Buyer files returns.")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /seller pays transfer taxes/ }));
   expect(screen.getByText(/highlighting/)).toBeTruthy();
-  fireEvent.click(screen.getAllByRole("button", { name: "Remove from compare" })[0]);
+  fireEvent.click(screen.getAllByRole("button", { name: /^Remove from compare/ })[0]);
   expect(screen.queryByText(/highlighting/)).toBeNull();
   expect(screen.getByRole("button", { name: "Show all 2 clauses to compare" })).toBeTruthy();
-  fireEvent.click(screen.getAllByRole("button", { name: "Remove from compare" })[0]);
+  fireEvent.click(screen.getAllByRole("button", { name: /^Remove from compare/ })[0]);
   expect(screen.getByText("Buyer files returns.")).toBeTruthy();
   expect(document.activeElement).toBe(type);
   expect(loadCompareClauses(router.state.location.state.taxComparison).map((item) => item.id)).toEqual(["C"]);
@@ -127,7 +134,7 @@ it("returns focus to the tax filter when Show all disappears", async () => {
   const showAll = screen.getByRole("button", { name: "Show all 2 clauses to compare" });
   showAll.focus();
   fireEvent.click(showAll);
-  expect(screen.getAllByRole("button", { name: "Remove from compare" })).toHaveLength(2);
+  expect(screen.getAllByRole("button", { name: /^Remove from compare/ })).toHaveLength(2);
   expect(document.activeElement).toBe(type);
 });
 
@@ -203,7 +210,7 @@ function openTaxSearch() {
     },
     backLink: () => fireEvent.click(screen.getByRole("link", { name: "Back to tax search" })),
     /** The first answer after a load keeps the draft owner. A later change of account does not. */
-    signIn: (user: string) => {
+    signIn: (user: string | null) => {
       if (session.user !== undefined) owner += 1;
       act(() => {
         session.user = user;
@@ -232,7 +239,7 @@ it("keeps the selected clauses on the way back from a comparison, but not for a 
 
   // The page's own link does the same, and leaves out a clause removed there.
   await tab.compare();
-  fireEvent.click(screen.getAllByRole("button", { name: "Remove from compare" })[0]);
+  fireEvent.click(screen.getAllByRole("button", { name: /^Remove from compare/ })[0]);
   tab.backLink();
   await waitFor(async () => expect(await tab.selection()).toEqual(["false", "true"]));
 
@@ -256,6 +263,26 @@ it("keeps the selected clauses on the way back from a comparison, but not for a 
   fireEvent.click(await tab.row("A"));
   tab.signIn("third");
   expect(await tab.selection()).toEqual(["false", "false"]);
+});
+
+it.each([
+  ["on the comparison", ["first"], true],
+  ["after the way back", ["first"], true],
+  ["on the comparison, as a guest", [null], true],
+  ["on the comparison, before another account signs in", ["first", "second"], false],
+] as const)("keeps clauses that were selected before the session check answered: %s", async (when, users, kept) => {
+  session.user = undefined;
+  const tab = openTaxSearch();
+  await tab.selectAll();
+  await tab.compare();
+  if (when !== "after the way back") users.forEach(tab.signIn);
+  await tab.go(-1);
+  if (when === "after the way back") {
+    expect(await tab.selection()).toEqual(["false", "false"]);
+    users.forEach(tab.signIn);
+  }
+  if (kept) await waitFor(async () => expect(await tab.selection()).toEqual(["true", "true"]));
+  else expect(await tab.selection()).toEqual(["false", "false"]);
 });
 
 it("keeps the selected clauses for each way back from the same comparison", async () => {
@@ -345,7 +372,7 @@ it("returns from the reader to the same selection, even when another selection h
   await screen.findByRole("region", { name: "Clauses" });
   expect(screen.getByText("Buyer files returns.")).toBeTruthy();
 
-  fireEvent.click(screen.getAllByRole("button", { name: "Remove from compare" })[0]);
+  fireEvent.click(screen.getAllByRole("button", { name: /^Remove from compare/ })[0]);
   const entry = router.state.location;
   await act(() => router.navigate(-2));
   expect(screen.getAllByRole("link", { name: "Open agreement" })).toHaveLength(2);
@@ -356,4 +383,16 @@ it("returns from the reader to the same selection, even when another selection h
   render(<RouterProvider router={reloaded} />);
   expect(screen.queryByText("Seller pays transfer taxes.")).toBeNull();
   expect(screen.getByText("Buyer files returns.")).toBeTruthy();
+});
+
+it.each([[60, "60"], [61, "top 60"]])("does not print the list limit as the total for %i shared phrases", (count, label) => {
+  // Each run of three words is one shared phrase. The word "the" cannot start or end one.
+  const clause_text = Array.from({ length: count }, (_, i) => `the a${i}x b${i}x c${i}x the`).join(" ");
+  showComparison([
+    { ...clause("A", "transfer"), clause_text },
+    // The other clause has the same runs in reverse order, so no longer phrase is shared.
+    { ...clause("B", "transfer"), clause_text: clause_text.split(" the the ").map(run => run.replace(/^the | the$/g, "")).reverse().map(run => `the ${run} the`).join(" ") },
+  ]);
+  expect(screen.getByRole("heading", { name: /^Common drafting phrases/ }).textContent).toBe(`Common drafting phrases ${label}`);
+  expect(screen.getAllByRole("button", { name: /a\d+x b\d+x c\d+x/ })).toHaveLength(60);
 });

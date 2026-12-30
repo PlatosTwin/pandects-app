@@ -58,6 +58,10 @@ def set_security_headers(
             "Content-Security-Policy",
             "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
         )
+    if request.path.startswith("/v1/") or request.path == "/openapi.json":
+        # Search engines find these addresses through the site's scripts. The
+        # pages belong in search results, not the raw JSON behind them.
+        _ = response.headers.setdefault("X-Robots-Tag", "noindex")
     if is_running_on_fly():
         _ = response.headers.setdefault(
             "Strict-Transport-Security",

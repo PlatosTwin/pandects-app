@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { useLocation } from "react-router-dom";
 import { NavItemLink } from "@/components/NavLinkParts";
-import { linkKey, type NavGroup } from "@/components/navigation-links";
+import { linkKey, trackedName, type NavGroup } from "@/components/navigation-links";
 import { trackEvent } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
 import type { MenuProps } from "./DeferredMenu";
@@ -35,7 +35,7 @@ export default function NavigationGroup({
                   link={link}
                   active={active}
                   onClick={() => trackEvent("nav_data_click", {
-                    nav_item: link.label,
+                    nav_item: trackedName(link),
                     from_path: pathname,
                     to_path: linkKey(link),
                   })}

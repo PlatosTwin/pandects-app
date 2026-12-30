@@ -202,7 +202,7 @@ const config: Config = {
             sidebarId: "openApiSidebar",
             className: "navbar-api-reference",
             position: "left",
-            label: "API Reference",
+            label: "API reference",
           },
           {
             type: "doc",

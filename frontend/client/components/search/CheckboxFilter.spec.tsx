@@ -24,8 +24,8 @@ const announced = () => {
 
 async function openFilter(props: Partial<Parameters<typeof CheckboxFilter>[0]> = {}) {
   const onToggle = vi.fn();
-  render(<CheckboxFilter label="Target Counsel" options={FIRMS} selectedValues={[]} onToggle={onToggle} {...props} />);
-  fireEvent.click(screen.getByRole("button", { name: "Target Counsel" }));
+  render(<CheckboxFilter label="Target counsel" options={FIRMS} selectedValues={[]} onToggle={onToggle} {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Target counsel" }));
   return { input: await screen.findByRole("combobox"), onToggle };
 }
 

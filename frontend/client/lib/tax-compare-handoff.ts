@@ -29,7 +29,7 @@ const MAX_COMPARISONS = 8;
 interface CompareTrip {
   /** History key of the search page. */
   searchKey: string;
-  /** User id, or null for a guest. No other account gets the selection. */
+  /** User id, null for a guest, or `unconfirmedOwner`. No other account gets the selection. */
   owner: string | null;
   /** Clauses that the user last left selected on that search. */
   selected: string[];
@@ -59,6 +59,22 @@ function recentComparisons(): Comparison[] {
   } catch {
     return [];
   }
+}
+
+const documentId = Math.random();
+
+/**
+ * The owner before the session check answers: the account that it confirms.
+ * The draft key (use-draft-owner) stays the same for the first account that is
+ * confirmed and changes for any later one. A reload starts the keys again, so a
+ * stored one is not enough.
+ */
+export function unconfirmedOwner(draftKey: number): string {
+  return `unconfirmed:${documentId}:${draftKey}`;
+}
+
+function isOwnTrip(trip: CompareTrip | undefined, owner: string | null, draftKey: number): trip is CompareTrip {
+  return trip?.owner === owner || trip?.owner === unconfirmedOwner(draftKey);
 }
 
 export function stashCompareClauses(
@@ -133,13 +149,13 @@ export function comparisonOnReturn(
 }
 
 /** Clauses to select again, or null when the comparison is another account's. */
-export function loadCompareSelection(id: string, owner: string | null): string[] | null {
+export function loadCompareSelection(id: string, owner: string | null, draftKey: number): string[] | null {
   const trip = recentComparisons().find(item => item.id === id)?.trip;
-  return trip && trip.owner === owner ? trip.selected : null;
+  return isOwnTrip(trip, owner, draftKey) ? trip.selected : null;
 }
 
-export function saveCompareSelection(id: string, owner: string | null, selected: string[]): void {
+export function saveCompareSelection(id: string, owner: string | null, draftKey: number, selected: string[]): void {
   save(recentComparisons().map(item =>
-    item.id === id && item.trip?.owner === owner ? { ...item, trip: { ...item.trip, selected } } : item,
+    item.id === id && isOwnTrip(item.trip, owner, draftKey) ? { ...item, trip: { ...item.trip, owner, selected } } : item,
   ));
 }

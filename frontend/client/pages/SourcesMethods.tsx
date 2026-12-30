@@ -16,20 +16,20 @@ import { usePipelineProgress } from "./sources-methods/use-pipeline-progress";
 const NAV_ITEMS = [
   { id: "overview", label: "Overview" },
   { id: "gaps-and-callouts", label: "Coverage and limitations" },
-  { id: "data-pipeline-architecture", label: "Pipeline Architecture" },
+  { id: "data-pipeline-architecture", label: "Pipeline architecture" },
   { id: "validations", label: "Validations" },
-  { id: "ml-models", label: "ML Models" },
+  { id: "ml-models", label: "ML models" },
   {
     id: "exhibit-model",
-    label: "Exhibit Model",
+    label: "Exhibit model",
     indent: true,
   },
   {
     id: "page-classifier-model",
-    label: "Page Classifier Model",
+    label: "Page classifier model",
     indent: true,
   },
-  { id: "tagging-model", label: "Tagging Model", indent: true },
+  { id: "tagging-model", label: "Tagging model", indent: true },
 ];
 
 export default function SourcesMethods() {
@@ -91,7 +91,7 @@ export default function SourcesMethods() {
   return (
     <PageShell
       layout="docs"
-      title="Sources & Methods"
+      title="Sources & methods"
       toc={
         <DocsTableOfContents
           items={NAV_ITEMS.map(({ id, label, indent }) => ({

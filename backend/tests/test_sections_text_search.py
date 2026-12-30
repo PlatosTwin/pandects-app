@@ -29,9 +29,11 @@ from backend.services.text_search_plans import (
     TEXT_PLAN_DATE_SCAN,
     TEXT_PLAN_FULLTEXT,
     TEXT_QUERY_TOO_EXPENSIVE_MESSAGE,
+    _TEXT_PLAN_CACHE_MAX_KEYS,
     _TEXT_PLAN_COLD_RETRY_SECONDS,
     _TEXT_PLAN_SHORT_ATTEMPT_SECONDS,
     _remember_text_plan,
+    _text_plan_cache,
     _remembered_text_plan,
     apply_section_text_join,
     fetch_with_text_plan_race,
@@ -40,6 +42,7 @@ from backend.services.text_search_plans import (
     build_section_text_match_expression,
     is_statement_timeout_error,
     reset_text_plan_cache,
+    text_plan_cache_key,
 )
 from backend.schemas.sections import SectionsArgsPayload, SectionsArgsSchema
 from backend.core.text_search import (
@@ -94,6 +97,12 @@ def _service_deps(query: MagicMock, *, text_search_available: bool = True) -> Ma
 def _parsed_args(**overrides: object) -> SectionsArgsPayload:
     loaded = SectionsArgsSchema().load(overrides)
     return cast(SectionsArgsPayload, cast(object, loaded))
+
+
+def _plan_key(args: SectionsArgsPayload) -> str:
+    return text_plan_cache_key(
+        build_search_count_cache_key("sections", args), sort_by=args["sort_by"], sort_direction=args["sort_direction"]
+    )
 
 
 _CTX = SimpleNamespace(is_authenticated=True, tier="test")
@@ -877,14 +886,14 @@ class StatementTimeoutTests(unittest.TestCase):
 
 
 class SectionExactCountCacheTests(unittest.TestCase):
-    def test_timeout_estimate_smaller_than_the_returned_page_is_only_a_bound(self) -> None:
+    def test_a_timed_out_count_leaves_only_a_bound(self) -> None:
         for mode in ("exact", "auto"):
             with self.subTest(mode=mode):
                 query = _chained_query()
                 query.all.return_value = [{}] * 6
                 deps = _service_deps(query)
                 args = _parsed_args(text_query="sample", page=3, page_size=5, count_mode=mode)
-                with patch("backend.services.sections_service._count_with_timeout_fallback", return_value=(1, False)):
+                with patch("backend.services.sections_service.budgeted_exact_count", return_value=None):
                     response = run_sections(deps, ctx=_CTX, parsed_args=args)
                 self.assertEqual(response["count_metadata"]["method"], "filtered_lower_bound")
                 self.assertEqual(response["count_metadata"]["planning_reliability"], "low")
@@ -895,7 +904,7 @@ class SectionExactCountCacheTests(unittest.TestCase):
             with self.subTest(mode=mode):
                 deps = _service_deps(_chained_query())
                 args = _parsed_args(text_query="sample", page=3, page_size=5, count_mode=mode)
-                with patch("backend.services.sections_service._count_with_timeout_fallback", return_value=(100, False)):
+                with patch("backend.services.sections_service.budgeted_exact_count", return_value=None):
                     response = run_sections(deps, ctx=_CTX, parsed_args=args)
                 self.assertEqual(response["total_count"], 0)
                 self.assertTrue(response["total_count_is_approximate"])
@@ -904,7 +913,7 @@ class SectionExactCountCacheTests(unittest.TestCase):
     def test_past_end_without_text_still_limits_count_duration(self) -> None:
         deps = _service_deps(_chained_query())
         args = _parsed_args(page=1000000, page_size=5, count_mode="auto")
-        with patch("backend.services.sections_service._count_with_timeout_fallback", return_value=(None, False)) as counted:
+        with patch("backend.services.sections_service.budgeted_exact_count", return_value=None) as counted:
             response = run_sections(deps, ctx=_CTX, parsed_args=args)
         counted.assert_called_once()
         self.assertEqual(response["count_metadata"]["method"], "filtered_lower_bound")
@@ -1047,7 +1056,7 @@ class PhrasePlanRaceTests(unittest.TestCase):
             {"max_statement_time": _TEXT_PLAN_COLD_RETRY_SECONDS},
         )
         self.assertEqual(
-            _remembered_text_plan(build_search_count_cache_key("sections", parsed_args)),
+            _remembered_text_plan(_plan_key(parsed_args)),
             TEXT_PLAN_DATE_SCAN,
         )
 
@@ -1119,9 +1128,7 @@ class PhrasePlanRaceTests(unittest.TestCase):
         parsed_args = _parsed_args(
             text_query="material adverse effect", text_match_mode="phrase"
         )
-        _remember_text_plan(
-            build_search_count_cache_key("sections", parsed_args), TEXT_PLAN_DATE_SCAN
-        )
+        _remember_text_plan(_plan_key(parsed_args), TEXT_PLAN_DATE_SCAN)
         query = _chained_query()
         deps = _service_deps(query)
 
@@ -1147,10 +1154,9 @@ class PhrasePlanRaceTests(unittest.TestCase):
                 with (
                     patch("backend.services.sections_service.expand_taxonomy_standard_ids_cached", return_value=("example",)),
                     patch("backend.services.sections_service.standard_id_filter_expr", return_value=True),
-                    patch("backend.services.sections_service.estimated_query_row_count", return_value=57),
                 ):
                     response = run_sections(deps, ctx=_CTX, parsed_args=args)
-                self.assertEqual(response["total_count"], 57)
+                self.assertEqual(response["count_metadata"]["method"], "filtered_lower_bound")
                 self.assertTrue(response["has_next"])
                 self.assertTrue(response["total_count_is_approximate"])
                 self.assertEqual(deps.db.session.rollback.call_count, 2)
@@ -1208,7 +1214,7 @@ class PhrasePlanRaceTests(unittest.TestCase):
 
     def test_remembered_plan_does_not_retry_unrelated_database_errors(self) -> None:
         args = _parsed_args(text_query="material adverse effect")
-        _remember_text_plan(build_search_count_cache_key("sections", args), TEXT_PLAN_DATE_SCAN)
+        _remember_text_plan(_plan_key(args), TEXT_PLAN_DATE_SCAN)
         query = _chained_query()
         query.all.side_effect = [OperationalError("SELECT 1", {}, Exception(2013, "gone")), []]
         with self.assertRaises(OperationalError):
@@ -1217,7 +1223,7 @@ class PhrasePlanRaceTests(unittest.TestCase):
 
     def test_remembered_plan_never_gets_an_extra_cold_retry(self) -> None:
         args = _parsed_args(text_query="material adverse effect")
-        _remember_text_plan(build_search_count_cache_key("sections", args), TEXT_PLAN_DATE_SCAN)
+        _remember_text_plan(_plan_key(args), TEXT_PLAN_DATE_SCAN)
         query = _chained_query()
         query.all.side_effect = [_statement_timeout(), _fts_out_of_memory(), []]
         with self.assertRaises(ValidationError):
@@ -1240,6 +1246,99 @@ class PhrasePlanRaceTests(unittest.TestCase):
 
         self.assertEqual(second_query.all.call_count, 1)
         second_deps.db.session.rollback.assert_not_called()
+
+
+class SortPlanTests(unittest.TestCase):
+    """No index can sort by target or acquirer, so the plan that wins by date can lose there."""
+
+    def setUp(self) -> None:
+        for reset in (reset_text_plan_cache, search_count_store.clear):
+            reset()
+            self.addCleanup(reset)
+        self.attempts: list[tuple[str, int]] = []
+
+    def _plan(self, name: str, outcome: object) -> MagicMock:
+        """A query that records its name and its time limit when it runs."""
+        plan = _chained_query()
+        limits = [20]
+
+        def options(**kwargs: int) -> MagicMock:
+            limits.append(kwargs.get("max_statement_time", limits[-1]))
+            return plan
+
+        def run() -> object:
+            self.attempts.append((name, limits[-1]))
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+        plan.execution_options.side_effect = options
+        plan.all.side_effect = run
+        return plan
+
+    def _search(
+        self, *, scan: object = (), fulltext: object = (), count: object = 0, **args: object
+    ) -> list[tuple[str, int]]:
+        """Run one phrase search and return its attempts, in order."""
+        self.attempts.clear()
+        query = self._plan("scan", scan)
+        query.add_columns.return_value = self._plan("fulltext", fulltext)
+        query.add_columns.side_effect = None
+        deps = _service_deps(query)
+        deps._cached_exact_query_count.side_effect = [count, count]
+        _ = run_sections(
+            deps, ctx=cast(Any, _CTX), parsed_args=_parsed_args(**{"text_query": "no shop", "page_size": 5, **args})
+        )
+        return list(self.attempts)
+
+    def test_the_winner_of_a_date_sort_does_not_choose_the_plan_of_another_sort(self) -> None:
+        self.assertEqual(self._search(), [("scan", 2)])
+        self.assertEqual(self._search(page=2), [("scan", 20)])  # remembered
+        self.assertEqual(self._search(sort_by="target"), [("scan", 2)])
+        # Target and acquirer cost the same, so they share a plan.
+        self.assertEqual(self._search(sort_by="acquirer"), [("scan", 20)])
+        # The oldest filings can need the other plan than the newest.
+        self.assertEqual(self._search(sort_direction="asc"), [("scan", 2)])
+        # The other sorts left the choice for the date sort as it was.
+        self.assertEqual(self._search(page=2), [("scan", 20)])
+
+    def test_a_new_sort_starts_with_its_own_short_try(self) -> None:
+        for sort_by in ("target", "acquirer"):
+            with self.subTest(sort_by=sort_by):
+                reset_text_plan_cache()
+                _ = self._search()  # the scan wins by date
+                first = self._search(sort_by=sort_by, scan=_statement_timeout())
+                self.assertEqual(first, [("scan", 2), ("fulltext", 20)])
+                self.assertEqual(self._search(sort_by=sort_by, page=2), [("fulltext", 20)])
+
+    def test_no_search_page_holds_its_slot_longer_than_a_short_and_a_full_try(self) -> None:
+        # The clock is read before the first try and after the index runs out of memory.
+        for elapsed, retry in ((5, [("scan", 8)]), (16, [("scan", 6)]), (22, [])):
+            with self.subTest(elapsed=elapsed):
+                reset_text_plan_cache()
+                with (
+                    patch("backend.services.text_search_plans.time.monotonic", side_effect=[100.0, 100.0 + elapsed]),
+                    self.assertRaises(ValidationError),
+                ):
+                    _ = self._search(sort_by="target", scan=_statement_timeout(), fulltext=_fts_out_of_memory())
+                self.assertEqual(self.attempts, [("scan", 2), ("fulltext", 20), *retry])
+
+    def test_both_plans_failing_is_the_documented_422(self) -> None:
+        with self.assertRaises(ValidationError) as caught:
+            _ = self._search(sort_by="target", scan=_statement_timeout(), fulltext=_statement_timeout())
+        self.assertEqual(caught.exception.messages, {"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]})
+        self.assertEqual(len(self.attempts), 2)
+
+    def test_a_remembered_plan_belongs_to_one_search_and_the_store_is_bounded(self) -> None:
+        searches: list[dict[str, object]] = [
+            {}, {"sort_direction": "asc"}, {"sort_by": "target"}, {"text_query": "material effect"},
+            {"text_match_mode": "all_terms"}, {"year": [2020]}, {"target": ["A"]}, {"standard_id": ["ma.x"]},
+        ]
+        keys = {_plan_key(_parsed_args(**{"text_query": "material adverse", **args})) for args in searches}
+        self.assertEqual(len(keys), len(searches))
+        for number in range(_TEXT_PLAN_CACHE_MAX_KEYS + 50):
+            _remember_text_plan(f"search-{number}", TEXT_PLAN_FULLTEXT)
+        self.assertEqual(len(_text_plan_cache), _TEXT_PLAN_CACHE_MAX_KEYS)
 
 
 class FtsResultCacheLimitTests(unittest.TestCase):
@@ -1340,9 +1439,7 @@ class PhraseCountQueryShapeTests(unittest.TestCase):
             count_mode="exact",
         )
         # Force the date-ordered plan to serve the page.
-        _remember_text_plan(
-            build_search_count_cache_key("sections", parsed_args), TEXT_PLAN_DATE_SCAN
-        )
+        _remember_text_plan(_plan_key(parsed_args), TEXT_PLAN_DATE_SCAN)
         query = _chained_query()
         # The first page alone cannot tell us the total when there is another.
         query.all.return_value = [{}] * (parsed_args["page_size"] + 1)
@@ -1438,14 +1535,13 @@ class FulltextInterruptedTests(unittest.TestCase):
                 query.all.return_value = [{}] * 6
                 deps = _service_deps(query)
                 deps._cached_exact_query_count.side_effect = _fts_interrupted()
-                with patch("backend.services.sections_service.estimated_query_row_count", return_value=None):
-                    response = run_sections(
-                        deps,
-                        ctx=_CTX,
-                        parsed_args=_parsed_args(
-                            text_query="consideration effect", page_size=5, count_mode=mode
-                        ),
-                    )
+                response = run_sections(
+                    deps,
+                    ctx=_CTX,
+                    parsed_args=_parsed_args(
+                        text_query="consideration effect", page_size=5, count_mode=mode
+                    ),
+                )
                 self.assertEqual(response["count_metadata"]["method"], "filtered_lower_bound")
                 self.assertTrue(response["has_next"])
 

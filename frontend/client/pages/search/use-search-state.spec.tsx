@@ -298,6 +298,7 @@ function Pager() {
     <>
       <input aria-label="Keyword" />
       <section id="search-results" tabIndex={-1} aria-label="Results">
+        <div aria-busy={active.isSearching}><a href="/agreements/A">Row</a></div>
         <SearchPagination
           currentPage={active.currentPage}
           totalPages={active.totalPages}
@@ -335,6 +336,22 @@ it("leaves focus with the control that the user goes to after typing a page numb
   jump.focus();
   fireEvent.change(jump, { target: { value: "2" } });
   fireEvent.keyDown(jump, { key: "Enter" });
+  expect(document.activeElement).toBe(results);
+});
+
+it("moves focus to the results when the user goes to a row after typing a page number", async () => {
+  const view = renderPager();
+  const jump = await view.findByLabelText("Jump to page number");
+  const results = view.getByRole("region", { name: "Results" });
+  const row = view.getByRole("link", { name: "Row" });
+  // No new page: the row stays, and so does focus.
+  jump.focus();
+  row.focus();
+  expect(document.activeElement).toBe(row);
+
+  jump.focus();
+  fireEvent.change(jump, { target: { value: "3" } });
+  row.focus();
   expect(document.activeElement).toBe(results);
 });
 

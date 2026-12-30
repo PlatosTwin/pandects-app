@@ -252,16 +252,20 @@ def register_mcp_oauth_routes(
         return resp
 
     def _touch_oauth_client_last_used(client_id: str) -> None:
-        """Best-effort: mark a DCR client as actively in use so the sweep keeps it."""
+        """Best-effort: mark a DCR client as actively in use so the sweep keeps it.
+
+        The savepoint keeps a failure away from the token or code that the same
+        transaction holds. Without it, the app would get one that was never stored.
+        """
         try:
-            deps.db.session.execute(
-                update(deps.AuthOAuthClient)
-                .where(deps.AuthOAuthClient.client_id == client_id)
-                .values(last_used_at=deps._utc_now())
-            )
+            with deps.db.session.begin_nested():
+                deps.db.session.execute(
+                    update(deps.AuthOAuthClient)
+                    .where(deps.AuthOAuthClient.client_id == client_id)
+                    .values(last_used_at=deps._utc_now())
+                )
         except SQLAlchemyError:
             current_app.logger.exception("Failed to update OAuth client last_used_at.")
-            deps.db.session.rollback()
 
     def _sweep_stale_oauth_clients() -> None:
         """Evict DCR clients that look abandoned: never-used past the grace

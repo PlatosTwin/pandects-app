@@ -247,7 +247,10 @@ class PendingFinalizeTests(unittest.TestCase):
 
         self.assertEqual(finalize.status_code, 400)
         payload = finalize.get_json()
-        self.assertEqual(payload["message"], "No pending auth flow to complete.")
+        # The same answer as without a prompt.
+        without_prompt = self.app.test_client().post("/v1/auth/zitadel/finalize", json=_LEGAL)
+        self.assertEqual(payload["error"], "terms_prompt_expired")
+        self.assertEqual(without_prompt.get_json(), payload)
         self.assertNotIn("session_token", payload)
         self._assert_no_session_and_no_terms_recorded()
 

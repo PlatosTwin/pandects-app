@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { dialogLayout } from "./dialog-layout";
+import { returnsFocus } from "./returns-focus";
 
 const Dialog = DialogPrimitive.Root;
 
@@ -28,13 +29,15 @@ const DialogOverlay = React.forwardRef<
 ));
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
+const ReturningContent = returnsFocus(DialogPrimitive.Content);
+
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
 >(({ className, children, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
-    <DialogPrimitive.Content
+    <ReturningContent
       ref={ref}
       className={cn(
         dialogLayout,
@@ -47,7 +50,7 @@ const DialogContent = React.forwardRef<
         <X className="h-4 w-4" aria-hidden="true" />
         <span className="sr-only">Close</span>
       </DialogPrimitive.Close>
-    </DialogPrimitive.Content>
+    </ReturningContent>
   </DialogPortal>
 ));
 DialogContent.displayName = DialogPrimitive.Content.displayName;

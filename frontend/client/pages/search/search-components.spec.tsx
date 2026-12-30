@@ -19,6 +19,7 @@ vi.mock("@/lib/auth-api", () => ({ flagAsInaccurate: submitFlag }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 
 import { SearchResultsTable, type SearchResultsTableProps } from "@/components/search/SearchResultsTable";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { SearchSidebar, type SearchSidebarProps } from "@/components/search/SearchSidebar";
 import {
   TransactionResultsList,
@@ -189,6 +190,32 @@ describe("SearchSidebar", () => {
     expect(screen.queryByRole("button", { name: "Reset Parties filters" })).toBeNull();
   });
 
+  it.each(["rail", "sheet"] as const)("keeps focus in the filter %s when Reset and Clear filters go away", async (variant) => {
+    function Rail() {
+      const [filters, setFilters] = useState({ ...createEmptySearchFilters(), deal_status: ["pending"], target_counsel: ["Firm A"] });
+      return (
+        <SearchSidebar
+          variant={variant} mode="sections" taxTree={{}} filters={filters}
+          target_counsels={[]} acquirer_counsels={[]} target_industries={[]} acquirer_industries={[]}
+          isLoadingFilterOptions={false} onToggleFilterValue={vi.fn()} onTextFilterChange={vi.fn()} onCollapse={vi.fn()}
+          onPatchFilters={(patch) => setFilters((prev) => ({ ...prev, ...patch }) as typeof prev)}
+        />
+      );
+    }
+    if (variant === "rail") wrap(<Rail />);
+    else {
+      // An open dialog takes focus on its own box when the focused control goes away.
+      wrap(<Sheet open><SheetContent aria-describedby={undefined}><SheetTitle>Filters</SheetTitle><Rail /></SheetContent></Sheet>);
+    }
+    const steps = [["Reset Counsel filters", "Counsel"], ["Clear sidebar filters", "Collapse filters"]];
+    for (const [name, next] of variant === "rail" ? steps : steps.slice(0, 1)) {
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: next })));
+    }
+  });
+
   it.each([
     ["to", "100M - 250M", "under $100M", "under $500M", ["100M - 250M", "250M - 500M"]],
     ["from", "100M - 250M", "$250M", "$0", ["0 - 100M", "100M - 250M"]],
@@ -242,10 +269,10 @@ describe("SearchSidebar", () => {
     }
   });
 
-  it.each(["Target", "Acquirer Industry", "Target Counsel"])("names the %s search and connects both controls to their popups", async (label) => {
+  it.each(["Target", "Acquirer industry", "Target counsel"])("names the %s search and connects both controls to their popups", async (label) => {
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     renderRail();
-    if (!label.includes("Counsel")) fireEvent.click(screen.getByRole("button", { name: "Parties" }));
+    if (!label.includes("counsel")) fireEvent.click(screen.getByRole("button", { name: "Parties" }));
     const trigger = screen.getByRole("button", { name: label });
     fireEvent.click(trigger);
     const dialog = await screen.findByRole("dialog", { name: label });

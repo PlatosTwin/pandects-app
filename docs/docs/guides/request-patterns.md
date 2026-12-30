@@ -1,7 +1,7 @@
 ---
 id: request-patterns
 title: Search and retrieve agreements with the REST API
-sidebar_label: Request Patterns
+sidebar_label: Request patterns
 description: Filter M&A agreements by year and clause type, retrieve sections or agreement XML by UUID, and match the dump hash to a release.
 sidebar_position: 2
 ---

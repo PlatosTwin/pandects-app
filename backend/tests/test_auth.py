@@ -469,6 +469,30 @@ class AuthFlowTests(AuthDbTestCase):
 
         self.assertEqual(send.call_count, 3)
 
+    def test_flag_inaccurate_refuses_text_that_cannot_be_stored(self):
+        self._create_local_user(email="flag-text@example.com")
+        headers = {"Authorization": f"Bearer {self._issue_bearer_session(email='flag-text@example.com')}"}
+        with patch.dict(os.environ, {
+            "RESEND_API_KEY": "test-key", "RESEND_FROM_EMAIL": "from@example.com",
+        }), patch.object(backend_app, "_is_agreement_section_eligible", return_value=True), patch.object(
+            email_runtime_module, "_urlopen_read_bytes", return_value=b'{"id":"sent"}'
+        ) as send:
+            for message in ("A\x00B", "A\ud800B"):
+                with self.subTest(message=ascii(message)):
+                    res = self.app.test_client().post(
+                        "/v1/auth/flag-inaccurate",
+                        headers=headers,
+                        json={
+                            "source": "agreement_view",
+                            "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                            "message": message,
+                            "issue_types": ["Something else"],
+                        },
+                    )
+                    assert_error(self, res, 400, "bad_request")
+                    self.assertEqual(res.get_json()["message"], "Message has an invalid character.")
+        send.assert_not_called()
+
     def test_flag_inaccurate_reports_delivery_failures(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         client = self.app.test_client()
@@ -4585,7 +4609,16 @@ class AuthFlowTests(AuthDbTestCase):
         self.assertEqual(locked.status_code, 429)
         self.assertIn("Retry-After", locked.headers)
         body = locked.get_json()
-        self.assertEqual(body.get("error"), "rate_limited")
+        self.assertEqual(
+            body,
+            {
+                "error": "rate_limited",
+                "message": (
+                    "Too many failed sign-in attempts for this account. "
+                    "Please try again in 15 minutes."
+                ),
+            },
+        )
 
         # A different email is untouched.
         self._create_local_user(

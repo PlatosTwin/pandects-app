@@ -917,7 +917,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
                     "description": "Acknowledgment with the stored feedback id.",
                     "content": {
                         "feedback_id": "0d9c1f7e-0000-0000-0000-000000000000",
-                        "recorded_at": "2026-08-04T12:00:00",
+                        "recorded_at": "2026-08-04T12:00:00Z",
                         "category": "missing_capability",
                         "message": "Feedback recorded — thank you. Keep filing observations as you hit them; a short wrap-up submission at the end of a session is also welcome.",
                     },

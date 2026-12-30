@@ -210,6 +210,7 @@ if _ENABLE_MAIN_DB_REFLECTION and not _SKIP_MAIN_DB_REFLECTION:
         # pre_ping validates (and transparently reconnects) on checkout.
         pool_pre_ping=True,
         pool_recycle=240,
+        hide_parameters=True,
         connect_args=reflection_connect_args(_reflection_uri),
         execution_options={
             "schema_translate_map": schema_translate_map(main_db_schema_from_env())

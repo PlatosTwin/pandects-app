@@ -1,5 +1,5 @@
 {
-  "name": "Pandects - Free M&A Database",
+  "name": "Pandects - Free M&A database",
   "short_name": "Pandects",
   "description": "Access SEC merger agreements, deal terms, and counsel via MCP, the REST API, or a MariaDB download.",
   "start_url": "/",
