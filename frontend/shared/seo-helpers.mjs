@@ -94,18 +94,9 @@ function buildJsonLd({ origin, canonical, pageType, pageName, pageDescription })
     url: siteUrl,
     publisher: { "@id": organizationId },
     description: ROUTE_DEFINITION_BY_PATH.get("/").description,
-    potentialAction: {
-      "@type": "SearchAction",
-      target: {
-        "@type": "EntryPoint",
-        urlTemplate: `${siteUrl}search?q={search_term_string}`,
-      },
-      "query-input": "required name=search_term_string",
-    },
   };
 
   const graph = [organization, website];
-  const isDataset = canonical === `${origin}/bulk-data`;
   if (pageType !== "WebSite") {
     graph.push({
       "@type": pageType,
@@ -114,34 +105,7 @@ function buildJsonLd({ origin, canonical, pageType, pageName, pageDescription })
       url: canonical,
       description: pageDescription,
       isPartOf: { "@id": websiteId },
-      ...(isDataset && { mainEntity: { "@id": `${canonical}#dataset` } }),
       inLanguage: "en-US",
-    });
-  }
-
-  if (isDataset) {
-    graph.push({
-      "@type": "Dataset",
-      "@id": `${canonical}#dataset`,
-      name: "Pandects M&A Agreement Dataset",
-      description:
-        "Merger and acquisition agreements filed as SEC EDGAR exhibits since 2000, with full text, deal terms, counsel, sections, and partial clause labels.",
-      url: canonical,
-      mainEntityOfPage: { "@id": `${canonical}#webpage` },
-      keywords: ["merger agreements", "acquisition agreements", "M&A", "SEC EDGAR"],
-      license: `${origin}/license/data`,
-      creator: { "@id": organizationId },
-      publisher: { "@id": organizationId },
-      citation: "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=6653778",
-      isBasedOn: "https://www.sec.gov/edgar/search/",
-      isAccessibleForFree: true,
-      temporalCoverage: "2000/..",
-      distribution: {
-        "@type": "DataDownload",
-        name: "MariaDB SQL dump (gzip)",
-        encodingFormat: "application/gzip",
-        contentUrl: "https://bulk.pandects.org/dumps/latest.sql.gz",
-      },
     });
   }
 

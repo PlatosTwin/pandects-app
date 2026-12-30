@@ -1,4 +1,5 @@
 import { Check, X } from "lucide-react";
+import { returnFocusToNeighbor } from "@/lib/restore-focus";
 import { cn } from "@/lib/utils";
 import type { TagColor } from "@/lib/favorites-api";
 
@@ -94,6 +95,7 @@ export function TagPill({
       ) : null}
       {onRemove ? (
         <button
+          ref={returnFocusToNeighbor}
           type="button"
           onClick={(e) => {
             e.stopPropagation();

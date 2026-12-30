@@ -59,6 +59,10 @@ SEARCH_READ_RATE_LIMITS_BY_TIER = {
     "user": 600,
     "api_key": 1200,
 }
+# The web server asks for these when it builds a page, so every visitor's
+# request comes from its one address. It keeps the answers for a while.
+AGREEMENT_PAGES_PATH = "/v1/agreement-pages"
+AGREEMENT_PAGES_RATE_LIMIT = 300
 
 ENDPOINT_RATE_LIMITS: dict[tuple[str, str], int] = {
     ("POST", "/v1/page-views"): 60,
@@ -167,6 +171,11 @@ def is_search_read_request() -> bool:
 def apply_search_read_rate_limit(
     ctx: AccessContext, key: str, per_minute: int
 ) -> tuple[str, int]:
+    path = request.path
+    if request.method == "GET" and (
+        path == AGREEMENT_PAGES_PATH or path.startswith(f"{AGREEMENT_PAGES_PATH}/")
+    ):
+        return f"pages:{key}", AGREEMENT_PAGES_RATE_LIMIT
     if not is_search_read_request():
         return key, per_minute
     return f"search:{key}", SEARCH_READ_RATE_LIMITS_BY_TIER.get(ctx.tier, per_minute)
@@ -320,9 +329,8 @@ def check_account_login_rate_limit(email_normalized: str) -> None:
     retry_after = _account_backoff_retry_after(account_login_key(email_normalized))
     if retry_after is None:
         return
-    _abort_rate_limited(
-        "Too many failed sign-in attempts for this account. Please retry shortly.",
-        retry_after=retry_after,
+    _abort_account_backoff(
+        "Too many failed sign-in attempts for this account.", retry_after=retry_after
     )
 
 

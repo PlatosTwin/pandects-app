@@ -232,6 +232,15 @@ describe("keyword helpers", () => {
     expect(validateKeywordQuery("œu*", "phrase")).toBeNull();
   });
 
+  it("rejects a prefix that covers a common word when no other word carries the search", () => {
+    expect(validateKeywordQuery("wit* prejudice", "phrase")).toBeNull();
+    expect(validateKeywordQuery("wit* prejudice", "all_terms")).toBeNull();
+    expect(validateKeywordQuery("without*", "phrase")).toBeNull();
+    expect(validateKeywordQuery("wit* prejudice", "any_terms")).toMatch(/common word “with”/);
+    expect(validateKeywordQuery("wit*", "phrase")).toMatch(/common word “with”/);
+    expect(validateKeywordQuery("the wit* prejudice", "all_terms")).toMatch(/Exact phrase/);
+  });
+
   it("highlights a phrase across punctuation and word prefixes", () => {
     const phrase = keywordHighlightPattern("material adverse effect", "phrase");
     expect("a Material Adverse-Effect clause".match(phrase!)?.[0]).toBe("Material Adverse-Effect");

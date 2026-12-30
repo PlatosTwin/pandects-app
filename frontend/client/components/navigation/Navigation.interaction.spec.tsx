@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthContext } from "@/contexts/AuthContext";
 import { THEME_STORAGE_KEY } from "@/lib/theme";
 import { lazy } from "react";
 import { DeferredMenu, type MenuProps } from "./DeferredMenu";
 import Navigation from "./Navigation";
+
+function ReturnTo() {
+  return <output>{useLocation().state?.next}</output>;
+}
 
 function renderHeader(desktop: boolean) {
   vi.stubGlobal("matchMedia", (query: string) => ({
@@ -28,8 +32,9 @@ function renderHeader(desktop: boolean) {
         logout,
       }}
     >
-      <MemoryRouter initialEntries={["/search"]}>
+      <MemoryRouter initialEntries={["/search?q=fee#results"]}>
         <Navigation />
+        <ReturnTo />
         <main id="main-content" tabIndex={-1} />
       </MemoryRouter>
     </AuthContext.Provider>
@@ -86,15 +91,22 @@ describe("Header first interaction", () => {
     const data = screen.getByRole("button", { name: "Data" });
     data.focus();
     fireEvent.keyDown(data, { key: "ArrowDown" });
-    const bulk = await screen.findByRole("menuitem", { name: "Bulk Data" });
+    const bulk = await screen.findByRole("menuitem", { name: "Bulk data" });
     expect(bulk.getAttribute("href")).toBe("/bulk-data");
-    const sources = screen.getByRole("menuitem", { name: "Sources & Methods" });
+    const sources = screen.getByRole("menuitem", { name: "Sources & methods" });
     expect(sources.nextElementSibling?.getAttribute("role")).toBe("separator");
     expect(sources.nextElementSibling?.nextElementSibling?.textContent).toMatch(/^Changelog/);
     fireEvent.keyDown(bulk, { key: "Escape" });
     await waitFor(() => {
       expect(document.activeElement).toBe(screen.getByRole("button", { name: "Data" }));
     });
+  });
+
+  it.each([true, false])("remembers the page that Sign in was pressed on (desktop %s)", async (desktop) => {
+    renderHeader(desktop);
+    if (!desktop) fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Sign in" }));
+    expect(await screen.findByText("/search?q=fee#results")).toBeTruthy();
   });
 
   it("keeps the theme control in the compact bar and applies the selected theme", async () => {
@@ -125,7 +137,7 @@ describe("Header first interaction", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
     const link = await screen.findByRole("link", { name: "Sign in" });
     expect(link.getAttribute("href")).toBe("/account");
-    const sources = screen.getByRole("link", { name: "Sources & Methods" });
+    const sources = screen.getByRole("link", { name: "Sources & methods" });
     expect(sources.nextElementSibling?.tagName).toBe("HR");
     expect(sources.nextElementSibling?.nextElementSibling?.textContent).toMatch(/^Changelog/);
     authenticate();
@@ -145,7 +157,7 @@ describe("Header first interaction", () => {
     await waitFor(() => expect(document.activeElement).toBe(menuButton()));
 
     await open();
-    fireEvent.click(screen.getByRole("link", { name: "Bulk Data" }));
+    fireEvent.click(screen.getByRole("link", { name: "Bulk data" }));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("main")));
 
     // Neither the earlier visit, a theme change nor a link in a new tab leaves this page.
@@ -154,11 +166,11 @@ describe("Header first interaction", () => {
     fireEvent.keyDown(menu, { key: "Escape" });
     await waitFor(() => expect(document.activeElement).toBe(menuButton()));
     await open();
-    fireEvent.click(screen.getByRole("link", { name: "Bulk Data" }), { metaKey: true });
+    fireEvent.click(screen.getByRole("link", { name: "Bulk data" }), { metaKey: true });
     await waitFor(() => expect(document.activeElement).toBe(menuButton()));
   });
 
-  it.each([["Data", "Bulk Data"], ["Account menu for member@example.org", "Favorites"]])("moves focus to the page after a link in the menu %s", async (menu, link) => {
+  it.each([["Data", "Bulk data"], ["Account menu for member@example.org", "Favorites"]])("moves focus to the page after a link in the menu %s", async (menu, link) => {
     renderHeader(true).authenticate();
     const button = screen.getByRole("button", { name: menu });
     button.focus();

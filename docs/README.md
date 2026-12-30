@@ -40,7 +40,7 @@ Build the docs site:
 yarn build
 ```
 
-When the backend OpenAPI changes, run both commands below or use `make regen-api` from the repository root. The generator skips existing pages, so a regular build alone can leave old parameter descriptions in the API reference.
+When the backend OpenAPI changes, run both commands below or use `make regen-api` from the repository root. The docs build regenerates the pages too, and CI fails when the committed copies differ.
 
 ```bash
 yarn clean-api
@@ -51,7 +51,7 @@ yarn gen-api
 
 Edit guides in `docs/guides/`, MCP instructions and examples in `docs/mcp/`, and the database overview in `docs/intro.md`. Check navigation in `sidebars.ts`. API pages come from `../frontend/public/openapi.yaml`.
 
-`yarn build` generates missing API pages, runs `yarn gen-llms`, builds the site, checks links in the text reference, and verifies that API Reference opens the first endpoint in the sidebar. The text generator copies the public OpenAPI spec and writes `llms.txt`, `llms-full.txt`, and individual Markdown files under `static/llms/`. Add a new guide to the `GUIDES` list in `scripts/generate-llms-docs.js` to include it. Check the rendered guide and its Markdown counterpart for working anchors. The backend test `backend/tests/test_mcp_docs.py` checks the MCP technical reference against the live tool definitions.
+`yarn build` regenerates the API pages, runs `yarn gen-llms`, builds the site, checks links in the text reference, and verifies that API reference opens the first endpoint in the sidebar. The text generator copies the public OpenAPI spec and writes `llms.txt`, `llms-full.txt`, and individual Markdown files under `static/llms/`. Add a new guide to the `GUIDES` list in `scripts/generate-llms-docs.js` to include it. Check the rendered guide and its Markdown counterpart for working anchors. The backend test `backend/tests/test_mcp_docs.py` checks the MCP technical reference against the live tool definitions.
 
 ## Environment variables
 

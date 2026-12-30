@@ -619,7 +619,7 @@
   {
     "name": "search_sections",
     "title": "Search clause sections",
-    "description": "Search sections by literal text, clause-family taxonomy node (standard_id), or agreement filters. Combine text and taxonomy filters to find specific drafting language. Find extra fields in results[].metadata, except transaction_price_total, which stays on the result itself. Each result's pandects_url opens the agreement on pandects.org at that section: give it to the user when you cite the section. For the SEC filing, request metadata=[\"url\"]. `text_query` supports phrase, all-terms, and any-terms matching. Append `*` only to the end of a word for prefix matching. With `text_query`, the last supported page is 100. For more results, split the search into filing date ranges with filed_after (inclusive) and filed_before (exclusive).\n\nUse for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.\n\nAvoid:\n- Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections.\n- Do not treat a missing taxonomy hit as proof that an agreement lacks the clause: labels cover part of the agreements. Check with text_query.\n- Do not assume taxonomy hits are always canonical for the user concept; inspect interpretation notes, and the concept_notes section of get_server_capabilities, first.\n- Do not treat literal text search as semantic search: use suggest_clause_families for concepts and text_query for words or phrases that should actually appear in the clause.\n- Do not pass raw boolean-search operators, leading wildcards, or infix wildcards. Choose text_match_mode and use only a trailing * for word-prefix matching.\n- Do not follow this tool with get_section_snippets_batch for sections it just returned; pass include_snippet=true instead and save the round-trip.\n- Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for the corpus-wide total_agreement_count. If the distinct count times out, this field can be absent even when total_count is exact.",
+    "description": "Search sections by literal text, clause-family taxonomy node (standard_id), or agreement filters. Combine text and taxonomy filters to find specific drafting language. Find extra fields in results[].metadata, except transaction_price_total, which stays on the result itself. Each result's pandects_url opens the agreement on pandects.org at that section: give it to the user when you cite the section. For the SEC filing, request metadata=[\"url\"]. `text_query` searches the body of a section, not its heading: a section titled \"Governing Law\" matches only if those words are in its body too. To find a clause by its subject, call suggest_clause_families and filter by standard_id, which returns labeled agreements only. `text_query` supports phrase, all-terms, and any-terms matching. Append `*` only to the end of a word for prefix matching. With `text_query`, the last supported page is 100. For more results, split the search into filing date ranges with filed_after (inclusive) and filed_before (exclusive).\n\nUse for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.\n\nAvoid:\n- Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections.\n- Do not treat a missing taxonomy hit as proof that an agreement lacks the clause: labels cover part of the agreements. Check with text_query.\n- Do not assume taxonomy hits are always canonical for the user concept; inspect interpretation notes, and the concept_notes section of get_server_capabilities, first.\n- Do not treat literal text search as semantic search: use suggest_clause_families for concepts and text_query for words or phrases that should actually appear in the clause.\n- Do not pass raw boolean-search operators, leading wildcards, or infix wildcards. Choose text_match_mode and use only a trailing * for word-prefix matching.\n- Do not follow this tool with get_section_snippets_batch for sections it just returned; pass include_snippet=true instead and save the round-trip.\n- Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for the corpus-wide total_agreement_count. If the distinct count times out, this field can be absent even when total_count is exact.",
     "annotations": {
       "title": "Search clause sections",
       "readOnlyHint": true,
@@ -952,7 +952,7 @@
             "string",
             "null"
           ],
-          "description": "Literal text, ignoring case and accents (max 256 chars, 24 terms). `*` only at a word end (max 4, stems of 3+ chars). Not semantic.",
+          "description": "Literal text in section bodies, not headings; ignores case and accents (max 256 chars, 24 terms). `*` only at a word end (max 4, stems of 3+ chars).",
           "example": "material adverse effect",
           "maxLength": 256,
           "examples": [
@@ -1025,7 +1025,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Snippet focus terms (default: text_query terms)."
+          "description": "Default: text_query terms."
         },
         "snippet_max_chars": {
           "type": "integer",
@@ -2790,6 +2790,27 @@
             "string",
             "null"
           ]
+        },
+        "interpretation": {
+          "additionalProperties": false,
+          "properties": {
+            "notes": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "unrecognized_standard_ids": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "notes"
+          ],
+          "type": "object"
         }
       },
       "additionalProperties": true,
@@ -2875,7 +2896,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 1000,
-          "description": "Maximum sections returned per agreement (1-1000, default 200). Agreements run up to 530 sections, so 20 of them uncapped is several thousand rows in one response. `sections_truncated` and `matched_section_count` report when the cap bit; use list_agreement_sections to page through a single long agreement."
+          "description": "Maximum sections returned per agreement (1-1000, default 200). An agreement can have several hundred sections, so 20 of them uncapped is several thousand rows in one response. `sections_truncated` and `matched_section_count` report when the cap bit; use list_agreement_sections to page through a single long agreement."
         }
       },
       "additionalProperties": false,
@@ -3012,11 +3033,16 @@
               "items": {
                 "type": "string"
               }
+            },
+            "unrecognized_standard_ids": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
             }
           },
           "additionalProperties": false,
           "required": [
-            "unresolved_agreement_uuids",
             "notes"
           ]
         }
@@ -4242,7 +4268,7 @@
   {
     "name": "list_filter_options",
     "title": "List filter values",
-    "description": "List the valid values for every filter you can apply on search/list tools (counsels, industries, deal types, consideration, price buckets, PE flags, and more). The returned payload also includes retrieval_parameter_map, which maps each catalog key to the exact argument name used by the retrieval tools.\n\nUse first when you need canonical filter values or need to translate plural catalog groups into retrieval parameter names.\n\nAvoid:\n- Do not send the pluralized catalog keys directly to retrieval tools; use retrieval_parameter_map to translate them.",
+    "description": "List the valid values for the filters of the search/list tools (industries, deal types, consideration, price buckets, PE flags, and more). The long name lists (targets, acquirers, target_counsels, acquirer_counsels) come back only when you name them in `fields`: together they hold more than 700,000 characters. `omitted_fields` gives the number of values in each. For one firm use get_counsel_catalog(query=...), and for one company search_agreements(query=...). The returned payload also includes retrieval_parameter_map, which maps each catalog key to the exact argument name used by the retrieval tools.\n\nUse first when you need canonical filter values or need to translate plural catalog groups into retrieval parameter names.\n\nAvoid:\n- Do not send the pluralized catalog keys directly to retrieval tools; use retrieval_parameter_map to translate them.",
     "annotations": {
       "title": "List filter values",
       "readOnlyHint": true,
@@ -4294,7 +4320,8 @@
               "target_pes",
               "acquirer_pes"
             ]
-          }
+          },
+          "description": "Groups to return. Omit for every group except the long name lists (targets, acquirers, target_counsels, acquirer_counsels), which you request by name."
         }
       },
       "additionalProperties": false
@@ -4521,6 +4548,13 @@
           "items": {
             "type": "string"
           }
+        },
+        "omitted_fields": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "description": "Name lists that a call without fields leaves out, with the number of values in each.",
+          "type": "object"
         }
       },
       "additionalProperties": false,
@@ -6089,7 +6123,7 @@
   {
     "name": "get_counsel_catalog",
     "title": "Law firm catalog",
-    "description": "Return canonical law-firm names on served agreements, for use as counsel filters. Pass `query` to filter by substring (case-insensitive) — e.g. query='Kirkland' returns only Kirkland & Ellis entries. Without `query` the full catalog (well over 1 000 entries) is returned; prefer a scoped query whenever you know the firm name.\n\nUse when you need canonical firm names before counsel-filtered agreement or section retrieval. Pass query= to avoid fetching the full catalog.",
+    "description": "Return canonical law-firm names on served agreements, for use as counsel filters. Pass `query` to filter by substring (case-insensitive) — e.g. query='Kirkland' returns only Kirkland & Ellis entries. Without `query` the full catalog is returned, more than a thousand firms; prefer a scoped query whenever you know the firm name.\n\nUse when you need canonical firm names before counsel-filtered agreement or section retrieval. Pass query= to avoid fetching the full catalog.",
     "annotations": {
       "title": "Law firm catalog",
       "readOnlyHint": true,
@@ -6158,7 +6192,7 @@
   {
     "name": "get_naics_catalog",
     "title": "NAICS industry catalog",
-    "description": "Return the NAICS industry hierarchy (sectors and subsectors) behind the target_industry and acquirer_industry filters. Those filters match on NAICS **codes** (e.g. \"511\"), not on descriptions, so use this to translate an industry description into the code to pass. Passing a label like \"Technology\" matches nothing and is not reported as an unrecognized value. list_filter_options returns the codes actually present in the corpus alongside an industry_labels map, and is the better starting point; a handful of in-use codes have no entry in this hierarchy and so cannot be resolved to a label here.\n\nUse to map an industry description to the NAICS code the industry filters expect; prefer list_filter_options, which returns the in-use codes and their labels directly.",
+    "description": "Return the NAICS industry hierarchy (sectors and subsectors) behind the target_industry and acquirer_industry filters. Those filters match on NAICS **codes** (e.g. \"511\"), not on descriptions, so use this to translate an industry description into the code to pass. Passing a label like \"Technology\" matches nothing, and interpretation.notes names it. list_filter_options returns the codes actually present in the corpus alongside an industry_labels map, and is the better starting point; a handful of in-use codes have no entry in this hierarchy and so cannot be resolved to a label here.\n\nUse to map an industry description to the NAICS code the industry filters expect; prefer list_filter_options, which returns the in-use codes and their labels directly.",
     "annotations": {
       "title": "NAICS industry catalog",
       "readOnlyHint": true,
@@ -6296,7 +6330,7 @@
   {
     "name": "get_agreement_trends",
     "title": "Deal trends by year",
-    "description": "Pre-aggregated year-over-year trends for the corpus: ownership mix (public/private/PE), buyer-type mix, and target/acquirer industry distributions. Use `sections` to request only the parts you need; defaults to [ownership, target_industries]. Pass year_min/year_max to slice the per-year arrays to a window instead of returning every year (the buyer-type matrix aggregates across all years and is unaffected). The large `pairings` (every industry-by-industry cell) and `naics_catalog` sections are opt-in. Use for quick macro context; use list_agreements for row-level breakdowns.\n\nUse for aggregated corpus analytics rather than document retrieval.",
+    "description": "Pre-aggregated year-over-year trends for the corpus: ownership mix (public/private/PE), buyer-type mix, and target/acquirer industry distributions. Use `sections` to request only the parts you need; defaults to [ownership]. The other sections are opt-in, and `omitted_sections` gives the number of rows in each: `target_industries` (one row per year and industry) and `pairings` (every industry-by-industry cell) hold more than 150,000 characters each, and `naics_catalog` repeats get_naics_catalog. Pass year_min/year_max to slice the per-year arrays to a window instead of returning every year (the buyer-type matrix aggregates across all years and is unaffected). Use for quick macro context; use list_agreements for row-level breakdowns.\n\nUse for aggregated corpus analytics rather than document retrieval.",
     "annotations": {
       "title": "Deal trends by year",
       "readOnlyHint": true,
@@ -6332,7 +6366,7 @@
               "naics_catalog"
             ]
           },
-          "description": "Subset of trend sections to return. Valid values: ownership, target_industries, pairings, naics_catalog. Defaults to [ownership, target_industries]. pairings (every industry-by-industry cell) and naics_catalog (the full NAICS hierarchy) are large; request them explicitly, or call get_naics_catalog for the catalog."
+          "description": "Trend sections to return: ownership (the default), target_industries, pairings (every industry-by-industry cell), and naics_catalog (the full NAICS hierarchy, as in get_naics_catalog). target_industries and pairings have over a thousand rows of 100 to 200 characters each. Narrow target_industries with year_min and year_max."
         },
         "year_min": {
           "type": [
@@ -6665,6 +6699,13 @@
           "required": [
             "naics"
           ]
+        },
+        "omitted_sections": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "description": "Sections that a call without sections leaves out, with the number of rows in each.",
+          "type": "object"
         }
       },
       "additionalProperties": false,

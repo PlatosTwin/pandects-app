@@ -12,6 +12,7 @@ import {
   TARGET_TYPE_OPTIONS,
   TRANSACTION_CONSIDERATION_OPTIONS,
 } from "@/lib/constants";
+import { returnFocusToNeighbor } from "@/lib/restore-focus";
 import { cn } from "@/lib/utils";
 import { CheckboxFilter, CheckboxList } from "@/components/search/CheckboxFilter";
 import { TextFilter } from "@/components/search/TextFilter";
@@ -103,6 +104,7 @@ function FacetGroup({
         </CollapsibleTrigger>
         {activeCount > 0 ? (
           <button
+            ref={returnFocusToNeighbor}
             type="button"
             onClick={onReset}
             className="rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-accent/60 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
@@ -260,14 +262,14 @@ export function SearchSidebar({
           asyncSearch={loadAcquirerOptions ? { loadOptions: loadAcquirerOptions } : undefined}
         />
         <CheckboxFilter
-          label="Target Industry"
+          label="Target industry"
           options={target_industries.map(industryDisplay)}
           selectedValues={(filters.target_industry ?? []).map(industryDisplay)}
           onToggle={(value) => toggleIndustry("target_industry", value)}
           disabled={isLoadingFilterOptions && target_industries.length === 0}
         />
         <CheckboxFilter
-          label="Acquirer Industry"
+          label="Acquirer industry"
           options={acquirer_industries.map(industryDisplay)}
           selectedValues={(filters.acquirer_industry ?? []).map(industryDisplay)}
           onToggle={(value) => toggleIndustry("acquirer_industry", value)}
@@ -304,14 +306,14 @@ export function SearchSidebar({
     counsel: (
       <>
         <CheckboxFilter
-          label="Target Counsel"
+          label="Target counsel"
           options={target_counsels}
           selectedValues={filters.target_counsel ?? []}
           onToggle={toggle("target_counsel")}
           disabled={isLoadingFilterOptions && target_counsels.length === 0}
         />
         <CheckboxFilter
-          label="Acquirer Counsel"
+          label="Acquirer counsel"
           options={acquirer_counsels}
           selectedValues={filters.acquirer_counsel ?? []}
           onToggle={toggle("acquirer_counsel")}
@@ -380,7 +382,7 @@ export function SearchSidebar({
       <div className="mx-4 flex min-h-14 items-center gap-3 border-b border-border pl-1">
         <h2 className="text-sm font-semibold">Filters</h2>
         {countRailFilters(filters, mode) > 0 && (
-          <button type="button" className="ml-auto text-xs font-medium text-primary hover:underline"
+          <button ref={returnFocusToNeighbor} type="button" className="ml-auto text-xs font-medium text-primary hover:underline"
             aria-label="Clear sidebar filters"
             onClick={() => onPatchFilters(resetFieldsPatch(groups.flatMap(group => FACET_GROUP_FIELDS[group])))}>
             Clear filters

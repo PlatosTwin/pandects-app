@@ -103,7 +103,7 @@ function FooterComponent() {
         className="app-frame flex min-h-[59px] items-center justify-between gap-3 text-xs text-muted-foreground sm:text-[13px]"
       >
         <NavItemLink link={SOURCES_METHODS} className={footerLink}>
-          Sources &amp; methods
+          {SOURCES_METHODS.label}
           <ArrowRight className="size-3.5" aria-hidden="true" />
         </NavItemLink>
         <div className="flex items-center gap-3 sm:gap-5">

@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { PageShell } from "@/components/PageShell";
+import { StepTitle } from "@/components/auth/StepTitle";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { isApiError } from "@/lib/api/client";
@@ -13,6 +14,7 @@ import { navigateToMcpTokenResult } from "@/lib/mcp-token-result";
 interface SessionCheck {
   nextPath: string;
   phase: "checking" | "failed" | "declined";
+  attempt: number;
 }
 
 // The account operation succeeded. Keep only its destination for retries.
@@ -27,12 +29,16 @@ export function useFinishSession() {
   }, []);
 
   const verify = useCallback(async (nextPath: string) => {
-    if (active.current) setCheck({ nextPath, phase: "checking" });
+    if (active.current) {
+      setCheck((last) => ({ nextPath, phase: "checking", attempt: (last?.attempt ?? 0) + 1 }));
+    }
     try {
       await refresh();
     } catch (error) {
       const declined = isApiError(error) && error.status === 401;
-      if (active.current) setCheck({ nextPath, phase: declined ? "declined" : "failed" });
+      if (active.current) {
+        setCheck((last) => last && { ...last, phase: declined ? "declined" : "failed" });
+      }
       return;
     }
     if (active.current) navigateToNextPath(navigate, nextPath, { replace: true });
@@ -58,7 +64,8 @@ export function useFinishSession() {
   }, []);
 
   const recovery = check && (
-    <PageShell layout="form" title="Finish signing in">
+    // A retry removes the button that was pressed, so each attempt focuses the title.
+    <PageShell layout="form" title={<StepTitle key={check.attempt}>Finish signing in</StepTitle>}>
       <div className="grid gap-4 border-t pt-6">
         {check.phase === "checking" ? (
           <p role="status">Checking your session…</p>

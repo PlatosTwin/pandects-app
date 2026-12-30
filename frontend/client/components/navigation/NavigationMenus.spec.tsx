@@ -17,6 +17,7 @@ import {
   SEARCH_LINK,
   isGroupActive,
   linkKey,
+  trackedName,
 } from "../navigation-links";
 
 type AuthStatus = "loading" | "anonymous" | "authenticated";
@@ -96,16 +97,31 @@ describe("Navigation menus", () => {
         ),
       );
       expect(dividers).toEqual([
-        ["Bulk Data", "Data schema"],
-        ["Sources & Methods", "Changelog"],
-        ["Taxonomy", "Trends & Analyses"],
+        ["Bulk data", "Data schema"],
+        ["Sources & methods", "Changelog"],
+        ["Taxonomy", "Trends & analyses"],
       ]);
     }
     const footer = render(createElement(Footer));
     expect(footer.match(/<hr\b/g)).toHaveLength(3);
-    expect(footer).toMatch(/>Bulk Data<\/span><\/a><hr\b/);
-    expect(footer).toMatch(/>Sources &amp; Methods<\/span><\/a><hr\b/);
+    expect(footer).toMatch(/>Bulk data<\/span><\/a><hr\b/);
+    expect(footer).toMatch(/>Sources &amp; methods<\/span><\/a><hr\b/);
     expect(footer).toMatch(/>Taxonomy<\/span><\/a><hr\b/);
+  });
+
+  it("keeps the names that analytics already records for relabeled links", () => {
+    const links = [...NAV_GROUPS.flatMap(({ links }) => links), ...LEGAL_LINKS];
+    const renamed = links.filter((link) => trackedName(link) !== link.label);
+    expect(Object.fromEntries(renamed.map((link) => [linkKey(link), trackedName(link)]))).toEqual({
+      "/bulk-data": "Bulk Data",
+      "/xml-schema": "XML Schema",
+      "/sources-methods": "Sources & Methods",
+      "/agreement-index": "Agreement Index",
+      "/trends-analyses": "Trends & Analyses",
+      "/privacy-policy": "Privacy Policy",
+      "/license/data": "Data License",
+      "/license/software": "Software License",
+    });
   });
 
   it("marks the current top-level link with aria-current and the bottom indicator", () => {

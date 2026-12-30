@@ -4,6 +4,8 @@ export type InternalNavLink = {
   kind: "internal";
   to: string;
   label: string;
+  /** The name that analytics records, where it differs from the label. */
+  trackedName?: string;
   pandaTarget?: string;
 };
 
@@ -59,7 +61,8 @@ export const ABOUT_LINK: InternalNavLink = {
 export const SOURCES_METHODS: InternalNavLink = {
   kind: "internal",
   to: "/sources-methods",
-  label: "Sources & Methods",
+  label: "Sources & methods",
+  trackedName: "Sources & Methods",
 };
 
 const CHANGELOG: ExternalNavLink = {
@@ -70,21 +73,21 @@ const CHANGELOG: ExternalNavLink = {
 const LICENSE: InternalNavLink = { kind: "internal", to: "/license", label: "License" };
 
 const EXPLORE_LINKS: readonly NavLinkItem[] = [
-  { kind: "internal", to: "/agreement-index", label: "Agreement Index" },
+  { kind: "internal", to: "/agreement-index", label: "Agreement index", trackedName: "Agreement Index" },
   { kind: "internal", to: "/taxonomy", label: "Taxonomy", dividerAfter: true },
-  { kind: "internal", to: "/trends-analyses", label: "Trends & Analyses" },
+  { kind: "internal", to: "/trends-analyses", label: "Trends & analyses", trackedName: "Trends & Analyses" },
   { kind: "internal", to: "/leaderboards", label: "Leaderboards" },
 ];
 
 const ACCESS_LINKS: readonly NavLinkItem[] = [
   { kind: "external", href: DOCS_MCP_SETUP_URL, label: "MCP" },
   { kind: "external", href: DOCS_HOME_URL, label: "REST API" },
-  { kind: "internal", to: "/bulk-data", label: "Bulk Data", dividerAfter: true },
+  { kind: "internal", to: "/bulk-data", label: "Bulk data", trackedName: "Bulk Data", dividerAfter: true },
 ];
 
 const REFERENCE_LINKS: readonly NavLinkItem[] = [
   { kind: "external", href: `${DOCS_BASE}/guides/bulk-data-schema`, label: "Data schema" },
-  { kind: "internal", to: "/xml-schema", label: "XML Schema" },
+  { kind: "internal", to: "/xml-schema", label: "XML schema", trackedName: "XML Schema" },
   { kind: "external", href: `${GITHUB_URL}/tree/main/examples`, label: "API examples" },
   { ...SOURCES_METHODS, dividerAfter: true },
 ];
@@ -107,10 +110,10 @@ export const PROJECT_LINKS: readonly InternalNavLink[] = [
 
 export const LEGAL_LINKS: readonly InternalNavLink[] = [
   LICENSE,
-  { kind: "internal", to: "/privacy-policy", label: "Privacy Policy" },
+  { kind: "internal", to: "/privacy-policy", label: "Privacy policy", trackedName: "Privacy Policy" },
   { kind: "internal", to: "/terms", label: "Terms" },
-  { kind: "internal", to: "/license/data", label: "Data License" },
-  { kind: "internal", to: "/license/software", label: "Software License" },
+  { kind: "internal", to: "/license/data", label: "Data license", trackedName: "Data License" },
+  { kind: "internal", to: "/license/software", label: "Software license", trackedName: "Software License" },
 ];
 
 const GITHUB_LINK: ExternalNavLink = { kind: "external", href: GITHUB_URL, label: "GitHub" };
@@ -132,6 +135,11 @@ export const FOOTER_COLUMNS: readonly { heading: string; links: readonly NavLink
   },
   { heading: "Legal", links: LEGAL_LINKS },
 ];
+
+/** Relabeling a link must not split its history in analytics. */
+export function trackedName(link: NavLinkItem): string {
+  return (link.kind === "internal" && link.trackedName) || link.label;
+}
 
 export function linkKey(link: NavLinkItem): string {
   return link.kind === "internal" ? link.to : link.href;

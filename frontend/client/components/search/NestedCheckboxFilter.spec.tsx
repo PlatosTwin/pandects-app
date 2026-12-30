@@ -62,6 +62,35 @@ afterEach(() => {
   vi.mocked(useIsMobile).mockReturnValue(false);
 });
 
+it("announces the number of matches while a person types", () => {
+  renderTree();
+  const status = screen.getByRole("status");
+  const type = (value: string) => fireEvent.change(screen.getByRole("textbox"), { target: { value } });
+  expect(status.textContent).toBe("");
+  type("debt");
+  expect(status.textContent).toBe("1 match");
+  type("e");
+  expect(status.textContent).toMatch(/^[2-9] matches$/);
+  type("zzz");
+  expect(status.textContent).toBe("0 matches");
+  type("");
+  expect(status.textContent).toBe("");
+});
+
+it("reports no matches only once the list is loaded", () => {
+  const props = { selectedValues: [], onToggle: vi.fn(), label: "Clause type", noun: "clause types", placeholder: "Choose clause types" };
+  const picker = (loaded: boolean) => createElement(NestedCheckboxFilter, { ...props, data: loaded ? TREE : {}, isLoading: !loaded });
+  const { rerender } = render(picker(false));
+  fireEvent.click(screen.getByRole("button", { name: "Choose clause types" }));
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "debt" } });
+  expect(screen.getByRole("status").textContent).toBe("");
+  expect(screen.queryByText(/No clause types match/)).toBeNull();
+  expect(screen.getByText("Loading clause types…")).toBeTruthy();
+  rerender(picker(true));
+  expect(screen.getByRole("status").textContent).toBe("1 match");
+  expect(screen.queryByText("Loading clause types…")).toBeNull();
+});
+
 describe("leafIdsOf", () => {
   it("collects leaf ids at any depth, and a leaf is its own id", () => {
     expect(leafIdsOf(TREE.Termination).sort()).toEqual(["t-breach", "t-outside"]);

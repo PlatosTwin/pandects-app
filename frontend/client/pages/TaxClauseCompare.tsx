@@ -26,6 +26,12 @@ import {
   TAX_COMPARE_MIN,
 } from "@/lib/tax-compare-handoff";
 import { extractNgrams, highlightPhrase } from "@/lib/ngram-analysis";
+import { restoreFocus } from "@/lib/restore-focus";
+
+const MAX_PHRASES = 60;
+
+const removeLabel = ({ target, acquirer, anchor_label }: TaxClauseSearchResult) =>
+  `Remove from compare: ${target?.trim() || "Unknown target"}, Acquirer: ${acquirer?.trim() || "Unknown acquirer"}${anchor_label ? `, Clause ${anchor_label}` : ""}`;
 
 export default function TaxClauseCompare() {
   const location = useLocation();
@@ -64,13 +70,14 @@ export default function TaxClauseCompare() {
     return clauses.filter((c) => c.tax_standard_ids.includes(typeFilter));
   }, [clauses, typeFilter]);
 
-  const phrases = useMemo(() => {
+  const foundPhrases = useMemo(() => {
     if (filteredClauses.length < TAX_COMPARE_MIN) return [];
     return extractNgrams(
       filteredClauses.map((c) => c.clause_text ?? ""),
-      { minN, maxN, minClauseCount: 2, topK: 60 },
+      { minN, maxN, minClauseCount: 2, topK: MAX_PHRASES + 1 },
     );
   }, [filteredClauses, minN, maxN]);
+  const phrases = foundPhrases.slice(0, MAX_PHRASES);
 
   if (selectedPhrase && !phrases.some((entry) => entry.phrase === selectedPhrase)) {
     setSelectedPhrase(null);
@@ -228,9 +235,9 @@ export default function TaxClauseCompare() {
         <section className="py-5">
           <div className="mb-2 flex min-h-8 items-center justify-between gap-2">
             <h2 className="text-sm font-semibold tracking-tight text-foreground sm:text-base">
-              Common drafting phrases
-              <span className="ml-2 text-sm font-normal tabular-nums text-muted-foreground">
-                {phrases.length}
+              Common drafting phrases{" "}
+              <span className="ml-1 text-sm font-normal tabular-nums text-muted-foreground">
+                {foundPhrases.length > MAX_PHRASES ? `top ${MAX_PHRASES}` : phrases.length}
               </span>
             </h2>
             {selectedPhrase && (
@@ -239,7 +246,12 @@ export default function TaxClauseCompare() {
                 size="sm"
                 className="h-8 shrink-0 px-1.5 text-primary"
                 aria-label="Clear highlight"
-                onClick={() => setSelectedPhrase(null)}
+                onClick={(event) => {
+                  // This button goes away with the highlight. Return to the phrase.
+                  const phrase = event.currentTarget.closest("section")?.querySelector<HTMLElement>('[aria-pressed="true"]');
+                  setSelectedPhrase(null);
+                  restoreFocus(() => phrase);
+                }}
               >
                 <span>Clear<span className="hidden sm:inline"> highlight</span></span>
               </Button>
@@ -304,7 +316,7 @@ export default function TaxClauseCompare() {
               >
                 <div className="pb-3">
                   <div className="flex items-start justify-between gap-2">
-                    <h3 id={`tax-clause-${c.id}`} className="flex min-w-0 items-baseline gap-2 text-base leading-snug text-muted-foreground">
+                    <h3 className="flex min-w-0 items-baseline gap-2 text-base leading-snug text-muted-foreground">
                       <span className="shrink-0 text-sm tabular-nums">{c.year ?? "—"}</span>
                       <Parties target={c.target} acquirer={c.acquirer} />
                     </h3>
@@ -315,8 +327,7 @@ export default function TaxClauseCompare() {
                       ref={button => { removeRefs.current[index] = button; }}
                       onClick={() => removeClause(c.id, index)}
                       className="-mt-1.5 size-9 shrink-0 text-muted-foreground"
-                      aria-label="Remove from compare"
-                      aria-describedby={`tax-clause-${c.id}`}
+                      aria-label={removeLabel(c)}
                       title="Remove from compare"
                     >
                       <X aria-hidden="true" />

@@ -170,7 +170,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
             "maxLength": 256,
             "description": (
                 "Literal section-text query that ignores case and accents (maximum 256 characters and "
-                "24 terms). Append `*` only to the end of a word for prefix matching; "
+                "24 terms). It searches the body of a section, not its heading. Append `*` only to the end of a word for prefix matching; "
                 "at most four prefix terms are allowed and each prefix stem must contain "
                 "at least three characters. Boolean punctuation is treated as a separator."
             ),
@@ -204,7 +204,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         },
         "max_sections_per_agreement": {
             "type": "integer",
-            "description": "Maximum sections returned per agreement (1-1000, default 200). Agreements run up to 530 sections, so 20 of them uncapped is several thousand rows in one response. `sections_truncated` and `matched_section_count` report when the cap bit; use list_agreement_sections to page through a single long agreement.",
+            "description": "Maximum sections returned per agreement (1-1000, default 200). An agreement can have several hundred sections, so 20 of them uncapped is several thousand rows in one response. `sections_truncated` and `matched_section_count` report when the cap bit; use list_agreement_sections to page through a single long agreement.",
         },
     }
     suggest_clause_families_schema = McpSuggestClauseFamiliesArgsSchema()
@@ -246,6 +246,9 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
                 "Find extra fields in results[].metadata, except transaction_price_total, which stays on the result itself. "
                 "Each result's pandects_url opens the agreement on pandects.org at that section: give it to the user when you cite the section. "
                 "For the SEC filing, request metadata=[\"url\"]. "
+                "`text_query` searches the body of a section, not its heading: a section titled \"Governing Law\" matches only if "
+                "those words are in its body too. To find a clause by its subject, call suggest_clause_families and filter by "
+                "standard_id, which returns labeled agreements only. "
                 "`text_query` supports phrase, all-terms, and any-terms matching. Append `*` only to the end of a word for prefix matching. "
                 f"With `text_query`, the last supported page is {MAX_TEXT_SEARCH_PAGE}. For more results, split the search into "
                 "filing date ranges with filed_after (inclusive) and filed_before (exclusive)."
@@ -514,11 +517,11 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="list_filter_options",
             title="List filter values",
-            description="List the valid values for every filter you can apply on search/list tools (counsels, industries, deal types, consideration, price buckets, PE flags, and more). The returned payload also includes retrieval_parameter_map, which maps each catalog key to the exact argument name used by the retrieval tools.",
+            description="List the valid values for the filters of the search/list tools (industries, deal types, consideration, price buckets, PE flags, and more). The long name lists (targets, acquirers, target_counsels, acquirer_counsels) come back only when you name them in `fields`: together they hold more than 700,000 characters. `omitted_fields` gives the number of values in each. For one firm use get_counsel_catalog(query=...), and for one company search_agreements(query=...). The returned payload also includes retrieval_parameter_map, which maps each catalog key to the exact argument name used by the retrieval tools.",
             input_schema=_schema_input_schema(McpFilterOptionsArgsSchema()),
             output_schema=_list_filter_options_output_schema(),
             examples=(
-                {"description": "List valid counsel filter values.", "arguments": {"fields": ["target_counsels", "acquirer_counsels"]}},
+                {"description": "List valid industry filter values.", "arguments": {"fields": ["target_industries", "acquirer_industries"]}},
                 {"description": "Inspect deal-status and transaction-price filter catalogs.", "arguments": {"fields": ["deal_statuses", "transaction_price_totals"]}},
             ),
             response_examples=(
@@ -763,7 +766,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
             description=(
                 "Return canonical law-firm names on served agreements, for use as counsel filters. "
                 "Pass `query` to filter by substring (case-insensitive) — e.g. query='Kirkland' returns only Kirkland & Ellis entries. "
-                "Without `query` the full catalog (well over 1 000 entries) is returned; prefer a scoped query whenever you know the firm name."
+                "Without `query` the full catalog is returned, more than a thousand firms; prefer a scoped query whenever you know the firm name."
             ),
             input_schema=_object_schema(
                 {
@@ -801,7 +804,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="get_naics_catalog",
             title="NAICS industry catalog",
-            description="Return the NAICS industry hierarchy (sectors and subsectors) behind the target_industry and acquirer_industry filters. Those filters match on NAICS **codes** (e.g. \"511\"), not on descriptions, so use this to translate an industry description into the code to pass. Passing a label like \"Technology\" matches nothing and is not reported as an unrecognized value. list_filter_options returns the codes actually present in the corpus alongside an industry_labels map, and is the better starting point; a handful of in-use codes have no entry in this hierarchy and so cannot be resolved to a label here.",
+            description="Return the NAICS industry hierarchy (sectors and subsectors) behind the target_industry and acquirer_industry filters. Those filters match on NAICS **codes** (e.g. \"511\"), not on descriptions, so use this to translate an industry description into the code to pass. Passing a label like \"Technology\" matches nothing, and interpretation.notes names it. list_filter_options returns the codes actually present in the corpus alongside an industry_labels map, and is the better starting point; a handful of in-use codes have no entry in this hierarchy and so cannot be resolved to a label here.",
             input_schema=_empty_schema(),
             output_schema=_naics_catalog_output_schema(),
             examples=(
@@ -847,12 +850,12 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="get_agreement_trends",
             title="Deal trends by year",
-            description="Pre-aggregated year-over-year trends for the corpus: ownership mix (public/private/PE), buyer-type mix, and target/acquirer industry distributions. Use `sections` to request only the parts you need; defaults to [ownership, target_industries]. Pass year_min/year_max to slice the per-year arrays to a window instead of returning every year (the buyer-type matrix aggregates across all years and is unaffected). The large `pairings` (every industry-by-industry cell) and `naics_catalog` sections are opt-in. Use for quick macro context; use list_agreements for row-level breakdowns.",
+            description="Pre-aggregated year-over-year trends for the corpus: ownership mix (public/private/PE), buyer-type mix, and target/acquirer industry distributions. Use `sections` to request only the parts you need; defaults to [ownership]. The other sections are opt-in, and `omitted_sections` gives the number of rows in each: `target_industries` (one row per year and industry) and `pairings` (every industry-by-industry cell) hold more than 150,000 characters each, and `naics_catalog` repeats get_naics_catalog. Pass year_min/year_max to slice the per-year arrays to a window instead of returning every year (the buyer-type matrix aggregates across all years and is unaffected). Use for quick macro context; use list_agreements for row-level breakdowns.",
             input_schema=_schema_input_schema(McpAgreementTrendsArgsSchema()),
             output_schema=_agreement_trends_output_schema(),
             examples=(
-                {"description": "Inspect ownership and industry trends (default sections).", "arguments": {}},
-                {"description": "Fetch only the ownership mix.", "arguments": {"sections": ["ownership"]}},
+                {"description": "Fetch the ownership mix (the default section).", "arguments": {}},
+                {"description": "Target industries for a recent window.", "arguments": {"sections": ["target_industries"], "year_min": 2024}},
                 {"description": "Ownership trends for a recent window only.", "arguments": {"sections": ["ownership"], "year_min": 2022, "year_max": 2025}},
                 {"description": "Include the industry-by-industry pairing matrix.", "arguments": {"sections": ["target_industries", "pairings"]}},
             ),
@@ -1265,7 +1268,7 @@ def _server_capabilities_payload(
         result["workflows"] = [
             {
                 "name": "discover agreements by counsel",
-                "steps": ["list_filter_options", "search_agreements", "get_agreement"],
+                "steps": ["get_counsel_catalog", "search_agreements", "get_agreement"],
             },
             {
                 "name": "sample clause language by taxonomy",

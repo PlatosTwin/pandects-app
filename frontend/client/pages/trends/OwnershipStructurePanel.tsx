@@ -99,7 +99,7 @@ export function OwnershipStructurePanel({
     <div className="space-y-8">
       <ChartPanel
         id={mixDescriptionId}
-        title="Public vs. Private Target Mix Over Time"
+        title="Public vs. private target mix over time"
         description={
           <span className="prose-copy">Share of {mixMetric === "deal_count" ? "agreements" : "reported value"} by target type and filing year.</span>
         }
@@ -133,7 +133,7 @@ export function OwnershipStructurePanel({
 
       <ChartPanel
         id={dealSizeDescriptionId}
-        title="Public vs. Private Deal Size"
+        title="Public vs. private deal size"
         description={
           <span className="prose-copy">
             The line shows the median positive price by filing year. Shading covers the 25th to 75th percentiles.
@@ -163,7 +163,7 @@ export function OwnershipStructurePanel({
 
       <ChartPanel
         id={matrixDescriptionId}
-        title="Target Type by Buyer Type"
+        title="Target type by buyer type"
         description={
           <span className="prose-copy">
             Agreement count or median positive price by target and buyer type.

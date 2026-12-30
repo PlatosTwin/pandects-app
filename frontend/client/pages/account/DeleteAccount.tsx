@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useEffect, useEffectEvent, useRef, type Dispatch, type SetStateAction } from "react";
 import type { NavigateFunction } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { FocusableButton } from "@/components/ui/focusable-button";
@@ -77,6 +77,13 @@ export function DeleteAccountDialog({
   logout,
   navigate,
 }: DeleteAccountDialogProps) {
+  const deleted = useRef(false);
+  const endSession = useEffectEvent(() => {
+    if (deleted.current) logout();
+  });
+  // A signed-out person cannot stay on this page: ProtectedRoute sends them to
+  // the login page. So the session ends when the home page has replaced it.
+  useEffect(() => () => endSession(), []);
   return (
     <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
       <AlertDialogContent>
@@ -112,7 +119,7 @@ export function DeleteAccountDialog({
                 await deleteAccount({ confirm: deleteConfirmText });
                 toast({ title: "Account deleted" });
                 setDeleteDialogOpen(false);
-                logout();
+                deleted.current = true;
                 navigate("/");
               } catch (err) {
                 toast({ title: "Delete failed", description: errorMessage(err, "Please try again.") });
