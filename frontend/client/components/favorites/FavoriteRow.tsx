@@ -354,7 +354,7 @@ export function FavoriteRow({
                 <FocusableButton
                   size="sm"
                   onClick={note.save}
-                  inactive={busy}
+                  inactive={busy || note.draft.status === "removed"}
                 >
                   {busy ? "Saving…" : "Save"}
                 </FocusableButton>

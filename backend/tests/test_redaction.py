@@ -152,6 +152,13 @@ class TestReaderIndexRedaction(unittest.TestCase):
         self.assertEqual(out["terms"][0]["decls"][0]["in"], "Section 1.1")
         self.assertEqual(out["terms"][1]["decls"], [{"redacted": True, "label": "Section 1.2"}])
 
+    def test_terms_keep_the_count_of_all_their_uses(self) -> None:
+        # A visible use, or none at all, must not read as the total for the agreement.
+        for focus in (None, "s1", "s2n"):
+            with self.subTest(focus=focus):
+                out = redact_reader_index(self._payload(), self.XML, focus_section_uuid=focus, neighbor_sections=0)
+                self.assertEqual([term["use_count"] for term in out["terms"]], [3, 1])
+
     def test_a_nested_section_stays_hidden_with_its_parent(self) -> None:
         # s2n is within one of s1 in document order, but redact_agreement_xml drops it with s2
         out = redact_reader_index(self._payload(), self.XML, focus_section_uuid="s2n", neighbor_sections=0)

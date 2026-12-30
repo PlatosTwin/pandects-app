@@ -19,7 +19,7 @@ from backend.auth.email_runtime import configured_frontend_base_url
 from backend.core.caching import current_dump_version_token, ttl_cached
 from backend.core.pagination import AUTHENTICATED_MAX_PAGE_SIZE, clamp_page_size
 from backend.mcp.tools.constants import _STRUCTURED_FILTER_ARRAY_FIELDS
-from backend.mcp.tools.taxonomy_aliases import TAXONOMY_ALIASES, UNLABELED_GROUP_IDS
+from backend.mcp.tools.taxonomy_aliases import NARROWER_ALIASES, TAXONOMY_ALIASES, UNLABELED_GROUP_IDS
 from backend.services.filtering import (
     agreement_is_public_eligible_expr,
     escape_like_literal,
@@ -462,7 +462,35 @@ def _contains_words(haystack: str, needle: str) -> bool:
 
 
 def _taxonomy_alias_terms(entry: _TaxonomyEntry) -> tuple[str, ...]:
-    return TAXONOMY_ALIASES.get(entry.standard_id, ())
+    return (*TAXONOMY_ALIASES.get(entry.standard_id, ()), *NARROWER_ALIASES.get(entry.standard_id, ()))
+
+
+def _label_parts(entry: _TaxonomyEntry) -> list[str]:
+    """The subjects that a combined label joins, as in "Severability; Counterparts"."""
+    parts = [part.strip() for part in re.split(r"[;/]", entry.label)]
+    return parts if len(parts) > 1 else []
+
+
+_BROADER_LABEL_NOTE = (
+    "This label is broader than the concept: some clauses with it are about something else. "
+    "A count of the label is not a count of the concept."
+)
+
+
+def _label_is_broader(entry: _TaxonomyEntry, concept: str) -> bool:
+    """Whether the concept names only a part of what the node's label covers."""
+    concept_form = _match_form(concept)
+
+    def is_alias(aliases: dict[str, tuple[str, ...]]) -> bool:
+        return any(_match_form(alias) == concept_form for alias in aliases.get(entry.standard_id, ()))
+
+    if is_alias(NARROWER_ALIASES):
+        return True
+    return (
+        concept_form != ""
+        and not is_alias(TAXONOMY_ALIASES)
+        and any(_contains_words(_match_form(part), concept_form) for part in _label_parts(entry))
+    )
 
 
 def _score_taxonomy_entry(entry: _TaxonomyEntry, concept: str) -> tuple[float, list[str]]:
@@ -475,6 +503,9 @@ def _score_taxonomy_entry(entry: _TaxonomyEntry, concept: str) -> tuple[float, l
     if concept_form == "":
         return 0.0, []
     concept_tokens = set(concept_form.split(" "))
+    for part in _label_parts(entry):
+        if _match_form(part) == concept_form:
+            return 1.0, [part]
 
     own_terms = (entry.label, *_taxonomy_alias_terms(entry))
     search_terms = own_terms if len(entry.path) < 2 else (*own_terms, " > ".join(entry.path))
@@ -499,6 +530,8 @@ def _score_taxonomy_entry(entry: _TaxonomyEntry, concept: str) -> tuple[float, l
 
 
 def _taxonomy_fit(score: float, *, matched_terms: list[str], entry: _TaxonomyEntry, concept: str) -> str:
+    if _label_is_broader(entry, concept):
+        return "proxy"
     concept_form = _match_form(concept)
     if concept_form and (
         _contains_words(_match_form(entry.label), concept_form)
@@ -518,7 +551,9 @@ def _taxonomy_confidence(score: float) -> str:
     return "low"
 
 
-def _taxonomy_scope_note(*, fit: str) -> str:
+def _taxonomy_scope_note(*, fit: str, label_is_broader: bool) -> str:
+    if label_is_broader:
+        return _BROADER_LABEL_NOTE
     if fit == "canonical":
         return "This taxonomy node is a close canonical match for the concept."
     if fit == "proxy":
@@ -542,16 +577,16 @@ def _taxonomy_coverage(matches: list[dict[str, object]]) -> tuple[str, str]:
             "represented as a distinct clause family. Rephrase the concept or treat "
             "it as unsupported rather than filtering on an unrelated node.",
         )
-    fits = {str(match.get("fit")) for match in matches}
-    if "canonical" in fits:
+    if matches[0]["fit"] == "canonical":
         return (
             "canonical",
             "A close canonical taxonomy node exists for this concept; the top match is a direct fit.",
         )
-    if "proxy" in fits:
+    proxy = next((match for match in matches if match["fit"] == "proxy"), None)
+    if proxy is not None:
         return (
             "proxy",
-            "No exact node exists, but a reasonable proxy is available. Confirm the "
+            f"No node covers exactly this concept. {proxy['scope_note']} Confirm the "
             "returned clause text matches your concept before relying on the filter.",
         )
     return (
@@ -593,10 +628,15 @@ def _ranked_taxonomy_matches(
         if score > 0:
             fit = _taxonomy_fit(score, matched_terms=matched_terms, entry=entry, concept=concept)
             scored.append((score, fit, entry, matched_terms))
-    # A canonical node comes first even when an alias of another node scores higher:
-    # "release" is in "press release", but it names the release of claims.
+    # A node with the concept's name comes first even when an alias of another node scores
+    # higher: "release" is in "press release", but it names the release of claims.
     scored.sort(
-        key=lambda item: (item[1] != "canonical", -item[0], len(item[2].path), item[2].path)
+        key=lambda item: (
+            item[1] != "canonical" and not _label_is_broader(item[2], concept),
+            -item[0],
+            len(item[2].path),
+            item[2].path,
+        )
     )
 
     qualified_label_by_id = _qualified_labels_by_standard_id(entries)
@@ -614,7 +654,9 @@ def _ranked_taxonomy_matches(
                 "score": score,
                 "matched_terms": matched_terms,
                 "fit": fit,
-                "scope_note": _taxonomy_scope_note(fit=fit),
+                "scope_note": _taxonomy_scope_note(
+                    fit=fit, label_is_broader=_label_is_broader(entry, concept)
+                ),
                 "confidence": _taxonomy_confidence(score),
                 "reason": "Matched concept tokens and clause-family synonyms."
                 if matched_terms
@@ -1078,6 +1120,7 @@ def _agreement_trends_payload(
     *,
     reference_data_deps: ReferenceDataDeps,
     sections: list[str],
+    omitted_sections: tuple[str, ...] = (),
     year_min: int | None = None,
     year_max: int | None = None,
 ) -> dict[str, object]:
@@ -1097,23 +1140,38 @@ def _agreement_trends_payload(
             "buyer_type_matrix": ownership["buyer_type_matrix"],
         }
 
-    label_by_code: dict[str, str] = (
-        naics_label_by_code() if requested & {"target_industries", "pairings"} else {}
-    )
-    industries: dict[str, object] = {}
-    if "target_industries" in requested:
-        industries["target_industries_by_year"] = [
+    # A default answer leaves the large sections out and gives the number of their rows.
+    needed = requested | set(omitted_sections)
+    label_by_code = naics_label_by_code() if needed & {"target_industries", "pairings"} else {}
+    section_rows: dict[str, list[dict[str, object]]] = {}
+    if "target_industries" in needed:
+        section_rows["target_industries"] = [
             row
             for row in target_industries_by_year(deps, label_by_code=label_by_code)
             if _keep_year(row)
         ]
-    if "pairings" in requested:
-        industries["pairings"] = industry_pairings(deps, label_by_code=label_by_code)
+    if "pairings" in needed:
+        section_rows["pairings"] = industry_pairings(deps, label_by_code=label_by_code)
+    industries = {
+        key: section_rows[section]
+        for section, key in (("target_industries", "target_industries_by_year"), ("pairings", "pairings"))
+        if section in requested
+    }
     if industries:
         result["industries"] = industries
 
-    if "naics_catalog" in requested:
-        result["catalogs"] = {"naics": _naics_payload(reference_data_deps)}
+    naics = _naics_payload(reference_data_deps) if "naics_catalog" in needed else None
+    if naics is not None and "naics_catalog" in requested:
+        result["catalogs"] = {"naics": naics}
+
+    if omitted_sections:
+        if naics is not None:
+            section_rows["naics_catalog"] = [
+                entry
+                for sector in cast(list[dict[str, Any]], naics["sectors"])
+                for entry in (sector, *sector["sub_sectors"])
+            ]
+        result["omitted_sections"] = {name: len(section_rows[name]) for name in omitted_sections}
 
     if year_min is not None or year_max is not None:
         applied_to: list[str] = []

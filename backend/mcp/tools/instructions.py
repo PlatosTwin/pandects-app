@@ -24,14 +24,14 @@ job:
 concepts), get_clause_taxonomy, get_tax_clause_taxonomy. Labels cover part of the \
 agreements: a taxonomy filter returns only labeled agreements, so a missing result does not \
 mean that the clause is absent.
-- Valid filter values: list_filter_options (counsel, industries, deal types, price \
+- Valid filter values: list_filter_options (industries, deal types, price \
 buckets), get_counsel_catalog (law firms), get_naics_catalog (industry codes).
 - Find agreements: search_agreements (exploratory), list_agreements (exact filters, \
 cursor paging, exports), get_agreement, get_agreements_batch.
-- Find and read clause language: search_sections (text_query and/or standard_id; \
-include_snippet=true returns the language), list_agreement_sections, \
-list_agreement_sections_batch, get_section, get_sections_batch, get_section_snippet, \
-get_section_snippets_batch.
+- Find and read clause language: search_sections (text_query, which reads section \
+bodies and not headings, and/or standard_id; include_snippet=true returns the language), \
+list_agreement_sections, list_agreement_sections_batch, get_section, get_sections_batch, \
+get_section_snippet, get_section_snippets_batch.
 - Tax clauses: search_tax_clauses, get_agreement_tax_clauses, get_section_tax_clauses.
 - Corpus context: get_agreements_summary (corpus size), get_agreement_trends.
 - Reference: get_server_capabilities (compact index by default; field_inventory, \
