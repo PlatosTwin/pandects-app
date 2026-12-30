@@ -69,6 +69,19 @@ export function readHistoryState(state: unknown): ReaderHistoryState | null {
   return { ...state, readerPlace: placeFromOldSource(readerSource) };
 }
 
+/**
+ * The state of an entry, without its position when the reader has followed a
+ * link to this address again. The browser then reuses the entry and its state,
+ * but the link asks for its own target. A reload, Back and a restored tab
+ * report another type of navigation.
+ */
+function readEntry(state: unknown): ReaderHistoryState | null {
+  const saved = readHistoryState(state);
+  if (saved?.readerY === undefined || saved.readerDocument === performance.timeOrigin) return saved;
+  const [load] = performance.getEntriesByType?.("navigation") as PerformanceNavigationTiming[] ?? [];
+  return load?.type === "navigate" ? { ...saved, readerY: undefined, readerPlace: undefined } : saved;
+}
+
 /** Enter opens links. The others are the browser's keys for Back and Forward. */
 function mayLeave({ key, repeat, altKey, metaKey }: KeyboardEvent) {
   if (repeat) return false;
@@ -120,7 +133,7 @@ export function useReaderHistory({
   const navigate = useNavigate();
   const location = useLocation();
   const navigationType = useNavigationType();
-  const historyState = readHistoryState(location.state);
+  const historyState = readEntry(location.state);
   const excerptId = excerptIdFromHash(location.hash);
   const outlineHash = excerptId ? "" : location.hash;
   const requestedExcerpt = historyState?.readerExcerpt ?? excerptId;

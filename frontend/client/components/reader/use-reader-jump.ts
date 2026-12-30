@@ -94,6 +94,7 @@ export function useReaderJump({
     if (!root) return null;
     return {
       readerY: window.scrollY,
+      readerDocument: performance.timeOrigin,
       readerPlace: source
         ? placeOf(root, startPoint(root, source))
         : placeAtLine(root, measureBottom() + READER_JUMP_GAP + 8),

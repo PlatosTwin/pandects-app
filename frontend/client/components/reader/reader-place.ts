@@ -13,6 +13,8 @@ export interface ReaderPlace {
 /** What a history entry keeps, so that Back, Forward and a reload return to it. */
 export interface SavedPosition {
   readerY: number;
+  /** The document that saved it, by the time that document opened. */
+  readerDocument?: number;
   readerPlace?: ReaderPlace;
 }
 

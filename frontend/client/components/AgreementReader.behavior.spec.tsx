@@ -1693,6 +1693,35 @@ describe("AgreementReader saved positions", () => {
       expect(window.scrollY).toBe(1800);
     });
 
+    it("opens the section again when the same link loads the page again", async () => {
+      layOut();
+      const { now } = performance;
+      /** Load the page in document `timeOrigin`, return where it opens, and leave it at 1500. */
+      const visit = async (type: string, timeOrigin: number) => {
+        vi.stubGlobal("performance", { now: now.bind(performance), timeOrigin, getEntriesByType: () => [{ type }] });
+        window.scrollY = 0;
+        const view = render(page());
+        await documentRendered();
+        await settle();
+        const y = window.scrollY;
+        scrollBy(1500);
+        fireEvent(window, new Event("pagehide"));
+        view.unmount();
+        vi.unstubAllGlobals();
+        vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+        return y;
+      };
+      const section = TOPS.s1 - LANDING_OFFSET;
+      expect(await visit("navigate", 1)).toBe(section);
+      // Back inside the app: this document saved the place itself.
+      expect(await visit("navigate", 1)).toBe(1500);
+      expect(await visit("reload", 2)).toBe(1500);
+      expect(await visit("back_forward", 3)).toBe(1500);
+      expect(await visit("navigate", 4)).toBe(section);
+      window.history.replaceState(window.history.state, "", "/agreements/A?focusSectionUuid=s1#s5.2(c)");
+      expect(await visit("navigate", 5)).toBe(TOPS["s52/1"] - LANDING_OFFSET);
+    });
+
     it("saves the last scroll when the page is hidden or a link is clicked", async () => {
       layOut();
       render(page());
