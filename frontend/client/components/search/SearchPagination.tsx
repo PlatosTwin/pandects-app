@@ -209,7 +209,10 @@ export function SearchPagination({
                   }
                 }}
                 onBlur={({ relatedTarget }) => {
-                  if (commitJump(true) && navRef.current?.contains(relatedTarget)) {
+                  // The rows (the panel's aria-busy box) turn inert too, and new ones replace
+                  // them, so a row cannot keep focus. The results take it instead.
+                  const toRow = relatedTarget?.closest("#search-results [aria-busy]");
+                  if (commitJump(!toRow) && navRef.current?.contains(relatedTarget)) {
                     reachedRef.current = relatedTarget;
                   }
                 }}
