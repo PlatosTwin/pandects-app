@@ -347,6 +347,28 @@ describe("Saved excerpts", () => {
     ]);
   });
 
+  it("saves again without a warning when the newer note is this tab's own, whose answer was lost", async () => {
+    vi.mocked(api.patchFavorite)
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockRejectedValueOnce(new ApiError({
+        message: "The note was changed somewhere else.", status: 409, code: "note_conflict",
+        bodyText: JSON.stringify({ favorite: { ...excerpt, note: "First" } }),
+      }))
+      .mockResolvedValueOnce({ favorite: { ...excerpt, note: "First, then more" } });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit note" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "First " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "First, then more" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    expect(await screen.findByText("First, then more", { ignore: "textarea" })).toBeTruthy();
+    expect(vi.mocked(api.patchFavorite).mock.calls.at(-1)).toEqual(
+      ["f1", { note: "First, then more", base_note: "First" }],
+    );
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit note" })));
+  });
+
   it("requires confirmation and removes the favorite only after the server succeeds", async () => {
     vi.mocked(api.deleteFavorite).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce();
     const { client } = renderPage();

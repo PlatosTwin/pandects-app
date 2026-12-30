@@ -648,6 +648,26 @@ it("shows the newer note when a save is refused and replaces it only on the next
   expect(api.patchFavorite).toHaveBeenLastCalledWith("f", { note: "My text", base_note: "From the other tab" });
 });
 
+it("does not warn about this tab's own note after its answer was lost", async () => {
+  api.patchFavorite.mockRejectedValueOnce(new Error("offline"));
+  show();
+  editStar();
+  fireEvent.change(await screen.findByLabelText("Favorite note"), { target: { value: "First" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(mocks.toast).toHaveBeenCalledOnce());
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  // The first save did arrive.
+  api.listFavorites.mockResolvedValue([{ ...existing, note: "First" }]);
+  editStar();
+  const note = await screen.findByDisplayValue("First");
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.change(note, { target: { value: "First, then more" } });
+  api.patchFavorite.mockRejectedValueOnce(changedNote("First"));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.queryByLabelText("Favorite note")).toBeNull());
+  expect(api.patchFavorite).toHaveBeenLastCalledWith("f", { note: "First, then more", base_note: "First" });
+});
+
 it("warns when an unsaved Favorites draft started from an older note than the star just read", async () => {
   showBothEditors();
   fireEvent.click(screen.getByText("Reader"));

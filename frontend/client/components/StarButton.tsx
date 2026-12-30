@@ -16,7 +16,7 @@ import { NoteSaveError } from "@/components/favorites/NoteSaveError";
 import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import { noteConflict } from "@/components/favorites/helpers";
 import { updateFavoriteInLists } from "@/components/favorites/update-favorite-in-lists";
-import { updateNoteDraft } from "@/components/favorites/use-note-draft";
+import { patchNote, updateNoteDraft } from "@/components/favorites/use-note-draft";
 import {
   Select,
   SelectContent,
@@ -295,7 +295,8 @@ function StarControl({
       }
       if (draft && draft.base !== details.note) {
         // The draft started from an older note. Show the newer one before a save replaces it.
-        draft = { ...draft, base: details.note, status: "conflict" };
+        // This tab's own save, whose answer was lost, is not news.
+        draft = { ...draft, base: details.note, status: details.note === draft.sent ? draft.status : "conflict" };
         updateNoteDraft(noteDrafts, details.id, draft);
       }
       setOriginal({ ...details, request, draft });
@@ -372,15 +373,14 @@ function StarControl({
       if (draftProjectId && draftProjectId !== original.project_id) patch.project_id = draftProjectId;
       if (original.draft || Object.keys(patch).length) {
         const pending: NoteDraft | undefined = "note" in patch
-          ? { text: note, editor, base: original.note, status: "saving" }
+          ? { text: note, editor, base: original.note, sent: original.draft?.sent, status: "saving" }
           : original.draft;
         if (pending && pending !== original.draft) updateNoteDraft(noteDrafts, original.id, pending);
         try {
           if (Object.keys(patch).length) {
-            const { favorite } = await patchFavorite(
-              original.id,
-              "note" in patch ? { ...patch, base_note: original.note } : patch,
-            );
+            const { favorite } = "note" in patch && pending
+              ? await patchNote(original.id, patch, pending)
+              : await patchFavorite(original.id, patch);
             if ("note" in patch) {
               updateFavoriteInLists(client, userId, favorite, { note: favorite.note, updated_at: favorite.updated_at });
             }
@@ -392,7 +392,7 @@ function StarControl({
           if (pending?.status === "saving" && noteDrafts.items.get(original.id) === pending) {
             const failed: NoteDraft = saved
               ? { ...pending, base: saved.note, status: "conflict" }
-              : { ...pending, status: "failed" };
+              : { ...pending, sent: patch.note, status: "failed" };
             updateNoteDraft(noteDrafts, original.id, failed);
             if (original.request === openRequest.current) {
               setOriginal({ ...original, note: failed.base, draft: failed });

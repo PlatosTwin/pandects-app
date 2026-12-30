@@ -11,6 +11,20 @@ export function updateNoteDraft(store: NoteDraftStore, id: string, next?: NoteDr
   store.listeners.forEach(notify => notify());
 }
 
+/** Save over the note that the draft started from, or over this tab's own earlier save whose answer was lost. */
+export async function patchNote(
+  id: string,
+  patch: Partial<Pick<Favorite, "note" | "project_id">>,
+  { base, sent }: NoteDraft,
+) {
+  try {
+    return await patchFavorite(id, { ...patch, base_note: base });
+  } catch (error) {
+    if (sent === undefined || noteConflict(error)?.note !== sent) throw error;
+    return patchFavorite(id, { ...patch, base_note: sent });
+  }
+}
+
 // A passage can have several editors (a pin, a bookmark and each clause group).
 // Keep one draft per favorite until save, cancel or an account change. Only
 // the editors for this item need to render on each keystroke.
@@ -33,8 +47,7 @@ export function useNoteDraft(userId: string, fav: Favorite) {
   const save = useMutation({
     gcTime: 0,
     networkMode: "always",
-    mutationFn: ({ text, base }: NoteDraft) =>
-      patchFavorite(favoriteId, { note: text.trim() || null, base_note: base }),
+    mutationFn: (pending: NoteDraft) => patchNote(favoriteId, { note: pending.text.trim() || null }, pending),
     onSuccess: ({ favorite }, pending) => {
       updateFavoriteInLists(client, userId, fav, { note: favorite.note, updated_at: favorite.updated_at });
       if (current() === pending) close();
@@ -44,7 +57,8 @@ export function useNoteDraft(userId: string, fav: Favorite) {
       if (saved) updateFavoriteInLists(client, userId, fav, { note: saved.note, updated_at: saved.updated_at });
       if (current() !== pending) return;
       // Keep the text. The next save replaces the note that the message shows.
-      update(saved ? { ...pending, base: saved.note, status: "conflict" } : { ...pending, status: "failed" });
+      const sent = pending.text.trim() || null;
+      update(saved ? { ...pending, base: saved.note, status: "conflict" } : { ...pending, sent, status: "failed" });
     },
   });
 
@@ -60,6 +74,7 @@ export function useNoteDraft(userId: string, fav: Favorite) {
         text,
         editor,
         base: open ? open.base : fav.note,
+        sent: open?.sent,
         status: open?.status === "conflict" ? "conflict" : "editing",
       });
     },
