@@ -32,14 +32,33 @@ export type TaxonomySearchEntry = {
   l1Id: string;
   l2Id?: string;
   l3Id?: string;
-  l1Normalized: string;
-  l2Normalized?: string;
-  l3Normalized?: string;
+  /** The labels from level 1 down to this entry. */
+  pathNormalized: string;
   idNormalized: string;
 };
 
+/** Words only: punctuation, dashes, and line breaks separate words like a space. */
 export const normalizeForTaxonomySearch = (value: string) =>
-  value.toLowerCase().replace(/[^a-z0-9]+/g, "");
+  value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * One match rule for the Taxonomy page and the clause type pickers. It tests
+ * normalized text. One typed word can match inside a word. Every other match
+ * begins at the start of a word, and spaces do not count for it: "go shop",
+ * "goshop", and "Go-Shop" are the same, and "top up" is not in "stop upon". A
+ * match cannot end at the first letter of a word that the person did not start,
+ * or "mae" is in "ma.equity" and "employees" is in "Employee Stock". Two letters
+ * are too few to ignore the spaces: "D&O" is not in "Documents".
+ */
+export function taxonomyMatcher(query: string): (normalized: string) => boolean {
+  const words = normalizeForTaxonomySearch(query);
+  if (!words) return () => false;
+  const letters = words.replaceAll(" ", "");
+  const inWord = words.includes(" ") ? `(?:^| )${words}` : words;
+  const anySpacing = `(?:^| )${[...letters.slice(0, -1)].join(" ?")}(?:${letters.slice(-1)}| ${letters.slice(-1)}\\b)`;
+  const pattern = new RegExp(letters.length > 2 ? `${inWord}|${anySpacing}` : inWord);
+  return (normalized) => pattern.test(normalized);
+}
 
 /** An entry without children is a type, unless it is a group that has no types yet. */
 export const isTaxonomyType = (entry: { id: string; children: readonly unknown[] }) =>
@@ -84,7 +103,7 @@ export const buildTaxonomySearchEntries = (
       id: entry.id,
       l1: entry.label,
       l1Id: entry.id,
-      l1Normalized: normalizeForTaxonomySearch(entry.label),
+      pathNormalized: normalizeForTaxonomySearch(entry.label),
       idNormalized: normalizeForTaxonomySearch(entry.id),
     });
     entry.children.forEach((child) => {
@@ -94,8 +113,7 @@ export const buildTaxonomySearchEntries = (
         l2: child.label,
         l1Id: entry.id,
         l2Id: child.id,
-        l1Normalized: normalizeForTaxonomySearch(entry.label),
-        l2Normalized: normalizeForTaxonomySearch(child.label),
+        pathNormalized: normalizeForTaxonomySearch(`${entry.label} ${child.label}`),
         idNormalized: normalizeForTaxonomySearch(child.id),
       });
       child.children.forEach((leaf) => {
@@ -107,9 +125,7 @@ export const buildTaxonomySearchEntries = (
           l1Id: entry.id,
           l2Id: child.id,
           l3Id: leaf.id,
-          l1Normalized: normalizeForTaxonomySearch(entry.label),
-          l2Normalized: normalizeForTaxonomySearch(child.label),
-          l3Normalized: normalizeForTaxonomySearch(leaf.label),
+          pathNormalized: normalizeForTaxonomySearch(`${entry.label} ${child.label} ${leaf.label}`),
           idNormalized: normalizeForTaxonomySearch(leaf.id),
         });
       });
@@ -122,18 +138,8 @@ export const filterTaxonomySearchEntries = (
   entries: TaxonomySearchEntry[],
   query: string,
 ): TaxonomySearchEntry[] => {
-  const normalizedQuery = normalizeForTaxonomySearch(query);
-  if (!normalizedQuery) {
-    return [];
-  }
-
-  return entries.filter(
-    (entry) =>
-      entry.idNormalized.includes(normalizedQuery) ||
-      entry.l1Normalized.includes(normalizedQuery) ||
-      entry.l2Normalized?.includes(normalizedQuery) ||
-      entry.l3Normalized?.includes(normalizedQuery),
-  );
+  const matches = taxonomyMatcher(query);
+  return entries.filter((entry) => matches(entry.idNormalized) || matches(entry.pathNormalized));
 };
 
 /** Keep each match and its ancestors once, in the same order as the full tree. */

@@ -8,6 +8,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 import { useIsMobile } from "@/hooks/use-mobile";
 import { withDescendantIds } from "@/lib/clause-type-index";
 import type { ClauseTypeNode, ClauseTypeTree } from "@/lib/clause-types";
+import { normalizeForTaxonomySearch, taxonomyMatcher } from "@/lib/taxonomy-search";
 
 type TreeValue = ClauseTypeTree[string];
 
@@ -106,22 +107,21 @@ interface LeafMatch {
 
 function searchLeaves(
   tree: ClauseTypeTree,
-  query: string,
+  isMatch: (normalized: string) => boolean,
   path: string[] = [],
   chain: TreeValue[] = [],
 ): LeafMatch[] {
-  const needle = query.toLowerCase();
   const matches: LeafMatch[] = [];
   for (const [key, value] of Object.entries(tree)) {
     if (isLeaf(value)) {
       const id = nodeIdOf(value);
-      if (id && ([...path, key].join(" ").toLowerCase().includes(needle) || id.toLowerCase().includes(needle))) {
+      if (id && [[...path, key].join(" "), id].some((text) => isMatch(normalizeForTaxonomySearch(text)))) {
         matches.push({ key, id, path, chain: [...chain, value] });
       }
     } else {
       const children = childrenOf(value);
       if (children) {
-        matches.push(...searchLeaves(children, query, [...path, key], [...chain, value]));
+        matches.push(...searchLeaves(children, isMatch, [...path, key], [...chain, value]));
       }
     }
   }
@@ -174,7 +174,7 @@ export function NestedCheckboxTree({
     [data, selectedValues],
   );
   const hits = useMemo(
-    () => (searchTerm.trim() ? searchLeaves(data, searchTerm.trim()) : []),
+    () => (searchTerm.trim() ? searchLeaves(data, taxonomyMatcher(searchTerm)) : []),
     [data, searchTerm],
   );
   const matches = hits.filter(({ path }) => !folded.has(path[0]));
