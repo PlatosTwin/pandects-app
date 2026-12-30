@@ -100,9 +100,9 @@ export function useFindInDocument({
     commit(canAdd ? terms : terms.filter((term) => term.id !== activeId), id);
   };
 
-  /** Keep the finished terms and drop an empty or duplicate draft. */
+  /** Drop an empty or duplicate draft. An edit still in the debounce lands by itself. */
   const settle = () => {
-    if (canAdd) return commit(terms, activeId);
+    if (canAdd) return;
     const finished = terms.filter((term) => term.id !== activeId);
     if (!finished.length) return reset();
     commit(finished, finished.at(-1)!.id);

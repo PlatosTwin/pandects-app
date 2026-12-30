@@ -106,7 +106,7 @@ export function useReaderFind({ containerRef, topOffset, matchDockRef, panelRef,
     closeFind,
     editTerm,
     /** Terms still highlighted while the panel is closed. */
-    keptTerms: findOpen ? [] : find.appliedTerms.length ? find.terms : [],
+    keptTerms: findOpen ? [] : find.terms.filter((term) => term.query.trim()),
     findInputRef,
     findButtonRef,
   };

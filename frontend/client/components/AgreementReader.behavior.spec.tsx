@@ -420,8 +420,9 @@ describe("AgreementReader excerpts", () => {
     fireEvent.change(input, { target: { value: "Buyer" } });
     // Close before the pause in typing: the edit still counts.
     fireEvent.click(screen.getByRole("button", { name: "Close find" }));
+    expect(screen.getByRole("button", { name: "Edit Buyer" })).toBeTruthy();
+    await waitFor(() => expect(marks("Buyer")).toHaveLength(1));
     expect(marks("Notice")).toHaveLength(0);
-    expect(marks("Buyer")).toHaveLength(1);
 
     fireEvent.click(screen.getByRole("button", { name: "Remove Buyer" }));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove Access" })));
