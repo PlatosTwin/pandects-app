@@ -285,6 +285,35 @@ class CompileBooleanTextQueryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             compile_boolean_text_query("the agreement", "all_terms")
 
+    def test_a_prefix_that_covers_a_stop_word_never_narrows_the_candidates(self) -> None:
+        # The index holds "without" but not "with", so +wit* would drop "with prejudice".
+        for query in ("wit* prejudice", "with* prejudice", "prejudice wit*"):
+            for mode in ("phrase", "all_terms"):
+                with self.subTest(query=query, mode=mode):
+                    self.assertEqual(compile_boolean_text_query(query, mode), "+prejudice")
+        self.assertTrue(_phrase_found("wit* prejudice", "dismissed with prejudice"))
+        self.assertTrue(_phrase_found("wit* prejudice", "without prejudice"))
+        self.assertEqual(compile_boolean_text_query("without* prejudice", "phrase"), "+without* +prejudice")
+        # Only the last part of a term with an apostrophe is a prefix.
+        self.assertEqual(compile_boolean_text_query("company’s wil* act", "phrase"), "+company +act")
+        self.assertEqual(compile_boolean_text_query("borrower'the*", "phrase"), "+borrower")
+
+    def test_all_terms_checks_a_prefix_that_covers_a_stop_word(self) -> None:
+        (pattern,) = compile_term_text_patterns("wit* prejudice", "all_terms")
+        found = re.compile(pattern.replace("[[:>:]]", r"\b").replace("[:alnum:]", r"\w"))
+        self.assertIsNotNone(found.search("released with no prejudice"))
+        self.assertIsNone(found.search("prejudice to any party"))
+        self.assertEqual(compile_term_text_patterns("without* prejudice", "all_terms"), [])
+
+    def test_a_prefix_that_covers_a_stop_word_cannot_carry_a_search(self) -> None:
+        for query, mode in (
+            ("wit*", "phrase"), ("wit*", "all_terms"), ("wit*", "any_terms"),
+            ("the wit*", "phrase"), ("wit* prejudice", "any_terms"),
+        ):
+            with self.subTest(query=query, mode=mode), self.assertRaises(ValidationError) as raised:
+                _parsed_args(text_query=query, text_match_mode=mode)
+            self.assertIn("also matches `with`", str(raised.exception))
+
 
 class AccentTests(unittest.TestCase):
     """Phrases ignore accents, as MATCH does with the utf8mb4_unicode_ci column."""
@@ -558,6 +587,19 @@ class SectionTextMatchExpressionTests(unittest.TestCase):
                 self.assertEqual(
                     list(statement.params.values()),
                     [candidates, *compile_term_text_patterns("borrower’s cons*", mode)],
+                )
+
+    def test_neither_plan_requires_a_prefix_that_covers_a_stop_word(self) -> None:
+        column = Table("section_text_search", MetaData(), Column("normalized_text", Text)).c.normalized_text
+        for mode, check in (
+            ("phrase", compile_phrase_text_pattern("wit* prejudice")),
+            ("all_terms", *compile_term_text_patterns("wit* prejudice", "all_terms")),
+        ):
+            with self.subTest(mode=mode):
+                fulltext = build_section_text_match_expression(column, text_query="wit* prejudice", match_mode=mode)
+                self.assertEqual(
+                    list(select(column).where(fulltext).compile(dialect=mysql.dialect()).params.values()),
+                    ["+prejudice", check],
                 )
 
     def test_mysql_fulltext_query_is_parameterized(self) -> None:
@@ -860,7 +902,7 @@ class StatementTimeoutTests(unittest.TestCase):
             _ = run_sections(
                 deps,
                 ctx=_CTX,
-                parsed_args=_parsed_args(text_query="the*", text_match_mode="phrase"),
+                parsed_args=_parsed_args(text_query="agre*", text_match_mode="phrase"),
             )
 
         self.assertEqual(

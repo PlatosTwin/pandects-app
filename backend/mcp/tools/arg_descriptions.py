@@ -86,14 +86,14 @@ _PER_TOOL: dict[str, dict[str, str]] = {
             "descendants; interpretation lists unknown ids. Labels cover part of the agreements."
         ),
         "text_query": (
-            "Literal text, ignoring case and accents (max 256 chars, 24 terms). `*` only at a word end "
-            "(max 4, stems of 3+ chars). Not semantic."
+            "Literal text in section bodies, not headings; ignores case and accents (max 256 chars, 24 "
+            "terms). `*` only at a word end (max 4, stems of 3+ chars)."
         ),
         "text_match_mode": "phrase keeps term order.",
         "metadata": "Extra fields. url: SEC filing.",
         "include_xml": "Include full section XML (large).",
         "include_snippet": "Add a snippet, matched_terms and monetary_values to each result.",
-        "snippet_focus_terms": "Snippet focus terms (default: text_query terms).",
+        "snippet_focus_terms": "Default: text_query terms.",
         "snippet_max_chars": "120-1200 (default 400).",
     },
     "search_tax_clauses": {
