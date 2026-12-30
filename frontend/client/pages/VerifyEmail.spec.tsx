@@ -164,14 +164,14 @@ describe("VerifyEmail", () => {
     mocks.completeEmailVerification
       .mockResolvedValueOnce({ status: "password_required", next_path: "/account" })
       .mockRejectedValueOnce(
-        new ApiError({ status: 400, code: "verification_link_invalid", message: "This link was already used or replaced." }),
+        new ApiError({ status: 400, code: "verification_link_invalid", message: "This link expired, or it was already used or replaced." }),
       );
     await renderAt("/verify-email?user_id=u1&code=123");
     for (const label of ["New password", "Confirm password"]) {
       fireEvent.change(screen.getByLabelText(label), { target: { value: "a-new-password-1" } });
     }
     fireEvent.click(screen.getByRole("button", { name: "Set password and continue" }));
-    expect(await screen.findByText("This link was already used or replaced.")).toBeTruthy();
+    expect(await screen.findByText("This link expired, or it was already used or replaced.")).toBeTruthy();
     expect(screen.queryByLabelText("New password")).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Get a new email" }));
     expect(screen.getByRole("link", { name: "Back to sign in" })).toBeTruthy();

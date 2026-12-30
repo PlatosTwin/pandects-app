@@ -133,7 +133,7 @@ class SignupTakeoverTests(AuthFlowTestCase):
             res.get_json(),
             {
                 "error": "verification_link_invalid",
-                "message": "This link was already used or replaced. Open the newest email, or sign in.",
+                "message": "This link expired, or it was already used or replaced. Get a new email, or sign in.",
             },
         )
 

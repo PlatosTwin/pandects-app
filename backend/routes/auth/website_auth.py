@@ -79,13 +79,13 @@ def terms_prompt_expired_response() -> Response:
 
 
 def _verification_link_invalid_response() -> Response:
-    """One answer for a used, replaced or unknown emailed link, so it says nothing about the account."""
+    """One answer for an expired, used, replaced or unknown emailed link, so it says nothing about the account."""
     return no_store(
         json_error(
             400,
             error="verification_link_invalid",
             message=(
-                "This link was already used or replaced. Open the newest email, or sign in."
+                "This link expired, or it was already used or replaced. Get a new email, or sign in."
             ),
         )
     )
