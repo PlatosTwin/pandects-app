@@ -78,7 +78,8 @@ def write_lists(app: Flask, folder: Path) -> list[str]:
 
 
 def main(folder: Path) -> None:
-    if os.environ.get("MARIADB_HOST") not in _LOCAL_HOSTS:
+    # MAIN_DATABASE_URI wins over MARIADB_HOST in the backend.
+    if os.environ.get("MARIADB_HOST") not in _LOCAL_HOSTS or os.environ.get("MAIN_DATABASE_URI"):
         raise SystemExit("This reads every agreement. Point MARIADB_HOST at a local copy of the release.")
     folder.mkdir(parents=True)
     uuids = write_lists(_app(), folder)

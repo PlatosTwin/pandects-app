@@ -19,6 +19,10 @@ permissions:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
+defaults:
+  run:
+    shell: bash  # with pipefail, so that a broken import stops the run
+
 jobs:
   write:
     runs-on: ubuntu-latest
@@ -97,6 +101,12 @@ jobs:
       - name: Write the pages
         run: |
           python -m backend.scripts.export_agreement_pages "$RUNNER_TEMP/pages"
+          wrote=$(find "$RUNNER_TEMP/pages" -name '*-*-*-*-*.json' | wc -l)
+          published=$(jq .summary.processed_agreements frontend/client/data/agreement-index.json)
+          if [ "$wrote" -ne "$published" ]; then
+            echo "::error::Wrote $wrote agreements, but the release has $published."
+            exit 1
+          fi
           scripts/agreement-pages-key.sh > "$RUNNER_TEMP/pages/key"
           tar -czf "$RUNNER_TEMP/agreement-pages.tar.gz" -C "$RUNNER_TEMP/pages" .
 

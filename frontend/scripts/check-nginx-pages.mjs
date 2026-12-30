@@ -148,10 +148,19 @@ try {
   const early = await get(`/agreements/${UUID.replace("0f", "5f")}`);
   assert.deepEqual([early.status, early.robots], [503, null]);
   loading = false;
+  // That answer is not kept: nginx asks again as soon as the API is ready.
+  const ready = await get(`/agreements/${UUID.replace("0f", "5f")}`);
+  assert.notEqual(ready.status, 503);
 
   // One visitor cannot use up the server.
   const statuses = await Promise.all(Array.from({ length: 30 }, () => get("/agreements/year/2023").then(({ status }) => status)));
   assert.ok(statuses.includes(200) && statuses.includes(429), "No limit on year pages");
+  // Cloudflare names its visitors. Anyone else's Cloudflare header is ignored.
+  const burst = (address) => Promise.all(Array.from({ length: 30 }, async (_, index) => (await fetch(`${origin}/agreements/year/2023`, {
+    headers: { "Fly-Client-IP": address, "CF-Connecting-IP": `198.51.100.${index}` },
+  })).status));
+  assert.ok((await burst("192.0.2.2")).includes(429), "A made-up visitor address avoids the limit");
+  assert.ok(!(await burst("172.64.0.1")).includes(429), "Visitors behind Cloudflare share one limit");
 
   // Without the API: a page nginx has kept still shows, and a new one asks crawlers to come back.
   down = true;

@@ -34,8 +34,12 @@ class ExportAgreementPagesTests(MainRoutesTestCase):
             self.assertNotIn("section_uuid", json.dumps(data["outline"]))
 
     def test_refuses_a_database_on_another_computer(self) -> None:
-        with patch.dict(os.environ, {"MARIADB_HOST": "pandects-db.internal"}), self.assertRaises(SystemExit):
-            export.main(Path("never-made"))
+        for settings in (
+            {"MARIADB_HOST": "pandects-db.internal", "MAIN_DATABASE_URI": ""},
+            {"MARIADB_HOST": "127.0.0.1", "MAIN_DATABASE_URI": "mysql+pymysql://pandects-db.internal/pdx"},
+        ):
+            with patch.dict(os.environ, settings), self.assertRaises(SystemExit):
+                export.main(Path("never-made"))
         self.assertFalse(Path("never-made").exists())
 
 

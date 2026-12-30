@@ -49,18 +49,35 @@ jobs:
 
       # What the agreement pages show, from the last good run of
       # agreement-pages.yml. While a new release has no set, the last one stays.
-      # nginx asks the API for a page that is not here.
+      # nginx asks the API for a page that is not here. If a set exists but does
+      # not download, the deploy fails and the live image keeps its pages.
       - name: Get the agreement pages
         id: pages
         run: |
           run=$(gh run list --workflow agreement-pages.yml --branch main --event workflow_dispatch \
             --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-          if [ -n "$run" ] && gh run download "$run" --name agreement-pages --dir "$RUNNER_TEMP"; then
+          saved=0
+          if [ -n "$run" ]; then
+            saved=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" \
+              --jq '[.artifacts[] | select(.name == "agreement-pages" and (.expired | not))] | length')
+          fi
+          if [ "$saved" != 0 ]; then
+            for wait in 10 30 0; do
+              gh run download "$run" --name agreement-pages --dir "$RUNNER_TEMP" && break
+              sleep "$wait"
+            done
             tar -xzf "$RUNNER_TEMP/agreement-pages.tar.gz" -C frontend/nginx/data
           else
             echo "::warning::This image has no agreement pages. nginx asks the API for each one."
           fi
-          if [ "$(cat frontend/nginx/data/key 2>/dev/null)" != "$(scripts/agreement-pages-key.sh)" ]; then
+
+          # Compare with main and not with this checkout, so that the deploy of
+          # an older commit does not start a new deploy of main.
+          git fetch --depth 1 origin main
+          mkdir "$RUNNER_TEMP/main"
+          git archive FETCH_HEAD scripts frontend/scripts backend/services backend/scripts | tar -x -C "$RUNNER_TEMP/main"
+          needed=$("$RUNNER_TEMP/main/scripts/agreement-pages-key.sh")
+          if [ "$(cat frontend/nginx/data/key 2>/dev/null)" != "$needed" ]; then
             echo "write=true" >> "$GITHUB_OUTPUT"
           fi
         env:
