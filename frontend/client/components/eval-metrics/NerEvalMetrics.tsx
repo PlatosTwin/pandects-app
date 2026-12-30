@@ -29,9 +29,9 @@ export function NerEvalMetrics({ data }: NerEvalMetricsProps) {
 
   return (
     <EvalModelCard
-      badge="Tagging Model"
+      badge="Tagging model"
       contentClassName="mt-4 space-y-6"
-      title="Model Metrics"
+      title="Model metrics"
     >
       <div className="rounded-lg bg-success/10 p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-foreground">
@@ -79,7 +79,7 @@ export function NerEvalMetrics({ data }: NerEvalMetricsProps) {
         </div>
       </EvalPanel>
 
-      <EvalPanel title="Article, Section, Page metrics">
+      <EvalPanel title="Article, section, and page metrics">
         <div className="mt-3 w-full overflow-x-auto">
           <table className="w-full min-w-0 text-xs table-auto sm:min-w-[520px] sm:table-fixed">
             <caption className="sr-only">

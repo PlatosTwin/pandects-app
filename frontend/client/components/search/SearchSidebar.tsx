@@ -260,14 +260,14 @@ export function SearchSidebar({
           asyncSearch={loadAcquirerOptions ? { loadOptions: loadAcquirerOptions } : undefined}
         />
         <CheckboxFilter
-          label="Target Industry"
+          label="Target industry"
           options={target_industries.map(industryDisplay)}
           selectedValues={(filters.target_industry ?? []).map(industryDisplay)}
           onToggle={(value) => toggleIndustry("target_industry", value)}
           disabled={isLoadingFilterOptions && target_industries.length === 0}
         />
         <CheckboxFilter
-          label="Acquirer Industry"
+          label="Acquirer industry"
           options={acquirer_industries.map(industryDisplay)}
           selectedValues={(filters.acquirer_industry ?? []).map(industryDisplay)}
           onToggle={(value) => toggleIndustry("acquirer_industry", value)}
@@ -304,14 +304,14 @@ export function SearchSidebar({
     counsel: (
       <>
         <CheckboxFilter
-          label="Target Counsel"
+          label="Target counsel"
           options={target_counsels}
           selectedValues={filters.target_counsel ?? []}
           onToggle={toggle("target_counsel")}
           disabled={isLoadingFilterOptions && target_counsels.length === 0}
         />
         <CheckboxFilter
-          label="Acquirer Counsel"
+          label="Acquirer counsel"
           options={acquirer_counsels}
           selectedValues={filters.acquirer_counsel ?? []}
           onToggle={toggle("acquirer_counsel")}

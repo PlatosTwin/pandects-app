@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 export const formatEvalMetric = (value: number) => `${(value * 100).toFixed(2)}%`;
 
-/** Badge pill shown next to a model title (e.g. "Binary Classifier"). */
+/** Badge pill shown next to a model title (e.g. "Binary classifier"). */
 export function EvalBadge({ children }: { children: ReactNode }) {
   return (
     <Badge
@@ -163,7 +163,7 @@ export function ConfusionMatrixPanel({
   minTableWidthClass: string;
 }) {
   return (
-    <EvalPanel title="Confusion Matrix">
+    <EvalPanel title="Confusion matrix">
       <div className="mt-3 space-y-2">
         <div className="text-center text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
           Predicted
@@ -265,7 +265,7 @@ export function PerClassMetricsPanel({
   matrix: number[][];
 }) {
   return (
-    <EvalPanel title="Per-class Metrics">
+    <EvalPanel title="Per-class metrics">
       <div className="mt-3 w-full overflow-x-auto">
         <table className="w-full min-w-[320px] text-xs">
           <caption className="sr-only">{caption}</caption>

@@ -74,7 +74,7 @@ export default function AgreementIndex() {
   return (
     <PageShell
       layout="data"
-      title="Agreement Index"
+      title="Agreement index"
       description={
         <span className="prose-copy">
           Coverage of merger and acquisition agreements filed with the SEC since 2000.

@@ -1,7 +1,7 @@
 ---
 id: error-model
 title: REST API errors and retries
-sidebar_label: Error Models
+sidebar_label: Error models
 description: Interpret Pandects HTTP status codes, validation errors, rate limits, and OAuth failures. Learn when to retry a request.
 sidebar_position: 3
 ---
@@ -38,7 +38,7 @@ Error responses from the public data endpoints include an `error` code and a `me
 
 Any other status uses the snake_case form of its HTTP reason phrase (for example `410` is `gone`).
 
-The data endpoints do not reject a missing or invalid API key with `401`. They treat the caller as anonymous. To confirm that your key works, check that `access.tier` is `api_key`, as in [Getting Started](./getting-started.md#api-keys-and-access).
+The data endpoints do not reject a missing or invalid API key with `401`. They treat the caller as anonymous. To confirm that your key works, check that `access.tier` is `api_key`, as in [Getting started](./getting-started.md#api-keys-and-access).
 
 Some endpoints return a more specific code for a condition the status alone does not describe:
 

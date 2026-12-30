@@ -15,6 +15,6 @@ const links = Array.from(html.matchAll(/<a\b([^>]+)>(?:<span\b[^>]*>)?([^<]+)</g
 
 assert.equal(links.find(link => link.sidebar && link.label.startsWith("/v1/"))?.href, entry, "First API endpoint");
 for (const location of ["navbar", "sidebar"]) {
-  const reference = links.find(link => link[location] && link.label === "API Reference");
-  assert.equal(reference?.href, entry, `API Reference in the ${location}`);
+  const reference = links.find(link => link[location] && link.label === "API reference");
+  assert.equal(reference?.href, entry, `API reference in the ${location}`);
 }

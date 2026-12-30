@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { trackEvent } from "@/lib/analytics";
 import { useFocusAfterVisit } from "@/components/navigation/use-focus-after-visit";
-import { PROJECT_LINKS } from "@/components/navigation-links";
+import { PROJECT_LINKS, trackedName } from "@/components/navigation-links";
 import { AvatarInitial } from "@/components/NavLinkParts";
 
 export default function AccountDropdown({
@@ -52,7 +52,7 @@ export default function AccountDropdown({
               to={link.to}
               onClick={() =>
                 trackEvent("nav_secondary_click", {
-                  nav_item: link.label,
+                  nav_item: trackedName(link),
                   from_path: location.pathname,
                   to_path: link.to,
                 })

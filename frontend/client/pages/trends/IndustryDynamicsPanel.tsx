@@ -88,7 +88,7 @@ export function IndustryDynamicsPanel({
     <div className="space-y-8">
       <ChartPanel
         id={compositionDescriptionId}
-        title="Industry Composition Over Time"
+        title="Industry composition over time"
         description={
           <span className="prose-copy">Share of {compositionMetric === "deal_count" ? "agreements" : "reported value"} by target industry and filing year.</span>
         }
@@ -123,7 +123,7 @@ export function IndustryDynamicsPanel({
 
       <ChartPanel
         id={pairingsDescriptionId}
-        title="Target Industry by Acquirer Industry"
+        title="Target industry by acquirer industry"
         description={
           <span className="prose-copy">
             The top five target industries and top five acquirer industries are ranked separately by{" "}
@@ -158,7 +158,7 @@ export function IndustryDynamicsPanel({
 
       <ChartPanel
         id={concentrationDescriptionId}
-        title="Sector Concentration Trend"
+        title="Sector concentration trend"
         description={
           <span className="prose-copy">
             Annual share of {concentrationMeasure} in

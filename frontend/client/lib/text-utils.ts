@@ -16,45 +16,17 @@ export const truncateText = (
   };
 };
 
-/**
- * Get the plural label for filter dropdowns
- * Uses hardcoded mappings for consistent, professional labels
- */
-export const pluralizeLabel = (label: string): string => {
-  const labelMap: Record<string, string> = {
-    // Main filters
-    "Year": "years",
-    "Target": "targets",
-    "Acquirer": "acquirers",
-    "Clause Type": "clause types",
-    "Section Type": "section types",
-    
-    // Transaction Price filters (numeric ranges)
-    "Total": "values",
-    "Stock": "values",
-    "Cash": "values",
-    "Assets": "values",
-    
-    // Other filters
-    "Transaction Consideration": "types",
-    "Target Type": "types",
-    "Acquirer Type": "types",
-    "Target Counsel": "firms",
-    "Acquirer Counsel": "firms",
-    "Target Industry": "industries",
-    "Acquirer Industry": "industries",
-    "Deal Status": "statuses",
-    "Attitude": "attitudes",
-    "Deal Type": "types",
-    "Purpose": "purposes",
-    
-    // Boolean filters
-    "Target PE": "values",
-    "Acquirer PE": "values",
-  };
-  
-  return labelMap[label] || `${label}s`;
+/** The plural that a filter's "All ..." text uses, by the filter's label. */
+const FILTER_PLURALS: Record<string, string> = {
+  "Target": "targets",
+  "Acquirer": "acquirers",
+  "Target counsel": "firms",
+  "Acquirer counsel": "firms",
+  "Target industry": "industries",
+  "Acquirer industry": "industries",
 };
+
+export const pluralizeLabel = (label: string): string => FILTER_PLURALS[label] ?? `${label}s`;
 
 /**
  * Format filter option for display

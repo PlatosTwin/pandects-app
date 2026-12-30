@@ -19,7 +19,7 @@ export default function Home() {
       </Head>
       <main className="container margin-vert--xl">
         <p>
-          Continue to <a href={GETTING_STARTED_PATH}>Getting Started</a>.
+          Continue to <a href={GETTING_STARTED_PATH}>Getting started</a>.
         </p>
       </main>
     </Layout>
