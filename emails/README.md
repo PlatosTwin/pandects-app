@@ -2,9 +2,9 @@
 
 ## Purpose
 
-`emails/` contains the React Email templates for the Pandects sign-up, email verification, password reset and welcome emails.
+`emails/` contains the React Email templates for the Pandects email verification, password reset, existing account and welcome emails.
 
-The backend renders these templates at send time. `backend/auth/email_runtime.py` runs `node_modules/.bin/tsx scripts/render-template.ts <template-id>` in this folder, writes the props as JSON on stdin, and reads one JSON object `{html, text}` from stdout. The `text` part is the plain-text version of the same template, from `render(element, { plainText: true })`. The backend sends both parts to Resend, and adds a `Verification code` line to the text part when ZITADEL sends a code. ZITADEL asks the backend to send the verify-email and reset-password emails through a notification webhook. If one of those renders fails, the backend answers the webhook with a 503 and no email is sent. The welcome email is sent once, in the background, when the address of a new account is verified.
+The backend renders these templates at send time. `backend/auth/email_runtime.py` runs `node_modules/.bin/tsx scripts/render-template.ts <template-id>` in this folder, writes the props as JSON on stdin, and reads one JSON object `{html, text}` from stdout. The `text` part is the plain-text version of the same template, from `render(element, { plainText: true })`. The backend sends both parts to Resend, and adds a `Verification code` line to the text part when ZITADEL sends a code. ZITADEL asks the backend to send the verify-email and reset-password emails through a notification webhook. If one of those renders fails, the backend answers the webhook with a 503 and no email is sent. When someone signs up with the address of a verified account, the backend sends the `account-exists` email itself, in the background. The welcome email is sent once, in the background, when the address of a new account is verified.
 
 The backend image copies this folder and runs `npm ci` in it at build time, so a change here reaches production when the backend image is next built and deployed. Check the `paths` in `.github/workflows/deploy-backend.yml` to see whether a change in this folder starts a deploy.
 
@@ -14,6 +14,7 @@ The backend image copies this folder and runs `npm ci` in it at build time, so a
 | --- | --- | --- |
 | `verify-email` | `emails/verify-email.tsx` | `VERIFY_URL`, `YEAR` |
 | `reset-password` | `emails/reset-password.tsx` | `RESET_URL`, `YEAR` |
+| `account-exists` | `emails/account-exists.tsx` | `LOGIN_URL`, `RESET_URL`, `YEAR` |
 | `welcome` | `emails/welcome.tsx` | `NAME`, `YEAR` |
 
 - Each template file has a default export. The id is the file name without `.tsx`.

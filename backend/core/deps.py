@@ -116,6 +116,10 @@ class SendWelcomeEmailProtocol(Protocol):
     def __call__(self, *, to_email: str, full_name: str | None = None) -> None: ...
 
 
+class SendAccountExistsEmailProtocol(Protocol):
+    def __call__(self, *, to_email: str) -> None: ...
+
+
 class SendFlagNotificationEmailProtocol(Protocol):
     def __call__(
         self,
@@ -268,6 +272,7 @@ class AuthDeps:
     _require_verified_user: RequireVerifiedUserProtocol
     _revoke_session_token: Callable[[str], None]
     _safe_next_path: Callable[[str | None], str | None]
+    _send_account_exists_email: SendAccountExistsEmailProtocol
     _send_flag_notification_email: SendFlagNotificationEmailProtocol
     _send_signup_notification_email: SendSignupNotificationEmailProtocol
     _send_welcome_email: SendWelcomeEmailProtocol

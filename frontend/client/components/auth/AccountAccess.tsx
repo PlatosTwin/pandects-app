@@ -373,8 +373,9 @@ function AccessForm({ signup }: { signup: boolean }) {
                 <h2 className="text-base font-medium">
                   <StepTitle>Check your email</StepTitle>
                 </h2>
-                {/* The server gives a new and an existing account the same answer, and an
-                    account that is already verified gets no email. Do not say more here. */}
+                {/* The server gives a new and an existing account the same answer. The owner of
+                    an account that is already verified gets an email that says so. Do not say
+                    more here. */}
                 <p className="mt-1 text-sm text-muted-foreground">
                   A new account for{" "}
                   <span className="font-medium text-foreground">{state.email}</span> gets an email

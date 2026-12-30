@@ -3629,7 +3629,7 @@
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
         },
-        "description": "Returns `verification_required` or `legal_required`.",
+        "description": "Returns `legal_required` for a new and for an existing email. The user id in the answer is a placeholder.",
         "requestBody": {
           "required": true,
           "content": {
