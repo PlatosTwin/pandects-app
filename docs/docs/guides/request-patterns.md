@@ -69,7 +69,7 @@ In the last two modes, each word needs an indexed part of at least three charact
 
 An apostrophe inside a word is part of the spelling: `borrower's` does not match “borrower.” Straight and curly apostrophes match each other, so `arm's length` also finds “arm’s length.” A contraction such as `it's` has no indexed part. Search for it in a phrase with a longer word, as in `it's successors`.
 
-For a company, use the exact name in `target` or `acquirer`. The [MCP tool](../mcp/technical-details.md#find-agreements) `search_agreements` also accepts a name prefix in `query`. On these REST endpoints, `query` or `sort_dir` returns HTTP 422. Use `sort_direction=asc` or `sort_direction=desc` to control the order.
+For a company, use the exact name in `target` or `acquirer`. The [MCP tool](../mcp/technical-details.md#find-agreements) `search_agreements` also accepts part of a name in `query`. On these REST endpoints, `query` or `sort_dir` returns HTTP 422. Use `sort_direction=asc` or `sort_direction=desc` to control the order.
 
 Use `target_counsel` or `acquirer_counsel` with a canonical law firm name from `/v1/counsel`. Omit the parameter if you have no name. A blank name returns HTTP 422. To find either side in REST, run one search per side and deduplicate the results by ID. The MCP agreement tools also accept `any_counsel`.
 

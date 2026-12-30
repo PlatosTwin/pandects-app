@@ -44,12 +44,9 @@ The API limits the number of requests per minute. Without a key, the limit is fo
 | Requests per minute | Without a key | Signed in | With an API key |
 | --- | --- | --- | --- |
 | Search: `/v1/sections`, `/v1/search/agreements`, and `/v1/tax-clauses` together | 300 | 600 | 1,200 |
-| All other endpoints together | 60, except those below | 120 | 300 |
-
-Without a key, these endpoints have their own limits:
-
-- `/v1/agreements/<id>`, its `/sections`, and its `/reader-index`: 60 each
-- `/v1/changelog`, `/v1/dumps`, and the `/v1/taxonomy` endpoints: 300 together
+| `/v1/agreements/<id>`, its `/sections`, and its `/reader-index`: each | 60 | 120 | 300 |
+| `/v1/changelog`, `/v1/dumps`, and the `/v1/taxonomy` endpoints together | 300 | 300 | 300 |
+| All other endpoints together | 60 | 120 | 300 |
 
 Above a limit, the API answers `429`. The `Retry-After` header gives the number of whole seconds to wait. The limits can change, and each server process counts its own requests, so you can sometimes send more. Do not rely on a fixed number: when you get a `429`, wait and try again.
 

@@ -37,6 +37,22 @@ export function warnUnsavedNote(store: NoteDraftStore, id: string) {
   });
 }
 
+/**
+ * Call this with the rows that a new read of a list returned. Another session
+ * can have removed an item, and its editor goes away with its row. Give the
+ * person the typed text that only that editor had.
+ */
+export function returnNotesOfRemoved(store: NoteDraftStore, shown: Favorite[] | undefined, rows: Favorite[]) {
+  if (!shown || store.paused) return;
+  const left = new Set(rows.map(({ id }) => id));
+  for (const { id } of shown) {
+    const draft = store.items.get(id);
+    if (!draft || left.has(id)) continue;
+    updateNoteDraft(store, id);
+    if (draft.text.trim() && draft.text !== (draft.base ?? "")) showRemovedNote(store, draft.text);
+  }
+}
+
 /** Save over the note that the draft started from, or over this tab's own earlier save whose answer was lost. */
 export async function patchNote(
   id: string,

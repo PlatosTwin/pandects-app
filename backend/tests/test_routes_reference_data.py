@@ -67,17 +67,36 @@ class ReferenceDataRoutesTests(MainRoutesTestCase):
         self.assertEqual(hidden_res.status_code, 200)
         self.assertEqual(hidden_res.get_json().get("options", []), [])
 
+    def test_company_picker_finds_a_later_word_after_the_names_that_start_with_it(self):
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text(
+                "INSERT INTO agreement_filter_option_summary "
+                "(field_name, option_value, agreement_count) VALUES "
+                "('acquirers', 'Another Disney Fund', 1), ('acquirers', 'Disney Channel LLC', 1), "
+                "('acquirers', 'The Walt Disney Co.', 1), ('targets', 'Disney Stores', 1)"
+            ))
+        for query, limit, expected in (
+            ("Disney", 100, ["Disney Channel LLC", "Another Disney Fund", "The Walt Disney Co."]),
+            ("Disney", 2, ["Disney Channel LLC", "Another Disney Fund"]),
+            ("Walt Disney Company", 100, ["The Walt Disney Co."]),
+        ):
+            with self.subTest(query=query, limit=limit):
+                response = self.client.get(
+                    "/v1/filter-options/acquirer", query_string={"query": query, "limit": limit}
+                )
+                self.assertEqual(response.get_json()["options"], expected)
+
     def test_company_picker_matches_literal_prefixes(self):
         with self.app.app_context(), self.app_module.db.engine.begin() as conn:
             conn.execute(text(
                 "INSERT INTO agreement_filter_option_summary "
                 "(field_name, option_value, agreement_count) VALUES "
-                "('targets', 'T% Industries', 1), ('acquirers', 'A_! Holdings', 1)"
+                "('targets', 'X% Industries', 1), ('acquirers', 'Y_! Holdings', 1)"
             ))
         for field, prefix, expected in (
-            ("target", "T%", ["T% Industries"]),
-            ("acquirer", "A_", ["A_! Holdings"]),
-            ("acquirer", "A_!", ["A_! Holdings"]),
+            ("target", "X%", ["X% Industries"]),
+            ("acquirer", "Y_", ["Y_! Holdings"]),
+            ("acquirer", "Y_!", ["Y_! Holdings"]),
             ("target", "%", []),
         ):
             with self.subTest(field=field, prefix=prefix):
@@ -484,6 +503,14 @@ class ReferenceDataRoutesTests(MainRoutesTestCase):
         )
 
     def test_counsel_reference_list(self):
+        # Neither a firm with no link nor one named only on an unserved agreement (a4) is listed.
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO counsel (counsel_id, canonical_name, canonical_name_normalized) "
+                    "VALUES (8, 'Folded Spelling', 'folded spelling')"
+                )
+            )
         client = self.app.test_client()
         res = client.get("/v1/counsel")
         self.assertEqual(res.status_code, 200)
@@ -497,16 +524,8 @@ class ReferenceDataRoutesTests(MainRoutesTestCase):
                         "canonical_name": "Goodwin Procter",
                     },
                     {
-                        "counsel_id": 7,
-                        "canonical_name": "Simpson Thacher & Bartlett",
-                    },
-                    {
                         "counsel_id": 4,
                         "canonical_name": "Skadden, Arps, Slate, Meagher & Flom",
-                    },
-                    {
-                        "counsel_id": 6,
-                        "canonical_name": "Sullivan & Cromwell",
                     },
                     {
                         "counsel_id": 5,

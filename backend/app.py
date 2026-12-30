@@ -330,6 +330,8 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         db=db,
     )
     reference_data_deps = ReferenceDataDeps(
+        AgreementCounsel=AgreementCounsel,
+        Agreements=Agreements,
         Counsel=Counsel,
         NaicsSector=NaicsSector,
         NaicsSubSector=NaicsSubSector,
@@ -341,6 +343,7 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         TaxonomyL1=TaxonomyL1,
         TaxonomyL2=TaxonomyL2,
         TaxonomyL3=TaxonomyL3,
+        XML=XML,
         client=_r2_client,
         db=db,
     )
@@ -589,8 +592,20 @@ def _healthz() -> tuple[str, int]:
     return "ok", 200
 
 
+def _robots_txt() -> Response:
+    # These two crawlers run a page's scripts. These are the requests of an
+    # agreement page, which holds its text without them. Without the rule, a
+    # crawl of all agreements would keep the API awake for weeks. The
+    # taxonomy and the figures stay open, and so does the API for other agents.
+    rules = ["User-agent: Googlebot", "User-agent: Bingbot"]
+    for path in ("agreement-pages", "agreements/", "auth/", "page-views", "sections"):
+        rules.append(f"Disallow: /v1/{path}")
+    return Response("\n".join(rules) + "\n", mimetype="text/plain")
+
+
 def _register_app(target_app: Flask) -> None:
     _ = target_app.add_url_rule("/healthz", "healthz", _healthz, methods=["GET"])
+    _ = target_app.add_url_rule("/robots.txt", "robots_txt", _robots_txt, methods=["GET"])
     _register_error_handlers(target_app)
     _register_request_hooks(target_app)
     _register_blueprints(target_app)

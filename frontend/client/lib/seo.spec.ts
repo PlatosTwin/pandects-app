@@ -61,6 +61,20 @@ describe("client SEO update", () => {
     expect(jsonLd()).toBe(buildSeoPage("/about", "", origin).jsonLd);
   });
 
+  it("leaves the search policy of a served agreement alone", () => {
+    const path = "/agreements/0fda38e0-7c88-50ad-ae06-b69ce29d868e";
+    // The served address is the public one, whatever host shows the page.
+    document.head.innerHTML = buildSeoHtmlBlock({ ...buildSeoPage(path, "", ORIGIN), robots: "index,follow" });
+    document.title = "The deal";
+    for (const [address, search] of [[path, ""], [path, "?focusSectionUuid=x"], [path.toUpperCase().replace("/AGREEMENTS", "/agreements"), ""]]) {
+      applySeoForLocation(address, search);
+      expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("index,follow");
+      expect(document.title).toBe("The deal");
+    }
+    applySeoForLocation(`${path}/transaction-structure`);
+    expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex,follow");
+  });
+
   it("writes the 22 meta tags and the canonical link", () => {
     const head = headFor(buildSeoHtmlBlock(buildSeoPage("/", "", ORIGIN)));
     expect(head.querySelectorAll("meta")).toHaveLength(22);

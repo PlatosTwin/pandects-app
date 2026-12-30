@@ -19,7 +19,8 @@ import SavedExcerpts from "./SavedExcerpts";
 
 const auth = vi.hoisted(() => ({ id: "reader" as string | null }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
-vi.mock("@/components/favorites/api", () => ({
+vi.mock("@/components/favorites/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/favorites/api")>()),
   fetchAgreementMetadataBatch: vi.fn(async () => ({})),
   fetchSectionDetailsBatch: vi.fn(async () => ({})),
 }));
@@ -449,6 +450,18 @@ describe("Saved excerpts", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("gives an unsaved note back when a refresh finds that the excerpt was removed", async () => {
+    const { client } = renderPage();
+    render(<Toaster />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit note" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Ask about the escrow" } });
+    vi.mocked(api.listFavorites).mockResolvedValue([]);
+    await act(() => client.invalidateQueries({ queryKey: keys.favorites.excerpts("reader") }));
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByText(/The item was removed from Favorites\. Your note was:/).textContent).toContain("Ask about the escrow");
+    expect(screen.getByRole("button", { name: "Copy note" })).toBeTruthy();
   });
 
   it("keeps the text for copying when another tab removed the excerpt", async () => {

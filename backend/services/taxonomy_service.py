@@ -12,12 +12,14 @@ setting the taxonomy routes use for ``Cache-Control``).
 
 from __future__ import annotations
 
+import logging
 import threading
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import Any, Literal, TypeVar, cast
 
-from sqlalchemy import Select, and_, distinct, func, select, tuple_, union_all
+from sqlalchemy import Column, MetaData, Select, String, Table, and_, distinct, func, select, tuple_, union_all
+from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.caching import TtlStore, request_cached, ttl_cached, unverified_dump_request
 from backend.extensions import db
@@ -27,6 +29,7 @@ from backend.services.filtering import (
     join_indexed_label_sections,
 )
 from backend.models.main_db import (
+    MAIN_SCHEMA_TOKEN,
     TAXONOMY_TTL_SECONDS,
     XML,
     Agreements,
@@ -46,6 +49,8 @@ from backend.models.main_db import (
     database_cache_scope,
     xml_latest_ok_filter,
 )
+
+logger = logging.getLogger(__name__)
 
 TaxonomyKind = Literal["clauses", "tax_clauses"]
 
@@ -102,6 +107,46 @@ def taxonomy_total_note(kind: TaxonomyKind = "clauses") -> str:
         f"agreements have {labels} labels. total_count counts {records}, not agreements, so do not divide "
         "it by that number."
     )
+
+
+_SECTION_LABELS = Table(
+    "section_taxonomy_labels",
+    MetaData(),
+    Column("section_uuid", String),
+    Column("concept_id", String),
+    Column("quote", String),
+    Column("superseded_by", String),
+    schema=MAIN_SCHEMA_TOKEN,
+)
+
+
+def label_quotes(section_uuids: Collection[str], standard_ids: Collection[str]) -> dict[str, list[str]]:
+    """The words of each section that its labels rest on, for the labels in ``standard_ids``.
+
+    The words only place an excerpt, so a failed or slow read gives no words and does not raise.
+    """
+    if not section_uuids or not standard_ids:
+        return {}
+    labels = _SECTION_LABELS.c
+    query = (
+        select(labels.section_uuid, labels.quote)
+        .where(
+            labels.section_uuid.in_(section_uuids),
+            labels.concept_id.in_(standard_ids),
+            labels.superseded_by.is_(None),
+            labels.quote.is_not(None),
+        )
+    )
+    quotes: dict[str, list[str]] = defaultdict(list)
+    try:
+        for section_uuid, quote in db.session.execute(query, execution_options={"max_statement_time": 2.0}):
+            quotes[section_uuid].append(quote)
+    except SQLAlchemyError:
+        # The failed statement leaves the session unusable, and the search still needs it.
+        db.session.rollback()
+        logger.warning("label_quotes_failed", exc_info=True)
+        return {}
+    return dict(quotes)
 
 
 _T = TypeVar("_T")
@@ -419,6 +464,7 @@ __all__ = [
     "cached_reference_value",
     "clear_reference_caches",
     "iter_taxonomy_nodes",
+    "label_quotes",
     "names_tax_representation",
     "standard_id_labels",
     "tax_clause_taxonomy_clause_counts",
