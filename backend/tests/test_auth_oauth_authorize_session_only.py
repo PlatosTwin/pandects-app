@@ -281,6 +281,32 @@ class OAuthAuthorizeSessionOnlyTests(unittest.TestCase):
         self.assertEqual(res.status_code, 200, res.get_json())
         self.assertEqual(res.get_json()["status"], "authenticated")
 
+    def test_an_expired_terms_prompt_starts_again_only_through_the_authorization_page(self) -> None:
+        client, _prompt = self._browser_with_an_open_terms_prompt()
+
+        with patch("backend.routes.auth.cookies._ZITADEL_PENDING_COOKIE_MAX_AGE", -1):
+            expired = self._post(client, _FINALIZE_PATH, _LEGAL)
+        self.assertEqual(expired.status_code, 400)
+        self.assertEqual(
+            expired.get_json(),
+            {
+                "error": "terms_prompt_expired",
+                "message": "This page expired. Please sign in again.",
+            },
+        )
+        # Nothing was accepted, so the page asks again. It sends no code to the app.
+        location = urlparse(self._authorize(client).headers["Location"])
+        self.assertEqual(location.path, "/login")
+        self.assertEqual(parse_qs(location.query)["terms"], ["required"])
+        self.assertEqual(self._post(client, _FINALIZE_PATH, _LEGAL).status_code, 200)
+        self.assertIn("code", parse_qs(urlparse(self._authorize(client).headers["Location"]).query))
+
+        # A signed-out browser gets no new prompt from the same address.
+        stranger = self.app.test_client()
+        location = urlparse(self._authorize(stranger).headers["Location"])
+        self.assertNotIn("terms", parse_qs(location.query))
+        self.assertIsNone(stranger.get_cookie("pdcts_zitadel_pending", path=_FINALIZE_PATH))
+
 
 if __name__ == "__main__":
     unittest.main()
