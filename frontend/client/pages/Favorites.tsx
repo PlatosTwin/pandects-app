@@ -36,6 +36,7 @@ import {
   fetchAgreementMetadataBatch,
   fetchSectionDetailsBatch,
 } from "@/components/favorites/api";
+import { refreshSavedIfGone } from "@/components/favorites/refresh-saved";
 import { belongsToProject, filterFavorites, hasActiveFilters, isFilter } from "@/components/favorites/helpers";
 import {
   EMPTY_FILTERS,
@@ -104,8 +105,12 @@ function AccountFavorites() {
     savedReturns,
   } = useFavorites();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [bulkProjectId, setBulkProjectId] = useState("");
-  const [bulkCopyProjectId, setBulkCopyProjectId] = useState("");
+  // A choice counts only while its project exists: another device can remove it.
+  const [moveChoice, setBulkProjectId] = useState("");
+  const [copyChoice, setBulkCopyProjectId] = useState("");
+  const existing = (id: string) => projects.some((project) => project.id === id) ? id : "";
+  const bulkProjectId = existing(moveChoice);
+  const bulkCopyProjectId = existing(copyChoice);
   const [bulkPending, setBulkPending] = useState(false);
   // Account changes remount this page. Never send the next batch as another user.
   const mounted = useRef(false);
@@ -198,7 +203,8 @@ function AccountFavorites() {
     savedReturns.favorites, favoritesQuery.isSuccess && !agreementQuery.isLoading && !loadingSections,
   );
   const [filter, setFilter] = useState<Filter>(initial?.filter ?? "all");
-  const [activeProjectId, setActiveProjectId] = useState<string | null>(initial?.activeProjectId ?? null);
+  const [openProjectId, setActiveProjectId] = useState<string | null>(initial?.activeProjectId ?? null);
+  const activeProjectId = openProjectId && projects.length > 0 ? existing(openProjectId) || null : openProjectId;
   const [filters, setFilters] = useState<FavoriteFilters>(initial?.filters ?? EMPTY_FILTERS);
   // A deal that is no longer available (null) is settled: a retry cannot find it.
   const incompleteFilter = hasActiveFilters({ ...filters, tagIds: [] })
@@ -339,6 +345,7 @@ function AccountFavorites() {
       }
       return true;
     } catch (error) {
+      refreshSavedIfGone(queryClient, error);
       if (mounted.current) {
         const reason = errorMessage(error, "Please try again.");
         toast({

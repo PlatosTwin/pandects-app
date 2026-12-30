@@ -1,4 +1,5 @@
 import { useDroppable } from "@dnd-kit/core";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { ChevronDown, Folder, Pencil, Plus, Trash2 } from "lucide-react";
 
@@ -16,6 +17,7 @@ import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog"
 import { TagSwatch } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { CatalogStatus } from "./CatalogStatus";
+import { refreshSavedIfGone } from "./refresh-saved";
 import { restoreFocus } from "@/lib/restore-focus";
 import { changedLabel, isNameSubmitKey, MAX_PROJECT_NAME_LENGTH } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
@@ -79,6 +81,7 @@ export function ProjectSidebar({
   onProjectDeleted: (projectId: string, reassignProjectId: string) => void;
 }) {
   const { toast } = useToast();
+  const client = useQueryClient();
   const { createProject, updateProject, removeProject } = useFavorites();
   const [newName, setNewName] = useState("");
   const [newColor, setNewColor] = useState<TagColor>("blue");
@@ -135,6 +138,7 @@ export function ProjectSidebar({
       await updateProject(editing.id, patch);
       cancelEdit();
     } catch (error) {
+      refreshSavedIfGone(client, error);
       toast({ title: "Couldn't update project", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setBusy(false);
@@ -167,6 +171,7 @@ export function ProjectSidebar({
       }
       setPendingDelete(null);
     } catch (error) {
+      refreshSavedIfGone(client, error);
       toast({ title: "Couldn't delete project", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setBusy(false);

@@ -16,6 +16,7 @@ import { NoteSaveError, UnsavedNote } from "@/components/favorites/NoteSaveError
 import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import { setFavoriteProjects } from "@/components/favorites/api";
 import { noteConflict } from "@/components/favorites/helpers";
+import { refreshSavedIfGone } from "@/components/favorites/refresh-saved";
 import { updateFavoriteInLists } from "@/components/favorites/update-favorite-in-lists";
 import { noteAfterFailure, patchNote, updateNoteDraft, warnUnsavedNote } from "@/components/favorites/use-note-draft";
 import {
@@ -507,6 +508,7 @@ function StarControl({
       toast({ title: "Saved" });
     } catch (error) {
       if (accountGone(noteDrafts, button)) return;
+      refreshSavedIfGone(client, error);
       const left = original.request !== openRequest.current;
       toast({
         title: addedTags ? "Tags added, but removal failed" : left ? "Couldn't save your changes to a favorite" : "Couldn't save",

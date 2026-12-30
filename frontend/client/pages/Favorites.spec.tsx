@@ -681,6 +681,65 @@ describe("Favorites page", () => {
     ]);
   });
 
+  const gone = (name: string) => new ApiError({ status: 404, code: "not_found", message: `One or more ${name} not found.` });
+
+  it("reads the lists again when a bulk action names an item that another device removed", async () => {
+    const tag = { id: "t", name: "Review", color: "amber" } as const;
+    api.listTags.mockResolvedValueOnce([tag]).mockResolvedValueOnce([tag]);
+    api.listFavorites
+      .mockResolvedValueOnce(["a", "b"].map(id => fav({ id, item_uuid: id })))
+      .mockResolvedValue([fav({ id: "b", item_uuid: "b" })]);
+    api.bulkUpdateFavoriteTags.mockRejectedValueOnce(gone("favorites")).mockResolvedValueOnce({
+      favorite_ids: ["b"], action: "add", tag_ids: ["t"], updated: 1, tags_by_favorite: { b: [tag] },
+    });
+    await renderPage();
+    fireEvent.click(screen.getByLabelText("Select all visible favorites"));
+    fireEvent.click(screen.getByText("Apply/remove tags"));
+    fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(await screen.findByText("1 selected")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(api.bulkUpdateFavoriteTags.mock.calls).toEqual([
+      [["a", "b"], ["t"], "add"], [["b"], ["t"], "add"],
+    ]));
+  });
+
+  it("drops a chosen tag that another device removed", async () => {
+    api.listFavorites.mockResolvedValue([fav({})]);
+    api.listTags.mockResolvedValueOnce([{ id: "t", name: "Review", color: "amber" }]);
+    api.bulkUpdateFavoriteTags.mockRejectedValueOnce(gone("tags"));
+    await renderPage();
+    fireEvent.click(screen.getByLabelText("Select all visible favorites"));
+    fireEvent.click(screen.getByText("Apply/remove tags"));
+    fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+    const apply = screen.getByRole("button", { name: "Apply" });
+    fireEvent.click(apply);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Review" })).toBeNull());
+    await waitFor(() => expect(apply.getAttribute("aria-disabled")).toBe("true"));
+    fireEvent.click(apply);
+    expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledOnce();
+  });
+
+  it("clears the chosen destination when its project is gone", async () => {
+    const project = { id: "p1", name: "Work", color: "blue", sort_order: 0, is_default: true, created_at: null } as const;
+    api.listFavorites.mockResolvedValue([fav({})]);
+    api.listFavoriteProjects.mockResolvedValueOnce([project, { ...project, id: "p2", name: "Old" }]).mockResolvedValueOnce([project]);
+    api.bulkMoveFavorites.mockRejectedValueOnce(gone("projects"));
+    await renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /^Old/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^All projects/ }));
+    fireEvent.click(screen.getByLabelText("Select all visible favorites"));
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+    fireEvent.keyDown(screen.getByLabelText("Move selected favorites to project"), { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name: "Old" }));
+    const move = screen.getByRole("button", { name: "Move" });
+    fireEvent.click(move);
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Old/ })).toBeNull());
+    expect(move.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(move);
+    expect(api.bulkMoveFavorites).toHaveBeenCalledOnce();
+  });
+
   it("loads current rows when a tag is renamed before the initial list arrives", async () => {
     const original = { id: "t", name: "Review", color: "amber" } as const;
     const updated = { ...original, name: "Reviewed" };
