@@ -82,7 +82,7 @@ _PER_TOOL: dict[str, dict[str, str]] = {
     },
     "search_sections": {
         "standard_id": (
-            "ma.* clause-family ids (suggest_clause_families, get_clause_taxonomy). Parents include "
+            "ma.* clause-family ids (suggest_clause_families). Parents include "
             "descendants; interpretation lists unknown ids. Labels cover part of the agreements."
         ),
         "text_query": (
@@ -93,7 +93,7 @@ _PER_TOOL: dict[str, dict[str, str]] = {
         "metadata": "Extra fields. url: SEC filing.",
         "include_xml": "Include full section XML (large).",
         "include_snippet": "Add a snippet, matched_terms and monetary_values to each result.",
-        "snippet_focus_terms": "Default: text_query terms.",
+        "snippet_focus_terms": "Default: text_query, else the words behind the label.",
         "snippet_max_chars": "120-1200 (default 400).",
     },
     "search_tax_clauses": {
