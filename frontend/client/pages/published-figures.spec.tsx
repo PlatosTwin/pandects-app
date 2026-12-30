@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ComponentType } from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import About from "./About";
 import AgreementIndex from "./AgreementIndex";
+import Landing from "./Landing";
 import Leaderboards from "./Leaderboards";
 import TrendsAnalyses from "./TrendsAnalyses";
 
@@ -71,4 +72,21 @@ it("keeps the chart control, and repeats every failed request with one press", a
   expect(first.size).toBe(3);
   // The button goes away, and the keyboard keeps its place.
   await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("main")));
+});
+
+it("keeps the figures of the front page, with one note and one button for all failed requests", async () => {
+  open(Landing);
+  await vi.waitFor(() => expect(screen.getAllByText(/The latest figures did not load. These are from the \w+ \d+, 2\d{3} release/)).toHaveLength(1));
+  const paths = () => vi.mocked(fetch).mock.calls.map(([url]) => new URL(String(url instanceof Request ? url.url : url)).pathname);
+  const all = new Set(["/v1/agreements-deal-types-summary", "/v1/changelog", "/v1/dumps"]);
+  await vi.waitFor(() => expect(new Set(paths())).toEqual(all));
+  await vi.waitFor(() => expect(screen.queryByText(/Loading/)).toBeNull());
+  expect(screen.queryByText(/unavailable/i)).toBeNull();
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/^\d+,\d{3} M&A agreements$/);
+  expect(screen.getByRole("slider", { name: "Agreements filed through year" })).toBeTruthy();
+  expect(within(screen.getByRole("table", { name: "Bulk releases" })).getAllByRole("row")).toHaveLength(4);
+  expect(screen.getByText(/\d (GB|MB)/)).toBeTruthy();
+  vi.mocked(fetch).mockClear().mockReturnValue(new Promise(() => {}));
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await vi.waitFor(() => expect(new Set(paths())).toEqual(all));
 });

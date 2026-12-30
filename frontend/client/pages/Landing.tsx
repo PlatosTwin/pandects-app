@@ -7,11 +7,12 @@ import { BulkReleases } from "@/components/landing/BulkReleases";
 import { BROWSE_DEALS_HREF, DOCS_HOME_URL, DOCS_MCP_SETUP_URL } from "@/components/navigation-links";
 import { ActionLink } from "@/components/ActionLink";
 import { ErrorBoundary, ErrorRecoveryButton } from "@/components/ErrorBoundary";
-import { useAgreementDealTypesSummary, useDumps } from "@/hooks/use-insights";
+import { PublishedFiguresNote } from "@/components/PublishedFiguresNote";
+import { useAgreementDealTypesSummary, useChangelog, useDumps } from "@/hooks/use-insights";
 import { filingYearTotals } from "@shared/filing-years";
 import { trackEvent } from "@/lib/analytics";
 import { formatDateValue, formatDumpSize, formatNumber } from "@/lib/format-utils";
-import { published } from "@/lib/published-release";
+import { published, publishedDumps } from "@/lib/published-release";
 import { prefersReducedMotion } from "@/lib/scroll";
 import "./Landing.css";
 
@@ -138,10 +139,16 @@ export default function Landing() {
 
 export function LandingPage({ example }: { example: ReactElement }) {
   const deals = useAgreementDealTypesSummary();
-  const { dumps, isLoading: loadingDumps } = useDumps();
+  const { dumps: liveDumps, isLoading: loadingDumps, error: dumpsError } = useDumps();
+  const changelog = useChangelog();
+  const lostDumps = Boolean(dumpsError) && liveDumps.length === 0;
+  const dumps = lostDumps ? publishedDumps ?? [] : liveDumps;
+  // The release built into the page stands in for each answer that did not come.
+  const outdated = published
+    && ((deals.error && !deals.data) || lostDumps || (changelog.isError && !changelog.data));
   // Store the filing year across refreshes. A null cutoff follows the newest year.
   const [cutoff, setCutoff] = useState<number | null>(null);
-  const points = deals.data ? filingYearTotals(deals.data.years) : deals.error ? [] : published?.filingYears ?? [];
+  const points = deals.data ? filingYearTotals(deals.data.years) : published?.filingYears ?? [];
   const years = points.map(([year, processed]) => ({ year, processed }));
   const loadingYears = !deals.data && !deals.error && years.length === 0;
   const chosen = years.findIndex((row) => row.year === cutoff);
@@ -199,6 +206,7 @@ export function LandingPage({ example }: { example: ReactElement }) {
               <span className="landing-placeholder" aria-hidden="true" />
             )}
           </div>
+          {outdated && <div className="pt-4"><PublishedFiguresNote /></div>}
         </div>
         <DataAccess size={dumps[0]?.size_bytes} loading={loadingDumps} />
       </SplitIntro>
