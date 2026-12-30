@@ -62,6 +62,21 @@ afterEach(() => {
   vi.mocked(useIsMobile).mockReturnValue(false);
 });
 
+it("announces the number of matches while a person types", () => {
+  renderTree();
+  const status = screen.getByRole("status");
+  const type = (value: string) => fireEvent.change(screen.getByRole("textbox"), { target: { value } });
+  expect(status.textContent).toBe("");
+  type("debt");
+  expect(status.textContent).toBe("1 match");
+  type("e");
+  expect(status.textContent).toMatch(/^[2-9] matches$/);
+  type("zzz");
+  expect(status.textContent).toBe("0 matches");
+  type("");
+  expect(status.textContent).toBe("");
+});
+
 describe("leafIdsOf", () => {
   it("collects leaf ids at any depth, and a leaf is its own id", () => {
     expect(leafIdsOf(TREE.Termination).sort()).toEqual(["t-breach", "t-outside"]);

@@ -325,6 +325,10 @@ export function NestedCheckboxTree({
         ) : null}
       </div>
 
+      <p role="status" className="sr-only">
+        {searchTerm.trim() ? (hits.length === 1 ? "1 match" : `${hits.length} matches`) : ""}
+      </p>
+
       <div id={listId} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
         {searchTerm.trim() ? (
           hits.length === 0 ? (
