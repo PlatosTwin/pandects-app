@@ -1558,7 +1558,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
             self._sqlite_text_search(),
             patch.object(sections_service, "fulltext_slot", slot),
             patch.object(sections_service, "_hydrate_section_rows", fetch_details),
-            patch.object(sections_service, "_count_with_timeout_fallback") as count,
+            patch.object(sections_service, "_section_total_count") as count,
         ):
             for mode in ("all_terms", "any_terms"):
                 path = f"/v1/sections?text_query=termination+fee&text_match_mode={mode}&standard_id=s1&standard_id=s2"

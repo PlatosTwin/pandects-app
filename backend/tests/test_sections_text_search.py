@@ -877,14 +877,14 @@ class StatementTimeoutTests(unittest.TestCase):
 
 
 class SectionExactCountCacheTests(unittest.TestCase):
-    def test_timeout_estimate_smaller_than_the_returned_page_is_only_a_bound(self) -> None:
+    def test_a_timed_out_count_leaves_only_a_bound(self) -> None:
         for mode in ("exact", "auto"):
             with self.subTest(mode=mode):
                 query = _chained_query()
                 query.all.return_value = [{}] * 6
                 deps = _service_deps(query)
                 args = _parsed_args(text_query="sample", page=3, page_size=5, count_mode=mode)
-                with patch("backend.services.sections_service._count_with_timeout_fallback", return_value=(1, False)):
+                with patch("backend.services.sections_service.budgeted_exact_count", return_value=None):
                     response = run_sections(deps, ctx=_CTX, parsed_args=args)
                 self.assertEqual(response["count_metadata"]["method"], "filtered_lower_bound")
                 self.assertEqual(response["count_metadata"]["planning_reliability"], "low")
@@ -895,7 +895,7 @@ class SectionExactCountCacheTests(unittest.TestCase):
             with self.subTest(mode=mode):
                 deps = _service_deps(_chained_query())
                 args = _parsed_args(text_query="sample", page=3, page_size=5, count_mode=mode)
-                with patch("backend.services.sections_service._count_with_timeout_fallback", return_value=(100, False)):
+                with patch("backend.services.sections_service.budgeted_exact_count", return_value=None):
                     response = run_sections(deps, ctx=_CTX, parsed_args=args)
                 self.assertEqual(response["total_count"], 0)
                 self.assertTrue(response["total_count_is_approximate"])
@@ -904,7 +904,7 @@ class SectionExactCountCacheTests(unittest.TestCase):
     def test_past_end_without_text_still_limits_count_duration(self) -> None:
         deps = _service_deps(_chained_query())
         args = _parsed_args(page=1000000, page_size=5, count_mode="auto")
-        with patch("backend.services.sections_service._count_with_timeout_fallback", return_value=(None, False)) as counted:
+        with patch("backend.services.sections_service.budgeted_exact_count", return_value=None) as counted:
             response = run_sections(deps, ctx=_CTX, parsed_args=args)
         counted.assert_called_once()
         self.assertEqual(response["count_metadata"]["method"], "filtered_lower_bound")
@@ -1147,10 +1147,9 @@ class PhrasePlanRaceTests(unittest.TestCase):
                 with (
                     patch("backend.services.sections_service.expand_taxonomy_standard_ids_cached", return_value=("example",)),
                     patch("backend.services.sections_service.standard_id_filter_expr", return_value=True),
-                    patch("backend.services.sections_service.estimated_query_row_count", return_value=57),
                 ):
                     response = run_sections(deps, ctx=_CTX, parsed_args=args)
-                self.assertEqual(response["total_count"], 57)
+                self.assertEqual(response["count_metadata"]["method"], "filtered_lower_bound")
                 self.assertTrue(response["has_next"])
                 self.assertTrue(response["total_count_is_approximate"])
                 self.assertEqual(deps.db.session.rollback.call_count, 2)
@@ -1438,14 +1437,13 @@ class FulltextInterruptedTests(unittest.TestCase):
                 query.all.return_value = [{}] * 6
                 deps = _service_deps(query)
                 deps._cached_exact_query_count.side_effect = _fts_interrupted()
-                with patch("backend.services.sections_service.estimated_query_row_count", return_value=None):
-                    response = run_sections(
-                        deps,
-                        ctx=_CTX,
-                        parsed_args=_parsed_args(
-                            text_query="consideration effect", page_size=5, count_mode=mode
-                        ),
-                    )
+                response = run_sections(
+                    deps,
+                    ctx=_CTX,
+                    parsed_args=_parsed_args(
+                        text_query="consideration effect", page_size=5, count_mode=mode
+                    ),
+                )
                 self.assertEqual(response["count_metadata"]["method"], "filtered_lower_bound")
                 self.assertTrue(response["has_next"])
 
