@@ -10,8 +10,13 @@ import { formatDate } from "@/lib/format-utils";
 import { AUTH_WAKEUP_MESSAGE } from "@/lib/auth-wake";
 import { DOCS_HOME_URL } from "@/components/navigation-links";
 
+/** Where focus goes when a key dialog closes and its row is gone. */
+export const NEW_KEY_BUTTON_ID = "new-api-key";
+
 const API_KEY_DELETE_ICON_BUTTON_CLASS =
   "h-9 w-9 shrink-0 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive";
+
+const keyLabel = (key: ApiKeySummary) => `${key.name ?? "Untitled key"} (${key.prefix})`;
 
 type ApiKeysCardProps = {
   apiKeysPending: boolean;
@@ -81,16 +86,17 @@ export function ApiKeysCard({
           >
             Refresh
           </FocusableButton>
-          <Button
+          <FocusableButton
+            id={NEW_KEY_BUTTON_ID}
             onClick={() => {
               setNewKeyName("");
               setCreateKeyDialogOpen(true);
             }}
-            disabled={apiKeysPending || accountDataLoading || accountDataBootstrapping}
+            inactive={apiKeysPending || accountDataLoading || accountDataBootstrapping}
             className="w-full sm:w-auto"
           >
             New key
-          </Button>
+          </FocusableButton>
         </div>
       </div>
 
@@ -159,6 +165,7 @@ export function ApiKeysCard({
                           variant="outline"
                           size="sm"
                           onClick={() => openRevokeDialog(k)}
+                          aria-label={`Revoke ${keyLabel(k)}`}
                           disabled={apiKeysPending}
                           className="flex-1"
                         >
@@ -172,7 +179,7 @@ export function ApiKeysCard({
                           onClick={() => openPermanentDeleteDialog(k)}
                           disabled={apiKeysPending}
                           title="Delete API key permanently"
-                          aria-label="Delete API key permanently"
+                          aria-label={`Delete API key permanently: ${keyLabel(k)}`}
                         >
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </Button>
@@ -229,7 +236,7 @@ export function ApiKeysCard({
                           onClick={() => openPermanentDeleteDialog(k)}
                           disabled={apiKeysPending}
                           title="Delete API key permanently"
-                          aria-label="Delete API key permanently"
+                          aria-label={`Delete API key permanently: ${keyLabel(k)}`}
                         >
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </Button>
@@ -281,6 +288,7 @@ export function ApiKeysCard({
                             variant="outline"
                             size="sm"
                             onClick={() => openRevokeDialog(k)}
+                            aria-label={`Revoke ${keyLabel(k)}`}
                             disabled={apiKeysPending}
                           >
                             Revoke
@@ -293,7 +301,7 @@ export function ApiKeysCard({
                             onClick={() => openPermanentDeleteDialog(k)}
                             disabled={apiKeysPending}
                             title="Delete API key permanently"
-                            aria-label="Delete API key permanently"
+                            aria-label={`Delete API key permanently: ${keyLabel(k)}`}
                           >
                             <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </Button>
@@ -337,7 +345,7 @@ export function ApiKeysCard({
                           onClick={() => openPermanentDeleteDialog(k)}
                           disabled={apiKeysPending}
                           title="Delete API key permanently"
-                          aria-label="Delete API key permanently"
+                          aria-label={`Delete API key permanently: ${keyLabel(k)}`}
                         >
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </Button>

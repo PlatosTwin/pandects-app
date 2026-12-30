@@ -4,7 +4,8 @@ import { useFavorites, type NoteDraft, type NoteDraftStore } from "@/contexts/Fa
 import { toast } from "@/hooks/use-toast";
 import { isApiError } from "@/lib/api/client";
 import { patchFavorite, type Favorite } from "@/lib/favorites-api";
-import { noteConflict, restoreFocus } from "./helpers";
+import { restoreFocus } from "@/lib/restore-focus";
+import { noteConflict } from "./helpers";
 import { updateFavoriteInLists } from "./update-favorite-in-lists";
 
 export function updateNoteDraft(store: NoteDraftStore, id: string, next?: NoteDraft) {

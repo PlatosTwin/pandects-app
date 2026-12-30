@@ -1,5 +1,5 @@
 import { FormEvent, useId, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -76,9 +76,14 @@ export function NewPasswordForm({
         ) : null}
       </div>
       <div className="pt-1">
-        <Button type="submit" disabled={submitting || disabled} className="min-w-40 px-6">
+        <FocusableButton
+          type="submit"
+          disabled={disabled}
+          inactive={submitting}
+          className="min-w-40 px-6"
+        >
           {submitLabel}
-        </Button>
+        </FocusableButton>
       </div>
     </form>
   );
