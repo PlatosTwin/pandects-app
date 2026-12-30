@@ -278,7 +278,7 @@ class SectionRoutesTests(MainRoutesTestCase):
         body, statements = self._capture_statements(
             "/v1/sections?standard_id=s1&standard_id=multi&count_mode=exact&page=1&page_size=1"
         )
-        counts = [s for s in statements if "count(" in s.lower()]
+        counts = [s for s in statements if "count(distinct" in s.lower()]
         self.assertEqual(len(counts), 2, statements)
         for statement in counts:
             self.assertRegex(statement, r"FROM (\w+\.)?latest_sections_search_standard_ids JOIN (\w+\.)?latest_sections_search ")
@@ -470,7 +470,7 @@ class SectionRoutesTests(MainRoutesTestCase):
                 )
                 self.assertEqual((body["total_count"], body["count_metadata"]["method"]), (total, "query_count"))
                 self.assertEqual(body["total_agreement_count"], 2 if total == 6 else 1)
-                counts = [s for s in statements if "count(" in s.lower()]
+                counts = [s for s in statements if "count(distinct" in s.lower()]
                 self.assertEqual(len(counts), 2, statements)
                 for statement in counts:
                     self.assertRegex(statement, r"^SELECT count\(DISTINCT (\w+\.)?latest_sections_search_standard_ids\.")

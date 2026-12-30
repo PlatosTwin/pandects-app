@@ -104,9 +104,6 @@ function Response({ item }: { item: ApiItem }) {
             >
               {`${code} - ${statusLabel(code)}`}
             </span>
-            <span className="openapi-explorer__response-example-chip">
-              Example
-            </span>
           </div>
         )}
       </div>

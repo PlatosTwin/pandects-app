@@ -19,7 +19,7 @@ from typing import Any, Literal, TypeVar, cast
 
 from sqlalchemy import Select, and_, distinct, func, select, tuple_, union_all
 
-from backend.core.caching import TtlStore, request_cached, unverified_dump_request
+from backend.core.caching import TtlStore, request_cached, ttl_cached, unverified_dump_request
 from backend.extensions import db
 from backend.services.filtering import (
     agreement_is_public_eligible_expr,
@@ -41,6 +41,7 @@ from backend.models.main_db import (
     TaxonomyL1,
     TaxonomyL2,
     TaxonomyL3,
+    agreement_latest_xml_join_condition,
     clause_section_join_condition,
     database_cache_scope,
     xml_latest_ok_filter,
@@ -51,16 +52,57 @@ TaxonomyKind = Literal["clauses", "tax_clauses"]
 # The branch of the tax taxonomy that holds the tax representations.
 _TAX_REPRESENTATIONS_ID = "tax.nav.reps"
 
+def _labeled_agreements_key(kind: TaxonomyKind, /) -> tuple[str, ...]:
+    return (*database_cache_scope(), kind)
+
+
+@ttl_cached(3600, key=_labeled_agreements_key, max_keys=4, require_dump=True)
+def labeled_agreement_uuids(kind: TaxonomyKind, /) -> frozenset[str]:
+    """The served agreements that a filter on this taxonomy can return.
+
+    The two taxonomies differ by the labeled agreements that have no tax clause.
+    """
+    # GROUP BY reads one index entry per agreement. EXISTS would read all 900,000 labels.
+    if kind == "tax_clauses":
+        labeled = (
+            db.session.query(Clauses.agreement_uuid, Clauses.xml_version)
+            .filter(Clauses.module == "tax")
+            .group_by(Clauses.agreement_uuid, Clauses.xml_version)
+            .subquery()
+        )
+        matches = and_(labeled.c.agreement_uuid == Agreements.agreement_uuid, labeled.c.xml_version == XML.version)
+    else:
+        labels = LatestSectionsSearchStandardId
+        labeled = db.session.query(labels.agreement_uuid).group_by(labels.agreement_uuid).subquery()
+        matches = labeled.c.agreement_uuid == Agreements.agreement_uuid
+    rows = (
+        db.session.query(Agreements.agreement_uuid)
+        .join(XML, agreement_latest_xml_join_condition())
+        .join(labeled, matches)
+        .filter(agreement_is_public_eligible_expr(cast(Any, Agreements)))
+        .all()
+    )
+    return frozenset(cast(str, agreement_uuid) for (agreement_uuid,) in rows)
+
+
 TAXONOMY_COVERAGE_NOTE = (
     "Taxonomy labels cover part of the agreements. A taxonomy filter returns only labeled "
     "agreements, so a missing result does not mean that the clause is absent."
 )
-
-# ``interpretation.notes`` of a search that filters by ``standard_id`` (REST and MCP).
-TAXONOMY_FILTER_NOTES = (
-    "Taxonomy filters reflect clause-family assignments and may act as proxies for broader legal concepts.",
-    TAXONOMY_COVERAGE_NOTE,
+TAXONOMY_PROXY_NOTE = (
+    "Taxonomy filters reflect clause-family assignments and may act as proxies for broader legal concepts."
 )
+
+
+def taxonomy_total_note(kind: TaxonomyKind = "clauses") -> str:
+    """The coverage note of a search whose total counts sections or tax clauses."""
+    labels, records = ("tax clause", "tax clauses") if kind == "tax_clauses" else ("clause-family", "sections")
+    return (
+        f"{TAXONOMY_COVERAGE_NOTE} Over all years and deals, {len(labeled_agreement_uuids(kind)):,} searchable "
+        f"agreements have {labels} labels. total_count counts {records}, not agreements, so do not divide "
+        "it by that number."
+    )
+
 
 _T = TypeVar("_T")
 
@@ -367,10 +409,12 @@ def tax_clause_taxonomy_clause_counts() -> dict[str, int]:
 
 
 __all__ = [
-    "TAXONOMY_COVERAGE_NOTE",
-    "TAXONOMY_FILTER_NOTES",
     "TAXONOMY_TTL_SECONDS",
     "TaxonomyKind",
+    "TAXONOMY_COVERAGE_NOTE",
+    "TAXONOMY_PROXY_NOTE",
+    "labeled_agreement_uuids",
+    "taxonomy_total_note",
     "build_taxonomy_tree",
     "cached_reference_value",
     "clear_reference_caches",

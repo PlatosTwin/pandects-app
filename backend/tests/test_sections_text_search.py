@@ -248,6 +248,27 @@ class CompileBooleanTextQueryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             compile_boolean_text_query("it’s", "phrase")
 
+    def test_every_kind_of_apostrophe_and_quote_matches_the_others(self) -> None:
+        from backend.services.snippets import focused_snippet, text_match_patterns, text_match_snippet
+
+        marks = "'‘’‛′ʼ"
+        for typed in marks:
+            query = f"arm{typed}s length"
+            self.assertEqual(compile_boolean_text_query(query, "all_terms"), "+arm +length")
+            for printed in marks:
+                printed_text = f"at Arm{printed}s-Length terms"
+                with self.subTest(typed=typed, printed=printed):
+                    self.assertTrue(_phrase_found(query, printed_text.casefold()))
+                    for mode, found in (("phrase", [f"Arm{printed}s-Length"]), ("all_terms", [f"Arm{printed}s", "Length"])):
+                        _, matched = text_match_snippet(
+                            printed_text, patterns=text_match_patterns(query, mode), max_chars=120
+                        )
+                        self.assertEqual(matched, found)
+        self.assertFalse(_phrase_found("arm's length", "the arms length"))
+        for typed, printed_text in (('"Fee"', "the “Fee” means"), ("“Fee”", 'the "Fee" means'), ("arm's", "at arm’s length")):
+            with self.subTest(focus=typed):
+                self.assertEqual(focused_snippet(printed_text, focus_terms=[typed], max_chars=120)[1], [typed])
+
     def test_phrase_pattern_preserves_order_and_supports_prefixes(self) -> None:
         for normalized_text, found in (
             ("a material, adverse effect", True),
@@ -357,6 +378,31 @@ class AccentTests(unittest.TestCase):
                 pattern = list(statement.params.values())[-1]
                 self.assertTrue(pattern.startswith(r"\b"), pattern)
                 self.assertNotIn("[[:<:]]", pattern)
+
+    def test_the_excerpt_shows_the_place_with_the_most_terms(self) -> None:
+        from backend.services.snippets import text_match_patterns, text_match_snippet
+
+        filler = "Other words of the section stand here. " * 20
+        for name, query, text, shown in (
+            ("both words close together", "ticking fee",
+             f"A fee is due. {filler}The Ticking Fee starts on day 60. {filler}The ticking fee ends.",
+             ["Ticking", "Fee"]),
+            ("the first of two such places", "ticking fee",
+             f"{filler}A first fee, ticking daily. {filler}The Ticking Fee.", ["ticking", "fee"]),
+            ("words that are always far apart", "ticking fee",
+             f"A fee. {filler}One fee. {filler}A clock is ticking. {filler}Last fee.", ["ticking"]),
+            ("one word", "fee", f"{filler}A Fee. {filler}The fee.", ["Fee"]),
+        ):
+            for mode in ("all_terms", "any_terms"):
+                with self.subTest(name, mode=mode):
+                    snippet, matched = text_match_snippet(
+                        text, patterns=text_match_patterns(query, mode), max_chars=160
+                    )
+                    self.assertLessEqual(len(snippet), 166)
+                    for word in shown:
+                        self.assertIn(word, snippet)
+                        self.assertIn(word, matched)
+                    self.assertEqual(len(matched), len(query.split()))
 
     def test_the_excerpt_shows_and_names_the_accented_match(self) -> None:
         from backend.services.snippets import text_match_patterns, text_match_snippet
@@ -944,6 +990,9 @@ class SectionExactCountCacheTests(unittest.TestCase):
         self.assertEqual(response["total_count"], 7)
         self.assertFalse(response["total_count_is_approximate"])
         self.assertNotIn("total_agreement_count", response)
+        notes = cast(dict[str, list[str]], response["interpretation"])["notes"]
+        self.assertIn("The count of agreements timed out", notes[-1])
+        self.assertFalse([note for note in notes if note.startswith("Counts were computed exactly")])
 
     def test_exact_count_mode_memoizes_section_and_agreement_counts(self) -> None:
         query = _chained_query()
@@ -1169,6 +1218,7 @@ class PhrasePlanRaceTests(unittest.TestCase):
                 with (
                     patch("backend.services.sections_service.expand_taxonomy_standard_ids_cached", return_value=("example",)),
                     patch("backend.services.sections_service.standard_id_filter_expr", return_value=True),
+                    patch("backend.services.sections_service.taxonomy_total_note", return_value=""),
                 ):
                     response = run_sections(deps, ctx=_CTX, parsed_args=args)
                 self.assertEqual(response["count_metadata"]["method"], "filtered_lower_bound")

@@ -38,6 +38,9 @@ _BOOTSTRAP_SHA256 = "c6bb780060dce0ce4c6564ced53f1672fcd27480626c6b7276db1d1051f
 DUMPS_CACHE_TTL_SECONDS = int(os.environ.get("DUMPS_CACHE_TTL_SECONDS", "300"))
 DUMPS_MANIFEST_CACHE_TTL_SECONDS = int(os.environ.get("DUMPS_MANIFEST_CACHE_TTL_SECONDS", "1800"))
 _DUMPS_MANIFEST_CACHE_MAX_KEYS = 256
+# How long a failed listing answers for later requests, so an outage does not make
+# each of them wait for the R2 timeouts.
+DUMPS_FAIL_TTL_SECONDS = 60
 # The restore script drains this cache before changing the database.
 DUMP_VERSION_CACHE_TTL_SECONDS = min(30, int(os.environ.get("DUMP_VERSION_CACHE_TTL_SECONDS", "30")))
 # How long to back off after a failed fetch. Without this, an outage of the
@@ -158,17 +161,27 @@ def _read_dump_manifest(client: object, bucket: str, key: str) -> dict[str, obje
     return cast(dict[str, object], parsed_data) if isinstance(parsed_data, dict) else {}
 
 
-@ttl_cached(DUMPS_CACHE_TTL_SECONDS, key=_single_slot)
-def dump_list_cached(deps: ReferenceDataDeps) -> list[dict[str, object]]:
-    """Newest-first dump entries built from the R2 `dumps/` listing."""
+@ttl_cached(DUMPS_CACHE_TTL_SECONDS, key=_single_slot, retry_none_after=DUMPS_FAIL_TTL_SECONDS)
+def dump_list_cached(deps: ReferenceDataDeps) -> list[dict[str, object]] | None:
+    """Newest-first dump entries built from the R2 `dumps/` listing.
+
+    None when R2 is unavailable and no earlier listing is cached. A server without R2
+    keys has no dumps, so its list is empty.
+    """
     client = deps.client
     if client is None:
         return []
     s3_client = client
     paginator = s3_client.get_paginator("list_objects_v2")
-    pages: Iterable[dict[str, object]] = paginator.paginate(
-        Bucket=deps.R2_BUCKET_NAME, Prefix="dumps/"
-    )
+    try:
+        # The paginator reads R2 as it goes. Read every page here, where a failure is caught.
+        pages: list[dict[str, object]] = list(
+            paginator.paginate(Bucket=deps.R2_BUCKET_NAME, Prefix="dumps/")
+        )
+    except Exception:
+        # The exception text can carry R2 endpoint and key details; keep it in the logs.
+        logger.warning("dump_listing_failed", exc_info=True)
+        return None
 
     dumps_map: dict[str, dict[str, str]] = {}
     for page in pages:
@@ -336,6 +349,7 @@ def attach_dump_version_header(response: Response) -> Response:
 
 __all__ = [
     "DUMPS_CACHE_TTL_SECONDS",
+    "DUMPS_FAIL_TTL_SECONDS",
     "DUMPS_MANIFEST_CACHE_TTL_SECONDS",
     "DUMP_VERSION_CACHE_TTL_SECONDS",
     "DUMP_VERSION_FAILURE_TTL_SECONDS",

@@ -1523,7 +1523,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
                     }
                     self.assertEqual(matched, {"a1": "Societe Generale", "a2": "Société Générale"})
 
-    def test_search_requires_the_literal_apostrophe_before_pagination_and_counts(self):
+    def test_straight_and_curly_apostrophes_match_each_other_and_nothing_else(self):
         self._seed_text_search_rows()
         self.addCleanup(self._clear_text_search_rows)
         with self.app.app_context(), self.app_module.db.engine.begin() as conn:
@@ -1544,13 +1544,15 @@ class AgreementRoutesTests(MainRoutesTestCase):
             for endpoint in ("sections", "search/agreements"):
                 for mode, query, expected in (
                     ("all_terms", "borrower’s consent", ["a2"]),
-                    ("all_terms", "borrower's consent", []),
+                    ("all_terms", "borrower's consent", ["a2"]),
+                    ("all_terms", "borrower’s O’Neil's", ["a2"]),
                     ("all_terms", "borrower’s O'Nei*", ["a2"]),
-                    ("all_terms", "borrower’s O'Neil’s", []),
-                    ("any_terms", "borrower’s", ["a2"]),
-                    ("any_terms", "borrower's def*", ["a1"]),
+                    ("all_terms", "borrower's lender's", []),
+                    ("any_terms", "borrower's", ["a2"]),
+                    ("any_terms", "lender's def*", ["a1"]),
                     ("any_terms", "borrower’s defer", ["a2", "a1"]),
                     ("phrase", "borrower’s consent", ["a2"]),
+                    ("phrase", "borrower's consent requires o’neil's", ["a2"]),
                 ):
                     with self.subTest(endpoint=endpoint, mode=mode, query=query):
                         params = {"text_query": query, "text_match_mode": mode, "count_mode": "exact"}
@@ -1559,7 +1561,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
                         self.assertEqual(response.status_code, 200, body)
                         self.assertEqual([row["agreement_uuid"] for row in body["results"]], expected)
                         self.assertEqual(body["total_count"], len(expected))
-                        if endpoint == "search/agreements" and query == "borrower’s consent" and mode == "all_terms":
+                        if endpoint == "search/agreements" and query == "borrower's consent":
                             preview = body["results"][0]["matched_sections"][0]
                             self.assertEqual(preview["matched_terms"], ["Borrower’s", "consent"])
 
@@ -1789,6 +1791,9 @@ class AgreementRoutesTests(MainRoutesTestCase):
                 self.assertEqual(res.status_code, status)
                 if status == 422:
                     self.assertIn("text_query", json.dumps(res.get_json()).lower())
+                    # The site offers "Try again" for this 422 only, and knows it by these words
+                    # (isSearchTimeout in frontend/client/hooks/use-search.ts).
+                    self.assertIn("within the time limit", res.get_json()["message"])
 
     def test_search_agreements_text_count_falls_back_to_lower_bound(self):
         self._seed_text_search_rows()

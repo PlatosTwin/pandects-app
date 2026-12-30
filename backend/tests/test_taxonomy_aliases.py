@@ -253,12 +253,39 @@ class TaxonomyAliasTests(unittest.TestCase):
                 first_fit = matches[0]["fit"] if matches else None
                 self.assertEqual(is_canonical, first_fit == "canonical", (taxonomy, concept))
 
+    def test_a_word_of_a_longer_label_is_not_a_direct_fit(self) -> None:
+        for concept, expected in (
+            ("damages", "ma.damages_waiver"),
+            ("vote", "ma.approval.force_the_vote"),
+            ("remedies", "ma.regulatory.remedies"),
+            ("antitrust efforts", "ma.regulatory.antitrust_filings"),
+        ):
+            with self.subTest(concept=concept):
+                matches = suggest(concept, "clauses")
+                self.assertEqual(matches[0]["standard_id"], expected)
+                self.assertNotIn("canonical", [match["fit"] for match in matches])
+                self.assertEqual(shared._taxonomy_coverage(matches)[0], "proxy")
+        self.assertEqual(
+            [match["standard_id"] for match in suggest("stockholder vote", "clauses") if match["fit"] == "canonical"],
+            ["ma.rep.required_vote"],
+        )
+
+    def test_the_concept_notes_agree_with_the_suggestions(self) -> None:
+        from backend.mcp.tools import _concept_notes_payload
+
+        notes = [note for note in _concept_notes_payload() if note["representation"] == "taxonomy_assignment"]
+        self.assertGreaterEqual(len(notes), 6)
+        for note in notes:
+            concept = cast(str, note["concept"])
+            with self.subTest(concept=concept):
+                self.assertEqual(suggest(concept, "clauses")[0]["fit"], note["canonical_or_proxy"])
+
     def test_a_group_without_labels_is_not_suggested(self) -> None:
         self.assertNotIn(
             "ma.nav.covenants.tax", [match["standard_id"] for match in suggest("tax matters", "clauses")]
         )
         self.assertNotEqual(shared._taxonomy_coverage(suggest("tax matters", "clauses"))[0], "canonical")
-        self.assertEqual(suggest("tax matters", "tax_clauses")[0]["fit"], "canonical")
+        self.assertEqual(suggest("transfer taxes", "tax_clauses")[0]["fit"], "canonical")
 
     def test_the_groups_without_labels_are_the_groups_without_children(self) -> None:
         groups: set[str] = set()

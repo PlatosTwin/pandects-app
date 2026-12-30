@@ -162,6 +162,7 @@ _SEARCH_AGREEMENTS_ROW_FIELDS = (
     "url",
     "pandects_url",
     "verified",
+    "transaction_price_total",
     "section_count",
     "target_counsel",
     "acquirer_counsel",
