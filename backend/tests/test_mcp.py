@@ -2222,6 +2222,18 @@ class McpTests(McpFixtureCase):
                 heuristics = result["interpretation"]["heuristics_used"]
                 self.assertEqual(heuristics, [] if query == "2021" else ["prefix_name_match"])
 
+    def test_counsel_catalog_omits_a_firm_on_no_served_agreement(self):
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO counsel (counsel_id, canonical_name, canonical_name_normalized) "
+                    "VALUES (99, 'Wachtell Folded Spelling', 'wachtell folded spelling')"
+                )
+            )
+        body = self._call_tool("get_counsel_catalog", {"query": "Wachtell"}).get_json()
+        names = [row["canonical_name"] for row in body["result"]["structuredContent"]["counsel"]]
+        self.assertEqual(names, ["Wachtell, Lipton, Rosen & Katz"])
+
     def test_counsel_query_finds_the_usual_forms_of_a_firm_name(self):
         firms = {
             "Paul, Weiss, Rifkind, Wharton & Garrison": ("Paul Weiss", "paul, weiss", "PAUL WEISS LLP", "Rifkind Wharton"),
@@ -2239,6 +2251,13 @@ class McpTests(McpFixtureCase):
                     conn.execute(
                         text("DELETE FROM counsel WHERE counsel_id = :id" if delete else
                              "INSERT INTO counsel (counsel_id, canonical_name, canonical_name_normalized) VALUES (:id, :name, :name)"),
+                        {"id": 900 + index} if delete else {"id": 900 + index, "name": name},
+                    )
+                    # The catalog lists only firms on a served agreement.
+                    conn.execute(
+                        text("DELETE FROM agreement_counsel WHERE counsel_id = :id" if delete else
+                             "INSERT INTO agreement_counsel (agreement_uuid, side, position, raw_name, counsel_id) "
+                             "VALUES ('a1', 'target', :id, :name, :id)"),
                         {"id": 900 + index} if delete else {"id": 900 + index, "name": name},
                     )
 
