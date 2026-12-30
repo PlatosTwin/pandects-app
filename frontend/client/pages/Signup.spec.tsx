@@ -28,6 +28,7 @@ const api = vi.hoisted(() => ({
   loginWithPassword: vi.fn(),
 }));
 vi.mock("@/lib/auth-api", () => api);
+vi.mock("@/lib/session-api", () => api);
 vi.mock("@/lib/auth-wake", () => ({
   prewarmAuthBackend: vi.fn(),
   isAuthWakeupError: () => false,

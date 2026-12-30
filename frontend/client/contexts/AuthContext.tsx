@@ -16,7 +16,7 @@ import { isApiError, onRefusedChange } from "@/lib/api/client";
 import { writeLocalStorage } from "@/lib/storage";
 import type { AuthUser } from "@/lib/auth-types";
 import { clearSessionToken, getSessionToken } from "@/lib/auth-session";
-import { fetchMe, logoutSession } from "@/lib/auth-api";
+import { fetchMe, logoutSession } from "@/lib/session-api";
 import { authSessionTransport } from "@/lib/auth-transport";
 import { isAuthWakeupError, withAuthWakeRetry } from "@/lib/auth-wake";
 
