@@ -654,11 +654,11 @@ unreleased:
   tables: [sections]
 - type: data
   severity: notable
-  summary: 'Deal details checked against their sources: 1,377 values changed in 1,205 agreements, and better sources in 4,019 more.'
+  summary: 'Deal details checked against their sources: 1,382 values changed in 1,209 agreements, and better sources in 4,017 more.'
   details: >
     We compared dates, prices and party details with the sources stored beside them and
     reviewed the cases that did not agree or that had only the agreement or an old quote as a source.
-    We changed, filled or cleared 791 announcement dates, 77 closing dates, 472 price values (150 of
+    We changed, filled or cleared 791 announcement dates, 77 closing dates, 477 price values (150 of
     them were empty), 10 deal statuses, and 27 values for purpose, industry, private equity
     ownership, public status or type of consideration.
 
@@ -673,8 +673,9 @@ unreleased:
     For private targets, the cash part now includes assumed or repaid debt when the parties announced
     a price that includes debt and a source prints each other part or rules it out. Where no source
     does, the cash part stays as it was or empty, so the parts can add up to less than the total.
-    Other price values changed from the amount paid at closing to the amount agreed at signing, or
-    because a share count included shares that receive nothing. The parts can add up to slightly
+    Other price values changed from the amount paid at closing to the amount agreed at signing,
+    because a share count included shares that receive nothing, or because the cash part for a
+    public target included debt. The parts can add up to slightly
     more than the total when the parties announced a rounded total.
 
     We also replaced about 2,200 older quotes for price values with a quote that prints the value, or
