@@ -4,6 +4,7 @@ import {
   useSensor,
   useSensors,
   type Announcements,
+  type CollisionDetection,
   type DragEndEvent,
 } from "@dnd-kit/core";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -60,6 +61,19 @@ import { IS_SERVER_RENDER } from "@/lib/query-client";
 import { returnFocusTo } from "@/lib/restore-focus";
 import { updateFavoriteList } from "@/lib/update-favorite-list";
 import { keys } from "@/lib/query-keys";
+
+/**
+ * The project that shows under the pointer, behind the dragged row. The rules of
+ * dnd-kit compare boxes: they prefer a taller project, and they also find one
+ * that is scrolled out of the list.
+ */
+const projectUnderPointer: CollisionDetection = ({ droppableContainers, pointerCoordinates }) => {
+  if (!pointerCoordinates) return [];
+  const top = document
+    .elementsFromPoint(pointerCoordinates.x, pointerCoordinates.y)
+    .find((element) => !element.closest("[data-saved-row]"));
+  return droppableContainers.filter(({ node }) => top && node.current?.contains(top)).map(({ id }) => ({ id }));
+};
 
 const EMPTY_AGREEMENTS: Partial<Record<string, AgreementMetadata | null>> = {};
 const EMPTY_SECTIONS: Record<string, SectionDetails | null> = {};
@@ -449,7 +463,7 @@ function AccountFavorites() {
   };
 
   return (
-    <DndContext sensors={sensors} onDragEnd={handleDragEnd} accessibility={{ announcements: NO_ANNOUNCEMENTS }}>
+    <DndContext sensors={sensors} collisionDetection={projectUnderPointer} onDragEnd={handleDragEnd} accessibility={{ announcements: NO_ANNOUNCEMENTS }}>
       <AccountShell
         title="Favorites"
         actions={

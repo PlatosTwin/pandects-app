@@ -3,7 +3,7 @@ import { Activity, createElement } from "react";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { Favorite } from "@/lib/favorites-api";
 
@@ -407,11 +407,16 @@ describe("Favorites page", () => {
     fireEvent.click(await screen.findByText("Work"));
     const handle = screen.getByTitle("Drag to project");
     const target = screen.getByText(name).closest("button");
-    // jsdom has no layout. Give the real drag sensor a row and a distinct drop target.
+    // jsdom has no layout. Give the real drag sensor a row, a drop target under the
+    // pointer, and a taller project below it that the dragged row covers more.
+    const taller = screen.getByText(name === "Archive" ? "Personal" : "Archive").closest("button");
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
       if (this === target) return new DOMRect(100, 100, 120, 40);
-      return this.contains(handle) ? new DOMRect(300, 100, 120, 40) : new DOMRect();
+      if (this === taller) return new DOMRect(100, 140, 120, 80);
+      return this.contains(handle) ? new DOMRect(300, 100, 120, 160) : new DOMRect();
     });
+    document.elementsFromPoint = () => [handle, target!.firstElementChild!, target!, document.body];
+    onTestFinished(() => { Reflect.deleteProperty(document, "elementsFromPoint"); });
     fireEvent.pointerDown(handle, { isPrimary: true, button: 0, clientX: 310, clientY: 110 });
     fireEvent.pointerMove(document, { clientX: 295, clientY: 110 });
     fireEvent.pointerMove(document, { clientX: 110, clientY: 110 });
@@ -429,6 +434,37 @@ describe("Favorites page", () => {
     expect(rows?.[0].project_ids).toEqual(move ? [projectId] : ["p1", "p2"]);
     // A screen reader hears the toast, never the internal ids of the drag.
     expect(document.body.textContent).not.toMatch(/draggable item f|droppable area/i);
+  });
+
+  it("moves nothing when a drop is over a project that is scrolled out of the list", async () => {
+    api.listFavorites.mockResolvedValue([fav({ project_ids: ["p1"] })]);
+    api.listFavoriteProjects.mockResolvedValueOnce(["Personal", "Work"].map((name, i) => ({
+      id: `p${i + 1}`, name, color: "blue", sort_order: i, is_default: !i, created_at: null,
+    })));
+    api.bulkMoveFavorites.mockClear();
+    await renderPage();
+    const expand = screen.queryByRole("button", { name: "Expand projects" });
+    if (expand) fireEvent.click(expand);
+    const handle = await screen.findByTitle("Drag to project");
+    const hidden = (await screen.findByText("Work")).closest("button");
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this === hidden) return new DOMRect(100, 10, 120, 40);
+      return this.contains(handle) ? new DOMRect(300, 100, 120, 40) : new DOMRect();
+    });
+    // The site header shows at this point.
+    document.elementsFromPoint = () => [handle, document.body];
+    onTestFinished(() => { Reflect.deleteProperty(document, "elementsFromPoint"); });
+    fireEvent.pointerDown(handle, { isPrimary: true, button: 0, clientX: 310, clientY: 110 });
+    fireEvent.pointerMove(document, { clientX: 295, clientY: 110 });
+    fireEvent.pointerMove(document, { clientX: 110, clientY: 20 });
+    fireEvent.pointerUp(document, { clientX: 110, clientY: 20 });
+    const clicked = vi.fn();
+    document.body.addEventListener("click", clicked, { once: true });
+    await waitFor(() => {
+      fireEvent.click(document.body);
+      expect(clicked).toHaveBeenCalled();
+    });
+    expect(api.bulkMoveFavorites).not.toHaveBeenCalled();
   });
 
   it("keeps the drag handle away from the keyboard and screen readers", async () => {
