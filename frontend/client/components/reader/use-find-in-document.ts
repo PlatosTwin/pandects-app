@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { RefObject } from "react";
 import { clearTop, readerViewport } from "@/lib/scroll";
-import { typedText } from "@/lib/normalized-matches";
+import { searchText } from "@/lib/normalized-matches";
 import {
   FIND_CONTINUATION_ATTR,
   FIND_CURRENT_ATTR,
@@ -31,13 +31,9 @@ interface UseFindInDocumentOptions {
 
 export type FindInDocumentState = ReturnType<typeof useFindInDocument>;
 
-function normalize(query: string) {
-  return typedText(query).trim().replace(/\s+/g, " ").toLowerCase();
-}
-
 function isDuplicate(term: FindTerm, terms: FindTerm[]) {
-  const query = normalize(term.query);
-  return !!query && terms.some((other) => other.id !== term.id && normalize(other.query) === query);
+  const query = searchText(term.query);
+  return !!query && terms.some((other) => other.id !== term.id && searchText(other.query) === query);
 }
 
 /** Returns false when the hit is in view already. */
@@ -136,7 +132,7 @@ export function useFindInDocument({
   }, [activeId, settled]);
 
   const applied = appliedTerms[0]?.id === activeId ? appliedTerms[0] : undefined;
-  const key = applied ? applied.id + ":" + normalize(applied.query) : "";
+  const key = applied ? applied.id + ":" + searchText(applied.query) : "";
   const [tally, setTally] = useState({ key: "", count: 0, index: -1 });
   const current = useRef<HTMLElement[]>([]);
   const topOffsetRef = useRef(topOffset);

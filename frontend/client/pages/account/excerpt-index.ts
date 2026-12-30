@@ -3,6 +3,7 @@ import type { AgreementMetadata, SectionDetails } from "@/components/favorites/t
 import { isExcerptLocation, regionNames } from "@/components/reader/excerpt-location";
 import type { Favorite } from "@/lib/favorites-api";
 import { formatDateValue } from "@/lib/format-utils";
+import { searchText } from "@/lib/normalized-matches";
 
 export type GroupBy = "agreement" | "date" | "clause";
 
@@ -77,7 +78,7 @@ export function groupExcerpts(
   clauseIds: string[],
   search: string,
 ) {
-  const term = search.trim().toLowerCase();
+  const term = searchText(search);
   const groups = new Map<string, ExcerptRow[]>();
   let count = 0;
   let repeated = false;
@@ -86,7 +87,7 @@ export function groupExcerpts(
     const types = clauseIds.length ? row.types.filter((id) => clauseIds.includes(id)) : row.types;
     if (!types.length) continue;
     if (term && ![row.source, row.title, row.quote, row.fav.note, ...row.types.map((id) => labels[id])]
-      .some((text) => text?.toLowerCase().includes(term))) continue;
+      .some((text) => text && searchText(text).includes(term))) continue;
     count++;
     const keys = groupBy === "clause" ? types :
       [groupBy === "date" ? row.date : row.fav.agreement_uuid ?? row.fav.id];
