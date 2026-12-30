@@ -356,6 +356,20 @@ describe("SearchResultsTable (sections)", () => {
     ]);
   });
 
+  it("keeps an open group open when the user becomes known", () => {
+    const props: SearchResultsTableProps = {
+      searchResults: Array.from({ length: 5 }, (_, i) => section({ section_uuid: `s${i}`, section_title: `Section ${i}.1 Term` })),
+      startPosition: 1, selectedResults: new Set(), onToggleResultSelection: vi.fn(), clauseTypePathByStandardId: {},
+      getAgreementHref: () => "/", onOpenAgreement: vi.fn(), signInHref: "/account",
+    };
+    const { rerender } = wrap(<SearchResultsTable {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Show \d+ more sections/ }));
+    const list = screen.getByRole("list", { name: "Section results" });
+    rerender(<MemoryRouter><SearchResultsTable {...props} userId="reader" /></MemoryRouter>);
+    expect(screen.getByRole("list", { name: "Section results" })).toBe(list);
+    expect(screen.getByRole("button", { name: /^Hide \d+ more sections/ })).toBeTruthy();
+  });
+
   it("shows the section title as the headline with deal context on one meta line", () => {
     renderSections([section({ section_uuid: "1" })]);
     expect(screen.getByRole("heading", { name: "Section 7.08 Further Action" })).toBeTruthy();
