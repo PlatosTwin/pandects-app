@@ -8,8 +8,6 @@ name: Agreement Pages
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ agreement-pages ]  # TEMPORARY: measure it before the merge
 
 concurrency:
   group: agreement-pages
@@ -24,7 +22,7 @@ env:
 jobs:
   write:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: write  # start the deploy

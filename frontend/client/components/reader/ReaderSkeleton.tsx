@@ -8,10 +8,10 @@ export function ServedAgreement({ html, onRetry }: { html: string; onRetry: () =
   return (
     <>
       {/* Google and Bing see this line too, because they do not call the API. It must not read like an error page. */}
-      <p role="status" data-nosnippet="" className="app-frame flex items-center gap-3 py-3 text-sm text-muted-foreground">
+      <div role="status" data-nosnippet="" className="app-frame flex items-center gap-3 py-3 text-sm text-muted-foreground">
         The full text did not load.
         <Button variant="outline" size="sm" onClick={onRetry}>Try again</Button>
-      </p>
+      </div>
       <ServedHtml id="served-page" html={html} />
     </>
   );
