@@ -42,7 +42,12 @@ for (const type of ["text/plain", "text/markdown", "application/yaml"]) {
 // The text copies of the guides stay out of search results. The guides
 // themselves, robots.txt and the sitemap carry no such header.
 const robotsMap = config.match(/^map \$uri \$text_copy_x_robots_tag \{([^}]*)\}/m)?.[1] ?? "";
-const robotsRules = [...robotsMap.matchAll(/^\s*(\S+) (\S+);$/gm)].map(([, key, value]) => [key, value]);
+const robotsRules = robotsMap.trim().split("\n").map((line) => {
+  // Fail on any form this check cannot read, so that no rule goes unchecked.
+  const rule = line.trim().match(/^(default|~\^\S+|\/\S+) (noindex|"");$/);
+  assert.ok(rule, `Unexpected robots map line: ${line}`);
+  return rule.slice(1);
+});
 assert.deepEqual(robotsRules.at(-1), ["default", '""']);
 assert.match(server, /^\s*add_header X-Robots-Tag \$text_copy_x_robots_tag;/m);
 const robotsTag = (uri) =>

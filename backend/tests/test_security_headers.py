@@ -38,6 +38,11 @@ class SecurityHeaderTests(AuthDbTestCase):
         self.assertEqual(res.headers.get("X-Content-Type-Options"), "nosniff")
         self.assertEqual(res.headers.get("X-Frame-Options"), "DENY")
 
+    def test_openapi_spec_stays_out_of_search_results(self) -> None:
+        res = self.app.test_client().get("/openapi.json")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.headers.get("X-Robots-Tag"), "noindex")
+
     def test_error_responses_carry_csp(self) -> None:
         res = self.app.test_client().get("/v1/does-not-exist")
         self.assertEqual(res.status_code, 404)

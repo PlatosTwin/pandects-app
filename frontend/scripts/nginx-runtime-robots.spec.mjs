@@ -96,8 +96,8 @@ describe("nginx.conf runtime route robots headers", () => {
     expect(staticSources).toEqual([...runtimeManifestPaths].sort());
   });
 
-  it("keeps the text reference for tools out of search results", () => {
-    for (const uri of ["/llms.txt", "/llms.txt?v=1", "/openapi.yaml"]) {
+  it("keeps text copies out of search results", () => {
+    for (const uri of ["/llms.txt", "/llms.txt?v=1", "/openapi.yaml", "/legal/terms.md", "/legal/archive/a.md"]) {
       expect(mapValue(map, uri), uri).toBe("noindex");
     }
   });
