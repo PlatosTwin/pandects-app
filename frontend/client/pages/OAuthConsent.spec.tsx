@@ -177,6 +177,23 @@ describe("OAuthConsent", () => {
     expect(url.searchParams.get("state")).toBe("test-state");
   });
 
+  it("offers a sign-in that returns to the request when the session ended", async () => {
+    registration("Codex MCP", ["https://codex.example.com/callback"]);
+    authApi.grantOAuthConsent.mockRejectedValue(
+      new ApiError({ status: 401, message: "Sign in required." }),
+    );
+    renderConsent();
+    fireEvent.click(await screen.findByText("Allow"));
+    const link = await screen.findByRole("link", { name: "Sign in" });
+    expect(link.closest("[role=alert]")?.textContent).toContain(
+      "Your session ended. Sign in to return to this request.",
+    );
+    const url = new URL(link.getAttribute("href") ?? "");
+    expect(url.pathname).toMatch(/\/v1\/auth\/oauth\/authorize$/);
+    expect(Object.fromEntries(url.searchParams)).toEqual(baseParams);
+    expect(assigned).toBeNull();
+  });
+
   it("Allow records consent for the redirect URI, then replays /authorize", async () => {
     registration("Codex MCP", ["https://codex.example.com/callback"]);
     authApi.grantOAuthConsent.mockResolvedValue({ status: "granted" });
