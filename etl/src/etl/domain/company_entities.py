@@ -25,7 +25,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Set
 from dataclasses import dataclass
 from datetime import date
 from typing import Literal
@@ -521,7 +521,7 @@ _JOINED_RECORDS = {(uuid, identity): kept for uuid, identity, kept in SAME_RECOR
 
 
 def _join_groups(
-    latest: Mapping[str, str], ciks_of_name: Mapping[str, set[int]], unsafe: set[str]
+    latest: Mapping[str, str], ciks_of_name: Mapping[str, set[int]], unsafe: Set[str]
 ) -> tuple[dict[str, str], Callable[[str], str]]:
     """Each listed identity's kept identity, and how a listed name is read today.
 
