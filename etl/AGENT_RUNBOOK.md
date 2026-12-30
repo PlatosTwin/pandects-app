@@ -242,7 +242,7 @@ SET l.section_standard_ids = COALESCE(s.section_standard_id_gold_label, s.sectio
 
 Then check out commit `f13cea72`, the last one that reads the legacy label column, run `refresh --apply` for the summaries there, and stay on it: later code reads only `section_standard_id` and clears the legacy ids at its next search refresh. The columns can stay wide. `legacy_taxonomy_bak_20261226_xml` holds the old `standardId` attributes, one JSON map per XML row; `set_section_standard_ids` in `utils/served_taxonomy.py` writes them back. A sections step or a later publish puts the new ids in again.
 
-### 11. Deal metadata and counsel
+### 11. Deal metadata, counsel, companies and law firms
 
 This step does not wait for the taxonomy step. Counsel is read from the notices section: the `ma.notices` taxonomy label finds it when the agreement has labels, else a section titled as notices.
 
@@ -274,14 +274,64 @@ A null reason closes the field. To fill it later, for example when a price that 
 
 Judge, validate and apply as usual. Apply fills only empty fields and removes the reason of each field it fills; the other reasons keep their dates.
 
-Then link the parties to standard companies (see "Company entities" in `ARCHITECTURE.md`). Run the dry run first and apply it:
+#### Companies and law firms
+
+This is a required part of every ingest, and it runs after the deal details, because the links come from the party names. The company and law firm pages are built from these rows, so a company stored twice or a firm under two spellings splits its deals.
+
+Link the parties to standard companies (see "Company entities" in `ARCHITECTURE.md`). Run the dry run first and apply it:
 
 ```bash
 .venv/bin/python -m etl.agent companies load --result W/companies_dry.json
 .venv/bin/python -m etl.agent companies load --apply --result W/companies.json
 ```
 
-Read the new names in this run for one that two companies now share and that SEC numbers do not show (a spin-off or a buyer that took the old name). Add each to `SHARED_NAME_KEYS` in `domain/company_entities.py` and load again. A company that was sold and is still the same company goes in `CONTINUING_NAME_KEYS`. A party that is the filer under an earlier or later name goes in `_REVIEWED_FORMER_NAMES`; add only the same legal entity, never a parent or a subsidiary. A new reverse merger goes in `REVERSE_MERGERS`, and a SPAC whose name does not say so goes in `OTHER_SHELLS`. A number that passed to another business by some other route goes in `EARLIER_NAMES`, with the old name (all in `domain/going_public.py`). Merger agreements of a SPAC name a "Trust Account", which finds the ones to add. A company stored twice goes in `domain/same_company.py`, after a reading of both rows. Read every entry the load names in `unmatched_joins`: its deals changed since it was listed.
+Then do the three readings below. After any change to a list, load again.
+
+**1. Listed joins that no longer match.** `unmatched_joins` in the result names the entries of `domain/same_company.py` that match no row, because their deals changed. Read each against the current rows, then correct or remove it.
+
+**2. Companies of this run.** Replace `SINCE` in this query. It lists each party of the run with its company and the number of links that company has in all:
+
+```bash
+../bin/mariadb-read "SELECT c.name, c.identity_key, l.method, l.raw_name, a.filing_date, (SELECT COUNT(*) FROM agreement_company x WHERE x.company_id = c.company_id) AS links FROM agreement_company l JOIN company c ON c.company_id = l.company_id JOIN agreements a ON a.agreement_uuid = l.agreement_uuid WHERE a.ingested_date >= 'SINCE' ORDER BY c.name, a.filing_date"
+```
+
+A company whose links all come from this run is new. Search `company` for its distinctive word, to find a row that is the same company. A company stored twice goes in `domain/same_company.py`, after a reading of both rows; a parent and its subsidiary stay apart.
+
+Also read for one name that two companies now share and that SEC numbers do not show (a spin-off or a buyer that took the old name). Add each to `SHARED_NAME_KEYS` in `domain/company_entities.py` and load again. A company that was sold and is still the same company goes in `CONTINUING_NAME_KEYS`. A party that is the filer under an earlier or later name goes in `_REVIEWED_FORMER_NAMES`; add only the same legal entity, never a parent or a subsidiary. A new reverse merger goes in `REVERSE_MERGERS`, and a SPAC whose name does not say so goes in `OTHER_SHELLS`. A number that passed to another business by some other route goes in `EARLIER_NAMES`, with the old name (all in `domain/going_public.py`). Merger agreements of a SPAC name a "Trust Account", which finds the ones to add.
+
+**3. New law firms.** This query lists the firms that only this run's agreements name:
+
+```bash
+../bin/mariadb-read "SELECT c.counsel_id, c.canonical_name, c.canonical_name_normalized, COUNT(*) AS links, MIN(x.raw_name) AS printed FROM counsel c JOIN agreement_counsel x ON x.counsel_id = c.counsel_id JOIN agreements a ON a.agreement_uuid = x.agreement_uuid GROUP BY c.counsel_id, c.canonical_name, c.canonical_name_normalized HAVING SUM(a.ingested_date >= 'SINCE') = COUNT(*) ORDER BY c.canonical_name"
+```
+
+Check each against `counsel` for an existing firm under another spelling, an office or a rename, and for two firms in one value. Never fold one firm into another across a merger. Fix a real case in `domain/counsel.py`. Each rule is keyed by the new row's `canonical_name_normalized`, copied exactly: a key typed from the printed name can do nothing, with no error.
+
+- **Same firm:** `_PREFERRED_DISPLAY_BY_NORMALIZED["<key of the new row>"] = "<canonical_name of the existing firm>"`.
+- **Two firms in one value:** `_MULTI_FIRM_SPLITS_BY_NORMALIZED["<key of the new row>"] = ["<first firm>", "<second firm>"]`.
+- **Only the shown name is wrong** (capitals, punctuation): a rule does not rename a stored row, so correct `counsel.canonical_name` as well.
+
+A new rule does not change stored links, so list the uuids of the agreements that name the firm in `W/counsel_rebuild.txt` and rebuild them. Then run the query again: the firm you fixed is gone from it. Its old row stays in `counsel` with no links, and the MCP counsel catalog still lists it, so name it in the report.
+
+```bash
+.venv/bin/python - W/counsel_rebuild.txt <<'EOF'
+import sys
+from pathlib import Path
+
+from etl.agent.runtime import build_runtime, writer_lock
+from etl.defs.i_tx_metadata_asset import _sync_counsel_mappings
+
+runtime = build_runtime("counsel_rebuild")
+with writer_lock(runtime.db, holder="counsel_rebuild"):
+    _sync_counsel_mappings(
+        context=runtime.context,
+        engine=runtime.db.get_engine(),
+        schema=runtime.db.database,
+        agreements_table=f"{runtime.db.database}.agreements",
+        agreement_uuids=Path(sys.argv[1]).read_text().split(),
+    )
+EOF
+```
 
 ### 12. Reader index and summary data
 
@@ -296,7 +346,7 @@ Read the new names in this run for one that two companies now share and that SEC
 .venv/bin/python -m etl.agent status --since SINCE --result W/status_final.json
 ```
 
-Done means every agreement in scope is `processed`, `invalid_agreement`, `retired_xml` or held by the pagination gate, and each remaining gate count is 0 or explained in the report. Every in-scope agreement must also have taxonomy labels (`taxonomy owed` is 0), or the report names the agreements still owed. Report: the counts by position, every agreement named "for the owner", every scan finding and what was done with it, the TypeSafe cost if known, and anything left. Commit the working folder.
+Done means every agreement in scope is `processed`, `invalid_agreement`, `retired_xml` or held by the pagination gate, and each remaining gate count is 0 or explained in the report. Every in-scope agreement must also have taxonomy labels (`taxonomy owed` is 0), or the report names the agreements still owed. The companies load has run after the last change to a deal value, a new dry run reports no changes and an empty `unmatched_joins`, and the companies and law firms of the run have been read. Report: the counts by position, every agreement named "for the owner", every scan finding and what was done with it, the TypeSafe cost if known, the companies and firms that the readings changed, and anything left. Commit the working folder.
 
 ## What each review folder holds
 
