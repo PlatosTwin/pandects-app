@@ -16,15 +16,17 @@ export function restoreFocus(find: () => HTMLElement | null | undefined) {
 }
 
 /**
- * A ref for a control, or a bar of controls, that goes away when it is used.
- * If it holds focus at that moment, focus goes to the element that `find` returns.
+ * A ref for a control, or a group of controls, that can go away while it holds focus.
+ * Focus then goes to the element that `find` returns. An open popover of the group counts
+ * as part of it, although Radix puts the popover elsewhere in the document.
  * `find` runs while the control is still on the page.
  */
 export function returnFocusTo(find: (removed: HTMLElement) => HTMLElement | null | undefined) {
   return (node: HTMLElement | null) => {
     if (!node) return;
     return () => {
-      if (!node.contains(document.activeElement)) return;
+      const popover = node.querySelector('[aria-haspopup="dialog"][aria-expanded="true"]');
+      if (!popover && !node.contains(document.activeElement)) return;
       const target = find(node);
       restoreFocus(() => target);
     };

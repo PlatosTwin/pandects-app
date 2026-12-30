@@ -21,6 +21,7 @@ import { useToast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/api/client";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { indexClauseTypeLabels } from "@/lib/clause-type-index";
+import { returnFocusTo } from "@/lib/restore-focus";
 import { cn } from "@/lib/utils";
 import {
   bulkUpdateFavoriteTags,
@@ -186,6 +187,8 @@ export function FavoriteRow({
       id: fav.id,
       data: { favoriteId: fav.id, projectId: fav.project_id },
     });
+  // Removing a tag can take the row out of the current filter.
+  const toNextRow = useMemo(() => returnFocusTo(() => besideSavedRow(fav.id)), [fav.id]);
   const style = {
     transform: CSS.Translate.toString(transform),
   };
@@ -201,7 +204,7 @@ export function FavoriteRow({
         isDragging && "z-10 bg-card opacity-90 shadow-overlay ring-2 ring-primary",
       )}
     >
-      <div className="relative p-4">
+      <div ref={toNextRow} className="relative p-4">
         <div className="min-w-0 space-y-2">
           <div className="flex flex-wrap items-center gap-1.5 tabular-nums sm:pr-36">
             {/* For a pointer only. "Move to project" does the same job from the keyboard. */}

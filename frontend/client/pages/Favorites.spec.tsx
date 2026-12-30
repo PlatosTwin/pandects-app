@@ -437,6 +437,35 @@ describe("Favorites page", () => {
     expect(handle.tabIndex).toBe(-1);
   });
 
+  it.each(["Remove tag Review", "Edit tags"])("moves focus to the next row when %s takes a row out of the filter", async (control) => {
+    const tag = { id: "t", name: "Review", color: "blue", created_at: null } as const;
+    api.listTags.mockResolvedValueOnce([tag]);
+    api.listFavorites.mockResolvedValue(["a", "b"].map(id => fav({ id, item_uuid: id, tags: [tag] })));
+    let finish!: () => void;
+    api.bulkUpdateFavoriteTags.mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({ action: "remove", tag_ids: ["t"], favorite_ids: ["a"], updated: 1, tags_by_favorite: { a: [] } });
+    }));
+    await renderPage();
+    fireEvent.click(screen.getByLabelText("Open filters"));
+    const filter = await screen.findByRole("button", { name: "Review" });
+    fireEvent.click(filter);
+    fireEvent.keyDown(filter, { key: "Escape" });
+    await screen.findByText("2 of 2 shown");
+    const press = (button: HTMLElement) => {
+      button.focus();
+      fireEvent.click(button);
+    };
+    press(screen.getAllByRole("button", { name: control })[0]);
+    if (control === "Edit tags") press(await screen.findByRole("button", { name: "Review", pressed: true }));
+    const [, next] = screen.getAllByRole("button", { name: "Remove favorite", hidden: true });
+    await waitFor(() => expect(api.bulkUpdateFavoriteTags).toHaveBeenCalled());
+    // The control goes at once and the row goes when the save is done.
+    await new Promise(resolve => setTimeout(resolve, 5));
+    await act(async () => finish());
+    await screen.findByText("1 of 2 shown");
+    await waitFor(() => expect(document.activeElement).toBe(next));
+  });
+
   it.each(["Clear", "Move"])("moves focus to the current tab when %s takes the bulk bar away", async (action) => {
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
     api.listFavorites.mockResolvedValue([fav({})]);
