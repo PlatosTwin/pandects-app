@@ -44,9 +44,9 @@ describe("favorites batch fetchers", () => {
     expect(await fetchAgreementMetadataBatch(uuids)).toEqual({ a500: null });
   });
 
-  it("resolves a failed section chunk or a missing map to nulls", async () => {
+  it("leaves out a failed section chunk and resolves a missing map to nulls", async () => {
     apiPost.mockRejectedValueOnce(new Error("boom"));
-    expect(await fetchSectionDetailsBatch(["s1"])).toEqual({ s1: null });
+    expect(await fetchSectionDetailsBatch(["s1"])).toEqual({});
 
     apiPost.mockResolvedValueOnce({});
     expect(await fetchSectionDetailsBatch(["s2"])).toEqual({ s2: null });

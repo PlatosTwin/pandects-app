@@ -1085,6 +1085,15 @@ unreleased:
 
     A tool that takes no arguments, such as get_agreements_summary, now refuses a search filter. Before,
     get_agreements_summary with a year ignored it and answered for the whole dataset.
+- type: schema
+  severity: minor
+  summary: 'A citation in metadata_sources can have no quote, and new ones say whether the quote was checked.'
+  details: >
+    In agreements.metadata_sources, a citation can now have no excerpt. The link still supports the
+    value. New citations have quote_check: exact when the quote was found word for word in the saved
+    text of the agreement, or no saved copy when the source was not saved and the quote was not
+    checked.
+  tables: [agreements]
 
 releases:
 - version: '2026-12-26'

@@ -28,7 +28,9 @@ export function BulkTagActions({
   const { toast } = useToast();
   const { tags, ensureTagsLoaded, createTag } = useFavorites();
   const [open, setOpen] = useState(false);
-  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+  const [chosenTagIds, setSelectedTagIds] = useState<string[]>([]);
+  // Another device can remove a chosen tag.
+  const selectedTagIds = chosenTagIds.filter((id) => tags.some((tag) => tag.id === id));
   const [newName, setNewName] = useState("");
   const [newColor, setNewColor] = useState<TagColor>("blue");
   const [busy, setBusy] = useState(false);

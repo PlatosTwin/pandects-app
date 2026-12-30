@@ -263,6 +263,23 @@ describe("Account page", () => {
     expect(screen.queryByText("old CI")).toBeNull();
   });
 
+  it("lists a new key whose answer was lost", async () => {
+    keysBody = { keys: [] };
+    await renderAccount(signedIn());
+    fireEvent.click(screen.getByRole("button", { name: "New key" }));
+    await flush();
+    vi.stubGlobal("fetch", async (...request: Parameters<typeof fetchMock>) => {
+      const response = await fetchMock(...request);
+      if (request[1]?.method !== "POST") return response;
+      keysBody = KEYS;
+      throw new TypeError("Failed to fetch");
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create key" }));
+    expect((await screen.findAllByText("laptop")).length).toBeGreaterThan(0);
+    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Failed to create API key" }));
+    expect(screen.getByRole("dialog", { name: "New API key" })).toBeTruthy();
+  });
+
   it("keeps the create dialog open and shows a toast when creation fails", async () => {
     failCreate = true;
     await renderAccount(signedIn());
