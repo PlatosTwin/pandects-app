@@ -315,6 +315,21 @@ export function excerpt(
   return { text: mark + body.slice(0, cut > limit / 2 ? cut : limit), truncated: true };
 }
 
+/**
+ * Whether the paragraph at `anchor` breaks off inside a sentence that the next
+ * one goes on with, as at the end of a page.
+ */
+export function breaksOff({ textByKey }: ReaderOverlay, anchor: ReaderAnchor): boolean {
+  const text = textByKey.get(anchorKey(anchor))?.trimEnd();
+  const next = textByKey.get(anchorKey({ ...anchor, t: (anchor.t ?? 0) + 1 }))?.trimStart();
+  // A quotation mark opens the next definition: this one only lacks its period.
+  // A footnote number can follow the end of the sentence.
+  if (!text || !next || /^["“]/.test(next) || /[.;:!?]["”’')\]]*(?:\s+\d{1,2})?$/.test(text)) return false;
+  // A lowercase word goes on with the sentence. "a." and "ii)" are list labels.
+  if (/^\p{Ll}+(?![\p{L}.)])/u.test(next)) return true;
+  return /[\p{L}\p{N},-]$/u.test(text) && !/(?:^|\s)(?:and|or|and\/or)$/i.test(text);
+}
+
 /** "Article IV › 4.3 › 4.3(b)" pieces for an outline id. */
 export function outlineTrail(overlay: ReaderOverlay, id: string): ReaderOutlineNode[] {
   const ids = [...(overlay.outlinePath.get(id) ?? []), id];

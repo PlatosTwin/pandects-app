@@ -9,6 +9,7 @@ import { decodeXmlEntities } from "@/lib/text-utils";
 import { focusInText } from "./jump-focus";
 import {
   anchorKey,
+  breaksOff,
   declLocation,
   excerpt,
   inferredNumberNote,
@@ -421,7 +422,7 @@ function TermCard({
             {preview ? (
               <p className="leading-relaxed text-foreground">
                 {preview.text}
-                {preview.truncated ? "…" : null}
+                {preview.truncated || breaksOff(overlay, decl.anchor) ? "…" : null}
               </p>
             ) : null}
             {aligned ? (
