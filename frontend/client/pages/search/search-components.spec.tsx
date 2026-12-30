@@ -625,6 +625,14 @@ describe("TransactionResultsList (deals table)", () => {
     expect(screen.getByText("Why this matched").closest("td")?.colSpan).toBe(header.cells.length);
   });
 
+  it("groups each deal fact directly under the description list, as assistive technology expects", () => {
+    renderDeals();
+    fireEvent.click(screen.getByRole("button", { name: "Show details for Target Co" }));
+    const facts = [...screen.getByText("Acquirer industry").closest("dl")!.children];
+    expect(facts.length).toBeGreaterThan(10);
+    for (const fact of facts) expect([...fact.children].map((child) => child.tagName)).toEqual(["DT", "DD"]);
+  });
+
   it("keeps phone selection and agreement actions separate from opening details", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
     const props = renderDeals({ results: [deal({ transaction_price_total: 2_400_000_000 })] });
