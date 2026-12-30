@@ -1742,6 +1742,46 @@ describe("AgreementReader saved positions", () => {
       expect(await visit("navigate", 5)).toBe(TOPS["s52/1"] - LANDING_OFFSET);
     });
 
+    it("returns to the citing link again and again, until the reader moves away", async () => {
+      layOut();
+      mocks.useReaderIndex.mockReturnValue({ ...INDEX, xrefs: [...INDEX.xrefs, toBuyer] });
+      const first = render(page());
+      await documentRendered();
+      await settle();
+      scrollBy(1500);
+      act(() => linkTo("Notice to Buyer").focus());
+      fireEvent.click(linkTo("Notice to Buyer"));
+      const saved = () => window.history.state.usr.readerPlace.at;
+      const link = { kind: "paragraph", key: "s53/1", offset: 0 };
+      const goBack = async () => {
+        await settle();
+        const back = screen.getByRole("button", { name: "Back to Section 5.3" });
+        act(() => back.focus());
+        fireEvent.click(back);
+        await waitFor(() => expect(window.scrollY).toBe(1500));
+        await settle(1100);
+        expect(document.activeElement).toBe(linkTo("Notice to Buyer"));
+        expect(saved()).toEqual(link);
+      };
+      for (let i = 0; i < 2; i++) {
+        await goBack();
+        act(() => window.history.forward());
+        await waitFor(() => expect(window.location.hash).toBe("#s1.1"));
+      }
+      await goBack();
+      first.unmount();
+
+      window.scrollY = 0;
+      render(page());
+      await documentRendered();
+      await waitFor(() => expect(window.scrollY).toBe(1500));
+      await settle(1100);
+      expect(saved()).toEqual(link);
+      scrollBy(1000);
+      await settle(1100);
+      expect(saved()).not.toEqual(link);
+    }, 15_000);
+
     it("saves the last scroll when the page is hidden or a link is clicked", async () => {
       layOut();
       render(page());

@@ -80,6 +80,8 @@ export function useReaderJump({
   const revealSeqRef = useRef(0);
   const jumpTimerRef = useRef<number | null>(null);
   const clearFlash = useRef<(() => void) | null>(null);
+  /** The place last returned to, and where in the window it landed. */
+  const restored = useRef<{ place: ReaderPlace; top: number } | null>(null);
   const { start: startFocus, land: landFocus, claim: claimFocus, holds: holdsFocus } = useJumpFocus();
 
   const finishJump = useCallback(() => {
@@ -92,12 +94,16 @@ export function useReaderJump({
   const currentPosition = useCallback((source?: Element): SavedPosition | null => {
     const root = contentRef.current;
     if (!root) return null;
+    const { place, top } = restored.current ?? {};
+    // Until the reader moves away, a place returned to stays the entry's place:
+    // the link that Back came to, not the paragraph at the reading line.
+    const still = !source && place && Math.abs((locatePoint(root, place.at)?.top ?? NaN) - top!) < 1;
     return {
       readerY: window.scrollY,
       readerDocument: performance.timeOrigin,
       readerPlace: source
         ? placeOf(root, startPoint(root, source))
-        : placeAtLine(root, measureBottom() + READER_JUMP_GAP + 8),
+        : still ? place : placeAtLine(root, measureBottom() + READER_JUMP_GAP + 8),
     };
   }, [contentRef, measureBottom]);
 
@@ -139,6 +145,7 @@ export function useReaderJump({
     const seq = ++revealSeqRef.current;
     finishJump();
     clearFlash.current?.();
+    restored.current = null;
     startFocus(focus);
     const container = place && containerOf(place.at);
     // Open only what hides the place. A section folded at its own heading stays folded.
@@ -151,6 +158,8 @@ export function useReaderJump({
       const found = place && locatePoint(root, place.at);
       if (found) {
         window.scrollTo({ top: Math.max(0, window.scrollY + found.top - place.top) });
+        // The end of the text can stop the scroll short of the saved height.
+        restored.current = { place, top: locatePoint(root, place.at)?.top ?? NaN };
         landFocus(found.element);
         return;
       }
