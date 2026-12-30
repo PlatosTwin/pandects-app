@@ -153,6 +153,23 @@ describe("excerpt", () => {
     // Nothing is cut when the text itself starts there.
     expect(excerpt(text, 290).text.startsWith("incorporated")).toBe(true);
   });
+
+  it.each([
+    ["Before. The holders of Acme Holdings, Inc. (the “Equity Investors”) agree.", "The holders of Acme Holdings, Inc."],
+    ["Before. Oak Fund II, L.P. and Elm Bank, N.A. (the “Equity Investors”) agree.", "Oak Fund II, L.P."],
+    ["Before. Any U.S. taxpayer (the “Equity Investors”) may pay by 5:00 p.m. today.", "Any U.S. taxpayer"],
+    ["Before. The Act, 15 U.S.C. § 78dd-1 et seq. (the “Equity Investors”).", "The Act, 15 U.S.C."],
+    ["Before. A plan under Pub. L. 104-99 and Rev. Proc. 2018-12 (the “Equity Investors”).", "A plan under Pub."],
+  ])("does not start after an abbreviation: %s", (text, start) => {
+    expect(excerpt(text, text.indexOf("Equity Investors")).text.startsWith(start)).toBe(true);
+  });
+
+  it("marks a start inside a sentence", () => {
+    const list = "The Seller gives (i) the Shares; (ii) the notes (the “Notes”).";
+    expect(excerpt(list, list.indexOf("Notes”")).text).toBe("…(ii) the notes (the “Notes”).");
+    const far = `Before. ${"word ".repeat(80)}of Acme, Inc. (the “Buyer”).`;
+    expect(excerpt(far, far.indexOf("Buyer”")).text).toMatch(/^…word .*of Acme, Inc\. \(the “Buyer”\)\.$/);
+  });
 });
 
 describe("printed table of contents entries", () => {

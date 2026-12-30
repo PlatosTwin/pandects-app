@@ -11,6 +11,7 @@
 // against the same fixture.
 
 import type { components } from "@shared/api.gen";
+import { endsSentence } from "@/lib/sentences";
 import { decodeXmlEntities } from "@/lib/text-utils";
 import type { XMLNode } from "@/lib/xml-parser";
 
@@ -257,7 +258,8 @@ const EXCERPT_LIMIT = 600;
 /**
  * Up to ~600 characters of `text` starting at the sentence that contains
  * `from`, for previews. When that sentence starts too far back, the text starts
- * at a word, after an ellipsis. `truncated` says whether anything was cut at the end.
+ * at a word. An ellipsis marks a start inside the sentence. `truncated` says
+ * whether anything was cut at the end.
  */
 export function excerpt(
   text: string,
@@ -267,10 +269,14 @@ export function excerpt(
   let start = 0;
   let mark = "";
   if (from > 0) {
-    const before = text.slice(Math.max(0, from - 300), from);
-    const boundary = Math.max(before.lastIndexOf(". "), before.lastIndexOf("; "), before.lastIndexOf("\n"));
-    if (boundary !== -1) start = from - before.length + boundary + 1;
-    else if (from > 300) {
+    const first = Math.max(0, from - 300);
+    const boundary = [...text.slice(first, from).matchAll(/[.;](?= )|\n/g)]
+      .filter(({ 0: sign, index }) => sign !== "." || endsSentence(text, first + index))
+      .at(-1);
+    if (boundary) {
+      start = first + boundary.index + 1;
+      if (boundary[0] === ";") mark = "…";
+    } else if (from > 300) {
       const space = text.slice(from - 301, from).search(/\s/);
       start = space === -1 ? from : from - 300 + space;
       mark = "…";
