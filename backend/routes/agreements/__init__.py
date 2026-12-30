@@ -29,6 +29,8 @@ from backend.core.responses import public_cached_json
 from backend.schemas.public_api import (
     AgreementArgsPayload,
     AgreementArgsSchema,
+    AgreementReadArgsPayload,
+    AgreementReadArgsSchema,
     AgreementResponseSchema,
     AgreementSearchArgsSchema,
     AgreementSearchResponseSchema,
@@ -193,13 +195,13 @@ def register_agreements_routes(
         @agreements_blp.doc(
             operationId="getAgreement",
             summary="Retrieve agreement text by UUID",
-            description="Returns agreement metadata and XML content. For anonymous callers, XML can be redacted based on `focus_section_uuid` and `neighbor_sections`.",
+            description="Returns agreement metadata and XML content. For anonymous callers, XML can be redacted based on `focus_section_uuid` and `neighbor_sections`. Pass `include_sources=true` to also get the sources recorded for the deal details.",
         )
-        @agreements_blp.arguments(AgreementArgsSchema, location="query")
+        @agreements_blp.arguments(AgreementReadArgsSchema, location="query")
         @agreements_blp.response(200, AgreementResponseSchema)
         def get(self, args: dict[str, object], agreement_uuid: str) -> dict[str, object]:
             ctx = deps._current_access_context()
-            parsed_args = cast(AgreementArgsPayload, cast(object, args))
+            parsed_args = cast(AgreementReadArgsPayload, cast(object, args))
             focus_section_uuid = parsed_args.get("focus_section_uuid")
             if focus_section_uuid is not None:
                 focus_section_uuid = focus_section_uuid.strip()
@@ -212,6 +214,7 @@ def register_agreements_routes(
                     agreement_uuid=agreement_uuid,
                     focus_section_uuid=focus_section_uuid,
                     neighbor_sections=parsed_args["neighbor_sections"],
+                    include_sources=parsed_args["include_sources"],
                 )
             except ValueError as exc:
                 abort(400, description=str(exc))

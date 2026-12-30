@@ -986,6 +986,16 @@ paths:
           default: 1
           example: 1
         required: false
+      - in: query
+        name: include_sources
+        description: When true, also return `sources`, the citations stored for the
+          deal details (link, publication date, location, and supporting text), and
+          `uncited_fields`, the deal details that have a value but no source. Defaults
+          to false.
+        schema:
+          type: boolean
+          default: false
+        required: false
       responses:
         '422':
           $ref: '#/components/responses/UNPROCESSABLE_ENTITY'
@@ -1003,6 +1013,8 @@ paths:
       summary: Retrieve agreement text by UUID
       description: Returns agreement metadata and XML content. For anonymous callers,
         XML can be redacted based on `focus_section_uuid` and `neighbor_sections`.
+        Pass `include_sources=true` to also get the sources recorded for the deal
+        details.
     parameters:
     - in: path
       name: agreement_uuid
@@ -2751,6 +2763,39 @@ components:
       - results
       - returned_count
       additionalProperties: false
+    AgreementSource:
+      type: object
+      properties:
+        field:
+          type: string
+          description: Name of the response field that the source is about. That field
+            can be null even when it has a source.
+        url:
+          type: string
+        published_at:
+          type: string
+          nullable: true
+        locator:
+          type: string
+          description: Where in the source the support appears.
+          nullable: true
+        quote:
+          type: string
+          description: Supporting text, as recorded. It can be shortened or paraphrased,
+            or be a comment, so check it against the link before you quote it.
+          nullable: true
+        model:
+          type: string
+          description: AI model that recorded the source. Null when it was not recorded.
+          nullable: true
+      required:
+      - field
+      - locator
+      - model
+      - published_at
+      - quote
+      - url
+      additionalProperties: false
     AgreementResponse:
       type: object
       properties:
@@ -2870,6 +2915,19 @@ components:
           type: string
         is_redacted:
           type: boolean
+        sources:
+          type: array
+          description: Present when `include_sources` is true. A field can have several
+            sources.
+          items:
+            $ref: '#/components/schemas/AgreementSource'
+        uncited_fields:
+          type: array
+          description: Present when `include_sources` is true. Deal details that have
+            a value but no source. `deal_type` is usually here, and `transaction_price_total`
+            can be here when its parts have sources.
+          items:
+            type: string
       required:
       - acquirer
       - acquirer_industry
