@@ -2266,7 +2266,7 @@ class McpTests(McpFixtureCase):
                     {"target": target, "acquirer": acquirer},
                 )
 
-        def search(arguments: dict[str, object]) -> dict[str, object]:
+        def search(arguments: dict[str, object]) -> dict[str, Any]:
             return self._call_tool("search_agreements", arguments).get_json()["result"]["structuredContent"]
 
         self.addCleanup(self._restore_company_names)
