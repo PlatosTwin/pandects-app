@@ -58,8 +58,18 @@ export function mapTextHits<T extends Hit>(nodes: XMLNode[], match: (text: strin
   return hits;
 }
 
+export function searchMark(_hit: Hit, from: number, content: string) {
+  return <mark key={from} className="search-hit">{content}</mark>;
+}
+
 /** Keep a link or defined term whole, even when a match crosses its edge. */
-export function markedSlice(text: string, hits: Hit[] | undefined, start = 0, end = text.length): ReactNode {
+export function markedSlice<T extends Hit>(
+  text: string,
+  hits: T[] | undefined,
+  start = 0,
+  end = text.length,
+  mark: (hit: T, from: number, content: string) => ReactNode = searchMark,
+): ReactNode {
   if (!hits) return text.slice(start, end);
   const parts: ReactNode[] = [];
   let cursor = start;
@@ -69,7 +79,7 @@ export function markedSlice(text: string, hits: Hit[] | undefined, start = 0, en
     const from = Math.max(start, hit.start);
     if (cursor < from) parts.push(text.slice(cursor, from));
     cursor = Math.min(end, hit.end);
-    parts.push(<mark key={from} className="search-hit">{text.slice(from, cursor)}</mark>);
+    parts.push(mark(hit, from, text.slice(from, cursor)));
   }
   if (cursor < end) parts.push(text.slice(cursor, end));
   return parts;

@@ -12,11 +12,12 @@ import {
   extractAgreementTocTextChunks,
   normalizeAgreementTableOfContentsText,
 } from "@/lib/agreement-toc-text";
-import { createSectionMatcher, mapTextHits, markedSlice, type Hit, type SectionHits } from "@/components/reader/search-highlights";
+import { createSectionMatcher, mapTextHits, markedSlice, type SectionHits } from "@/components/reader/search-highlights";
 import {
   buildFindPatterns,
+  combineHits,
   findRanges,
-  renderFindRanges,
+  readerMark,
   type FindHit,
   type FindPattern,
   type FindTerm,
@@ -51,10 +52,14 @@ interface XMLRendererProps {
   showBodyOnly?: boolean;
   /**
    * Find-in-document terms, selected term first. Every hit in rendered text and headings is
-   * wrapped in `<mark data-find-hit>`; collapsed sections render expanded
-   * while a query is active so every hit is in the DOM.
+   * wrapped in `<mark data-find-hit>`.
    */
   findTerms?: readonly FindTerm[];
+  /**
+   * While the panel is open, sections render expanded so every hit is in the
+   * DOM, and find marks replace links and the originating search's marks.
+   */
+  findOpen?: boolean;
   /** Keyword search marks are distinct from the reader's own Find results. */
   searchPattern?: RegExp | null;
   /** Sections that matched the originating search. */
@@ -99,6 +104,7 @@ interface SharedNodeProps {
   collapsedTags: ReadonlySet<string>;
   onToggleCollapse: (tagId: string) => void;
   findPatterns: FindPattern[] | null;
+  findOpen: boolean;
   matchSection: ((section: XMLNode) => SectionHits) | null;
   hits?: SectionHits;
   /** Nodes whose subtree contains a hit for `findPatterns` (see collectFindHitNodes). */
@@ -234,7 +240,7 @@ function CollapseToggle({
     <button
       type="button"
       disabled={finding}
-      title={finding ? "Clear Find to collapse sections" : undefined}
+      title={finding ? "Close Find to collapse sections" : undefined}
       onClick={onToggle}
       data-collapse-toggle="true"
       className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-md p-0.5 text-muted-foreground transition-colors enabled:hover:text-foreground disabled:opacity-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:min-h-0 sm:min-w-0"
@@ -262,6 +268,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     collapsedTags,
     onToggleCollapse,
     findPatterns,
+    findOpen,
     matchSection,
     hits,
     findHitNodes,
@@ -275,9 +282,9 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
   } = props;
 
   if (node.type === "text") {
-    const marks = hits?.get(node);
     const text = anchorText(node.content);
-    const rendered = marks ? markedSlice(text, marks) : renderFindRanges(text, findHitNodes.get(node));
+    const marks = combineHits(findHitNodes.get(node), hits?.get(node));
+    const rendered = markedSlice(text, marks, 0, text.length, readerMark);
     return (
       <span
         className={cn(
@@ -311,6 +318,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     collapsedTags,
     onToggleCollapse,
     findPatterns,
+    findOpen,
     matchSection,
     hits,
     findHitNodes,
@@ -329,10 +337,11 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
 
   if (node.tagName === "text") {
     // Text renders without its tags. With a reader index the leading text
-    // gets its term and cross-reference spans, except while find is open
-    // (find marks win).
+    // gets its term and cross-reference spans, except in a paragraph with a hit
+    // while the find panel is open (a match then keeps one outline). Ask about
+    // this paragraph only: the memo skips the ones without a hit.
     const anchor = anchorKeys.get(node);
-    const ranges = anchor && !findPatterns ? overlay?.rangesByKey.get(anchor) : undefined;
+    const ranges = anchor && !(findOpen && findHitNodes.has(node)) ? overlay?.rangesByKey.get(anchor) : undefined;
     const [first, ...rest] = node.children ?? [];
     const paragraph = cn(
       "my-3 leading-relaxed last:mb-0",
@@ -342,7 +351,9 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     );
     if (ranges && first?.type === "text") {
       const text = anchorText(first.content);
-      const rendered = renderOverlayText(text, ranges, overlay!, termMode, hits?.get(first));
+      const marks = combineHits(findHitNodes.get(first), hits?.get(first));
+      const slice: TextSlice = (start, end) => markedSlice(text, marks, start, end, readerMark);
+      const rendered = renderOverlayText(text, ranges, overlay!, termMode, slice);
       return (
         <div className={paragraph} data-anchor={anchor}>
           <span
@@ -514,12 +525,14 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
   );
 }
 
+type TextSlice = (start: number, end: number) => ReactNode;
+
 function renderOverlayText(
   text: string,
   ranges: OverlayRange[],
   overlay: ReaderOverlay,
   termMode: TermHighlightMode,
-  hits: Hit[] | undefined,
+  slice: TextSlice,
 ): ReactNode[] {
   const out: ReactNode[] = [];
   let cursor = 0;
@@ -534,7 +547,7 @@ function renderOverlayText(
             className="reader-xref"
             data-xref-index={range.index}
           >
-            {markedSlice(text, hits, range.start, range.end)}
+            {slice(range.start, range.end)}
           </a>
         );
       }
@@ -544,17 +557,17 @@ function renderOverlayText(
         element = (
           <span key={range.start} className="reader-term" data-term-id={range.termId}
             role="button" aria-haspopup="dialog" tabIndex={-1}>
-            {markedSlice(text, hits, range.start, range.end)}
+            {slice(range.start, range.end)}
           </span>
         );
       }
     }
     if (!element) continue;
-    if (range.start > cursor) out.push(markedSlice(text, hits, cursor, range.start));
+    if (range.start > cursor) out.push(slice(cursor, range.start));
     out.push(element);
     cursor = range.end;
   }
-  if (cursor < text.length) out.push(markedSlice(text, hits, cursor));
+  if (cursor < text.length) out.push(slice(cursor, text.length));
   return out;
 }
 
@@ -624,7 +637,7 @@ function xmlNodeViewPropsEqual(
     return false;
   }
 
-  if (prev.findPatterns !== next.findPatterns) {
+  if (prev.findPatterns !== next.findPatterns || prev.findOpen !== next.findOpen) {
     // Only subtrees holding a hit for the old or new query re-render, so a
     // query change on a long agreement touches a few paths, not every node.
     if (prev.findHitNodes.has(next.node) || next.findHitNodes.has(next.node)) {
@@ -666,6 +679,7 @@ export function XMLRenderer({
   isMobile = false,
   showBodyOnly = false,
   findTerms,
+  findOpen = true,
   searchPattern = null,
   matchedSectionUuids,
   currentMatchUuid = null,
@@ -798,12 +812,13 @@ export function XMLRenderer({
   const shared: SharedNodeProps = {
     isMobile,
     meta,
-    // While find is active every section renders expanded so every hit is in
-    // the DOM; the user's collapse state comes back when find closes.
-    collapsedTags: findPatterns ? EMPTY_SET : collapsedTags,
+    // While the find panel is open every section renders expanded so every hit
+    // is in the DOM; the user's collapse state comes back when it closes.
+    collapsedTags: findPatterns && findOpen ? EMPTY_SET : collapsedTags,
     onToggleCollapse: toggleCollapse,
     findPatterns,
-    matchSection: findPatterns ? null : matchSection,
+    findOpen,
+    matchSection: findPatterns && findOpen ? null : matchSection,
     findHitNodes,
     matchedSectionUuids: matchedSectionUuids ?? EMPTY_SET,
     currentMatchUuid,
@@ -816,7 +831,7 @@ export function XMLRenderer({
 
   return (
     <div className={cn("xml-renderer min-w-0 max-w-full", className)}>
-      <FindActive.Provider value={!!findPatterns}>
+      <FindActive.Provider value={!!findPatterns && findOpen}>
         {renderNodeList(parsedXML, 0, undefined, shared)}
       </FindActive.Provider>
     </div>

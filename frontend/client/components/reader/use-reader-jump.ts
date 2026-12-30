@@ -117,7 +117,7 @@ export function useReaderJump({
       let target = range?.getClientRects()[0]?.top ?? element.getBoundingClientRect().top;
       // Keep the heading in view unless the hit would fall below the fold
       // or behind the mobile match controls. Leave a little context above.
-      const hit = preferHit && element.querySelector("mark.search-hit")?.getBoundingClientRect();
+      const hit = preferHit && element.querySelector("mark.search-hit, mark[data-search-hit]")?.getBoundingClientRect();
       const usableHeight = Math.max(0, viewport.bottom - header - 8);
       // Include the section caption when the saved words are near its start.
       const section = range && element.closest("[data-section-uuid]");

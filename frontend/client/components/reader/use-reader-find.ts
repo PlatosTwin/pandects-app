@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { useFindInDocument } from "@/components/reader/use-find-in-document";
 import { clearTop } from "@/lib/scroll";
@@ -16,12 +16,16 @@ interface UseReaderFindOptions {
 
 /**
  * The reader's find panel: open state, terms, the search over the rendered
- * text, and focus moves between the Find button and the input. Cmd+F (Ctrl+F
+ * text, and focus moves between the Find button and the input. Terms stay
+ * highlighted after the panel closes, until the reader removes them. Cmd+F (Ctrl+F
  * elsewhere) opens it; a second press while the input has focus falls
  * through to the browser's own find.
  */
 export function useReaderFind({ containerRef, topOffset, matchDockRef, panelRef, contentKey }: UseReaderFindOptions) {
   const [findOpen, setFindOpen] = useState(false);
+  // A common word can mark thousands of paragraphs. Show or hide the panel
+  // first, then redraw them.
+  const textFindOpen = useDeferredValue(findOpen);
   const findInputRef = useRef<HTMLInputElement>(null);
   const findButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -31,6 +35,7 @@ export function useReaderFind({ containerRef, topOffset, matchDockRef, panelRef,
     matchDockRef,
     panelRef,
     contentKey,
+    enabled: textFindOpen,
   });
 
   // Jumps land below the panel where it floats over the text, so the section
@@ -67,11 +72,16 @@ export function useReaderFind({ containerRef, topOffset, matchDockRef, panelRef,
     reset();
   });
 
-  const closeFind = useCallback(() => {
+  const closeFind = () => {
     setFindOpen(false);
-    reset();
+    find.settle();
     window.requestAnimationFrame(() => findButtonRef.current?.focus());
-  }, [reset]);
+  };
+
+  const editTerm = (id: number) => {
+    find.selectTerm(id);
+    openFind();
+  };
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -87,11 +97,16 @@ export function useReaderFind({ containerRef, topOffset, matchDockRef, panelRef,
 
   return {
     findOpen,
+    /** `findOpen` as the document shows it, which can lag in a long agreement. */
+    textFindOpen,
     /** Where the text starts being visible, with the panel open or closed. */
     textTop: Math.max(topOffset, panelBottom),
     find,
     openFind,
     closeFind,
+    editTerm,
+    /** Terms still highlighted while the panel is closed. */
+    keptTerms: findOpen ? [] : find.terms.filter((term) => term.query.trim()),
     findInputRef,
     findButtonRef,
   };
