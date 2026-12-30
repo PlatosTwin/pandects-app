@@ -12,8 +12,8 @@ export function applySeoForLocation(pathname: string, search = ""): void {
   const served = (selector: string, attribute: string) =>
     document.head.querySelector(selector)?.getAttribute(attribute);
   if (
-    // The served address names the public host, whatever host shows the page.
-    served('link[rel="canonical"]', "href")?.endsWith(new URL(seo.canonical).pathname) &&
+    // The served address names the public host and has the id in lowercase.
+    served('link[rel="canonical"]', "href")?.endsWith(new URL(seo.canonical).pathname.toLowerCase()) &&
     // Only the served page knows if an agreement belongs in search results.
     (served('meta[name="robots"]', "content") === seo.robots || pathname.startsWith("/agreements/"))
   ) return;

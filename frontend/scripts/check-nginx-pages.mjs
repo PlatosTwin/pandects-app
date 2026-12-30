@@ -158,6 +158,8 @@ try {
   assert.ok(refused && lists.some(({ status }) => status === 200), "No limit on year pages");
   assert.ok(refused.text.includes('<div id="root"></div>'), "A refused visitor does not get the app");
   assert.ok(refused.headers.get("content-security-policy"), "A refused visitor gets no security headers");
+  assert.equal(refused.headers.get("retry-after"), "60");
+  assert.equal(lists.find(({ status }) => status === 200).headers.get("retry-after"), null);
   // Cloudflare names its visitors. Anyone else's Cloudflare header is ignored.
   const burst = (address, length = 80, page = "/agreements/year/2023") => Promise.all(Array.from({ length }, async (_, index) => (await fetch(`${origin}${page}`, {
     headers: { "Fly-Client-IP": address, "CF-Connecting-IP": `198.51.100.${index}` },

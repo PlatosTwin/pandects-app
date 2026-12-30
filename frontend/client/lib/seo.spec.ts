@@ -66,8 +66,8 @@ describe("client SEO update", () => {
     // The served address is the public one, whatever host shows the page.
     document.head.innerHTML = buildSeoHtmlBlock({ ...buildSeoPage(path, "", ORIGIN), robots: "index,follow" });
     document.title = "The deal";
-    for (const search of ["", "?focusSectionUuid=x"]) {
-      applySeoForLocation(path, search);
+    for (const [address, search] of [[path, ""], [path, "?focusSectionUuid=x"], [path.toUpperCase().replace("/AGREEMENTS", "/agreements"), ""]]) {
+      applySeoForLocation(address, search);
       expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("index,follow");
       expect(document.title).toBe("The deal");
     }

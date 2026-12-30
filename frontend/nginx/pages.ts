@@ -197,7 +197,7 @@ async function load<T>(r: NginxRequest, name: string, path: string, args = ""): 
 }
 
 function loadYear(r: NginxRequest): Promise<AgreementYearData | null> {
-  const year = r.uri.match(/^\/(?:agreements\/year\/(?=\d{4}$)|sitemap-agreements-)(\d{4})(?:\.xml)?$/)?.[1];
+  const year = r.uri.match(/^\/(?:agreements\/year\/(?=\d{4}$)|sitemap-agreements-)([12]\d{3})(?:\.xml)?$/)?.[1];
   return year ? load<AgreementYearData>(r, `year-${year}`, "agreement-pages", `year=${year}`) : Promise.resolve(null);
 }
 

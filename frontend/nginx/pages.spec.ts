@@ -90,7 +90,7 @@ describe("pages built by nginx", () => {
     expect(r.error).toHaveBeenCalledOnce();
   });
 
-  it.each(["foo-2023", "x.2023", "2023.xml", "20233"])("has no year page %s", async (name) => {
+  it.each(["foo-2023", "x.2023", "2023.xml", "20233", "3000", "0999"])("has no year page %s", async (name) => {
     const { r, sent } = request(`/agreements/year/${name}`, 200, list);
     await pages.year(r);
     expect(sent.status).toBe(404);
