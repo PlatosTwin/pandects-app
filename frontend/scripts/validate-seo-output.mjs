@@ -175,6 +175,16 @@ for (const route of PRERENDER_ROUTES) {
     `${route.pathname} prerendered output is missing the route title.`);
 }
 
+for (const file of ["agreement.html", "agreement-year.html"]) {
+  const agreementShell = fs.readFileSync(path.join(prerenderDir, file), "utf-8");
+  assert(countMatches(agreementShell, /<div id="served-page"><\/div>/g) === 1, "nginx cannot fill the agreement page shell.");
+  assert(agreementShell.includes("<!-- SEO:BEGIN -->") && agreementShell.includes('content="noindex,follow"') && !agreementShell.includes('rel="canonical"'),
+    "The empty agreement page shell must stay out of search results.");
+  const shellStyles = [...agreementShell.matchAll(/<link rel="stylesheet"[^>]*href="(\/assets\/[^"]+)"/g)]
+    .map((match) => fs.readFileSync(path.join(spaDir, match[1]), "utf8"));
+  assert(shellStyles.some((css) => css.includes(".agreement-page")), "The agreement page shell is missing its styles.");
+}
+
 if (failures.length > 0) {
   console.error("SEO validation failed:");
   for (const failure of failures) {
