@@ -75,6 +75,7 @@ export function SearchPagination({
     setJumpValue(String(currentPage));
   }
 
+  const sizeRef = useRef<HTMLButtonElement>(null);
   // The pager turns inert while a page loads, so the control that Tab reached
   // from the jump box loses focus. Give it back, or go to the next usable one.
   const navRef = useRef<HTMLElement>(null);
@@ -161,10 +162,17 @@ export function SearchPagination({
             onValueChange={(value) => onPageSizeChange(parseInt(value, 10))}
             disabled={isLoading || isLimited}
           >
-            <SelectTrigger className="h-8 w-20" aria-label="Results per page">
+            <SelectTrigger ref={sizeRef} className="h-8 w-20" aria-label="Results per page">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent
+              onCloseAutoFocus={(event) => {
+                // A new size disables the button while the page loads, so it cannot take focus back.
+                if (!sizeRef.current?.disabled) return;
+                event.preventDefault();
+                document.getElementById("search-results")?.focus({ preventScroll: true });
+              }}
+            >
               {pageSizeOptions.map((size) => (
                 <SelectItem key={size} value={size.toString()}>
                   {size}

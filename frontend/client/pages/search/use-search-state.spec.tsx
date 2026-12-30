@@ -338,6 +338,32 @@ it("leaves focus with the control that the user goes to after typing a page numb
   expect(document.activeElement).toBe(results);
 });
 
+it("moves focus to the results when the page size menu closes on a slow search, but not after Escape", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  onTestFinished(() => { vi.unstubAllGlobals(); });
+  const view = renderPager();
+  const size = await view.findByRole("combobox", { name: "Results per page" });
+  size.focus();
+  fireEvent.keyDown(size, { key: "ArrowDown" });
+  fireEvent.keyDown(await view.findByRole("option", { name: "50" }), { key: "Escape" });
+  await waitFor(() => expect(document.activeElement).toBe(size));
+
+  let finish!: () => void;
+  const load = vi.mocked(authFetch).getMockImplementation()!;
+  vi.mocked(authFetch).mockImplementationOnce(async (...request) => {
+    await new Promise<void>((resolve) => { finish = resolve; });
+    return load(...request);
+  });
+  fireEvent.keyDown(size, { key: "ArrowDown" });
+  fireEvent.click(await view.findByRole("option", { name: "50" }));
+  await waitFor(() => expect(view.queryByRole("option")).toBeNull());
+  const results = view.getByRole("region", { name: "Results" });
+  await waitFor(() => expect(document.activeElement).toBe(results));
+  finish();
+  await waitFor(() => expect(size.textContent).toBe("50"));
+  expect(document.activeElement).toBe(results);
+});
+
 it("normalizes invalid page values before submitting a shared search", async () => {
   const result = renderSearch("/search?year=2025&page=-5&page_size=10.5");
   await waitFor(() => expect(result.current.active.results).toHaveLength(1));
