@@ -48,7 +48,7 @@ the MCP surface. Machine-readable version:
 
 - **Data:** Deal details checked against their sources: 1,505 values changed in 1,284 agreements, and better sources in more than 4,000 others.
 
-  We compared dates, prices and party details with the sources stored beside them and reviewed the cases that did not agree or that had only the agreement or an old quote as a source. We changed, filled or cleared 796 announcement dates, 88 closing dates, 503 price values (156 of them were empty), 22 deal statuses, one target name, 70 industry codes, and 25 values for purpose, private equity ownership, public status or type of consideration. Fifty-five of the industry codes were not in the 2017 industry list that the dataset uses, for example 459, 513 and 922. No industry code is outside that list now.
+  We compared dates, prices and party details with the sources stored beside them and reviewed the cases that did not agree or that had only the agreement or an old quote as a source. We changed, filled or cleared 796 announcement dates, 88 closing dates, 503 price values (156 of them were empty), 22 deal statuses, one target name, 70 industry codes, and 25 values for purpose, private equity ownership, public status or type of consideration. Fifty-five of the industry codes were not in the 2017 industry list that the dataset uses, for example 283, 459 and 513. No industry code is outside that list now.
 
   We looked up the 58 deals announced from 2023 to 2025 that were marked as pending. Seven had closed and four had ended without closing. The other 47 stay pending, because we found no source that shows a final end. Nine pending deals announced in 2026 had also closed. We did not check the status of the other 316.
 
@@ -64,7 +64,7 @@ the MCP surface. Machine-readable version:
 
   In agreements.metadata_sources, the excerpt of a citation is shown as a quotation from the source. Many excerpts were comments that an AI model wrote about the source, for example "no indication that the buyer is a private equity fund". We removed the text of the excerpts that read like such comments, in 8,561 agreements together with the shortened ones. These citations have no excerpt key now. Their link and all other keys stay, and no deal detail value changed. Most of them support private equity ownership, attitude, purpose, industry or public status.
 
-  When a saved copy of the source contains the quoted part word for word, we kept that part and removed only the comment. We chose the excerpts with a rule and tested it on random samples, so some comments remain, and a few real quotes were removed. An excerpt can still be shortened or paraphrased: check it against the link before you quote it. In the API and the MCP tools, quote is null for a citation without an excerpt.
+  Many of these excerpts held a quotation followed by a comment. When a saved copy of the source contains a long enough part of the quotation word for word, we kept that part and removed the rest. In the other cases we removed the whole text, including any quotation in it. We chose the excerpts with a rule and tested it on random samples: about 1 in 15 of the other excerpts still reads like a comment or holds one, and some excerpts that were only a quotation were removed. An excerpt can still be shortened or paraphrased: check it against the link before you quote it. In the API and the MCP tools, quote is null for a citation without an excerpt.
 
   **Tables:** `agreements`
 
