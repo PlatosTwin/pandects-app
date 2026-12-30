@@ -21,6 +21,7 @@ from backend.schemas.examples import (
     EXAMPLE_SECTION_UUID,
     EXAMPLE_TAX_SECTION_UUID,
 )
+from backend.schemas.sections import SectionsArgsSchema
 from backend.scripts.export_openapi import render_specs
 from backend.services.redaction import OPEN_AGREEMENT_UUIDS
 from backend.tests.support.main_dataset import MainRoutesTestCase
@@ -125,6 +126,14 @@ class ReferenceRequestTests(MainRoutesTestCase):
         self.assertEqual(home_page["agreementUuid"], EXAMPLE_AGREEMENT_UUID)
         sections = {section["uuid"] for section in home_page["sections"]}
         self.assertLessEqual({EXAMPLE_SECTION_UUID, EXAMPLE_TAX_SECTION_UUID}, sections)
+
+    def test_the_section_search_examples_describe_one_section(self) -> None:
+        # A generated client or an AI app can send every example of the schema at once.
+        fields = SectionsArgsSchema().fields
+        self.assertEqual(fields["section_uuid"].metadata["example"], EXAMPLE_SECTION_UUID)
+        home_page = json.loads(_HOME_PAGE_EXAMPLE.read_text())
+        section = next(s for s in home_page["sections"] if s["uuid"] == EXAMPLE_SECTION_UUID)
+        self.assertIn(fields["text_query"].metadata["example"], json.dumps(section).lower())
 
 
 if __name__ == "__main__":

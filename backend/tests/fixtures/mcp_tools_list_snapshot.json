@@ -939,7 +939,7 @@
             "null"
           ],
           "description": "Literal text in section bodies, not headings; ignores case and accents (max 256 chars, 24 terms). `*` only at a word end (max 4, stems of 3+ chars).",
-          "example": "material adverse effect",
+          "example": "termination fee",
           "maxLength": 256,
           "examples": [
             "reasonable best efforts",

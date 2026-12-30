@@ -1665,14 +1665,14 @@
             "items": {
               "type": "string"
             },
-            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`"
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`."
           },
           "acquirer": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`"
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`."
           },
           "transaction_price_total": {
             "type": "array",
@@ -1755,28 +1755,28 @@
             "items": {
               "type": "string"
             },
-            "description": "Law firm that advised the target, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused."
+            "description": "Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "acquirer_counsel": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Law firm that advised the acquirer, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused."
+            "description": "Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "target_industry": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error."
+            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error."
           },
           "acquirer_industry": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error."
+            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error."
           },
           "deal_status": {
             "type": "array",
@@ -2268,14 +2268,14 @@
             "items": {
               "type": "string"
             },
-            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`"
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`."
           },
           "acquirer": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`"
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`."
           },
           "standard_id": {
             "type": "array",
@@ -2368,28 +2368,28 @@
             "items": {
               "type": "string"
             },
-            "description": "Law firm that advised the target, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused."
+            "description": "Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "acquirer_counsel": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Law firm that advised the acquirer, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused."
+            "description": "Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "target_industry": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error."
+            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error."
           },
           "acquirer_industry": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error."
+            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error."
           },
           "deal_status": {
             "type": "array",
@@ -2517,7 +2517,7 @@
               "null"
             ],
             "description": "Literal section-text query that ignores case and accents (maximum 256 characters and 24 terms). It searches the body of a section, not its heading. Append `*` only to the end of a word for prefix matching; at most four prefix terms are allowed and each prefix stem must contain at least three characters. Boolean punctuation is treated as a separator.",
-            "example": "material adverse effect",
+            "example": "termination fee",
             "maxLength": 256,
             "examples": [
               "reasonable best efforts",
@@ -2998,14 +2998,14 @@
             "items": {
               "type": "string"
             },
-            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`"
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`."
           },
           "acquirer": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`"
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`."
           },
           "tax_standard_id": {
             "type": "array",
@@ -3103,28 +3103,28 @@
             "items": {
               "type": "string"
             },
-            "description": "Law firm that advised the target, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused."
+            "description": "Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "acquirer_counsel": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Law firm that advised the acquirer, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused."
+            "description": "Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "target_industry": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error."
+            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error."
           },
           "acquirer_industry": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error."
+            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error."
           },
           "deal_status": {
             "type": "array",
@@ -3617,14 +3617,14 @@
             "items": {
               "type": "string"
             },
-            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`"
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`."
           },
           "acquirer": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`"
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`."
           },
           "transaction_price_total": {
             "type": "array",
@@ -3707,28 +3707,28 @@
             "items": {
               "type": "string"
             },
-            "description": "Law firm that advised the target, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused."
+            "description": "Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "acquirer_counsel": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Law firm that advised the acquirer, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused."
+            "description": "Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "target_industry": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error."
+            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error."
           },
           "acquirer_industry": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error."
+            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error."
           },
           "deal_status": {
             "type": "array",

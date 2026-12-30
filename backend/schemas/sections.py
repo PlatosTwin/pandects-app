@@ -97,7 +97,7 @@ def year_list_field() -> fields.List[int]:
         load_default=[],
         metadata={
             "description": (
-                "Agreement year filter. Repeat the query key for multiple values, such as "
+                "Filing year. Repeat the query key for multiple values, such as "
                 "`year=2022&year=2023`."
             ),
         },
@@ -118,7 +118,7 @@ def company_list_field(side: DealSide) -> fields.List[str]:
     return fields.List(
         fields.Str(),
         load_default=[],
-        metadata={"description": f"Exact {side} company names to include, such as `{example}`"},
+        metadata={"description": f"Exact {side} company names to include, such as `{example}`."},
     )
 
 
@@ -164,7 +164,8 @@ def industry_list_field(side: DealSide) -> fields.List[str]:
         metadata={
             "description": (
                 f"NAICS code of the {side}'s industry, not its name. A sector code, such as 62, "
-                "also matches its subsectors. `GET /v1/naics` lists the codes. A code that no "
+                "also matches its subsectors. `GET /v1/naics` lists the codes (MCP: "
+                "`get_naics_catalog`). A code that no "
                 f"agreement has {_NO_MATCH}"
             )
         },
@@ -174,8 +175,8 @@ def industry_list_field(side: DealSide) -> fields.List[str]:
 def counsel_list_field(side: DealSide | None = None) -> fields.List[str]:
     """A law firm filter. The MCP tools describe their filter for either side themselves."""
     description = (
-        f"Law firm that advised the {side}, such as `Wachtell, Lipton, Rosen & Katz`. "
-        f"`GET /v1/counsel` lists the names. Another name {_NO_MATCH} A blank name is refused."
+        f"Law firm that advised the {side}, such as `Goodwin Procter`. "
+        f"`GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name {_NO_MATCH} A blank name is refused."
     )
     return fields.List(
         fields.Str(validate=validate.Regexp(r"\s*\S", error="Provide a firm name or omit this filter.")),
@@ -341,7 +342,7 @@ class SectionsArgsSchema(Schema):
                 "on a word enables prefix matching. Boolean-looking punctuation is "
                 "tokenized as literal separators rather than interpreted as operators."
             ),
-            "example": "material adverse effect",
+            "example": "termination fee",
         },
     )
     text_match_mode = fields.Str(

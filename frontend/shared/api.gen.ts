@@ -2699,7 +2699,7 @@ export interface operations {
     listSections: {
         parameters: {
             query?: {
-                /** @description Agreement year filter. Repeat the query key for multiple values, such as `year=2022&year=2023`. */
+                /** @description Filing year. Repeat the query key for multiple values, such as `year=2022&year=2023`. */
                 year?: number[];
                 /** @description Earliest filing year to include (inclusive). */
                 year_min?: number | null;
@@ -2709,9 +2709,9 @@ export interface operations {
                 filed_after?: string | null;
                 /** @description Only agreements filed before this date (YYYY-MM-DD, exclusive). */
                 filed_before?: string | null;
-                /** @description Exact target company names to include, such as `Slack Technologies, Inc.` */
+                /** @description Exact target company names to include, such as `Slack Technologies, Inc.`. */
                 target?: string[];
-                /** @description Exact acquirer company names to include, such as `salesforce.com, inc.` */
+                /** @description Exact acquirer company names to include, such as `salesforce.com, inc.`. */
                 acquirer?: string[];
                 /** @description Clause type taxonomy standard IDs (Clause Type in the Search UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy and suggest_clause_families return the same IDs), such as `ma.governing_law`. Parent IDs expand to include descendant taxonomy nodes. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. An unrecognized ID matches nothing. The REST response does not report it; the MCP tools list it under interpretation.unrecognized_standard_ids. */
                 standard_id?: string[];
@@ -2727,13 +2727,13 @@ export interface operations {
                 target_type?: string[];
                 /** @description Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error. */
                 acquirer_type?: string[];
-                /** @description Law firm that advised the target, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused. */
+                /** @description Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused. */
                 target_counsel?: string[];
-                /** @description Law firm that advised the acquirer, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused. */
+                /** @description Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused. */
                 acquirer_counsel?: string[];
-                /** @description NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error. */
+                /** @description NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error. */
                 target_industry?: string[];
-                /** @description NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error. */
+                /** @description NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error. */
                 acquirer_industry?: string[];
                 /** @description Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error. */
                 deal_status?: string[];
@@ -2800,7 +2800,7 @@ export interface operations {
                 page_size?: number;
                 /** @description When true, include full agreement XML for each result. */
                 include_xml?: boolean;
-                /** @description Agreement year filter. Repeat the query key for multiple values, such as `year=2022&year=2023`. */
+                /** @description Filing year. Repeat the query key for multiple values, such as `year=2022&year=2023`. */
                 year?: number[];
                 /** @description Earliest filing year to include (inclusive). */
                 year_min?: number | null;
@@ -2810,9 +2810,9 @@ export interface operations {
                 filed_after?: string | null;
                 /** @description Only agreements filed before this date (YYYY-MM-DD, exclusive). */
                 filed_before?: string | null;
-                /** @description Exact target company names to include, such as `Slack Technologies, Inc.` */
+                /** @description Exact target company names to include, such as `Slack Technologies, Inc.`. */
                 target?: string[];
-                /** @description Exact acquirer company names to include, such as `salesforce.com, inc.` */
+                /** @description Exact acquirer company names to include, such as `salesforce.com, inc.`. */
                 acquirer?: string[];
                 transaction_price_total?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_stock?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
@@ -2826,13 +2826,13 @@ export interface operations {
                 target_type?: string[];
                 /** @description Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error. */
                 acquirer_type?: string[];
-                /** @description Law firm that advised the target, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused. */
+                /** @description Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused. */
                 target_counsel?: string[];
-                /** @description Law firm that advised the acquirer, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused. */
+                /** @description Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused. */
                 acquirer_counsel?: string[];
-                /** @description NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error. */
+                /** @description NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error. */
                 target_industry?: string[];
-                /** @description NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error. */
+                /** @description NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error. */
                 acquirer_industry?: string[];
                 /** @description Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error. */
                 deal_status?: string[];
@@ -3053,11 +3053,11 @@ export interface operations {
     listTaxClauses: {
         parameters: {
             query?: {
-                /** @description Agreement year filter. Repeat the query key for multiple values, such as `year=2022&year=2023`. */
+                /** @description Filing year. Repeat the query key for multiple values, such as `year=2022&year=2023`. */
                 year?: number[];
-                /** @description Exact target company names to include, such as `Slack Technologies, Inc.` */
+                /** @description Exact target company names to include, such as `Slack Technologies, Inc.`. */
                 target?: string[];
-                /** @description Exact acquirer company names to include, such as `salesforce.com, inc.` */
+                /** @description Exact acquirer company names to include, such as `salesforce.com, inc.`. */
                 acquirer?: string[];
                 /** @description Tax clause taxonomy standard IDs from `GET /v1/taxonomy/tax-clauses`, such as `tax.transfer.allocation`. Parent IDs expand to descendants. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. */
                 tax_standard_id?: string[];
@@ -3073,13 +3073,13 @@ export interface operations {
                 target_type?: string[];
                 /** @description Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error. */
                 acquirer_type?: string[];
-                /** @description Law firm that advised the target, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused. */
+                /** @description Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused. */
                 target_counsel?: string[];
-                /** @description Law firm that advised the acquirer, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused. */
+                /** @description Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused. */
                 acquirer_counsel?: string[];
-                /** @description NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error. */
+                /** @description NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error. */
                 target_industry?: string[];
-                /** @description NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error. */
+                /** @description NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error. */
                 acquirer_industry?: string[];
                 /** @description Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error. */
                 deal_status?: string[];
@@ -3134,7 +3134,7 @@ export interface operations {
     searchAgreements: {
         parameters: {
             query?: {
-                /** @description Agreement year filter. Repeat the query key for multiple values, such as `year=2022&year=2023`. */
+                /** @description Filing year. Repeat the query key for multiple values, such as `year=2022&year=2023`. */
                 year?: number[];
                 /** @description Earliest filing year to include (inclusive). */
                 year_min?: number | null;
@@ -3144,9 +3144,9 @@ export interface operations {
                 filed_after?: string | null;
                 /** @description Only agreements filed before this date (YYYY-MM-DD, exclusive). */
                 filed_before?: string | null;
-                /** @description Exact target company names to include, such as `Slack Technologies, Inc.` */
+                /** @description Exact target company names to include, such as `Slack Technologies, Inc.`. */
                 target?: string[];
-                /** @description Exact acquirer company names to include, such as `salesforce.com, inc.` */
+                /** @description Exact acquirer company names to include, such as `salesforce.com, inc.`. */
                 acquirer?: string[];
                 /** @description Clause type taxonomy standard IDs (Clause Type in the Search UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy and suggest_clause_families return the same IDs), such as `ma.governing_law`. Parent IDs expand to include descendant taxonomy nodes. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. An unrecognized ID matches nothing. The REST response does not report it; the MCP tools list it under interpretation.unrecognized_standard_ids. */
                 standard_id?: string[];
@@ -3162,13 +3162,13 @@ export interface operations {
                 target_type?: string[];
                 /** @description Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error. */
                 acquirer_type?: string[];
-                /** @description Law firm that advised the target, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused. */
+                /** @description Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused. */
                 target_counsel?: string[];
-                /** @description Law firm that advised the acquirer, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused. */
+                /** @description Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused. */
                 acquirer_counsel?: string[];
-                /** @description NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error. */
+                /** @description NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error. */
                 target_industry?: string[];
-                /** @description NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error. */
+                /** @description NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error. */
                 acquirer_industry?: string[];
                 /** @description Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error. */
                 deal_status?: string[];

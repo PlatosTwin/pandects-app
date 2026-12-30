@@ -16,7 +16,7 @@
           {
             "in": "query",
             "name": "year",
-            "description": "Agreement year filter. Repeat the query key for multiple values, such as `year=2022&year=2023`.",
+            "description": "Filing year. Repeat the query key for multiple values, such as `year=2022&year=2023`.",
             "schema": {
               "type": "array",
               "default": [],
@@ -83,7 +83,7 @@
           {
             "in": "query",
             "name": "target",
-            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`",
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`.",
             "schema": {
               "type": "array",
               "default": [],
@@ -98,7 +98,7 @@
           {
             "in": "query",
             "name": "acquirer",
-            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`",
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`.",
             "schema": {
               "type": "array",
               "default": [],
@@ -332,7 +332,7 @@
           {
             "in": "query",
             "name": "target_counsel",
-            "description": "Law firm that advised the target, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused.",
+            "description": "Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused.",
             "schema": {
               "type": "array",
               "default": [],
@@ -348,7 +348,7 @@
           {
             "in": "query",
             "name": "acquirer_counsel",
-            "description": "Law firm that advised the acquirer, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused.",
+            "description": "Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused.",
             "schema": {
               "type": "array",
               "default": [],
@@ -364,7 +364,7 @@
           {
             "in": "query",
             "name": "target_industry",
-            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error.",
+            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -379,7 +379,7 @@
           {
             "in": "query",
             "name": "acquirer_industry",
-            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error.",
+            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -566,7 +566,7 @@
             "schema": {
               "type": "string",
               "default": null,
-              "example": "material adverse effect",
+              "example": "termination fee",
               "nullable": true
             },
             "required": false
@@ -739,7 +739,7 @@
           {
             "in": "query",
             "name": "year",
-            "description": "Agreement year filter. Repeat the query key for multiple values, such as `year=2022&year=2023`.",
+            "description": "Filing year. Repeat the query key for multiple values, such as `year=2022&year=2023`.",
             "schema": {
               "type": "array",
               "default": [],
@@ -806,7 +806,7 @@
           {
             "in": "query",
             "name": "target",
-            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`",
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`.",
             "schema": {
               "type": "array",
               "default": [],
@@ -821,7 +821,7 @@
           {
             "in": "query",
             "name": "acquirer",
-            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`",
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1037,7 +1037,7 @@
           {
             "in": "query",
             "name": "target_counsel",
-            "description": "Law firm that advised the target, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused.",
+            "description": "Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1053,7 +1053,7 @@
           {
             "in": "query",
             "name": "acquirer_counsel",
-            "description": "Law firm that advised the acquirer, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused.",
+            "description": "Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1069,7 +1069,7 @@
           {
             "in": "query",
             "name": "target_industry",
-            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error.",
+            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1084,7 +1084,7 @@
           {
             "in": "query",
             "name": "acquirer_industry",
-            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error.",
+            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1570,7 +1570,7 @@
           {
             "in": "query",
             "name": "year",
-            "description": "Agreement year filter. Repeat the query key for multiple values, such as `year=2022&year=2023`.",
+            "description": "Filing year. Repeat the query key for multiple values, such as `year=2022&year=2023`.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1585,7 +1585,7 @@
           {
             "in": "query",
             "name": "target",
-            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`",
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1600,7 +1600,7 @@
           {
             "in": "query",
             "name": "acquirer",
-            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`",
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1834,7 +1834,7 @@
           {
             "in": "query",
             "name": "target_counsel",
-            "description": "Law firm that advised the target, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused.",
+            "description": "Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1850,7 +1850,7 @@
           {
             "in": "query",
             "name": "acquirer_counsel",
-            "description": "Law firm that advised the acquirer, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused.",
+            "description": "Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1866,7 +1866,7 @@
           {
             "in": "query",
             "name": "target_industry",
-            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error.",
+            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1881,7 +1881,7 @@
           {
             "in": "query",
             "name": "acquirer_industry",
-            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error.",
+            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2140,7 +2140,7 @@
           {
             "in": "query",
             "name": "year",
-            "description": "Agreement year filter. Repeat the query key for multiple values, such as `year=2022&year=2023`.",
+            "description": "Filing year. Repeat the query key for multiple values, such as `year=2022&year=2023`.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2207,7 +2207,7 @@
           {
             "in": "query",
             "name": "target",
-            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`",
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2222,7 +2222,7 @@
           {
             "in": "query",
             "name": "acquirer",
-            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`",
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2456,7 +2456,7 @@
           {
             "in": "query",
             "name": "target_counsel",
-            "description": "Law firm that advised the target, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused.",
+            "description": "Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2472,7 +2472,7 @@
           {
             "in": "query",
             "name": "acquirer_counsel",
-            "description": "Law firm that advised the acquirer, such as `Wachtell, Lipton, Rosen & Katz`. `GET /v1/counsel` lists the names. Another name matches nothing and gives no error. A blank name is refused.",
+            "description": "Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2488,7 +2488,7 @@
           {
             "in": "query",
             "name": "target_industry",
-            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error.",
+            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2503,7 +2503,7 @@
           {
             "in": "query",
             "name": "acquirer_industry",
-            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes. A code that no agreement has matches nothing and gives no error.",
+            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2643,7 +2643,7 @@
             "schema": {
               "type": "string",
               "default": null,
-              "example": "material adverse effect",
+              "example": "termination fee",
               "nullable": true
             },
             "required": false
