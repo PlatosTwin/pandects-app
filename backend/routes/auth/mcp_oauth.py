@@ -590,7 +590,11 @@ window.location.replace({json.dumps(login_url)});
         now = deps._utc_now()
         normalized_scope = _normalize_granted_scope(scope)
         try:
-            existing = _user_grant_for_client(user_id=user.id, client_id=client.client_id)
+            # A user has one row per client, so a consent after a disconnect
+            # reuses the revoked row.
+            existing = deps.AuthOAuthUserGrant.query.filter_by(
+                user_id=user.id, client_id=client.client_id
+            ).first()
             if existing is None:
                 grant = deps.AuthOAuthUserGrant(
                     user_id=user.id,
@@ -602,9 +606,13 @@ window.location.replace({json.dumps(login_url)});
                 stored_scope = normalized_scope
             else:
                 # Widen the existing grant to cover any additional scopes
-                # the user is approving in this round; never narrow.
-                merged = _oauth_scope_set(existing.scope) | _oauth_scope_set(normalized_scope)
-                stored_scope = " ".join(sorted(merged))
+                # the user is approving in this round; never narrow. A
+                # revoked grant starts again from this round's scopes.
+                stored_scope = (
+                    normalized_scope
+                    if existing.revoked_at is not None
+                    else _normalize_granted_scope(f"{existing.scope} {normalized_scope}")
+                )
                 existing.scope = stored_scope
                 existing.granted_at = now
                 existing.revoked_at = None

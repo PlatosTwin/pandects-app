@@ -391,7 +391,7 @@ AUTH_OPERATIONS: tuple[UiOperation, ...] = (
         method="post",
         operation_id="postAuthPasswordResetConfirm",
         tag=_TAG,
-        summary="Set a new password with a reset code",
+        summary="Set a new password with a reset code, sign out every browser and disconnect MCP apps",
         response=AuthStatusResponseSchema,
         request_body=AuthPasswordResetConfirmSchema,
     ),

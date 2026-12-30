@@ -3557,7 +3557,7 @@
           "auth"
         ],
         "operationId": "postAuthPasswordResetConfirm",
-        "summary": "Set a new password with a reset code",
+        "summary": "Set a new password with a reset code, sign out every browser and disconnect MCP apps",
         "responses": {
           "200": {
             "description": "Success",
@@ -8332,6 +8332,10 @@
           },
           "password": {
             "type": "string"
+          },
+          "sign_out_only": {
+            "type": "boolean",
+            "description": "Send true after a `sign_out_incomplete` error to repeat only the sign-out. The password does not change again."
           }
         },
         "required": [

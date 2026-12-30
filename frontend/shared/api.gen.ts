@@ -690,7 +690,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set a new password with a reset code */
+        /** Set a new password with a reset code, sign out every browser and disconnect MCP apps */
         post: operations["postAuthPasswordResetConfirm"];
         delete?: never;
         options?: never;
@@ -2090,6 +2090,8 @@ export interface components {
             user_id: string;
             code: string;
             password: string;
+            /** @description Send true after a `sign_out_incomplete` error to repeat only the sign-out. The password does not change again. */
+            sign_out_only?: boolean;
         };
         AuthEmailVerifyConfirmBody: {
             user_id: string;

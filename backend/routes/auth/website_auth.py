@@ -49,6 +49,9 @@ from backend.routes.auth.zitadel_config import (
     _zitadel_token_endpoint,
 )
 from backend.core.deps import AuthDeps
+from backend.core.errors import json_error
+from backend.core.runtime_utils import utc_now
+from backend.models.auth import AuthSignonEvent
 
 
 def no_store(resp: Response) -> Response:
@@ -63,6 +66,8 @@ def website_auth_error_response(message: str, *, code: int = 400) -> Response:
 # Pending-cookie field, set only when the caller proved who they are before
 # the terms prompt.
 _PENDING_IDENTITY_PROVEN_FIELD = "identity_proven"
+_PENDING_PROVEN_AT_FIELD = "proven_at"
+_PASSWORD_RESET_ACTION = "password_reset"
 
 
 def pending_identity_proven(pending: dict[str, str]) -> bool:
@@ -82,6 +87,7 @@ def set_terms_prompt_cookie(
     }
     if identity_proven:
         payload[_PENDING_IDENTITY_PROVEN_FIELD] = "1"
+        payload[_PENDING_PROVEN_AT_FIELD] = utc_now().isoformat()
     _set_zitadel_pending_cookie(resp, payload)
 
 
@@ -1016,6 +1022,120 @@ class WebsiteAuthService:
         )
         return subject
 
+    # -- password reset ---------------------------------------------------------
+
+    def confirm_password_reset(
+        self, *, user_id: str, code: str, password: str, sign_out_only: bool
+    ) -> Response:
+        """Set a new password, then sign out every browser and disconnect every MCP app.
+
+        API keys keep working. The provider changes the password first. When
+        the second half fails, the answer says so, and ``sign_out_only`` lets
+        the same browser repeat that half without a new code.
+        """
+        deps = self.deps
+        try:
+            # Read before the code is used: if the auth database is down, the
+            # reset link must stay good.
+            user = identity_links.linked_user_for_subject(
+                deps, issuer=mcp_oidc_issuer(), subject=user_id
+            )
+            local_user_id = user.id if user is not None else None
+        except SQLAlchemyError:
+            deps.db.session.rollback()
+            abort(503, description="Auth backend is unavailable right now.")
+
+        if sign_out_only:
+            if not code_accepted_cookie_matches(user_id):
+                abort(
+                    400,
+                    description=(
+                        "This page can no longer finish the reset. Request a new password reset email."
+                    ),
+                )
+        else:
+            self._set_remote_password_with_code(user_id=user_id, code=code, password=password)
+
+        try:
+            if local_user_id is not None:
+                # An old local password would still sign in and move to the provider.
+                deps.AuthUser.query.filter_by(id=local_user_id).update(
+                    {"password_hash": None}, synchronize_session=False
+                )
+                self._sign_out_and_disconnect_apps(user_id=local_user_id, now=deps._utc_now())
+                deps._record_signon_event(
+                    user_id=local_user_id, provider="zitadel", action=_PASSWORD_RESET_ACTION
+                )
+                deps.db.session.commit()
+        except SQLAlchemyError:
+            deps.db.session.rollback()
+            current_app.logger.exception("Password was reset, but the sign-out failed.")
+            resp = no_store(
+                json_error(
+                    503,
+                    error="sign_out_incomplete",
+                    message=(
+                        "Your password was changed, but we could not sign out your other "
+                        "browsers and MCP apps. Try again."
+                    ),
+                )
+            )
+            set_code_accepted_cookie(resp, subject=user_id)
+            return resp
+
+        resp = no_store(deps._status_response("updated"))
+        clear_code_accepted_cookie(resp)
+        return resp
+
+    def _set_remote_password_with_code(self, *, user_id: str, code: str, password: str) -> None:
+        try:
+            # The service token is fetched outside the limiter, so a failure of
+            # the backend's own credentials never counts against the user id.
+            token = self.zitadel_api.access_token()
+            with self.deps._account_code_attempt(user_id):
+                _ = self.zitadel_api.request_with_token(
+                    path=f"/v2/users/{user_id}/password",
+                    method="POST",
+                    token=token,
+                    json_body={
+                        "verificationCode": code,
+                        "newPassword": {"password": password, "changeRequired": False},
+                    },
+                )
+        except HTTPException:
+            raise
+        except Exception:
+            current_app.logger.exception("Password reset confirmation failed.")
+            abort(503, description="Remote auth provider is unavailable right now.")
+
+    def _sign_out_and_disconnect_apps(self, *, user_id: str, now: datetime) -> None:
+        """End every session, MCP consent, refresh token and unused MCP code. The caller commits.
+
+        MCP access tokens are not stored. They end by themselves within
+        ``mcp_oauth_access_token_ttl_seconds``.
+        """
+        deps = self.deps
+        for model in (deps.AuthSession, deps.AuthOAuthUserGrant, deps.AuthOAuthRefreshToken):
+            model.query.filter_by(user_id=user_id, revoked_at=None).update(
+                {"revoked_at": now}, synchronize_session=False
+            )
+        # Consume outstanding codes using the same flag as the atomic exchange.
+        deps.AuthOAuthAuthorizationCode.query.filter_by(user_id=user_id, used_at=None).update(
+            {"used_at": now}, synchronize_session=False
+        )
+
+    def terms_prompt_predates_password_reset(self, *, user_id: str, pending: dict[str, str]) -> bool:
+        """Whether a sign-in that waits for the terms was made before the last password reset."""
+        last_reset = (
+            AuthSignonEvent.query.filter_by(user_id=user_id, action=_PASSWORD_RESET_ACTION)
+            .order_by(AuthSignonEvent.id.desc())
+            .first()
+        )
+        if last_reset is None:
+            return False
+        proven_at = pending.get(_PENDING_PROVEN_AT_FIELD)
+        return proven_at is None or datetime.fromisoformat(proven_at) <= last_reset.occurred_at
+
     # -- account deletion -------------------------------------------------------
 
     def _collect_zitadel_subjects_for_user(self, *, user: Any) -> list[str]:
@@ -1071,13 +1191,9 @@ class WebsiteAuthService:
             user.email = f"deleted+{uuid.uuid4().hex}@deleted.invalid"
             user.email_verified_at = None
             user.password_hash = None
-            for model in (deps.AuthSession, deps.ApiKey, deps.AuthOAuthUserGrant, deps.AuthOAuthRefreshToken):
-                model.query.filter_by(user_id=user.id, revoked_at=None).update(
-                    {"revoked_at": now}, synchronize_session=False
-                )
-            # Consume outstanding codes using the same flag as the atomic exchange.
-            deps.AuthOAuthAuthorizationCode.query.filter_by(user_id=user.id, used_at=None).update(
-                {"used_at": now}, synchronize_session=False
+            self._sign_out_and_disconnect_apps(user_id=user.id, now=now)
+            deps.ApiKey.query.filter_by(user_id=user.id, revoked_at=None).update(
+                {"revoked_at": now}, synchronize_session=False
             )
             deps.db.session.commit()
         except SQLAlchemyError:

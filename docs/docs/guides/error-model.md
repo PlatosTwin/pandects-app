@@ -40,7 +40,7 @@ Any other status uses the snake_case form of its HTTP reason phrase (for example
 
 Some endpoints return a more specific code for a condition the status alone does not describe:
 
-- Sign-in and account endpoints: `captcha_required`, `captcha_failed`, `legal_required`, `auth_failed`.
+- Sign-in and account endpoints: `captcha_required`, `captcha_failed`, `legal_required`, `auth_failed`, `sign_out_incomplete`.
 - The OAuth authorization endpoint can redirect with an error such as `invalid_request`, `invalid_scope`, or `unsupported_response_type`.
 - The OAuth token and client-registration endpoints use OAuth error codes such as `invalid_grant` and `invalid_client_metadata`. They include `error_description` alongside `error` and `message`.
 

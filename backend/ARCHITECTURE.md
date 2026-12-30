@@ -131,6 +131,8 @@ Anyone can type any email into the sign-up form, so an unverified account may ho
 - The local account stays unverified, and so closed, until the last step commits. Zitadel accepts a code once, so a failure after the code check sets a short-lived signed cookie, `pdcts_code_accepted`, that lets the same browser repeat the request.
 - Google sign-in on an unverified account replaces the Zitadel user in the same way.
 
+A password reset also signs out every browser of the account and disconnects its MCP apps (sessions, consents, refresh tokens and unused codes). API keys keep working. MCP access tokens are not stored, so they last until they expire. Zitadel changes the password first; if the auth database then fails, the answer is `503 sign_out_incomplete`, and the same browser can repeat the sign-out alone. A `password_reset` sign-on event marks the time, so a terms prompt from an earlier sign-in gives no session.
+
 Auth DB schema changes go through Alembic only (`backend/alembic.ini`, `backend/migrations/`). Never add DDL at startup.
 
 ## Main database

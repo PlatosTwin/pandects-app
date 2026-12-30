@@ -594,6 +594,10 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                 # caller is. That can lead to a verification email, never to
                 # a session or to terms recorded for the account.
                 abort(400, description="No pending auth flow to complete.")
+            if pending_identity_proven(pending) and website_auth.terms_prompt_predates_password_reset(
+                user_id=user.id, pending=pending
+            ):
+                abort(400, description="Your password was reset. Please sign in again.")
             deps._ensure_current_legal_acceptances(user_id=user.id, checked_at=checked_at)
             if user.email_verified_at is None:
                 if not website_auth.send_email_verification_for_user(user=user):
@@ -852,32 +856,12 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         if not _PASSWORD_MIN_LENGTH <= len(password) <= _PASSWORD_MAX_LENGTH:
             abort(400, description=_PASSWORD_LENGTH_MESSAGE)
 
-        try:
-            # The service token is fetched outside the limiter, so a failure of
-            # the backend's own credentials never counts against the user id.
-            token = zitadel_api.access_token()
-            with deps._account_code_attempt(user_id.strip()):
-                zitadel_api.request_with_token(
-                    path=f"/v2/users/{user_id.strip()}/password",
-                    method="POST",
-                    token=token,
-                    json_body={
-                        "verificationCode": code.strip(),
-                        "newPassword": {
-                            "password": password,
-                            "changeRequired": False,
-                        },
-                    },
-                )
-        except HTTPException:
-            raise
-        except Exception:
-            current_app.logger.exception("Password reset confirmation failed.")
-            abort(503, description="Remote auth provider is unavailable right now.")
-
-        resp = deps._status_response("updated")
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
+        return website_auth.confirm_password_reset(
+            user_id=user_id.strip(),
+            code=code.strip(),
+            password=password,
+            sign_out_only=data.get("sign_out_only") is True,
+        )
 
     @auth_blp.route("/csrf", methods=["GET"])
     def auth_csrf():
