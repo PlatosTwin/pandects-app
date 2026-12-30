@@ -8,7 +8,7 @@ from threading import Lock
 from typing import Any, cast
 
 from flask import abort
-from sqlalchemy import Enum, asc, desc, func, or_
+from sqlalchemy import asc, desc, func, or_
 
 from backend.auth.mcp_runtime import McpPrincipal
 from backend.extensions import db
@@ -96,7 +96,13 @@ from backend.services.agreements_service import (
     get_section,
     row_to_agreement_metadata,
 )
-from backend.services.agreements.filter_options import filter_option_counts, live_filter_options
+from backend.services.agreements.filter_options import (
+    COUNSEL_FILTER_FIELDS,
+    MAX_CHECKED_FILTER_VALUES,
+    filter_option_counts,
+    live_filter_options,
+    unknown_filter_values,
+)
 from backend.services.agreements.sources import agreement_sources
 from backend.services.dumps import with_dump_version
 from backend.services.reference_labels import industry_labels_from, naics_label_by_code
@@ -226,47 +232,18 @@ def _standard_id_interpretation(deps: AgreementsDeps, standard_ids: list[str]) -
     }
 
 
-_COUNSEL_FILTER_FIELDS = ("target_counsel", "acquirer_counsel", "any_counsel")
-_UNKNOWN_VALUES_PER_QUERY = 100
-
-
 def _unknown_filter_value_notes(deps: AgreementsDeps, parsed_args: dict[str, object]) -> list[str]:
     """Name each filter value that no agreement or firm has, and the tool that lists valid ones."""
-    agreements, counsel = deps.Agreements, deps.Counsel
-    unknown: dict[str, list[str]] = {}
-    lookups: list[tuple[str, str]] = []
-    for field in (*AGREEMENT_LIST_FILTER_FIELDS, *_COUNSEL_FILTER_FIELDS):
-        values = [value for value in dict.fromkeys(cast(list[str], parsed_args.get(field) or [])) if value.strip()]
-        column_type = None if field in _COUNSEL_FILTER_FIELDS else getattr(agreements, field).type
-        if isinstance(column_type, Enum):
-            # MariaDB has no index on most ENUM columns, so a lookup would read every agreement.
-            allowed = {value.casefold() for value in column_type.enums}
-            if missing := [value for value in values if value.strip().casefold() not in allowed]:
-                unknown[field] = missing
-        else:
-            lookups.extend((field, value) for value in values)
-    # One EXISTS per value lets the database compare as the search does (it ignores case
-    # and accents), and stops at the first match.
-    for start in range(0, len(lookups), _UNKNOWN_VALUES_PER_QUERY):
-        batch = lookups[start:start + _UNKNOWN_VALUES_PER_QUERY]
-        checks = [
-            (
-                deps.db.session.query(counsel.counsel_id).filter(counsel.canonical_name == value)
-                if field in _COUNSEL_FILTER_FIELDS
-                else served_agreements_query(deps, agreements.agreement_uuid).filter(
-                    getattr(agreements, field) == value
-                )
-            ).exists()
-            for field, value in batch
-        ]
-        for (field, value), is_known in zip(batch, deps.db.session.query(*checks).one(), strict=True):
-            if not is_known:
-                unknown.setdefault(field, []).append(value)
+    values_by_field = {
+        field: list(dict.fromkeys(cast(list[str], parsed_args.get(field) or [])))
+        for field in (*AGREEMENT_LIST_FILTER_FIELDS, *COUNSEL_FILTER_FIELDS)
+    }
+    unknown = unknown_filter_values(deps, values_by_field)
 
     notes: list[str] = []
     for field, missing in unknown.items():
         names = ", ".join(json.dumps(value, ensure_ascii=False) for value in missing)
-        if field in _COUNSEL_FILTER_FIELDS:
+        if field in COUNSEL_FILTER_FIELDS:
             source = "Find the exact firm name with get_counsel_catalog(query=...)."
         elif field in ("target", "acquirer"):
             source = "The filter needs the full name. Find it with search_agreements(query=...), which matches the start of a name."
@@ -274,6 +251,11 @@ def _unknown_filter_value_notes(deps: AgreementsDeps, parsed_args: dict[str, obj
             option_field = next(key for key, parameter in _FILTER_OPTION_PARAMETERS.items() if parameter == field)
             source = f'See the valid values with list_filter_options(fields=["{option_field}"]).'
         notes.append(f"Unknown {field} value, so it matches nothing: {names}. {source}")
+    notes.extend(
+        f"Only the first {MAX_CHECKED_FILTER_VALUES} {field} values were checked."
+        for field, values in values_by_field.items()
+        if len(values) > MAX_CHECKED_FILTER_VALUES
+    )
     return notes
 
 

@@ -4012,16 +4012,78 @@ class McpTests(McpFixtureCase):
                 notes = payload.get("interpretation", {}).get("notes", [])
                 self.assertFalse([note for note in notes if note.startswith("Unknown ")])
 
-    def test_unknown_values_of_an_enum_column_need_no_query(self):
+    def test_category_values_compare_as_the_database_does(self):
         from sqlalchemy import Enum
-        from backend.mcp.tools import handlers
+        from backend.services.agreements.filter_options import unknown_filter_values
 
         deps = Mock()
         deps.Agreements.deal_status.type = Enum("pending", "complete", "cancelled")
-        with patch.object(handlers, "AGREEMENT_LIST_FILTER_FIELDS", ("deal_status",)):
-            (note,) = handlers._unknown_filter_value_notes(deps, {"deal_status": ["Complete", "completed"]})
-        self.assertIn('nothing: "completed".', note)
+        known = ["Complete", "complété", "complete  ", "complete\u00a0"]
+        unknown = ["completed", " complete", "complete\t", "", " "]
+        self.assertEqual(
+            unknown_filter_values(deps, {"deal_status": [*known, *unknown]}), {"deal_status": unknown}
+        )
+        # MariaDB has no index on most category columns.
+        deps.db.session.execute.assert_not_called()
         deps.db.session.query.assert_not_called()
+
+    def test_blank_filter_values_are_named(self):
+        for field, value in (("target", ""), ("acquirer_industry", " "), ("deal_status", "\t")):
+            with self.subTest(field=field):
+                payload = self._call_tool("list_agreements", {field: [value]}).get_json()["result"]["structuredContent"]
+                self.assertEqual(payload["results"], [])
+                self.assertIn(f"Unknown {field} value, so it matches nothing: {json.dumps(value)}.", payload["interpretation"]["notes"][0])
+
+    def test_unknown_filter_values_share_one_bounded_statement(self):
+        from sqlalchemy import event
+
+        checks: list[tuple[str, float]] = []
+
+        def record(_conn, _cursor, statement, _parameters, context, _many):
+            seconds = context.execution_options.get("max_statement_time")
+            if seconds is not None:
+                checks.append((statement, seconds))
+
+        # The summary does not have Company B yet, as after an ingest.
+        values = ["Target A", "Company B", *(f"zz {index}" for index in range(400))]
+        with self.app.app_context():
+            engine = self.app_module.db.engine
+        event.listen(engine, "before_cursor_execute", record)
+        self.addCleanup(event.remove, engine, "before_cursor_execute", record)
+        payload = self._call_tool("list_agreements", {"target": values}).get_json()["result"]["structuredContent"]
+        self.assertCountEqual([row["target"] for row in payload["results"]], ["Target A", "Company B"])
+        unknown_note, limit_note = payload["interpretation"]["notes"]
+        self.assertEqual(unknown_note.count('"zz '), 98)
+        self.assertNotIn("Company B", unknown_note)
+        self.assertEqual(limit_note, "Only the first 100 target values were checked.")
+        # One read of the summary, then one of the agreements for the values that it lacks.
+        self.assertEqual(
+            ["agreement_filter_option_summary" in statement for statement, _ in checks], [True, False]
+        )
+        for _, seconds in checks:
+            self.assertGreater(seconds, 0)
+            self.assertLessEqual(seconds, 2)
+
+    def test_a_failed_filter_value_check_keeps_the_results(self):
+        from sqlalchemy.exc import OperationalError
+        from backend.services.agreements import filter_options
+
+        failure = OperationalError("SELECT 1", {}, Exception("max_statement_time exceeded"))
+        args = {"target": ["Target A", "Nobody"]}
+        scope = "agreements:search sections:search agreements:read"
+        for tool in ("search_agreements", "list_agreements", "search_sections", "search_tax_clauses"):
+            with self.subTest(tool=tool):
+                with (
+                    patch.object(filter_options, "_values_without_an_agreement", side_effect=failure) as check,
+                    patch.object(self.app_module.db.session, "rollback", wraps=self.app_module.db.session.rollback) as rollback,
+                    self.assertLogs(filter_options.logger, "WARNING"),
+                ):
+                    payload = self._call_tool(tool, args, scope=scope).get_json()["result"]["structuredContent"]
+                check.assert_called_once()
+                rollback.assert_called()
+                self.assertTrue(payload["results"])
+                notes = payload.get("interpretation", {}).get("notes", [])
+                self.assertFalse([note for note in notes if note.startswith("Unknown ")])
 
     def test_search_tax_clauses_omits_duplicate_id_field(self):
         res = self._call_tool(

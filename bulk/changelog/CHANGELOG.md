@@ -408,7 +408,7 @@ the MCP surface. Machine-readable version:
 
 - **MCP:** MCP searches name a filter value that matches nothing.
 
-  For search_agreements, list_agreements, search_sections, and search_tax_clauses, interpretation.notes now names an unknown company, firm, industry code, or category, such as deal_status "completed", and the tool that finds the valid value. list_agreements and search_tax_clauses can now return an interpretation without a taxonomy filter. The results did not change.
+  For search_agreements, list_agreements, search_sections, and search_tax_clauses, interpretation.notes now names an unknown company, firm, industry code, or category, such as deal_status "completed", and the tool that finds the valid value. list_agreements and search_tax_clauses can now return an interpretation without a taxonomy filter. The notes cover the first 100 values of each filter. The results did not change.
 
 - **MCP:** The API and the MCP server say that a text search reads section bodies, not headings.
 
