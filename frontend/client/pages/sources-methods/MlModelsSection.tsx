@@ -1,5 +1,6 @@
+import { LazyPart } from "@/components/LazyPart";
 import { SectionHeader } from "@/components/SectionHeader";
-import { Suspense, lazy, type RefObject } from "react";
+import { lazy, type RefObject } from "react";
 import { cn } from "@/lib/utils";
 import { GITHUB_URL } from "@/components/navigation-links";
 import { Card } from "@/components/ui/card";
@@ -7,33 +8,29 @@ import { ExternalLink } from "@/components/ui/external-link";
 import { formatPercent } from "@/lib/format-utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FINAL_CLASSIFIER_F1, VALIDATION_CLASSIFIER_F1 } from "../classifier-f1";
-import type {
-  NerEvalData,
-  ClassifierEvalData,
-  ExhibitEvalData,
-} from "@/lib/model-metrics-types";
 
-const LazyClassifierEvalMetrics = lazy(() =>
-  import("@/components/eval-metrics/ClassifierEvalMetrics").then((mod) => ({
-    default: mod.ClassifierEvalMetrics,
-  })),
-);
-const LazyNerEvalMetrics = lazy(() =>
-  import("@/components/eval-metrics/NerEvalMetrics").then((mod) => ({
-    default: mod.NerEvalMetrics,
-  })),
-);
-const LazyExhibitEvalMetrics = lazy(() =>
-  import("@/components/eval-metrics/ExhibitEvalMetrics").then((mod) => ({
-    default: mod.ExhibitEvalMetrics,
-  })),
-);
-
-export type MetricsData = {
-  classifier: ClassifierEvalData;
-  ner: NerEvalData;
-  exhibit: ExhibitEvalData;
-};
+// Each table loads with its figures, so one message covers both.
+const LazyClassifierEvalMetrics = lazy(async () => {
+  const [{ ClassifierEvalMetrics }, { classifierEvalData }] = await Promise.all([
+    import("@/components/eval-metrics/ClassifierEvalMetrics"),
+    import("./sources-methods-metrics"),
+  ]);
+  return { default: () => <ClassifierEvalMetrics data={classifierEvalData} /> };
+});
+const LazyNerEvalMetrics = lazy(async () => {
+  const [{ NerEvalMetrics }, { nerEvalData }] = await Promise.all([
+    import("@/components/eval-metrics/NerEvalMetrics"),
+    import("./sources-methods-metrics"),
+  ]);
+  return { default: () => <NerEvalMetrics data={nerEvalData} /> };
+});
+const LazyExhibitEvalMetrics = lazy(async () => {
+  const [{ ExhibitEvalMetrics }, { exhibitEvalData }] = await Promise.all([
+    import("@/components/eval-metrics/ExhibitEvalMetrics"),
+    import("./sources-methods-metrics"),
+  ]);
+  return { default: () => <ExhibitEvalMetrics data={exhibitEvalData} /> };
+});
 
 // Reserved heights for the lazy metrics cards (measured at the 720px docs
 // measure and at phone width) so deep links below them do not land short.
@@ -69,10 +66,10 @@ function MetricsSkeleton({
 
 export function MlModelsSection({
   metricsRef,
-  metricsData,
+  showMetrics,
 }: {
   metricsRef: RefObject<HTMLDivElement | null>;
-  metricsData: MetricsData | null;
+  showMetrics: boolean;
 }) {
   const formatMetric = (value: number) => formatPercent(value * 100, 2);
 
@@ -133,14 +130,14 @@ export function MlModelsSection({
             up a smaller share of the exhibits we screen.
           </li>
         </ul>
-        {metricsData ? (
-          <Suspense
-            fallback={
-              <MetricsSkeleton columns={2} minHeightClass={EXHIBIT_MIN_H} />
-            }
+        {showMetrics ? (
+          <LazyPart
+            name="This table"
+            className={EXHIBIT_MIN_H}
+            fallback={<MetricsSkeleton columns={2} minHeightClass={EXHIBIT_MIN_H} />}
           >
-            <LazyExhibitEvalMetrics data={metricsData.exhibit} />
-          </Suspense>
+            <LazyExhibitEvalMetrics />
+          </LazyPart>
         ) : (
           <MetricsSkeleton columns={2} minHeightClass={EXHIBIT_MIN_H} />
         )}
@@ -189,14 +186,14 @@ export function MlModelsSection({
           on the final test. Most remaining errors confused body pages
           with back matter.
         </p>
-        {metricsData ? (
-          <Suspense
-            fallback={
-              <MetricsSkeleton columns={3} minHeightClass={CLASSIFIER_MIN_H} />
-            }
+        {showMetrics ? (
+          <LazyPart
+            name="This table"
+            className={CLASSIFIER_MIN_H}
+            fallback={<MetricsSkeleton columns={3} minHeightClass={CLASSIFIER_MIN_H} />}
           >
-            <LazyClassifierEvalMetrics data={metricsData.classifier} />
-          </Suspense>
+            <LazyClassifierEvalMetrics />
+          </LazyPart>
         ) : (
           <MetricsSkeleton columns={3} minHeightClass={CLASSIFIER_MIN_H} />
         )}
@@ -236,14 +233,14 @@ export function MlModelsSection({
             spans of the same type, with each prediction matched at most once.
           </li>
         </ul>
-        {metricsData ? (
-          <Suspense
-            fallback={
-              <MetricsSkeleton columns={3} minHeightClass={NER_MIN_H} />
-            }
+        {showMetrics ? (
+          <LazyPart
+            name="This table"
+            className={NER_MIN_H}
+            fallback={<MetricsSkeleton columns={3} minHeightClass={NER_MIN_H} />}
           >
-            <LazyNerEvalMetrics data={metricsData.ner} />
-          </Suspense>
+            <LazyNerEvalMetrics />
+          </LazyPart>
         ) : (
           <MetricsSkeleton columns={3} minHeightClass={NER_MIN_H} />
         )}

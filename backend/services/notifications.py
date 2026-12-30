@@ -1,14 +1,18 @@
-"""Maintainer notification emails: new sign-ups and user issue reports.
+"""Emails that the backend sends by itself: sign-up notices, welcomes and issue reports.
 
-Both go to ``admin_notification_email()``. Sign-up notifications are best
-effort. For issue reports the email is the only copy, so check acceptance.
+Sign-up notices and issue reports go to ``admin_notification_email()``. Sign-up
+notices and welcome emails are best effort. For issue reports the email is the
+only copy, so check acceptance.
 """
 
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any, cast
+
+from flask import current_app
 
 from backend.core.ids import SECTION_ID_RE, UUID_RE
 from backend.auth import email_runtime
@@ -33,6 +37,13 @@ def admin_notification_email() -> str:
     return configured or _DEFAULT_ADMIN_NOTIFICATION_EMAIL
 
 
+def _run_in_background(send: Callable[[], None]) -> None:
+    """Use the async side-effect queue when it is enabled and has room."""
+    runner = async_task_runner()
+    if runner is None or not runner.enqueue(send):
+        send()
+
+
 def send_signup_notification_email(
     *,
     new_user_email: str,
@@ -40,10 +51,7 @@ def send_signup_notification_email(
     signed_up_at: datetime,
     full_name: str | None = None,
 ) -> None:
-    """Notify the maintainer of a sign-up and send the user's welcome email.
-
-    Runs on the async side-effect queue when it is enabled and has room.
-    """
+    """Notify the maintainer of a sign-up."""
     display_name = (
         full_name.strip() if isinstance(full_name, str) and full_name.strip() else "Not provided"
     )
@@ -66,11 +74,23 @@ def send_signup_notification_email(
             subject="New Pandects signup",
             text=text,
         )
-        email_runtime.send_welcome_email(to_email=new_user_email, name=full_name)
 
-    runner = async_task_runner()
-    if runner is None or not runner.enqueue(_send):
-        _send()
+    _run_in_background(_send)
+
+
+def send_welcome_email(*, to_email: str, full_name: str | None = None) -> None:
+    """Welcome a person whose account just got its verified email.
+
+    The account is already open, so a failure is logged and never raised.
+    """
+
+    def _send() -> None:
+        try:
+            email_runtime.send_welcome_email(to_email=to_email, name=full_name)
+        except Exception:
+            current_app.logger.exception("Welcome email failed.")
+
+    _run_in_background(_send)
 
 
 def send_flag_notification_email(
@@ -132,4 +152,5 @@ __all__ = [
     "is_agreement_section_eligible",
     "send_flag_notification_email",
     "send_signup_notification_email",
+    "send_welcome_email",
 ]

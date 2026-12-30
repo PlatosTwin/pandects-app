@@ -11,6 +11,7 @@ import { requestPasswordReset } from "@/lib/auth-api";
 import { navigateToNextPath, nextPathRequiresDocumentNavigation, safeNextPath } from "@/lib/auth-next";
 import { useCaptcha } from "@/hooks/use-captcha";
 import { errorMessage } from "@/lib/api/client";
+import { rememberResetReturn } from "@/lib/reset-return";
 
 export default function ResetPassword() {
   const { status } = useAuth();
@@ -20,7 +21,7 @@ export default function ResetPassword() {
     () => safeNextPath(new URLSearchParams(location.search).get("next")),
     [location.search],
   );
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => new URLSearchParams(location.search).get("email") ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -47,6 +48,7 @@ export default function ResetPassword() {
     setError(null);
     try {
       await requestPasswordReset({ email, captcha_token: captcha.token });
+      rememberResetReturn(nextPath);
       setSubmittedEmail(email);
     } catch (err) {
       setError(errorMessage(err, String(err)));

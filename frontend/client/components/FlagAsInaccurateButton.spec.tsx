@@ -75,9 +75,19 @@ describe.each([true, false])("report an issue (mobile=%s)", (mobile) => {
     expect(state.submit).not.toHaveBeenCalled();
   });
 
+  it("says that the report is full when the text reaches the limit", () => {
+    openReport("authenticated", mobile);
+    const status = screen.getByRole("status");
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "a".repeat(1999) } });
+    expect(status.textContent).toBe("");
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "a".repeat(2000) } });
+    expect(status.textContent).toBe("This field holds 2,000 characters. Longer text is cut.");
+  });
+
   it("lets the reporter sign back in without navigating away from their draft", async () => {
     state.submit.mockRejectedValueOnce(new ApiError({status: 401, message: "Sign in required."}));
     openReport("authenticated", mobile);
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox").maxLength).toBe(2000);
     fireEvent.click(screen.getByRole("checkbox", { name: "Incorrect metadata" }));
     fireEvent.change(screen.getByRole("textbox"), {target: {value: "My notes"}});
     fireEvent.click(screen.getByRole("button", {name: "Submit"}));

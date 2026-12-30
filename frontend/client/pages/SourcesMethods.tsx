@@ -3,10 +3,7 @@ import { DocsTableOfContents } from "@/components/DocsTableOfContents";
 import { PageShell } from "@/components/PageShell";
 import { scheduleWhenBrowserIdle } from "@/lib/idle";
 import { GapsSection } from "./sources-methods/GapsSection";
-import {
-  MlModelsSection,
-  type MetricsData,
-} from "./sources-methods/MlModelsSection";
+import { MlModelsSection } from "./sources-methods/MlModelsSection";
 import { OverviewSection } from "./sources-methods/OverviewSection";
 import { PipelineSection } from "./sources-methods/PipelineSection";
 import { ValidationsSection } from "./sources-methods/ValidationsSection";
@@ -38,7 +35,7 @@ export default function SourcesMethods() {
   const [shouldLoadMetrics, setShouldLoadMetrics] = useState(
     () => typeof window !== "undefined" && !("IntersectionObserver" in window),
   );
-  const [metricsData, setMetricsData] = useState<MetricsData | null>(null);
+  const [showMetrics, setShowMetrics] = useState(false);
 
   // Targets below the metrics need them loaded to settle their offsets.
   const loadMetrics = useCallback(() => setShouldLoadMetrics(true), []);
@@ -67,25 +64,7 @@ export default function SourcesMethods() {
 
   useEffect(() => {
     if (!shouldLoadMetrics) return;
-    let cancelled = false;
-
-    const load = () => {
-      void import("./sources-methods/sources-methods-metrics").then((mod) => {
-        if (cancelled) return;
-        setMetricsData({
-          classifier: mod.classifierEvalData,
-          ner: mod.nerEvalData,
-          exhibit: mod.exhibitEvalData,
-        });
-      });
-    };
-
-    const cancelLoad = scheduleWhenBrowserIdle(load, 1800, 800);
-
-    return () => {
-      cancelled = true;
-      cancelLoad();
-    };
+    return scheduleWhenBrowserIdle(() => setShowMetrics(true), 1800, 800);
   }, [shouldLoadMetrics]);
 
   return (
@@ -117,7 +96,7 @@ export default function SourcesMethods() {
 
         <ValidationsSection />
 
-        <MlModelsSection metricsRef={metricsRef} metricsData={metricsData} />
+        <MlModelsSection metricsRef={metricsRef} showMetrics={showMetrics} />
       </article>
     </PageShell>
   );

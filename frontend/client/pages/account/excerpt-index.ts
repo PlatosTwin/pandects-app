@@ -9,13 +9,13 @@ export type GroupBy = "agreement" | "date" | "clause";
 
 export function indexExcerpts(
   favorites: Favorite[],
-  agreements: Record<string, AgreementMetadata | null>,
+  agreements: Partial<Record<string, AgreementMetadata | null>>,
   sections: Record<string, SectionDetails | null>,
   loading: boolean,
 ) {
   const labels = new Map<string, string>();
   const rows = favorites.map((fav) => {
-    const agreement = fav.agreement_uuid ? agreements[fav.agreement_uuid] : null;
+    const agreement = fav.agreement_uuid ? agreements[fav.agreement_uuid] : undefined;
     const sectionId = contextString(fav, "section_uuid");
     const detail = sectionId ? sections[sectionId] : null;
     const section = detail?.agreement_uuid === fav.agreement_uuid ? detail : null;
@@ -38,10 +38,11 @@ export function indexExcerpts(
     }
     return {
       fav,
-      source: favoriteHeading(fav, agreement ?? null),
+      source: favoriteHeading(fav, agreement),
       target: agreement?.target ?? contextString(fav, "target"),
       acquirer: agreement?.acquirer ?? contextString(fav, "acquirer"),
       year: agreement?.year,
+      unavailable: agreement === null,
       title,
       quote: contextString(fav, "quote") ?? "",
       date: fav.created_at ? formatDateValue(fav.created_at) : "Date unavailable",
