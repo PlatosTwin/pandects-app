@@ -72,6 +72,23 @@ describe("find in agreement", () => {
     expect(marked("mark.search-hit")).toEqual(printed);
   });
 
+  it("finds and highlights a word with or without its accents", async () => {
+    window.scrollTo = vi.fn();
+    const xml = '<document><body><section uuid="s1" title="1.1 Agent">' +
+      "<text>Société Générale, Socie\u0301te\u0301 Générale, Societe Generale. Søciete</text>" +
+      "</section></body></document>";
+    const printed = ["Société Générale", "Socie\u0301te\u0301 Générale", "Societe Generale"];
+    for (const query of ["societe generale", "Société Générale"]) {
+      const { container, unmount } = render(<Harness xml={xml} searchPattern={keywordHighlightPattern(query)!} />);
+      const marked = (selector: string) => Array.from(container.querySelectorAll(selector), m => m.textContent);
+      expect(marked("mark.search-hit")).toEqual(printed);
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value: query } });
+      await screen.findByText("1 of 3");
+      expect(marked("mark[data-find-hit]")).toEqual(printed);
+      unmount();
+    }
+  });
+
   it("matches typed quotes and dashes with printed ones, and printed with typed", async () => {
     window.scrollTo = vi.fn();
     const xml = '<document><body><section uuid="s1" title="1.1 Company’s Shares">' +

@@ -1392,6 +1392,7 @@ export interface components {
             total_count: number;
             total_agreement_count?: number;
             total_count_is_approximate: boolean;
+            /** @description How total_count was computed: `mode` (exact/estimated), `method`, `planning_reliability`, `exact_count_requested`. When the total is approximate, `method` says what it is. `filtered_lower_bound` is a minimum. `fulltext_candidate_count` is a maximum: it counts the sections that contain the indexed words of a phrase in any order. `table_estimate` is a database estimate. */
             count_metadata: {
                 [key: string]: unknown;
             };
@@ -2552,7 +2553,7 @@ export interface operations {
                 agreement_uuid?: string | null;
                 /** @description Filter to one section UUID. */
                 section_uuid?: string | null;
-                /** @description Case-insensitive literal section-text query. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators. */
+                /** @description Literal section-text query that ignores case and accents. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators. */
                 text_query?: string | null;
                 /** @description Text matching behavior. `phrase` preserves term order; `all_terms` requires every term; `any_terms` requires at least one term. */
                 text_match_mode?: "phrase" | "all_terms" | "any_terms";
@@ -2912,7 +2913,7 @@ export interface operations {
                 agreement_uuid?: string | null;
                 /** @description Filter to one section UUID. */
                 section_uuid?: string | null;
-                /** @description Case-insensitive literal section-text query. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators. */
+                /** @description Literal section-text query that ignores case and accents. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators. */
                 text_query?: string | null;
                 /** @description Text matching behavior. `phrase` preserves term order; `all_terms` requires every term; `any_terms` requires at least one term. */
                 text_match_mode?: "phrase" | "all_terms" | "any_terms";

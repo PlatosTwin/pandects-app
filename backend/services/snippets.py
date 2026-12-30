@@ -8,7 +8,7 @@ from bisect import bisect_right
 from collections.abc import Iterable
 from html import unescape
 
-from backend.core.text_search import parse_text_search_terms
+from backend.core.text_search import parse_text_search_terms, searchable_form
 
 _TAG_RE = re.compile(r"<[^>]+>")
 _WHITESPACE_RE = re.compile(r"\s+")
@@ -49,7 +49,7 @@ def focused_snippet(
     Falls back to the leading excerpt when no focus term occurs in the text.
     """
     patterns = (
-        (re.compile(re.escape(_index_form(term.strip())), re.IGNORECASE), term)
+        (re.compile(re.escape(searchable_form(term.strip())), re.IGNORECASE), term)
         for term in focus_terms if term.strip()
     )
     return _matched_excerpt(text_content, patterns, max_chars)
@@ -92,14 +92,10 @@ def text_match_patterns(text_query: str, match_mode: str) -> list[re.Pattern[str
     ]
 
 
-def _index_form(text: str) -> str:
-    return unicodedata.normalize("NFKC", text).casefold()
-
-
 def _source_span(text: str, start: int, end: int) -> tuple[int, int]:
     """Locate a normalized match in the original spelling, including expansions like ﬁ."""
     def prefix_length(position: int) -> int:
-        return len(_index_form(text[:position]))
+        return len(searchable_form(text[:position]))
 
     # The rightmost prefix includes any composing marks. A match ending
     # partway through a ligature must include that entire source character.
@@ -126,10 +122,12 @@ def _matched_excerpt(
     cleaned_text = unicodedata.normalize("NFC", _WHITESPACE_RE.sub(" ", text_content).strip())
     if cleaned_text == "":
         return "", []
-    indexed = cleaned_text if cleaned_text.isascii() else _index_form(cleaned_text)
+    indexed = cleaned_text if cleaned_text.isascii() else searchable_form(cleaned_text)
     # Equal total lengths alone do not imply equal offsets. A contraction
     # elsewhere in the section can cancel an expansion in a matched word.
-    remap = len(indexed) != len(cleaned_text) or not unicodedata.is_normalized("NFKC", cleaned_text)
+    remap = len(indexed) != len(cleaned_text) or any(
+        len(searchable_form(char)) != 1 for char in set(cleaned_text)
+    )
     best_index: int | None = None
     matched_terms: list[str] = []
     for pattern, label in patterns:

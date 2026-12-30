@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterable
 
 
 MAX_TEXT_QUERY_CHARS = 256
@@ -50,6 +51,54 @@ DEFAULT_INNODB_STOPWORDS = frozenset(
         "www",
     }
 )
+# MATCH compares words with the collation of the text column (utf8mb4_unicode_ci),
+# which ignores accents: "societe" finds "société", and "oe" finds "œ". It keeps
+# letters such as ø, ł and æ apart. The REGEXP checks and the excerpts follow the
+# same rule through the tables below, which hold each accented Latin and Greek letter.
+_ACCENTED_LETTER_RANGES = (range(0xC0, 0x250), range(0x370, 0x400), range(0x1E00, 0x2000))
+_COMBINING_MARKS = "\u0300-\u036f"
+
+
+def _accented_letters() -> dict[str, str]:
+    """Each accented letter with its base letter."""
+    letters: dict[str, str] = {}
+    for code_points in _ACCENTED_LETTER_RANGES:
+        for char in map(chr, code_points):
+            lower = char.casefold()
+            # Text is stored in lower case, so a letter that lowers to plain ASCII
+            # (ſ, for example) needs no entry.
+            if not char.isalpha() or len(lower) != 1 or lower.isascii():
+                continue
+            decomposed = unicodedata.normalize("NFD", lower)
+            base = "".join(part for part in decomposed if not unicodedata.combining(part))
+            if base != lower:
+                letters[char] = base
+    return letters
+
+
+def _character_ranges(chars: Iterable[str]) -> str:
+    """The characters as the inside of a REGEXP character class."""
+    ranges: list[list[int]] = []
+    for code_point in sorted(map(ord, chars)):
+        if ranges and code_point == ranges[-1][1] + 1:
+            ranges[-1][1] = code_point
+        else:
+            ranges.append([code_point, code_point])
+    return "".join(
+        chr(first) if first == last else f"{chr(first)}-{chr(last)}" for first, last in ranges
+    )
+
+
+_ACCENTED_LETTERS = _accented_letters()
+_ACCENT_VARIANTS = {
+    base: _character_ranges(char for char, char_base in _ACCENTED_LETTERS.items() if char_base == base)
+    for base in set(_ACCENTED_LETTERS.values())
+}
+_ACCENT_FOLDS: dict[int, str] = {
+    **{ord(char): base for char, base in _ACCENTED_LETTERS.items()},
+    **{code_point: "" for code_point in range(0x300, 0x370)},
+    ord("œ"): "oe",
+}
 _TEXT_SEARCH_TERM_RE = re.compile(r"[^\W_]+(?:['’][^\W_]+)*(?:\*)?", re.UNICODE)
 
 
@@ -57,7 +106,13 @@ def _normalized_query(text_query: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", text_query).casefold().split())
 
 
+def searchable_form(text: str) -> str:
+    """The form in which two spellings of a word compare as equal, as in MATCH."""
+    return unicodedata.normalize("NFKC", text).casefold().translate(_ACCENT_FOLDS)
+
+
 def parse_text_search_terms(text_query: str) -> list[str]:
+    """The words of the query in lower case, without accents."""
     normalized_query = _normalized_query(text_query)
     if not normalized_query:
         raise ValueError("text_query must contain searchable text.")
@@ -82,7 +137,7 @@ def parse_text_search_terms(text_query: str) -> list[str]:
                 "Only a single trailing `*` on a word is supported for prefix matching."
             )
 
-    terms = _TEXT_SEARCH_TERM_RE.findall(normalized_query)
+    terms = _TEXT_SEARCH_TERM_RE.findall(searchable_form(normalized_query))
     if not terms:
         raise ValueError("text_query must contain at least one letter or number.")
     if len(terms) > MAX_TEXT_SEARCH_TERMS:
@@ -152,9 +207,28 @@ def compile_boolean_text_query(text_query: str, match_mode: str) -> str:
     return " ".join(f"{marker}{part}" for part in dict.fromkeys(candidates))
 
 
+def _accented_letter_pattern(char: str) -> str:
+    variants = _ACCENT_VARIANTS.get(char)
+    return (f"[{char}{variants}]" if variants else re.escape(char)) + f"[{_COMBINING_MARKS}]*"
+
+
+def _accented_pattern(text: str) -> str:
+    """Match the text with or without accents on its letters."""
+    oe = f"(?:{_accented_letter_pattern('o')}{_accented_letter_pattern('e')}|œ)"
+    return oe.join("".join(map(_accented_letter_pattern, part)) for part in text.split("oe"))
+
+
 def _term_pattern(term: str) -> str:
-    escaped = re.escape(term.removesuffix("*"))
-    return escaped + "[[:alnum:]_]*" if term.endswith("*") else escaped
+    pattern = _accented_pattern(term.removesuffix("*"))
+    return pattern + "[[:alnum:]_]*" if term.endswith("*") else pattern
+
+
+def _whole_words(pattern: str) -> str:
+    # MariaDB REGEXP searches for a matching substring. These boundaries avoid suffix
+    # matches (for example, `no` inside `piano`). Every term starts with a letter or a
+    # number, so `\b` means the same as `[[:<:]]` here. Before a character class,
+    # `[[:<:]]` makes the scan of a text about ten times slower.
+    return rf"\b{pattern}[[:>:]]"
 
 
 def compile_term_text_patterns(text_query: str, match_mode: str) -> list[str]:
@@ -166,17 +240,13 @@ def compile_term_text_patterns(text_query: str, match_mode: str) -> list[str]:
     if match_mode == "any_terms":
         # MATCH does not say which candidate was found. A plain alternative
         # can satisfy the query even if every apostrophe term is absent.
-        alternatives = "|".join(_term_pattern(term) for term in terms)
-        return [f"[[:<:]](?:{alternatives})[[:>:]]"]
-    return [f"[[:<:]]{_term_pattern(term)}[[:>:]]" for term in apostrophe_terms]
+        alternatives = "|".join(map(_term_pattern, terms))
+        return [_whole_words(f"(?:{alternatives})")]
+    return [_whole_words(_term_pattern(term)) for term in apostrophe_terms]
 
 
 def compile_phrase_text_pattern(text_query: str) -> str:
     """Compile a phrase into a parameterized MariaDB REGEXP token-order filter."""
     terms = parse_text_search_terms(text_query)
     _ = compile_boolean_text_query(text_query, "phrase")
-    phrase_body = "[^[:alnum:]_]+".join(_term_pattern(term) for term in terms)
-    # MariaDB REGEXP searches for a matching substring. Its native word-boundary
-    # classes avoid suffix matches (for example, `no` inside `piano`) without the
-    # severe scan penalty caused by boundary alternations around the expression.
-    return f"[[:<:]]{phrase_body}[[:>:]]"
+    return _whole_words("[^[:alnum:]_]+".join(map(_term_pattern, terms)))

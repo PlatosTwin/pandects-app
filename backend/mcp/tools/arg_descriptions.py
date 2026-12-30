@@ -86,7 +86,7 @@ _PER_TOOL: dict[str, dict[str, str]] = {
             "descendants; interpretation lists unknown ids. Labels cover part of the agreements."
         ),
         "text_query": (
-            "Literal, case-insensitive text (max 256 chars, 24 terms). `*` only at a word end "
+            "Literal text, ignoring case and accents (max 256 chars, 24 terms). `*` only at a word end "
             "(max 4, stems of 3+ chars). Not semantic."
         ),
         "text_match_mode": "phrase keeps term order.",

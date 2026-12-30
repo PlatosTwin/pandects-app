@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-84 changes: 2 breaking, 42 notable, 40 minor.
+90 changes: 2 breaking, 45 notable, 43 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
-| API | 1 | 15 | 12 | 28 |
+| API | 1 | 18 | 15 | 34 |
 | MCP | 1 | 17 | 15 | 33 |
 | Docs | – | 1 | 7 | 8 |
 | Pipeline | – | 7 | 5 | 12 |
@@ -36,7 +36,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (42)
+### Notable (45)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -119,6 +119,18 @@ the MCP surface. Machine-readable version:
   REST and MCP searches check agreement eligibility before pagination. This keeps a pending document on a later page from inflating the exact total on the first page while the search index updates.
 
   **Tables:** `agreements`, `xml`, `latest_sections_search`
+
+- **API:** The default total of a phrase search is exact more often, and an upper bound is marked as low reliability.
+
+  For text_match_mode=phrase, GET /v1/sections and the MCP tool search_sections could report the number of sections that contain the words of the phrase in any order. For "S&P 500" that total was 21,455, and only 12 sections contain the phrase. The total is now exact for rare phrases. For common phrases, count_metadata.method is still fulltext_candidate_count, but planning_reliability is now low, not medium. Report that total as a maximum, or send count_mode=exact to count the phrase itself. That count can time out for a very common phrase.
+
+- **API:** Phrase searches ignore accents, as the other match modes already do.
+
+  In GET /v1/sections, GET /v1/search/agreements, and the MCP tool search_sections, "Société Générale" and "societe generale" now find the same sections in every text_match_mode. Before, a phrase had to have the same accents as the filing. The snippet is now centered on an accented match, and matched_terms holds its spelling in the filing. Before, matched_terms was empty for such a match. The focus_terms of the MCP snippet tools ignore accents too. Letters such as ø, æ, and ł are still separate letters.
+
+- **API:** Tax clause reads answer 404 for an agreement or section that is not served.
+
+  GET /v1/agreements/{agreement_uuid}/tax-clauses and GET /v1/sections/{section_uuid}/tax-clauses answered 200 with an empty list for an unknown ID. They now answer 404, like the other reads of one agreement or section. The MCP tools get_agreement_tax_clauses and get_section_tax_clauses return the not-found error, not extraction_status not_extracted. A served record without tax clauses still returns an empty list.
 
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 
@@ -230,7 +242,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (40)
+### Minor (43)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -281,6 +293,18 @@ the MCP surface. Machine-readable version:
 - **API:** The API and MCP can return the sources of the deal details.
 
   Pass include_sources=true to GET /v1/agreements/{agreement_uuid} or to the MCP tool get_agreement. The response then has sources, with a link, publication date, location, and supporting text, and uncited_fields, the deal details that have a value but no source. The text can be shortened or paraphrased, or be a comment, so check it against the link before you quote it. The data comes from metadata_sources in the agreements table, which the database download already has. Each source names a response field: for example, purchase_price.cash in the table is transaction_price_cash in sources. The model key is null when the model was not recorded, as for most sources.
+
+- **API:** REST and MCP keyword searches no longer fail with 503 when they reach their time limit.
+
+  MariaDB can report the limit in a different way when it ends the full-text part of a search. The API then answered "Database is unavailable". It now returns the page with the fallback total, tries the second search plan, or returns the documented 422.
+
+- **API:** The largest page value is 10,000,000.
+
+  Paged REST endpoints and MCP tools now refuse a larger page with their normal validation error. Before, a page too large for a database integer gave 503. The same maximum applies to limit in the MCP tool get_counsel_catalog. No search has that many pages.
+
+- **API:** MCP monetary_values keeps a range such as $20–30 million together.
+
+  A range whose two numbers share one scale is now one expression. Before, the list held only $20. A count of cash awards after an amount, as in "$1,000, 100 cash awards", no longer becomes part of the amount.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 
