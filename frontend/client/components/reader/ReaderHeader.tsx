@@ -46,10 +46,9 @@ interface ReaderHeaderProps {
   acquirerName: string;
   showAcquirer: boolean;
   findOpen: boolean;
-  multipleTerms: boolean;
-  findBar: ReactNode;
+  findPanel: ReactNode;
   findButtonRef: Ref<HTMLButtonElement>;
-  onOpenFind: () => void;
+  onToggleFind: () => void;
   contentsOpen: boolean;
   contentsButtonRef: Ref<HTMLButtonElement>;
   showContentsPanel: boolean;
@@ -75,7 +74,7 @@ interface ReaderHeaderProps {
   excerpts: ReactNode;
 }
 
-/** The reader's one sticky row: title, find, contents, details, star and the options menu. */
+/** The reader's one sticky row: title, find, contents, details, star and the options menu. Find opens below it. */
 export function ReaderHeader({
   headerRef,
   agreementUuid,
@@ -87,10 +86,9 @@ export function ReaderHeader({
   acquirerName,
   showAcquirer,
   findOpen,
-  multipleTerms,
-  findBar,
+  findPanel,
   findButtonRef,
-  onOpenFind,
+  onToggleFind,
   contentsOpen,
   contentsButtonRef,
   showContentsPanel,
@@ -116,7 +114,6 @@ export function ReaderHeader({
   const { toast } = useToast();
   const { copy } = useCopyToClipboard();
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const findOnly = findOpen && !isDesktopContents;
 
   const shortcutHint = isMacPlatform() ? "⌘F" : "Ctrl F";
   const iconButtonClass = "size-10 max-w-[44px] shrink-0 text-muted-foreground hover:text-foreground";
@@ -129,9 +126,9 @@ export function ReaderHeader({
       className="sticky top-16 z-30 border-b border-border bg-background shadow-raised print:hidden [@media(height<32rem)]:top-0"
     >
       <div className="app-frame">
-        <div className={cn("flex items-center gap-1 sm:gap-2", findOpen ? "min-h-12 py-1 sm:min-h-14" : "h-12 sm:h-14")}>
-          {!findOnly && <ReaderBackLink origin={origin} compact={isMobile || findOpen} />}
-          <div className={findOnly || multipleTerms ? "sr-only" : "flex min-w-0 flex-1 items-baseline gap-1.5"}>
+        <div className="flex h-12 items-center gap-1 sm:h-14 sm:gap-2">
+          <ReaderBackLink origin={origin} compact={isMobile} />
+          <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
             <h1
               id="agreement-reader-title"
               className="min-w-0 truncate text-base font-semibold tracking-tight text-foreground sm:text-lg"
@@ -139,7 +136,7 @@ export function ReaderHeader({
             >
               {title}
             </h1>
-            {showAcquirer && !findOpen ? (
+            {showAcquirer ? (
               <span
                 className="hidden min-w-0 shrink truncate text-sm text-muted-foreground lg:inline"
                 title={`Acquirer: ${acquirerName}`}
@@ -151,187 +148,189 @@ export function ReaderHeader({
             ) : null}
           </div>
 
-          {findOpen ? (
-            findBar
-          ) : (
-            <Button
-              ref={findButtonRef}
-              type="button"
-              variant="ghost"
-              size="sm"
-              className={isMobile ? iconButtonClass : labeledButtonClass}
-              onClick={onOpenFind}
-              aria-label={isMobile ? "Find in agreement" : undefined}
-              aria-keyshortcuts={isMacPlatform() ? "Meta+F" : "Control+F"}
-            >
-              <Search className="h-4 w-4" aria-hidden="true" />
-              {isMobile ? null : (
-                <>
-                  Find
-                  <kbd className="ml-0.5 hidden rounded border border-border bg-muted px-1 font-sans text-[10px] font-medium text-muted-foreground md:inline">
-                    {shortcutHint}
-                  </kbd>
-                </>
-              )}
-            </Button>
+          <Button
+            ref={findButtonRef}
+            type="button"
+            variant="ghost"
+            size="sm"
+            className={cn(
+              isMobile ? iconButtonClass : labeledButtonClass,
+              findOpen && "bg-primary/10 text-primary",
+            )}
+            onClick={onToggleFind}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && findOpen) onToggleFind();
+            }}
+            aria-expanded={findOpen}
+            aria-controls={findOpen ? "reader-find" : undefined}
+            aria-label={isMobile ? "Find in agreement" : undefined}
+            aria-keyshortcuts={isMacPlatform() ? "Meta+F" : "Control+F"}
+          >
+            <Search className="h-4 w-4" aria-hidden="true" />
+            {isMobile ? null : (
+              <>
+                Find
+                <kbd className="ml-0.5 hidden rounded border border-border bg-muted px-1 font-sans text-[10px] font-medium text-muted-foreground md:inline">
+                  {shortcutHint}
+                </kbd>
+              </>
+            )}
+          </Button>
+
+          <Button
+            ref={contentsButtonRef}
+            type="button"
+            variant="ghost"
+            size="sm"
+            className={cn(
+              isMobile ? iconButtonClass : labeledButtonClass,
+              showContentsPanel && "bg-primary/10 text-primary",
+            )}
+            onClick={onToggleContents}
+            aria-expanded={isDesktopContents ? contentsOpen : undefined}
+            aria-haspopup={isDesktopContents ? undefined : "dialog"}
+            aria-label="Contents"
+          >
+            <ListTree className="h-4 w-4" aria-hidden="true" />
+            {isMobile ? null : "Contents"}
+          </Button>
+
+          {isMobile ? null : (
+            <Popover open={detailsOpen} onOpenChange={setDetailsOpen}>
+              <PopoverTrigger asChild>
+                <Button type="button" variant="ghost" size="sm" className={labeledButtonClass} aria-label="Details">
+                  <Info className="h-4 w-4" aria-hidden="true" />
+                  Details
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="end"
+                className="max-h-[min(70vh,36rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto"
+                aria-label="Deal details"
+              >
+                {details}
+              </PopoverContent>
+            </Popover>
           )}
 
-          <div hidden={findOnly} className={findOnly ? undefined : "contents"}>
-            <Button
-              ref={contentsButtonRef}
-              type="button"
-              variant="ghost"
-              size="sm"
-              className={cn(
-                isMobile ? iconButtonClass : labeledButtonClass,
-                showContentsPanel && "bg-primary/10 text-primary",
-              )}
-              onClick={onToggleContents}
-              aria-expanded={isDesktopContents ? contentsOpen : undefined}
-              aria-haspopup={isDesktopContents ? undefined : "dialog"}
-              aria-label="Contents"
-            >
-              <ListTree className="h-4 w-4" aria-hidden="true" />
-              {isMobile ? null : <span className={findOpen ? "reader-find-tool-label" : undefined}>Contents</span>}
-            </Button>
+          {savedExcerpts}
+          <StarButton
+            itemType="agreement"
+            itemUuid={agreementUuid}
+            context={{
+              target: agreement.target,
+              acquirer: agreement.acquirer,
+              filing_date: agreement.filing_date,
+            }}
+            className="shrink-0"
+            buttonClassName="size-10 max-w-[44px]"
+            showTagSwatches={false}
+          />
 
-            {isMobile ? null : (
-              <Popover open={detailsOpen} onOpenChange={setDetailsOpen}>
-                <PopoverTrigger asChild>
-                  <Button type="button" variant="ghost" size="sm" className={labeledButtonClass} aria-label="Details">
-                    <Info className="h-4 w-4" aria-hidden="true" />
-                    <span className={findOpen ? "reader-find-tool-label" : undefined}>Details</span>
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent
-                  align="end"
-                  className="max-h-[min(70vh,36rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto"
-                  aria-label="Deal details"
-                >
-                  {details}
-                </PopoverContent>
-              </Popover>
-            )}
-
-            {savedExcerpts}
-            <StarButton
-              itemType="agreement"
-              itemUuid={agreementUuid}
-              context={{
-                target: agreement.target,
-                acquirer: agreement.acquirer,
-                filing_date: agreement.filing_date,
-              }}
-              className="shrink-0"
-              buttonClassName="size-10 max-w-[44px]"
-              showTagSwatches={false}
-            />
-
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className={cn(iconButtonClass, "-mr-2")}
-                  aria-label="More options"
-                >
-                  <MoreHorizontal aria-hidden="true" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52 max-w-[calc(100vw-1rem)]">
-                {isMobile ? (
-                  <>
-                    <DropdownMenuItem onSelect={onOpenDetailsSheet}>
-                      <Info className="mr-2 h-4 w-4" aria-hidden="true" />
-                      Deal details
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                  </>
-                ) : null}
-                <DropdownMenuCheckboxItem
-                  checked={showBodyOnly}
-                  onCheckedChange={(checked) => onShowBodyOnlyChange(checked === true)}
-                  onSelect={keepOptionsOpen}
-                >
-                  Show body only
-                </DropdownMenuCheckboxItem>
-                <DropdownMenuCheckboxItem
-                  checked={readingOptions.largePeriods}
-                  onCheckedChange={(checked) =>
-                    onReadingOptionsChange({ ...readingOptions, largePeriods: checked === true })
-                  }
-                  onSelect={keepOptionsOpen}
-                >
-                  Accent periods
-                </DropdownMenuCheckboxItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel>Text size</DropdownMenuLabel>
-                <DropdownMenuRadioGroup
-                  value={textSize}
-                  onValueChange={(value) => onTextSizeChange(value as AgreementTextSize)}
-                >
-                  <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="small">Small</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="medium">Medium</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="large">Large</DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel>Parentheticals</DropdownMenuLabel>
-                <DropdownMenuRadioGroup
-                  aria-label="Parentheticals"
-                  value={readingOptions.parentheticals}
-                  onValueChange={(value) =>
-                    onReadingOptionsChange({
-                      ...readingOptions,
-                      parentheticals: value as ReadingOptions["parentheticals"],
-                    })
-                  }
-                >
-                  <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="normal">Normal</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="fade">Fade text</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="accent">Accent background</DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-                <DropdownMenuSeparator />
-                {hasOverlay ? (
-                  <>
-                    <DropdownMenuLabel>Defined terms</DropdownMenuLabel>
-                    <DropdownMenuRadioGroup
-                      value={termMode}
-                      onValueChange={(value) => onTermModeChange(value as TermHighlightMode)}
-                    >
-                      <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="distinctive">Underline</DropdownMenuRadioItem>
-                      <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="all">
-                        Underline all, incl. common words
-                      </DropdownMenuRadioItem>
-                      <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="off">Off</DropdownMenuRadioItem>
-                    </DropdownMenuRadioGroup>
-                    <DropdownMenuSeparator />
-                  </>
-                ) : null}
-                <DropdownMenuItem
-                  onSelect={() => {
-                    const href = `${window.location.origin}${buildAgreementHref({ agreementUuid })}`;
-                    void copy(href).then((ok) =>
-                      toast(
-                        ok
-                          ? { title: "Link copied" }
-                          : { title: "Couldn't copy the link", variant: "destructive" },
-                      ),
-                    );
-                  }}
-                >
-                  Copy link to agreement
-                </DropdownMenuItem>
-                {agreement.url ? (
-                  <DropdownMenuItem asChild>
-                    <ExternalLink href={agreement.url} className="flex w-full">
-                      View SEC filing
-                    </ExternalLink>
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className={cn(iconButtonClass, "-mr-2")}
+                aria-label="More options"
+              >
+                <MoreHorizontal aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52 max-w-[calc(100vw-1rem)]">
+              {isMobile ? (
+                <>
+                  <DropdownMenuItem onSelect={onOpenDetailsSheet}>
+                    <Info className="mr-2 h-4 w-4" aria-hidden="true" />
+                    Deal details
                   </DropdownMenuItem>
-                ) : null}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
+                  <DropdownMenuSeparator />
+                </>
+              ) : null}
+              <DropdownMenuCheckboxItem
+                checked={showBodyOnly}
+                onCheckedChange={(checked) => onShowBodyOnlyChange(checked === true)}
+                onSelect={keepOptionsOpen}
+              >
+                Show body only
+              </DropdownMenuCheckboxItem>
+              <DropdownMenuCheckboxItem
+                checked={readingOptions.largePeriods}
+                onCheckedChange={(checked) =>
+                  onReadingOptionsChange({ ...readingOptions, largePeriods: checked === true })
+                }
+                onSelect={keepOptionsOpen}
+              >
+                Accent periods
+              </DropdownMenuCheckboxItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel>Text size</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={textSize}
+                onValueChange={(value) => onTextSizeChange(value as AgreementTextSize)}
+              >
+                <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="small">Small</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="medium">Medium</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="large">Large</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel>Parentheticals</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                aria-label="Parentheticals"
+                value={readingOptions.parentheticals}
+                onValueChange={(value) =>
+                  onReadingOptionsChange({
+                    ...readingOptions,
+                    parentheticals: value as ReadingOptions["parentheticals"],
+                  })
+                }
+              >
+                <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="normal">Normal</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="fade">Fade text</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="accent">Accent background</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              {hasOverlay ? (
+                <>
+                  <DropdownMenuLabel>Defined terms</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={termMode}
+                    onValueChange={(value) => onTermModeChange(value as TermHighlightMode)}
+                  >
+                    <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="distinctive">Underline</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="all">
+                      Underline all, incl. common words
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="off">Off</DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                  <DropdownMenuSeparator />
+                </>
+              ) : null}
+              <DropdownMenuItem
+                onSelect={() => {
+                  const href = `${window.location.origin}${buildAgreementHref({ agreementUuid })}`;
+                  void copy(href).then((ok) =>
+                    toast(
+                      ok
+                        ? { title: "Link copied" }
+                        : { title: "Couldn't copy the link", variant: "destructive" },
+                    ),
+                  );
+                }}
+              >
+                Copy link to agreement
+              </DropdownMenuItem>
+              {agreement.url ? (
+                <DropdownMenuItem asChild>
+                  <ExternalLink href={agreement.url} className="flex w-full">
+                    View SEC filing
+                  </ExternalLink>
+                </DropdownMenuItem>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
 
         <div className={cn(showContentsPanel && hasPins && "reader-columns items-center")}>
@@ -365,6 +364,7 @@ export function ReaderHeader({
           {excerpts}
         </div>
       </div>
+      {findOpen && findPanel}
     </header>
   );
 }

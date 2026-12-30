@@ -11,12 +11,12 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-79 changes: 2 breaking, 41 notable, 36 minor.
+80 changes: 2 breaking, 41 notable, 37 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
-| API | 1 | 15 | 11 | 27 |
+| API | 1 | 15 | 12 | 28 |
 | MCP | 1 | 17 | 15 | 33 |
 | Docs | – | 1 | 5 | 6 |
 | Pipeline | – | 7 | 5 | 12 |
@@ -219,7 +219,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (36)
+### Minor (37)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -260,6 +260,10 @@ the MCP surface. Machine-readable version:
 - **API:** List dated public downloads only after all three files are available.
 
   GET /v1/dumps waits for the SQL archive, checksum, and manifest before listing a new public release. The latest entry links to the dated files named by the release manifest. Cached responses keep the same URLs and checksum together even when a new release goes live. If the latest manifest is unavailable, choose a dated download.
+
+- **API:** The API and MCP can return the sources of the deal details.
+
+  Pass include_sources=true to GET /v1/agreements/{agreement_uuid} or to the MCP tool get_agreement. The response then has sources, with a link, publication date, location, and supporting text, and uncited_fields, the deal details that have a value but no source. The text can be shortened or paraphrased, or be a comment, so check it against the link before you quote it. The data comes from metadata_sources in the agreements table, which the database download already has. Each source names a response field: for example, purchase_price.cash in the table is transaction_price_cash in sources. The model key is null when the model was not recorded, as for all sources until now.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 

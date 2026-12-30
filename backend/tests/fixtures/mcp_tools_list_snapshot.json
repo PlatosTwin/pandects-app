@@ -3028,7 +3028,7 @@
   {
     "name": "get_agreement",
     "title": "Get agreement",
-    "description": "Fetch one agreement by UUID. Returns metadata (parties, counsel, consideration, deal status, the SEC filing url, and pandects_url, the agreement's page on pandects.org) only by default, which keeps the response small. Pass include_xml=true to also return the agreement XML (redacted to headings and structure unless the caller holds the full-text scope). The response always reports xml_included.\n\nUse when you already know the exact agreement UUID and need the agreement payload or XML.\n\nAvoid:\n- Do not use this tool for bulk discovery or corpus filtering.\n- Do not pass include_xml=true just to read a few clauses: most agreements run past 200k characters and will exhaust the context window. Use search_sections with agreement_uuid and include_snippet=true, or get_section for specific sections.\n- Do not expect focus_section_uuid/neighbor_sections to trim a full-text response: they only shape the redacted view shown to callers without agreements:read_fulltext, and are ignored once the full XML is returned.\n- Do not loop this tool for N known agreement UUIDs; use get_agreements_batch instead.",
+    "description": "Fetch one agreement by UUID. Returns metadata (parties, counsel, consideration, deal status, the SEC filing url, and pandects_url, the agreement's page on pandects.org) only by default, which keeps the response small. Pass include_xml=true to also return the agreement XML (redacted to headings and structure unless the caller holds the full-text scope). Pass include_sources=true to also return the sources recorded for the deal details (link, date, and supporting text, which is not always verbatim). The response always reports xml_included.\n\nUse when you already know the exact agreement UUID and need the agreement payload or XML.\n\nAvoid:\n- Do not use this tool for bulk discovery or corpus filtering.\n- Do not pass include_xml=true just to read a few clauses: most agreements run past 200k characters and will exhaust the context window. Use search_sections with agreement_uuid and include_snippet=true, or get_section for specific sections.\n- Do not expect focus_section_uuid/neighbor_sections to trim a full-text response: they only shape the redacted view shown to callers without agreements:read_fulltext, and are ignored once the full XML is returned.\n- Do not loop this tool for N known agreement UUIDs; use get_agreements_batch instead.",
     "annotations": {
       "title": "Get agreement",
       "readOnlyHint": true,
@@ -3073,6 +3073,10 @@
         "include_xml": {
           "type": "boolean",
           "description": "When true, include the agreement XML (redacted to headings/structure unless the caller holds the agreements:read_fulltext scope). Defaults to false: metadata only, which keeps the response small. focus_section_uuid and neighbor_sections only take effect when include_xml is true and the response is redacted."
+        },
+        "include_sources": {
+          "description": "When true, also return `sources`, the citations stored for the deal details (link, publication date, location, and supporting text), and `uncited_fields`, the deal details that have a value but no source. Defaults to false.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -3305,6 +3309,63 @@
             "string",
             "null"
           ]
+        },
+        "sources": {
+          "items": {
+            "additionalProperties": true,
+            "properties": {
+              "field": {
+                "type": "string",
+                "description": "Name of the response field that the source is about. That field can be null even when it has a source."
+              },
+              "locator": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "model": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "AI model that recorded the source. Null when it was not recorded."
+              },
+              "published_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "quote": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Supporting text, as recorded. It can be shortened or paraphrased, or be a comment, so check it against the link before you quote it."
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "field",
+              "url",
+              "published_at",
+              "locator",
+              "quote",
+              "model"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "uncited_fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Deal details that have a value but no source. deal_type is usually here, and transaction_price_total can be here when its parts have sources."
         }
       },
       "additionalProperties": true,

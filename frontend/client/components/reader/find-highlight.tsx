@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { escapeRegExp } from "@/lib/text-utils";
 import { expandLigatures, sourceMatches } from "@/lib/normalized-matches";
 
-/** DOM contract between the highlighter and the find bar. */
+/** DOM contract between the highlighter and the find panel. */
 export const FIND_HIT_ATTR = "data-find-hit";
 export const FIND_CONTINUATION_ATTR = "data-find-continuation";
 export const FIND_CURRENT_ATTR = "data-find-current";

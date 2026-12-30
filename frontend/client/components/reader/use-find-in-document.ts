@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { RefObject } from "react";
-import { prefersReducedMotion, readerViewport } from "@/lib/scroll";
+import { clearTop, readerViewport } from "@/lib/scroll";
 import { expandLigatures } from "@/lib/normalized-matches";
 import {
   FIND_CONTINUATION_ATTR,
@@ -12,6 +12,7 @@ import {
 } from "@/components/reader/find-highlight";
 
 const DEBOUNCE_MS = 200;
+const HIT_MARGIN = 8;
 const FIRST_TERM: FindTerm = { id: 1, query: "", color: "Gold" };
 
 interface UseFindInDocumentOptions {
@@ -19,6 +20,8 @@ interface UseFindInDocumentOptions {
   /** Viewport px covered by sticky chrome; hits are scrolled below it. */
   topOffset: number;
   matchDockRef?: RefObject<HTMLElement | null>;
+  /** Floats over the text; a hit behind it is scrolled clear. */
+  panelRef?: RefObject<HTMLElement | null>;
   /** Identity of the rendered document; a change re-attaches the observer. */
   contentKey?: unknown;
   debounceMs?: number;
@@ -35,17 +38,16 @@ function isDuplicate(term: FindTerm, terms: FindTerm[]) {
   return !!query && terms.some((other) => other.id !== term.id && normalize(other.query) === query);
 }
 
-function scrollHitIntoView(element: HTMLElement, topOffset: number, bottomOffset: number) {
+function scrollHitIntoView(element: HTMLElement, topOffset: number, bottomOffset: number, panel?: HTMLElement | null) {
   const rect = element.getBoundingClientRect();
-  const { top, bottom } = readerViewport(topOffset, bottomOffset);
-  const visible = rect.top >= top + 8 && rect.bottom <= bottom - 8;
+  const { top, bottom } = readerViewport(clearTop(rect, topOffset, panel), bottomOffset);
+  const visible = rect.top >= top + HIT_MARGIN && rect.bottom <= bottom - HIT_MARGIN;
   if (visible) return;
   // Put the hit a third of the way down the area below the sticky chrome.
   const target = window.scrollY + rect.top - top - Math.max(0, bottom - top) / 3;
-  window.scrollTo({
-    top: Math.max(0, target),
-    behavior: prefersReducedMotion() ? "auto" : "smooth",
-  });
+  // Jump, as browsers do. During a smooth scroll the next match can look
+  // visible on its way past, and a second Enter would leave it off screen.
+  window.scrollTo({ top: Math.max(0, target), behavior: "instant" });
 }
 
 /** The input edits one term. The other terms stay highlighted while typing. */
@@ -53,6 +55,7 @@ export function useFindInDocument({
   containerRef,
   topOffset,
   matchDockRef,
+  panelRef,
   contentKey,
   debounceMs = DEBOUNCE_MS,
 }: UseFindInDocumentOptions) {
@@ -149,8 +152,8 @@ export function useFindInDocument({
         ? old
         : { key, count: hits.length, index },
     );
-    if (scroll && hit) scrollHitIntoView(hit, topOffsetRef.current, matchDockRef?.current?.offsetHeight ?? 0);
-  }, [key, matchDockRef]);
+    if (scroll && hit) scrollHitIntoView(hit, topOffsetRef.current, matchDockRef?.current?.offsetHeight ?? 0, panelRef?.current);
+  }, [key, matchDockRef, panelRef]);
 
   // Count the selected term in the rendered document. Observe expansion,
   // body-only view changes and term changes that reuse existing mark nodes.
@@ -166,9 +169,13 @@ export function useFindInDocument({
       let index = cursor.current.index;
       if (!hits.length) index = -1;
       else if (initial) {
-        const { top } = readerViewport(topOffsetRef.current, 0);
-        const visible = hits.findIndex(([hit]) => hit.getBoundingClientRect().top >= top);
-        index = Math.max(0, visible);
+        // Start from the first match in view. One behind the panel would scroll
+        // the text back, a little further with each letter typed.
+        index = Math.max(0, hits.findIndex(([hit]) => {
+          const rect = hit.getBoundingClientRect();
+          const { top } = readerViewport(clearTop(rect, topOffsetRef.current, panelRef?.current), 0);
+          return rect.top >= top + HIT_MARGIN;
+        }));
       } else if (index >= hits.length) index = 0;
       moveTo(hits, index, initial);
     };
@@ -181,7 +188,7 @@ export function useFindInDocument({
     });
     sync();
     return () => observer.disconnect();
-  }, [containerRef, contentKey, getHits, key, moveTo]);
+  }, [containerRef, contentKey, getHits, key, moveTo, panelRef]);
 
   const isPending = terms !== settled || isRendering || tally.key !== key;
   const step = (delta: 1 | -1) => {
