@@ -63,14 +63,12 @@ class VisibilityRoutesTests(MainRoutesTestCase):
             assert_error(self, detail_res, 404, "not_found")
 
             agreement_tax_res = client.get("/v1/agreements/a_gated_hidden/tax-clauses")
-            self.assertEqual(agreement_tax_res.status_code, 200)
-            self.assertEqual(agreement_tax_res.get_json(), {"clauses": []})
+            assert_error(self, agreement_tax_res, 404, "not_found")
 
             section_tax_res = client.get(
                 "/v1/sections/00000000-0000-0000-0000-000000000071/tax-clauses"
             )
-            self.assertEqual(section_tax_res.status_code, 200)
-            self.assertEqual(section_tax_res.get_json(), {"clauses": []})
+            assert_error(self, section_tax_res, 404, "not_found")
 
             tax_search_res = client.get("/v1/tax-clauses?agreement_uuid=a_gated_hidden&page=1&page_size=10")
             self.assertEqual(tax_search_res.status_code, 200)
@@ -154,11 +152,9 @@ class VisibilityRoutesTests(MainRoutesTestCase):
             self.assertEqual(client.get(f"/v1/sections/{section_uuid}").status_code, 404)
 
             agreement_tax_res = client.get("/v1/agreements/a_unvalidated/tax-clauses")
-            self.assertEqual(agreement_tax_res.status_code, 200)
-            self.assertEqual(agreement_tax_res.get_json(), {"clauses": []})
+            assert_error(self, agreement_tax_res, 404, "not_found")
             section_tax_res = client.get(f"/v1/sections/{section_uuid}/tax-clauses")
-            self.assertEqual(section_tax_res.status_code, 200)
-            self.assertEqual(section_tax_res.get_json(), {"clauses": []})
+            assert_error(self, section_tax_res, 404, "not_found")
             tax_search_res = client.get("/v1/tax-clauses?agreement_uuid=a_unvalidated&page=1&page_size=10")
             self.assertEqual(tax_search_res.status_code, 200)
             self.assertEqual(tax_search_res.get_json().get("results", []), [])

@@ -129,7 +129,7 @@ To filter `search_tax_clauses` by filing date, pass a list of years in `year`. T
 
 Counsel filters match canonical firm names. Tax search results show the extracted counsel text, which can be blank even for a matching firm. Use `get_agreement` for canonical names by side.
 
-For a known record, use `get_agreement_tax_clauses` or `get_section_tax_clauses`. Both tools count and return clauses from the latest verified XML. The `extraction_status` and `extraction_note` describe the whole record before filtering or pagination. A record with `found` can have an empty page. With `not_extracted`, coverage is unknown. The same status can appear for an unknown ID. Verify it with `get_agreement` or `get_section` first. Inspect the source before concluding that a provision is absent.
+For a known record, use `get_agreement_tax_clauses` or `get_section_tax_clauses`. Both tools count and return clauses from the latest verified XML. The `extraction_status` and `extraction_note` describe the whole record before filtering or pagination. A record with `found` can have an empty page. With `not_extracted`, coverage is unknown. An ID that `get_agreement` or `get_section` does not find gives the same not-found error here. Inspect the source before concluding that a provision is absent.
 
 ## Counting search results
 

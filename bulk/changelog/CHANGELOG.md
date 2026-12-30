@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-84 changes: 2 breaking, 43 notable, 39 minor.
+85 changes: 2 breaking, 44 notable, 39 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 1 | – | 1 |
-| API | 1 | 17 | 13 | 31 |
+| API | 1 | 18 | 13 | 32 |
 | MCP | 1 | 17 | 15 | 33 |
 | Docs | – | 1 | 5 | 6 |
 | Pipeline | – | 7 | 5 | 12 |
@@ -36,7 +36,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (43)
+### Notable (44)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -117,6 +117,10 @@ the MCP surface. Machine-readable version:
 - **API:** Phrase searches ignore accents, as the other match modes already do.
 
   In GET /v1/sections, GET /v1/search/agreements, and the MCP tool search_sections, "Société Générale" and "societe generale" now find the same sections in every text_match_mode. Before, a phrase had to have the same accents as the filing. The snippet is now centered on an accented match, and matched_terms holds its spelling in the filing. Before, matched_terms was empty for such a match. The focus_terms of the MCP snippet tools ignore accents too. Letters such as ø, æ, and ł are still separate letters.
+
+- **API:** Tax clause reads answer 404 for an agreement or section that is not served.
+
+  GET /v1/agreements/{agreement_uuid}/tax-clauses and GET /v1/sections/{section_uuid}/tax-clauses answered 200 with an empty list for an unknown ID. They now answer 404, like the other reads of one agreement or section. The MCP tools get_agreement_tax_clauses and get_section_tax_clauses return the not-found error, not extraction_status not_extracted. A served record without tax clauses still returns an empty list.
 
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 

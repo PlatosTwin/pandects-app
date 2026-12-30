@@ -2538,6 +2538,22 @@ class McpTests(McpFixtureCase):
         self.assertEqual(absent_payload["returned_count"], 0)
         self.assertEqual(absent_payload["extraction_status"], "not_extracted")
 
+    def test_tax_tools_report_an_unknown_record_as_not_found(self):
+        section = {"section_uuid": "00000000-0000-0000-0000-0000000000ff"}
+        errors = []
+        for tool, args in (
+            ("get_agreement", {"agreement_uuid": "missing"}),
+            ("get_agreement_tax_clauses", {"agreement_uuid": "missing"}),
+            ("get_agreement_tax_clauses", {"agreement_uuid": "missing", "tax_standard_id": ["tax_transfer"]}),
+            ("get_section", section),
+            ("get_section_tax_clauses", section),
+        ):
+            with self.subTest(tool=tool, args=args):
+                scope = "sections:search" if tool == "get_section" else "agreements:read"
+                errors.append(self._call_tool(tool, args, scope=scope).get_json()["error"])
+        self.assertEqual(errors, [errors[0]] * 5)
+        self.assertEqual(errors[0]["data"], {"category": "not_found", "status_code": 404})
+
     def test_tax_tools_count_only_clauses_from_the_served_version(self):
         def run(*statements: str) -> None:
             with self.app.app_context(), self.app_module.db.engine.begin() as conn:
@@ -2576,6 +2592,12 @@ class McpTests(McpFixtureCase):
             ):
                 with self.subTest(state=state, tool=tool):
                     res = self._call_tool(tool, {**args, "page_size": 1}, scope="agreements:read")
+                    if tool == "get_section_tax_clauses" or (
+                        tool == "get_agreement_tax_clauses" and state == "unverified"
+                    ):
+                        # get_section and get_agreement do not serve these records either.
+                        self.assertEqual(res.get_json()["error"]["data"]["category"], "not_found")
+                        continue
                     payload = res.get_json()["result"]["structuredContent"]
                     self.assertEqual(payload["total_count"], 0)
                     self.assertFalse(payload["has_next"])
