@@ -43,6 +43,7 @@ function matchesWidth(query: string, width: number): boolean {
 }
 
 const prerendered = new Map<string, string>();
+const agreementShells: string[] = [];
 let App: typeof import("@/App").App;
 
 // The build prerenders in Node, where `window` does not exist and queries are
@@ -58,10 +59,11 @@ beforeAll(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 11, 31, 23, 59));
   try {
-    const { renderPage } = await import("../../prerender/entry");
+    const { renderAgreementShell, renderPage } = await import("../../prerender/entry");
     for (const { pathname } of PRERENDER_ROUTES) {
       prerendered.set(pathname, renderPage(pathname));
     }
+    agreementShells.push(renderAgreementShell("/agreements/x"), renderAgreementShell("/agreements/year/x"));
   } finally {
     vi.useRealTimers();
     vi.unstubAllGlobals();
@@ -80,6 +82,58 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+function openBrowser(screen: string) {
+  // No network in tests: every request fails fast, as an API outage would.
+  vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("offline"));
+  // jsdom has no matchMedia; a light, no-preference browser.
+  const width = screen === "phone" ? 390 : 1280;
+  window.matchMedia = (query: string) =>
+    ({
+      matches: matchesWidth(query, width),
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    }) as MediaQueryList;
+}
+
+function placeHtml(url: string, html: string) {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2027, 0, 1, 0, 1));
+  window.history.replaceState(null, "", url);
+  const container = document.createElement("div");
+  container.id = "root";
+  container.innerHTML = html;
+  document.body.appendChild(container);
+  return container;
+}
+
+/** What React reports while the app takes over the page. */
+async function hydrate(container: HTMLElement, app: React.ReactNode) {
+  const problems: string[] = [];
+  vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    const message = args.map(String).join(" ");
+    if (MISMATCH.test(message)) problems.push(message.slice(0, 300));
+  });
+
+  await act(async () => {
+    root = hydrateRoot(container, app, {
+      onRecoverableError: (error) =>
+        problems.push(String(error).slice(0, 300)),
+    });
+  });
+  // Let the lazy page chunk resolve so its subtree hydrates too.
+  for (let tick = 0; tick < 20; tick += 1) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+  }
+  return problems;
+}
+
 describe("prerendered pages", () => {
   it.each(
     [...PRERENDER_ROUTES.map((route) => route.pathname), ...URLS_WITH_PARAMS].flatMap((url) => [
@@ -90,51 +144,25 @@ describe("prerendered pages", () => {
     "$url hydrates without a mismatch on a $screen",
     async ({ url, screen }) => {
       const { pathname } = new URL(url, "https://example.com");
-      // No network in tests: every request fails fast, as an API outage would.
-      vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("offline"));
-      // jsdom has no matchMedia; a light, no-preference browser.
-      const width = screen === "phone" ? 390 : 1280;
-      window.matchMedia = (query: string) =>
-        ({
-          matches: matchesWidth(query, width),
-          media: query,
-          onchange: null,
-          addEventListener: () => undefined,
-          removeEventListener: () => undefined,
-          addListener: () => undefined,
-          removeListener: () => undefined,
-          dispatchEvent: () => false,
-        }) as MediaQueryList;
-      const html = prerendered.get(pathname)!;
-      vi.useFakeTimers({ toFake: ["Date"] });
-      vi.setSystemTime(new Date(2027, 0, 1, 0, 1));
-      window.history.replaceState(null, "", url);
-      const container = document.createElement("div");
-      container.id = "root";
-      container.innerHTML = html;
-      document.body.appendChild(container);
-
-      const problems: string[] = [];
-      vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
-        const message = args.map(String).join(" ");
-        if (MISMATCH.test(message)) problems.push(message.slice(0, 300));
-      });
-
-      await act(async () => {
-        root = hydrateRoot(container, <App />, {
-          onRecoverableError: (error) =>
-            problems.push(String(error).slice(0, 300)),
-        });
-      });
-      // Let the lazy page chunk resolve so its subtree hydrates too.
-      for (let tick = 0; tick < 20; tick += 1) {
-        await act(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 10));
-        });
-      }
-
-      expect(problems).toEqual([]);
+      openBrowser(screen);
+      const container = placeHtml(url, prerendered.get(pathname)!);
+      expect(await hydrate(container, <App />)).toEqual([]);
     },
     20_000,
   );
 });
+
+it.each([["/agreements/0fda38e0-7c88-50ad-ae06-b69ce29d868e", 0], ["/agreements/year/2023", 1]] as const)(
+  "%s keeps what nginx put into the page",
+  async (url, shell) => {
+    openBrowser("desktop");
+    const page = `<div class="agreement-page" data-path="${url}"><h1>Served deal</h1></div>`;
+    const container = placeHtml(url, agreementShells[shell].replace('<div id="served-page"></div>', `<div id="served-page">${page}</div>`));
+    // The app reads the served page when its code loads.
+    vi.resetModules();
+    const { App: LoadedApp } = await import("@/App");
+    expect(await hydrate(container, <LoadedApp />)).toEqual([]);
+    expect(container.querySelector("#served-page h1")?.textContent).toBe("Served deal");
+  },
+  60_000,
+);

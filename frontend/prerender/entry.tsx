@@ -9,9 +9,9 @@ import { createQueryClient } from "@/lib/query-client";
 import { PRERENDER_ROUTES } from "@shared/route-manifest.mjs";
 import { PRERENDER_COMPONENTS } from "./components";
 
-/** The frame of the pages that nginx fills from the API (nginx/pages.ts). */
-export function renderAgreementShell(): string {
-  return render("/agreements/shell", <Route path="*" element={<ServedHtml id="served-page" html="" />} />);
+/** The frame of a page that nginx fills (nginx/pages.ts). The header depends on the page. */
+export function renderAgreementShell(pathname: "/agreements/x" | "/agreements/year/x"): string {
+  return render(pathname, <Route path="*" element={<ServedHtml id="served-page" html="" />} />);
 }
 
 export function renderPage(pathname: string): string {

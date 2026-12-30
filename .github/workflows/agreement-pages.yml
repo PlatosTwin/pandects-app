@@ -1,0 +1,119 @@
+name: Agreement Pages
+
+# Writes what the page of each agreement shows, once for each data release, and
+# deploys the frontend with it. A crawl of all pages then wakes neither the API
+# nor its database. It reads the release's public dump, not the live site.
+# deploy-frontend.yml starts this when the last set is not for the release in
+# published-dumps.json, and takes the set from this workflow's last good run.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ agreement-pages ]  # TEMPORARY: measure it before the merge
+
+concurrency:
+  group: agreement-pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+jobs:
+  write:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      actions: write  # start the deploy
+    env:
+      MARIADB_HOST: 127.0.0.1
+      MARIADB_PORT: "3306"
+      MARIADB_USER: root
+      MARIADB_PASSWORD: local
+      MARIADB_DATABASE: pdx
+      AUTH_DATABASE_URI: sqlite://
+      AUTH_SECRET_KEY: agreement-pages
+      PUBLIC_API_BASE_URL: http://localhost:5000
+      PUBLIC_FRONTEND_BASE_URL: http://localhost:8080
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Name the release
+        id: release
+        run: |
+          jq -r '.[0] | "dump=\(.timestamp)", "sha256=\(.sha256)"' frontend/scripts/published-dumps.json >> "$GITHUB_OUTPUT"
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+
+      # The database image that production runs. The data is temporary, so
+      # nothing has to survive a crash.
+      - name: Install the backend and start a database
+        run: |
+          pip install -r backend/requirements.txt
+          docker run -d --name db -p 127.0.0.1:3306:3306 \
+            -e MARIADB_ROOT_PASSWORD="$MARIADB_PASSWORD" -e MARIADB_DATABASE="$MARIADB_DATABASE" \
+            "$(sed -n "s/^ *image = '\(.*\)'/\1/p" db/fly.toml)" \
+            --innodb-buffer-pool-size=6G --innodb-log-file-size=2G --innodb-flush-log-at-trx-commit=0 \
+            --innodb-doublewrite=0 --max-allowed-packet=1G
+          for _ in $(seq 60); do
+            docker exec db mariadb -h127.0.0.1 -uroot -p"$MARIADB_PASSWORD" -e 'SELECT 1' >/dev/null 2>&1 && exit 0
+            sleep 2
+          done
+          docker logs db
+          exit 1
+
+      - name: Download the release
+        run: |
+          curl -fsS --retry 5 --retry-all-errors -A pandects-release-check/1.0 -o "$RUNNER_TEMP/dump.sql.gz" \
+            "https://bulk.pandects.org/dumps/$DUMP.sql.gz"
+          echo "$SHA256  $RUNNER_TEMP/dump.sql.gz" | sha256sum --check
+        env:
+          DUMP: ${{ steps.release.outputs.dump }}
+          SHA256: ${{ steps.release.outputs.sha256 }}
+
+      # All tables, because the backend reads their columns when it starts, but
+      # rows only for the ones that the pages use.
+      - name: Import the tables that the pages use
+        run: |
+          gunzip -c "$RUNNER_TEMP/dump.sql.gz" | awk '
+            BEGIN {
+              split("agreements agreement_counsel counsel latest_sections_search naics_sectors naics_sub_sectors xml", names, " ")
+              for (i in names) wanted["`" names[i] "`"] = 1
+            }
+            /^-- Dumping data for table / { skip = !($6 in wanted) }
+            /^UNLOCK TABLES;/ { skip = 0 }
+            !skip
+          ' | docker exec -i db mariadb -uroot -p"$MARIADB_PASSWORD" --max-allowed-packet=1G "$MARIADB_DATABASE"
+          rm "$RUNNER_TEMP/dump.sql.gz"
+
+      - name: Write the pages
+        run: |
+          python -m backend.scripts.export_agreement_pages "$RUNNER_TEMP/pages"
+          scripts/agreement-pages-key.sh > "$RUNNER_TEMP/pages/key"
+          tar -czf "$RUNNER_TEMP/agreement-pages.tar.gz" -C "$RUNNER_TEMP/pages" .
+
+      # Only a full set gets here. A failed run leaves the last good one in use.
+      - name: Save the pages
+        uses: actions/upload-artifact@v7
+        with:
+          name: agreement-pages
+          path: ${{ runner.temp }}/agreement-pages.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+
+      - name: Deploy the frontend with them
+        if: github.ref == 'refs/heads/main'
+        run: gh workflow run deploy-frontend.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

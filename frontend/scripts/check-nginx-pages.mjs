@@ -23,6 +23,7 @@ const page = {
 };
 const COLLECTED = UUID.replace("0f", "4f");
 let down = false;
+let loading = false;
 const requests = [];
 
 const docker = (...args) => execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
@@ -61,6 +62,8 @@ const api = https.createServer(tls, (request, response) => {
   }[pathname + search];
   response.writeHead(down ? 500 : body ? 200 : 404, {
     "Content-Type": "application/json",
+    Vary: "Origin",
+    ...(!loading && { "X-Pandects-Dump-Hash": "r1" }),
     ...(body && !down && { "Cache-Control": "public, max-age=1" }),
   });
   response.end(JSON.stringify(body ?? {}));
@@ -96,7 +99,9 @@ try {
     }
   }
   const get = async (pathname) => {
-    const response = await fetch(origin + pathname, { headers: { Cookie: "session=secret", Authorization: "Bearer secret" } });
+    const response = await fetch(origin + pathname, {
+      headers: { Cookie: "session=secret", Authorization: "Bearer secret", "Fly-Client-IP": "192.0.2.1" },
+    });
     return { status: response.status, robots: response.headers.get("x-robots-tag"), headers: response.headers, text: await response.text() };
   };
 
@@ -137,6 +142,16 @@ try {
   assert.ok((await get("/sitemap-agreements-2023.xml")).text.includes(`<loc>https://pandects.org/agreements/${UUID}</loc><lastmod>`));
   assert.equal((await get("/sitemap-agreements-1999.xml")).status, 404);
   assert.equal((await get("/_pages/agreement-pages")).status, 404);
+
+  // While the API's database loads, a good page must not look deleted.
+  loading = true;
+  const early = await get(`/agreements/${UUID.replace("0f", "5f")}`);
+  assert.deepEqual([early.status, early.robots], [503, null]);
+  loading = false;
+
+  // One visitor cannot use up the server.
+  const statuses = await Promise.all(Array.from({ length: 30 }, () => get("/agreements/year/2023").then(({ status }) => status)));
+  assert.ok(statuses.includes(200) && statuses.includes(429), "No limit on year pages");
 
   // Without the API: a page nginx has kept still shows, and a new one asks crawlers to come back.
   down = true;

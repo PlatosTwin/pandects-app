@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: write  # start the capture of the agreement pages
+      actions: write  # start agreement-pages.yml
 
     steps:
       - name: Checkout code
@@ -47,33 +47,38 @@ jobs:
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 
-      - name: Name the release
-        id: release
-        run: echo "sha256=$(jq -r '.[0].sha256' frontend/scripts/published-dumps.json)" >> "$GITHUB_OUTPUT"
-
-      # What the agreement pages show, from capture-agreement-pages.yml. While
-      # a new release has none, the last release's pages stay. nginx asks the
-      # API for a page that is not here.
+      # What the agreement pages show, from the last good run of
+      # agreement-pages.yml. While a new release has no set, the last one stays.
+      # nginx asks the API for a page that is not here.
       - name: Get the agreement pages
-        uses: actions/cache/restore@v6
-        with:
-          path: frontend/nginx/data
-          key: agreement-pages-${{ steps.release.outputs.sha256 }}-
-          restore-keys: agreement-pages-
+        id: pages
+        run: |
+          run=$(gh run list --workflow agreement-pages.yml --branch main --event workflow_dispatch \
+            --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [ -n "$run" ] && gh run download "$run" --name agreement-pages --dir "$RUNNER_TEMP"; then
+            tar -xzf "$RUNNER_TEMP/agreement-pages.tar.gz" -C frontend/nginx/data
+          else
+            echo "::warning::This image has no agreement pages. nginx asks the API for each one."
+          fi
+          if [ "$(cat frontend/nginx/data/key 2>/dev/null)" != "$(scripts/agreement-pages-key.sh)" ]; then
+            echo "write=true" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Deploy Frontend
         run: flyctl deploy --remote-only --config frontend/fly.toml --dockerfile frontend/Dockerfile
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 
-      - name: Collect the agreement pages if this release has no full set
+      - name: Write this release's agreement pages
+        if: steps.pages.outputs.write == 'true'
         run: |
-          cd frontend/nginx/data
-          if [ ! -f complete ] || [ "$(cat release)" != "$RELEASE" ]; then
-            gh workflow run capture-agreement-pages.yml --ref main ||
-              echo "::warning::Could not start capture-agreement-pages.yml. Start it by hand."
+          active=$(gh run list --workflow agreement-pages.yml --branch main --limit 5 --json status \
+            --jq 'map(select(.status != "completed")) | length')
+          if [ "$active" = 0 ]; then
+            gh workflow run agreement-pages.yml --ref main ||
+              echo "::warning::Could not start agreement-pages.yml. Start it by hand."
           fi
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE: ${{ steps.release.outputs.sha256 }}

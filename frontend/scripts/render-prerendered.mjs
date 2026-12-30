@@ -71,12 +71,14 @@ for (const route of PRERENDER_ROUTES) {
   fs.writeFileSync(path.join(outDir, route.prerenderFilename), html, "utf-8");
 }
 
-// nginx fills the slot and the head from the API.
-fs.writeFileSync(
-  path.join(outDir, "agreements.html"),
-  injectRootHtml(pageTemplate("/agreements"), renderAgreementShell()),
-  "utf-8",
-);
+// nginx fills the slot and the head (nginx/pages.ts).
+for (const [file, pathname] of [["agreement", "/agreements/x"], ["agreement-year", "/agreements/year/x"]]) {
+  fs.writeFileSync(
+    path.join(outDir, `${file}.html`),
+    injectRootHtml(pageTemplate("/agreements"), renderAgreementShell(pathname)),
+    "utf-8",
+  );
+}
 
 // SSR renders may schedule timers (e.g. React Query GC, retry backoff) that
 // keep the Node event loop alive even though the file output is complete.

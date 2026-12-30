@@ -12,13 +12,16 @@ const page = {
 };
 const list = { years: [{ year: 2023, count: 2 }], year: 2023, results: [page, { ...page, agreement_uuid: "thin", indexable: false }] };
 
-function request(uri: string, status: number, body?: unknown) {
+function request(uri: string, status: number, body?: unknown, release: Record<string, string> = { "X-Pandects-Dump-Hash": "r1" }) {
   const sent: { status?: number; body?: string } = {};
   const r = {
     uri,
     variables: { document_root: "/root" },
     headersOut: {} as Record<string, string>,
-    subrequest: vi.fn(async () => ({ status, responseText: body === undefined ? "" : JSON.stringify(body) })),
+    subrequest: vi.fn(async () => ({
+      status, responseText: body === undefined ? "" : JSON.stringify(body), headersOut: release,
+    })),
+    error: vi.fn(),
     return: (code: number, text?: string) => void Object.assign(sent, { status: code, body: text }),
   } satisfies NginxRequest;
   return { r, sent };
@@ -68,6 +71,29 @@ describe("pages built by nginx", () => {
       expect(sent.body).toContain(text);
       expect(r.subrequest).not.toHaveBeenCalled();
     }
+  });
+
+  it("asks a crawler to come back while the API's database loads", async () => {
+    for (const [status, body] of [[404, undefined], [200, { ...page, indexable: false }]] as const) {
+      const { r, sent } = request(`/agreements/${UUID}`, status, body, {});
+      await pages.agreement(r);
+      expect(sent).toEqual({ status: 503, body: "PLAIN APP" });
+      expect(r.headersOut["X-Robots-Tag"]).toBeUndefined();
+    }
+  });
+
+  it("answers 503, not 500, for data of an unknown shape", async () => {
+    collected = { [`${UUID}.json`]: { agreement_uuid: UUID } };
+    const { r, sent } = request(`/agreements/${UUID}`, 200, page);
+    await pages.agreement(r);
+    expect(sent.status).toBe(503);
+    expect(r.error).toHaveBeenCalledOnce();
+  });
+
+  it.each(["foo-2023", "x.2023", "2023.xml", "20233"])("has no year page %s", async (name) => {
+    const { r, sent } = request(`/agreements/year/${name}`, 200, list);
+    await pages.year(r);
+    expect(sent.status).toBe(404);
   });
 
   it("keeps a thin agreement out of search results", async () => {

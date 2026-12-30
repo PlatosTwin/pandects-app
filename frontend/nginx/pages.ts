@@ -1,9 +1,8 @@
 /**
  * The agreement pages and sitemaps, which nginx builds at request time. The
- * data is in the image, collected once for each release
- * (scripts/capture-agreement-pages.mjs), so a crawler does not wake the API and
- * its database. nginx asks the API only for what is not there, such as a new
- * deal. `vite.config.nginx.ts` bundles this file, and `nginx.conf` names the
+ * data is in the image, written once for each release
+ * (backend/scripts/export_agreement_pages.py), so a crawler does not wake the
+ * API. nginx asks the API only for what is not there, such as a new deal. `vite.config.nginx.ts` bundles this file, and `nginx.conf` names the
  * exported functions.
  *
  * It runs in the QuickJS engine of the nginx JavaScript module: no DOM, no
@@ -30,7 +29,12 @@ export interface NginxRequest {
   uri: string;
   variables: { document_root: string };
   headersOut: Record<string, string>;
-  subrequest(uri: string, options?: { args: string }): Promise<{ status: number; responseText?: string }>;
+  subrequest(uri: string, options?: { args: string }): Promise<{
+    status: number;
+    responseText?: string;
+    headersOut: Record<string, string | undefined>;
+  }>;
+  error(message: string): void;
   return(status: number, body?: string): void;
 }
 
@@ -184,13 +188,16 @@ async function load<T>(r: NginxRequest, name: string, path: string, args = ""): 
   const file = collected(name);
   if (file) return JSON.parse(file) as T;
   const reply = await r.subrequest(`/_pages/${path}`, { args });
+  // The API sends no release while its database loads. Until then, a deal
+  // can be missing or look too thin to show.
+  if (!reply.headersOut["X-Pandects-Dump-Hash"]) throw new Unavailable();
   if (reply.status === 404) return null;
   if (reply.status !== 200 || !reply.responseText) throw new Unavailable();
   return JSON.parse(reply.responseText) as T;
 }
 
 function loadYear(r: NginxRequest): Promise<AgreementYearData | null> {
-  const year = r.uri.match(/\b(\d{4})(?:\.xml)?$/)?.[1];
+  const year = r.uri.match(/^\/(?:agreements\/year\/(?=\d{4}$)|sitemap-agreements-)(\d{4})(?:\.xml)?$/)?.[1];
   return year ? load<AgreementYearData>(r, `year-${year}`, "agreement-pages", `year=${year}`) : Promise.resolve(null);
 }
 
@@ -199,19 +206,19 @@ function read(r: NginxRequest, file: string): string {
 }
 
 /**
- * Sends a page. Without the API, the visitor gets the plain app, which loads
- * the data itself. The 503 tells a crawler to come back and to keep what it has.
+ * Sends a page. Without its data, the visitor gets the plain app, which loads
+ * the agreement itself. The 503 tells a crawler to come back and to keep what it has.
  */
-async function answer(r: NginxRequest, build: () => Promise<Document | null>): Promise<void> {
+async function answer(r: NginxRequest, shell: string, build: () => Promise<Document | null>): Promise<void> {
   r.headersOut["Content-Type"] = "text/html";
   r.headersOut["Cache-Control"] = "no-cache";
   let page: Document | null;
   let body = "";
   try {
     page = await build();
-    if (page) body = fillShell(read(r, "prerender/agreements.html"), page);
+    if (page) body = fillShell(read(r, `prerender/${shell}.html`), page);
   } catch (error) {
-    if (!(error instanceof Unavailable)) throw error;
+    if (!(error instanceof Unavailable)) r.error(String(error));
     r.headersOut["Retry-After"] = "120";
     r.return(503, read(r, "index.html"));
     return;
@@ -226,19 +233,19 @@ async function answerSitemap(r: NginxRequest, build: () => Promise<string | null
     if (body) r.headersOut["Content-Type"] = "text/xml";
     r.return(body ? 200 : 404, body ?? "");
   } catch (error) {
-    if (!(error instanceof Unavailable)) throw error;
+    if (!(error instanceof Unavailable)) r.error(String(error));
     r.headersOut["Retry-After"] = "120";
     r.return(503);
   }
 }
 
 export default {
-  agreement: (r: NginxRequest) => answer(r, async () => {
+  agreement: (r: NginxRequest) => answer(r, "agreement", async () => {
     const uuid = r.uri.slice("/agreements/".length).toLowerCase();
     const page = UUID.test(uuid) ? await load<AgreementPageData>(r, uuid, `agreement-pages/${uuid}`) : null;
     return page && agreementDocument(page);
   }),
-  year: (r: NginxRequest) => answer(r, async () => {
+  year: (r: NginxRequest) => answer(r, "agreement-year", async () => {
     const data = await loadYear(r);
     return data && yearDocument(data);
   }),

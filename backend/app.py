@@ -594,7 +594,7 @@ def _healthz() -> tuple[str, int]:
 def _robots_txt() -> Response:
     # These two crawlers run a page's scripts. These are the requests of an
     # agreement page, which holds its text without them. Without the rule, a
-    # crawl of all agreements would keep the API and its database awake. The
+    # crawl of all agreements would keep the API awake for weeks. The
     # taxonomy and the figures stay open, and so does the API for other agents.
     rules = ["User-agent: Googlebot", "User-agent: Bingbot"]
     for path in ("agreement-pages", "agreements/", "auth/", "page-views", "sections"):
