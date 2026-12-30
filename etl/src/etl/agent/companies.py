@@ -48,6 +48,12 @@ def missing_tables(conn: Connection, schema: str) -> list[str]:
     return [name for name in TABLES if name not in found]
 
 
+def uses_sec_names(conn: Connection, schema: str) -> bool:
+    """Whether stored links came from SEC's name list, so a load without it undoes them."""
+    query = text(f"SELECT 1 FROM {schema}.agreement_company WHERE method = 'filer_former' LIMIT 1")
+    return conn.execute(query).first() is not None
+
+
 def read_entities(conn: Connection, schema: str, sec_names_path: Path | None = None) -> CompanyEntities:
     result = conn.execute(
         text(
@@ -248,6 +254,10 @@ def run_load(
         if missing and not dry_run:
             raise RuntimeError(
                 f"missing tables {', '.join(missing)}: apply etl/sql/migrations/20261229_company_entities.sql"
+            )
+        if not missing and not dry_run and sec_names_path is None and uses_sec_names(conn, schema):
+            raise RuntimeError(
+                "stored links use SEC's name list: pass --sec-names, or this load would undo them"
             )
         entities = read_entities(conn, schema, sec_names_path)
         changes = None if missing else plan_changes(conn, schema, entities)

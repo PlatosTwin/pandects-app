@@ -143,6 +143,13 @@ class IdentityTests(unittest.TestCase):
         ])
         self.assertEqual({links[("a", "target", 0)][0], links[("b", "target", 0)][0]}, {"name:acme inc"})
 
+    def test_a_reviewed_bank_keeps_its_own_sale(self):
+        links = _links([
+            _row("a", "T1", "CenterState Bank Corp.", "CenterState Bank Corp.", "5", "2018-01-01"),
+            _row("b", "CenterState Bank Corp.", "South State Corp."),
+        ])
+        self.assertEqual(links[("b", "target", 0)], ("cik:5", "name_of_filer"))
+
     def test_a_bank_name_on_a_target_takes_no_other_filing_number(self):
         links = _links([
             _row("a", "T1", "First Bancshares Inc.", "First Bancshares Inc.", "5"),
@@ -178,6 +185,11 @@ class RunLoadTests(unittest.TestCase):
         result = self._run(["company"], dry_run=True)
         self.assertEqual(result["missing_tables"], ["company"])
         self.assertNotIn("changes", result)
+
+    def test_apply_stops_without_the_sec_list_once_links_use_it(self):
+        with patch("etl.agent.companies.uses_sec_names", return_value=True):
+            with self.assertRaisesRegex(RuntimeError, "--sec-names"):
+                _ = self._run([], dry_run=False)
 
     def test_apply_stops_on_missing_tables(self):
         with self.assertRaisesRegex(RuntimeError, "20261229_company_entities.sql"):

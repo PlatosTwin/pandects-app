@@ -56,8 +56,8 @@ SHARED_NAME_KEYS = frozenset(
     }
 )
 
-# Sold once and still the same company, so "carried again after a sale" does not
-# make the name unsafe. Each was read deal by deal (2026-12-29).
+# Read deal by deal and found to be one company (2026-12-29), so neither "carried
+# again after a sale" nor a bank-like name on a target makes the name unsafe.
 CONTINUING_NAME_KEYS = frozenset(
     {
         "alexion pharmaceuticals inc",
@@ -66,11 +66,17 @@ CONTINUING_NAME_KEYS = frozenset(
         "banzai international inc",
         "buckeye partners lp",
         "calpine corp",
+        "centerstate bank corp",
         "chart industries inc",
         "dell inc",
         "desktop metal inc",
         "first data corp",
+        "first niagara financial group inc",
         "ihs markit ltd",
+        "independent bank group inc",
+        "mercantile bankshares corp",
+        "pacific premier bancorp inc",
+        "peoples united financial inc",
         "piedmont natural gas co inc",
         "proofpoint inc",
         "ralcorp holdings inc",
@@ -79,6 +85,7 @@ CONTINUING_NAME_KEYS = frozenset(
         "southern union co",
         "sprint corp",
         "staples inc",
+        "susquehanna bancshares inc",
         "t mobile usa inc",
         "targa resources partners lp",
         "valspar corp",
@@ -376,7 +383,12 @@ def build_company_entities(
         method = party.method
         if method is None:
             found = ciks_of_name.get(party.key, set())
-            if party.key in unsafe or (party.whole_target and _BANK_NAME_RE.search(party.key)):
+            lone_bank = (
+                party.whole_target
+                and _BANK_NAME_RE.search(party.key)
+                and party.key not in CONTINUING_NAME_KEYS
+            )
+            if party.key in unsafe or lone_bank:
                 method = "shared_name"
             elif found:
                 method = "name_of_filer"
