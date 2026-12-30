@@ -74,6 +74,14 @@ class IdentityTests(unittest.TestCase):
         rows[0]["filing_company_cik"] = "5"
         self.assertEqual(_links(rows)[("a", "acquirer", 0)], ("name:woodward inc", "name"))
 
+    def test_a_party_read_as_a_subsidiary_takes_its_own_row(self):
+        uuid = "26280762-ddea-52c6-af45-84d5c2a6ee18"
+        links = _links([
+            _row(uuid, "Dominion Energy, Inc.", "Buyer Co.", "Dominion Resources", "5"),
+            _row("b", "T2", "Dominion Energy, Inc.", "Dominion Energy, Inc.", "5"),
+        ])
+        self.assertEqual(links[(uuid, "target", 0)], (f"party:{uuid}:target:0", "shared_name"))
+
     def test_a_buyer_group_never_joins_another_deal(self):
         links = _links([
             _row("a", "T1", "Acme Inc. /Private Group/"),

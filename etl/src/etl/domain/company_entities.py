@@ -287,6 +287,17 @@ _REVIEWED_FORMER_NAMES: tuple[tuple[str, int], ...] = (
 FORMER_NAMES = frozenset((_variant_key(name), cik) for name, cik in _REVIEWED_FORMER_NAMES)
 
 
+# (agreement uuid, name key) read as another company than the one its name or the
+# filer's number points at: a subsidiary that had the name its parent has or takes.
+_OWN_ROW_PARTIES = frozenset(
+    {
+        ("26280762-ddea-52c6-af45-84d5c2a6ee18", "dominion energy inc"),
+        ("28b5dff7-b7a3-5edf-95c6-57453f9e1c0a", "kustom entertainment inc"),
+        ("a23bdbc9-052f-511a-a8a0-12ace4157432", "gresham worldwide inc"),
+    }
+)
+
+
 def _former_name_parties(parties: list[tuple[Side, int, str]], cik: int) -> dict[tuple[Side, int], Method]:
     """The parties of one filing under a reviewed former name of its filer, on one side."""
     found: dict[tuple[Side, int], Method] = {
@@ -436,7 +447,8 @@ def build_company_entities(rows: Iterable[Mapping[str, object]]) -> CompanyEntit
             other_filer = (
                 party.near_filer_cik is not None and bool(found) and party.near_filer_cik not in found
             )
-            if party.key in unsafe or lone_bank or party.buyer_group or other_filer:
+            read_as_other = (party.agreement_uuid, party.key) in _OWN_ROW_PARTIES
+            if party.key in unsafe or lone_bank or party.buyer_group or other_filer or read_as_other:
                 method = "shared_name"
             elif found:
                 method = "name_of_filer"
