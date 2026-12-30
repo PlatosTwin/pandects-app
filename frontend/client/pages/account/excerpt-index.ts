@@ -10,7 +10,7 @@ export type GroupBy = "agreement" | "date" | "clause";
 export function indexExcerpts(
   favorites: Favorite[],
   agreements: Partial<Record<string, AgreementMetadata | null>>,
-  sections: Record<string, SectionDetails | null>,
+  sections: Partial<Record<string, SectionDetails | null>>,
   loading: boolean,
 ) {
   const labels = new Map<string, string>();

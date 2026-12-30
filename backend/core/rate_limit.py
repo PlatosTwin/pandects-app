@@ -4,7 +4,7 @@ Three layers, all fixed one-minute windows held in process memory:
 
 - a per-caller bucket keyed by access tier (API key, user, or anonymous IP);
   paginated search reads get their own higher-ceiling bucket, and so do the
-  reads that a signed-out visit to a page makes;
+  reads that a visit to a page makes, and a member's saved work and changes;
 - per-endpoint, per-IP limits for abuse-prone POSTs (sign-up, login, ...);
 - a per-account failure throttle with a back-off window, for password login
   (keyed on the email) and for the emailed-code confirm endpoints (keyed on
@@ -12,7 +12,9 @@ Three layers, all fixed one-minute windows held in process memory:
   use the same throttle, keyed on the email.
 
 Counts are local to each process: on a horizontally scaled deployment the
-effective limit is N times the per-process threshold.
+effective limit is N times the per-process threshold. A password reset ends the
+sign-in back-off of its account in every process, because each one compares its
+last failure with the time of the reset in the auth database.
 
 CORS preflights are not counted (see ``answer_cors_preflight``).
 """
@@ -24,8 +26,9 @@ import math
 import os
 import re
 import time
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from threading import Lock
 
 from flask import Response, abort, current_app, g, request
@@ -62,9 +65,10 @@ SEARCH_READ_RATE_LIMITS_BY_TIER = {
     "user": 600,
     "api_key": 1200,
 }
-# A signed-out visit to a page makes several of these cheap reads, and a class
-# or an office shares one address. 40 people who each open the front page and
-# then an agreement in a new tab make 240 of them. None returns agreement text.
+# A visit to a page makes several of these cheap reads, and signed-out people in
+# a class or an office share one address. 40 of them who each open the front page
+# and then an agreement in a new tab make 240. None returns agreement text. No
+# caller's general limit is higher, so a key or an account gets at least as many.
 PAGE_READ_RATE_LIMIT_PATHS = frozenset(
     {
         "/v1/agreement-trends",
@@ -83,13 +87,26 @@ PAGE_READ_RATE_LIMIT_PATHS = frozenset(
 )
 PAGE_READ_RATE_LIMIT = 300
 # The reader makes one of each for an agreement. Each kind has its own bucket at
-# the general signed-out limit, so an address can open 60 agreements a minute.
-# That is as many agreement texts as when all reads shared one bucket.
+# the caller's general limit, so an address can open 60 agreements a minute. That
+# is as many of these texts as when all reads shared one bucket.
 READER_READ_PATTERN = re.compile(r"/v1/agreements/[^/]+(/sections|/reader-index)?")
 # The web server asks for these when it builds a page, so every visitor's
 # request comes from its one address. It keeps the answers for a while.
 AGREEMENT_PAGES_PATH = "/v1/agreement-pages"
 AGREEMENT_PAGES_RATE_LIMIT = 300
+
+# An agreement's page makes about 4 reads of what a member saved, and the press of
+# a star makes one more. They must not use up the general limit.
+SAVED_READ_PREFIX = "/v1/me/"
+SAVED_READ_RATE_LIMIT = 300
+# Sent as POST because of their size. Every other request of a member that is not
+# a read counts as a change.
+READ_BY_POST_PATHS = frozenset(
+    {
+        "/v1/me/favorites/agreement-metadata",
+        "/v1/me/favorites/section-details",
+    }
+)
 
 PAGE_VIEWS_PATH = "/v1/page-views"
 ENDPOINT_RATE_LIMITS: dict[tuple[str, str], int] = {
@@ -211,12 +228,20 @@ def apply_search_read_rate_limit(
         return f"pages:{key}", AGREEMENT_PAGES_RATE_LIMIT
     if is_search_read_request():
         return f"search:{key}", SEARCH_READ_RATE_LIMITS_BY_TIER.get(ctx.tier, per_minute)
-    if ctx.tier == "anonymous" and request.method == "GET":
+    if request.method == "GET":
         if path in PAGE_READ_RATE_LIMIT_PATHS:
             return f"page:{key}", PAGE_READ_RATE_LIMIT
         reader_read = READER_READ_PATTERN.fullmatch(path)
         if reader_read:
             return f"reader{reader_read[1] or ''}:{key}", per_minute
+    # Only a signed-in person has saved work: an API key cannot read or change it.
+    if ctx.tier == "user":
+        if path in READ_BY_POST_PATHS or (
+            request.method == "GET" and path.startswith(SAVED_READ_PREFIX)
+        ):
+            return f"saved:{key}", SAVED_READ_RATE_LIMIT
+        if request.method not in {"GET", "HEAD", "OPTIONS"}:
+            return f"change:{key}", per_minute
     return key, per_minute
 
 
@@ -367,8 +392,36 @@ def _clear_account_failures(key: str) -> None:
         _ = account_login_failure_state.pop(key, None)
 
 
-def check_account_login_rate_limit(email_normalized: str) -> None:
-    retry_after = _account_backoff_retry_after(account_login_key(email_normalized))
+def _forget_failures_before(key: str, read_time: Callable[[], datetime | None]) -> None:
+    """Drop the failures of ``key`` if all came before ``read_time()``, a naive UTC time.
+
+    ``read_time`` can ask the database, so it runs only when there are failures,
+    and outside the lock.
+    """
+    with account_login_failure_lock:
+        if key not in account_login_failure_state:
+            return
+    moment = read_time()
+    if moment is None:
+        return
+    with account_login_failure_lock:
+        state = account_login_failure_state.get(key)
+        if state is not None and float(state["ts"]) < moment.replace(tzinfo=timezone.utc).timestamp():
+            del account_login_failure_state[key]
+
+
+def check_account_login_rate_limit(
+    email_normalized: str, last_password_reset: Callable[[], datetime | None]
+) -> None:
+    """Refuse a sign-in with 429 while the account is backed off.
+
+    A completed password reset ends the back-off and the count of failures
+    before it. The failures are local to this process, but the time of the
+    reset is in the auth database, so a reset in any process counts here.
+    """
+    key = account_login_key(email_normalized)
+    _forget_failures_before(key, last_password_reset)
+    retry_after = _account_backoff_retry_after(key)
     if retry_after is None:
         return
     _abort_account_backoff(

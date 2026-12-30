@@ -358,6 +358,22 @@ def send_pandects_auth_email(
     send_resend_html_email(to_email=to_email, subject=subject, html=html, text=text)
 
 
+def send_account_exists_email(*, to_email: str) -> None:
+    """Tell the owner of a verified account that a sign-up used its address."""
+    site = frontend_base_url()
+    html, text = render_react_email_template(
+        template_name="account-exists",
+        props={
+            "LOGIN_URL": f"{site}/login",
+            "RESET_URL": f"{site}/reset-password",
+            "YEAR": str(time.gmtime().tm_year),
+        },
+    )
+    send_resend_html_email(
+        to_email=to_email, subject="You already have an account", html=html, text=text
+    )
+
+
 _WELCOME_DELAY_MINUTES = 7
 _MAX_GREETING_NAME_LENGTH = 40
 

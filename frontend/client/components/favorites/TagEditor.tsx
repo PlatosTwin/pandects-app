@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Tag as TagIcon, Trash2 } from "lucide-react";
 
@@ -14,6 +15,7 @@ import { errorMessage } from "@/lib/api/client";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { type FavoriteTag, type TagColor } from "@/lib/favorites-api";
 import { CatalogStatus } from "./CatalogStatus";
+import { refreshSavedIfGone } from "./refresh-saved";
 import { isNameSubmitKey, MAX_TAG_NAME_LENGTH } from "./helpers";
 import { ColorPicker } from "./ColorPicker";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
@@ -39,6 +41,7 @@ export function TagEditor({
   helperText = "Select a tag to attach it now.",
 }: TagEditorProps) {
   const { toast } = useToast();
+  const client = useQueryClient();
   const { tags, ensureTagsLoaded, createTag, removeTag } = useFavorites();
   const [open, setOpen] = useState(false);
   const [newName, setNewName] = useState("");
@@ -90,6 +93,7 @@ export function TagEditor({
       onTagDeleted(tag.id);
       setTagPendingDelete(null);
     } catch (error) {
+      refreshSavedIfGone(client, error);
       toast({
         title: "Couldn't delete tag",
         description: errorMessage(error, "Please try again."),

@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Pencil, Trash2 } from "lucide-react";
 
@@ -15,6 +16,7 @@ import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog"
 import { TagPill } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { CatalogStatus } from "./CatalogStatus";
+import { refreshSavedIfGone } from "./refresh-saved";
 import { restoreFocus } from "@/lib/restore-focus";
 import { changedLabel, isNameSubmitKey, MAX_TAG_NAME_LENGTH } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
@@ -29,6 +31,7 @@ export function TagsManager({
   onTagDeleted: (tagId: string) => void;
 }) {
   const { toast } = useToast();
+  const client = useQueryClient();
   const { tags, tagCatalog, ensureTagsLoaded, updateTag, removeTag } = useFavorites();
   const [open, setOpen] = useState(false);
   const [editingTag, setEditingTag] = useState<FavoriteTag | null>(null);
@@ -69,6 +72,7 @@ export function TagsManager({
       onTagUpdated(updated);
       cancelEdit();
     } catch (error) {
+      refreshSavedIfGone(client, error);
       toast({ title: "Couldn't update tag", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setBusyId(null);
@@ -85,6 +89,7 @@ export function TagsManager({
       if (editingTag?.id === tag.id) cancelEdit();
       setTagPendingDelete(null);
     } catch (error) {
+      refreshSavedIfGone(client, error);
       toast({ title: "Couldn't delete tag", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setBusyId(null);
