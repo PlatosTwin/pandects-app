@@ -2506,7 +2506,7 @@
               "string",
               "null"
             ],
-            "description": "Literal section-text query that ignores case and accents (maximum 256 characters and 24 terms). Append `*` only to the end of a word for prefix matching; at most four prefix terms are allowed and each prefix stem must contain at least three characters. Boolean punctuation is treated as a separator.",
+            "description": "Literal section-text query that ignores case and accents (maximum 256 characters and 24 terms). It searches the body of a section, not its heading. Append `*` only to the end of a word for prefix matching; at most four prefix terms are allowed and each prefix stem must contain at least three characters. Boolean punctuation is treated as a separator.",
             "example": "material adverse effect",
             "maxLength": 256,
             "examples": [

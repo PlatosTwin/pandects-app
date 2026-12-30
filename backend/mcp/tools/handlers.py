@@ -1353,6 +1353,18 @@ def _search_sections(
             interpretation["unrecognized_standard_ids"] = unrecognized_standard_ids
             notes.append(unrecognized_standard_ids_note(unrecognized_standard_ids))
     notes.extend(_unknown_filter_value_notes(agreements_deps, validated))
+    if text_query:
+        notes.append(
+            "text_query searched section bodies, not headings, so a section with these words only in its "
+            "heading does not match."
+            + (
+                ""
+                if requested_standard_ids
+                else " To find a clause by its subject, call suggest_clause_families and filter by "
+                "standard_id. Only part of the agreements have labels, so neither search proves "
+                "that a clause is absent."
+            )
+        )
 
     all_standard_ids: set[str] = set()
     for item in results:

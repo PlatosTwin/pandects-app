@@ -3966,6 +3966,29 @@ class McpTests(McpFixtureCase):
         unfiltered = self._call_tool("list_agreement_sections", {"agreement_uuid": "a1"}).get_json()
         self.assertNotIn("interpretation", unfiltered["result"]["structuredContent"])
 
+    def test_a_text_search_says_that_headings_are_not_searched(self):
+        def notes(**args: object) -> list[str]:
+            payload = self._call_tool("search_sections", args).get_json()["result"]["structuredContent"]
+            return [note for note in payload["interpretation"]["notes"] if "headings" in note]
+
+        (note,) = notes(text_query="agreement")
+        self.assertIn("suggest_clause_families", note)
+        self.assertIn("Only part of the agreements have labels", note)
+        # With a standard_id the client already searches by subject.
+        (note,) = notes(text_query="agreement", standard_id=["2.1"])
+        self.assertNotIn("suggest_clause_families", note)
+        self.assertEqual(notes(standard_id=["2.1"]), [])
+
+    def test_text_query_descriptions_say_that_headings_are_not_searched(self):
+        from backend.mcp.tools import _tool_spec_map
+        from backend.schemas.sections import SectionsArgsSchema
+
+        spec = _tool_spec_map()["search_sections"]
+        self.assertIn("not its heading", spec.description)
+        argument = cast(dict[str, dict[str, dict[str, str]]], spec.input_schema)["properties"]["text_query"]
+        self.assertIn("not headings", argument["description"])
+        self.assertIn("section heading", SectionsArgsSchema().fields["text_query"].metadata["description"])
+
     def test_searches_name_unknown_filter_values(self):
         cases = (
             ({"target_counsel": ["Kirkland & Ellis LLP", "Wachtell, Lipton, Rosen & Katz"]}, "Kirkland & Ellis LLP", "get_counsel_catalog"),

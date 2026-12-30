@@ -170,7 +170,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
             "maxLength": 256,
             "description": (
                 "Literal section-text query that ignores case and accents (maximum 256 characters and "
-                "24 terms). Append `*` only to the end of a word for prefix matching; "
+                "24 terms). It searches the body of a section, not its heading. Append `*` only to the end of a word for prefix matching; "
                 "at most four prefix terms are allowed and each prefix stem must contain "
                 "at least three characters. Boolean punctuation is treated as a separator."
             ),
@@ -246,6 +246,9 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
                 "Find extra fields in results[].metadata, except transaction_price_total, which stays on the result itself. "
                 "Each result's pandects_url opens the agreement on pandects.org at that section: give it to the user when you cite the section. "
                 "For the SEC filing, request metadata=[\"url\"]. "
+                "`text_query` searches the body of a section, not its heading: a section titled \"Governing Law\" matches only if "
+                "those words are in its body too. To find a clause by its subject, call suggest_clause_families and filter by "
+                "standard_id, which returns labeled agreements only. "
                 "`text_query` supports phrase, all-terms, and any-terms matching. Append `*` only to the end of a word for prefix matching. "
                 f"With `text_query`, the last supported page is {MAX_TEXT_SEARCH_PAGE}. For more results, split the search into "
                 "filing date ranges with filed_after (inclusive) and filed_before (exclusive)."

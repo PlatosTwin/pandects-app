@@ -809,6 +809,15 @@ unreleased:
     target_industries. The new omitted_sections gives the number of rows in each section left
     out. The default answers fell from about 750,000 and 426,000 characters to about 30,000 each.
   migration: 'Name the lists or sections that you need in fields or sections, for example {"sections": ["ownership", "target_industries"]}.'
+- type: mcp
+  severity: minor
+  summary: 'The API and the MCP server say that a text search reads section bodies, not headings.'
+  details: >
+    text_query searches the body of a section and not its article or section heading, so a section
+    titled "Governing Law" matches only if its body has those words too. The search did not
+    change. The text_query descriptions in REST and MCP now say so, and MCP search_sections
+    adds a note to each text search. To find a clause by its subject, use
+    suggest_clause_families and standard_id. Only part of the agreements have labels.
 
 releases:
 - version: '2026-12-26'

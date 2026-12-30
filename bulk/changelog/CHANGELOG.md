@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-100 changes: 2 breaking, 48 notable, 50 minor.
+101 changes: 2 breaking, 48 notable, 51 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
 | API | 1 | 19 | 16 | 36 |
-| MCP | 1 | 19 | 21 | 41 |
+| MCP | 1 | 19 | 22 | 42 |
 | Docs | – | 1 | 7 | 8 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -260,7 +260,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (50)
+### Minor (51)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -409,6 +409,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** MCP searches name a filter value that matches nothing.
 
   For search_agreements, list_agreements, search_sections, and search_tax_clauses, interpretation.notes now names an unknown company, firm, industry code, or category, such as deal_status "completed", and the tool that finds the valid value. list_agreements and search_tax_clauses can now return an interpretation without a taxonomy filter. The results did not change.
+
+- **MCP:** The API and the MCP server say that a text search reads section bodies, not headings.
+
+  text_query searches the body of a section and not its article or section heading, so a section titled "Governing Law" matches only if its body has those words too. The search did not change. The text_query descriptions in REST and MCP now say so, and MCP search_sections adds a note to each text search. To find a clause by its subject, use suggest_clause_families and standard_id. Only part of the agreements have labels.
 
 - **Docs:** Clarify when the API returns the release hash.
 
