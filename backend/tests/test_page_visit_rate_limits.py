@@ -1,11 +1,17 @@
-"""What people behind one internet address can open in a minute, signed out."""
+"""What people behind one internet address can open in a minute, signed out, and how long to wait."""
 
 import unittest
 from collections.abc import Callable
+from unittest.mock import patch
 
 import backend.app as backend_app
 from backend.auth.session_runtime import AccessContext
-from backend.core.rate_limit import reset_rate_limit_state
+from backend.core.rate_limit import (
+    ACCOUNT_LOGIN_FAILURE_LIMIT,
+    check_account_login_rate_limit,
+    record_account_login_failure,
+    reset_rate_limit_state,
+)
 from backend.tests.support.app_case import AuthDbTestCase
 from werkzeug.exceptions import HTTPException
 
@@ -86,6 +92,42 @@ class PageVisitRateLimitTests(AuthDbTestCase):
             self.assertTrue(self.allowed("POST", "/v1/page-views", check=endpoint_check))
         self.assertFalse(self.allowed("POST", "/v1/page-views", check=endpoint_check))
         self.assertTrue(self.allowed("GET", "/v1/agreements"))
+
+    def test_a_request_after_exactly_retry_after_seconds_is_accepted(self) -> None:
+        def refused_for(check: Callable[[], None]) -> int | None:
+            with self.app.test_request_context("/v1/auth/login/password", method="POST"):
+                try:
+                    check()
+                except HTTPException as exc:
+                    assert exc.response is not None
+                    return int(exc.response.headers["Retry-After"])
+            return None
+
+        def sign_in_check() -> None:
+            check_account_login_rate_limit("reader@example.com")
+
+        checks: dict[str, tuple[Callable[[], None], int]] = {
+            "caller": (lambda: backend_app._check_rate_limit(_ANONYMOUS), 60),
+            "endpoint": (backend_app._check_endpoint_rate_limit, 60),
+            "account": (sign_in_check, 15 * 60),
+        }
+        for name, (check, window) in checks.items():
+            for elapsed in (0.0, 0.25, 7.5, window - 0.25):
+                with self.subTest(limit=name, elapsed=elapsed), patch("time.time") as clock:
+                    reset_rate_limit_state()
+                    clock.return_value = 1_800_000_000.75
+                    if name == "account":
+                        for _ in range(ACCOUNT_LOGIN_FAILURE_LIMIT):
+                            record_account_login_failure("reader@example.com")
+                    else:
+                        while refused_for(check) is None:
+                            pass
+                    clock.return_value += elapsed
+                    wait = refused_for(check)
+                    assert wait is not None
+                    self.assertLess(wait - (window - elapsed), 1)
+                    clock.return_value += wait
+                    self.assertIsNone(refused_for(check))
 
 
 if __name__ == "__main__":

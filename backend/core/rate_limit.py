@@ -20,6 +20,7 @@ CORS preflights are not counted (see ``answer_cors_preflight``).
 from __future__ import annotations
 
 import hashlib
+import math
 import os
 import re
 import time
@@ -143,6 +144,11 @@ CODE_ACCEPTED_ERROR_IDS = frozenset(
 )
 
 
+def _whole_seconds(wait: float) -> int:
+    """Round up: a client that waits exactly Retry-After seconds must get through."""
+    return math.ceil(wait)
+
+
 def _abort_rate_limited(message: str, *, retry_after: int) -> None:
     abort(
         json_error(
@@ -263,7 +269,7 @@ def _consume(state: dict[str, dict[str, float | int]], key: str, per_minute: int
         current["count"] = count
         if count <= per_minute:
             return None
-        return max(1, int(window - (now - float(current["ts"]))))
+        return _whole_seconds(window - (now - float(current["ts"])))
 
 
 def check_rate_limit(ctx: AccessContext) -> None:
@@ -332,7 +338,7 @@ def _account_backoff_retry_after(key: str) -> int | None:
         blocked_until = float(state.get("blocked_until", 0))
         if blocked_until <= now:
             return None
-        return max(1, int(blocked_until - now))
+        return _whole_seconds(blocked_until - now)
 
 
 def _record_account_failure(key: str, *, limit: int = ACCOUNT_LOGIN_FAILURE_LIMIT) -> None:
