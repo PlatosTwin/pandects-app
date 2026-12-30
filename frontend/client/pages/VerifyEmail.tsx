@@ -33,15 +33,15 @@ type VerifyState =
   | { kind: "new-email" }
   | { kind: "email-sent"; email: string }
   | { kind: "legal"; email: string; documentsChanged?: boolean; pendingDocuments?: PendingLegalDocument[]; nextPath: string }
-  | { kind: "done" };
+  | { kind: "done"; formClosed?: boolean };
 
 /** The form that held focus is gone. */
 const focusOnMount = (node: HTMLElement | null) => node?.focus();
 
-function BackToSignIn() {
+function BackToSignIn({ nextPath }: { nextPath: string }) {
   return (
     <div className="text-sm text-muted-foreground">
-      <Link to="/login" className={linkClassName}>
+      <Link to={buildLoginPathWithNext(nextPath)} className={linkClassName}>
         Back to sign in
       </Link>
     </div>
@@ -100,8 +100,12 @@ export default function VerifyEmail() {
       await finishSession(result);
     } catch (err) {
       setError(errorMessage(err, String(err)));
-      // A failed password step keeps its form: the same code can be sent again.
-      if (password === undefined) setState({ kind: "done" });
+      // A failed password step keeps its form: the same code can be sent again,
+      // unless the link itself does not work.
+      const linkInvalid = isApiError(err) && err.code === "verification_link_invalid";
+      if (password === undefined || linkInvalid) {
+        setState({ kind: "done", formClosed: password !== undefined });
+      }
     } finally {
       setSubmitting(false);
     }
@@ -160,6 +164,7 @@ export default function VerifyEmail() {
       <button
         type="button"
         className={linkClassName}
+        autoFocus={state.kind === "done" && state.formClosed}
         disabled={submitting}
         onClick={() => {
           setError(null);

@@ -53,6 +53,7 @@ from backend.routes.auth.zitadel_config import (
 )
 from backend.core.deps import AuthDeps
 from backend.core.errors import json_error
+from backend.core.rate_limit import CODE_FAILURE_STATUSES
 from backend.core.runtime_utils import utc_now
 from backend.models.auth import AuthSignonEvent
 
@@ -64,6 +65,30 @@ def no_store(resp: Response) -> Response:
 
 def website_auth_error_response(message: str, *, code: int = 400) -> Response:
     return no_store(make_response(jsonify({"message": message, "error": "auth_failed"}), code))
+
+
+def terms_prompt_expired_response() -> Response:
+    """This browser holds no terms prompt that it can still answer."""
+    return no_store(
+        json_error(
+            400,
+            error="terms_prompt_expired",
+            message="This page expired. Please sign in again.",
+        )
+    )
+
+
+def _verification_link_invalid_response() -> Response:
+    """One answer for a used, replaced or unknown emailed link, so it says nothing about the account."""
+    return no_store(
+        json_error(
+            400,
+            error="verification_link_invalid",
+            message=(
+                "This link was already used or replaced. Open the newest email, or sign in."
+            ),
+        )
+    )
 
 
 # The provider name of a terms prompt that a live session started.
@@ -495,6 +520,10 @@ class WebsiteAuthService:
             account_open = user is not None and is_verified_account(user)
             if password is None and not account_open and not signup_cookie_matches(user_id):
                 deps.db.session.rollback()
+                if user is None and self.zitadel_api.user_email(user_id=user_id)[0] is None:
+                    # A newer sign-up replaced this link's provider user. No
+                    # password can make the link work.
+                    abort(_verification_link_invalid_response())
                 return _password_required_response(next_path=next_path)
             code_accepted = (
                 user is not None and not account_open and code_accepted_cookie_matches(user_id)
@@ -534,13 +563,18 @@ class WebsiteAuthService:
         # The service token is fetched outside the limiter, so a failure of
         # the backend's own credentials never counts against the user id.
         token = self.zitadel_api.access_token()
-        with self.deps._account_code_attempt(user_id):
-            _ = self.zitadel_api.request_with_token(
-                path=f"/v2/users/{user_id}/email/verify",
-                method="POST",
-                json_body={"verificationCode": code},
-                token=token,
-            )
+        try:
+            with self.deps._account_code_attempt(user_id):
+                _ = self.zitadel_api.request_with_token(
+                    path=f"/v2/users/{user_id}/email/verify",
+                    method="POST",
+                    json_body={"verificationCode": code},
+                    token=token,
+                )
+        except HTTPException as exc:
+            if exc.code in CODE_FAILURE_STATUSES:
+                abort(_verification_link_invalid_response())
+            raise
 
         @after_this_request
         def _allow_retry(resp: Response) -> Response:
