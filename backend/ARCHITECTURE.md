@@ -126,12 +126,19 @@ The main website auth routes (prefix `/v1/auth`) are the Zitadel start, complete
 
 Anyone can type any email into the sign-up form, so an unverified account may hold someone else's password. These rules keep that person out:
 
-- Each sign-up for an unverified account deletes its Zitadel user and creates a new one with only the new password. The answer sets a signed cookie, `pdcts_signup`, that names the new user by a keyed digest. The answer for a verified account changes nothing and sets a cookie of the same shape.
+- Each sign-up for an unverified account deletes its Zitadel user and creates a new one with only the new password. A Zitadel user whose verified email is the account's stays: the sign-up proves nothing, and the emailed link asks for a password. A Zitadel user with another address is never adopted, and one that belongs to another account is never touched. The answer sets a signed cookie, `pdcts_signup`, that names the new user by a keyed digest. The answer for a verified account changes nothing and sets a cookie of the same shape.
 - `/email/verify/confirm` accepts the emailed link alone only from the browser whose cookie names that Zitadel user. Any other browser gets `password_required` before the code is used, and sends the code again with a new password. The backend then replaces the Zitadel user, which ends the old password and sessions.
 - The local account stays unverified, and so closed, until the last step commits. Zitadel accepts a code once, so a failure after the code check sets a short-lived signed cookie, `pdcts_code_accepted`, that lets the same browser repeat the request.
 - Google sign-in on an unverified account replaces the Zitadel user in the same way.
+- A failed step can leave an unverified account with no Zitadel user. The next verification email creates one with a random password, and its link asks for a password.
+- If Zitadel refuses to delete a user, the step stops with a 503 and the log has `zitadel_user_delete_refused`. Account deletion logs it and still finishes.
+- Requests that can send a verification email are limited per address (`count_verification_mail_request` in `core/rate_limit.py`).
 
-A password reset also signs out every browser of the account and disconnects its MCP apps (sessions, consents, refresh tokens and unused codes). API keys keep working. MCP access tokens are not stored, so they last until they expire. Zitadel changes the password first; if the auth database then fails, the answer is `503 sign_out_incomplete`, and the same browser can repeat the sign-out alone. A `password_reset` sign-on event marks the time, so a terms prompt from an earlier sign-in gives no session.
+A password reset also signs out every browser of the account and disconnects its MCP apps (sessions, consents, refresh tokens and unused codes). API keys keep working. MCP access tokens are not stored, so they last until they expire. Zitadel changes the password first; if the auth database then fails, the answer is `503 sign_out_incomplete`, and the same browser can repeat the sign-out alone. A `password_reset` sign-on event marks the time. A sign-in or a terms prompt whose proof is older than that gives no session.
+
+These steps run one after the other through a lock on the user's row (`identity_links.lock_user`). Code that writes a session or an MCP token takes the lock, checks for a later reset or an ended consent, and writes in the same transaction. A reset and an account deletion take the exclusive form before they end anything. Do not commit between the lock and the write. SQLite ignores the lock, so the tests check the order of the statements.
+
+Logout also clears the cookie of an open terms prompt. A prompt that `/oauth/authorize` started needs the live session of the same person.
 
 Auth DB schema changes go through Alembic only (`backend/alembic.ini`, `backend/migrations/`). Never add DDL at startup.
 
