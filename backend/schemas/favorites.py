@@ -1,16 +1,32 @@
 """Schemas for favorites/projects/tags."""
 
+import json
+from collections.abc import Iterator
+from typing import cast
+
 from marshmallow import Schema, ValidationError, fields, validate, validates_schema
 
 from backend.core.ids import SECTION_ID_RE
+from backend.core.runtime_utils import STORABLE_TEXT_RE
 
 ITEM_TYPES = ("section", "agreement", "tax_clause", "excerpt")
 MAX_EXCERPT_LENGTH = 20_000
 _UUID = validate.Regexp(
     r"(?i)^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\Z", error="Not a valid UUID."
 )
-_TEXT = validate.Regexp(r"^[^\x00\ud800-\udfff]*\Z", error="Invalid text.")
-_EXCERPT_LABEL = (validate.Length(max=1000), _TEXT)
+
+
+# A function, not a Regexp: the rule is for the database and stays out of the API spec.
+def _storable(value: str) -> None:
+    if STORABLE_TEXT_RE.match(value) is None:
+        raise ValidationError("Invalid text.")
+
+
+# Length of the item_uuid column (backend/models/auth.py).
+_MAX_ITEM_UUID_LENGTH = 36
+# Far below the integer column's limit: a new project takes the highest value plus one.
+_MAX_SORT_ORDER = 1_000_000
+_EXCERPT_LABEL = (validate.Length(max=1000), _storable)
 
 # Fixed palette: keeps tag visuals coherent across the app and avoids a11y traps
 # from arbitrary user-picked hex colors.
@@ -28,7 +44,7 @@ TAG_COLORS = (
 
 class ExcerptPointSchema(Schema):
     kind = fields.Str(required=True, validate=validate.OneOf(("paragraph", "section", "region", "document")))
-    key = fields.Str(required=True, validate=[validate.Length(min=1, max=128), _TEXT])
+    key = fields.Str(required=True, validate=[validate.Length(min=1, max=128), _storable])
     # DOM Range offsets count UTF-16 code units, not Unicode code points.
     offset = fields.Int(required=True, strict=True, validate=validate.Range(min=0, max=2_147_483_647))
 
@@ -40,6 +56,32 @@ class ExcerptLocationSchema(Schema):
     )
     start = fields.Nested(ExcerptPointSchema, required=True)
     end = fields.Nested(ExcerptPointSchema, required=True)
+
+
+def _strings(value: object) -> Iterator[str]:
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, item in cast(dict[str, object], value).items():
+            yield key
+            yield from _strings(item)
+    elif isinstance(value, list):
+        for item in cast(list[object], value):
+            yield from _strings(item)
+
+
+def _validate_context(value: dict[str, object]) -> None:
+    """Refuse what a PostgreSQL JSON column cannot store or read back."""
+    for text in _strings(value):
+        _storable(text)
+    try:
+        _ = json.dumps(value, allow_nan=False)
+    except ValueError:
+        raise ValidationError("NaN and Infinity are not valid JSON.") from None
+
+
+def _id_list() -> "fields.List[str]":
+    return fields.List(fields.Str(validate=_storable), required=True)
 
 
 def _validate_section_id(value: str) -> None:
@@ -55,7 +97,7 @@ class ExcerptContextSchema(Schema):
         required=True,
         validate=[
             validate.Length(max=MAX_EXCERPT_LENGTH),
-            _TEXT,
+            _storable,
             validate.Regexp(r"^\s*\S", error="Select nonempty text."),
         ],
     )
@@ -71,12 +113,15 @@ class _ExcerptSchema(Schema):
 
 class FavoriteCreateSchema(Schema):
     item_type = fields.Str(required=True, validate=validate.OneOf(ITEM_TYPES))
-    item_uuid = fields.Str(required=True)
-    project_id = fields.Str(required=False, allow_none=True)
-    note = fields.Str(required=False, allow_none=True)
+    item_uuid = fields.Str(
+        required=True, validate=[validate.Length(max=_MAX_ITEM_UUID_LENGTH), _storable]
+    )
+    project_id = fields.Str(required=False, allow_none=True, validate=_storable)
+    note = fields.Str(required=False, allow_none=True, validate=_storable)
     context = fields.Dict(
         required=False,
         allow_none=True,
+        validate=_validate_context,
         metadata={
             "description": (
                 "Excerpts require agreement_uuid and a nonblank quote "
@@ -97,8 +142,19 @@ class FavoriteCreateSchema(Schema):
 
 
 class FavoriteUpdateSchema(Schema):
-    note = fields.Str(required=False, allow_none=True)
-    project_id = fields.Str(required=False, allow_none=True)
+    note = fields.Str(required=False, allow_none=True, validate=_storable)
+    base_note = fields.Str(
+        required=False,
+        allow_none=True,
+        validate=_storable,
+        metadata={
+            "description": (
+                "The saved note that the edit in `note` started from. When the saved note is no longer "
+                "this one, the update is refused with 409 `note_conflict`. Leave it out to skip the check."
+            )
+        },
+    )
+    project_id = fields.Str(required=False, allow_none=True, validate=_storable)
 
 
 class FavoriteExistsQuerySchema(Schema):
@@ -107,38 +163,38 @@ class FavoriteExistsQuerySchema(Schema):
 
 
 class TagCreateSchema(Schema):
-    name = fields.Str(required=True, validate=validate.Length(min=1, max=64))
+    name = fields.Str(required=True, validate=[validate.Length(min=1, max=64), _storable])
     color = fields.Str(required=False, validate=validate.OneOf(TAG_COLORS))
 
 
 class TagUpdateSchema(Schema):
-    name = fields.Str(required=False, validate=validate.Length(min=1, max=64))
+    name = fields.Str(required=False, validate=[validate.Length(min=1, max=64), _storable])
     color = fields.Str(required=False, validate=validate.OneOf(TAG_COLORS))
 
 
 class FavoriteTagsSetSchema(Schema):
-    tag_ids = fields.List(fields.Str(), required=True)
+    tag_ids = _id_list()
 
 
 class FavoritesBulkTagsSchema(Schema):
-    favorite_ids = fields.List(fields.Str(), required=True)
-    tag_ids = fields.List(fields.Str(), required=True)
+    favorite_ids = _id_list()
+    tag_ids = _id_list()
     action = fields.Str(required=True, validate=validate.OneOf(("add", "remove")))
 
 
 class FavoriteProjectsSetSchema(Schema):
-    project_ids = fields.List(fields.Str(), required=True)
+    project_ids = _id_list()
 
 
 class ProjectCreateSchema(Schema):
-    name = fields.Str(required=True, validate=validate.Length(min=1, max=120))
+    name = fields.Str(required=True, validate=[validate.Length(min=1, max=120), _storable])
     color = fields.Str(required=False, validate=validate.OneOf(TAG_COLORS))
 
 
 class ProjectUpdateSchema(Schema):
-    name = fields.Str(required=False, validate=validate.Length(min=1, max=120))
+    name = fields.Str(required=False, validate=[validate.Length(min=1, max=120), _storable])
     color = fields.Str(required=False, validate=validate.OneOf(TAG_COLORS))
-    sort_order = fields.Int(required=False)
+    sort_order = fields.Int(required=False, validate=validate.Range(min=0, max=_MAX_SORT_ORDER))
 
 
 class ProjectDeleteQuerySchema(Schema):
@@ -146,18 +202,18 @@ class ProjectDeleteQuerySchema(Schema):
 
 
 class FavoritesAgreementMetadataSchema(Schema):
-    agreement_uuids = fields.List(fields.Str(), required=True)
+    agreement_uuids = _id_list()
 
 
 class FavoritesSectionDetailsSchema(Schema):
-    section_uuids = fields.List(fields.Str(), required=True)
+    section_uuids = _id_list()
 
 
 class FavoritesBulkMoveSchema(Schema):
-    favorite_ids = fields.List(fields.Str(), required=True)
-    project_id = fields.Str(required=True)
+    favorite_ids = _id_list()
+    project_id = fields.Str(required=True, validate=_storable)
 
 
 class FavoritesBulkCopySchema(Schema):
-    favorite_ids = fields.List(fields.Str(), required=True)
-    project_ids = fields.List(fields.Str(), required=True)
+    favorite_ids = _id_list()
+    project_ids = _id_list()

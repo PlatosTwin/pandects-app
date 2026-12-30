@@ -4,9 +4,12 @@ import base64
 import binascii
 import json
 import math
+import re
 from collections.abc import Callable, Iterable, Mapping
 from datetime import date, datetime, timezone
+from http.client import HTTPException as HttpClientError
 from typing import Protocol, SupportsInt, cast
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from flask import Flask, Response, abort, current_app, request
@@ -29,8 +32,22 @@ class _HttpResponseReader(Protocol):
         ...
 
 
+# PostgreSQL text cannot hold a NUL character or half of a surrogate pair. The
+# driver raises an error that is not a database error, so check input first.
+STORABLE_TEXT_RE = re.compile(r"[^\x00\ud800-\udfff]*\Z")
+
+
 def utc_now() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def utc_isoformat(value: datetime) -> str:
+    """An auth database time for a JSON response.
+
+    Those columns hold UTC with no zone. Say so, because a browser reads a time
+    with no zone as local time.
+    """
+    return f"{value.isoformat()}Z"
 
 
 def utc_today() -> date:
@@ -38,8 +55,27 @@ def utc_today() -> date:
 
 
 def urlopen_read_bytes(req: Request, *, timeout: float = 15) -> bytes:
-    with cast(_HttpResponseReader, urlopen(req, timeout=timeout)) as resp:
-        return resp.read()
+    """The response body. Every network failure raises ``URLError``.
+
+    ``urlopen`` wraps only the errors of connecting and sending. A timeout or a
+    dropped connection while it waits for or reads the answer raises
+    ``TimeoutError``, ``ConnectionError`` or an ``http.client`` error instead.
+    """
+    try:
+        with cast(_HttpResponseReader, urlopen(req, timeout=timeout)) as resp:
+            return resp.read()
+    except URLError:
+        raise
+    except (OSError, HttpClientError) as exc:
+        raise URLError(exc) from exc
+
+
+def http_error_body(error: HTTPError) -> str:
+    """The body of an HTTP error, or "" when the connection fails during the read."""
+    try:
+        return error.read().decode("utf-8", errors="replace")
+    except (OSError, HttpClientError):
+        return ""
 
 
 def current_app_object() -> Flask:

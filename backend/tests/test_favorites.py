@@ -2,8 +2,9 @@ import dataclasses
 import unittest
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from threading import Barrier
-from typing import cast
+from typing import Any, cast
 from unittest.mock import patch
 
 from flask import Flask
@@ -16,6 +17,7 @@ from backend.auth.session_runtime import AccessContext
 from backend.extensions import db
 from backend.models.auth import AuthUser, FavoriteProject, FavoriteProjectAssignment
 from backend.routes.favorites import register_favorites_routes
+from backend.services import favorites_service
 import backend.app as backend_app
 
 
@@ -487,6 +489,63 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
         res = client.get("/v1/me/favorites")
         self.assertEqual(res.get_json()["favorites"], [])
 
+    def test_a_stale_tab_cannot_overwrite_a_newer_note(self):
+        client = self._client_with_bearer()
+        favorite = client.post(
+            "/v1/me/favorites", json={"item_type": "agreement", "item_uuid": "a", "note": "First"}
+        ).get_json()["favorite"]
+        other = client.post("/v1/me/favorite-projects", json={"name": "Other"}).get_json()["project"]["id"]
+        path = f"/v1/me/favorites/{favorite['id']}"
+
+        def save(**body: object):
+            return client.patch(path, json=body)
+
+        self.assertEqual(save(note="Second", base_note="First").status_code, 200)
+        # A save repeated after a lost answer is not a conflict.
+        self.assertEqual(save(note="Second", base_note="First").status_code, 200)
+        res = save(note="Stale", base_note="First", project_id=other)
+        self.assertEqual(res.status_code, 409)
+        body = res.get_json()
+        self.assertEqual(body["error"], "note_conflict")
+        self.assertEqual(body["favorite"]["note"], "Second")
+        self.assertEqual(body["favorite"]["project_ids"], favorite["project_ids"])
+        self.assertEqual(client.get("/v1/me/favorites").get_json()["favorites"][0], body["favorite"])
+        # Tag and project changes do not make a note edit stale.
+        tag = client.post("/v1/me/tags", json={"name": "Review"}).get_json()["tag"]["id"]
+        self.assertEqual(client.put(f"{path}/tags", json={"tag_ids": [tag]}).status_code, 200)
+        self.assertEqual(save(note=None, base_note="Second").status_code, 200)
+        self.assertEqual(save(note="Again", base_note="Second").status_code, 409)
+        self.assertEqual(save(note="Again", base_note=None).status_code, 200)
+        # A client that sends no base note still saves.
+        self.assertEqual(save(note="Old client").get_json()["favorite"]["note"], "Old client")
+
+    def test_two_tabs_cannot_both_save_over_the_same_note(self):
+        headers = {"Authorization": f"Bearer {self._create_user_and_bearer()}"}
+        client = self.app.test_client()
+        client.environ_base["HTTP_AUTHORIZATION"] = headers["Authorization"]
+        favorite = client.post(
+            "/v1/me/favorites", json={"item_type": "agreement", "item_uuid": "a", "note": "First"}
+        ).get_json()["favorite"]
+        path = f"/v1/me/favorites/{favorite['id']}"
+        ready = Barrier(2)
+        save_note = favorites_service._save_note_if_unchanged
+
+        def together(*args: Any, **kwargs: Any) -> bool:
+            ready.wait(timeout=5)
+            return save_note(*args, **kwargs)
+
+        with patch.object(favorites_service, "_save_note_if_unchanged", together):
+            with ThreadPoolExecutor(2) as pool:
+                results = list(pool.map(
+                    lambda text: self.app.test_client().patch(
+                        path, json={"note": text, "base_note": "First"}, headers=headers
+                    ),
+                    ("A", "B"),
+                ))
+        self.assertEqual(sorted(res.status_code for res in results), [200, 409])
+        saved = {res.get_json()["favorite"]["note"] for res in results}
+        self.assertEqual(saved, {client.get("/v1/me/favorites").get_json()["favorites"][0]["note"]})
+
     def test_user_isolation(self):
         client_a = self._client_with_bearer()
         token_b = self._create_user_and_bearer(email="b@example.com")
@@ -909,6 +968,66 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
             json={"item_type": "garbage", "item_uuid": "x"},
         )
         assert_error(self, res, 400, "validation_error")
+
+    def test_times_name_their_zone(self):
+        client = self._client_with_bearer()
+        favorite = client.post(
+            "/v1/me/favorites", json={"item_type": "agreement", "item_uuid": "a"}
+        ).get_json()["favorite"]
+        project = client.get("/v1/me/favorite-projects").get_json()["projects"][0]
+        tag = client.post("/v1/me/tags", json={"name": "Review"}).get_json()["tag"]
+        key = client.post("/v1/auth/api-keys", json={"name": "Laptop"}).get_json()["api_key"]
+        listed_key = client.get("/v1/auth/api-keys").get_json()["keys"][0]
+        for value in (
+            favorite["created_at"], favorite["updated_at"], project["created_at"], tag["created_at"],
+            key["created_at"], listed_key["created_at"],
+        ):
+            with self.subTest(value=value):
+                parsed = datetime.fromisoformat(value)
+                self.assertEqual(parsed.utcoffset(), timedelta(0))
+                self.assertLess(abs(datetime.now(timezone.utc) - parsed), timedelta(minutes=5))
+
+    def test_values_that_postgresql_cannot_store_are_rejected(self):
+        client = self._client_with_bearer()
+        project = client.post("/v1/me/favorite-projects", json={"name": "Deals"}).get_json()["project"]
+        project_path = f"/v1/me/favorite-projects/{project['id']}"
+        star = {"item_type": "agreement", "item_uuid": "a" * 36}
+        favorite = client.post("/v1/me/favorites", json=star).get_json()["favorite"]
+        favorite_path = f"/v1/me/favorites/{favorite['id']}"
+        rejected: list[tuple[str, str, dict[str, object]]] = [
+            ("PATCH", project_path, {"sort_order": 10**30}),
+            ("PATCH", project_path, {"sort_order": 2**31}),
+            ("PATCH", project_path, {"sort_order": -1}),
+            ("PATCH", project_path, {"name": "a\x00b"}),
+            ("POST", "/v1/me/favorite-projects", {"name": "a\x00b"}),
+            ("POST", "/v1/me/favorites", {**star, "item_uuid": "a" * 37}),
+            ("POST", "/v1/me/favorites", {**star, "item_uuid": "a\x00"}),
+            ("POST", "/v1/me/favorites", {**star, "note": "a\x00"}),
+            ("POST", "/v1/me/favorites", {**star, "project_id": "a\x00"}),
+            ("POST", "/v1/me/favorites", {**star, "context": {"tags": ["a\x00"]}}),
+            ("POST", "/v1/me/favorites", {**star, "context": {"size": float("nan")}}),
+            ("PATCH", favorite_path, {"note": "a\x00"}),
+            ("PATCH", favorite_path, {"note": "\ud800"}),
+            ("PATCH", favorite_path, {"project_id": "a\x00"}),
+            ("PUT", f"{favorite_path}/tags", {"tag_ids": ["a\x00"]}),
+            ("PUT", f"{favorite_path}/projects", {"project_ids": ["a\x00"]}),
+            ("POST", "/v1/me/favorites/bulk-move", {"favorite_ids": ["a\x00"], "project_id": project["id"]}),
+            ("POST", "/v1/me/tags", {"name": "a\x00b"}),
+        ]
+        for method, path, body in rejected:
+            with self.subTest(method=method, path=path, body=body):
+                res = client.open(path, method=method, json=body)
+                assert_error(self, res, 400, "validation_error")
+        for method, path in (
+            ("DELETE", "/v1/me/favorites/a%00"),
+            ("GET", "/v1/me/favorites?project_id=a%00"),
+            ("GET", "/v1/me/favorites/exists?item_type=agreement&item_uuids=a%00"),
+            ("DELETE", f"{project_path}?reassign_project_id=a%00"),
+        ):
+            with self.subTest(method=method, path=path):
+                assert_error(self, client.open(path, method=method), 400, "bad_request")
+        self.assertEqual(client.patch(project_path, json={"sort_order": 1_000_000}).status_code, 200)
+        self.assertEqual(client.post("/v1/me/favorite-projects", json={"name": "Next"}).status_code, 201)
 
 
 class SectionFavoriteTests(_BearerClientMixin, MainRoutesTestCase):

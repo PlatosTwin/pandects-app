@@ -4878,6 +4878,16 @@
               }
             }
           },
+          "409": {
+            "description": "The saved note is not `base_note`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FavoriteNoteConflict"
+                }
+              }
+            }
+          },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
@@ -9346,7 +9356,9 @@
             ]
           },
           "sort_order": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
           }
         },
         "additionalProperties": false
@@ -9513,7 +9525,8 @@
             ]
           },
           "item_uuid": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 36
           },
           "project_id": {
             "type": "string",
@@ -9786,6 +9799,11 @@
             "type": "string",
             "nullable": true
           },
+          "base_note": {
+            "type": "string",
+            "description": "The saved note that the edit in `note` started from. When the saved note is no longer this one, the update is refused with 409 `note_conflict`. Leave it out to skip the check.",
+            "nullable": true
+          },
           "project_id": {
             "type": "string",
             "nullable": true
@@ -9802,6 +9820,34 @@
         },
         "required": [
           "favorite"
+        ],
+        "additionalProperties": false
+      },
+      "FavoriteNoteConflict": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Stable snake_case machine code, for example `not_found`, `validation_error`, or `rate_limited`.",
+            "example": "not_found"
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable explanation; wording may change."
+          },
+          "favorite": {
+            "description": "The favorite as it is saved now.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Favorite"
+              }
+            ]
+          }
+        },
+        "required": [
+          "error",
+          "favorite",
+          "message"
         ],
         "additionalProperties": false
       },

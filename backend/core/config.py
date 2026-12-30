@@ -307,6 +307,11 @@ def configure_extensions(target_app: Flask) -> None:
         event.listen(db.engine, "before_cursor_execute", bounded_statement, retval=True)
 
 
+# How long a browser may reuse a preflight answer. A browser can hold the old
+# answer for this long after a deploy that allows a new method or header.
+_CORS_PREFLIGHT_MAX_AGE_SECONDS = 3600
+
+
 def configure_cors(target_app: Flask) -> None:
     _ = CORS(
         target_app,
@@ -314,6 +319,7 @@ def configure_cors(target_app: Flask) -> None:
         methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "Authorization", "X-API-Key", "X-CSRF-Token"],
         supports_credentials=True,
+        max_age=_CORS_PREFLIGHT_MAX_AGE_SECONDS,
     )
 
 

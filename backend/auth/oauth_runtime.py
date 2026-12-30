@@ -11,7 +11,7 @@ from flask import abort, current_app
 from werkzeug.exceptions import HTTPException
 
 from backend.core.errors import REMOTE_ERROR_ID_ATTR
-from backend.core.runtime_utils import urlopen_read_bytes as _urlopen_read_bytes
+from backend.core.runtime_utils import http_error_body, urlopen_read_bytes as _urlopen_read_bytes
 
 _ZITADEL_ERROR_SUFFIX_RE = re.compile(r"\s+\(([A-Za-z0-9-]+)\)\s*$")
 
@@ -53,7 +53,7 @@ def oauth_fetch_json(
     try:
         raw = _urlopen_read_bytes(req, timeout=15).decode("utf-8")
     except HTTPError as e:
-        raw = e.read().decode("utf-8", errors="replace")
+        raw = http_error_body(e)
         current_app.logger.warning(
             "Remote auth provider HTTP error: url=%s status=%s body=%s",
             url,

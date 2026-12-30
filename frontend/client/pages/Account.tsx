@@ -108,7 +108,7 @@ function AccountPage() {
     } catch (err) {
       toast({
         title: "Failed to revoke key",
-        description: errorMessage(err, String(err)),
+        description: errorMessage(err, "Please try again."),
       });
     } finally {
       setApiKeysPending(false);
@@ -136,7 +136,7 @@ function AccountPage() {
     } catch (err) {
       toast({
         title: "Failed to delete API key",
-        description: errorMessage(err, String(err)),
+        description: errorMessage(err, "Please try again."),
       });
     } finally {
       setApiKeysPending(false);
@@ -156,7 +156,7 @@ function AccountPage() {
     } catch (err) {
       toast({
         title: "Failed to create API key",
-        description: errorMessage(err, String(err)),
+        description: errorMessage(err, "Please try again."),
       });
     } finally {
       setApiKeysPending(false);

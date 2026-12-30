@@ -9,8 +9,9 @@ import json
 import os
 import unittest
 from email.message import Message
+from http.client import BadStatusLine, IncompleteRead, RemoteDisconnected
 from typing import cast
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs
 from urllib.request import Request
@@ -19,6 +20,7 @@ from flask import Flask, Response, g
 from werkzeug.exceptions import HTTPException
 
 from backend.auth import captcha_runtime, mcp_runtime, oauth_runtime
+from backend.core import runtime_utils
 from backend.core.caching import clear_all_ttl_caches
 from backend.services import dumps
 from backend.tests.support import env
@@ -46,6 +48,33 @@ class _Recorder:
     def form(self) -> dict[str, list[str]]:
         data = cast(bytes, self.requests[-1].data)
         return parse_qs(data.decode("utf-8"))
+
+
+class UrlopenReadBytesTests(unittest.TestCase):
+    """Every caller handles URLError, so every network failure must be one."""
+
+    def _read(self, *, open_error: Exception | None = None, read_error: Exception | None = None) -> bytes:
+        response = MagicMock()
+        response.__enter__.return_value.read.side_effect = read_error
+        with patch.object(runtime_utils, "urlopen", side_effect=open_error, return_value=response):
+            return runtime_utils.urlopen_read_bytes(Request("https://remote.example.com"))
+
+    def test_timeouts_and_dropped_connections_are_url_errors(self) -> None:
+        for error in (
+            TimeoutError("timed out"), RemoteDisconnected("closed"), ConnectionResetError("reset"),
+            IncompleteRead(b"{"), BadStatusLine(""),
+        ):
+            for stage in ("open_error", "read_error"):
+                with self.subTest(error=type(error).__name__, stage=stage):
+                    with self.assertRaises(URLError) as caught:
+                        self._read(**{stage: error})
+                    self.assertIs(caught.exception.reason, error)
+
+    def test_an_http_error_is_not_changed(self) -> None:
+        error = _http_error(404, b"{}")
+        with self.assertRaises(HTTPError) as caught:
+            self._read(open_error=error)
+        self.assertIs(caught.exception, error)
 
 
 class _NetworkCase(unittest.TestCase):
@@ -155,6 +184,11 @@ class OAuthFetchJsonTests(_NetworkCase):
         self.assertEqual(exc.description, "User not found")
         exc = self.assert_aborts(lambda: self._fetch(_Recorder(error=_http_error(500, b"<html>"))), 500)
         self.assertEqual(exc.description, "Remote auth provider error (500).")
+
+    def test_http_error_keeps_its_status_when_its_body_cannot_be_read(self) -> None:
+        error = _http_error(404, b"")
+        with patch.object(error, "read", side_effect=TimeoutError("timed out")):
+            self.assert_aborts(lambda: self._fetch(_Recorder(error=error)), 404)
 
     def test_url_error_is_503(self) -> None:
         self.assert_aborts(lambda: self._fetch(_Recorder(error=URLError("down"))), 503)
@@ -329,6 +363,7 @@ class OidcDiscoveryTests(_NetworkCase):
             (b"not json", None, "Failed to load"),
             (None, URLError("down"), "Failed to load"),
             (None, OSError("reset"), "Failed to load"),
+            (None, IncompleteRead(b"{"), "Failed to load"),
         )
         for body, error, message in cases:
             with self.subTest(body=body, error=error):

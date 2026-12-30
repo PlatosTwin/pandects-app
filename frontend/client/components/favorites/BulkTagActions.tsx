@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Plus, Tag as TagIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import { Input } from "@/components/ui/input";
 import {
   Popover,
@@ -14,6 +15,7 @@ import { useFavorites } from "@/contexts/FavoritesContext";
 import { CatalogStatus } from "./CatalogStatus";
 import { isNameSubmitKey } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/api/client";
 import { type TagColor } from "@/lib/favorites-api";
 
 export function BulkTagActions({
@@ -54,10 +56,10 @@ export function BulkTagActions({
         prev.includes(tag.id) ? prev : [...prev, tag.id],
       );
       setNewName("");
-    } catch {
+    } catch (error) {
       toast({
         title: "Couldn't create tag",
-        description: "Please try again.",
+        description: errorMessage(error, "Please try again."),
         variant: "destructive",
       });
     } finally {
@@ -142,39 +144,39 @@ export function BulkTagActions({
               onChange={setNewColor}
               buttonClassName="sm:h-5 sm:w-5"
             />
-            <Button
+            <FocusableButton
               type="button"
               size="sm"
               className="ml-auto h-11 gap-1 px-3 text-xs sm:h-7 sm:px-2"
               onClick={() => void handleCreate()}
-              disabled={creating || !newName.trim()}
+              inactive={creating || !newName.trim()}
             >
               <Plus className="h-3 w-3" />
               Create
-            </Button>
+            </FocusableButton>
           </div>
         </div>
 
         <div className="flex justify-end gap-2 border-t pt-2">
-          <Button
+          <FocusableButton
             type="button"
             variant="outline"
             size="sm"
             className="h-11 sm:h-8"
-            disabled={busy || selectedTagIds.length === 0}
+            inactive={busy || selectedTagIds.length === 0}
             onClick={() => void handleSubmit("remove")}
           >
             Remove
-          </Button>
-          <Button
+          </FocusableButton>
+          <FocusableButton
             type="button"
             size="sm"
             className="h-11 sm:h-8"
-            disabled={busy || selectedTagIds.length === 0}
+            inactive={busy || selectedTagIds.length === 0}
             onClick={() => void handleSubmit("add")}
           >
             Apply
-          </Button>
+          </FocusableButton>
         </div>
       </PopoverContent>
     </Popover>
