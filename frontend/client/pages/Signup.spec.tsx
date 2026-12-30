@@ -12,6 +12,7 @@ import { prewarmAuthBackend } from "@/lib/auth-wake";
 import AuthZitadelCallback from "./AuthZitadelCallback";
 import Login from "./Login";
 import ResetPassword from "./ResetPassword";
+import ResetPasswordConfirm from "./ResetPasswordConfirm";
 import Signup from "./Signup";
 import VerifyEmail from "./VerifyEmail";
 
@@ -21,6 +22,7 @@ const api = vi.hoisted(() => ({
   fetchMe: vi.fn(),
   fetchCaptchaSiteKey: vi.fn(),
   requestPasswordReset: vi.fn(),
+  confirmPasswordReset: vi.fn(),
   signupWithPassword: vi.fn(),
   finalizeZitadelWebsiteAuth: vi.fn(),
   fetchPendingLegalDocuments: vi.fn(),
@@ -60,6 +62,7 @@ function renderPage(path: string) {
             <Route path="/auth/zitadel/callback" element={<AuthZitadelCallback />} />
             <Route path="/account" element={<div>Account overview</div>} />
             <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/reset-password/confirm" element={<ResetPasswordConfirm />} />
             <Route path="/login" element={<Login />} />
             <Route path="/favorites" element={<div>My favorites</div>} />
             <Route path="/search" element={<ReturnLocation />} />
@@ -76,6 +79,7 @@ afterEach(() => {
   cleanup();
   window.history.replaceState(null, "", "/");
   window.sessionStorage.clear();
+  window.localStorage.clear();
   document.querySelector('script[data-turnstile="true"]')?.remove();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -581,6 +585,49 @@ it.each(["/signup", "/reset-password"])("keeps %s blocked until settings load, t
   await waitFor(() => expect(button.disabled).toBe(false));
   expect(screen.getByDisplayValue(email)).toBeTruthy();
   expect(api.fetchCaptchaSiteKey).toHaveBeenCalledTimes(2);
+});
+
+it("returns to the page or app request that a password reset started from", async () => {
+  const next = "/v1/auth/oauth/authorize?client_id=test&state=request";
+  async function requestReset(path: string) {
+    renderPage(path);
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: email } });
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: "Send reset link" });
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await screen.findByText("Check your email");
+    cleanup();
+  }
+  const signInHref = () => screen.getByRole("link", { name: "Back to sign in" }).getAttribute("href");
+  // The emailed link opens in a new tab and does not name the destination.
+  const openEmail = () => renderPage("/reset-password/confirm?user_id=u1&code=once&org_id=test");
+  api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: false });
+  api.confirmPasswordReset.mockResolvedValue({ status: "updated" });
+
+  await requestReset(`/reset-password?next=${encodeURIComponent(next)}`);
+  openEmail();
+  expect(signInHref()).toBe(`/login?next=${encodeURIComponent(next)}`);
+  for (const label of ["New password", "Confirm password"]) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value: password } });
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Update password" }));
+  await screen.findByRole("heading", { name: "Password updated" });
+  expect(signInHref()).toBe(`/login?next=${encodeURIComponent(next)}`);
+  cleanup();
+
+  // It serves one reset, and only for one hour.
+  openEmail();
+  expect(signInHref()).toBe("/login");
+  cleanup();
+  await requestReset("/reset-password?next=%2Ffavorites");
+  await requestReset("/reset-password");
+  openEmail();
+  expect(signInHref()).toBe("/login");
+  cleanup();
+  await requestReset("/reset-password?next=%2Ffavorites");
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61 * 60 * 1000);
+  openEmail();
+  expect(signInHref()).toBe("/login");
 });
 
 it.each(["error", "load"])("replaces a failed CAPTCHA script after %s and ignores callbacks from a failed widget", async (event) => {
