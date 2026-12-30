@@ -35,16 +35,27 @@ export function useKeepPlace({ contentRef, measureBottom, docReady }: UseKeepPla
     /** Where this hook last scrolled to. The place stays until the reader leaves it. */
     let placed = NaN;
     let reading: number | undefined;
+    /** A width that no resize event has told of. */
+    let untold: number | undefined;
     let settling: number | undefined;
 
+    const readSoon = () => { reading ??= window.setTimeout(read, READ_MS); };
     const read = () => {
       reading = undefined;
-      if (pageWidth() !== width) return;
+      const now = pageWidth();
+      if (now !== width) {
+        // The event for this width can be on its way. A dialog that hides the scroll bar sends none.
+        if (now !== untold) {
+          untold = now;
+          return readSoon();
+        }
+        width = now;
+      }
+      untold = undefined;
       const bottom = measureBottom();
       const words = wordsAtLine(root, bottom + READER_JUMP_GAP + 8);
       kept = words && { at: words.at, top: words.top - bottom };
     };
-    const readSoon = () => { reading ??= window.setTimeout(read, READ_MS); };
     const settle = () => {
       window.clearTimeout(settling);
       settling = undefined;

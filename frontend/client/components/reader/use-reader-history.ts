@@ -334,9 +334,14 @@ export function useReaderHistory({
   ]);
 
   // The hash has its own report, and a restored entry reported its section before.
+  // The focus stays in the address while the reader follows links in the text, so check it once.
+  const checkedFocus = useRef<string | null>(null);
   useEffect(() => {
-    if (docReady && focusMissing && !namesOutline && !restoredPositionRef.current) reportMissing();
-  }, [docReady, focusMissing, location.key, namesOutline, reportMissing]);
+    const focus = focusSectionUuid ?? "";
+    if (!docReady || !focusMissing || checkedFocus.current === focus) return;
+    checkedFocus.current = focus;
+    if (!namesOutline && !restoredPositionRef.current) reportMissing();
+  }, [docReady, focusMissing, focusSectionUuid, namesOutline, reportMissing]);
 
   const goBack = useCallback((event: MouseEvent<HTMLButtonElement>) => {
     usedBackButton.current = document.activeElement === event.currentTarget;

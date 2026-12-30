@@ -122,6 +122,20 @@ describe("useKeepPlace", () => {
     expect(Math.abs(lettersRead() - words)).toBeLessThanOrEqual(80);
   });
 
+  it("goes on reading the place after the window gets another width under an open dialog", () => {
+    scrollBy(10_000);
+    // The dialog hides the scroll bar, so the page is wider while it is open. That sends no event.
+    width = 420;
+    setWidth(410);
+    vi.advanceTimersByTime(600);
+    width = 390;
+    scrollBy(20_000);
+    vi.advanceTimersByTime(300);
+    const words = lettersRead();
+    setWidth(370);
+    expect(Math.abs(lettersRead() - words)).toBeLessThanOrEqual(80);
+  });
+
   it("does not move the page for a keyboard, a panel, or another text size", () => {
     scrollBy(10_000);
     vi.mocked(window.scrollTo).mockClear();

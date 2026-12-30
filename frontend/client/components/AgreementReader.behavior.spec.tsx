@@ -2415,6 +2415,28 @@ describe("AgreementReader focus after a jump", () => {
     expect(scrollTops().at(-1)).toBe(300);
   });
 
+  it.each(["/agreements/A", "/agreements/A#s5.2(c)"])("reports an old focus only for the link itself (%s)", async (entry) => {
+    const { result } = renderHook(() => useToast());
+    act(() => result.current.dismiss());
+    mocks.sections = [{ section_uuid: "s53", standard_id: [], article_order: 1, section_order: 9 }];
+    const [term] = defined.terms;
+    mocks.useReaderIndex.mockReturnValue({
+      ...defined, terms: [{ ...term, decls: [{ ...term.decls[0], as: "NOW, T", anchor: { s: "frontMatter", t: 0 }, in: "frontMatter" }] }],
+    });
+    renderReader(entry, "gone");
+    await documentRendered();
+    const missing = () => result.current.toasts.filter(({ open, title }) => open && title === "This section is no longer in this agreement.");
+    if (!entry.includes("#")) await waitFor(() => expect(missing()).toHaveLength(1));
+    act(() => result.current.dismiss());
+    const button = screen.getByRole("button", { name: "Company" });
+    act(() => button.focus());
+    fireEvent.keyDown(button, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("button", { name: "Go to definition" }));
+    await waitFor(() => expect(place()).toBe("frontMatter/0"));
+    expect(seen.location?.hash).toBe("");
+    expect(missing()).toEqual([]);
+  });
+
   it("returns focus to More options when Deal details closes on a phone", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query.includes("max-width"), addEventListener: vi.fn(), removeEventListener: vi.fn(),
