@@ -329,11 +329,13 @@ Price:
 - Private target or carve-out: the price includes assumed or repaid debt. Use the printed base
   purchase price, also on a cash-free, debt-free basis, or the debt-inclusive value the parties
   announce, and not the smaller amount that reaches the sellers. The stock leg is the printed
-  stock amount. The cash leg is the printed cash part of that price, never the net amount after
-  debt is repaid. When no source prints it, compute it as that price less the other parts, but
-  only when each other part (stock, notes, rolled equity) has a printed amount or the price clause
-  rules it out. When a part has no stated size, do not compute cash: write null. Say in the notes
-  what the sellers receive.
+  stock amount. The cash leg is the rest of that price: it includes the debt and any other
+  liabilities that the price counts, and it is never the net amount after debt is repaid. For
+  example, "$500 million in cash plus the assumption of $90 million in pension liabilities" is a
+  cash leg of 590000000. Compute it only when each other part (stock, notes, rolled equity) has a
+  printed amount or the price clause rules it out. When a part has no stated size, write the cash
+  amount that a source prints for that price before debt is repaid, or null when none does. Say
+  in the notes what the sellers receive and how much debt the cash leg includes.
 - For every mixed deal, account for cash, stock, and assets. Write 0 only when the price
   clause rules out that leg. Cite the clause and give the zero high confidence. For example,
   if the entire price is cash and stock, write 0 for assets. If sellers also receive notes
@@ -371,10 +373,15 @@ Public status and private equity:
 Dates and status:
 - `announce_date` is the day the public first learned of the served signed agreement, whatever the
   gap after signing. A release or a filing must prove that day; the filing that first discloses
-  the agreement counts. It is not the date of an earlier letter of intent, offer or superseded
-  agreement. For an auction sale, it is the announcement of the signed agreement, not of the
-  winning bid. For an amended and restated agreement, it is the announcement of the restated
-  agreement.
+  the agreement counts. Do not take the filing day of the 8-K without a check: the parties often
+  announce one to four days earlier. Read the dateline of the attached release and the 8-K text
+  ("issued a press release on", "previously announced"), and search for the other party's release
+  and for same-day news. When nothing earlier exists, the filing day of the first 10-Q, 10-K,
+  registration statement or proxy that discloses the signed agreement is the date. Do not use
+  such a late filing when it is dated after the closing: write null and give the reason. The date
+  of an earlier letter of intent, offer or superseded agreement never counts. For an auction
+  sale, use the announcement of the signed agreement, not of the winning bid. For an amended and
+  restated agreement, use the announcement of the restated agreement.
 - `close_date` is the last closing of a staged deal. When sources prove only the month, null.
 - A deal that went dark, delisted or passed its deadline without closing is `cancelled`. A served
   agreement replaced by a new agreement that closed is `cancelled`. Closed then unwound stays
