@@ -398,7 +398,7 @@ function TermCard({
         <p className="text-muted-foreground">No definition was found for this term.</p>
       ) : null}
       {decls.map((decl, i) => {
-        const where = declLocation(decl);
+        const where = declLocation(decl, overlay);
         if (decl.redacted || !decl.anchor) {
           return (
             <p key={i} className="text-muted-foreground">

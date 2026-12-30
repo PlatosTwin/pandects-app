@@ -37,9 +37,47 @@ function indexFrom(payload: typeof expected.payload): ReaderIndex {
 }
 
 it("names each part of the filing that can hold a definition", () => {
-  const where = (region: string) => declLocation({ in: region } as Parameters<typeof declLocation>[0]);
+  const overlay = buildReaderOverlay(
+    indexFrom({ outline: [], terms: [], uses: {}, xrefs: [] }),
+    collectTextAnchors(parseXMLContent("<document><body></body></document>")),
+  );
+  const where = (region: string) => declLocation({ in: region } as Parameters<typeof declLocation>[0], overlay);
   expect(where("tableOfContents")).toBe("the table of contents");
   expect(where("Section 1.1")).toBe("Section 1.1");
+});
+
+it("labels sections and subsections with the number that the filing prints", () => {
+  const sub = (label: string, title: string, children?: ReaderOutlineNode[]): ReaderOutlineNode =>
+    ({ id: `s${label}`, kind: "sub", label, title, anchor: { s: "u", t: 0 }, children });
+  const section = (label: string, title: string, extra: Partial<ReaderOutlineNode> = {}): ReaderOutlineNode =>
+    ({ id: `s${label}`, kind: "section", label, title, anchor: { s: `u${label}` }, ...extra });
+  const outline = [
+    section("8.1", "SECTION 8.01. Termination.", { children: [
+      sub("8.1(b)", "(b) by either party", [sub("8.1(b)(i)", "")]),
+      sub("8.1.2", "8.01.2 Notice."),
+    ] }),
+    section("8.10", "Section 8.10 Expenses", { children: [sub("8.10(a)", "(a) Fees")] }),
+    section("9.1", "9.1 Notices", { children: [sub("9.1(a)", "(a) Form")] }),
+    section("9.2", "Section 9.02 Waiver", { inferred: true }),
+    section("5A.1", "5A.01 Tax Matters"),
+    section("VIII.2", "Section VIII.2 Effect"),
+  ];
+  const overlay = buildReaderOverlay(
+    indexFrom({ outline, terms: [], uses: {}, xrefs: [] }),
+    collectTextAnchors(parseXMLContent("<document><body></body></document>")),
+  );
+  const labels = Object.fromEntries([...overlay.outlineById].map(([id, node]) => [id, node.label]));
+  expect(labels).toEqual({
+    "s8.1": "8.01", "s8.1(b)": "8.01(b)", "s8.1(b)(i)": "8.01(b)(i)", "s8.1.2": "8.01.2",
+    "s8.10": "8.10", "s8.10(a)": "8.10(a)", "s9.1": "9.1", "s9.1(a)": "9.1(a)",
+    "s9.2": "9.2", "s5A.1": "5A.01", "sVIII.2": "VIII.2",
+  });
+  // The cached payload keeps its own labels.
+  expect(outline[0].label).toBe("8.1");
+  expect(overlay.outlineByUuid.get("u8.1")?.children?.[0].label).toBe("8.01(b)");
+  expect(declLocation({ in: "Section 8.1" } as Parameters<typeof declLocation>[0], overlay)).toBe("Section 8.01");
+  expect(declLocation({ redacted: true, label: "Section 8.1" } as Parameters<typeof declLocation>[0], overlay))
+    .toBe("Section 8.01");
 });
 
 describe("reader index anchor contract", () => {

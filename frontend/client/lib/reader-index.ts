@@ -120,15 +120,39 @@ function spanMatchesTerm(slice: string, term: string): boolean {
   return common >= 3 && common >= Math.min(a.length, b.length) - 2;
 }
 
-function indexOutline(nodes: ReaderOutlineNode[], overlay: ReaderOverlay, parents: string[]) {
-  for (const node of nodes) {
+const PRINTED_NUMBER_RE = /^\s*(?:Section|Sec\.|§)?\s*(\d+[A-Z]?(?:\.\d+[A-Z]?)+)/i;
+
+/**
+ * The number as the filing prints it: "8.01" for the label "8.1", and "8.01(b)"
+ * below it. The index drops the zeros, so that references in either form match.
+ */
+function printedLabel({ label, title, inferred }: ReaderOutlineNode, parent?: { label: string; printed: string }) {
+  const own = inferred ? undefined : PRINTED_NUMBER_RE.exec(title)?.[1];
+  if (own?.replace(/(^|\.)0+(?=\d)/g, "$1") === label) return own;
+  const rest = parent && label.startsWith(parent.label) ? label.slice(parent.label.length) : "";
+  return /^[(.]/.test(rest) ? parent!.printed + rest : label;
+}
+
+/** Copies of the nodes, labeled as the filing prints them, entered in the overlay's maps. */
+function indexOutline(
+  nodes: ReaderOutlineNode[],
+  overlay: ReaderOverlay,
+  parents: string[],
+  parent?: { label: string; printed: string },
+): ReaderOutlineNode[] {
+  return nodes.map((source) => {
+    const printed = printedLabel(source, parent);
+    const node = { ...source, label: printed };
     overlay.outlineById.set(node.id, node);
     overlay.outlinePath.set(node.id, parents);
     if (node.anchor.t == null && !overlay.outlineByUuid.has(node.anchor.s)) {
       overlay.outlineByUuid.set(node.anchor.s, node);
     }
-    if (node.children) indexOutline(node.children, overlay, [...parents, node.id]);
-  }
+    if (source.children) {
+      node.children = indexOutline(source.children, overlay, [...parents, node.id], { label: source.label, printed });
+    }
+    return node;
+  });
 }
 
 /**
@@ -247,9 +271,12 @@ const REGION_LABELS: Record<string, string> = {
 };
 
 /** "Section 1.1", or a readable name for a region (`body` is text before Article I). */
-export function declLocation(decl: ReaderTermDecl): string | null {
+export function declLocation(decl: ReaderTermDecl, overlay: ReaderOverlay): string | null {
   const where = decl.redacted ? decl.label : decl.in;
   if (!where) return null;
+  const number = /^Section (.+)$/.exec(where)?.[1];
+  const section = number && tocLookupFor(overlay).byLabel.get(`section:${normalizeOutlineLabel(number)}`);
+  if (section) return `Section ${section.label}`;
   return REGION_LABELS[where] ?? where;
 }
 
