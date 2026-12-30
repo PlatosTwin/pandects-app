@@ -19,6 +19,31 @@ function Login() {
   return <p>{new URLSearchParams(useLocation().search).get("next")}</p>;
 }
 
+it.each([
+  ["/agreements/a1?q=fee#s2", "/agreements/a1?q=fee#s2"],
+  ["/authors", "/authors"],
+  ["/", "/account"],
+  ["/?utm_source=x", "/account"],
+  ["/login?next=%2Fsearch", "/account"],
+  ["/reset-password/confirm", "/account"],
+  ["/auth/zitadel/callback", "/account"],
+  ["//evil.example", "/account"],
+])("returns a guest who pressed Sign in on %s to %s", async (from, destination) => {
+  session.status = "anonymous";
+  const Page = ROUTES.find(route => route.path === "/account")!.component;
+  render(
+    <MemoryRouter initialEntries={[{ pathname: "/account", state: { next: from } }]}>
+      <Suspense fallback="Loading">
+        <Routes>
+          <Route path="/account" element={<Page />} />
+          <Route path="/login" element={<Login />} />
+        </Routes>
+      </Suspense>
+    </MemoryRouter>,
+  );
+  await screen.findByText(destination);
+});
+
 it.each(["/account", "/account/settings", "/account/excerpts", "/favorites", "/oauth/consent"])(
   "checks the session on %s and preserves the full return URL for guests",
   async (path) => {
