@@ -136,6 +136,12 @@ describe("agreementTocRows", () => {
     expect(tocRows([line]).map((row) => row.text)).toEqual(rows);
   });
 
+  it("reads a very long label in a moment", () => {
+    const start = performance.now();
+    for (const end of ["\u00e9", "_", "("]) tocRows([`Annex A Terms Annex ${"0".repeat(5000)}${end}`]);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
   it("drops the page footer of the contents in front of an entry", () => {
     expect(tocRows(["- iii - Section 8.12 Governing Law 61", "\u2013 iv \u2013 EXHIBITS"])).toEqual([
       { kind: "entry", text: "Section 8.12 Governing Law", pageNumber: "61" },
@@ -169,8 +175,8 @@ describe("agreementTocRows", () => {
     "Exhibit E Company Disclosure Schedule E-1\t9",
   ])("keeps %j on one row", (line) => {
     const [text, pageNumber] = line.split("\t");
-    expect(tocRows([line.replace("\t", " ")])).toEqual([{ kind: "entry", text, pageNumber }]);
-    expect(tocRows([line.replace("\t", ` ${".".repeat(40)}`)])).toEqual([{ kind: "entry", text, pageNumber }]);
+    expect(tocRows([`${text} ${pageNumber}`])).toEqual([{ kind: "entry", text, pageNumber }]);
+    expect(tocRows([`${text} ${".".repeat(40)}${pageNumber}`])).toEqual([{ kind: "entry", text, pageNumber }]);
   });
 
   /** Rows as "text|page". */

@@ -20,7 +20,7 @@ const ARTICLE_RE = /^ARTICLE\s+([IVXLCDM]+|\d{1,2})\b/i;
 const SECTION_RE = /^(Section\s+)?(\d{1,3}(?:\.\d{1,3})*)(?![\d(])(?:\.(?!\d))?/i;
 /** "Exhibit B-2" and "Schedule 3.1(e)", but not "Schedule Updates", "SCHEDULE OF" or the form "Schedule 13D". */
 const ATTACHMENT_RE =
-  /^(?:Annex|Exhibit|Schedule|Appendix) (?!1[34][DEFG]\b)["\u201c]?(?:\d+(?:\.\d+)*|([A-Z])\1?\d*|[IVX]+)(?:[-.]?[A-Z\d]+)*(?:\([A-Za-z\d]+\))*(?![A-Za-z\d])["\u201d]?/i;
+  /^(?:Annex|Exhibit|Schedule|Appendix) (?!1[34][DEFG]\b)["\u201c]?(?:\d+(?:\.\d+)*|([A-Z])\1?\d*|[IVX]+)[A-Z\d]*(?:[-.][A-Z\d]+)*(?:\([A-Za-z\d]+\))*(?![A-Za-z\d])["\u201d]?/i;
 const ATTACHMENTS_RE = /(?<![^\s])(?:Disclosure )?(Annex|Exhibit|Schedule|Appendix) ((?:\d+|[A-Z]{1,2}\d*|[IVX]+)(?:[-.][A-Z\d]+)*(?:\([A-Za-z\d]+\))*)(?![A-Za-z\d])/gi;
 const ATTACHMENT_LIST_RE = /^(?:(?:LIST|TABLE|INDEX) OF )?(?:EXHIBITS|SCHEDULES|ANNEXES|APPENDICES)(?:,? (?:AND|&) (?:EXHIBITS|SCHEDULES|ANNEXES))?:?$/i;
 const REFERENCE =
