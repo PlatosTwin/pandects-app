@@ -44,7 +44,10 @@ export async function fetchMe() {
 
 /** The legal documents whose current version the signed-in user has not accepted. */
 export async function fetchPendingLegalDocuments() {
-  return apiGet<Schemas["AuthPendingLegalDocumentsResponse"]>("v1/auth/legal/pending");
+  return apiGet<Schemas["AuthPendingLegalDocumentsResponse"]>("v1/auth/legal/pending", undefined, {
+    // The terms can be accepted without this list, so a stuck request must not hold them back.
+    signal: AbortSignal.timeout(6_000),
+  });
 }
 
 export async function logoutSession() {

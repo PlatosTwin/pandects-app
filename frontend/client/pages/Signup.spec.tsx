@@ -294,9 +294,9 @@ it("shows a signed-in person the changed terms once and then resumes the MCP aut
       </AuthProvider>
     </QueryClientProvider>,
   );
-  const checkbox = await screen.findByRole("checkbox", { name: "I have read and agree to the Privacy Policy" });
+  const checkbox = await screen.findByRole("checkbox", { name: "I have read and agree to the updated Privacy Policy" });
   expect(screen.getByRole("heading", { level: 1, name: "Privacy Policy update" })).toBeTruthy();
-  expect(screen.getByText(/You accepted the version of March 11, 2026/)).toBeTruthy();
+  expect(screen.getByText(/You accepted the version dated March 11, 2026/)).toBeTruthy();
   expect(screen.getByText("Saved items.")).toBeTruthy();
   expect(screen.getByText(/The Terms of Service and License have not changed/)).toBeTruthy();
   expect(screen.getByRole("button", { name: "See every edit to the Privacy Policy" })).toBeTruthy();
@@ -330,20 +330,63 @@ it("shows the sign-in form when the terms link opens without a session", async (
   expect(screen.getAllByRole("button", { name: /See every edit/ })).toHaveLength(1);
 });
 
-it("still names the changed document when the list of documents cannot load", async () => {
+const renderTermsStep = () => render(
+  <QueryClientProvider client={new QueryClient()}>
+    <AuthProvider>
+      <MemoryRouter initialEntries={["/login?next=%2Ffavorites&terms=required"]}>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="/favorites" element={<p>Favorites page</p>} />
+        </Routes>
+      </MemoryRouter>
+    </AuthProvider>
+  </QueryClientProvider>,
+);
+
+it.each([true, false])("names all documents and claims nothing when their list cannot load (online: %s)", async (online) => {
+  onlineManager.setOnline(online);
   api.fetchMe.mockResolvedValue({ user });
   api.fetchPendingLegalDocuments.mockRejectedValue(new Error("down"));
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })}>
-      <AuthProvider>
-        <MemoryRouter initialEntries={["/login?next=%2F&terms=required"]}>
-          <Routes><Route path="/login" element={<Login />} /></Routes>
-        </MemoryRouter>
-      </AuthProvider>
-    </QueryClientProvider>,
-  );
-  expect(await screen.findByRole("heading", { level: 1, name: / update$/ })).toBeTruthy();
-  expect(screen.getByRole("checkbox")).toBeTruthy();
+  renderTermsStep();
+  expect(await screen.findByRole("heading", { level: 1, name: "Updates to our terms" })).toBeTruthy();
+  expect(screen.getByRole("checkbox", {
+    name: "I have read and agree to the Terms of Service, Privacy Policy, and License",
+  })).toBeTruthy();
+  expect(screen.queryByText(/You accepted the version/)).toBeNull();
+  expect(screen.queryByText(/not changed since/)).toBeNull();
+  onlineManager.setOnline(true);
+});
+
+it.each(["callback", "verify"])("names the changed document and keeps the step after a failed try (%s)", async (page) => {
+  const legal = {
+    status: "legal_required", next_path: "/favorites", user, legal_documents_changed: true,
+    legal_pending_documents: [{ document: "privacy", current_version: "2026-12-29", accepted_version: "2026-03-11" }],
+  };
+  api.finalizeZitadelWebsiteAuth
+    .mockRejectedValueOnce(new Error("Please try again."))
+    .mockResolvedValueOnce({ status: "authenticated", next_path: "/favorites", user });
+  if (page === "callback") {
+    window.history.replaceState(null, "", "/auth/zitadel/callback?code=single&state=state");
+    api.completeZitadelWebsiteAuth.mockResolvedValue(legal);
+    renderPage("/auth/zitadel/callback");
+  } else {
+    api.completeEmailVerification.mockResolvedValue(legal);
+    renderPage("/verify-email?user_id=u1&code=single");
+  }
+  expect(await screen.findByRole("heading", { level: 1, name: "Privacy Policy update" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("checkbox", { name: "I have read and agree to the updated Privacy Policy" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  expect(await screen.findByText("Please try again.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  expect(await screen.findByText("My favorites")).toBeTruthy();
+});
+
+it("continues when the documents were accepted in another tab", async () => {
+  api.fetchMe.mockResolvedValue({ user });
+  api.fetchPendingLegalDocuments.mockResolvedValue({ documents: [] });
+  renderTermsStep();
+  expect(await screen.findByText("Favorites page")).toBeTruthy();
+  expect(api.finalizeZitadelWebsiteAuth).not.toHaveBeenCalled();
 });
 
 it("keeps the sign-up text of the terms prompt for a new account", async () => {

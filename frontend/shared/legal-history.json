@@ -13,16 +13,12 @@
         "file": "terms-of-service.md",
         "summary": [
           {
-            "topic": "Age",
-            "text": "You must be 18 or older to use Pandects or create an account."
-          },
-          {
-            "topic": "Licenses",
-            "text": "The software is open source under GPLv3, and our own data is open under ODbL. For those rights, the license wins if it conflicts with the terms."
+            "topic": "Data license",
+            "text": "The derived data that we own and make available is under the Open Database License (ODbL), unless we say otherwise. If a license conflicts with the terms on software or data rights, the license wins."
           },
           {
             "topic": "Filings",
-            "text": "The agreements and filings belong to their owners. The terms give no license to them."
+            "text": "The terms give you no license to the text of agreements and filings, even when it comes with our data. You keep any rights that the law already gives you."
           }
         ]
       }
@@ -42,16 +38,20 @@
         "file": "archive/privacy-policy-2026-03-11.md",
         "summary": [
           {
+            "topic": "Analytics",
+            "text": "Google Analytics loads by default, with no opt-in banner. Blocking cookies can limit some of it."
+          },
+          {
             "topic": "Service providers",
-            "text": "The policy names the companies that process data for us: Google, Cloudflare, and Airtable."
+            "text": "If you use Google sign-in, Google sends us details that identify you, including your email address. Cloudflare Turnstile can check sign-ups for abuse."
           },
           {
             "topic": "Browser storage",
-            "text": "It explains what the site stores in your browser, such as display settings."
+            "text": "The site can store data in your browser, such as your search display settings."
           },
           {
             "topic": "Account records",
-            "text": "It says that we keep records of sign-ins and of the legal documents you accept."
+            "text": "We keep records of when you register, sign in, and accept our legal documents."
           },
           {
             "topic": "Age",
@@ -69,23 +69,31 @@
           },
           {
             "topic": "Page views and usage",
-            "text": "We keep our own record of the pages you view, which can include your search terms, and hourly counts of your account's requests."
+            "text": "We keep our own record of the pages you view, which can include your search terms and is linked to your account if you are signed in. We also keep hourly counts of your account's requests."
           },
           {
             "topic": "AI apps",
-            "text": "If you connect an AI app, we store its details, the access you approved, counts of the tools it uses, and any feedback it sends us."
+            "text": "If you connect an AI app, we store its details, the access you approved, and counts of the tools it uses. The app can send us feedback on its own, and we store that with your account."
           },
           {
             "topic": "Sign-up",
-            "text": "A cookie can remember for 90 days how you found the site, and we get an email when you create an account."
+            "text": "A cookie can remember for 90 days how you found the site, and we may save that with your account. When you sign up, we get an email with your email address, your sign-up method, and your name if you gave it."
+          },
+          {
+            "topic": "Sign-in",
+            "text": "We record your IP address and browser details when you sign in and for other account events. If you use Google sign-in, we can also receive your name and a link to your profile picture."
+          },
+          {
+            "topic": "API keys",
+            "text": "For each request, we keep details such as the endpoint and a hashed form of your IP address."
           },
           {
             "topic": "Service providers",
-            "text": "Zitadel handles sign-in, Resend sends our emails, Cloudflare delivers the site, and Fly.io hosts it."
+            "text": "Zitadel handles sign-in, holds your name, and manages your password, and Resend sends our emails. Cloudflare delivers the site, checks for bots, and measures traffic, and Fly.io hosts the site."
           },
           {
             "topic": "Deleting your account",
-            "text": "We remove your email address and sign-in details. We keep your saved items, usage records, and sign-in records, including IP addresses, under an internal ID."
+            "text": "We remove your email address and sign-in details from our database, but not from server logs, backups, or past emails. We keep your saved items, page views, usage records, and sign-in records, including IP addresses, under an internal ID."
           }
         ]
       }
@@ -101,7 +109,11 @@
         "summary": [
           {
             "topic": "What it covers",
-            "text": "The software is under GPLv3, and our own data is under ODbL. Filings and agreements stay with their owners."
+            "text": "The software is under GPLv3, and the data we own is under the Open Database License (ODbL), which is share-alike. We give no license to filings and agreements, which belong to their owners."
+          },
+          {
+            "topic": "Mixed content",
+            "text": "An export can mix filing text with our data. You must work out which rights apply to each part before you reuse or share it."
           }
         ]
       }

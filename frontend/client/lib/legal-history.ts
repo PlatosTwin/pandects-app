@@ -34,63 +34,76 @@ export type LegalChange = {
   title: string;
   path: string;
   current: LegalVersion;
-  /** The version to compare with, or null when there is no earlier text. */
+  /** The version the account accepted before. Null when it never accepted this document. */
+  acceptedVersion: string | null;
+  /** The text to compare with. Null when there is none. */
   previous: LegalVersion | null;
-  /** The versions after `previous`, newest first. */
+  /** The versions since the accepted one, newest first. */
   updates: LegalVersion[];
 };
 
-/**
- * What changed since `acceptedVersion`. An acceptance that the history does not
- * hold is compared with the version before the current one.
- */
-export function legalChange(
-  document: LegalDocumentKey,
-  acceptedVersion?: string | null,
-): LegalChange {
+/** The current version against the one before it, for a page that knows no account. */
+export function latestLegalChange(document: LegalDocumentKey): LegalChange {
   const { title, path, versions } = LEGAL_HISTORY[document];
-  const last = versions.length - 1;
-  const accepted = versions.findIndex(({ version }) => version === acceptedVersion);
-  const base = accepted >= 0 && accepted < last ? accepted : last - 1;
   return {
     document,
     title,
     path,
-    current: versions[last]!,
-    previous: versions[base] ?? null,
+    current: versions.at(-1)!,
+    acceptedVersion: null,
+    previous: versions.at(-2) ?? null,
+    updates: versions.slice(-1),
+  };
+}
+
+function pendingChange(pending: PendingLegalDocument): LegalChange | null {
+  const latest = latestLegalChange(pending.document);
+  const { version } = latest.current;
+  const accepted = pending.accepted_version;
+  // This page is older than the server, or the text changed under one date.
+  if (pending.current_version !== version || accepted === version) return null;
+  if (accepted === null) return { ...latest, previous: null };
+  const { versions } = LEGAL_HISTORY[pending.document];
+  // Versions are ISO dates. The oldest text stands in for one that is not kept.
+  const base = Math.max(versions.filter((item) => item.version <= accepted).length - 1, 0);
+  const previous = versions[base]!;
+  return {
+    ...latest,
+    acceptedVersion: accepted,
+    previous: previous === latest.current ? null : previous,
     updates: versions.slice(base + 1).reverse(),
   };
 }
 
-/** The changes to show on a terms prompt. Empty for an account that never accepted any. */
-export function legalChanges(
+export type LegalPromptContent =
+  /** The account accepted no document before. */
+  | { kind: "new" }
+  | { kind: "changes"; changes: LegalChange[] }
+  /** Documents changed, but this page cannot tell which. It must not guess. */
+  | { kind: "unknown" };
+
+export function legalPromptContent(
   documentsChanged: boolean | undefined,
   pending: PendingLegalDocument[] | undefined,
-): (LegalChange & { isNew: boolean })[] {
-  if (!documentsChanged) return [];
-  if (pending?.length) {
-    return pending.map(({ document, accepted_version }) => ({
-      ...legalChange(document, accepted_version),
-      isNew: accepted_version === null,
-    }));
-  }
-  // Without the server's list, name the document that changed last.
-  const latest = (key: LegalDocumentKey) => LEGAL_HISTORY[key].versions.at(-1)!.version;
-  const newest = LEGAL_DOCUMENT_KEYS.map(latest).sort().at(-1);
-  return LEGAL_DOCUMENT_KEYS.filter((key) => latest(key) === newest).map((key) => ({
-    ...legalChange(key),
-    isNew: false,
-  }));
+): LegalPromptContent {
+  if (!documentsChanged) return { kind: "new" };
+  const changes = (pending ?? []).map(pendingChange);
+  const known = changes.filter((change) => change !== null);
+  return known.length > 0 && known.length === changes.length
+    ? { kind: "changes", changes: known }
+    : { kind: "unknown" };
 }
 
-/** Page title of the terms prompt, or null when nothing changed for this account. */
+/** Page title of the terms prompt, or null for an account that is new to the terms. */
 export function legalUpdateTitle(
   documentsChanged: boolean | undefined,
   pending: PendingLegalDocument[] | undefined,
 ): string | null {
-  const [first, ...others] = legalChanges(documentsChanged, pending);
-  if (!first) return null;
-  return others.length > 0 ? "Updates to our terms" : `${first.title} update`;
+  const content = legalPromptContent(documentsChanged, pending);
+  if (content.kind === "new") return null;
+  return content.kind === "changes" && content.changes.length === 1
+    ? `${content.changes[0]!.title} update`
+    : "Updates to our terms";
 }
 
 /** `Terms of Service`, `Terms of Service and License`, `A, B, and C`. */

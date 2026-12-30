@@ -41,6 +41,30 @@ describe("diffMarkdown", () => {
     expect(section!.blocks.map(({ parts }) => show(parts))).toEqual(["[-Old rule here.-]"]);
   });
 
+  it("files a removed line and a removed section under their own headings", () => {
+    const sections = diffMarkdown(
+      "## 1. Data\n\nWe keep logs.\n\n## 4. Ads\n\nWe show ads.\n\n## 5. Payment\n\nRefunds take ten days.\n\nYou pay the full price now.",
+      "## 1. Data\n\nWe keep short logs.\n\n## 5. Payment\n\nYou pay the full price later.",
+    );
+    expect(sections.map(({ title, blocks: changed }) => [show(title), changed.map(({ parts }) => show(parts))])).toEqual([
+      ["1. Data", ["We keep {+short +}logs."]],
+      ["[-4. Ads-]", ["[-We show ads.-]"]],
+      ["5. Payment", ["[-Refunds take ten days.-]", "You pay the full price [-now-]{+later+}."]],
+    ]);
+  });
+
+  it("shows a new link address, new bold text, and a new title", () => {
+    expect(blocks("See our [License](/a).", "See our [License](/b).")).toEqual(["See our License (/[-a-]{+b+})."]);
+    expect(blocks("Pay in 30 days.", "Pay in **30 days**.")).toEqual(["Pay in [-30 days-]{+30 days+}."]);
+    expect(blocks("# Old terms\n\nSame.", "# New terms\n\nSame.")).toEqual(["[-Old-]{+New+} terms"]);
+  });
+
+  it("keeps an amount in one piece", () => {
+    expect(blocks("You pay up to $1,000.50 each year.", "You pay up to $1,500.50 each year.")).toEqual([
+      "You pay up to $[-1,000.50-]{+1,500.50+} each year.",
+    ]);
+  });
+
   it("does not count a change of quote style", () => {
     expect(diffMarkdown("The “Service” is Pandects’s.", 'The "Service" is Pandects\'s.')).toEqual([]);
   });

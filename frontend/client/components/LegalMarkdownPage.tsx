@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 
 import { LegalDiffButton } from "@/components/legal/LegalDiffButton";
 import { PageShell } from "@/components/PageShell";
-import { formatLegalDate, legalChange } from "@/lib/legal-history";
+import { formatLegalDate, latestLegalChange } from "@/lib/legal-history";
 import { prepareLegalMarkdownForPage, renderLegalMarkdownToHtml } from "@/lib/legal-markdown";
 
 // The two sibling core-legal pages each page cross-links, ahead of the
@@ -81,7 +81,7 @@ export function LegalMarkdownPage({
 
   const resolvedRelatedLinks = relatedLinks ?? defaultRelatedLinks;
 
-  const change = pageKey ? legalChange(HISTORY_KEYS[pageKey]) : null;
+  const change = pageKey ? latestLegalChange(HISTORY_KEYS[pageKey]) : null;
   const description = change?.previous ? (
     <>
       {prepared.subtitle}

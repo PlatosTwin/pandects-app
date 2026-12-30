@@ -39,9 +39,11 @@ function Parts({ parts }: { parts: DiffPart[] }) {
 export default function LegalDiffDialog({
   change,
   onClose,
+  returnFocus,
 }: {
   change: LegalChange & { previous: NonNullable<LegalChange["previous"]> };
   onClose: () => void;
+  returnFocus: () => void;
 }) {
   const { previous, current, title } = change;
   const { data, isError, refetch } = useQuery({
@@ -53,12 +55,19 @@ export default function LegalDiffDialog({
       ]);
       return diffMarkdown(before, after);
     },
+    networkMode: "always",
     staleTime: Infinity,
   });
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="legal-diff flex max-w-3xl flex-col gap-0 overflow-hidden p-0">
+      <DialogContent
+        className="legal-diff flex max-w-3xl flex-col gap-0 overflow-hidden p-0"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          returnFocus();
+        }}
+      >
         <DialogHeader className="border-b border-border px-5 py-4 pr-12 text-left sm:px-7">
           <DialogTitle className="text-xl leading-tight">{title}: every edit</DialogTitle>
           <DialogDescription>

@@ -8,7 +8,9 @@ import {
   joinTitles,
   LEGAL_DOCUMENT_KEYS,
   LEGAL_HISTORY,
-  legalChanges,
+  latestLegalChange,
+  legalPromptContent,
+  type LegalChange,
   type LegalDocumentKey,
   type PendingLegalDocument,
 } from "@/lib/legal-history";
@@ -28,26 +30,39 @@ function DocumentLinks({ documents }: { documents: LegalDocumentKey[] }) {
 
 const SHORT_NAMES = { tos: "terms", privacy: "policy", license: "license" } as const;
 
+function DocumentActions({ change }: { change: LegalChange }) {
+  return (
+    <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3 text-sm">
+      <LegalDiffButton change={change} variant="outline" />
+      <ReferenceLink to={change.path} className={linkClassName}>
+        Read the full {SHORT_NAMES[change.document]}
+      </ReferenceLink>
+    </div>
+  );
+}
+
 /** The page title names a single document, so only a list of them needs headings. */
-function Changes({ changes }: { changes: ReturnType<typeof legalChanges> }) {
+function Changes({ changes }: { changes: LegalChange[] }) {
   const unchanged = LEGAL_DOCUMENT_KEYS.filter(
     (key) => !changes.some(({ document }) => document === key),
-  ).map((key) => LEGAL_HISTORY[key].title);
-  const several = changes.length > 1;
+  );
+  // "Terms of Service" is plural, too.
+  const plural = unchanged.length > 1 || unchanged[0] === "tos";
   return (
     <div className="grid gap-7">
       {changes.map((change) => (
         <section key={change.document}>
-          {several ? (
+          {changes.length > 1 ? (
             <h2 className="mb-0.5 text-lg font-semibold leading-snug">{change.title}</h2>
           ) : null}
           <p className="text-pretty text-sm text-muted-foreground">
-            {change.isNew || !change.previous
-              ? `In effect since ${formatLegalDate(change.current.version)}. You have not accepted this document before.`
-              : `You accepted the version of ${formatLegalDate(change.previous.version)}. This one is from ${formatLegalDate(change.current.version)}.`}
+            {change.acceptedVersion === null
+              ? `Dated ${formatLegalDate(change.current.version)}. You have not accepted this document before.`
+              : `You accepted the version dated ${formatLegalDate(change.acceptedVersion)}. The new version is dated ${formatLegalDate(change.current.version)}.`}
           </p>
           <p className="mt-4 text-sm font-medium">
-            The {SHORT_NAMES[change.document]} now {change.document === "tos" ? "say" : "says"}:
+            The {SHORT_NAMES[change.document]}
+            {change.acceptedVersion === null ? "" : " now"} {change.document === "tos" ? "say" : "says"}:
           </p>
           {change.updates.map((update) => (
             <div key={update.version} className="mt-2.5">
@@ -63,20 +78,38 @@ function Changes({ changes }: { changes: ReturnType<typeof legalChanges> }) {
               </ul>
             </div>
           ))}
-          <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3 text-sm">
-            {change.isNew ? null : <LegalDiffButton change={change} variant="outline" />}
-            <ReferenceLink to={change.path} className={linkClassName}>
-              Read the full {SHORT_NAMES[change.document]}
-            </ReferenceLink>
-          </div>
+          <DocumentActions change={change} />
         </section>
       ))}
       {unchanged.length > 0 ? (
         <p className="text-pretty text-sm text-muted-foreground">
-          The {joinTitles(unchanged)} {unchanged.length > 1 ? "have" : "has"} not changed since you
-          accepted {unchanged.length > 1 ? "them" : "it"}.
+          The {joinTitles(unchanged.map((key) => LEGAL_HISTORY[key].title))}{" "}
+          {plural ? "have not changed since you accepted them." : "has not changed since you accepted it."}
         </p>
       ) : null}
+    </div>
+  );
+}
+
+/** Says only what this page knows without the account's own record. */
+function LatestVersions() {
+  return (
+    <div className="grid gap-7">
+      <p className="text-pretty text-sm text-muted-foreground">
+        We could not check which versions you accepted before. These are the latest ones.
+      </p>
+      {LEGAL_DOCUMENT_KEYS.map(latestLegalChange).map((change) => (
+        <section key={change.document}>
+          <h2 className="mb-0.5 text-lg font-semibold leading-snug">{change.title}</h2>
+          <p className="text-sm text-muted-foreground">
+            Dated {formatLegalDate(change.current.version)}.
+            {change.previous
+              ? ` It replaced the version dated ${formatLegalDate(change.previous.version)}.`
+              : ""}
+          </p>
+          <DocumentActions change={change} />
+        </section>
+      ))}
     </div>
   );
 }
@@ -102,13 +135,20 @@ export function LegalAcceptancePrompt({
   onSubmit: () => void;
   submitLabel: string;
 }) {
-  const changes = legalChanges(documentsChanged, pendingDocuments);
-  const toAccept = changes.length > 0 ? changes.map(({ document }) => document) : LEGAL_DOCUMENT_KEYS;
+  const content = legalPromptContent(documentsChanged, pendingDocuments);
+  const changes = content.kind === "changes" ? content.changes : [];
+  // Name every document that the server records as accepted.
+  const toAccept = content.kind === "changes" ? changes.map(({ document }) => document) : LEGAL_DOCUMENT_KEYS;
+  const agreement = changes.some(({ acceptedVersion }) => acceptedVersion !== null)
+    ? "I have read and agree to the updated"
+    : "I have read and agree to the";
   return (
     <div className="border-t pt-6">
       <div className="grid gap-6">
-        {changes.length > 0 ? (
+        {content.kind === "changes" ? (
           <Changes changes={changes} />
+        ) : content.kind === "unknown" ? (
+          <LatestVersions />
         ) : (
           <div>
             <h2 className="text-base font-medium">One more step</h2>
@@ -122,7 +162,7 @@ export function LegalAcceptancePrompt({
           <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/20 p-4 text-sm">
             <Checkbox
               id="legal-acceptance"
-              aria-label={`I have read and agree to the ${joinTitles(toAccept.map((key) => LEGAL_HISTORY[key].title))}`}
+              aria-label={`${agreement} ${joinTitles(toAccept.map((key) => LEGAL_HISTORY[key].title))}`}
               className="mt-0.5"
               checked={checked}
               disabled={disabled}
@@ -130,7 +170,7 @@ export function LegalAcceptancePrompt({
             />
             <div className="leading-relaxed">
               <Label htmlFor="legal-acceptance" className="font-normal leading-relaxed">
-                I have read and agree to the{changes.some(({ isNew }) => !isNew) ? " updated" : ""}
+                {agreement}
               </Label>{" "}
               <DocumentLinks documents={toAccept} />.
             </div>
@@ -138,7 +178,7 @@ export function LegalAcceptancePrompt({
           <Button disabled={disabled || !checked} onClick={onSubmit} className="w-full sm:w-auto">
             {submitLabel}
           </Button>
-          {changes.length > 0 ? (
+          {content.kind !== "new" ? (
             <p className="text-sm text-muted-foreground">
               Signing in as <span className="font-medium text-foreground">{email}</span>
             </p>

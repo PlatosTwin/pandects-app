@@ -123,8 +123,10 @@ function AccessForm({ signup }: { signup: boolean }) {
     queryKey: ["legal-pending", user?.id],
     queryFn: () => fetchPendingLegalDocuments(),
     enabled: signedInTerms,
+    // Offline, a paused request would keep the page on "Checking your session".
+    networkMode: "always",
     gcTime: 0,
-    retry: 1,
+    retry: false,
   });
   const legal =
     state.kind === "legal"
@@ -136,7 +138,10 @@ function AccessForm({ signup }: { signup: boolean }) {
             pendingDocuments: pendingTerms.data?.documents,
           }
         : null;
-  const useExistingSession = status === "authenticated" && !submitting && !termsRequired &&
+  // The terms were accepted in another tab, or the person came back to this address.
+  const termsAccepted = signedInTerms && pendingTerms.data?.documents.length === 0;
+  const useExistingSession = status === "authenticated" && !submitting &&
+    (!termsRequired || termsAccepted) &&
     (state.kind === "form" || state.email === user?.email);
   useEffect(() => {
     if (recovery || !useExistingSession || !nextPathRequiresDocumentNavigation(nextPath)) {

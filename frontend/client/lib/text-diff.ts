@@ -51,7 +51,11 @@ function toLines(markdown: string): Line[] {
   let heading = "";
   for (const raw of markdown.replace(/^\uFEFF/, "").split(/\r?\n/)) {
     const line = raw.replace(/^>\s?/, "").trim();
-    if (!line || /^-{3,}$/.test(line) || line.startsWith("# ")) continue;
+    if (!line || /^-{3,}$/.test(line)) continue;
+    if (line.startsWith("# ")) {
+      lines.push({ heading, type: "text", text: line.slice(2) });
+      continue;
+    }
     const title = /^#{2,}\s+(.*)$/.exec(line);
     if (title) {
       heading = title[1]!;
@@ -68,10 +72,12 @@ function toLines(markdown: string): Line[] {
   return lines;
 }
 
-function toTokens(text: string): Token[] {
-  const plain = text.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/`/g, "");
+const LINK = /\[([^\]]+)\]\(([^)]+)\)/g;
+
+function toTokens(text: string, showTargets = false): Token[] {
+  const plain = text.replace(LINK, showTargets ? "$1 ($2)" : "$1").replace(/`/g, "");
   return plain.split("**").flatMap((run, index) =>
-    (run.match(/\s+|[\p{L}\p{N}]+(?:['’./@–-][\p{L}\p{N}]+)*|[^\s\p{L}\p{N}]/gu) ?? []).map((part) => ({
+    (run.match(/\s+|[\p{L}\p{N}]+(?:(?:['’./@–-]|(?<=\d),(?=\d))[\p{L}\p{N}]+)*|[^\s\p{L}\p{N}]/gu) ?? []).map((part) => ({
       text: part,
       bold: index % 2 === 1,
     })),
@@ -155,11 +161,16 @@ function mergeParts(steps: Step<Token>[]): DiffPart[] {
 }
 
 function editedParts(before: string, after: string): DiffPart[] {
-  return mergeParts(
-    diffSequence(toTokens(before), toTokens(after), (token) =>
-      /^\s+$/.test(token.text) ? " " : comparable(token.text),
-    ),
-  );
+  const targets = (text: string) => [...text.matchAll(LINK)].map((match) => match[2]).join(" ");
+  // A link that now leads elsewhere is an edit, so its address becomes part of the text.
+  const showTargets = targets(before) !== targets(after);
+  const compare = (key: (token: Token) => string) =>
+    mergeParts(diffSequence(toTokens(before, showTargets), toTokens(after, showTargets), key));
+  const wording = (token: Token) => (token.text.trim() === "" ? " " : comparable(token.text));
+  const parts = compare(wording);
+  if (parts.some(({ kind }) => kind !== "same")) return parts;
+  // The words are the same, so the edit is in what is bold.
+  return compare((token) => `${token.bold}:${wording(token)}`);
 }
 
 function wholeLine(kind: DiffPart["kind"], text: string): DiffPart[] {
@@ -179,18 +190,24 @@ export function diffMarkdown(before: string, after: string): DiffSection[] {
     (line) => `${line.type}:${comparable(line.text)}`,
   );
   const sections: DiffSection[] = [];
+  // How each heading is shown, and the new name of a heading that changed.
+  const titles = new Map<string, DiffPart[]>();
+  const renamed = new Map<string, string>();
   const add = (heading: string, kind: DiffBlock["kind"], line: Line, parts: DiffPart[]) => {
-    if (line.type === "heading" && kind !== "removed") {
+    if (line.type === "heading") {
+      titles.set(heading, parts);
       sections.push({ heading, title: parts, blocks: [] });
       return;
     }
     let section = sections.at(-1);
     if (section?.heading !== heading) {
-      section = { heading, title: wholeLine("same", heading), blocks: [] };
+      section = { heading, title: titles.get(heading) ?? wholeLine("same", heading), blocks: [] };
       sections.push(section);
     }
     section!.blocks.push({ kind, list: line.type === "list", parts });
   };
+  const addRemoved = (line: Line) =>
+    add(renamed.get(line.heading) ?? line.heading, "removed", line, wholeLine("removed", line.text));
   let removed: Line[] = [];
   let added: Line[] = [];
   const flush = () => {
@@ -201,15 +218,12 @@ export function diffMarkdown(before: string, after: string): DiffSection[] {
         add(line.heading, "added", line, wholeLine("added", line.text));
         continue;
       }
-      for (const old of removed.slice(next, match)) {
-        add(sections.at(-1)?.heading ?? line.heading, "removed", old, wholeLine("removed", old.text));
-      }
+      removed.slice(next, match).forEach(addRemoved);
+      if (line.type === "heading") renamed.set(removed[match]!.text, line.text);
       add(line.heading, "edited", line, editedParts(removed[match]!.text, line.text));
       next = match + 1;
     }
-    for (const old of removed.slice(next)) {
-      add(added.at(-1)?.heading ?? old.heading, "removed", old, wholeLine("removed", old.text));
-    }
+    removed.slice(next).forEach(addRemoved);
     removed = [];
     added = [];
   };
