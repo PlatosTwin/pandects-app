@@ -657,7 +657,8 @@ def _search_agreements(
     )
     if sort_by == "value" and not parsed_args["deal_status"]:
         cast(list[str], interpretation["notes"]).append(
-            "Pending and cancelled deals are included. See deal_status in each row, or filter with it."
+            "Pending and cancelled deals are included. Filter with deal_status, or "
+            + ("see it in each row." if not requested_fields or "deal_status" in requested_fields else "add it to fields.")
         )
     cast(list[str], interpretation["notes"]).extend(_filter_value_notes(deps, parsed_args))
     response = {

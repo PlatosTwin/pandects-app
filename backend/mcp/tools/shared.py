@@ -1068,10 +1068,13 @@ def _firm_name_matches(name: str, query: str) -> bool:
 
 # A query that finds more names than this is too short to name one company.
 _BROAD_NAME_QUERY = 100
+_MAX_QUOTED_QUERY_CHARS = 100
 
 
 def company_query_note(query: str, *, name_count: int, total_count: int) -> str:
     """How the query matched, or why an empty answer does not prove that there is no such deal."""
+    if len(query) > _MAX_QUOTED_QUERY_CHARS:
+        query = f"{query[:_MAX_QUOTED_QUERY_CHARS]}…"
     quoted = json.dumps(query, ensure_ascii=False)
     if total_count:
         note = (

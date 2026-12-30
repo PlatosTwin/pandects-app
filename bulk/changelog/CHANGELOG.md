@@ -518,7 +518,7 @@ the MCP surface. Machine-readable version:
 
 - **MCP:** search_agreements returns deal_status, and tools without arguments refuse a filter.
 
-  fields accepts deal_status. With sort_by=value, each row has deal_status, and a note says that pending and cancelled deals are included if there is no deal_status filter.
+  fields accepts deal_status. With sort_by=value, each row has deal_status unless fields leaves it out, and a note says that pending and cancelled deals are included if there is no deal_status filter.
 
   A tool that takes no arguments, such as get_agreements_summary, now refuses a search filter. Before, get_agreements_summary with a year ignored it and answered for the whole dataset.
 

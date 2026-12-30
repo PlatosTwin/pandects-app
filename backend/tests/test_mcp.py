@@ -2216,6 +2216,15 @@ class McpTests(McpFixtureCase):
                         result = body["result"]["structuredContent"]
                         self.assertEqual(result["results"][0]["agreement_uuid"], row["agreement_uuid"])
 
+    def test_a_long_query_is_cut_in_the_note(self):
+        for filler in ("Zzyzx ", "Target A "):
+            payload = self._call_tool("search_agreements", {"query": filler * 100}).get_json()["result"]["structuredContent"]
+            for note in payload["interpretation"]["notes"]:
+                self.assertLess(len(note), 500)
+        self.assertIn("Zzyzx Zzyzx", self._call_tool(
+            "search_agreements", {"query": "Zzyzx Zzyzx"}
+        ).get_json()["result"]["structuredContent"]["interpretation"]["notes"][0])
+
     def _restore_company_names(self) -> None:
         with self.app.app_context(), self.app_module.db.engine.begin() as conn:
             conn.execute(text("UPDATE agreements SET target = 'Target A', acquirer = 'Acquirer A' WHERE agreement_uuid = 'a1'"))
@@ -4360,6 +4369,12 @@ class McpTests(McpFixtureCase):
         self.assertEqual({r["agreement_uuid"]: r["deal_status"] for r in by_value["results"]}["a1"], status)
         self.assertTrue(is_noted(by_value))
         self.assertFalse(is_noted(search({"sort_by": "value", "deal_status": ["complete"]})))
+        # The note sends the reader to the rows only if they have the status.
+        for fields, where in ((None, "in each row"), (["deal_status"], "in each row"), (["target"], "add it to fields")):
+            with self.subTest(fields=fields):
+                payload = search({"sort_by": "value", **({"fields": fields} if fields else {})})
+                self.assertEqual("deal_status" in payload["results"][0], where == "in each row")
+                self.assertTrue(any(where in note for note in payload["interpretation"]["notes"]))
 
         plain = search({})
         self.assertNotIn("deal_status", plain["results"][0])

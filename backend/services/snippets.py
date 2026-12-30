@@ -12,6 +12,8 @@ from backend.core.text_search import parse_text_search_terms, searchable_form
 
 _TAG_RE = re.compile(r"<[^>]+>")
 _WHITESPACE_RE = re.compile(r"\s+")
+# The last character, with the word that it belongs to and the punctuation before that word.
+_CUT_END_RE = re.compile(r"\W*(?:\w+|\W)$")
 # Page breaks inside section XML: `<page>69</page>` (the printed page number) and
 # `<pageUUID>66af9b9a-...</pageUUID>` (the page id). Their content is not agreement
 # text, so it is dropped with the element instead of leaking into excerpts as
@@ -55,9 +57,10 @@ def focused_snippet(
     return _matched_excerpt(text_content, patterns, max_chars)
 
 
-def _snippet_window(cleaned_text: str, focus_index: int | None, max_chars: int) -> str:
+def _snippet_window(cleaned_text: str, focus_index: int | None, max_chars: int) -> tuple[str, int]:
+    """The excerpt, and where it ends in the text."""
     if len(cleaned_text) <= max_chars:
-        return cleaned_text
+        return cleaned_text, len(cleaned_text)
 
     start = max((focus_index or 0) - max_chars // 3, 0)
     start = min(start, len(cleaned_text) - max_chars)
@@ -67,7 +70,7 @@ def _snippet_window(cleaned_text: str, focus_index: int | None, max_chars: int) 
     snippet = cleaned_text[start + len(prefix) : end - len(suffix)].strip()
     if suffix:
         snippet = snippet.rstrip(" .,;:")
-    return prefix + snippet + suffix
+    return prefix + snippet + suffix, end - len(suffix)
 
 
 def _term_pattern(term: str) -> str:
@@ -119,7 +122,8 @@ def text_match_snippet(
 def quoted_snippet(text_content: str, *, quotes: list[str], max_chars: int) -> tuple[str, list[str]]:
     """Excerpt centered on words quoted from the text, plus the quotes that it shows, as the text has them.
 
-    A quote can differ from the text in case, accents, punctuation, and spacing.
+    A quote can differ from the text in case, accents, punctuation, and spacing. If a quote is longer
+    than the excerpt, the words that the excerpt shows stand for it.
     """
     patterns = [
         re.compile(rf"(?<!\w){body}(?!\w)", re.IGNORECASE)
@@ -185,7 +189,7 @@ def _matched_excerpt(
     reach = max_chars - max_chars // 3 - len("...")
     closest = _closest_hits(indexed, [pattern for pattern, _, _ in found], reach) if found else {}
     starts: list[int] = []
-    matched_terms: list[str] = []
+    spans: list[tuple[str | None, int, int]] = []
     for index, (_, label, first_span) in enumerate(found):
         if shown_only and index not in closest:
             continue
@@ -193,14 +197,19 @@ def _matched_excerpt(
         start, end = closest.get(index, first_span)
         if remap:
             start, end = _source_span(cleaned_text, start, end)
-        # Focus terms echo the supplied labels. Text queries return the actual source spans.
-        span = label if label is not None else cleaned_text[start:end]
-        if label is not None or span not in matched_terms:
-            matched_terms.append(span)
+        spans.append((label, start, end))
         if index in closest:
             starts.append(start)
-    best_index = min(starts, default=None)
-    return _snippet_window(cleaned_text, best_index, max_chars), matched_terms
+    snippet, shown_end = _snippet_window(cleaned_text, min(starts, default=None), max_chars)
+    matched_terms: list[str] = []
+    for label, start, end in spans:
+        # Focus terms echo the supplied labels. Text queries return the actual source spans.
+        span = label if label is not None else cleaned_text[start:end]
+        if shown_only and end > shown_end:
+            span = _CUT_END_RE.sub("", cleaned_text[start : shown_end + 1])
+        if label is not None or (span and span not in matched_terms):
+            matched_terms.append(span)
+    return snippet, matched_terms
 
 
 __all__ = [
