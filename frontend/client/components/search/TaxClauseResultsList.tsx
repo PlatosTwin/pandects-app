@@ -67,7 +67,7 @@ export function TaxClauseResultsList({
                 <MetaLine
                   items={[
                     result.year ? <span className="tabular-nums">{result.year}</span> : null,
-                    <Parties target={result.target} acquirer={result.acquirer} />,
+                    <Parties target={result.target} acquirer={result.acquirer} agreement={result.agreement_uuid} />,
                     price != null && Number.isFinite(price) ? (
                       <span className="tabular-nums">{formatCompactCurrencyValue(price)}</span>
                     ) : null,

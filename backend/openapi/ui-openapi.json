@@ -8070,6 +8070,15 @@
           "large_deal_value": {
             "type": "number"
           },
+          "company_exceptions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
           "companies": {
             "type": "object",
             "description": "Printed company name to profile slug.",
@@ -8087,6 +8096,7 @@
         },
         "required": [
           "companies",
+          "company_exceptions",
           "firms",
           "large_deal_value",
           "min_deals",

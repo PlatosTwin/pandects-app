@@ -176,10 +176,10 @@ function DealDetails({
           {onPhone && (
             <>
               <Fact label="Target">
-                <EntityName kind="company" name={result.target?.trim() || "Unknown target"} />
+                <EntityName kind="company" name={result.target?.trim() || "Unknown target"} agreement={result.agreement_uuid} />
               </Fact>
               <Fact label="Acquirer">
-                <EntityName kind="company" name={result.acquirer?.trim() || "Unknown acquirer"} />
+                <EntityName kind="company" name={result.acquirer?.trim() || "Unknown acquirer"} agreement={result.agreement_uuid} />
               </Fact>
             </>
           )}
@@ -404,10 +404,10 @@ function DealRow({
           {result.year ?? DASH}
         </td>
         <td className={cn("wrap-anywhere px-2 font-medium", sortBy === "target" && sorted)}>
-          <EntityName kind="company" name={target} />
+          <EntityName kind="company" name={target} agreement={id} />
         </td>
         <td className={cn("hidden wrap-anywhere px-2 md:table-cell", sortBy === "acquirer" && sorted)}>
-          <EntityName kind="company" name={acquirer} />
+          <EntityName kind="company" name={acquirer} agreement={id} />
         </td>
         <td className={cn("px-2 text-right whitespace-nowrap", sortBy === "value" && sorted)}>{value}</td>
         <td className="hidden wrap-anywhere px-2 text-muted-foreground deal-wide">

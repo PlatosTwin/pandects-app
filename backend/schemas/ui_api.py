@@ -278,6 +278,10 @@ class EntityNamesResponseSchema(Schema):
     min_deals = fields.Int(required=True)
     min_deals_with_large = fields.Int(required=True)
     large_deal_value = fields.Float(required=True)
+    # Agreement uuid -> the printed names that do not mean the linked company there.
+    company_exceptions = fields.Dict(
+        keys=fields.String(), values=fields.List(fields.String()), required=True
+    )
     companies = fields.Dict(
         keys=fields.Str(),
         values=fields.Str(),

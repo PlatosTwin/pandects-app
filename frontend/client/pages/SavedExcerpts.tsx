@@ -191,10 +191,10 @@ function Parties({ row }: { row: ExcerptRow }) {
       <span>
         <strong className="font-medium text-foreground">
           {row.target || row.acquirer
-            ? <EntityName kind="company" name={row.target || row.acquirer || ""} />
+            ? <EntityName kind="company" name={row.target || row.acquirer || ""} agreement={row.fav.agreement_uuid ?? undefined} />
             : row.source}
         </strong>
-        {row.target && row.acquirer && <> ← <EntityName kind="company" name={row.acquirer} /></>}
+        {row.target && row.acquirer && <> ← <EntityName kind="company" name={row.acquirer} agreement={row.fav.agreement_uuid ?? undefined} /></>}
       </span>
     </span>
   );

@@ -2018,6 +2018,9 @@ export interface components {
             min_deals: number;
             min_deals_with_large: number;
             large_deal_value: number;
+            company_exceptions: {
+                [key: string]: string[];
+            };
             /** @description Printed company name to profile slug. */
             companies: {
                 [key: string]: string;

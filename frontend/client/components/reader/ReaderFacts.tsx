@@ -28,7 +28,7 @@ export function ReaderFacts({
     <div className="mb-5 flex flex-col gap-2 border-b border-border pb-5 empty:hidden print:hidden">
       {showAcquirer ? (
         <p className="wrap-anywhere text-sm text-muted-foreground lg:hidden">
-          Acquirer: <EntityName kind="company" name={acquirerName} />
+          Acquirer: <EntityName kind="company" name={acquirerName} agreement={agreement.agreement_uuid} />
         </p>
       ) : null}
       {facts.length > 0 || agreement.url ? (

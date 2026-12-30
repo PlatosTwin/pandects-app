@@ -124,8 +124,8 @@ export function ReaderHeader({
   const [detailsOpen, setDetailsOpen] = useState(false);
   // A native title would sit on top of a name's own tooltip.
   const { data: entityNames } = useEntityNames();
-  const titleLinked = hasEntityLink(entityNames, "company", title);
-  const acquirerLinked = hasEntityLink(entityNames, "company", acquirerName);
+  const titleLinked = hasEntityLink(entityNames, "company", title, agreementUuid);
+  const acquirerLinked = hasEntityLink(entityNames, "company", acquirerName, agreementUuid);
 
   // Pins sit beside Contents, which leaves the breadcrumb no room for the terms.
   const columns = showContentsPanel && hasPins;
@@ -148,7 +148,7 @@ export function ReaderHeader({
               className="min-w-0 truncate text-base font-semibold tracking-tight text-foreground sm:text-lg"
               title={titleLinked ? undefined : showAcquirer ? `${title}, Acquirer: ${acquirerName}` : title}
             >
-              <EntityName kind="company" name={title} />
+              <EntityName kind="company" name={title} agreement={agreementUuid} />
             </h1>
             {showAcquirer ? (
               <span
@@ -157,7 +157,7 @@ export function ReaderHeader({
               >
                 <span aria-hidden="true">←</span>
                 <span className="sr-only">Acquirer:</span>{" "}
-                <EntityName kind="company" name={acquirerName} />
+                <EntityName kind="company" name={acquirerName} agreement={agreementUuid} />
               </span>
             ) : null}
           </div>

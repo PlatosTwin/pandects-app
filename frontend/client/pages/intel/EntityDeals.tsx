@@ -60,8 +60,13 @@ export function EntityDeals({ profile }: { profile: EntityProfile }) {
   const counselHeading = profile.kind === "company" ? "Its counsel" : "Other side’s counsel";
   const except = profile.slug;
 
-  const name = (value: string) => (
-    <EntityName kind="company" name={value} except={profile.kind === "company" ? except : undefined} />
+  const name = (deal: EntityDeal, value: string) => (
+    <EntityName
+      kind="company"
+      name={value}
+      agreement={deal.agreement_uuid}
+      except={profile.kind === "company" ? except : undefined}
+    />
   );
   const value = (deal: EntityDeal) => deal.value === null
     ? <><span aria-hidden="true">—</span><span className="sr-only">Not reported</span></>
@@ -132,8 +137,8 @@ export function EntityDeals({ profile }: { profile: EntityProfile }) {
                     ? <span className="text-xs">{formatEnumValue(deal.deal_status)}</span>
                     : null}
                 </div>
-                <p className="mt-1.5 font-medium">{name(deal.target)}</p>
-                <p><span aria-hidden="true">← </span><span className="sr-only">Acquirer: </span>{name(deal.acquirer)}</p>
+                <p className="mt-1.5 font-medium">{name(deal, deal.target)}</p>
+                <p><span aria-hidden="true">← </span><span className="sr-only">Acquirer: </span>{name(deal, deal.acquirer)}</p>
                 {rowCounsel(profile, deal).length ? (
                   <p className="mt-1.5 text-muted-foreground">
                     {counselHeading}: <CounselNames names={rowCounsel(profile, deal)} />
@@ -161,8 +166,8 @@ export function EntityDeals({ profile }: { profile: EntityProfile }) {
             {visible.map((deal) => (
               <tr key={deal.agreement_uuid} className="hover:bg-accent/40">
                 <td className="tabular-nums text-muted-foreground">{deal.year ?? "—"}</td>
-                <td className="font-medium">{name(deal.target)}</td>
-                <td>{name(deal.acquirer)}</td>
+                <td className="font-medium">{name(deal, deal.target)}</td>
+                <td>{name(deal, deal.acquirer)}</td>
                 <td className="intel-value tabular-nums">
                   {value(deal)}
                   <Status status={deal.deal_status} />

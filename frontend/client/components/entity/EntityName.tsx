@@ -6,12 +6,19 @@ import { useEntityNames } from "@/hooks/use-entities";
 import { cn } from "@/lib/utils";
 import "./entity-name.css";
 
-/** The slug of the profile for a printed name, if it has one. */
+/**
+ * The slug of the profile for a printed name, if it has one. In a few agreements a
+ * company name means another company of that name, which `agreement` picks out.
+ */
 export function entitySlug(
   names: EntityNamesResponse | undefined,
   kind: EntityKind,
   name: string,
+  agreement?: string,
 ): string | null {
+  if (kind === "company" && agreement && names?.company_exceptions?.[agreement]?.includes(name)) {
+    return null;
+  }
   const slugs = kind === "firm" ? names?.firms : names?.companies;
   return slugs && Object.hasOwn(slugs, name) ? slugs[name] : null;
 }
@@ -25,8 +32,9 @@ export function hasEntityLink(
   names: EntityNamesResponse | undefined,
   kind: EntityKind,
   name: string,
+  agreement?: string,
 ): boolean {
-  return partiesOf(kind, name).some((part) => entitySlug(names, kind, part) !== null);
+  return partiesOf(kind, name).some((part) => entitySlug(names, kind, part, agreement) !== null);
 }
 
 /** A link to a company's or law firm's profile, for a slug already known. */
@@ -72,11 +80,14 @@ export function EntityLink({
 export function EntityName({
   kind,
   name,
+  agreement,
   except,
   className,
 }: {
   kind: EntityKind;
   name: string;
+  /** The agreement that printed the name. */
+  agreement?: string;
   /** The profile on screen, whose own name stays plain. */
   except?: string;
   className?: string;
@@ -84,7 +95,7 @@ export function EntityName({
   const { data } = useEntityNames();
   const parts = partiesOf(kind, name);
   const slugs = parts.map((part) => {
-    const slug = entitySlug(data, kind, part);
+    const slug = entitySlug(data, kind, part, agreement);
     return slug === except ? null : slug;
   });
   if (!slugs.some(Boolean)) return <>{name}</>;

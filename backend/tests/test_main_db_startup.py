@@ -341,8 +341,10 @@ class MainDbStartupTests(unittest.TestCase):
         mod = _load_main_db_module_isolated("_main_db_probe_stub_columns")
         models = [
             mod.Agreements,
+            mod.AgreementCompany,
             mod.AgreementCounsel,
             mod.Clauses,
+            mod.Company,
             mod.Counsel,
             mod.LatestSectionsSearch,
             mod.LatestSectionsSearchStandardId,

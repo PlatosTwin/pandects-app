@@ -18,10 +18,12 @@ export interface ReaderDetailItem {
 
 /** Full deal metadata, shown in the Details popover (desktop) or sheet (mobile). */
 export function ReaderDetails({
+  agreementUuid,
   metadata,
   filingUrl,
   structureHref,
 }: {
+  agreementUuid?: string;
   metadata: ReaderDetailItem[];
   filingUrl?: string | null;
   /** Link to the transaction structure chart, when the agreement has one. */
@@ -40,7 +42,7 @@ export function ReaderDetails({
             </dt>
             <dd className="wrap-anywhere font-medium tabular-nums text-foreground">
               <SourcedValue label={item.label} sources={item.sources ?? []}>
-                {item.entity ? <EntityName kind={item.entity} name={item.value} /> : item.value}
+                {item.entity ? <EntityName kind={item.entity} name={item.value} agreement={agreementUuid} /> : item.value}
               </SourcedValue>
             </dd>
           </div>

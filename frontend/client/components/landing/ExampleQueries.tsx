@@ -132,7 +132,7 @@ export const ExampleQueries = memo(function ExampleQueries() {
                   <Link to={exampleHref(match.sectionUuid, match.agreementUuid)}>{match.target}</Link>
                 </th>
                 <td>
-                  <EntityName kind="company" name={match.acquirer} />
+                  <EntityName kind="company" name={match.acquirer} agreement={match.agreementUuid} />
                 </td>
                 <td>${(match.price / 1e9).toFixed(1)}B</td>
                 <td>§{match.section}</td>

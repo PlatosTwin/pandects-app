@@ -9,6 +9,7 @@ vi.mock("@/hooks/use-entities", () => ({
     data: {
       companies: { "Acme Inc.": "acme-inc" },
       firms: { "Cooley LLP": "cooley", "Jones Day": "jones-day" },
+      company_exceptions: { "other-acme": ["Acme Inc."] },
     },
   }),
 }));
@@ -32,6 +33,13 @@ describe("EntityName", () => {
   it("leaves the profile's own name plain", () => {
     show(<EntityName kind="company" name="Acme Inc." except="acme-inc" />);
     expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("leaves a name plain in an agreement where it means another company", () => {
+    show(<><EntityName kind="company" name="Acme Inc." agreement="other-acme" /></>);
+    expect(screen.queryByRole("link")).toBeNull();
+    show(<EntityName kind="company" name="Acme Inc." agreement="elsewhere" />);
+    expect(screen.getByRole("link", { name: "Acme Inc." })).toBeTruthy();
   });
 
   it("links each firm in a stored counsel string", () => {

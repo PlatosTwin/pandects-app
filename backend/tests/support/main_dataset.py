@@ -216,6 +216,8 @@ def restore_base_dataset(conn: Connection) -> None:
     conn.execute(text("DELETE FROM latest_sections_search_standard_ids"))
     conn.execute(text("DELETE FROM latest_sections_search"))
     conn.execute(text("DELETE FROM sections"))
+    conn.execute(text("DELETE FROM agreement_company"))
+    conn.execute(text("DELETE FROM company"))
     conn.execute(text("DELETE FROM agreement_counsel"))
     conn.execute(text("DELETE FROM counsel"))
     conn.execute(text("DELETE FROM reader_index"))

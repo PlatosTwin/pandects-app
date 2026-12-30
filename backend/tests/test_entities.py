@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from flask import g
-from sqlalchemy import text
+from sqlalchemy import MetaData, text
 
 from backend.core.caching import clear_all_ttl_caches
 from backend.routes import agreements as entity_routes
@@ -36,6 +36,36 @@ def _counsel(uuid: str, side: str, counsel_id: int, name: str, raw: str | None =
         "canonical_name_normalized": name.lower().replace("&", "").replace("  ", " "),
         "raw_name": raw or name,
     }
+
+
+def _company_rows(agreement_rows: list[dict[str, object]]) -> list[dict[str, object]]:
+    """Company rows as `companies load` writes them for names that are safe to join."""
+    ids: dict[str, tuple[int, str]] = {}
+    rows: list[dict[str, object]] = []
+    for row in agreement_rows:
+        for side in entities.SIDES:
+            parts = [part.strip() for part in str(row[side]).split(";") if part.strip()]
+            for position, part in enumerate(parts):
+                name = entities.party_name(part, side)
+                company_id, shown = ids.setdefault(entities.company_key(name), (len(ids) + 1, name))
+                rows.append(
+                    {
+                        "agreement_uuid": row["agreement_uuid"],
+                        "side": side,
+                        "position": position,
+                        "raw_name": part,
+                        "company_id": company_id,
+                        "name": shown,
+                    }
+                )
+    return rows
+
+
+def _build(
+    agreement_rows: list[dict[str, object]],
+    counsel_rows: list[dict[str, object]],
+) -> entities.EntityIndex:
+    return entities.build_entity_index(agreement_rows, counsel_rows, _company_rows(agreement_rows))
 
 
 class CompanyKeyTests(unittest.TestCase):
@@ -71,7 +101,7 @@ class EntityIndexTests(unittest.TestCase):
             _agreement("l3", "U3", "Large Inc."),
         ]
         three_small = [_agreement(f"n{i}", f"V{i}", "Small Inc.", transaction_price_total=10) for i in range(3)]
-        index = entities.build_entity_index(small + three_large + three_small, [])
+        index = _build(small + three_large + three_small, [])
         self.assertEqual(sorted(index.companies), ["five-inc", "large-inc"])
 
     def test_one_deal_filed_twice_counts_once(self):
@@ -79,7 +109,7 @@ class EntityIndexTests(unittest.TestCase):
             _agreement(f"a{i}", f"T{i}", "Buyer Inc.", announce_date=f"2020-01-0{i + 1}") for i in range(5)
         ]
         rows.append(_agreement("z", "T0", "Buyer Inc", announce_date="2020-01-01", transaction_price_total=7))
-        index = entities.build_entity_index(rows, [_counsel("z", "target", 1, "Firm")])
+        index = _build(rows, [_counsel("z", "target", 1, "Firm")])
         profile = entities.entity_profile_payload(index, kind="company", slug="buyer-inc")
         assert profile is not None
         self.assertEqual(profile["deal_count"], 5)
@@ -87,37 +117,45 @@ class EntityIndexTests(unittest.TestCase):
         # The second filing's counsel belongs to the one deal.
         self.assertEqual(index.deals["a0"].counsel["target"], [1])
 
-    def test_names_that_cover_two_companies_get_no_page(self):
-        two_registrants = [
-            _agreement(
-                f"c{i}",
-                f"T{i}",
-                "Twin Inc.",
-                filing_company_name="Twin Inc.",
-                filing_company_cik="100" if i < 3 else "0000000200",
-            )
-            for i in range(6)
+    def test_companies_with_one_name_stay_apart_and_get_no_link(self):
+        rows = [_agreement(f"c{i}", f"T{i}", "Twin Inc.") for i in range(10)]
+        companies = [
+            {
+                "agreement_uuid": f"c{i}",
+                "side": "acquirer",
+                "position": 0,
+                "raw_name": "Twin Inc.",
+                "company_id": 1 if i < 5 else 2,
+                "name": "Twin Inc.",
+            }
+            for i in range(10)
         ]
-        listed = [_agreement(f"d{i}", f"U{i}", "First Bancorp") for i in range(6)]
-        index = entities.build_entity_index(two_registrants + listed, [])
-        self.assertEqual(index.companies, {})
+        index = entities.build_entity_index(rows, [], companies)
+        self.assertEqual(sorted(index.companies), ["twin-inc", "twin-inc-2"])
+        self.assertEqual(index.company_names, {})
 
-    def test_one_registrant_written_two_ways_keeps_its_page(self):
-        rows = [
-            _agreement(
-                f"c{i}",
-                f"T{i}",
-                "One Inc.",
-                filing_company_name="ONE INC",
-                filing_company_cik="100" if i else "0000000100",
-            )
-            for i in range(5)
+    def test_a_party_held_apart_does_not_link_to_the_company_with_its_name(self):
+        rows = [_agreement(f"c{i}", f"T{i}", "Twin Inc.") for i in range(5)]
+        rows.append(_agreement("other", "Twin Inc.", "Buyer LLC"))
+        companies = [
+            {**row, "company_id": 99} if row["agreement_uuid"] == "other" and row["side"] == "target" else row
+            for row in _company_rows(rows)
         ]
-        self.assertEqual(list(entities.build_entity_index(rows, []).companies), ["one-inc"])
+        index = entities.build_entity_index(rows, [], companies)
+        self.assertEqual(index.company_names, {"Twin Inc.": "twin-inc"})
+        self.assertEqual(index.company_exceptions, {"other": ["Twin Inc."]})
+        self.assertEqual(index.companies["twin-inc"].roles.keys(), {f"c{i}" for i in range(5)})
+
+    def test_a_renamed_company_is_one_page_under_both_names(self):
+        rows = [_agreement(f"c{i}", f"T{i}", "Old Name Inc." if i < 2 else "New Name Inc.") for i in range(5)]
+        companies = [{**row, "company_id": 1, "name": "New Name Inc."} for row in _company_rows(rows) if row["side"] == "acquirer"]
+        index = entities.build_entity_index(rows, [], companies)
+        self.assertEqual(list(index.companies), ["new-name-inc"])
+        self.assertEqual(set(index.company_names), {"Old Name Inc.", "New Name Inc."})
 
     def test_missing_values_stay_apart_from_zero(self):
         rows = [_agreement(f"a{i}", f"T{i}", "Buyer Inc.", filing_date=f"{2018 + i * 2}-01-01") for i in range(5)]
-        index = entities.build_entity_index(rows, [])
+        index = _build(rows, [])
         profile = entities.entity_profile_payload(index, kind="company", slug="buyer-inc")
         assert profile is not None
         self.assertEqual(
@@ -133,7 +171,7 @@ class EntityIndexTests(unittest.TestCase):
         for i in range(5):
             counsel.append(_counsel(f"a{i}", "acquirer", 1, "Alpha & Beta", raw="Alpha & Beta LLP"))
             counsel.append(_counsel(f"a{i}", "target", 2, "Gamma"))
-        index = entities.build_entity_index(rows, counsel)
+        index = _build(rows, counsel)
         self.assertEqual(index.firm_names["Alpha & Beta LLP"], index.firm_names["Alpha & Beta"])
         firm = entities.entity_profile_payload(index, kind="firm", slug="alpha-beta")
         assert firm is not None
@@ -160,7 +198,7 @@ class PartyTests(unittest.TestCase):
             _agreement("a6", "Sixth Inc.", "Buyer Inc."),
             _agreement("a7", "Seventh Inc.", "Buyer Inc."),
         ]
-        index = entities.build_entity_index(rows, [])
+        index = _build(rows, [])
         buyer = entities.entity_profile_payload(index, kind="company", slug="buyer-inc")
         assert buyer is not None
         self.assertEqual(buyer["deal_count"], 7)
@@ -168,17 +206,14 @@ class PartyTests(unittest.TestCase):
         self.assertIn("Widget Co.", [row["name"] for row in buyer["parties"]])
         self.assertNotIn("Widget Co. /Feed Additive Products/", [row["name"] for row in buyer["parties"]])
         self.assertEqual(
-            entities.company_parties("Widget Co. /Feed Additive Products/; Acme d/b/a Anvil", "target"),
-            [
-                ("Widget Co.", "Widget Co. /Feed Additive Products/"),
-                ("Acme d/b/a Anvil", "Acme d/b/a Anvil"),
-            ],
+            entities.party_name("Widget Co. /Feed Additive Products/", "target"), "Widget Co."
         )
+        self.assertEqual(entities.party_name("Acme /Management/", "acquirer"), "Acme /Management/")
 
     def test_a_buyer_group_is_not_the_company_it_names(self):
         rows = [_agreement(f"g{i}", f"T{i}", "Acme Inc.") for i in range(5)]
         rows.append(_agreement("g9", "Acme Inc.", "Acme Inc. /Management/"))
-        index = entities.build_entity_index(rows, [])
+        index = _build(rows, [])
         acme = entities.entity_profile_payload(index, kind="company", slug="acme-inc")
         assert acme is not None
         self.assertEqual((acme["target_count"], acme["acquirer_count"]), (1, 5))
@@ -186,7 +221,7 @@ class PartyTests(unittest.TestCase):
 
     def test_listed_parties_alone_do_not_earn_a_page(self):
         rows = [_agreement(f"f{i}", f"T{i}", "Fund A, L.P.; Fund B, L.P.") for i in range(6)]
-        self.assertEqual(entities.build_entity_index(rows, []).companies, {})
+        self.assertEqual(_build(rows, []).companies, {})
 
 
 class EntityRouteTests(MainRoutesTestCase):
@@ -208,6 +243,14 @@ class EntityRouteTests(MainRoutesTestCase):
                         ),
                         {"uuid": f"e{i}"},
                     )
+                    conn.execute(
+                        text(
+                            "INSERT INTO agreement_company (agreement_uuid, side, position, raw_name, company_id) "
+                            "VALUES (:uuid, 'acquirer', 0, 'Serial Buyer Inc.', 1)"
+                        ),
+                        {"uuid": f"e{i}"},
+                    )
+                conn.execute(text("INSERT INTO company (company_id, name) VALUES (1, 'Serial Buyer Inc.')"))
             clear_all_ttl_caches()
 
     def _seed_hidden(self) -> None:
@@ -243,6 +286,7 @@ class EntityRouteTests(MainRoutesTestCase):
         names = client.get("/v1/entity-names")
         self.assertEqual(names.status_code, 200)
         self.assertEqual(names.get_json()["companies"], {"Serial Buyer Inc.": "serial-buyer-inc"})
+        self.assertEqual(names.get_json()["company_exceptions"], {})
 
         profile = client.get("/v1/entities/company/serial-buyer-inc").get_json()
         self.assertEqual(profile["deal_count"], 5)
@@ -284,6 +328,16 @@ class EntityRouteTests(MainRoutesTestCase):
             self.assertEqual(names.get_json()["companies"], {})
             self.assertEqual(names.headers["Cache-Control"], "no-store")
             self.assertEqual(client.get("/v1/entities/company/nobody").status_code, 503)
+
+    def test_without_company_tables_firms_still_work(self):
+        self._seed_buyer()
+        # A table name that does not exist stands for a schema without the tables.
+        deps = self.app_module._build_route_deps()[1]
+        absent = entities.agreement_company_table.to_metadata(MetaData(), name="agreement_company_absent")
+        with self.app.app_context(), patch.object(entities, "agreement_company_table", absent):
+            with self.assertLogs(entities.logger, "WARNING"):
+                index = entities.load_entity_index(deps)
+        self.assertEqual(index.companies, {})
 
     def test_unknown_profiles_are_not_found(self):
         client = self.app.test_client()

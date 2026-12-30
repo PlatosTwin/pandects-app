@@ -62,7 +62,7 @@ export default function ExampleAgreement() {
                 <dt>{label}</dt>
                 <dd>
                   <SourcedValue label={label} sources={sourcesFor(exampleSources, fields)}>
-                    {entityKinds[label] ? <EntityName kind={entityKinds[label]} name={value} /> : value}
+                    {entityKinds[label] ? <EntityName kind={entityKinds[label]} name={value} agreement={example.agreementUuid} /> : value}
                   </SourcedValue>
                 </dd>
               </div>
