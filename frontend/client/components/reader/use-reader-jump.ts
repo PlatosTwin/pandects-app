@@ -2,7 +2,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { anchorKey, type ReaderOverlay } from "@/lib/reader-index";
 import { clearTop, prefersReducedMotion, readerViewport, READER_JUMP_GAP } from "@/lib/scroll";
-import { excerptRange, pointSelector, type ExcerptLocation } from "./excerpt-location";
+import { excerptRange, pointSelector, startPoint, type ExcerptLocation } from "./excerpt-location";
+import { useJumpFocus, type JumpFocus } from "./jump-focus";
+import {
+  containerOf,
+  locatePoint,
+  placeAtLine,
+  placeOf,
+  type ReaderPlace,
+  type SavedPosition,
+} from "./reader-place";
 
 /** Containers that are regions, not sections; the scroll-spy ids them by element id. */
 export const REGION_CONTAINERS = new Set([
@@ -14,6 +23,9 @@ export const REGION_CONTAINERS = new Set([
 ]);
 const FLASH_MS = 1800;
 const EXCERPT_HIGHLIGHT = "reader-excerpt";
+/** A folded target takes a few frames to open. */
+const RETRIES = 6;
+const RETRY_MS = 80;
 
 function spyIdFor(container: string): string {
   return REGION_CONTAINERS.has(container) ? `agreement-region-${container}` : container;
@@ -24,16 +36,10 @@ export function sectionSelector(uuid: string): string {
   return `[data-section-uuid="${CSS.escape(uuid)}"]`;
 }
 
-export interface OutlineJumpOptions {
+export interface JumpOptions {
   instant?: boolean;
-  onLand?: (destination: Element) => void;
-}
-
-export interface ReaderSource {
-  kind: "xref" | "outline";
-  id: string;
-  top: number;
-  anchor?: string;
+  /** Who may lose keyboard focus to the target. A jump takes it with it by default. */
+  focus?: JumpFocus;
 }
 
 interface UseReaderJumpOptions {
@@ -53,8 +59,9 @@ interface UseReaderJumpOptions {
 
 /**
  * Scrolling the reader to a section, a text anchor, an outline node or a
- * region. Expands collapsed ancestors first, retries while they mount, and
- * reports the section being jumped to (`jumpingUuid`) until the scroll ends.
+ * region, and back to a saved place. Expands collapsed ancestors first, retries
+ * while they mount, moves keyboard focus to the target, and reports the section
+ * being jumped to (`jumpingUuid`) until the scroll ends.
  */
 export function useReaderJump({
   contentRef,
@@ -73,6 +80,9 @@ export function useReaderJump({
   const revealSeqRef = useRef(0);
   const jumpTimerRef = useRef<number | null>(null);
   const clearFlash = useRef<(() => void) | null>(null);
+  /** The place last returned to, and where in the window it landed. */
+  const restored = useRef<{ place: ReaderPlace; top: number } | null>(null);
+  const { start: startFocus, land: landFocus, claim: claimFocus, holds: holdsFocus } = useJumpFocus();
 
   const finishJump = useCallback(() => {
     if (jumpTimerRef.current !== null) window.clearTimeout(jumpTimerRef.current);
@@ -80,32 +90,22 @@ export function useReaderJump({
     setJumpingUuid(null);
   }, []);
 
-  const restorePosition = useCallback((savedY: number, source?: ReaderSource) => {
-    // Back supersedes even a jump still waiting for a folded target to mount.
-    const seq = ++revealSeqRef.current;
-    finishJump();
-    clearFlash.current?.();
-    const link = source && contentRef.current?.querySelector<HTMLElement>(
-      source.kind === "xref"
-        ? `[data-xref-index="${CSS.escape(source.id)}"]`
-        : `[data-outline-id="${CSS.escape(source.id)}"]`,
-    );
-    // Native history can restore the old offset after popstate. Measure the
-    // expanded document after that restoration and before the next paint.
-    window.requestAnimationFrame(() => {
-      if (seq !== revealSeqRef.current || !contentRef.current) return;
-      // Find replaces inline references with highlighted text in matching paragraphs.
-      const origin = link?.isConnected ? link : source?.anchor
-        ? contentRef.current.querySelector(`[data-anchor="${CSS.escape(source.anchor)}"]`)
-        : null;
-      const rect = origin?.getBoundingClientRect();
-      const top = source && rect?.height
-        ? Math.max(0, window.scrollY + rect.top - source.top)
-        : savedY;
-      window.scrollTo({ top });
-    });
-    return link ?? null;
-  }, [contentRef, finishJump]);
+  /** The position to save: of `source` when given, else of the text at the reading line. */
+  const currentPosition = useCallback((source?: Element): SavedPosition | null => {
+    const root = contentRef.current;
+    if (!root) return null;
+    const { place, top } = restored.current ?? {};
+    // Until the reader moves away, a place returned to stays the entry's place:
+    // the link that Back came to, not the paragraph at the reading line.
+    const still = !source && place && Math.abs((locatePoint(root, place.at)?.top ?? NaN) - top!) < 1;
+    return {
+      readerY: window.scrollY,
+      readerDocument: performance.timeOrigin,
+      readerPlace: source
+        ? placeOf(root, startPoint(root, source))
+        : still ? place : placeAtLine(root, measureBottom() + READER_JUMP_GAP + 8),
+    };
+  }, [contentRef, measureBottom]);
 
   const scrollToElement = useCallback(
     (element: Element, instant: boolean, preferHit = false, range?: Range | null) => {
@@ -140,6 +140,42 @@ export function useReaderJump({
     [findPanelRef, finishJump, matchDockRef, measureBottom],
   );
 
+  const restorePosition = useCallback((savedY: number, place?: ReaderPlace, focus: JumpFocus = "keep") => {
+    // Back supersedes even a jump still waiting for a folded target to mount.
+    const seq = ++revealSeqRef.current;
+    finishJump();
+    clearFlash.current?.();
+    restored.current = null;
+    startFocus(focus);
+    const container = place && containerOf(place.at);
+    // Open only what hides the place. A section folded at its own heading stays folded.
+    if (place && container && !contentRef.current?.querySelector(pointSelector(place.at))) {
+      setRevealRequest({ uuid: container, seq });
+    }
+    const attempt = (retriesLeft: number) => {
+      const root = contentRef.current;
+      if (seq !== revealSeqRef.current || !root) return;
+      const found = place && locatePoint(root, place.at);
+      if (found) {
+        window.scrollTo({ top: Math.max(0, window.scrollY + found.top - place.top) });
+        // The end of the text can stop the scroll short of the saved height.
+        restored.current = { place, top: locatePoint(root, place.at)?.top ?? NaN };
+        landFocus(found.element);
+        return;
+      }
+      if (retriesLeft === RETRIES) {
+        // Text hidden from a signed-out reader keeps its section heading.
+        const section = container && root.querySelector(sectionSelector(container));
+        if (section) scrollToElement(section, true);
+        else window.scrollTo({ top: savedY });
+      }
+      if (place && retriesLeft > 0) window.setTimeout(() => attempt(retriesLeft - 1), RETRY_MS);
+    };
+    // Native history can restore the old offset after popstate. Measure the
+    // expanded document after that restoration and before the next paint.
+    window.requestAnimationFrame(() => attempt(RETRIES));
+  }, [contentRef, finishJump, landFocus, scrollToElement, startFocus]);
+
   const flashElement = useCallback((element: Element, range?: Range | null) => {
     clearFlash.current?.();
     let remove: () => void;
@@ -168,7 +204,7 @@ export function useReaderJump({
     (
       selector: string,
       container: string,
-      options?: OutlineJumpOptions & { flash?: boolean; preferHit?: boolean; excerpt?: ExcerptLocation; quote?: string },
+      options?: JumpOptions & { flash?: boolean; preferHit?: boolean; excerpt?: ExcerptLocation; quote?: string },
     ) => {
       // When the exact target never renders (redacted, or outside the
       // body-only view) land on its section or region instead.
@@ -178,6 +214,7 @@ export function useReaderJump({
       const seq = ++revealSeqRef.current;
       setRevealRequest({ uuid: container, seq });
       setJumpingUuid(container);
+      startFocus(options?.focus ?? "move");
       notifyJump(spyIdFor(container));
       onJump();
       const attempt = (retriesLeft: number) => {
@@ -193,46 +230,46 @@ export function useReaderJump({
           // The target may sit inside a collapsed article: the reveal request
           // expands it on the next render, so retry briefly.
           if (retriesLeft > 0) {
-            window.setTimeout(() => attempt(retriesLeft - 1), 80);
+            window.setTimeout(() => attempt(retriesLeft - 1), RETRY_MS);
             return;
           }
           const container = contentRef.current?.querySelector(fallback);
           if (container) {
             scrollToElement(container, options?.instant ?? false);
-            options?.onLand?.(container);
+            landFocus(container);
           } else finishJump();
           return;
         }
         scrollToElement(element, options?.instant ?? false, options?.preferHit, range);
-        options?.onLand?.(element);
+        landFocus(element);
         if (options?.flash) flashElement(element, range);
       };
-      attempt(6);
+      attempt(RETRIES);
     },
-    [contentRef, finishJump, flashElement, notifyJump, onJump, scrollToElement],
+    [contentRef, finishJump, flashElement, landFocus, notifyJump, onJump, scrollToElement, startFocus],
   );
 
   const scrollToSection = useCallback(
-    (sectionUuid: string, options?: { instant?: boolean; preferHit?: boolean }) =>
+    (sectionUuid: string, options?: JumpOptions & { preferHit?: boolean }) =>
       scrollToTarget(sectionSelector(sectionUuid), sectionUuid, options),
     [scrollToTarget],
   );
 
   const scrollToTextAnchor = useCallback(
-    (key: string, container: string, options?: OutlineJumpOptions) =>
+    (key: string, container: string, options?: JumpOptions) =>
       scrollToTarget(`[data-anchor="${CSS.escape(key)}"]`, container, { ...options, flash: true }),
     [scrollToTarget],
   );
 
   const scrollToExcerpt = useCallback(
-    (excerpt: ExcerptLocation, sectionUuid: string | null, quote?: string) =>
-      scrollToTarget(pointSelector(excerpt.start), sectionUuid ?? excerpt.region, { excerpt, quote, flash: true }),
+    (excerpt: ExcerptLocation, sectionUuid: string | null, quote?: string, options?: JumpOptions) =>
+      scrollToTarget(pointSelector(excerpt.start), sectionUuid ?? excerpt.region, { ...options, excerpt, quote, flash: true }),
     [scrollToTarget],
   );
 
   /** Jump to an outline node: sections and articles by uuid, subsections by text anchor. */
   const jumpToOutline = useCallback(
-    (id: string, options?: OutlineJumpOptions): boolean => {
+    (id: string, options?: JumpOptions): boolean => {
       const node = overlay?.outlineById.get(id);
       if (!node) return false;
       if (node.anchor.t == null || !overlay?.alignedOutline.has(id)) {
@@ -255,11 +292,13 @@ export function useReaderJump({
       const element = document.getElementById(anchorId);
       if (!element) return;
       ++revealSeqRef.current;
+      startFocus("move");
       notifyJump(anchorId);
       onJump();
       scrollToElement(element, false);
+      landFocus(element);
     },
-    [notifyJump, onJump, scrollToElement],
+    [landFocus, notifyJump, onJump, scrollToElement, startFocus],
   );
 
   useEffect(
@@ -279,6 +318,9 @@ export function useReaderJump({
     scrollToTextAnchor,
     jumpToOutline,
     restorePosition,
+    currentPosition,
     scrollToAnchor,
+    claimFocus,
+    holdsFocus,
   };
 }

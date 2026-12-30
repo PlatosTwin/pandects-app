@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { escapeRegExp } from "@/lib/text-utils";
-import { expandLigatures, sourceMatches } from "@/lib/normalized-matches";
+import { matchAnyDash, sourceMatches, typedText } from "@/lib/normalized-matches";
 import { markedSlice, searchMark, type Hit } from "./search-highlights";
 
 /** DOM contract between the highlighter and the find panel. */
@@ -32,14 +32,15 @@ export type FindPattern = FindTerm & { regex: RegExp };
 /**
  * Case-insensitive matcher for a find query. Runs of whitespace in the query
  * match any whitespace run in the text, so "material adverse" still matches
- * across a line break. Returns null for a blank query.
+ * across a line break. A hyphen matches a printed dash, and sourceMatches lets
+ * a straight quote match a curly one. Returns null for a blank query.
  */
 export function buildFindRegex(query: string): RegExp | null {
-  const trimmed = expandLigatures(query.trim());
+  const trimmed = typedText(query).trim();
   if (!trimmed) return null;
   const pattern = trimmed
     .split(/\s+/)
-    .map(escapeRegExp)
+    .map((word) => matchAnyDash(escapeRegExp(word)))
     .join("\\s+");
   return new RegExp(pattern, "gi");
 }

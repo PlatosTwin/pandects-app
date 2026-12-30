@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { decodeXmlEntities } from "@/lib/text-utils";
 import { splitSectionHeading } from "@/lib/section-heading";
+import { sourceMatches } from "@/lib/normalized-matches";
 import "./reader/reader.css";
 import { decorateReadingText } from "@/components/reader/reading-text";
 import type { ReadingOptions } from "@/components/reader/reader-preferences";
@@ -439,10 +440,9 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     const split = isSection ? splitSectionHeading(title) : { number: "", title };
     const prefixLength = title.length - split.title.length;
     // Only expand the printed prefix when a Find hit starts inside it.
-    const showPrefix = prefixLength > 0 && findPatterns?.some(({ regex }) => {
-      regex.lastIndex = 0;
-      return (regex.exec(title)?.index ?? title.length) < prefixLength;
-    });
+    const showPrefix = prefixLength > 0 && findPatterns?.some(({ regex }) =>
+      (sourceMatches(title, regex).next().value?.index ?? title.length) < prefixLength,
+    );
     const heading = showPrefix ? { number: "", title } : split;
     shared.hits = isMatched ? matchSection?.(node) : undefined;
 

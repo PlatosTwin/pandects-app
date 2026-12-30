@@ -9,7 +9,7 @@ export const regionNames: Record<string, string> = {
   body: "Agreement text", sigPages: "Signature pages", backMatter: "Back matter",
 };
 
-interface TextPoint {
+export interface TextPoint {
   kind: keyof typeof attributes | "document";
   key: string;
   offset: number;
@@ -21,7 +21,7 @@ export interface ExcerptLocation {
   end: TextPoint;
 }
 
-function isPoint(value: unknown): value is TextPoint {
+export function isTextPoint(value: unknown): value is TextPoint {
   if (!value || typeof value !== "object") return false;
   const { kind, key, offset } = value as Partial<TextPoint>;
   return typeof kind === "string" && (kind === "document" || Object.hasOwn(attributes, kind)) &&
@@ -31,7 +31,7 @@ function isPoint(value: unknown): value is TextPoint {
 export function isExcerptLocation(value: unknown): value is ExcerptLocation {
   if (!value || typeof value !== "object") return false;
   const { region, start, end } = value as Partial<ExcerptLocation>;
-  return typeof region === "string" && isPoint(start) && isPoint(end);
+  return typeof region === "string" && isTextPoint(start) && isTextPoint(end);
 }
 
 export function pointSelector({ kind, key }: TextPoint) {
@@ -71,6 +71,13 @@ function textPoint(root: Element, range: Range, end: boolean, trim: number): Tex
     key: kind ? block.getAttribute(attributes[kind])! : "document",
     offset: kind === "section" ? sectionOffset(block, position, "save", end) : position,
   };
+}
+
+/** The point where `element` starts, such as a link inside a paragraph. */
+export function startPoint(root: Element, element: Element): TextPoint {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  return textPoint(root, range, false, 0);
 }
 
 const READER_UI = "button, [data-section-actions], [data-reader-ui]";
@@ -125,7 +132,7 @@ export function locateExcerpt(root: Element, range: Range, region: string): Exce
   return { region, start, end };
 }
 
-function resolvePoint(block: Element, point: TextPoint, end: boolean) {
+export function resolvePoint(block: Element, point: TextPoint, end: boolean) {
   let offset = point.kind === "section" ? sectionOffset(block, point.offset, "restore", end) : point.offset;
   const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -135,7 +142,7 @@ function resolvePoint(block: Element, point: TextPoint, end: boolean) {
       // paragraph, even if the same word occurs there.
       if (node.parentElement?.closest(READER_UI)) return null;
       if (point.kind === "section" && node.parentElement?.closest("[data-anchor]")) return null;
-      return { node, offset };
+      return { node: node as Text, offset };
     }
     offset -= length;
   }
