@@ -394,6 +394,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/agreement-pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Agreements by filing year, for the list pages and the sitemaps */
+        get: operations["getAgreementPages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agreement-pages/{agreement_uuid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the page of one agreement shows without its full text */
+        get: operations["getAgreementPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/agreements-index": {
         parameters: {
             query?: never;
@@ -1868,6 +1902,102 @@ export interface components {
             /** @description ISO date (YYYY-MM-DD). */
             latest_filing_date: string | null;
         };
+        AgreementPageYear: {
+            year: number;
+            count: number;
+        };
+        AgreementPageListItem: {
+            agreement_uuid: string;
+            target: string | null;
+            acquirer: string | null;
+            filing_date: string | null;
+            announce_date: string | null;
+            deal_type: string | null;
+            transaction_price_total: number | null;
+            /** @description Both parties are known and the agreement has at least ten sections. */
+            indexable: boolean;
+            /** @description ISO date of the last change to the deal details or the text. */
+            modified_date: string | null;
+        };
+        AgreementPagesResponse: {
+            years: components["schemas"]["AgreementPageYear"][];
+            year?: number;
+            results?: components["schemas"]["AgreementPageListItem"][];
+        };
+        AgreementPageCounsel: {
+            target: string[];
+            acquirer: string[];
+        };
+        AgreementPageSection: {
+            section_uuid: string | null;
+            title: string | null;
+        };
+        AgreementPageArticle: {
+            title: string | null;
+            sections: components["schemas"]["AgreementPageSection"][];
+        };
+        AgreementPageLink: {
+            agreement_uuid: string;
+            target: string | null;
+            acquirer: string | null;
+            filing_date: string | null;
+            announce_date: string | null;
+            deal_type: string | null;
+            transaction_price_total: number | null;
+        };
+        AgreementPageResponse: {
+            /** @description NAICS description of `target_industry`. A code with no catalog entry of its own rolls up to its 2-digit sector; null when the value cannot be resolved. */
+            target_industry_label?: string | null;
+            /** @description NAICS description of `acquirer_industry`. A code with no catalog entry of its own rolls up to its 2-digit sector; null when the value cannot be resolved. */
+            acquirer_industry_label?: string | null;
+            agreement_uuid: string;
+            year: number | null;
+            target: string | null;
+            acquirer: string | null;
+            filing_date: string | null;
+            prob_filing: number | null;
+            filing_company_name: string | null;
+            filing_company_cik: string | null;
+            form_type: string | null;
+            exhibit_type: string | null;
+            transaction_price_total: number | null;
+            transaction_price_stock: number | null;
+            transaction_price_cash: number | null;
+            transaction_price_assets: number | null;
+            transaction_price_rollover: number | null;
+            transaction_price_buyer_owned: number | null;
+            transaction_consideration: string | null;
+            target_type: string | null;
+            acquirer_type: string | null;
+            target_industry: string | null;
+            acquirer_industry: string | null;
+            announce_date: string | null;
+            close_date: string | null;
+            deal_status: string | null;
+            attitude: string | null;
+            deal_type: string | null;
+            purpose: string | null;
+            /**
+             * @description A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown.
+             * @enum {integer|null}
+             */
+            target_pe: 0 | 1 | null;
+            /**
+             * @description The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown.
+             * @enum {integer|null}
+             */
+            acquirer_pe: 0 | 1 | null;
+            url: string;
+            /** @description Both parties are known and the agreement has at least ten sections. */
+            indexable: boolean;
+            /** @description ISO date of the last change to the deal details or the text. */
+            modified_date: string | null;
+            counsel: components["schemas"]["AgreementPageCounsel"];
+            /** @description The first paragraphs of the body, before its first article. */
+            opening: string[];
+            outline: components["schemas"]["AgreementPageArticle"][];
+            related: components["schemas"]["AgreementPageLink"][];
+        };
         AgreementIndexRow: {
             agreement_uuid: string;
             year: number | null;
@@ -3183,6 +3313,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgreementsSummaryResponse"];
+                };
+            };
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    getAgreementPages: {
+        parameters: {
+            query?: {
+                /** @description Filing year. Without it, only `years` is returned. */
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgreementPagesResponse"];
+                };
+            };
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    getAgreementPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agreement_uuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgreementPageResponse"];
                 };
             };
             default: components["responses"]["DEFAULT_ERROR"];

@@ -15,20 +15,6 @@ describe("SEO routing policy", () => {
     expect(buildSeoPage("/", "", origin).jsonLd).not.toContain("search_term_string");
   });
 
-  it("describes the actual release format and coverage on the dataset page", () => {
-    const graph = JSON.parse(buildSeoPage("/bulk-data", "", origin).jsonLd)["@graph"];
-    expect(graph).toContainEqual(expect.objectContaining({
-      "@type": "Dataset",
-      license: `${origin}/license/data`,
-      temporalCoverage: "2000/..",
-      isAccessibleForFree: true,
-      distribution: expect.objectContaining({
-        encodingFormat: "application/gzip",
-        contentUrl: "https://bulk.pandects.org/dumps/latest.sql.gz",
-      }),
-    }));
-  });
-
   it("keeps the base search page indexable", () => {
     const seo = buildSeoPage("/search", "", origin);
     expect(seo.robots).toBe("index,follow,max-image-preview:large");

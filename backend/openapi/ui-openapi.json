@@ -3006,6 +3006,75 @@
         }
       }
     },
+    "/v1/agreement-pages": {
+      "get": {
+        "tags": [
+          "ui-data"
+        ],
+        "operationId": "getAgreementPages",
+        "summary": "Agreements by filing year, for the list pages and the sitemaps",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgreementPagesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "year",
+            "description": "Filing year. Without it, only `years` is returned.",
+            "schema": {
+              "type": "integer"
+            },
+            "required": false
+          }
+        ]
+      }
+    },
+    "/v1/agreement-pages/{agreement_uuid}": {
+      "get": {
+        "tags": [
+          "ui-data"
+        ],
+        "operationId": "getAgreementPage",
+        "summary": "What the page of one agreement shows without its full text",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgreementPageResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agreement_uuid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/v1/agreements-index": {
       "get": {
         "tags": [
@@ -7438,6 +7507,414 @@
           "pages",
           "processed_agreements",
           "sections"
+        ],
+        "additionalProperties": false
+      },
+      "AgreementPageYear": {
+        "type": "object",
+        "properties": {
+          "year": {
+            "type": "integer"
+          },
+          "count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "year"
+        ],
+        "additionalProperties": false
+      },
+      "AgreementPageListItem": {
+        "type": "object",
+        "properties": {
+          "agreement_uuid": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string",
+            "nullable": true
+          },
+          "acquirer": {
+            "type": "string",
+            "nullable": true
+          },
+          "filing_date": {
+            "type": "string",
+            "nullable": true
+          },
+          "announce_date": {
+            "type": "string",
+            "nullable": true
+          },
+          "deal_type": {
+            "type": "string",
+            "nullable": true
+          },
+          "transaction_price_total": {
+            "type": "number",
+            "nullable": true
+          },
+          "indexable": {
+            "type": "boolean",
+            "description": "Both parties are known and the agreement has at least ten sections."
+          },
+          "modified_date": {
+            "type": "string",
+            "description": "ISO date of the last change to the deal details or the text.",
+            "nullable": true
+          }
+        },
+        "required": [
+          "acquirer",
+          "agreement_uuid",
+          "announce_date",
+          "deal_type",
+          "filing_date",
+          "indexable",
+          "modified_date",
+          "target",
+          "transaction_price_total"
+        ],
+        "additionalProperties": false
+      },
+      "AgreementPagesResponse": {
+        "type": "object",
+        "properties": {
+          "years": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgreementPageYear"
+            }
+          },
+          "year": {
+            "type": "integer"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgreementPageListItem"
+            }
+          }
+        },
+        "required": [
+          "years"
+        ],
+        "additionalProperties": false
+      },
+      "AgreementPageCounsel": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "acquirer": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "acquirer",
+          "target"
+        ],
+        "additionalProperties": false
+      },
+      "AgreementPageSection": {
+        "type": "object",
+        "properties": {
+          "section_uuid": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "section_uuid",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "AgreementPageArticle": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgreementPageSection"
+            }
+          }
+        },
+        "required": [
+          "sections",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "AgreementPageLink": {
+        "type": "object",
+        "properties": {
+          "agreement_uuid": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string",
+            "nullable": true
+          },
+          "acquirer": {
+            "type": "string",
+            "nullable": true
+          },
+          "filing_date": {
+            "type": "string",
+            "nullable": true
+          },
+          "announce_date": {
+            "type": "string",
+            "nullable": true
+          },
+          "deal_type": {
+            "type": "string",
+            "nullable": true
+          },
+          "transaction_price_total": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "acquirer",
+          "agreement_uuid",
+          "announce_date",
+          "deal_type",
+          "filing_date",
+          "target",
+          "transaction_price_total"
+        ],
+        "additionalProperties": false
+      },
+      "AgreementPageResponse": {
+        "type": "object",
+        "properties": {
+          "target_industry_label": {
+            "type": "string",
+            "description": "NAICS description of `target_industry`. A code with no catalog entry of its own rolls up to its 2-digit sector; null when the value cannot be resolved.",
+            "nullable": true
+          },
+          "acquirer_industry_label": {
+            "type": "string",
+            "description": "NAICS description of `acquirer_industry`. A code with no catalog entry of its own rolls up to its 2-digit sector; null when the value cannot be resolved.",
+            "nullable": true
+          },
+          "agreement_uuid": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer",
+            "nullable": true
+          },
+          "target": {
+            "type": "string",
+            "nullable": true
+          },
+          "acquirer": {
+            "type": "string",
+            "nullable": true
+          },
+          "filing_date": {
+            "type": "string",
+            "nullable": true
+          },
+          "prob_filing": {
+            "type": "number",
+            "nullable": true
+          },
+          "filing_company_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "filing_company_cik": {
+            "type": "string",
+            "nullable": true
+          },
+          "form_type": {
+            "type": "string",
+            "nullable": true
+          },
+          "exhibit_type": {
+            "type": "string",
+            "nullable": true
+          },
+          "transaction_price_total": {
+            "type": "number",
+            "nullable": true
+          },
+          "transaction_price_stock": {
+            "type": "number",
+            "nullable": true
+          },
+          "transaction_price_cash": {
+            "type": "number",
+            "nullable": true
+          },
+          "transaction_price_assets": {
+            "type": "number",
+            "nullable": true
+          },
+          "transaction_price_rollover": {
+            "type": "number",
+            "nullable": true
+          },
+          "transaction_price_buyer_owned": {
+            "type": "number",
+            "nullable": true
+          },
+          "transaction_consideration": {
+            "type": "string",
+            "nullable": true
+          },
+          "target_type": {
+            "type": "string",
+            "nullable": true
+          },
+          "acquirer_type": {
+            "type": "string",
+            "nullable": true
+          },
+          "target_industry": {
+            "type": "string",
+            "nullable": true
+          },
+          "acquirer_industry": {
+            "type": "string",
+            "nullable": true
+          },
+          "announce_date": {
+            "type": "string",
+            "nullable": true
+          },
+          "close_date": {
+            "type": "string",
+            "nullable": true
+          },
+          "deal_status": {
+            "type": "string",
+            "nullable": true
+          },
+          "attitude": {
+            "type": "string",
+            "nullable": true
+          },
+          "deal_type": {
+            "type": "string",
+            "nullable": true
+          },
+          "purpose": {
+            "type": "string",
+            "nullable": true
+          },
+          "target_pe": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
+            "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown.",
+            "nullable": true
+          },
+          "acquirer_pe": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
+            "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown.",
+            "nullable": true
+          },
+          "url": {
+            "type": "string"
+          },
+          "indexable": {
+            "type": "boolean",
+            "description": "Both parties are known and the agreement has at least ten sections."
+          },
+          "modified_date": {
+            "type": "string",
+            "description": "ISO date of the last change to the deal details or the text.",
+            "nullable": true
+          },
+          "counsel": {
+            "$ref": "#/components/schemas/AgreementPageCounsel"
+          },
+          "opening": {
+            "type": "array",
+            "description": "The first paragraphs of the body, before its first article.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgreementPageArticle"
+            }
+          },
+          "related": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgreementPageLink"
+            }
+          }
+        },
+        "required": [
+          "acquirer",
+          "acquirer_industry",
+          "acquirer_pe",
+          "acquirer_type",
+          "agreement_uuid",
+          "announce_date",
+          "attitude",
+          "close_date",
+          "counsel",
+          "deal_status",
+          "deal_type",
+          "exhibit_type",
+          "filing_company_cik",
+          "filing_company_name",
+          "filing_date",
+          "form_type",
+          "indexable",
+          "modified_date",
+          "opening",
+          "outline",
+          "prob_filing",
+          "purpose",
+          "related",
+          "target",
+          "target_industry",
+          "target_pe",
+          "target_type",
+          "transaction_consideration",
+          "transaction_price_assets",
+          "transaction_price_buyer_owned",
+          "transaction_price_cash",
+          "transaction_price_rollover",
+          "transaction_price_stock",
+          "transaction_price_total",
+          "url",
+          "year"
         ],
         "additionalProperties": false
       },
