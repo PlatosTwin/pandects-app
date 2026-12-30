@@ -264,7 +264,7 @@ def _parties(
         cik = _cik(row.get("filing_company_cik"))
         confirmed: dict[tuple[Side, int], Method] = {}
         if cik:
-            names_of = [(side, position, name) for side, position, name, _ in named]
+            names_of: list[tuple[Side, int, str]] = [(side, position, name) for side, position, name, _ in named]
             confirmed = _confirmed_filer(names_of, filer_name) or _former_name_parties(
                 names_of, sec_names.get(cik, ())
             )
