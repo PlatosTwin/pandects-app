@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ComponentType } from "react";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import About from "./About";
@@ -106,4 +106,26 @@ it.each<[string, ComponentType, unknown]>([
   const calls = vi.mocked(fetch).mock.calls.length;
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await vi.waitFor(() => expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThan(calls));
+});
+
+it.each<[string, ComponentType]>([
+  ["Leaderboards", Leaderboards],
+  ["Trends & analyses", TrendsAnalyses],
+  ["About", About],
+])("%s gives the date of the built-in figures while the API is slow", async (_name, Page) => {
+  let answer = (_response: Response) => {};
+  vi.mocked(fetch).mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    open(Page);
+    act(() => { vi.advanceTimersByTime(1_000); });
+    expect(screen.queryByText(/The latest figures/)).toBeNull();
+    act(() => { vi.advanceTimersByTime(1_500); });
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(screen.getByText(/The latest figures are still loading. These are from the \w+ \d+, 2\d{3} release/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  answer(Response.json({ buy_side: side, sell_side: side, ownership, industries: { target_industries_by_year: [], pairings: [] } }));
+  await vi.waitFor(() => expect(screen.queryByText(/The latest figures/)).toBeNull());
 });

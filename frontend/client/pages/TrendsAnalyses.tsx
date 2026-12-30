@@ -48,7 +48,7 @@ export default function TrendsAnalyses() {
         {loading ? <TrendsSkeleton /> : null}
 
         {error && !ownership ? <ErrorState error={apiError ?? error} onRetry={() => void refetch()} /> : null}
-        {error && ownership && !data ? <PublishedFiguresNote /> : null}
+        {ownership && !data ? <PublishedFiguresNote loading={!error} /> : null}
 
         {ownership ? (
           <Tabs defaultValue="ownership">

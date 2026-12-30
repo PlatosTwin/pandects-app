@@ -135,7 +135,7 @@ export default function About() {
               );
             })}
           </dl>
-          {error && summary && !live && <div className="pb-3"><PublishedFiguresNote /></div>}
+          {summary && !live && <div className="pb-3 empty:hidden"><PublishedFiguresNote loading={!error} /></div>}
           <Link
             to="/agreement-index"
             className="group flex items-center justify-between gap-3 border-t border-border py-3 text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
