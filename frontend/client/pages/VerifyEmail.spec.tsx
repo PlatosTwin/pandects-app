@@ -151,7 +151,9 @@ describe("VerifyEmail", () => {
     expect(await screen.findByText("Could not send the email")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Send email" }));
-    expect(await screen.findByRole("heading", { name: "Check your email" })).toBeTruthy();
+    const sent = await screen.findByRole("heading", { name: "Check your email" });
+    expect(document.activeElement?.contains(sent)).toBe(true);
+    expect(document.activeElement).not.toBe(document.body);
     expect(mocks.resendEmailVerification).toHaveBeenLastCalledWith({ email: "a@example.com" });
     expect(screen.queryByText("Could not send the email")).toBeNull();
     expect(screen.getByRole("link", { name: "Back to sign in" })).toBeTruthy();
@@ -162,6 +164,8 @@ describe("VerifyEmail", () => {
     await renderAt("/verify-email?user_id=u1&code=123");
     expect(screen.getByText("Could not verify email")).toBeTruthy();
     expect(screen.getByText("Code expired.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Get a new email" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("Email"));
   });
 
   it("shows an error, not the waiting message, for an error without a message", async () => {

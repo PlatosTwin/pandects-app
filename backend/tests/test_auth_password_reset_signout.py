@@ -12,7 +12,7 @@ from typing import Any, cast
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlencode, urlparse
 
-from sqlalchemy import event
+from sqlalchemy import event, update
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import ORMExecuteState, Session
@@ -20,6 +20,7 @@ from sqlalchemy.sql import ClauseElement
 from werkzeug.exceptions import ServiceUnavailable
 
 import backend.app as backend_app
+from backend.auth import identity_links
 from backend.auth.api_keys import lookup_api_key
 from backend.core.runtime_utils import utc_now
 from backend.extensions import db
@@ -252,6 +253,22 @@ class PasswordResetSignOutTests(AuthFlowTestCase):
                     with self.app.app_context():
                         self.assertEqual(AuthSession.query.filter_by(revoked_at=None).count(), 0)
 
+    def test_a_sign_in_under_way_during_an_account_deletion_gives_no_session(self) -> None:
+        lock_user = identity_links.lock_user
+
+        def deleted_just_before(deps: Any, user: Any, **options: Any) -> Any:
+            _ = db.session.execute(
+                update(AuthUser).where(AuthUser.id == user.id).values(email=f"deleted+{user.id}@deleted.invalid"),
+                execution_options={"synchronize_session": False},
+            )
+            return lock_user(deps, user, **options)
+
+        with patch.object(identity_links, "lock_user", side_effect=deleted_just_before):
+            res = Browser(self).sign_in(_OLD_PASSWORD)
+
+        self.assert_no_session(res)
+        self.assertEqual(res.status_code, 401)
+
     def test_a_provider_page_sign_in_from_before_a_reset_gives_no_session(self) -> None:
         # The provider checked the old password before the browser came back.
         session = self.zitadel.hosted_sign_in(email=EMAIL, password=_OLD_PASSWORD)
@@ -339,6 +356,28 @@ class PasswordResetSignOutTests(AuthFlowTestCase):
             ended = next(i for i, s in enumerate(reset) if s.startswith(f"UPDATE {table} "))
             self.assertLess(lock, ended)
             self.assertNotIn("COMMIT", reset[lock:ended])
+
+    def test_a_reset_writes_to_the_user_only_after_it_has_the_lock(self) -> None:
+        # A write takes a weaker lock. Raising that one can deadlock with a sign-in.
+        with self.app.app_context():
+            _ = AuthUser.query.update({"password_hash": "an-old-local-hash"})
+            db.session.commit()
+            engine = db.session.get_bind(AuthUser)
+        mail = self._reset_email()
+        sent: list[str] = []
+
+        def record(_conn: object, _cursor: object, statement: str, *_rest: object) -> None:
+            sent.append(statement)
+
+        event.listen(engine, "before_cursor_execute", record)
+        try:
+            self.assertEqual(self._confirm(Browser(self), mail).status_code, 200)
+        finally:
+            event.remove(engine, "before_cursor_execute", record)
+
+        # The lock comes just before the sessions end.
+        updates = [s.split()[1] for s in sent if s.startswith("UPDATE ")]
+        self.assertLess(updates.index("auth_sessions"), updates.index("auth_users"))
 
     @contextmanager
     def _recorded_statements(self) -> Generator[list[str]]:

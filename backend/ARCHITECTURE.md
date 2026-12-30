@@ -132,7 +132,7 @@ Anyone can type any email into the sign-up form, so an unverified account may ho
 - Google sign-in on an unverified account replaces the Zitadel user in the same way.
 - A failed step can leave an unverified account with no Zitadel user. The next verification email creates one with a random password, and its link asks for a password.
 - If Zitadel refuses to delete a user, the step stops with a 503 and the log has `zitadel_user_delete_refused`. Account deletion logs it and still finishes.
-- Requests that can send a verification email are limited per address (`count_verification_mail_request` in `core/rate_limit.py`).
+- Requests that can send a verification email are limited per email address and caller, with a higher cap per email address (`count_verification_mail_request` in `core/rate_limit.py`).
 
 A password reset also signs out every browser of the account and disconnects its MCP apps (sessions, consents, refresh tokens and unused codes). API keys keep working. MCP access tokens are not stored, so they last until they expire. Zitadel changes the password first; if the auth database then fails, the answer is `503 sign_out_incomplete`, and the same browser can repeat the sign-out alone. A `password_reset` sign-on event marks the time. A sign-in or a terms prompt whose proof is older than that gives no session.
 

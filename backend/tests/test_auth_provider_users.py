@@ -11,6 +11,7 @@ from sqlalchemy.exc import OperationalError
 from werkzeug.exceptions import Forbidden, HTTPException, NotFound, ServiceUnavailable
 
 from backend.core.errors import REMOTE_ERROR_ID_ATTR
+from backend.core.rate_limit import count_verification_mail_request
 from backend.core.runtime_utils import utc_now
 from backend.extensions import db
 from backend.models.auth import AuthExternalSubject, AuthUser
@@ -293,14 +294,14 @@ class ProviderUserTests(AuthFlowTestCase):
         assert cookie is not None
 
         answers: list[Any] = []
-        for _ in range(12):
+        for _ in range(26):
             replay = Browser(self)  # each one from another address
             replay.client.set_cookie(cookie.key, cookie.value, path="/v1/auth/zitadel/finalize")
             answers.append(replay.accept_terms())
 
         self._assert_limited(answers[-1])
-        # The sign-up counted as the first of eight.
-        self.assertEqual(len(self.zitadel.outbox), 7)
+        # The sign-up counted as the first of 24.
+        self.assertEqual(len(self.zitadel.outbox), 23)
 
     def test_the_email_limit_does_not_tell_whether_an_account_exists(self) -> None:
         with self.app.app_context():
@@ -314,7 +315,7 @@ class ProviderUserTests(AuthFlowTestCase):
                     body: dict[str, object] = {"email": email}
                     if "signup" in path:
                         body["password"] = _FIRST_PASSWORD
-                    for _ in range(8):
+                    for _ in range(24):
                         self.assertEqual(Browser(self).post(path, body).status_code, 200)
                     self._assert_limited(Browser(self).post(path, body))
                     # Letter case makes no difference, and another address is free.
@@ -322,11 +323,25 @@ class ProviderUserTests(AuthFlowTestCase):
                     free = Browser(self).post(path, {**body, "email": "free@example.com"})
                     self.assertEqual(free.status_code, 200)
 
+    def test_one_caller_cannot_use_up_the_email_limit_of_another_person(self) -> None:
+        def ask(address: str) -> int:
+            with self.app.test_request_context(environ_base={"REMOTE_ADDR": address}):
+                try:
+                    count_verification_mail_request(EMAIL)
+                except HTTPException as exc:
+                    return exc.get_response().status_code
+            return 200
+
+        self.assertEqual([ask("10.1.0.1") for _ in range(40)], [200] * 8 + [429] * 32)
+        self.assertEqual(ask("10.1.0.2"), 200)
+        with self.app.test_request_context(environ_base={"REMOTE_ADDR": "10.1.0.1"}):
+            count_verification_mail_request("free@example.com")
+
     def test_the_email_limit_leaves_sign_in_alone(self) -> None:
         browser = Browser(self)
         opened = browser.open_link(browser.sign_up_and_get_email(_FIRST_PASSWORD))
         self.assertEqual(self.finish(browser, opened), EMAIL)
-        for _ in range(8):
+        for _ in range(24):
             _ = Browser(self).post("/v1/auth/email/verify/resend", {"email": EMAIL})
         self._assert_limited(Browser(self).post("/v1/auth/email/verify/resend", {"email": EMAIL}))
         self.assert_only_password(_FIRST_PASSWORD, fail=())

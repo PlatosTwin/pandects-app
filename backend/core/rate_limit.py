@@ -78,12 +78,16 @@ ENDPOINT_RATE_LIMITS: dict[tuple[str, str], int] = {
 # Password login keys on SHA-256(email), so plaintext addresses never sit in
 # process memory or logs. The code-confirm endpoints (email verification,
 # password reset) key on "code:<user id>", and requests that can send a
-# verification email key on "mail:<SHA-256(email)>". All share the same state,
-# limit, window and back-off.
+# verification email key on "mail:<SHA-256(email)>", with and without the
+# caller's IP. All share the same state, window and back-off.
 account_login_failure_lock = Lock()
 account_login_failure_state: dict[str, dict[str, float | int]] = {}
 ACCOUNT_LOGIN_FAILURE_WINDOW_SECONDS = 15 * 60
 ACCOUNT_LOGIN_FAILURE_LIMIT = 8
+# One caller gets the limit above for an email. This cap bounds the mail that
+# many callers together can send to it. It is higher, so that one caller cannot
+# block another person's sign-up.
+VERIFICATION_MAIL_LIMIT_PER_EMAIL = 24
 ACCOUNT_LOGIN_BACKOFF_SECONDS = 15 * 60
 ACCOUNT_LOGIN_STATE_MAX_KEYS = int(os.environ.get("ACCOUNT_LOGIN_STATE_MAX_KEYS", "50000"))
 
@@ -286,7 +290,7 @@ def _account_backoff_retry_after(key: str) -> int | None:
         return max(1, int(blocked_until - now))
 
 
-def _record_account_failure(key: str) -> None:
+def _record_account_failure(key: str, *, limit: int = ACCOUNT_LOGIN_FAILURE_LIMIT) -> None:
     now = time.time()
     with account_login_failure_lock:
         state = account_login_failure_state.get(key)
@@ -303,7 +307,7 @@ def _record_account_failure(key: str) -> None:
         new_count = int(state["count"]) + 1
         state["count"] = new_count
         state["ts"] = now
-        if new_count >= ACCOUNT_LOGIN_FAILURE_LIMIT:
+        if new_count >= limit:
             state["blocked_until"] = now + ACCOUNT_LOGIN_BACKOFF_SECONDS
 
 
@@ -344,11 +348,17 @@ def count_verification_mail_request(email_normalized: str) -> None:
     Callers that take an email from the request count every address, so a
     refusal does not reveal whether an account exists.
     """
-    key = f"mail:{account_login_key(email_normalized)}"
-    retry_after = _account_backoff_retry_after(key)
-    if retry_after is not None:
-        _abort_account_backoff("Too many attempts for this email.", retry_after=retry_after)
-    _record_account_failure(key)
+    email_key = f"mail:{account_login_key(email_normalized)}"
+    limits = {
+        f"{email_key}:{request_ip_address() or 'unknown'}": ACCOUNT_LOGIN_FAILURE_LIMIT,
+        email_key: VERIFICATION_MAIL_LIMIT_PER_EMAIL,
+    }
+    for key in limits:
+        retry_after = _account_backoff_retry_after(key)
+        if retry_after is not None:
+            _abort_account_backoff("Too many attempts for this email.", retry_after=retry_after)
+    for key, limit in limits.items():
+        _record_account_failure(key, limit=limit)
 
 
 @contextmanager

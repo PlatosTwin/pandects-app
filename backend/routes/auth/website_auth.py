@@ -23,6 +23,7 @@ from werkzeug.security import check_password_hash
 
 from backend.auth import identity_links
 from backend.auth.access import is_verified_account
+from backend.auth.email_runtime import is_deleted_account_email
 from backend.auth.mcp_runtime import ExternalIdentity, mcp_oidc_issuer
 from backend.routes.auth.cookies import (
     _set_zitadel_pending_cookie,
@@ -1099,9 +1100,11 @@ class WebsiteAuthService:
 
         try:
             if user is not None:
+                # This takes the lock, so it comes before any write to the user. A write
+                # takes a weaker lock, and raising that one can deadlock with a sign-in.
+                self._sign_out_and_disconnect_apps(user=user, now=deps._utc_now())
                 # An old local password would still sign in and move to the provider.
                 user.password_hash = None
-                self._sign_out_and_disconnect_apps(user=user, now=deps._utc_now())
                 deps._record_signon_event(
                     user_id=user.id, provider="zitadel", action=_PASSWORD_RESET_ACTION
                 )
@@ -1169,12 +1172,15 @@ class WebsiteAuthService:
         )
 
     def refuse_sign_in_older_than_reset(self, *, user: Any, proven_since: datetime | None) -> None:
-        """Lock the user, and stop if the password was reset after ``proven_since``.
+        """Lock the user, and stop if the password was reset after ``proven_since``
+        or the account was deleted.
 
         The caller creates the session in the same transaction. A reset that
         comes later waits for the lock and then ends that session.
         """
-        _ = identity_links.lock_user(self.deps, user)
+        user = identity_links.lock_user(self.deps, user)
+        if is_deleted_account_email(user.email):
+            abort(401, description="This account no longer exists.")
         last_reset = (
             AuthSignonEvent.query.filter_by(user_id=user.id, action=_PASSWORD_RESET_ACTION)
             .order_by(AuthSignonEvent.id.desc())

@@ -28,6 +28,9 @@ type VerifyState =
   | { kind: "legal"; email: string; documentsChanged?: boolean; nextPath: string }
   | { kind: "done" };
 
+/** The form that held focus is gone. */
+const focusOnMount = (node: HTMLElement | null) => node?.focus();
+
 function BackToSignIn() {
   return (
     <div className="text-sm text-muted-foreground">
@@ -145,6 +148,23 @@ export default function VerifyEmail() {
     }
   };
 
+  const newEmail = (
+    <p className="text-sm text-muted-foreground">
+      Has the link expired?{" "}
+      <button
+        type="button"
+        className={linkClassName}
+        disabled={submitting}
+        onClick={() => {
+          setError(null);
+          setState({ kind: "new-email" });
+        }}
+      >
+        Get a new email
+      </button>
+    </p>
+  );
+
   if (recovery) return recovery;
   if (useExistingSession) {
     if (nextPathRequiresDocumentNavigation(nextPath)) {
@@ -200,20 +220,7 @@ export default function VerifyEmail() {
               submitLabel={submitting ? "Setting password…" : "Set password and continue"}
             />
             <div className="grid gap-3 text-sm text-muted-foreground">
-              <p>
-                Has the link expired?{" "}
-                <button
-                  type="button"
-                  className={linkClassName}
-                  disabled={submitting}
-                  onClick={() => {
-                    setError(null);
-                    setState({ kind: "new-email" });
-                  }}
-                >
-                  Get a new email
-                </button>
-              </p>
+              {newEmail}
               <BackToSignIn />
             </div>
           </div>
@@ -246,7 +253,7 @@ export default function VerifyEmail() {
           </div>
         ) : state.kind === "email-sent" ? (
           <div className="grid gap-6 border-t border-border pt-6">
-            <Alert>
+            <Alert ref={focusOnMount} tabIndex={-1}>
               <AlertTitle as="h2">Check your email</AlertTitle>
               <AlertDescription>
                 If <span className="font-medium">{state.email}</span> still has to be verified, we
@@ -266,6 +273,7 @@ export default function VerifyEmail() {
                   </AlertDescription>
                 </Alert>
               )}
+              {error && newEmail}
               <BackToSignIn />
             </div>
           </div>
