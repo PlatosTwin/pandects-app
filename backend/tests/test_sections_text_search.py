@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import dataclasses
 import os
+import re
+import unicodedata
 import unittest
 from types import SimpleNamespace
 from typing import Any, cast
@@ -46,8 +48,10 @@ from backend.core.text_search import (
     MAX_TEXT_QUERY_CHARS,
     MAX_TEXT_SEARCH_TERMS,
     TEXT_SEARCH_MAX_STATEMENT_SECONDS,
+    compile_accent_check_pattern,
     compile_boolean_text_query,
     compile_phrase_text_pattern,
+    compile_term_text_patterns,
 )
 
 
@@ -262,6 +266,71 @@ class CompileBooleanTextQueryTests(unittest.TestCase):
             compile_boolean_text_query("the agreement", "all_terms")
 
 
+class AccentTests(unittest.TestCase):
+    """Phrases ignore accents, as MATCH does with the utf8mb4_unicode_ci column."""
+
+    @staticmethod
+    def _phrase_found(query: str, normalized_text: str) -> bool:
+        def found(pattern: str) -> bool:
+            for posix, python in (("[[:<:]]", r"\b"), ("[[:>:]]", r"\b"), ("[:alnum:]", r"\w")):
+                pattern = pattern.replace(posix, python)
+            return re.search(pattern, normalized_text, re.IGNORECASE) is not None
+
+        return found(compile_phrase_text_pattern(query)) or (
+            found(compile_accent_check_pattern(query)) and found(compile_phrase_text_pattern(query, accents=True))
+        )
+
+    def test_a_phrase_matches_the_same_words_with_and_without_accents(self) -> None:
+        for spellings in (
+            ("société générale", "societe generale"),
+            ("van cleef noël", "van cleef noel"),
+            ("sacré-cœur school", "sacre-coeur school"),
+            # İ becomes i and a combining dot in lower case.
+            ("borsa i̇stanbul", "borsa istanbul"),
+        ):
+            for query in spellings:
+                for normalized_text in spellings:
+                    with self.subTest(query=query, text=normalized_text):
+                        self.assertTrue(self._phrase_found(query, f"shares of {normalized_text}, a company"))
+                        self.assertEqual(
+                            compile_boolean_text_query(query, "phrase"),
+                            compile_boolean_text_query(spellings[1], "phrase"),
+                        )
+
+    def test_letters_that_match_keeps_apart_stay_apart(self) -> None:
+        for query, normalized_text in (("soren berg", "søren berg"), ("societe generale", "sociétés générale")):
+            with self.subTest(query=query):
+                self.assertFalse(self._phrase_found(query, normalized_text))
+
+    def test_an_accent_never_makes_a_stop_word_required(self) -> None:
+        self.assertEqual(compile_boolean_text_query("thé vert", "phrase"), "+vert")
+
+    def test_plain_text_skips_the_accent_patterns(self) -> None:
+        # Curly quotes, the long s and the Kelvin sign are not accents.
+        pattern = compile_accent_check_pattern("the quick brown fox jumps over a lazy dog")
+        for normalized_text in ("“askew” plain’s text § ß", "long ſ and \u212a", "THE QUICK BROWN FOX"):
+            self.assertIsNone(re.search(pattern, normalized_text, re.IGNORECASE))
+        # An accent on a letter outside the query cannot hide a match.
+        self.assertIsNone(re.search(compile_accent_check_pattern("S&P 500"), "québec", re.IGNORECASE))
+
+    def test_the_excerpt_shows_and_names_the_accented_match(self) -> None:
+        from backend.services.snippets import text_match_patterns, text_match_snippet
+
+        filler = "Œuvre and İstanbul terms. "  # both change length when accents go
+        for original in ("Société Générale", "SOCIÉTÉ GÉNÉRALE", "Societe Generale", "Socie\u0301te\u0301 Générale"):
+            for query in ("societe generale", "Société Générale"):
+                for mode in ("phrase", "all_terms"):
+                    with self.subTest(original=original, query=query, mode=mode):
+                        snippet, matched = text_match_snippet(
+                            filler * 20 + original + ", as agent. " + filler * 20,
+                            patterns=text_match_patterns(query, mode),
+                            max_chars=120,
+                        )
+                        shown = unicodedata.normalize("NFC", original)
+                        self.assertEqual(" ".join(matched), shown)
+                        self.assertIn(shown + ", as agent", snippet)
+
+
 class TextMatchSnippetTests(unittest.TestCase):
     """Text search snippets for agreement previews and MCP section results."""
 
@@ -469,7 +538,10 @@ class SectionTextMatchExpressionTests(unittest.TestCase):
                 self.assertIn("AGAINST (%s IN BOOLEAN MODE)", str(statement))
                 self.assertIn("REGEXP %s", str(statement))
                 self.assertNotIn("borrower", str(statement))
-                self.assertEqual(list(statement.params.values()), params)
+                accented = compile_term_text_patterns("borrower’s cons*", mode, accents=True)
+                self.assertEqual(
+                    list(statement.params.values()), [*params, compile_accent_check_pattern("borrower’s cons*"), *accented]
+                )
 
     def test_mysql_fulltext_query_is_parameterized(self) -> None:
         metadata = MetaData()
@@ -521,6 +593,8 @@ class SectionTextMatchExpressionTests(unittest.TestCase):
             [
                 "+shop*",
                 "[[:<:]]no[^[:alnum:]_]+shop[[:alnum:]_]*[[:>:]]",
+                compile_accent_check_pattern("no shop*"),
+                compile_phrase_text_pattern("no shop*", accents=True),
             ],
         )
 

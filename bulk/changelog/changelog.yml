@@ -649,6 +649,16 @@ unreleased:
     now exact for rare phrases. For common phrases, count_metadata.method is still
     fulltext_candidate_count, but planning_reliability is now low, not medium. Report that
     total as a maximum, or send count_mode=exact to count the phrase itself.
+- type: api
+  severity: notable
+  summary: 'Phrase searches ignore accents, as the other match modes already do.'
+  details: >
+    In GET /v1/sections, GET /v1/search/agreements, and the MCP tool search_sections,
+    "Société Générale" and "societe generale" now find the same sections in every
+    text_match_mode. Before, a phrase had to have the same accents as the filing. The
+    snippet is now centered on an accented match, and matched_terms holds its spelling in the
+    filing. Before, matched_terms was empty for such a match. The focus_terms of the MCP
+    snippet tools ignore accents too. Letters such as ø, æ, and ł are still separate letters.
 
 releases:
 - version: '2026-12-26'

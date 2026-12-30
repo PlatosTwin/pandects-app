@@ -2534,7 +2534,7 @@ export interface operations {
                 agreement_uuid?: string | null;
                 /** @description Filter to one section UUID. */
                 section_uuid?: string | null;
-                /** @description Case-insensitive literal section-text query. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators. */
+                /** @description Literal section-text query that ignores case and accents. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators. */
                 text_query?: string | null;
                 /** @description Text matching behavior. `phrase` preserves term order; `all_terms` requires every term; `any_terms` requires at least one term. */
                 text_match_mode?: "phrase" | "all_terms" | "any_terms";
@@ -2894,7 +2894,7 @@ export interface operations {
                 agreement_uuid?: string | null;
                 /** @description Filter to one section UUID. */
                 section_uuid?: string | null;
-                /** @description Case-insensitive literal section-text query. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators. */
+                /** @description Literal section-text query that ignores case and accents. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators. */
                 text_query?: string | null;
                 /** @description Text matching behavior. `phrase` preserves term order; `all_terms` requires every term; `any_terms` requires at least one term. */
                 text_match_mode?: "phrase" | "all_terms" | "any_terms";

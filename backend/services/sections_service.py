@@ -31,11 +31,11 @@ from backend.services.text_search_plans import (
     apply_section_text_join,
     budgeted_exact_count,
     build_section_text_candidate_expression,
+    build_section_text_phrase_expression,
     fetch_with_text_plan_race,
     is_text_plan_exhausted_error,
 )
 from backend.schemas.sections import SectionsArgsPayload
-from backend.core.text_search import compile_phrase_text_pattern
 from backend.models.main_db import (
     XML,
     expand_taxonomy_standard_ids_cached,
@@ -216,7 +216,7 @@ def _sections_interpretation_payload(
             }
         )
         notes.append(
-            "Text search is case-insensitive and literal; a trailing `*` performs word-prefix matching."
+            "Text search ignores case and accents and is otherwise literal; a trailing `*` performs word-prefix matching."
         )
     if taxonomy_filters:
         notes.extend(TAXONOMY_FILTER_NOTES)
@@ -384,8 +384,8 @@ def _section_id_query(
     text_count_query = candidate_query
 
     if phrase_mode:
-        phrase_expression = cast(Any, section_text_search.normalized_text).op("REGEXP")(
-            compile_phrase_text_pattern(cast(str, text_query))
+        phrase_expression = build_section_text_phrase_expression(
+            section_text_search.normalized_text, text_query=cast(str, text_query)
         )
         # Both plans select the same rows: the REGEXP is the authoritative phrase
         # filter, and the FULLTEXT predicate only narrows candidates ahead of it.

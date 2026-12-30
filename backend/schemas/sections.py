@@ -276,7 +276,7 @@ class SectionsArgsSchema(Schema):
         ),
         metadata={
             "description": (
-                "Case-insensitive literal section-text query. A single trailing `*` "
+                "Literal section-text query that ignores case and accents. A single trailing `*` "
                 "on a word enables prefix matching. Boolean-looking punctuation is "
                 "tokenized as literal separators rather than interpreted as operators."
             ),

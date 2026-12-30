@@ -560,7 +560,7 @@
           {
             "in": "query",
             "name": "text_query",
-            "description": "Case-insensitive literal section-text query. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators.",
+            "description": "Literal section-text query that ignores case and accents. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators.",
             "schema": {
               "type": "string",
               "default": null,
@@ -2584,7 +2584,7 @@
           {
             "in": "query",
             "name": "text_query",
-            "description": "Case-insensitive literal section-text query. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators.",
+            "description": "Literal section-text query that ignores case and accents. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators.",
             "schema": {
               "type": "string",
               "default": null,

@@ -168,7 +168,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         "text_query": {
             "maxLength": 256,
             "description": (
-                "Case-insensitive literal section-text query (maximum 256 characters and "
+                "Literal section-text query that ignores case and accents (maximum 256 characters and "
                 "24 terms). Append `*` only to the end of a word for prefix matching; "
                 "at most four prefix terms are allowed and each prefix stem must contain "
                 "at least three characters. Boolean punctuation is treated as a separator."

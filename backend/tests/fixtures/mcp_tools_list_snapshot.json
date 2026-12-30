@@ -951,7 +951,7 @@
             "string",
             "null"
           ],
-          "description": "Literal, case-insensitive text (max 256 chars, 24 terms). `*` only at a word end (max 4, stems of 3+ chars). Not semantic.",
+          "description": "Literal text, ignoring case and accents (max 256 chars, 24 terms). `*` only at a word end (max 4, stems of 3+ chars). Not semantic.",
           "example": "material adverse effect",
           "maxLength": 256,
           "examples": [

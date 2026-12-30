@@ -57,7 +57,7 @@ curl -G "https://api.pandects.org/v1/sections" \
 
 Read `xml`, `metadata.url`, and `metadata.filing_date` on each result. Agreement search returns `url` and `filing_date` directly and rejects the `metadata` parameter.
 
-Both endpoints ignore case. Choose a `text_match_mode` for the words in `text_query`.
+Both endpoints ignore case and accents: “Société Générale” and “societe generale” find the same sections. Letters such as “ø” and “æ” are separate letters. Choose a `text_match_mode` for the words in `text_query`.
 
 - `phrase` (default) matches consecutive words in order. Use it if you need the exact phrase “ticking fee.”
 - `all_terms` requires every word in the same section, in any order.
