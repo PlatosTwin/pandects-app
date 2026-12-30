@@ -50,6 +50,10 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
+                /**
+                 * @description UUID of the agreement, from a search or a list.
+                 * @example 0fda38e0-7c88-50ad-ae06-b69ce29d868e
+                 */
                 agreement_uuid: string;
             };
             cookie?: never;
@@ -72,6 +76,10 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
+                /**
+                 * @description UUID of the agreement, from a search or a list.
+                 * @example 0fda38e0-7c88-50ad-ae06-b69ce29d868e
+                 */
                 agreement_uuid: string;
             };
             cookie?: never;
@@ -94,6 +102,10 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
+                /**
+                 * @description UUID of the agreement, from a search or a list.
+                 * @example 0fda38e0-7c88-50ad-ae06-b69ce29d868e
+                 */
                 agreement_uuid: string;
             };
             cookie?: never;
@@ -116,6 +128,10 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
+                /**
+                 * @description UUID of the agreement, from a search or a list.
+                 * @example 0fda38e0-7c88-50ad-ae06-b69ce29d868e
+                 */
                 agreement_uuid: string;
             };
             cookie?: never;
@@ -138,6 +154,10 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
+                /**
+                 * @description UUID of the section, from a section search or an agreement's section list.
+                 * @example 062c57c1-f2aa-59d8-9e67-10211ffac76b
+                 */
                 section_uuid: string;
             };
             cookie?: never;
@@ -160,6 +180,10 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
+                /**
+                 * @description UUID of the section, from a section search or an agreement's section list.
+                 * @example 4bdef534-165d-57b3-80b2-16b1ff93ade5
+                 */
                 section_uuid: string;
             };
             cookie?: never;
@@ -2675,7 +2699,7 @@ export interface operations {
     listSections: {
         parameters: {
             query?: {
-                /** @description Agreement year filter. Repeat query key for multiple values. */
+                /** @description Agreement year filter. Repeat the query key for multiple values, such as `year=2022&year=2023`. */
                 year?: number[];
                 year_min?: number | null;
                 year_max?: number | null;
@@ -2683,9 +2707,9 @@ export interface operations {
                 filed_after?: string | null;
                 /** @description Only agreements filed before this date (YYYY-MM-DD, exclusive). */
                 filed_before?: string | null;
-                /** @description Exact target company names to include. */
+                /** @description Exact target company names to include, such as `Slack Technologies, Inc.` */
                 target?: string[];
-                /** @description Exact acquirer company names to include. */
+                /** @description Exact acquirer company names to include, such as `salesforce.com, inc.` */
                 acquirer?: string[];
                 /** @description Clause type taxonomy standard IDs (Clause Type in the Search UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy and suggest_clause_families return the same IDs), such as `ma.governing_law`. Parent IDs expand to include descendant taxonomy nodes. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. An unrecognized ID matches nothing. The REST response does not report it; the MCP tools list it under interpretation.unrecognized_standard_ids. */
                 standard_id?: string[];
@@ -2799,7 +2823,7 @@ export interface operations {
                 section_uuid?: string | null;
                 /** @description When false, omit `dump_version` from the response body. The API still sends the `X-Pandects-Dump-Hash` header when the release manifest is available. */
                 include_dump?: boolean;
-                /** @description Taxonomy node IDs. `GET /v1/agreements` answers 400 when this filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it. */
+                /** @description Taxonomy node IDs, such as `ma.termination.fee.target`. `GET /v1/agreements` answers 400 when this filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it. */
                 standard_id?: string[];
             };
             header?: never;
@@ -2833,6 +2857,10 @@ export interface operations {
             };
             header?: never;
             path: {
+                /**
+                 * @description UUID of the agreement, from a search or a list.
+                 * @example 0fda38e0-7c88-50ad-ae06-b69ce29d868e
+                 */
                 agreement_uuid: string;
             };
             cookie?: never;
@@ -2857,6 +2885,10 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /**
+                 * @description UUID of the agreement, from a search or a list.
+                 * @example 0fda38e0-7c88-50ad-ae06-b69ce29d868e
+                 */
                 agreement_uuid: string;
             };
             cookie?: never;
@@ -2885,6 +2917,10 @@ export interface operations {
             };
             header?: never;
             path: {
+                /**
+                 * @description UUID of the agreement, from a search or a list.
+                 * @example 0fda38e0-7c88-50ad-ae06-b69ce29d868e
+                 */
                 agreement_uuid: string;
             };
             cookie?: never;
@@ -2909,6 +2945,10 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /**
+                 * @description UUID of the agreement, from a search or a list.
+                 * @example 0fda38e0-7c88-50ad-ae06-b69ce29d868e
+                 */
                 agreement_uuid: string;
             };
             cookie?: never;
@@ -2932,6 +2972,10 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /**
+                 * @description UUID of the section, from a section search or an agreement's section list.
+                 * @example 062c57c1-f2aa-59d8-9e67-10211ffac76b
+                 */
                 section_uuid: string;
             };
             cookie?: never;
@@ -2955,6 +2999,10 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /**
+                 * @description UUID of the section, from a section search or an agreement's section list.
+                 * @example 4bdef534-165d-57b3-80b2-16b1ff93ade5
+                 */
                 section_uuid: string;
             };
             cookie?: never;
@@ -3038,7 +3086,7 @@ export interface operations {
     searchAgreements: {
         parameters: {
             query?: {
-                /** @description Agreement year filter. Repeat query key for multiple values. */
+                /** @description Agreement year filter. Repeat the query key for multiple values, such as `year=2022&year=2023`. */
                 year?: number[];
                 year_min?: number | null;
                 year_max?: number | null;
@@ -3046,9 +3094,9 @@ export interface operations {
                 filed_after?: string | null;
                 /** @description Only agreements filed before this date (YYYY-MM-DD, exclusive). */
                 filed_before?: string | null;
-                /** @description Exact target company names to include. */
+                /** @description Exact target company names to include, such as `Slack Technologies, Inc.` */
                 target?: string[];
-                /** @description Exact acquirer company names to include. */
+                /** @description Exact acquirer company names to include, such as `salesforce.com, inc.` */
                 acquirer?: string[];
                 /** @description Clause type taxonomy standard IDs (Clause Type in the Search UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy and suggest_clause_families return the same IDs), such as `ma.governing_law`. Parent IDs expand to include descendant taxonomy nodes. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. An unrecognized ID matches nothing. The REST response does not report it; the MCP tools list it under interpretation.unrecognized_standard_ids. */
                 standard_id?: string[];

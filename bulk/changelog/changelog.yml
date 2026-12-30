@@ -895,6 +895,14 @@ unreleased:
     change. The text_query descriptions in REST and MCP now say so, and MCP search_sections
     adds a note to each text search. To find a clause by its subject, use
     suggest_clause_families and standard_id. Only part of the agreements have labels.
+- type: api
+  severity: minor
+  summary: 'The API reference and the MCP input schemas give examples that work together.'
+  details: >
+    The request form of each GET endpoint in the reference can now be sent as it is and
+    returns data. Before, GET /v1/agreements answered 400 and two searches found nothing,
+    because their examples contradicted each other. The input schemas of the MCP search tools
+    no longer give those examples. No endpoint, tool, or parameter changed.
 
 releases:
 - version: '2026-12-26'

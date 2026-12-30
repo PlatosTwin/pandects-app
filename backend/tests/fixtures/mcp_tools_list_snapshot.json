@@ -306,10 +306,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Only agreements with a section tagged with any of these clause-family ids (ma.*, from suggest_clause_families). Labels cover part of the agreements. Unknown ids are listed in interpretation.unrecognized_standard_ids.",
-          "example": [
-            "ma.termination.fee.target"
-          ]
+          "description": "Only agreements with a section tagged with any of these clause-family ids (ma.*, from suggest_clause_families). Labels cover part of the agreements. Unknown ids are listed in interpretation.unrecognized_standard_ids."
         },
         "any_counsel": {
           "type": "array",
@@ -649,11 +646,7 @@
           "items": {
             "type": "integer"
           },
-          "description": "Filing years.",
-          "example": [
-            2022,
-            2023
-          ]
+          "description": "Filing years."
         },
         "year_min": {
           "type": [
@@ -698,20 +691,14 @@
           "items": {
             "type": "string"
           },
-          "description": "Exact target company names.",
-          "example": [
-            "Slack Technologies, Inc."
-          ]
+          "description": "Exact target company names."
         },
         "acquirer": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "Exact acquirer company names.",
-          "example": [
-            "salesforce.com, inc."
-          ]
+          "description": "Exact acquirer company names."
         },
         "standard_id": {
           "type": "array",
@@ -720,8 +707,7 @@
           },
           "description": "ma.* clause-family ids (suggest_clause_families, get_clause_taxonomy). Parents include descendants; interpretation lists unknown ids. Labels cover part of the agreements.",
           "example": [
-            "ma.termination.fee.target",
-            "ma.termination.fee.reverse"
+            "ma.termination.fee.target"
           ]
         },
         "transaction_price_total": {
@@ -945,7 +931,7 @@
             "string",
             "null"
           ],
-          "example": "5a1c8d11-2ff7-5724-8a7d-26ee05906467"
+          "example": "062c57c1-f2aa-59d8-9e67-10211ffac76b"
         },
         "text_query": {
           "type": [
@@ -2208,10 +2194,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Only agreements with a section tagged with any of these clause-family ids (ma.*, from suggest_clause_families). Labels cover part of the agreements. Unknown ids are listed in interpretation.unrecognized_standard_ids.",
-          "example": [
-            "ma.termination.fee.target"
-          ]
+          "description": "Only agreements with a section tagged with any of these clause-family ids (ma.*, from suggest_clause_families). Labels cover part of the agreements. Unknown ids are listed in interpretation.unrecognized_standard_ids."
         },
         "any_counsel": {
           "type": "array",
@@ -3090,7 +3073,7 @@
             "null"
           ],
           "description": "Optional section UUID used when redacting anonymous responses to keep a focused neighborhood visible.",
-          "example": "5a1c8d11-2ff7-5724-8a7d-26ee05906467"
+          "example": "062c57c1-f2aa-59d8-9e67-10211ffac76b"
         },
         "neighbor_sections": {
           "type": "integer",

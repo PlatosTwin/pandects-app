@@ -27,6 +27,11 @@ from backend.services.redaction import (
 )
 from backend.core.deps import AgreementsDeps
 from backend.core.responses import public_cached_json
+from backend.schemas.examples import (
+    EXAMPLE_AGREEMENT_UUID,
+    EXAMPLE_SECTION_UUID,
+    EXAMPLE_TAX_SECTION_UUID,
+)
 from backend.schemas.public_api import (
     AgreementArgsPayload,
     AgreementArgsSchema,
@@ -68,6 +73,29 @@ __all__ = [
 AGREEMENTS_SUMMARY_TTL_SECONDS = int(os.environ.get("AGREEMENTS_SUMMARY_TTL_SECONDS", "60"))
 FILING_YEAR_RE = re.compile(r"[12][0-9]{3}")
 FILTER_OPTIONS_TTL_SECONDS = int(os.environ.get("FILTER_OPTIONS_TTL_SECONDS", "21600"))
+
+
+def _agreement_path_id() -> list[dict[str, object]]:
+    """Text and example for the reference. flask-smorest adds the rest to these dicts."""
+    return [
+        {
+            "in": "path",
+            "name": "agreement_uuid",
+            "description": "UUID of the agreement, from a search or a list.",
+            "example": EXAMPLE_AGREEMENT_UUID,
+        }
+    ]
+
+
+def _section_path_id(example: str) -> list[dict[str, object]]:
+    return [
+        {
+            "in": "path",
+            "name": "section_uuid",
+            "description": "UUID of the section, from a section search or an agreement's section list.",
+            "example": example,
+        }
+    ]
 
 
 def _release_key(_deps: AgreementsDeps, /) -> Hashable:
@@ -194,7 +222,7 @@ def register_agreements_routes(
             payload = search.search_agreements(deps, ctx=ctx, parsed_args=parsed_args)
             return with_dump_version(payload, args)
 
-    @agreements_blp.route("/<string:agreement_uuid>")
+    @agreements_blp.route("/<string:agreement_uuid>", parameters=_agreement_path_id())
     class AgreementResource(MethodView):
         @agreements_blp.doc(
             operationId="getAgreement",
@@ -226,7 +254,7 @@ def register_agreements_routes(
                 abort(404, description="No agreement has this agreement_uuid.")
             return payload
 
-    @agreements_blp.route("/<string:agreement_uuid>/sections")
+    @agreements_blp.route("/<string:agreement_uuid>/sections", parameters=_agreement_path_id())
     class AgreementSectionsIndexResource(MethodView):
         @agreements_blp.doc(
             operationId="listAgreementSections",
@@ -244,7 +272,7 @@ def register_agreements_routes(
                 abort(404, description="No agreement has this agreement_uuid.")
             return payload
 
-    @agreements_blp.route("/<string:agreement_uuid>/reader-index")
+    @agreements_blp.route("/<string:agreement_uuid>/reader-index", parameters=_agreement_path_id())
     class AgreementReaderIndexResource(MethodView):
         @agreements_blp.doc(
             operationId="getAgreementReaderIndex",
@@ -322,7 +350,7 @@ def register_agreements_routes(
             resp.vary.add("Accept-Encoding")
             return resp
 
-    @sections_blp.route("/<string:section_uuid>")
+    @sections_blp.route("/<string:section_uuid>", parameters=_section_path_id(EXAMPLE_SECTION_UUID))
     class SectionResource(MethodView):
         @sections_blp.doc(
             operationId="getSection",
@@ -342,7 +370,7 @@ def register_agreements_routes(
                 abort(404, description="No section has this section_uuid.")
             return payload
 
-    @agreements_blp.route("/<string:agreement_uuid>/tax-clauses")
+    @agreements_blp.route("/<string:agreement_uuid>/tax-clauses", parameters=_agreement_path_id())
     class AgreementTaxClausesResource(MethodView):
         @agreements_blp.doc(
             operationId="getAgreementTaxClauses",
@@ -364,7 +392,9 @@ def register_agreements_routes(
                 abort(404, description="No agreement has this agreement_uuid.")
             return {"clauses": clauses}
 
-    @sections_blp.route("/<string:section_uuid>/tax-clauses")
+    @sections_blp.route(
+        "/<string:section_uuid>/tax-clauses", parameters=_section_path_id(EXAMPLE_TAX_SECTION_UUID)
+    )
     class SectionTaxClausesResource(MethodView):
         @sections_blp.doc(
             operationId="getSectionTaxClauses",

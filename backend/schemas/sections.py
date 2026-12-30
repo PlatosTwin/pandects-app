@@ -6,6 +6,7 @@ from typing import TypedDict, cast
 from marshmallow import Schema, ValidationError, fields, post_dump, validate, validates_schema
 
 from backend.services.filtering import TRANSACTION_PRICE_BUCKETS
+from backend.schemas.examples import EXAMPLE_SECTION_UUID
 from backend.schemas.labels import (
     IndustryLabelsSchema,
     PeSide,
@@ -181,8 +182,10 @@ class SectionsArgsSchema(Schema):
         fields.Int(),
         load_default=[],
         metadata={
-            "description": "Agreement year filter. Repeat query key for multiple values.",
-            "example": [2022, 2023],
+            "description": (
+                "Agreement year filter. Repeat the query key for multiple values, such as "
+                "`year=2022&year=2023`."
+            ),
         },
     )
     year_min = fields.Int(load_default=None, allow_none=True, validate=validate.Range(min=1900, max=2100))
@@ -193,16 +196,14 @@ class SectionsArgsSchema(Schema):
         fields.Str(),
         load_default=[],
         metadata={
-            "description": "Exact target company names to include.",
-            "example": ["Slack Technologies, Inc."],
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`",
         },
     )
     acquirer = fields.List(
         fields.Str(),
         load_default=[],
         metadata={
-            "description": "Exact acquirer company names to include.",
-            "example": ["salesforce.com, inc."],
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`",
         },
     )
     standard_id = fields.List(
@@ -220,7 +221,7 @@ class SectionsArgsSchema(Schema):
                 "An unrecognized ID matches nothing. The REST response does not report it; "
                 "the MCP tools list it under interpretation.unrecognized_standard_ids."
             ),
-            "example": ["ma.termination.fee.target", "ma.termination.fee.reverse"],
+            "example": ["ma.termination.fee.target"],
         },
     )
     transaction_price_total = price_bucket_list_field()
@@ -265,7 +266,7 @@ class SectionsArgsSchema(Schema):
         validate=validate_filter_id,
         metadata={
             "description": "Filter to one section UUID.",
-            "example": "5a1c8d11-2ff7-5724-8a7d-26ee05906467",
+            "example": EXAMPLE_SECTION_UUID,
         },
     )
     text_query = fields.Str(

@@ -5,6 +5,7 @@ from typing import TypedDict, cast
 from marshmallow import Schema, fields, validate
 
 from backend.core.pagination import MAX_PAGING_VALUE
+from backend.schemas.examples import EXAMPLE_SECTION_UUID
 from backend.schemas.labels import (
     IndustryLabelsSchema,
     StandardIdLabelsSchema,
@@ -33,7 +34,7 @@ class AgreementArgsSchema(Schema):
                 "Optional section UUID used when redacting anonymous responses to keep a "
                 "focused neighborhood visible."
             ),
-            "example": "5a1c8d11-2ff7-5724-8a7d-26ee05906467",
+            "example": EXAMPLE_SECTION_UUID,
         },
     )
     neighbor_sections = fields.Int(
@@ -167,10 +168,10 @@ class AgreementsBulkArgsSchema(Schema):
         load_default=[],
         metadata={
             "description": (
-                "Taxonomy node IDs. `GET /v1/agreements` answers 400 when this filter is "
-                "present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it."
+                "Taxonomy node IDs, such as `ma.termination.fee.target`. `GET /v1/agreements` "
+                "answers 400 when this filter is present: over REST, use "
+                "`GET /v1/search/agreements`. The MCP tools accept it."
             ),
-            "example": ["ma.termination.fee.target"],
         },
     )
 

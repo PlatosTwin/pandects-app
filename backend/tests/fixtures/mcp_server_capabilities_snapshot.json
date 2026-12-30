@@ -1848,10 +1848,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Taxonomy node IDs. `GET /v1/agreements` answers 400 when this filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it.",
-            "example": [
-              "ma.termination.fee.target"
-            ]
+            "description": "Taxonomy node IDs, such as `ma.termination.fee.target`. `GET /v1/agreements` answers 400 when this filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it."
           },
           "any_counsel": {
             "type": "array",
@@ -2213,11 +2210,7 @@
             "items": {
               "type": "integer"
             },
-            "description": "Agreement filing years to include.",
-            "example": [
-              2022,
-              2023
-            ]
+            "description": "Agreement filing years to include."
           },
           "year_min": {
             "type": [
@@ -2262,20 +2255,14 @@
             "items": {
               "type": "string"
             },
-            "description": "Exact target company names to include.",
-            "example": [
-              "Slack Technologies, Inc."
-            ]
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`"
           },
           "acquirer": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Exact acquirer company names to include.",
-            "example": [
-              "salesforce.com, inc."
-            ]
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`"
           },
           "standard_id": {
             "type": "array",
@@ -2284,8 +2271,7 @@
             },
             "description": "Clause type taxonomy standard IDs (Clause Type in the Search UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy and suggest_clause_families return the same IDs), such as `ma.governing_law`. Parent IDs expand to include descendant taxonomy nodes. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. An unrecognized ID matches nothing. The REST response does not report it; the MCP tools list it under interpretation.unrecognized_standard_ids.",
             "example": [
-              "ma.termination.fee.target",
-              "ma.termination.fee.reverse"
+              "ma.termination.fee.target"
             ]
           },
           "transaction_price_total": {
@@ -2499,7 +2485,7 @@
               "null"
             ],
             "description": "Filter to one section UUID.",
-            "example": "5a1c8d11-2ff7-5724-8a7d-26ee05906467"
+            "example": "062c57c1-f2aa-59d8-9e67-10211ffac76b"
           },
           "text_query": {
             "type": [
@@ -3775,10 +3761,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Taxonomy node IDs. `GET /v1/agreements` answers 400 when this filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it.",
-            "example": [
-              "ma.termination.fee.target"
-            ]
+            "description": "Taxonomy node IDs, such as `ma.termination.fee.target`. `GET /v1/agreements` answers 400 when this filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it."
           },
           "any_counsel": {
             "type": "array",
@@ -4709,7 +4692,7 @@
               "null"
             ],
             "description": "Optional section UUID used when redacting anonymous responses to keep a focused neighborhood visible.",
-            "example": "5a1c8d11-2ff7-5724-8a7d-26ee05906467"
+            "example": "062c57c1-f2aa-59d8-9e67-10211ffac76b"
           },
           "neighbor_sections": {
             "type": "integer",

@@ -9,13 +9,11 @@ paths:
       parameters:
       - in: query
         name: year
-        description: Agreement year filter. Repeat query key for multiple values.
+        description: Agreement year filter. Repeat the query key for multiple values,
+          such as `year=2022&year=2023`.
         schema:
           type: array
           default: []
-          example: &id001
-          - 2022
-          - 2023
           items:
             type: integer
         required: false
@@ -61,12 +59,11 @@ paths:
         required: false
       - in: query
         name: target
-        description: Exact target company names to include.
+        description: Exact target company names to include, such as `Slack Technologies,
+          Inc.`
         schema:
           type: array
           default: []
-          example: &id002
-          - Slack Technologies, Inc.
           items:
             type: string
         required: false
@@ -74,12 +71,11 @@ paths:
         style: form
       - in: query
         name: acquirer
-        description: Exact acquirer company names to include.
+        description: Exact acquirer company names to include, such as `salesforce.com,
+          inc.`
         schema:
           type: array
           default: []
-          example: &id003
-          - salesforce.com, inc.
           items:
             type: string
         required: false
@@ -98,9 +94,8 @@ paths:
         schema:
           type: array
           default: []
-          example: &id004
+          example: &id001
           - ma.termination.fee.target
-          - ma.termination.fee.reverse
           items:
             type: string
         required: false
@@ -431,7 +426,7 @@ paths:
         schema:
           type: string
           default: null
-          example: 5a1c8d11-2ff7-5724-8a7d-26ee05906467
+          example: 062c57c1-f2aa-59d8-9e67-10211ffac76b
           nullable: true
         required: false
       - in: query
@@ -939,14 +934,12 @@ paths:
         required: false
       - in: query
         name: standard_id
-        description: 'Taxonomy node IDs. `GET /v1/agreements` answers 400 when this
-          filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools
-          accept it.'
+        description: 'Taxonomy node IDs, such as `ma.termination.fee.target`. `GET
+          /v1/agreements` answers 400 when this filter is present: over REST, use
+          `GET /v1/search/agreements`. The MCP tools accept it.'
         schema:
           type: array
           default: []
-          example:
-          - ma.termination.fee.target
           items:
             type: string
         required: false
@@ -979,7 +972,7 @@ paths:
           to keep a focused neighborhood visible.
         schema:
           type: string
-          example: 5a1c8d11-2ff7-5724-8a7d-26ee05906467
+          example: 062c57c1-f2aa-59d8-9e67-10211ffac76b
           nullable: true
         required: false
       - in: query
@@ -1025,6 +1018,8 @@ paths:
     parameters:
     - in: path
       name: agreement_uuid
+      description: UUID of the agreement, from a search or a list.
+      example: 0fda38e0-7c88-50ad-ae06-b69ce29d868e
       required: true
       schema:
         type: string
@@ -1049,6 +1044,8 @@ paths:
     parameters:
     - in: path
       name: agreement_uuid
+      description: UUID of the agreement, from a search or a list.
+      example: 0fda38e0-7c88-50ad-ae06-b69ce29d868e
       required: true
       schema:
         type: string
@@ -1062,7 +1059,7 @@ paths:
           to keep a focused neighborhood visible.
         schema:
           type: string
-          example: 5a1c8d11-2ff7-5724-8a7d-26ee05906467
+          example: 062c57c1-f2aa-59d8-9e67-10211ffac76b
           nullable: true
         required: false
       - in: query
@@ -1101,6 +1098,8 @@ paths:
     parameters:
     - in: path
       name: agreement_uuid
+      description: UUID of the agreement, from a search or a list.
+      example: 0fda38e0-7c88-50ad-ae06-b69ce29d868e
       required: true
       schema:
         type: string
@@ -1125,6 +1124,8 @@ paths:
     parameters:
     - in: path
       name: agreement_uuid
+      description: UUID of the agreement, from a search or a list.
+      example: 0fda38e0-7c88-50ad-ae06-b69ce29d868e
       required: true
       schema:
         type: string
@@ -1149,6 +1150,9 @@ paths:
     parameters:
     - in: path
       name: section_uuid
+      description: UUID of the section, from a section search or an agreement's section
+        list.
+      example: 062c57c1-f2aa-59d8-9e67-10211ffac76b
       required: true
       schema:
         type: string
@@ -1172,6 +1176,9 @@ paths:
     parameters:
     - in: path
       name: section_uuid
+      description: UUID of the section, from a section search or an agreement's section
+        list.
+      example: 4bdef534-165d-57b3-80b2-16b1ff93ade5
       required: true
       schema:
         type: string
@@ -1601,11 +1608,11 @@ paths:
       parameters:
       - in: query
         name: year
-        description: Agreement year filter. Repeat query key for multiple values.
+        description: Agreement year filter. Repeat the query key for multiple values,
+          such as `year=2022&year=2023`.
         schema:
           type: array
           default: []
-          example: *id001
           items:
             type: integer
         required: false
@@ -1651,11 +1658,11 @@ paths:
         required: false
       - in: query
         name: target
-        description: Exact target company names to include.
+        description: Exact target company names to include, such as `Slack Technologies,
+          Inc.`
         schema:
           type: array
           default: []
-          example: *id002
           items:
             type: string
         required: false
@@ -1663,11 +1670,11 @@ paths:
         style: form
       - in: query
         name: acquirer
-        description: Exact acquirer company names to include.
+        description: Exact acquirer company names to include, such as `salesforce.com,
+          inc.`
         schema:
           type: array
           default: []
-          example: *id003
           items:
             type: string
         required: false
@@ -1686,7 +1693,7 @@ paths:
         schema:
           type: array
           default: []
-          example: *id004
+          example: *id001
           items:
             type: string
         required: false
@@ -1975,7 +1982,7 @@ paths:
         schema:
           type: string
           default: null
-          example: 5a1c8d11-2ff7-5724-8a7d-26ee05906467
+          example: 062c57c1-f2aa-59d8-9e67-10211ffac76b
           nullable: true
         required: false
       - in: query
