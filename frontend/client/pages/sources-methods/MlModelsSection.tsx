@@ -1,5 +1,6 @@
+import { LazyPart } from "@/components/LazyPart";
 import { SectionHeader } from "@/components/SectionHeader";
-import { Suspense, lazy, type RefObject } from "react";
+import { lazy, type RefObject } from "react";
 import { cn } from "@/lib/utils";
 import { GITHUB_URL } from "@/components/navigation-links";
 import { Card } from "@/components/ui/card";
@@ -134,13 +135,13 @@ export function MlModelsSection({
           </li>
         </ul>
         {metricsData ? (
-          <Suspense
-            fallback={
-              <MetricsSkeleton columns={2} minHeightClass={EXHIBIT_MIN_H} />
-            }
+          <LazyPart
+            name="This table"
+            className={EXHIBIT_MIN_H}
+            fallback={<MetricsSkeleton columns={2} minHeightClass={EXHIBIT_MIN_H} />}
           >
             <LazyExhibitEvalMetrics data={metricsData.exhibit} />
-          </Suspense>
+          </LazyPart>
         ) : (
           <MetricsSkeleton columns={2} minHeightClass={EXHIBIT_MIN_H} />
         )}
@@ -190,13 +191,13 @@ export function MlModelsSection({
           with back matter.
         </p>
         {metricsData ? (
-          <Suspense
-            fallback={
-              <MetricsSkeleton columns={3} minHeightClass={CLASSIFIER_MIN_H} />
-            }
+          <LazyPart
+            name="This table"
+            className={CLASSIFIER_MIN_H}
+            fallback={<MetricsSkeleton columns={3} minHeightClass={CLASSIFIER_MIN_H} />}
           >
             <LazyClassifierEvalMetrics data={metricsData.classifier} />
-          </Suspense>
+          </LazyPart>
         ) : (
           <MetricsSkeleton columns={3} minHeightClass={CLASSIFIER_MIN_H} />
         )}
@@ -237,13 +238,13 @@ export function MlModelsSection({
           </li>
         </ul>
         {metricsData ? (
-          <Suspense
-            fallback={
-              <MetricsSkeleton columns={3} minHeightClass={NER_MIN_H} />
-            }
+          <LazyPart
+            name="This table"
+            className={NER_MIN_H}
+            fallback={<MetricsSkeleton columns={3} minHeightClass={NER_MIN_H} />}
           >
             <LazyNerEvalMetrics data={metricsData.ner} />
-          </Suspense>
+          </LazyPart>
         ) : (
           <MetricsSkeleton columns={3} minHeightClass={NER_MIN_H} />
         )}

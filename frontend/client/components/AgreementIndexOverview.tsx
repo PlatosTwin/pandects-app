@@ -1,9 +1,10 @@
-import { Suspense, lazy, useEffect, useId, useMemo, useState } from "react";
+import { lazy, useEffect, useId, useMemo, useState } from "react";
 import { ChartPanel } from "@/components/ChartPanel";
 import {
   OverviewMetricLabel,
   StageLabel,
 } from "@/components/agreement-index/OverviewTooltips";
+import { LazyPart } from "@/components/LazyPart";
 import { PublishedFiguresNote } from "@/components/PublishedFiguresNote";
 import { EmptyState, ErrorState } from "@/components/StateMessage";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -218,9 +219,7 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
   );
 
   const renderStagedChart = (className?: string) => !hydrated ? <Skeleton className={CHART_HEIGHT_CLASS} /> : (
-    <Suspense
-      fallback={<Skeleton className={CHART_HEIGHT_CLASS} />}
-    >
+    <LazyPart name="This chart" className={CHART_HEIGHT_CLASS}>
       <ProcessingStatusChart
         className={className}
         data={stagedChartData}
@@ -230,7 +229,7 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
         yearRange={stagedYearRange}
         yearTicks={stagedYearTicks}
       />
-    </Suspense>
+    </LazyPart>
   );
 
   const renderStagedSummaryTable = (className?: string) => (
@@ -382,9 +381,7 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
   );
 
   const renderDealTypeChart = (className?: string) => !hydrated ? <Skeleton className={CHART_HEIGHT_CLASS} /> : (
-    <Suspense
-      fallback={<Skeleton className={CHART_HEIGHT_CLASS} />}
-    >
+    <LazyPart name="This chart" className={CHART_HEIGHT_CLASS}>
       <DealTypesChart
         className={className}
         data={dealTypeChartData}
@@ -396,7 +393,7 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
         yearRange={dealTypeYearRange}
         yearTicks={dealTypeYearTicks}
       />
-    </Suspense>
+    </LazyPart>
   );
 
   const renderStageFunnelTable = (className?: string) => (

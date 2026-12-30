@@ -1,5 +1,6 @@
-import { lazy, Suspense, useId, useMemo, useState } from "react";
+import { lazy, useId, useMemo, useState } from "react";
 
+import { LazyPart } from "@/components/LazyPart";
 import { PageShell } from "@/components/PageShell";
 import { ChartDataTable } from "@/components/ChartDataTable";
 import { ChartPanel } from "@/components/ChartPanel";
@@ -259,12 +260,8 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
         ) : chartData.length === 0 ? (
           <EmptyState variant="inline" title="No counsel leaderboard data is available yet." />
         ) : (
-          <Suspense
-            fallback={
-              // Same height as the chart, so it swaps in without a shift.
-              <Skeleton className="h-[260px] w-full sm:h-[320px] lg:h-[380px]" />
-            }
-          >
+          // The same height as the chart, so it swaps in without a shift.
+          <LazyPart name="This chart" className="h-[260px] sm:h-[320px] lg:h-[380px]">
             <CounselLeaderboardChart
               data={chartData}
               percentData={percentData}
@@ -274,7 +271,7 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
               series={chartSeries}
               valueFormatter={formatValue}
             />
-          </Suspense>
+          </LazyPart>
         )}
         {showAnnual && (
           <div className="min-w-0">

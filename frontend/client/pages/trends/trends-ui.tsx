@@ -6,7 +6,6 @@ import {
   SegmentedControl,
   type SegmentedControlOption,
 } from "@/components/ui/segmented-control";
-import { Skeleton } from "@/components/ui/skeleton";
 import { getYearRange } from "@/lib/agreement-index-overview";
 import { SOURCE_SPLIT_LABEL, spansSourceSplit } from "@/lib/chart-palette";
 import type { HeatmapMetric, OwnershipMetric } from "./trends-data";
@@ -62,9 +61,9 @@ export function MetricSwitch<T extends string>({
   );
 }
 
-export function ChartSkeleton({ className = "h-[260px] sm:h-[320px] lg:h-[360px]" }: { className?: string }) {
-  return <Skeleton className={`w-full ${className}`} />;
-}
+/** Height of the area charts. The line chart is shorter. */
+export const AREA_CHART_HEIGHT = "h-[260px] sm:h-[320px] lg:h-[360px]";
+export const LINE_CHART_HEIGHT = "h-[220px] sm:h-[280px] lg:h-[320px]";
 
 /** For a table over all years, which has no year axis for the charts' dashed line. */
 export function SourceSplitNote({ years }: { years: ReadonlyArray<{ year: number }> }) {
