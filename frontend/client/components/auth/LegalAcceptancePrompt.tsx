@@ -4,6 +4,7 @@ import { FocusableButton } from "@/components/ui/focusable-button";
 import { ReferenceLink } from "@/components/ui/reference-link";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { StepTitle } from "@/components/auth/StepTitle";
 import { LegalDiffButton } from "@/components/legal/LegalDiffButton";
 import {
   formatLegalDate,
@@ -157,7 +158,9 @@ export function LegalAcceptancePrompt({
           <LatestVersions />
         ) : (
           <div>
-            <h2 className="text-base font-medium">One more step</h2>
+            <h2 className="text-base font-medium">
+              <StepTitle>One more step</StepTitle>
+            </h2>
             <p className="mt-1 text-sm text-muted-foreground">
               Accept the Pandects terms to finish creating or reactivating the account for{" "}
               <span className="font-medium text-foreground">{email}</span>.

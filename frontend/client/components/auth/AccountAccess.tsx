@@ -7,6 +7,7 @@ import { PageShell } from "@/components/PageShell";
 import { cn } from "@/lib/utils";
 import { eyebrowClassName } from "@/components/ui/eyebrow";
 import { LegalAcceptancePrompt } from "@/components/auth/LegalAcceptancePrompt";
+import { StepTitle } from "@/components/auth/StepTitle";
 import { legalUpdateTitle, type PendingLegalDocument } from "@/lib/legal-history";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -297,9 +298,10 @@ function AccessForm({ signup }: { signup: boolean }) {
   }
 
   const mode = signup ? "signup" : "login";
+  const updateTitle = legal ? legalUpdateTitle(legal.documentsChanged, legal.pendingDocuments) : null;
   return (
     <PageShell
-      title={legal?.documentsChanged ? legalUpdateTitle(true, legal.pendingDocuments) : signup ? "Create account" : "Sign in"}
+      title={updateTitle ? <StepTitle>{updateTitle}</StepTitle> : signup ? "Create account" : "Sign in"}
       description={
         !signup && !legal && status === "anonymous"
           ? "Sign in to Pandects to manage API keys, review usage, and unlock full access."
@@ -359,7 +361,9 @@ function AccessForm({ signup }: { signup: boolean }) {
           <div className="w-full border-t border-border pt-6">
             <div className="grid gap-4">
               <div>
-                <h2 className="text-base font-medium">Check your email</h2>
+                <h2 className="text-base font-medium">
+                  <StepTitle>Check your email</StepTitle>
+                </h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Verify the email for{" "}
                   <span className="font-medium text-foreground">{state.email}</span> to finish

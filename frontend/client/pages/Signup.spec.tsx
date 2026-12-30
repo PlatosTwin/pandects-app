@@ -772,3 +772,33 @@ it.each([
   fireEvent.click(await screen.findByRole("button", { name: "Continue with Google" }));
   expect(api.startZitadelGoogleWebsiteAuth).toHaveBeenLastCalledWith(oauthNext);
 });
+
+it.each([
+  ["login", changedTerms, "Updates to our terms"],
+  ["login", { ...changedTerms, legal_pending_documents: changedTerms.legal_pending_documents.slice(1, 2) }, "Privacy Policy update"],
+  ["login", { status: "legal_required", next_path: "/account", user }, "One more step"],
+  ["login", { status: "verification_required", next_path: "/account", user }, "Check your email"],
+  ["callback", changedTerms, "Updates to our terms"],
+  ["callback", { status: "legal_required", next_path: "/account", user }, "One more step"],
+  ["verify", changedTerms, "Updates to our terms"],
+])("moves the focus and the browser title to the next step (%s, case %#)", async (flow, answer, title) => {
+  document.title = "Sign In | Pandects";
+  api.loginWithPassword.mockResolvedValue(answer);
+  api.completeZitadelWebsiteAuth.mockResolvedValue(answer);
+  api.completeEmailVerification.mockResolvedValue(answer);
+  if (flow === "callback") window.history.replaceState(null, "", "/auth/zitadel/callback?id=i1&token=t1");
+  renderPage({
+    login: "/login", callback: "/auth/zitadel/callback", verify: "/verify-email?user_id=u1&code=123",
+  }[flow]!);
+  if (flow === "login") {
+    fillCredentials();
+    const button = screen.getByRole("button", { name: "Sign in" });
+    button.focus();
+    fireEvent.click(button);
+  }
+  const heading = await screen.findByRole("heading", { name: title });
+  expect(heading.contains(document.activeElement)).toBe(true);
+  expect(document.title).toBe(`${title} | Pandects`);
+  cleanup();
+  expect(document.title).toBe("Sign In | Pandects");
+});

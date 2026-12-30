@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { PageShell } from "@/components/PageShell";
 import { Button } from "@/components/ui/button";
 import { LegalAcceptancePrompt } from "@/components/auth/LegalAcceptancePrompt";
+import { StepTitle } from "@/components/auth/StepTitle";
 import { legalUpdateTitle, type PendingLegalDocument } from "@/lib/legal-history";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import {
@@ -153,6 +154,8 @@ export default function AuthZitadelCallback() {
     }
   };
 
+  const updateTitle =
+    state.kind === "legal" ? legalUpdateTitle(state.documentsChanged, state.pendingDocuments) : null;
   if (recovery) return recovery;
   return (
     <PageShell
@@ -162,7 +165,7 @@ export default function AuthZitadelCallback() {
           ? "Could not sign in"
           : state.kind === "working"
             ? "Signing in…"
-            : legalUpdateTitle(state.documentsChanged, state.pendingDocuments) ?? "Sign in"
+            : updateTitle ? <StepTitle>{updateTitle}</StepTitle> : "Sign in"
       }
       description={state.kind === "working" ? "Completing your account sign-in." : undefined}
     >

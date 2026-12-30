@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from 
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { PageShell } from "@/components/PageShell";
 import { LegalAcceptancePrompt } from "@/components/auth/LegalAcceptancePrompt";
+import { StepTitle } from "@/components/auth/StepTitle";
 import { legalUpdateTitle, type PendingLegalDocument } from "@/lib/legal-history";
 import { NewPasswordForm } from "@/components/auth/NewPasswordForm";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -188,7 +189,7 @@ export default function VerifyEmail() {
     state.kind === "legal" ? legalUpdateTitle(state.documentsChanged, state.pendingDocuments) : null;
   return (
     <PageShell
-      title={updateTitle ?? "Verify your email"}
+      title={updateTitle ? <StepTitle>{updateTitle}</StepTitle> : "Verify your email"}
       description={updateTitle ? undefined : "Completing your Pandects email verification."}
       layout="form"
     >
