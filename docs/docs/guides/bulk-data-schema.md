@@ -23,9 +23,10 @@ the columns, indexes, and relationships.
 
 [Latest SQL dump](https://bulk.pandects.org/dumps/latest.sql.gz) · [SHA-256 checksum](https://bulk.pandects.org/dumps/latest.sql.gz.sha256) · [Release manifest](https://bulk.pandects.org/dumps/latest.json)
 
-We recommend MariaDB 11.8. The `sections.embedding` column uses
-[`VECTOR`](https://mariadb.com/docs/server/reference/sql-structure/vectors/vector),
-which requires MariaDB 11.7.1 or later.
+We recommend MariaDB 11.8. The import needs MariaDB 11.7.1 or later, because
+the `sections.embedding` column has the type
+[`VECTOR`](https://mariadb.com/docs/server/reference/sql-structure/vectors/vector).
+The column is empty.
 
 ### Download, verify, and import
 
@@ -106,7 +107,7 @@ XML conversion of each agreement. The ETL pipeline converts the raw filing into 
 
 ### `sections`
 
-One row per section of each agreement's XML, in document order. This is the main unit of retrieval in the app and API: sections carry the section text, taxonomy labels, and a vector embedding.
+One row per section of each agreement's XML, in document order. This is the main unit of retrieval in the app and API: sections carry the section text and taxonomy labels.
 
 **Primary key**: `section_uuid`
 

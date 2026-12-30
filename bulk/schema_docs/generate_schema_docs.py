@@ -11,6 +11,8 @@ for types/keys/indexes, and writes two generated, checked-in artifacts:
 Fails if any dump table or column lacks a description, or if a description
 refers to a table/column that no longer exists — so schema changes cannot
 reach the public dump undocumented (bulk/push_to_r2.sh runs this script).
+Also fails if a column has no value in any dumped row and table_docs.yml does
+not say so.
 
 Deliberately excludes volatile data (row counts) so the outputs only change
 when the schema or the prose changes.
@@ -29,9 +31,10 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "bulk"))
-from table_lists import read_table_list  # pyright: ignore[reportMissingImports]
+from table_lists import read_row_filters, read_table_list  # pyright: ignore[reportMissingImports]
 
 ALLOWLIST_PATH = REPO_ROOT / "bulk" / "public_tables.txt"
+ROW_FILTERS_PATH = REPO_ROOT / "bulk" / "dump_row_filters.txt"
 TABLE_DOCS_PATH = REPO_ROOT / "bulk" / "schema_docs" / "table_docs.yml"
 DBML_OUT_PATH = REPO_ROOT / "bulk" / "schema_docs" / "pandects.dbml"
 MARKDOWN_OUT_PATH = REPO_ROOT / "docs" / "docs" / "guides" / "bulk-data-schema.md"
@@ -219,6 +222,11 @@ def apply_docs(schema: dict[str, Table], docs: dict[str, object], allowlist: lis
             if column_name not in table.columns:
                 errors.append(f"table_docs.yml documents `{name}.{column_name}`, which does not exist")
 
+    known_columns = {f"{table.name}.{name}" for table in schema.values() for name in table.columns}
+    for name in docs.get("columns_that_can_be_empty") or {}:
+        if name not in known_columns:
+            errors.append(f"columns_that_can_be_empty names `{name}`, which does not exist")
+
     groups = docs.get("groups")
     assert isinstance(groups, list)
     grouped_tables = [name for group in groups for name in group["tables"]]
@@ -237,6 +245,52 @@ def apply_docs(schema: dict[str, Table], docs: dict[str, object], allowlist: lis
             print(f"  - {error}", file=sys.stderr)
         raise SystemExit(1)
     return groups
+
+
+ALWAYS_NULL_RE = re.compile(r"\balways null\b", re.IGNORECASE)
+
+
+def find_undocumented_empty_columns(
+    conn: pymysql.connections.Connection,
+    schema: dict[str, Table],
+    docs: dict[str, object],
+    row_filters: dict[str, str],
+) -> list[str]:
+    """Columns that hold no value in the dump although table_docs.yml promises one.
+
+    A column that is documented as empty is never read, because a scan of the
+    largest table takes about 30 seconds. A few rows settle most of the others.
+    The rest stop at the first value.
+    """
+    can_be_empty = docs.get("columns_that_can_be_empty") or {}
+    assert isinstance(can_be_empty, dict)
+    empty: list[str] = []
+    with conn.cursor() as cur:
+        for table in schema.values():
+            open_columns = [
+                column.name
+                for column in table.columns.values()
+                if column.nullable
+                and not ALWAYS_NULL_RE.search(column.description)
+                and f"{table.name}.{column.name}" not in can_be_empty
+            ]
+            if not open_columns:
+                continue
+            row_filter = row_filters.get(table.name)
+            where = f" WHERE {row_filter}" if row_filter else ""
+            flags = ", ".join(f"`{name}` IS NOT NULL" for name in open_columns)
+            cur.execute(f"SELECT {flags} FROM `{table.name}`{where} LIMIT 200")
+            rows = cur.fetchall()
+            if not rows:
+                continue
+            for position, name in enumerate(open_columns):
+                if any(row[position] for row in rows):
+                    continue
+                condition = f"`{name}` IS NOT NULL" + (f" AND ({row_filter})" if row_filter else "")
+                cur.execute(f"SELECT 1 FROM `{table.name}` WHERE {condition} LIMIT 1")
+                if cur.fetchone() is None:
+                    empty.append(f"{table.name}.{name}")
+    return empty
 
 
 ENUM_RE = re.compile(r"^enum\((.*)\)$")
@@ -418,9 +472,10 @@ def render_markdown(
         "",
         f"[Latest SQL dump]({DUMP_URL}) · [SHA-256 checksum]({CHECKSUM_URL}) · [Release manifest]({MANIFEST_URL})",
         "",
-        "We recommend MariaDB 11.8. The `sections.embedding` column uses",
-        "[`VECTOR`](https://mariadb.com/docs/server/reference/sql-structure/vectors/vector),",
-        "which requires MariaDB 11.7.1 or later.",
+        "We recommend MariaDB 11.8. The import needs MariaDB 11.7.1 or later, because",
+        "the `sections.embedding` column has the type",
+        "[`VECTOR`](https://mariadb.com/docs/server/reference/sql-structure/vectors/vector).",
+        "The column is empty.",
         "",
         "### Download, verify, and import",
         "",
@@ -492,10 +547,22 @@ def main() -> None:
     try:
         schema = introspect(conn, allowlist)
         enforced_refs = fetch_enforced_fk_refs(conn, allowlist)
+        groups = apply_docs(schema, docs, allowlist)
+        empty_columns = find_undocumented_empty_columns(
+            conn, schema, docs, read_row_filters(ROW_FILTERS_PATH)
+        )
     finally:
         conn.close()
-
-    groups = apply_docs(schema, docs, allowlist)
+    if empty_columns:
+        print("These columns are NULL in every dumped row, and table_docs.yml does not say so:", file=sys.stderr)
+        for name in empty_columns:
+            print(f"  - {name}", file=sys.stderr)
+        print(
+            'Fill the column, write "Always NULL" and the reason in its description, '
+            "or add it to columns_that_can_be_empty.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
 
     declared_refs = [str(ref) for ref in docs.get("relationships", [])]
     refs = list(dict.fromkeys(enforced_refs + declared_refs))

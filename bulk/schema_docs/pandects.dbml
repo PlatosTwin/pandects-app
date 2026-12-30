@@ -189,7 +189,7 @@ Table sections {
   section_standard_id longtext [note: 'JSON array of the section-taxonomy `standard_id`s of this section, for example `["ma.mae.definition", "ma.rep.no_conflict"]`: the distinct `ma.*` concepts of its current labels, sorted by id. NULL when the section has no label.']
   section_standard_id_gold_label longtext [note: 'Always NULL. It held the labels of the retired taxonomy; use `section_standard_id`.']
   xml_version int(11) [default: 1, note: 'The `xml.version` this section was extracted from.']
-  embedding vector(1024) [note: '1024-dimension MariaDB VECTOR embedding of the section text, used for semantic search.']
+  embedding vector(1024) [note: 'Always NULL. The column is reserved for a 1024-dimension MariaDB VECTOR embedding of the section text. Pandects does not compute these embeddings, and search in the app, API, and MCP does not use them.']
   gold_label_model gold_label_model [note: 'Always NULL. It named the model behind `section_standard_id_gold_label`.']
 
   indexes {
@@ -206,7 +206,7 @@ Table sections {
     xml_version [name: 'idx_sections_xml_version']
   }
 
-  Note: 'One row per section of each agreement\'s XML, in document order. This is the main unit of retrieval in the app and API: sections carry the section text, taxonomy labels, and a vector embedding.'
+  Note: 'One row per section of each agreement\'s XML, in document order. This is the main unit of retrieval in the app and API: sections carry the section text and taxonomy labels.'
 }
 
 Table clauses {
@@ -276,7 +276,7 @@ Table taxonomy_nodes {
   also_listed_under longtext [note: 'JSON array of other browse-tree nodes where the node also belongs.']
   introduced_in varchar(16) [note: 'Taxonomy release that added the node.']
   deprecated_in varchar(16) [note: 'Taxonomy release that retired the node; NULL while it is in use.']
-  replaced_by longtext [note: 'JSON array of the ids that replace a retired node.']
+  replaced_by longtext [note: 'JSON array of the ids that replace a retired node; NULL while the node is in use.']
   release varchar(16) [not null, note: 'Taxonomy release that this row was written from.']
   synced_at datetime [not null, note: 'When the row was last written (UTC).']
 

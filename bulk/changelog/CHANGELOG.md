@@ -11,7 +11,7 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-82 changes: 2 breaking, 41 notable, 39 minor.
+83 changes: 2 breaking, 41 notable, 40 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
@@ -19,7 +19,7 @@ the MCP surface. Machine-readable version:
 | Data | – | 1 | – | 1 |
 | API | 1 | 15 | 12 | 28 |
 | MCP | 1 | 17 | 15 | 33 |
-| Docs | – | 1 | 6 | 7 |
+| Docs | – | 1 | 7 | 8 |
 | Pipeline | – | 7 | 5 | 12 |
 
 ### Breaking (2)
@@ -220,7 +220,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (39)
+### Minor (40)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -353,6 +353,12 @@ the MCP surface. Machine-readable version:
   agreements.status is NULL in about half of the rows. These agreements come from the original corpus, which did not need the check that the column records, and they are served like the others. To select the agreements that the site and the API serve, join agreement_index_summary. agreements.verified is NULL in every row, and the columns that copy or count it are NULL or 0. The descriptions of paginated, gated, metadata, deal_status, and the xml status columns also say what NULL means. The data did not change.
 
   **Tables:** `agreements`, `xml`, `latest_sections_search`, `summary_data`, `agreement_index_summary`
+
+- **Docs:** The bulk schema says that sections.embedding is empty.
+
+  The schema described the column as an embedding used for semantic search. It is NULL in every row, and no search in the app, the API, or MCP uses it. The column stays, and its VECTOR type still needs MariaDB 11.7.1 or later. A release now stops if a column has no value in any row and the schema does not say so. The data did not change.
+
+  **Tables:** `sections`
 
 - **Pipeline:** Release checks reject section labels without a matching section and agreement in the search index.
 
