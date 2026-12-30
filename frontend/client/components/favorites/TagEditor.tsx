@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Tag as TagIcon, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import { Input } from "@/components/ui/input";
 import {
   Popover,
@@ -9,6 +10,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useToast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/api/client";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { type FavoriteTag, type TagColor } from "@/lib/favorites-api";
 import { CatalogStatus } from "./CatalogStatus";
@@ -46,6 +48,7 @@ export function TagEditor({
     null,
   );
   const [deleting, setDeleting] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     ensureTagsLoaded();
@@ -65,10 +68,10 @@ export function TagEditor({
       const tag = await createTag(name, newColor);
       onTagChange(tag, true);
       setNewName("");
-    } catch {
+    } catch (error) {
       toast({
         title: "Couldn't create tag",
-        description: "Please try again.",
+        description: errorMessage(error, "Please try again."),
         variant: "destructive",
       });
     } finally {
@@ -86,10 +89,10 @@ export function TagEditor({
       // Deleting a tag already detaches it from every saved favorite.
       onTagDeleted(tag.id);
       setTagPendingDelete(null);
-    } catch {
+    } catch (error) {
       toast({
         title: "Couldn't delete tag",
-        description: "Please try again.",
+        description: errorMessage(error, "Please try again."),
         variant: "destructive",
       });
     } finally {
@@ -112,6 +115,7 @@ export function TagEditor({
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button
+            ref={trigger}
             type="button"
             variant="outline"
             size="sm"
@@ -193,16 +197,16 @@ export function TagEditor({
                 onChange={setNewColor}
                 buttonClassName="sm:h-5 sm:w-5"
               />
-              <Button
+              <FocusableButton
                 type="button"
                 size="sm"
                 className="ml-auto h-11 gap-1 px-3 text-xs sm:h-7 sm:px-2"
                 onClick={() => void handleCreate()}
-                disabled={creating || !newName.trim()}
+                inactive={creating || !newName.trim()}
               >
                 <Plus className="h-3 w-3" />
                 Create
-              </Button>
+              </FocusableButton>
             </div>
           </div>
         </PopoverContent>
@@ -221,6 +225,7 @@ export function TagEditor({
         confirmLabel="Delete tag"
         pending={deleting}
         onConfirm={() => void handleConfirmDeleteTag()}
+        returnFocus={() => trigger.current}
       />
     </div>
   );

@@ -568,7 +568,8 @@ fi
 # ── 0. Regenerate Public Schema Docs ────────────────────────────
 # Keeps bulk/schema_docs/pandects.dbml and the docs-site schema page in sync
 # with what this dump actually contains. Fails (and aborts the push) if a
-# dumped table/column is missing a description in table_docs.yml.
+# dumped table/column is missing a description in table_docs.yml, or if a
+# column has no value in any dumped row and table_docs.yml does not say so.
 echo "📖 [0/4] Regenerating public schema docs..."
 if ! "$PYTHON_BIN" -c "import pymysql, yaml" 2>/dev/null; then
     echo "⚠️  Schema-docs dependencies not found. Installing..."

@@ -2378,9 +2378,22 @@ export interface components {
         };
         FavoriteUpdate: {
             note?: string | null;
+            /** @description The saved note that the edit in `note` started from. When the saved note is no longer this one, the update is refused with 409 `note_conflict`. Leave it out to skip the check. */
+            base_note?: string | null;
             project_id?: string | null;
         };
         FavoriteResponse: {
+            favorite: components["schemas"]["Favorite"];
+        };
+        FavoriteNoteConflict: {
+            /**
+             * @description Stable snake_case machine code, for example `not_found`, `validation_error`, or `rate_limited`.
+             * @example not_found
+             */
+            error: string;
+            /** @description Human-readable explanation; wording may change. */
+            message: string;
+            /** @description The favorite as it is saved now. */
             favorite: components["schemas"]["Favorite"];
         };
         FavoriteDeletedResponse: {
@@ -4383,6 +4396,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FavoriteResponse"];
+                };
+            };
+            /** @description The saved note is not `base_note` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FavoriteNoteConflict"];
                 };
             };
             default: components["responses"]["DEFAULT_ERROR"];

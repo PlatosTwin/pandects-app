@@ -5,6 +5,7 @@ import { linkKey, type NavGroup } from "@/components/navigation-links";
 import { trackEvent } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
 import type { MenuProps } from "./DeferredMenu";
+import { useFocusAfterVisit } from "./use-focus-after-visit";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,10 +21,11 @@ export default function NavigationGroup({
   onOpenChange,
 }: MenuProps & { group: NavGroup }) {
   const { pathname } = useLocation();
+  const focusAfterVisit = useFocusAfterVisit();
   return (
     <DropdownMenu modal={false} open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-52 rounded-lg">
+      <DropdownMenuContent align="start" className="w-52 rounded-lg" {...focusAfterVisit}>
         {group.links.map((link) => {
           const active = link.kind === "internal" && pathname === link.to;
           return (

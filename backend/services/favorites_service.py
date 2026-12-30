@@ -26,6 +26,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from backend.services.filtering import agreement_is_public_eligible_expr
 from backend.models.main_db import clause_section_join_condition, year_from_filing_date_value
 from backend.core.deps import AccessContextProtocol, UserLikeProtocol
+from backend.core.runtime_utils import utc_isoformat
 from backend.services.agreements.metadata import to_float_or_none
 from backend.services.taxonomy_service import standard_id_labels
 
@@ -64,6 +65,14 @@ class FavoritesError(Exception):
         self.message: str = message
 
 
+class NoteConflictError(Exception):
+    """The saved note is not the one the edit started from. Carries the current favorite."""
+
+    def __init__(self, favorite: Any) -> None:
+        super().__init__("The note was changed somewhere else.")
+        self.favorite: Any = favorite
+
+
 def db_session(deps: FavoritesDeps) -> Any:
     return cast(Any, deps.db).session
 
@@ -93,8 +102,8 @@ def serialize_favorite(
         "note": fav.note,
         "context": context,
         "tags": tags or [],
-        "created_at": fav.created_at.isoformat() if fav.created_at else None,
-        "updated_at": fav.updated_at.isoformat() if fav.updated_at else None,
+        "created_at": utc_isoformat(fav.created_at) if fav.created_at else None,
+        "updated_at": utc_isoformat(fav.updated_at) if fav.updated_at else None,
     }
 
 
@@ -107,8 +116,8 @@ def serialize_favorite_minimal(fav: Any) -> dict[str, object]:
         "item_uuid": fav.item_uuid,
         "note": fav.note,
         "context": fav.context,
-        "created_at": fav.created_at.isoformat() if fav.created_at else None,
-        "updated_at": fav.updated_at.isoformat() if fav.updated_at else None,
+        "created_at": utc_isoformat(fav.created_at) if fav.created_at else None,
+        "updated_at": utc_isoformat(fav.updated_at) if fav.updated_at else None,
     }
 
 
@@ -119,7 +128,7 @@ def serialize_project(project: Any) -> dict[str, object]:
         "color": project.color,
         "is_default": bool(project.is_default),
         "sort_order": project.sort_order,
-        "created_at": project.created_at.isoformat() if project.created_at else None,
+        "created_at": utc_isoformat(project.created_at) if project.created_at else None,
     }
 
 
@@ -128,7 +137,7 @@ def serialize_tag(tag: Any) -> dict[str, object]:
         "id": tag.id,
         "name": tag.name,
         "color": tag.color,
-        "created_at": tag.created_at.isoformat() if tag.created_at else None,
+        "created_at": utc_isoformat(tag.created_at) if tag.created_at else None,
     }
 
 
@@ -698,13 +707,33 @@ def upsert_favorite(
     return fav, created
 
 
+def _save_note_if_unchanged(
+    deps: FavoritesDeps, fav: Any, *, note: str | None, base_note: str | None
+) -> bool:
+    """Save ``note`` in one statement, but only over ``base_note``.
+
+    The database checks and writes the row together, so two saves cannot both
+    pass. A note that already has the new text also passes: the client may
+    repeat a save whose answer it never received.
+
+    The note text is the version. ``updated_at`` would refuse good saves,
+    because tag and project changes move it too.
+    """
+    favorite = cast(Any, deps.Favorite)
+    saved = favorite.query.filter(
+        favorite.id == fav.id,
+        favorite.note.is_not_distinct_from(base_note) | favorite.note.is_not_distinct_from(note),
+    ).update({"note": note}, synchronize_session=False)
+    return bool(saved)
+
+
 def update_favorite(
     deps: FavoritesDeps, *, user_id: str, favorite_id: str, data: dict[str, object]
 ) -> Any:
+    """Change the note, the project, or both. Raises ``NoteConflictError`` and
+    changes nothing when ``base_note`` is given and is not the saved note."""
     fav = _owned_favorite(deps, user_id=user_id, favorite_id=favorite_id)
-    if "note" in data:
-        note_val = data.get("note")
-        fav.note = note_val.strip() if isinstance(note_val, str) and note_val.strip() else None
+    session = db_session(deps)
     if "project_id" in data:
         project_id = data.get("project_id")
         if project_id is None:
@@ -717,8 +746,18 @@ def update_favorite(
                 raise FavoritesError(404, "Project not found.")
             fav.project_id = project.id
         ensure_favorite_project_assignment(deps, favorite_id=fav.id, project_id=fav.project_id)
+    if "note" in data:
+        note_val = data.get("note")
+        note = note_val.strip() if isinstance(note_val, str) and note_val.strip() else None
+        if "base_note" not in data:
+            fav.note = note
+        elif not _save_note_if_unchanged(
+            deps, fav, note=note, base_note=cast("str | None", data["base_note"]) or None
+        ):
+            session.rollback()
+            raise NoteConflictError(_owned_favorite(deps, user_id=user_id, favorite_id=favorite_id))
     fav.updated_at = deps._utc_now()
-    db_session(deps).commit()
+    session.commit()
     return fav
 
 

@@ -2,7 +2,7 @@
 import { createElement, type ComponentProps } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { SearchPagination } from "./SearchPagination";
 
@@ -91,11 +91,43 @@ describe("SearchPagination", () => {
     const { props } = renderPagination();
     fireEvent.change(jumpInput(), { target: { value: "99" } });
     fireEvent.keyDown(jumpInput(), { key: "Enter" });
-    expect(props.onPageChange).toHaveBeenLastCalledWith(20);
+    expect(props.onPageChange).toHaveBeenLastCalledWith(20, false);
 
     fireEvent.change(jumpInput(), { target: { value: "" } });
     fireEvent.blur(jumpInput());
     expect(jumpInput().value).toBe("5");
+  });
+
+  it.each([
+    ["Tab", 3, "6", "Previous page", "Previous page"],
+    ["Tab", 3, "1", "Previous page", "Page 1"],
+    ["Shift+Tab", 3, "6", "Results per page", "Results per page"],
+  ])("gives focus back to the control that %s reached from page %i to %s", (_, from, typed, reached, expected) => {
+    const { rerender } = renderPagination({ currentPage: from });
+    // The first Previous button is the phone layout's, which a desktop browser does not show.
+    const control = (name: string) => screen.getAllByLabelText(name).at(-1)!;
+    jumpInput().focus();
+    fireEvent.change(jumpInput(), { target: { value: typed } });
+    control(reached).focus();
+    rerender({ currentPage: from, isLoading: true });
+    // A browser drops focus from a control that turns inert. jsdom keeps it.
+    control(reached).blur();
+    expect(document.activeElement).toBe(document.body);
+    rerender({ currentPage: Number(typed), hasPrev: typed !== "1" });
+    expect(document.activeElement).toBe(control(expected));
+  });
+
+  it("leaves focus alone when the user moved on while the page loaded", () => {
+    const { rerender } = renderPagination();
+    const elsewhere = document.body.appendChild(document.createElement("input"));
+    onTestFinished(() => elsewhere.remove());
+    jumpInput().focus();
+    fireEvent.change(jumpInput(), { target: { value: "6" } });
+    screen.getAllByLabelText("Previous page").at(-1)!.focus();
+    rerender({ isLoading: true });
+    elsewhere.focus();
+    rerender({ currentPage: 6 });
+    expect(document.activeElement).toBe(elsewhere);
   });
 
   it("follows the current page when it changes elsewhere", () => {

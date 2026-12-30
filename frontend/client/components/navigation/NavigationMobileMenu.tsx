@@ -1,6 +1,7 @@
 import { Link, useLocation } from "react-router-dom";
 import { Fragment, memo, type ReactNode } from "react";
 import type { MenuProps } from "./DeferredMenu";
+import { useFocusAfterVisit } from "./use-focus-after-visit";
 import { cn } from "@/lib/utils";
 import { trackEvent } from "@/lib/analytics";
 import {
@@ -53,6 +54,7 @@ function SheetSection({ heading, children }: { heading: string; children: ReactN
 function NavigationMobileMenuComponent({ trigger, open, onOpenChange }: MenuProps) {
   const location = useLocation();
   const { user, logout } = useNavAuth();
+  const focusAfterVisit = useFocusAfterVisit();
   const isActive = (link: NavLinkItem) =>
     link.kind === "internal" && location.pathname === link.to;
 
@@ -83,7 +85,7 @@ function NavigationMobileMenuComponent({ trigger, open, onOpenChange }: MenuProp
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetTrigger asChild>{trigger}</SheetTrigger>
-      <SheetContent side="right" className="w-[min(320px,100vw)] max-w-full p-0">
+      <SheetContent side="right" className="w-[min(320px,100vw)] max-w-full p-0" {...focusAfterVisit}>
         <div className="flex h-full flex-col overflow-y-auto overscroll-contain scroll-pt-20">
           <SheetHeader className="sticky top-0 shrink-0 border-b bg-background p-4 text-left">
             <div className="flex items-center gap-3">

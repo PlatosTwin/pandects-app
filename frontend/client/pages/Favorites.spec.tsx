@@ -25,6 +25,8 @@ vi.mock("@/lib/favorites-api", async (importOriginal) => ({
   patchFavorite: vi.fn(),
   patchTag: vi.fn(),
   deleteFavorite: vi.fn(),
+  deleteProject: vi.fn(),
+  deleteTag: vi.fn(),
   favoritesExists: vi.fn(),
   getFavoriteTags: vi.fn(async () => []),
   listTags: vi.fn(async () => []),
@@ -36,6 +38,7 @@ vi.mock("@/components/favorites/api", () => ({
   fetchSectionDetailsBatch: vi.fn(async () => ({})),
 }));
 
+import { ApiError } from "@/lib/api/client";
 import * as favoritesApi from "@/lib/favorites-api";
 import { fetchAgreementMetadataBatch } from "@/components/favorites/api";
 import { StarButton } from "@/components/StarButton";
@@ -160,6 +163,145 @@ describe("Favorites page", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(write).toHaveBeenCalledOnce());
     expect(write.mock.calls[0].at(-1)).toMatchObject({ name: "日本" });
+  });
+
+  it.each([
+    { kind: "project", open: ["Edit project Work"], write: api.patchProject, id: "p1", picker: 0 },
+    { kind: "tag", open: ["Open tag manager", "Edit tag Work"], write: api.patchTag, id: "t", picker: -1 },
+  ])("sends only the changed $kind field, so an older tab cannot undo a rename", async ({ open, write, id, picker }) => {
+    const label = { name: "Work", color: "blue", created_at: null } as const;
+    const project = { ...label, id: "p1", sort_order: 0, is_default: true };
+    api.listFavorites.mockResolvedValue([fav({})]);
+    api.listFavoriteProjects.mockResolvedValueOnce([project]);
+    api.listTags.mockResolvedValueOnce([{ ...label, id: "t" }]);
+    api.patchProject.mockResolvedValue({ ...project, name: "Renamed", color: "teal" });
+    api.patchTag.mockResolvedValue({ ...label, id: "t", name: "Renamed", color: "teal" });
+    await renderPage();
+    for (const name of open) fireEvent.click(await screen.findByRole("button", { name }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(write).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: open.at(-1) }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Use teal color" }).at(picker)!);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(write).toHaveBeenCalledExactlyOnceWith(id, { color: "teal" }));
+  });
+
+  it.each([
+    { title: "Couldn't create project", open: [], field: "New project name", write: api.createProject },
+    { title: "Couldn't update project", open: ["Edit project Work"], field: "Project name for Work", write: api.patchProject },
+    { title: "Couldn't create tag", open: ["Add tags"], field: "New tag name", write: api.createTag },
+    { title: "Couldn't create tag", open: ["Apply/remove tags"], field: "New bulk tag name", write: api.createTag },
+    { title: "Couldn't update tag", open: ["Open tag manager", "Edit tag Review"], field: "Tag name for Review", write: api.patchTag },
+    { title: "Couldn't delete project", open: ["Delete project Work", "Delete project"], write: api.deleteProject },
+    { title: "Couldn't delete tag", open: ["Open tag manager", "Delete tag Review", "Delete tag"], write: api.deleteTag },
+    { title: "Couldn't delete tag", open: ["Add tags", "Delete tag Review", "Delete tag"], write: api.deleteTag },
+    { title: "Couldn't remove favorite", open: ["Remove favorite", "Remove from favorites"], write: api.deleteFavorite },
+  ])("gives the server's reason: $title ($open)", async ({ title, open, field, write }) => {
+    const project = { id: "p1", name: "Work", color: "blue", sort_order: 0, is_default: true, created_at: null } as const;
+    api.listFavorites.mockResolvedValue([fav({})]);
+    api.listFavoriteProjects.mockResolvedValueOnce([project, { ...project, id: "p2", name: "Other" }]);
+    api.listTags.mockResolvedValueOnce([{ id: "t", name: "Review", color: "blue" }]);
+    const reason = "A project with that name already exists.";
+    write.mockRejectedValueOnce(new ApiError({ status: 409, message: reason }));
+    await renderPage();
+    if (field === "New bulk tag name") fireEvent.click(screen.getByLabelText("Select all visible favorites"));
+    for (const name of open) fireEvent.click(await screen.findByRole("button", { name }));
+    if (field) {
+      const input = screen.getByLabelText(field);
+      fireEvent.change(input, { target: { value: "Taken" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+    }
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({ title, description: reason, variant: "destructive" }));
+  });
+
+  it.each([
+    { action: "Create", field: "New project name", open: [], write: api.createProject },
+    { action: "Save", field: "Project name for Work", open: ["Edit project Work"], write: api.patchProject },
+    { action: "Create", field: "New tag name", open: ["Add tags"], write: api.createTag },
+    { action: "Create", field: "New bulk tag name", open: ["Apply/remove tags"], write: api.createTag },
+    { action: "Save", field: "Tag name for Review", open: ["Open tag manager", "Edit tag Review"], write: api.patchTag },
+    { action: "Apply", open: ["Apply/remove tags", "Review"], write: api.bulkUpdateFavoriteTags },
+    { action: "Remove", open: ["Apply/remove tags", "Review"], write: api.bulkUpdateFavoriteTags },
+    { action: "Delete tag", open: ["Open tag manager", "Delete tag Review"], write: api.deleteTag },
+    { action: "Remove from favorites", open: ["Remove favorite"], write: api.deleteFavorite },
+    { action: "Save", field: /^Note for/, open: ["Edit note"], write: api.patchFavorite },
+  ])("keeps focus on $action while it runs and sends it once ($field$open)", async ({ action, field, open, write }) => {
+    const project = { id: "p1", name: "Work", color: "blue", sort_order: 0, is_default: true, created_at: null } as const;
+    api.listFavorites.mockResolvedValue([fav({})]);
+    api.listFavoriteProjects.mockResolvedValueOnce([project]);
+    api.listTags.mockResolvedValueOnce([{ id: "t", name: "Review", color: "blue" }]);
+    write.mockReset().mockReturnValueOnce(new Promise<never>(() => {}));
+    await renderPage();
+    if (open[0] === "Apply/remove tags") fireEvent.click(screen.getByLabelText("Select all visible favorites"));
+    for (const name of open) fireEvent.click(await screen.findByRole("button", { name }));
+    if (field) fireEvent.change(await screen.findByRole("textbox", { name: field }), { target: { value: "New" } });
+    const button = screen.getAllByRole("button", { name: action }).at(-1)!;
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(write).toHaveBeenCalledOnce());
+    expect(button).toHaveProperty("disabled", false);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(button);
+    fireEvent.click(button);
+    expect(write).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { after: "saving a note", open: ["Edit note"], field: /^Note for/, press: "Save", target: "Edit note" },
+    { after: "canceling a note", open: ["Edit note"], field: /^Note for/, press: "Cancel", target: "Edit note" },
+    { after: "renaming a project", open: ["Edit project Work"], field: "Project name for Work", press: "Save", target: "Edit project Work" },
+    { after: "renaming a tag", open: ["Open tag manager", "Edit tag Review"], field: "Tag name for Review", press: "Save", target: "Edit tag Review" },
+    { after: "deleting a tag", open: ["Open tag manager", "Delete tag Review"], press: "Delete tag", target: /tag manager$/ },
+    { after: "deleting a tag in the editor", open: ["Add tags", "Delete tag Review"], press: "Delete tag", target: "Add tags" },
+    { after: "deleting a project", open: ["Delete project Work"], press: "Delete project", target: /^All projects/ },
+  ])("returns focus to a sensible control after $after", async ({ open, field, press, target }) => {
+    const project = { id: "p1", name: "Work", color: "blue", sort_order: 0, is_default: true, created_at: null } as const;
+    const tag = { id: "t", name: "Review", color: "blue", created_at: null } as const;
+    api.listFavorites.mockResolvedValue([fav({})]);
+    api.listFavoriteProjects.mockResolvedValueOnce([project, { ...project, id: "p2", name: "Other" }]);
+    api.listTags.mockResolvedValueOnce([tag]);
+    api.patchFavorite.mockReset().mockResolvedValue({ favorite: fav({ note: "Work" }) });
+    api.patchProject.mockResolvedValue(project);
+    api.patchTag.mockResolvedValue(tag);
+    api.deleteTag.mockReset().mockResolvedValue(undefined);
+    api.deleteProject.mockReset().mockResolvedValue({ deleted: true, reassigned_to_project_id: "p2", moved: 0 });
+    await renderPage();
+    for (const name of open) {
+      const button = await screen.findByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+    }
+    if (field) fireEvent.change(await screen.findByRole("textbox", { name: field }), { target: { value: "Changed" } });
+    const button = screen.getAllByRole("button", { name: press }).at(-1)!;
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: target })));
+  });
+
+  it("moves focus to a neighbor after removing a row, and to the page after the last one", async () => {
+    api.listFavorites.mockResolvedValue(["a", "b", "c"].map(id => fav({ id, item_uuid: id })));
+    api.deleteFavorite.mockReset().mockResolvedValue(undefined);
+    const main = document.createElement("main");
+    main.tabIndex = -1;
+    document.body.append(main);
+    await renderPage();
+    const remove = async (index: number) => {
+      const button = screen.getAllByRole("button", { name: "Remove favorite" })[index];
+      button.focus();
+      fireEvent.click(button);
+      const confirm = await screen.findByRole("button", { name: "Remove from favorites" });
+      confirm.focus();
+      fireEvent.click(confirm);
+    };
+    const [, second, third] = screen.getAllByRole("button", { name: "Remove favorite" });
+    await remove(0);
+    await waitFor(() => expect(document.activeElement).toBe(second));
+    await remove(1);
+    await waitFor(() => expect(document.activeElement).toBe(second));
+    expect(third.isConnected).toBe(false);
+    await remove(0);
+    await waitFor(() => expect(document.activeElement).toBe(main));
+    main.remove();
   });
 
   it("returns to the same project, type, filters and row after opening an agreement", async () => {
@@ -395,7 +537,7 @@ describe("Favorites page", () => {
       tags_by_favorite: Object.fromEntries(ids.map(id => [id, [tag]])),
     });
     api.bulkUpdateFavoriteTags.mockResolvedValueOnce(response(["a", "b"]))
-      .mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce(response(["c"]));
+      .mockRejectedValueOnce(new Error("The server is busy.")).mockResolvedValueOnce(response(["c"]));
     const client = await renderPage();
     fireEvent.click(screen.getByLabelText("Select all visible favorites"));
     fireEvent.click(screen.getByText("Apply/remove tags"));
@@ -405,7 +547,7 @@ describe("Favorites page", () => {
     expect(await screen.findByText("1 selected")).toBeTruthy();
     await finishRefresh();
     expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({
-      description: "Updated 2 of 3 favorites. Retry the remaining selection.",
+      description: "The server is busy. Updated 2 of 3 favorites. Retry the remaining selection.",
     }));
     const tagCounts = () => client.getQueryData<Favorite[]>(["favorites", "list", "u1"])?.map(f => f.tags.length);
     expect(tagCounts()).toEqual([1, 1, 0]);
@@ -566,7 +708,7 @@ describe("Favorites page", () => {
     });
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Note for Acme" }), { key: "Enter" });
     expect(await screen.findByText("Reviewed")).toBeTruthy();
-    expect(api.patchFavorite).toHaveBeenCalledWith("excerpt", { note: "Reviewed" });
+    expect(api.patchFavorite).toHaveBeenCalledWith("excerpt", { note: "Reviewed", base_note: "Compare" });
     fireEvent.click(screen.getByRole("button", { name: "Remove favorite" }));
     expect(screen.getByRole("alertdialog").textContent).toContain("Saved excerpts");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));

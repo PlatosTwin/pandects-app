@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -71,7 +72,7 @@ export function CreateApiKeyDialog({
               placeholder="e.g. laptop, CI, research"
               autoComplete="off"
               autoFocus
-              disabled={apiKeysPending}
+              readOnly={apiKeysPending}
             />
           </div>
           <DialogFooter>
@@ -83,9 +84,9 @@ export function CreateApiKeyDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={apiKeysPending}>
+            <FocusableButton type="submit" inactive={apiKeysPending}>
               {apiKeysPending ? "Creating…" : "Create key"}
-            </Button>
+            </FocusableButton>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -175,14 +176,15 @@ export function RevokeApiKeyDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={apiKeysPending}>Cancel</AlertDialogCancel>
-          <Button
+          <FocusableButton
             type="button"
             variant="destructive"
-            disabled={apiKeysPending || !revokeTargetKey}
+            disabled={!revokeTargetKey}
+            inactive={apiKeysPending}
             onClick={() => void confirmRevokeKey()}
           >
             Revoke key
-          </Button>
+          </FocusableButton>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -234,14 +236,15 @@ export function PermanentDeleteApiKeyDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={apiKeysPending}>Cancel</AlertDialogCancel>
-          <Button
+          <FocusableButton
             type="button"
             variant="destructive"
-            disabled={apiKeysPending || !permanentDeleteTargetKey}
+            disabled={!permanentDeleteTargetKey}
+            inactive={apiKeysPending}
             onClick={() => void confirmPermanentDeleteKey()}
           >
             Delete key
-          </Button>
+          </FocusableButton>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

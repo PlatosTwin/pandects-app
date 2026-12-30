@@ -10,6 +10,7 @@ import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
 import { parseAgreementOrigin } from "@/lib/agreement-links";
 import { sanitizeAnalyticsPath } from "@/lib/analytics";
 import { useSavedExcerpts } from "@/hooks/use-saved-excerpts";
+import { ApiError } from "@/lib/api/client";
 import * as api from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
 import SavedExcerpts from "./SavedExcerpts";
@@ -286,7 +287,7 @@ describe("Saved excerpts", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
     fireEvent.change(search, { target: { value: "" } });
     expect(screen.getAllByRole("textbox")[1]).toHaveProperty("readOnly", true);
-    await waitFor(() => expect(api.patchFavorite).toHaveBeenCalledExactlyOnceWith("f1", { note: "Revised" }));
+    await waitFor(() => expect(api.patchFavorite).toHaveBeenCalledExactlyOnceWith("f1", { note: "Revised", base_note: "Compare dates" }));
     reject(new Error("offline"));
     expect(await screen.findAllByRole("alert")).toHaveLength(2);
     fireEvent.click(screen.getByRole("radio", { name: "By date" }));
@@ -311,15 +312,65 @@ describe("Saved excerpts", () => {
     expect(screen.getByRole("textbox")).toHaveProperty("readOnly", false);
     onlineManager.setOnline(true);
     fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
-    expect(await screen.findByText("Reviewed")).toBeTruthy();
-    expect(api.patchFavorite).toHaveBeenCalledWith("f1", { note: "Reviewed" });
+    expect(await screen.findByText("Reviewed", { ignore: "textarea" })).toBeTruthy();
+    expect(api.patchFavorite).toHaveBeenCalledWith("f1", { note: "Reviewed", base_note: "Compare dates" });
     expect(client.getQueryData(keys.favorites.list("reader"))).toEqual([updated]);
 
     fireEvent.click(screen.getByRole("button", { name: "Edit note" }));
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "  " } });
     fireEvent.click(screen.getByRole("button", { name: "Save note" }));
     expect(await screen.findByRole("button", { name: "Add note" })).toBeTruthy();
-    expect(api.patchFavorite).toHaveBeenLastCalledWith("f1", { note: null });
+    expect(api.patchFavorite).toHaveBeenLastCalledWith("f1", { note: null, base_note: "Reviewed" });
+  });
+
+  it.each(["Save note", "Cancel"])("keeps both notes in view after a refused save, then settles on %s", async (choice) => {
+    vi.mocked(api.patchFavorite)
+      .mockRejectedValueOnce(new ApiError({
+        message: "The note was changed somewhere else.", status: 409, code: "note_conflict",
+        bodyText: JSON.stringify({ favorite: { ...excerpt, note: "From the other tab" } }),
+      }))
+      .mockResolvedValueOnce({ favorite: { ...excerpt, note: "Mine, edited" } });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit note" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Mine" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("From the other tab");
+    expect(screen.getByRole("textbox")).toHaveProperty("value", "Mine");
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Mine, edited" } });
+    expect(screen.getByRole("alert").textContent).toContain("From the other tab");
+    fireEvent.click(screen.getByRole("button", { name: choice }));
+    expect(await screen.findByText(choice === "Cancel" ? "From the other tab" : "Mine, edited")).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(vi.mocked(api.patchFavorite).mock.calls.slice(1)).toEqual(choice === "Cancel" ? [] : [
+      ["f1", { note: "Mine, edited", base_note: "From the other tab" }],
+    ]);
+  });
+
+  it("saves again without a warning when the newer note is this tab's own, whose answer was lost", async () => {
+    vi.mocked(api.patchFavorite)
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockRejectedValueOnce(new ApiError({
+        message: "The note was changed somewhere else.", status: 409, code: "note_conflict",
+        bodyText: JSON.stringify({ favorite: { ...excerpt, note: "First" } }),
+      }))
+      .mockResolvedValueOnce({ favorite: { ...excerpt, note: "First, then more" } });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit note" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "First " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "First, then more" } });
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    expect(await screen.findByText("First, then more", { ignore: "textarea" })).toBeTruthy();
+    expect(vi.mocked(api.patchFavorite).mock.calls.at(-1)).toEqual(
+      ["f1", { note: "First, then more", base_note: "First" }],
+    );
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit note" })));
+    // The user can have scrolled on while the save ran.
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+    focus.mockRestore();
   });
 
   it("requires confirmation and removes the favorite only after the server succeeds", async () => {

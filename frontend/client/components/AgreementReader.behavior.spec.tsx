@@ -530,7 +530,7 @@ describe("AgreementReader excerpts", () => {
     mocks.patchFavorite.mockResolvedValue({ favorite: { ...saved, note: "Keep this draft" } });
     click("Save note");
     expect(await screen.findByText("Keep this draft")).toBeTruthy();
-    expect(mocks.patchFavorite).toHaveBeenCalledExactlyOnceWith("fav", { note: "Keep this draft" });
+    expect(mocks.patchFavorite).toHaveBeenCalledExactlyOnceWith("fav", { note: "Keep this draft", base_note: "Old note" });
   });
 
   it("opens All excerpts through the router so a note draft stays in the current account", async () => {
@@ -639,7 +639,7 @@ describe("AgreementReader excerpts", () => {
     mocks.patchFavorite.mockResolvedValue({ favorite: { ...input, id: "fav", agreement_uuid: "A", note: "Revised" } });
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Note for Front matter" }), { key: "Enter" });
     await screen.findByText("Revised");
-    expect(mocks.patchFavorite).toHaveBeenCalledWith("fav", { note: "Revised" });
+    expect(mocks.patchFavorite).toHaveBeenCalledWith("fav", { note: "Revised", base_note: null });
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     expect(mocks.deleteFavorite).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole("button", { name: "Delete excerpt" }));
@@ -984,7 +984,7 @@ describe("AgreementReader excerpts", () => {
       expect(screen.getByRole("textbox")).toHaveProperty("value", combined);
       mocks.patchFavorite.mockResolvedValue({ favorite: { ...savedAccess, note: combined } });
       fireEvent.click(screen.getByRole("button", { name: "Save note" }));
-      await waitFor(() => expect(mocks.patchFavorite).toHaveBeenCalledExactlyOnceWith("existing", { note: combined }));
+      await waitFor(() => expect(mocks.patchFavorite).toHaveBeenCalledExactlyOnceWith("existing", { note: combined, base_note: "Original note" }));
     } else {
       expect(screen.getByText("Original note")).toBeTruthy();
     }
@@ -1048,7 +1048,7 @@ describe("AgreementReader excerpts", () => {
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Revised" } });
     fireEvent.click(screen.getByRole("button", { name: "Save note" }));
     await screen.findByText("Revised");
-    expect(mocks.patchFavorite).toHaveBeenCalledExactlyOnceWith("fav", { note: "Revised" });
+    expect(mocks.patchFavorite).toHaveBeenCalledExactlyOnceWith("fav", { note: "Revised", base_note: "Check the filing" });
     expect(mocks.upsertFavorite).toHaveBeenCalledOnce();
     expect(client.getQueryData(queryKey)).toMatchObject([
       { id: "fav", note: "Revised", agreement_uuid: "A" }, { id: "other" },
