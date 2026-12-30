@@ -94,14 +94,6 @@ function buildJsonLd({ origin, canonical, pageType, pageName, pageDescription })
     url: siteUrl,
     publisher: { "@id": organizationId },
     description: ROUTE_DEFINITION_BY_PATH.get("/").description,
-    potentialAction: {
-      "@type": "SearchAction",
-      target: {
-        "@type": "EntryPoint",
-        urlTemplate: `${siteUrl}search?q={search_term_string}`,
-      },
-      "query-input": "required name=search_term_string",
-    },
   };
 
   const graph = [organization, website];
