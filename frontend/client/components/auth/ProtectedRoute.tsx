@@ -1,19 +1,25 @@
 import { Fragment, type ReactNode } from "react";
 import { createPath, Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/use-auth";
-import { safeNextPath } from "@/lib/auth-next";
+import { PROVIDER_NEXT_KEY, safeNextPath } from "@/lib/auth-next";
+import { readSessionStorage } from "@/lib/storage";
 import { Button } from "@/components/ui/button";
 
-/** Home and the sign-in pages are no place to return to. */
+/** Home and the sign-in pages (group 1) are no place to return to. */
 const NO_RETURN = /^\/(login|signup|reset-password|verify-email|auth)?([/?#]|$)/;
 
 /**
  * Where to send a guest who pressed "Sign in" on `from`. The server accepts a
  * fragment only for search and agreements (`safe_next_path`), and otherwise
- * drops the whole path.
+ * drops the whole path. A sign-in page passes on its own destination.
  */
 function returnPath(from: unknown): string | null {
-  if (typeof from !== "string" || NO_RETURN.test(from)) return null;
+  if (typeof from !== "string") return null;
+  const [noReturn, signInPage] = NO_RETURN.exec(from) ?? [];
+  // The address of the provider callback does not name the destination.
+  if (signInPage === "auth") return readSessionStorage(PROVIDER_NEXT_KEY);
+  if (signInPage) return new URL(from, window.location.origin).searchParams.get("next");
+  if (noReturn) return null;
   return /^\/(search|agreements)\b/.test(from) ? from : from.replace(/#.*/, "");
 }
 
