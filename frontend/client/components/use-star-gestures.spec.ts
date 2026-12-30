@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DOUBLE_CLICK_MS, TOUCH_LONG_PRESS_MS, useStarGestures } from "./use-star-gestures";
 
-function mouse(detail = 1) {
-  return { detail, preventDefault: vi.fn(), stopPropagation: vi.fn() } as unknown as React.MouseEvent;
+function mouse(detail = 1, currentTarget = document.body) {
+  return { detail, currentTarget, preventDefault: vi.fn(), stopPropagation: vi.fn() } as unknown as React.MouseEvent;
 }
 function pointer(pointerType: string) {
   return { pointerType, stopPropagation: vi.fn() } as unknown as React.PointerEvent;
@@ -22,11 +22,12 @@ function key(k: string, shiftKey = false) {
 function setup(signedIn = true) {
   const onSingleClick = vi.fn();
   const onOpenEditor = vi.fn();
+  const onLeave = vi.fn();
   const onSignInRequired = vi.fn();
   const { result, unmount } = renderHook(() =>
-    useStarGestures({ signedIn, onSingleClick, onOpenEditor, onSignInRequired }),
+    useStarGestures({ signedIn, onSingleClick, onOpenEditor, onLeave, onSignInRequired }),
   );
-  return { g: () => result.current, onSingleClick, onOpenEditor, onSignInRequired, unmount };
+  return { g: () => result.current, onSingleClick, onOpenEditor, onLeave, onSignInRequired, unmount };
 }
 
 beforeEach(() => {
@@ -117,11 +118,12 @@ describe("useStarGestures", () => {
     expect(onSingleClick).not.toHaveBeenCalled();
   });
 
-  it("clears its timers on unmount", () => {
-    const { g, onSingleClick, unmount } = setup();
-    act(() => g().onClick(mouse()));
+  it.each([true, false])("clears its timers on unmount, and passes a waiting click on only when the star is gone (still there: %s)", there => {
+    const { g, onSingleClick, onLeave, unmount } = setup();
+    act(() => g().onClick(mouse(1, there ? document.body : document.createElement("button"))));
     unmount();
     vi.advanceTimersByTime(DOUBLE_CLICK_MS);
     expect(onSingleClick).not.toHaveBeenCalled();
+    expect(onLeave).toHaveBeenCalledTimes(there ? 0 : 1);
   });
 });

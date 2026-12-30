@@ -77,6 +77,27 @@ describe("reader index anchor contract", () => {
   });
 });
 
+it("counts every use of a term when the index hides some of them", () => {
+  const payload = structuredClone(expected.payload);
+  const anchors = collectTextAnchors(parseXMLContent(xml));
+  const full = buildReaderOverlay(indexFrom(payload), anchors).useCounts;
+  const key = Object.keys(payload.uses)[0];
+  payload.uses = { [key]: payload.uses[key] };
+  for (const term of payload.terms) term.use_count = full.get(term.id) ?? 0;
+  const overlay = buildReaderOverlay({ ...indexFrom(payload), is_redacted: true }, anchors);
+  for (const term of payload.terms) expect(overlay.useCounts.get(term.id) ?? 0).toBe(full.get(term.id) ?? 0);
+  expect([...overlay.rangesByKey.keys()].filter((k) => overlay.rangesByKey.get(k)!.some((r) => r.kind === "term")))
+    .toEqual([key]);
+});
+
+it.each([["Acquired Companies", "Acquired Company’s"], ["Parties", "Party's"], ["NZ", "NZ’s"]])(
+  "counts the possessive of one of the %s as a use", (term, used) => {
+    const anchors = collectTextAnchors(parseXMLContent(`<document><body><section uuid="s"><text>The ${used} assets</text></section></body></document>`));
+    const index = { ...indexFrom(expected.payload), terms: [{ id: 1, term, confidence: "high", decls: [] }],
+      uses: { "s/0": [[4, 4 + used.length, 1]] }, xrefs: [] } as ReaderIndex;
+    expect(buildReaderOverlay(index, anchors).useCounts.get(1)).toBe(1);
+  });
+
 describe("declaration and subsection anchors", () => {
   const anchors = collectTextAnchors(parseXMLContent(xml));
 
@@ -114,6 +135,16 @@ describe("excerpt", () => {
     expect(result.text.startsWith("word")).toBe(true);
     expect(result.truncated).toBe(true);
     expect(result.text.length).toBeLessThanOrEqual(50);
+  });
+
+  it("starts at a word and marks the cut when the sentence starts too far back", () => {
+    const text = `${"incorporated ".repeat(40)}the “Effective Time”. After.`;
+    for (let from = 400; from < 414; from++) {
+      expect(excerpt(text, from).text).toMatch(/^…incorporated (incorporated )+the “Effective Time”\. After\.$/);
+    }
+    expect(excerpt("x".repeat(900), 400, 50).text).toBe(`…${"x".repeat(50)}`);
+    // Nothing is cut when the text itself starts there.
+    expect(excerpt(text, 290).text.startsWith("incorporated")).toBe(true);
   });
 });
 
