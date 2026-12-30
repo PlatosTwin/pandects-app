@@ -73,7 +73,7 @@ describe("EntityIntel", () => {
     show();
     const table = screen.getByRole("table");
     expect(within(table).getByText("Not reported")).toBeTruthy();
-    fireEvent.click(screen.getByRole("radio", { name: "As target 1" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Target 1" }));
     expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(2);
     expect(within(screen.getByRole("table")).getByText("Parent Co")).toBeTruthy();
   });

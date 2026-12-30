@@ -37,8 +37,13 @@
 }
 
 .intel-rankings {
+  /* The grid reaches into the gutter as one, so its panels keep their gap. */
+  --rankings-bleed: clamp(10px, 2.6vw, 24px);
   display: grid;
   gap: 1.5rem;
+  margin-inline: calc(-1 * var(--rankings-bleed));
+
+  > .chart-panel { margin-inline: 0; }
 
   @media (width >= 48rem) {
     grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));

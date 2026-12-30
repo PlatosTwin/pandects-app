@@ -19,7 +19,7 @@ export function EntityRanking({
   const most = Math.max(...rows.map((row) => row.deal_count));
   return (
     <section className="chart-panel flex flex-col" aria-label={title}>
-      <h2 className="text-base font-semibold leading-tight">{title}</h2>
+      <h2 className="text-xl font-[580] leading-tight tracking-[-0.035em]">{title}</h2>
       <p className="mt-1 text-xs text-muted-foreground">
         {total > rows.length ? `Top ${rows.length} of ${formatCount(total)}, by deals` : "By deals"}
       </p>

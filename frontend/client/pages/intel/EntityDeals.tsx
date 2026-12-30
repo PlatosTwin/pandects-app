@@ -9,7 +9,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { buildAgreementHref } from "@/lib/agreement-links";
 import { formatCompactCurrencyValue, formatCount, formatEnumValue } from "@/lib/format-utils";
-import { ROLE_LABELS, type Role } from "./labels";
+import type { Role } from "./labels";
 
 const PAGE_SIZE = 25;
 
@@ -51,7 +51,6 @@ export function EntityDeals({ profile }: { profile: EntityProfile }) {
   const [shown, setShown] = useState(PAGE_SIZE);
   const onPhone = useIsMobile();
   const location = useLocation();
-  const labels = ROLE_LABELS[profile.kind];
   const bothRoles = profile.target_count > 0 && profile.acquirer_count > 0;
   const deals = sortDeals(
     filter === "all" ? profile.deals : profile.deals.filter((deal) => deal.roles.includes(filter)),
@@ -113,8 +112,8 @@ export function EntityDeals({ profile }: { profile: EntityProfile }) {
             onValueChange={(next) => { setFilter(next); setShown(PAGE_SIZE); }}
             options={[
               { value: "all", label: `All ${formatCount(profile.deal_count)}` },
-              { value: "target", label: `${labels.target} ${formatCount(profile.target_count)}` },
-              { value: "acquirer", label: `${labels.acquirer} ${formatCount(profile.acquirer_count)}` },
+              { value: "target", label: `Target ${formatCount(profile.target_count)}` },
+              { value: "acquirer", label: `Acquirer ${formatCount(profile.acquirer_count)}` },
             ]}
           />
         ) : null}

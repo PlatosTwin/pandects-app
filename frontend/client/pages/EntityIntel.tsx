@@ -21,6 +21,9 @@ function isKind(value: string | undefined): value is EntityKind {
   return value === "company" || value === "firm";
 }
 
+/** Ends a list of names with one period, also when the last name brings its own. */
+const sentence = (text: string) => (text.endsWith(".") ? text : `${text}.`);
+
 function NoProfile() {
   return (
     <StatusPage
@@ -165,7 +168,7 @@ function ProfileBody({ profile }: { profile: EntityProfile }) {
           </>
         ) : (
           <>
-            Counted from deals that print this name: {profile.printed_names.join("; ")}. Parents,
+            Counted from deals that print this name: {sentence(profile.printed_names.join("; "))} Parents,
             subsidiaries, and merger vehicles under other names are not included.
           </>
         )}{" "}
