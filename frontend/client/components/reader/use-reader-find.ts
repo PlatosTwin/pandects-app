@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { useFindInDocument } from "@/components/reader/use-find-in-document";
 import { clearTop } from "@/lib/scroll";
@@ -23,6 +23,9 @@ interface UseReaderFindOptions {
  */
 export function useReaderFind({ containerRef, topOffset, matchDockRef, panelRef, contentKey }: UseReaderFindOptions) {
   const [findOpen, setFindOpen] = useState(false);
+  // A common word can mark thousands of paragraphs. Show or hide the panel
+  // first, then redraw them.
+  const textFindOpen = useDeferredValue(findOpen);
   const findInputRef = useRef<HTMLInputElement>(null);
   const findButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -32,7 +35,7 @@ export function useReaderFind({ containerRef, topOffset, matchDockRef, panelRef,
     matchDockRef,
     panelRef,
     contentKey,
-    enabled: findOpen,
+    enabled: textFindOpen,
   });
 
   // Jumps land below the panel where it floats over the text, so the section
@@ -94,6 +97,8 @@ export function useReaderFind({ containerRef, topOffset, matchDockRef, panelRef,
 
   return {
     findOpen,
+    /** `findOpen` as the document shows it, which can lag in a long agreement. */
+    textFindOpen,
     /** Where the text starts being visible, with the panel open or closed. */
     textTop: Math.max(topOffset, panelBottom),
     find,

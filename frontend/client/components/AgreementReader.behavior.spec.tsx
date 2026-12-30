@@ -431,6 +431,32 @@ describe("AgreementReader excerpts", () => {
     expect(screen.queryByRole("list", { name: "Highlighted terms" })).toBeNull();
   });
 
+  it("leaves the page in place when a kept term is opened, until the first step", async () => {
+    renderReader("/agreements/A");
+    await documentRendered();
+    const field = { name: "Find in agreement" };
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    fireEvent.change(await screen.findByRole("searchbox", field), { target: { value: "the" } });
+    await screen.findByText(/^1 of \d+$/);
+    fireEvent.click(screen.getByRole("button", { name: "Add term" }));
+    fireEvent.change(screen.getByRole("searchbox", field), { target: { value: "Access" } });
+    await screen.findByText("1 of 2");
+    fireEvent.click(screen.getByRole("button", { name: "Close find" }));
+    scrollTo.mockClear();
+    // Every match is out of view from here on.
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 5000, 10, 10));
+    fireEvent.click(screen.getByRole("button", { name: "Edit the" }));
+    const status = await screen.findByText(/^1 of \d+$/);
+    expect(scrollTo).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole("searchbox", field), { key: "Enter" });
+    expect(scrollTo).toHaveBeenCalledOnce();
+    expect(status.textContent).toMatch(/^1 of/);
+    fireEvent.keyDown(screen.getByRole("searchbox", field), { key: "Enter" });
+    expect(status.textContent).toMatch(/^2 of/);
+    rect.mockRestore();
+  });
+
   it("restores links and folding under kept terms, and keeps the place for the next open", async () => {
     renderReader("/agreements/A");
     await documentRendered();
@@ -1589,6 +1615,33 @@ describe("AgreementReader match stepping", () => {
     expect(y).toBeGreaterThan(TOPS.s52);
     expect(hitY).toBeGreaterThan(LANDING_OFFSET);
     expect(hitY).toBeLessThan(window.innerHeight / 2);
+  });
+
+  it.each([
+    { term: "shall", left: ["Company", "act"], covered: [] },
+    { term: "Company", left: ["act"], covered: ["Company"] },
+    { term: "pany shall", left: ["Com", "act"], covered: ["pany", " shall"] },
+  ])("keeps the search's marks and its arrows beside the kept term $term", async ({ term, left, covered }) => {
+    mocks.matches = { sectionUuids: ["s52", "s53"] };
+    renderReader("/agreements/A", "s52", "/search?q=company+act&match=any_terms");
+    await documentRendered();
+    await waitFor(() => expect(scrollTops().length).toBeGreaterThan(0));
+    const landed = scrollTops()[0];
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const input = await screen.findByRole("searchbox", { name: "Find in agreement" });
+    fireEvent.change(input, { target: { value: term } });
+    await screen.findByText(/^1 of \d+$/);
+    expect(document.querySelector("mark.search-hit")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close find" }));
+    const text = (selector: string) => Array.from(document.querySelectorAll('[data-section-uuid="s52"] ' + selector), mark => mark.textContent);
+    expect(text("mark.search-hit")).toEqual(left);
+    expect(text("mark[data-search-hit]")).toEqual(covered);
+    fireEvent.click(screen.getByRole("button", { name: "Next matched section" }));
+    await waitFor(() => expect(scrollTops()).toContain(TOPS.s53 - LANDING_OFFSET));
+    scrollTo.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Previous matched section" }));
+    await waitFor(() => expect(scrollTops().length).toBeGreaterThan(0));
+    if (!covered.length) expect(scrollTops().at(-1)).toBe(landed);
   });
 
   it("ignores a dormant keyword in tax mode", async () => {

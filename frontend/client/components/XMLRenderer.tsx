@@ -15,9 +15,9 @@ import {
 import { createSectionMatcher, mapTextHits, markedSlice, type SectionHits } from "@/components/reader/search-highlights";
 import {
   buildFindPatterns,
-  findMark,
+  combineHits,
   findRanges,
-  renderFindRanges,
+  readerMark,
   type FindHit,
   type FindPattern,
   type FindTerm,
@@ -52,11 +52,13 @@ interface XMLRendererProps {
   showBodyOnly?: boolean;
   /**
    * Find-in-document terms, selected term first. Every hit in rendered text and headings is
-   * wrapped in `<mark data-find-hit>`; collapsed sections render expanded
-   * while a query is active so every hit is in the DOM.
+   * wrapped in `<mark data-find-hit>`.
    */
   findTerms?: readonly FindTerm[];
-  /** While the panel is open, sections stay unfolded and find marks replace links. */
+  /**
+   * While the panel is open, sections render expanded so every hit is in the
+   * DOM, and find marks replace links and the originating search's marks.
+   */
   findOpen?: boolean;
   /** Keyword search marks are distinct from the reader's own Find results. */
   searchPattern?: RegExp | null;
@@ -280,9 +282,9 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
   } = props;
 
   if (node.type === "text") {
-    const marks = hits?.get(node);
     const text = anchorText(node.content);
-    const rendered = marks ? markedSlice(text, marks) : renderFindRanges(text, findHitNodes.get(node));
+    const marks = combineHits(findHitNodes.get(node), hits?.get(node));
+    const rendered = markedSlice(text, marks, 0, text.length, readerMark);
     return (
       <span
         className={cn(
@@ -349,10 +351,8 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     );
     if (ranges && first?.type === "text") {
       const text = anchorText(first.content);
-      const found = findHitNodes.get(first);
-      const slice: TextSlice = found?.length
-        ? (start, end) => markedSlice(text, found, start, end, findMark)
-        : (start, end) => markedSlice(text, hits?.get(first), start, end);
+      const marks = combineHits(findHitNodes.get(first), hits?.get(first));
+      const slice: TextSlice = (start, end) => markedSlice(text, marks, start, end, readerMark);
       const rendered = renderOverlayText(text, ranges, overlay!, termMode, slice);
       return (
         <div className={paragraph} data-anchor={anchor}>
@@ -818,7 +818,7 @@ export function XMLRenderer({
     onToggleCollapse: toggleCollapse,
     findPatterns,
     findOpen,
-    matchSection: findPatterns ? null : matchSection,
+    matchSection: findPatterns && findOpen ? null : matchSection,
     findHitNodes,
     matchedSectionUuids: matchedSectionUuids ?? EMPTY_SET,
     currentMatchUuid,

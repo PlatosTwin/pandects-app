@@ -40,16 +40,18 @@ function isDuplicate(term: FindTerm, terms: FindTerm[]) {
   return !!query && terms.some((other) => other.id !== term.id && normalize(other.query) === query);
 }
 
+/** Returns false when the hit is in view already. */
 function scrollHitIntoView(element: HTMLElement, topOffset: number, bottomOffset: number, panel?: HTMLElement | null) {
   const rect = element.getBoundingClientRect();
   const { top, bottom } = readerViewport(clearTop(rect, topOffset, panel), bottomOffset);
   const visible = rect.top >= top + HIT_MARGIN && rect.bottom <= bottom - HIT_MARGIN;
-  if (visible) return;
+  if (visible) return false;
   // Put the hit a third of the way down the area below the sticky chrome.
   const target = window.scrollY + rect.top - top - Math.max(0, bottom - top) / 3;
   // Jump, as browsers do. During a smooth scroll the next match can look
   // visible on its way past, and a second Enter would leave it off screen.
   window.scrollTo({ top: Math.max(0, target), behavior: "instant" });
+  return true;
 }
 
 /** The input edits one term. The other terms stay highlighted while typing. */
@@ -133,6 +135,10 @@ export function useFindInDocument({
   const current = useRef<HTMLElement[]>([]);
   const topOffsetRef = useRef(topOffset);
   const cursor = useRef({ key: "", index: -1 });
+  const wasEnabled = useRef(enabled);
+  // Opening the panel to edit a term leaves the page where it is. The first
+  // step then goes to the current match, in case it is out of view.
+  const unseen = useRef(false);
 
   useEffect(() => {
     topOffsetRef.current = topOffset;
@@ -156,6 +162,10 @@ export function useFindInDocument({
     current.current = [];
   }, []);
 
+  const reveal = useCallback((hit: HTMLElement) => scrollHitIntoView(
+    hit, topOffsetRef.current, matchDockRef?.current?.offsetHeight ?? 0, panelRef?.current,
+  ), [matchDockRef, panelRef]);
+
   const moveTo = useCallback((hits: HTMLElement[][], index: number, scroll: boolean) => {
     const fragments = hits[index] ?? [];
     const hit = fragments[0];
@@ -168,14 +178,16 @@ export function useFindInDocument({
         ? old
         : { key, count: hits.length, index },
     );
-    if (scroll && hit) scrollHitIntoView(hit, topOffsetRef.current, matchDockRef?.current?.offsetHeight ?? 0, panelRef?.current);
-  }, [key, matchDockRef, panelRef, unmark]);
+    if (scroll && hit) reveal(hit);
+  }, [key, reveal, unmark]);
 
   // Count the selected term in the rendered document. Observe expansion,
   // body-only view changes and term changes that reuse existing mark nodes.
   useEffect(() => {
     // Sections fold again while the panel is closed. Keep the position, since
     // the count would drop with the matches inside them.
+    let opening = enabled && !wasEnabled.current;
+    wasEnabled.current = enabled;
     if (!enabled) return unmark();
     const container = containerRef.current;
     if (!container || !key) {
@@ -196,7 +208,9 @@ export function useFindInDocument({
           return rect.top >= top + HIT_MARGIN;
         }));
       } else if (index >= hits.length) index = 0;
-      moveTo(hits, index, initial);
+      unseen.current = opening && initial;
+      moveTo(hits, index, initial && !opening);
+      opening = false;
     };
     const observer = new MutationObserver(sync);
     observer.observe(container, {
@@ -214,6 +228,10 @@ export function useFindInDocument({
     if (isPending) return;
     const hits = getHits();
     if (!hits.length) return;
+    const current = hits[cursor.current.index]?.[0];
+    const first = unseen.current;
+    unseen.current = false;
+    if (first && delta === 1 && current && reveal(current)) return;
     moveTo(hits, (cursor.current.index + delta + hits.length) % hits.length, true);
   };
 

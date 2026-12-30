@@ -48,7 +48,7 @@ export function FindTerms({ terms, onEdit, onRemove, findButtonRef }: FindTermsP
         </li>
       ))}
       {hidden.length > 0 && (
-        <li className="reader-find-chip">
+        <li className="reader-find-chip flex-none">
           <button
             type="button"
             aria-label={`Show ${hidden.length} more`}

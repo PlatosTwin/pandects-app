@@ -152,6 +152,7 @@ export function AgreementReader({
   // ---- Find in agreement ----------------------------------------------------
   const {
     findOpen,
+    textFindOpen,
     textTop,
     find,
     openFind,
@@ -536,7 +537,7 @@ export function AgreementReader({
                   )}
                   showBodyOnly={showBodyOnly}
                   findTerms={find.appliedTerms}
-                  findOpen={findOpen}
+                  findOpen={textFindOpen}
                   readingOptions={readingOptions}
                   searchPattern={searchPattern}
                   matchedSectionUuids={matchedSet}

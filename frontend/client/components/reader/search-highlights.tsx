@@ -58,7 +58,7 @@ export function mapTextHits<T extends Hit>(nodes: XMLNode[], match: (text: strin
   return hits;
 }
 
-function searchMark(_hit: Hit, from: number, content: string) {
+export function searchMark(_hit: Hit, from: number, content: string) {
   return <mark key={from} className="search-hit">{content}</mark>;
 }
 
