@@ -69,6 +69,10 @@ export function useFindInDocument({
   const [settled, setSettled] = useState(terms);
   const [isRendering, startTransition] = useTransition();
   const nextId = useRef(FIRST_TERM.id + 1);
+  // Opening the panel leaves the page where it is, so the first step goes to the
+  // current match if that is out of view. Typing or choosing a term in the open
+  // panel scrolls as usual.
+  const unseen = useRef(false);
   const activeTerm = terms.find((term) => term.id === activeId)!;
   const duplicate = isDuplicate(activeTerm, terms);
   const canAdd = !!activeTerm.query.trim() && !duplicate;
@@ -91,11 +95,13 @@ export function useFindInDocument({
     const color = findColorNames.find((color) => !terms.some((term) => term.color === color))
       ?? findColorNames[terms.length % findColorNames.length];
     const id = nextId.current++;
+    unseen.current = false;
     commit([...terms, { id, query: "", color }], id);
   };
 
   const selectTerm = (id: number) => {
     if (id === activeId) return;
+    if (enabled) unseen.current = false;
     // Discard an unfinished or duplicate draft when returning to another term.
     commit(canAdd ? terms : terms.filter((term) => term.id !== activeId), id);
   };
@@ -136,9 +142,6 @@ export function useFindInDocument({
   const topOffsetRef = useRef(topOffset);
   const cursor = useRef({ key: "", index: -1 });
   const wasEnabled = useRef(enabled);
-  // Opening the panel to edit a term leaves the page where it is. The first
-  // step then goes to the current match, in case it is out of view.
-  const unseen = useRef(false);
 
   useEffect(() => {
     topOffsetRef.current = topOffset;
@@ -186,9 +189,12 @@ export function useFindInDocument({
   useEffect(() => {
     // Sections fold again while the panel is closed. Keep the position, since
     // the count would drop with the matches inside them.
-    let opening = enabled && !wasEnabled.current;
-    wasEnabled.current = enabled;
-    if (!enabled) return unmark();
+    if (!enabled) {
+      if (wasEnabled.current) unseen.current = true;
+      wasEnabled.current = false;
+      return unmark();
+    }
+    wasEnabled.current = true;
     const container = containerRef.current;
     if (!container || !key) {
       moveTo([], -1, false);
@@ -208,9 +214,7 @@ export function useFindInDocument({
           return rect.top >= top + HIT_MARGIN;
         }));
       } else if (index >= hits.length) index = 0;
-      unseen.current = opening && initial;
-      moveTo(hits, index, initial && !opening);
-      opening = false;
+      moveTo(hits, index, initial && !unseen.current);
     };
     const observer = new MutationObserver(sync);
     observer.observe(container, {
@@ -223,7 +227,7 @@ export function useFindInDocument({
     return () => observer.disconnect();
   }, [containerRef, contentKey, enabled, getHits, key, moveTo, panelRef, unmark]);
 
-  const isPending = terms !== settled || isRendering || tally.key !== key;
+  const isPending = !enabled || terms !== settled || isRendering || tally.key !== key;
   const step = (delta: 1 | -1) => {
     if (isPending) return;
     const hits = getHits();
@@ -249,7 +253,10 @@ export function useFindInDocument({
     removeTerm,
     settle,
     reset,
-    setQuery: (query: string) => updateTerm({ query }),
+    setQuery: (query: string) => {
+      unseen.current = false;
+      updateTerm({ query });
+    },
     setColor: (color: FindColor) => updateTerm({ color }),
     next: () => step(1),
     previous: () => step(-1),

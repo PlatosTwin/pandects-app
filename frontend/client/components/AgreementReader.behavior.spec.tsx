@@ -432,7 +432,7 @@ describe("AgreementReader excerpts", () => {
     expect(screen.queryByRole("list", { name: "Highlighted terms" })).toBeNull();
   });
 
-  it("leaves the page in place when a kept term is opened, until the first step", async () => {
+  it.each(["at once", "after a new color", "after closing again"])("leaves the page in place when a kept term is opened, until a step %s", async (when) => {
     renderReader("/agreements/A");
     await documentRendered();
     const field = { name: "Find in agreement" };
@@ -448,13 +448,22 @@ describe("AgreementReader excerpts", () => {
     const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect")
       .mockReturnValue(new DOMRect(0, 5000, 10, 10));
     fireEvent.click(screen.getByRole("button", { name: "Edit the" }));
-    const status = await screen.findByText(/^1 of \d+$/);
+    await screen.findByText(/^1 of \d+$/);
+    if (when === "after a new color") {
+      fireEvent.keyDown(screen.getByRole("button", { name: /^Highlight color/ }), { key: "ArrowDown" });
+      fireEvent.click(await screen.findByRole("menuitemradio", { name: "Violet" }));
+    } else if (when === "after closing again") {
+      fireEvent.keyDown(screen.getByRole("searchbox", field), { key: "Escape" });
+      fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    }
+    await screen.findByText(/^1 of \d+$/);
     expect(scrollTo).not.toHaveBeenCalled();
-    fireEvent.keyDown(screen.getByRole("searchbox", field), { key: "Enter" });
+    const step = () => fireEvent.keyDown(screen.getByRole("searchbox", field), { key: "Enter" });
+    step();
     expect(scrollTo).toHaveBeenCalledOnce();
-    expect(status.textContent).toMatch(/^1 of/);
-    fireEvent.keyDown(screen.getByRole("searchbox", field), { key: "Enter" });
-    expect(status.textContent).toMatch(/^2 of/);
+    expect(screen.getByText(/^1 of \d+$/)).toBeTruthy();
+    step();
+    expect(screen.getByText(/^2 of \d+$/)).toBeTruthy();
     rect.mockRestore();
   });
 
