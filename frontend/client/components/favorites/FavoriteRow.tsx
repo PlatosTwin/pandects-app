@@ -17,6 +17,7 @@ import { updateFavoriteInLists } from "./update-favorite-in-lists";
 import { TagPill } from "@/components/favorites/TagPill";
 import { useTaxonomy } from "@/hooks/use-taxonomy";
 import { useToast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/api/client";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { indexClauseTypeLabels } from "@/lib/clause-type-index";
 import { cn } from "@/lib/utils";
@@ -104,8 +105,8 @@ export function FavoriteRow({
     try {
       await deleteFavorite(fav.item_type, fav.item_uuid, fav.id);
       updateFavoriteInLists(client, userId, fav, null);
-    } catch {
-      toast({ title: "Couldn't remove favorite", variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Couldn't remove favorite", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setRowBusy(false);
     }

@@ -14,6 +14,7 @@ import { useFavorites } from "@/contexts/FavoritesContext";
 import { CatalogStatus } from "./CatalogStatus";
 import { isNameSubmitKey } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/api/client";
 import { type TagColor } from "@/lib/favorites-api";
 
 export function BulkTagActions({
@@ -54,10 +55,10 @@ export function BulkTagActions({
         prev.includes(tag.id) ? prev : [...prev, tag.id],
       );
       setNewName("");
-    } catch {
+    } catch (error) {
       toast({
         title: "Couldn't create tag",
-        description: "Please try again.",
+        description: errorMessage(error, "Please try again."),
         variant: "destructive",
       });
     } finally {

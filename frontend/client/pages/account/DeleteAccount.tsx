@@ -13,6 +13,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/api/client";
 import { deleteAccount } from "@/lib/auth-api";
 
 type DeleteAccountCardProps = {
@@ -110,7 +111,7 @@ export function DeleteAccountDialog({
                 logout();
                 navigate("/");
               } catch (err) {
-                toast({ title: "Delete failed", description: String(err) });
+                toast({ title: "Delete failed", description: errorMessage(err, "Please try again.") });
               } finally {
                 setDeletePending(false);
               }

@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { toast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/api/client";
 import type { ApiKeySummary } from "@/lib/auth-types";
 import { Trash2 } from "lucide-react";
 import { formatDate } from "@/lib/format-utils";
@@ -70,7 +71,7 @@ export function ApiKeysCard({
               setApiKeysPending(true);
               reloadAccountData()
                 .catch((err) => {
-                  toast({ title: "Failed to refresh", description: String(err) });
+                  toast({ title: "Failed to refresh", description: errorMessage(err, "Please try again.") });
                 })
                 .finally(() => setApiKeysPending(false));
             }}

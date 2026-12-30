@@ -55,6 +55,7 @@ let calls: string[];
 let failKeys: boolean;
 let failCreate: boolean;
 let failUsage: boolean;
+let failDelete: boolean;
 let keysBody: typeof KEYS;
 let queryClient: QueryClient;
 
@@ -77,6 +78,10 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
   } else if (url.startsWith("/v1/auth/usage")) {
     if (failUsage) status = 500;
     body = failUsage ? { error: "usage_down", message: "Usage is down" } : USAGE;
+  }
+  if (url.endsWith("/v1/auth/account/delete") && failDelete) {
+    status = 503;
+    body = { error: "unavailable", message: "Account deletion is down" };
   }
   return new Response(JSON.stringify(body), {
     status,
@@ -137,6 +142,7 @@ beforeEach(() => {
   failKeys = false;
   failCreate = false;
   failUsage = false;
+  failDelete = false;
   keysBody = KEYS;
   queryClient = new QueryClient();
   vi.stubGlobal("fetch", fetchMock);
@@ -431,6 +437,24 @@ describe("Account page", () => {
     expect(mocks.toast).toHaveBeenCalledWith({ title: "API key revoked" });
   });
 
+  it("gives the server's reason when a refresh or an account deletion fails", async () => {
+    await renderAccount(signedIn());
+    failKeys = true;
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(mocks.toast).toHaveBeenLastCalledWith({
+      title: "Failed to refresh", description: "Key list unavailable.",
+    }));
+    failDelete = true;
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.change(within(dialog).getByLabelText("Confirmation"), { target: { value: "Delete" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete account" }));
+    await waitFor(() => expect(mocks.toast).toHaveBeenLastCalledWith({
+      title: "Delete failed", description: "Account deletion is down.",
+    }));
+  });
+
   it("shows a failed first usage load in the card and in one toast", async () => {
     failUsage = true;
     await renderAccount(signedIn());
@@ -439,7 +463,7 @@ describe("Account page", () => {
     expect(screen.getByText("Usage is down.")).toBeTruthy();
     expect(mocks.toast).toHaveBeenCalledTimes(1);
     expect(mocks.toast).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Failed to load usage" }),
+      { title: "Failed to load usage", description: "Usage is down." },
     );
   });
 });

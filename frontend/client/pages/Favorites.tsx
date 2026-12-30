@@ -44,6 +44,7 @@ import {
   type SectionDetails,
 } from "@/components/favorites/types";
 import { useToast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/api/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import {
@@ -314,13 +315,14 @@ function AccountFavorites() {
         if (!mounted.current) return false;
       }
       return true;
-    } catch {
+    } catch (error) {
       if (mounted.current) {
+        const reason = errorMessage(error, "Please try again.");
         toast({
           title: failure,
           description: completed
-            ? `Updated ${completed} of ${ids.length} favorites. Retry the remaining selection.`
-            : undefined,
+            ? `${reason} Updated ${completed} of ${ids.length} favorites. Retry the remaining selection.`
+            : reason,
           variant: "destructive",
         });
       }

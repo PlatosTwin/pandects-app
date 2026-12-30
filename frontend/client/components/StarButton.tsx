@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/api/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useFavorites, type NoteDraft } from "@/contexts/FavoritesContext";
 import { TagEditor } from "@/components/favorites/TagEditor";
@@ -202,11 +203,11 @@ function StarControl({
         item_uuid: itemUuid,
         context: baseContext(),
       });
-    } catch {
+    } catch (error) {
       setOptimisticStarred(null);
       toast({
         title: "Couldn't update favorite",
-        description: "Please try again.",
+        description: errorMessage(error, "Please try again."),
         variant: "destructive",
       });
     }
@@ -288,12 +289,12 @@ function StarControl({
       setNote(draft?.text ?? details.note ?? "");
       setDraftTagIds(details.tags.map((tag) => tag.id));
       setDraftProjectId(details.project_id);
-    } catch {
+    } catch (error) {
       if (request !== openRequest.current) return;
       closeEditor();
       toast({
         title: "Couldn't open favorite",
-        description: "Please try again.",
+        description: errorMessage(error, "Please try again."),
         variant: "destructive",
       });
     }
@@ -321,8 +322,8 @@ function StarControl({
         items.filter(item => item.id !== original.id),
       );
       closeEditor();
-    } catch {
-      toast({ title: "Couldn't remove favorite", variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Couldn't remove favorite", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setRemoving(false);
     }
@@ -407,11 +408,11 @@ function StarControl({
       if (original.request !== openRequest.current) return;
       closeEditor();
       toast({ title: "Saved" });
-    } catch {
+    } catch (error) {
       if (original.request !== openRequest.current) return;
       toast({
         title: addedTags ? "Tags added, but removal failed" : "Couldn't save",
-        description: "Please try again.",
+        description: errorMessage(error, "Please try again."),
         variant: "destructive",
       });
     } finally {

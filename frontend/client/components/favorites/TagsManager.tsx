@@ -16,6 +16,7 @@ import { useFavorites } from "@/contexts/FavoritesContext";
 import { CatalogStatus } from "./CatalogStatus";
 import { isNameSubmitKey } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/api/client";
 import { type FavoriteTag, type TagColor } from "@/lib/favorites-api";
 
 export function TagsManager({
@@ -60,8 +61,8 @@ export function TagsManager({
       const updated = await updateTag(tag.id, { name, color: draftColor });
       onTagUpdated(updated);
       cancelEdit();
-    } catch {
-      toast({ title: "Couldn't update tag", variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Couldn't update tag", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setBusyId(null);
     }
@@ -76,8 +77,8 @@ export function TagsManager({
       onTagDeleted(tag.id);
       if (editingId === tag.id) cancelEdit();
       setTagPendingDelete(null);
-    } catch {
-      toast({ title: "Couldn't delete tag", variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Couldn't delete tag", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setBusyId(null);
     }

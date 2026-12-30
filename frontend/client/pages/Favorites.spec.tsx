@@ -25,6 +25,8 @@ vi.mock("@/lib/favorites-api", async (importOriginal) => ({
   patchFavorite: vi.fn(),
   patchTag: vi.fn(),
   deleteFavorite: vi.fn(),
+  deleteProject: vi.fn(),
+  deleteTag: vi.fn(),
   favoritesExists: vi.fn(),
   getFavoriteTags: vi.fn(async () => []),
   listTags: vi.fn(async () => []),
@@ -36,6 +38,7 @@ vi.mock("@/components/favorites/api", () => ({
   fetchSectionDetailsBatch: vi.fn(async () => ({})),
 }));
 
+import { ApiError } from "@/lib/api/client";
 import * as favoritesApi from "@/lib/favorites-api";
 import { fetchAgreementMetadataBatch } from "@/components/favorites/api";
 import { StarButton } from "@/components/StarButton";
@@ -160,6 +163,34 @@ describe("Favorites page", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(write).toHaveBeenCalledOnce());
     expect(write.mock.calls[0].at(-1)).toMatchObject({ name: "日本" });
+  });
+
+  it.each([
+    { title: "Couldn't create project", open: [], field: "New project name", write: api.createProject },
+    { title: "Couldn't update project", open: ["Edit project Work"], field: "Project name for Work", write: api.patchProject },
+    { title: "Couldn't create tag", open: ["Add tags"], field: "New tag name", write: api.createTag },
+    { title: "Couldn't create tag", open: ["Apply/remove tags"], field: "New bulk tag name", write: api.createTag },
+    { title: "Couldn't update tag", open: ["Open tag manager", "Edit tag Review"], field: "Tag name for Review", write: api.patchTag },
+    { title: "Couldn't delete project", open: ["Delete project Work", "Delete project"], write: api.deleteProject },
+    { title: "Couldn't delete tag", open: ["Open tag manager", "Delete tag Review", "Delete tag"], write: api.deleteTag },
+    { title: "Couldn't delete tag", open: ["Add tags", "Delete tag Review", "Delete tag"], write: api.deleteTag },
+    { title: "Couldn't remove favorite", open: ["Remove favorite", "Remove from favorites"], write: api.deleteFavorite },
+  ])("gives the server's reason: $title ($open)", async ({ title, open, field, write }) => {
+    const project = { id: "p1", name: "Work", color: "blue", sort_order: 0, is_default: true, created_at: null } as const;
+    api.listFavorites.mockResolvedValue([fav({})]);
+    api.listFavoriteProjects.mockResolvedValueOnce([project, { ...project, id: "p2", name: "Other" }]);
+    api.listTags.mockResolvedValueOnce([{ id: "t", name: "Review", color: "blue" }]);
+    const reason = "A project with that name already exists.";
+    write.mockRejectedValueOnce(new ApiError({ status: 409, message: reason }));
+    await renderPage();
+    if (field === "New bulk tag name") fireEvent.click(screen.getByLabelText("Select all visible favorites"));
+    for (const name of open) fireEvent.click(await screen.findByRole("button", { name }));
+    if (field) {
+      const input = screen.getByLabelText(field);
+      fireEvent.change(input, { target: { value: "Taken" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+    }
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({ title, description: reason, variant: "destructive" }));
   });
 
   it("returns to the same project, type, filters and row after opening an agreement", async () => {
@@ -395,7 +426,7 @@ describe("Favorites page", () => {
       tags_by_favorite: Object.fromEntries(ids.map(id => [id, [tag]])),
     });
     api.bulkUpdateFavoriteTags.mockResolvedValueOnce(response(["a", "b"]))
-      .mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce(response(["c"]));
+      .mockRejectedValueOnce(new Error("The server is busy.")).mockResolvedValueOnce(response(["c"]));
     const client = await renderPage();
     fireEvent.click(screen.getByLabelText("Select all visible favorites"));
     fireEvent.click(screen.getByText("Apply/remove tags"));
@@ -405,7 +436,7 @@ describe("Favorites page", () => {
     expect(await screen.findByText("1 selected")).toBeTruthy();
     await finishRefresh();
     expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({
-      description: "Updated 2 of 3 favorites. Retry the remaining selection.",
+      description: "The server is busy. Updated 2 of 3 favorites. Retry the remaining selection.",
     }));
     const tagCounts = () => client.getQueryData<Favorite[]>(["favorites", "list", "u1"])?.map(f => f.tags.length);
     expect(tagCounts()).toEqual([1, 1, 0]);

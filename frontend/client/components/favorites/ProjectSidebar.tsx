@@ -17,6 +17,7 @@ import { useFavorites } from "@/contexts/FavoritesContext";
 import { CatalogStatus } from "./CatalogStatus";
 import { isNameSubmitKey } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/api/client";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { type FavoriteProject, type TagColor } from "@/lib/favorites-api";
 
@@ -112,8 +113,8 @@ export function ProjectSidebar({
       onProjectCreated(project);
       setNewName("");
       setNewColor("blue");
-    } catch {
-      toast({ title: "Couldn't create project", variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Couldn't create project", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setBusy(false);
     }
@@ -129,8 +130,8 @@ export function ProjectSidebar({
         color: draftColor,
       });
       cancelEdit();
-    } catch {
-      toast({ title: "Couldn't update project", variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Couldn't update project", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setBusy(false);
     }
@@ -161,8 +162,8 @@ export function ProjectSidebar({
         onSelectProject(result.reassigned_to_project_id);
       }
       setPendingDelete(null);
-    } catch {
-      toast({ title: "Couldn't delete project", variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Couldn't delete project", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setBusy(false);
     }

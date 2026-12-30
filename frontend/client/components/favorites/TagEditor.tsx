@@ -9,6 +9,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useToast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/api/client";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { type FavoriteTag, type TagColor } from "@/lib/favorites-api";
 import { CatalogStatus } from "./CatalogStatus";
@@ -65,10 +66,10 @@ export function TagEditor({
       const tag = await createTag(name, newColor);
       onTagChange(tag, true);
       setNewName("");
-    } catch {
+    } catch (error) {
       toast({
         title: "Couldn't create tag",
-        description: "Please try again.",
+        description: errorMessage(error, "Please try again."),
         variant: "destructive",
       });
     } finally {
@@ -86,10 +87,10 @@ export function TagEditor({
       // Deleting a tag already detaches it from every saved favorite.
       onTagDeleted(tag.id);
       setTagPendingDelete(null);
-    } catch {
+    } catch (error) {
       toast({
         title: "Couldn't delete tag",
-        description: "Please try again.",
+        description: errorMessage(error, "Please try again."),
         variant: "destructive",
       });
     } finally {
