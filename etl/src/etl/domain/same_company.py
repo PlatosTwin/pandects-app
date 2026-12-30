@@ -11,6 +11,9 @@ from __future__ import annotations
 
 # identity -> the company it is part of.
 SAME_COMPANY: tuple[tuple[str, str], ...] = (
+    ("name:discovery inc", "name:warner bros discovery inc"),  # renamed in 2022
+    ("name:valeant pharmaceuticals intl", "cik:930184"),  # the old US Valeant
+    ("party:bfcf941e-be19-55a8-8094-6c0917be0642:target:0", "cik:930184"),  # the old US Valeant
     # Minnesota Mining & Manufacturing Co. -> 3M Co.
     ("name:minnesota mining and manufacturing co", "cik:66740"),
     # Abbott Medical Optics Inc. -> Advanced Medical Optics, Inc.
@@ -80,8 +83,6 @@ SAME_COMPANY: tuple[tuple[str, str], ...] = (
     ("party:819ea59f-a698-5976-a388-ce0721a2f2b3:acquirer:0", "cik:1012569"),
     # Energy Transfer Partners, LP -> Energy Transfer Partners, LP
     ("party:b3f03e89-f076-523a-9a43-ef8578a606ce:acquirer:0", "cik:1012569"),
-    # Energy Transfer Partners, LP -> Energy Transfer Partners, LP
-    ("party:d70d2259-13e8-55cc-932d-9922757143e4:target:0", "cik:1012569"),
     # Energy Transfer Partners LP -> Energy Transfer Partners, LP
     ("party:e1f6fc6d-a124-5d04-9e45-d975c32452b0:target:0", "cik:1012569"),
     # Energy Transfer Partners, LP -> Energy Transfer Partners, LP
@@ -248,10 +249,6 @@ SAME_COMPANY: tuple[tuple[str, str], ...] = (
     ("cik:1437107", "name:warner bros discovery inc"),
     ("name:danam health inc", "cik:2030763"),  # Danam Health, Inc. -> Wellgistics Health, Inc.
     ("name:whiskey holdco inc", "cik:1732845"),  # Whiskey Holdco, Inc. -> WestRock Co.
-    # Williams Partners LP -> Williams Partners LP
-    ("party:190d85a3-725b-5201-a5ab-5d600cb940e2:target:0", "cik:1324518"),
-    # Williams Partners LP -> Williams Partners LP
-    ("party:420ed31a-9123-564f-8ce6-abfe6b4814aa:target:0", "cik:1324518"),
     # Williams Partners LP -> Williams Partners LP
     ("party:a522fad4-a21c-5448-8dda-58830a347858:target:0", "cik:1324518"),
     # Williams Partners LP -> Williams Partners LP
