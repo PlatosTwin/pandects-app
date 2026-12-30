@@ -46,9 +46,9 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `taxonomy_labeled_agreements`, `section_taxonomy_labels`, `sections`, `latest_sections_search`, `latest_sections_search_standard_ids`, `xml`, `clauses`, `tax_clause_assignments`
 
-- **Data:** Deal details checked against their sources: 187 values changed in 151 agreements, and better sources in 817 more.
+- **Data:** Deal details checked against their sources: 191 values changed in 155 agreements, and better sources in 826 more.
 
-  We compared dates, prices and party details with the sources stored beside them and reviewed the cases that did not agree. We changed or filled 93 announcement dates, 43 closing dates, 30 price values (28 of them were empty), 3 deal statuses, and 18 values for purpose, industry, private equity ownership or public status.
+  We compared dates, prices and party details with the sources stored beside them and reviewed the cases that did not agree. We changed or filled 93 announcement dates, 47 closing dates, 30 price values (28 of them were empty), 3 deal statuses, and 18 values for purpose, industry, private equity ownership or public status.
 
   A changed announcement date is the day a party first disclosed the signed agreement. When that disclosure was an SEC filing, it is the filing date. For an amended and restated agreement, it is the day that version was first disclosed. For a private target it can be later than the closing date. Four closing dates are now empty: for three of them no source gives the day, and one agreement was replaced by a later one that closed.
 

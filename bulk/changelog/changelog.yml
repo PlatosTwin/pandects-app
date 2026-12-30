@@ -654,11 +654,11 @@ unreleased:
   tables: [sections]
 - type: data
   severity: notable
-  summary: 'Deal details checked against their sources: 187 values changed in 151 agreements, and better sources in 817 more.'
+  summary: 'Deal details checked against their sources: 191 values changed in 155 agreements, and better sources in 826 more.'
   details: >
     We compared dates, prices and party details with the sources stored beside them and
     reviewed the cases that did not agree. We changed or filled 93 announcement dates,
-    43 closing dates, 30 price values (28 of them were empty), 3 deal statuses, and 18 values
+    47 closing dates, 30 price values (28 of them were empty), 3 deal statuses, and 18 values
     for purpose, industry, private equity ownership or public status.
 
     A changed announcement date is the day a party first disclosed the signed agreement. When
