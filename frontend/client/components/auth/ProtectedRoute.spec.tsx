@@ -21,6 +21,7 @@ function Login() {
 
 it.each([
   ["/agreements/a1?q=fee#s2", "/agreements/a1?q=fee#s2"],
+  ["/sources-methods?x=1#labels", "/sources-methods?x=1"],
   ["/authors", "/authors"],
   ["/", "/account"],
   ["/?utm_source=x", "/account"],

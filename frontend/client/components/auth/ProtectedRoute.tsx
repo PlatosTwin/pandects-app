@@ -7,6 +7,16 @@ import { Button } from "@/components/ui/button";
 /** Home and the sign-in pages are no place to return to. */
 const NO_RETURN = /^\/(login|signup|reset-password|verify-email|auth)?([/?#]|$)/;
 
+/**
+ * Where to send a guest who pressed "Sign in" on `from`. The server accepts a
+ * fragment only for search and agreements (`safe_next_path`), and otherwise
+ * drops the whole path.
+ */
+function returnPath(from: unknown): string | null {
+  if (typeof from !== "string" || NO_RETURN.test(from)) return null;
+  return /^\/(search|agreements)\b/.test(from) ? from : from.replace(/#.*/, "");
+}
+
 interface ProtectedRouteProps {
   children: ReactNode;
 }
@@ -38,8 +48,7 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
   }
 
   if (status === "anonymous") {
-    const from: string | undefined = location.state?.next;
-    const nextPath = safeNextPath(from && !NO_RETURN.test(from) ? from : createPath(location));
+    const nextPath = safeNextPath(returnPath(location.state?.next) ?? createPath(location));
     return (
       <Navigate to={`/login?next=${encodeURIComponent(nextPath)}`} replace />
     );
