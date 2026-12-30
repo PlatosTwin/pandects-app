@@ -1,17 +1,17 @@
 # Graph Report - pandects-app  (2026-12-30)
 
 ## Corpus Check
-- 1480 files · ~1,654,688 words
+- 1486 files · ~1,658,034 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 53 file(s) not represented in the graph (top: (none) 14, .toml 7, .woff2 7)
 
 ## Summary
-- 20557 nodes · 54429 edges · 613 communities (426 shown, 187 thin omitted)
-- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 3061 edges (avg confidence: 0.89)
+- 20610 nodes · 54640 edges · 590 communities (413 shown, 177 thin omitted)
+- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 3067 edges (avg confidence: 0.89)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `3e9383c0`
+- Built from commit: `7c787b94`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -27,7 +27,7 @@
 - counsel.py
 - StripPageFurnitureTests
 - ValidatorCatchesProblemsTest
-- FakeDB
+- RecordingConnection
 - f_xml_toc.py
 - mcp_runtime.py
 - usage.py
@@ -38,7 +38,7 @@
 - taxonomy.py
 - start_or_resume_logical_run
 - AgreementTrendsCharts.tsx
-- vitest
+- Search.tsx
 - McpTests
 - extract_sections_from_xml
 - output_schemas.py
@@ -46,18 +46,18 @@
 - _page
 - join_raw_block_splits
 - build_reader_index
-- FlagAsInaccurateButton.tsx
+- sqlalchemy
 - xml_repair.py
 - xml_tag_repairs.py
-- steps.py
+- _FakeConn
 - ConfirmAccountLimitTests
 - logical_job_runs/__init__.py
 - test_d_ai_repair_enqueue_asset.py
-- cn
+- use-search.ts
 - ._bearer
 - _plan_corpus_dedupe
-- _Recorder
-- session_runtime.py
+- email_runtime.py
+- app.py
 - PreProcessingTests
 - mcp_runtime.py
 - FakeResult
@@ -70,7 +70,7 @@
 - columns
 - TxMetadataProjectionRefreshTests
 - cli.py
-- filter_options.py
+- LiveFilterOptionValuesTests
 - TocPrintedTailTests
 - outline.py
 - body_lines.py
@@ -78,7 +78,7 @@
 - summary_data.py
 - test_review_deal_details.py
 - i_tx_metadata_update_params.py
-- hooks.py
+- PasswordResetSignOutTests
 - f_xml_asset.py
 - _doc
 - main_db.py
@@ -88,11 +88,11 @@
 - ui_favorites.py
 - layoutPanel
 - test_post_asset_refresh.py
-- XMLRenderer.tsx
+- find-highlight.tsx
 - Analytics summaries
 - parse_label_file
 - AgreementsDeps
-- _RawEdgePass
+- build_status
 - 10. Phases
 - interface
 - _GitScratch
@@ -101,7 +101,7 @@
 - test_post_repair_verify_llm_flag.py
 - concepts
 - action-email.tsx
-- AgreementReader.behavior.spec.tsx
+- CoverIdentityTests
 - Browser
 - validity.py
 - Anthropic: Claude Connectors Directory submission
@@ -110,7 +110,7 @@
 - ner_datasets.py
 - f_xml_signature.py
 - ._verified_token
-- domain/tax_clauses.py
+- exhibit_classifier_train.py
 - ner/config.py
 - config
 - example-agreement.ts
@@ -118,7 +118,7 @@
 - section_text_search.py
 - TxMetadataDomainTests
 - generate-llms-docs.js
-- taxonomy_publish.py
+- ref_node_url
 - runtime.py
 - test_sec_fetch.py
 - db_utils.py
@@ -148,7 +148,7 @@
 - components.json
 - apply_safe_xml_tag_repairs_to_df
 - backend-quality.yml
-- re
+- prototype_enrich.py
 - year
 - Optuna Best Hyperparameter Config
 - deploy-backend.yml
@@ -162,12 +162,12 @@
 - ui_auth.py
 - AI Processing and Accuracy Disclaimer
 - scans.py
-- TaxonomyServiceTests
+- sec_user_agent
 - ui_api.py
 - deploy-frontend.yml
 - redact_agreement_xml
 - refresh_latest_sections_search
-- body_lines.py
+- strip_nonbody_page_furniture
 - favorites_service.py
 - companies.py
 - fulltext_slot
@@ -176,13 +176,13 @@
 - Pandects Panda Mark - 256px (branding source)
 - Public dump table allowlist
 - graphify-graph.yml
-- rate_limit.py
+- ProviderUserTests
 - agreement-toc-text.ts
-- StagingAssetTests
+- page_labels.py
 - typesafe_judgments.py
 - InlineSplitEvidence
 - NukeGuardTests
-- FakeLog
+- _PollConn
 - concepts
 - GoogleIntentSubjectTests
 - frontend-quality.yml
@@ -197,9 +197,9 @@
 - ChangelogTests
 - strip_inline_underlines
 - _row
-- snippets.py
+- normalize_glued_article_title
 - eval_dedupe_similarity.py
-- splits.py
+- render-prerendered.mjs
 - CodeTabs/index.tsx
 - concepts
 - concepts
@@ -209,22 +209,22 @@
 - tables
 - docs/package.json
 - toc_validation_audit.py
-- build_logger
+- fetch_notices_sections
 - MimeTabs/index.tsx
 - standard_id
 - ParamsItem/index.tsx
 - ._engine
 - devDependencies
-- TaxClauseCompare.tsx
+- RegularIngestScopeResumeTests
 - sentence_split_titles.py
 - xrefs.py
 - ._build
 - i_tx_metadata.py
 - company_entities.py
-- steps
+- .walk
 - FakeZitadel
 - OAuthAuthorizeSessionOnlyTests
-- UsageCollectionTests
+- rate_limit.py
 - FusedFurnitureTests
 - Full taxonomy for M&A and tax provisions: design
 - groups
@@ -237,14 +237,14 @@
 - steps
 - vite-env.d.ts
 - core/errors.py
-- i_tx_metadata_offline.py
+- Tag
 - b_pre_processing.py
 - columns
 - columns
 - The run
 - SentenceSplitSectionTitleTests
 - ApiValidationTests
-- features.py
+- AgreementDocument
 - entity_audit.py
 - ReviewDir
 - oss-quality.yml
@@ -256,7 +256,7 @@
 - concepts
 - EmptyColumnCheckTests
 - concepts
-- Protocol
+- sources.py
 - emails-quality.yml
 - RawEvidenceTests
 - PandaEasterEgg.tsx
@@ -272,14 +272,14 @@
 - columns
 - register_favorites_routes
 - React Email templates for Pandects auth and account emails
-- classify_exhibit_candidates
+- _Fake
 - test_ner_first_subword_decode.py
 - _bash_function
 - _article
 - Google Analytics gtag Bootstrap
 - FusedFurnitureReviewReproTests
 - transaction_charts_run.py
-- FakeOpenAIClient
+- _apply_offline_batch_output
 - concepts
 - concepts
 - _FakeCursor
@@ -313,18 +313,17 @@
 - Pandects Privacy Policy
 - columns
 - columns
-- test_sections_text_search.py
+- text_search.py
 - McpClientHarness
 - emails/package.json
 - d_ai_repair_asset.py
 - excerpt-location.ts
-- openai_batch.py
+- read_openai_file_text
 - taxonomy_pack.py
 - ValidateTests
-- RecordingConnection
+- FetchAllStatesTests
 - SUPPORT.md
 - Bulk tooling dependencies (boto3, PyMySQL, PyYAML)
-- scripts/published-release.ts
 - getting-started.md
 - ClassifierInference
 - concepts
@@ -332,7 +331,7 @@
 - ._title
 - concepts
 - ShippedPacksTest
-- review/metadata.py
+- i_tx_metadata_asset.py
 - Bulk Data Schema
 - concepts
 - 2026-11-18 — released 2026-11-18
@@ -343,7 +342,7 @@
 - concepts
 - LeadingTocTailTests
 - PaginationAndAccessTests
-- ValidateTests
+- AccountIsolationTests
 - VerifyPublicTests
 - _Db
 - ApiValidationTests
@@ -352,13 +351,13 @@
 - overrides
 - concepts
 - schemas/auth.py
-- resources.py
-- _first
+- FakeLog
+- test_b_html_format.py
 - ServingVersionTests
 - billed.py
 - columns
 - transaction-chart.ts
-- dataclasses
+- dedupe_signatures.py
 - deploy-docs.yml
 - Decimal
 - merge_batch_duplicates
@@ -370,23 +369,23 @@
 - reader_gold.py
 - gen-api-types.mjs
 - test_support_imports.py
-- assert_error
+- party_metadata_conflict
 - Pandects plugin
 - changes
 - os
-- _FakeR2
+- dumps.py
 - concepts
 - releases
-- inference.py
-- StageQueueAlignmentTests
+- exhibit_classifier.py
+- _check_offer
 - PendingFinalizeTests
 - StagingAssetTests
 - RenderReactEmailTemplateTests
-- SecRateLimiter
-- TtlCachedFunction
-- _output
+- NerInferencePrettyPrintTests
+- ttl_cached
+- useFindInDocument
 - MethodEndpoint/index.tsx
-- _conn
+- load_pipeline_config
 - export_openapi.py
 - McpOutputPinTests
 - RepeatedLineTests
@@ -397,7 +396,7 @@
 - TaxClauseRoutesTests
 - re
 - AgreementReader.tsx
-- g_sections.py
+- test_public_taxonomy_ids.py
 - crf_pipeline.py
 - domutils/package.json
 - route-manifest.d.mts
@@ -406,28 +405,28 @@
 - columns_that_can_be_empty
 - c_tagging_asset.py
 - concepts
-- section_text_search_backfill.py
-- db_resource_from_env
+- transaction-chart-layers.ts
+- FixLimitTests
 - _main
 - xml_verify_flow.py
 - Runbook: writing transaction structure charts offline
 - transaction-chart-layout.spec.ts
 - NotebookExamples
-- xml-parser.ts
+- XMLRenderer.tsx
 - ner.py
 - SentenceSplitHeadingGuardTests
 - MimeTabs/index.tsx
 - .mcp.json
-- test_raw_block_joins.py
+- .test_password_login_requires_terms_and_email_verification_for_pending_signup
 - mcp.json
-- ._build
+- ids.py
 - Transaction structure chart format (schema version 2)
 - ._load
 - on
 - _engine
 - run_scans
 - test_pipeline_state_sql.py
-- SearchResultsTable.tsx
+- .start_over
 - ReadSecondReviewTests
 - ._create_local_user
 - tree
@@ -435,13 +434,12 @@
 - NERDataModule
 - DB
 - Bulk
-- sqlalchemy
+- datetime
 - Brief: write the transaction structure chart of one agreement
-- PushScriptSourceTests
 - ConfirmEndpointRateLimitTests
 - NavbarItem/index.js
 - SignedCookieTests
-- set_section_standard_ids
+- ExtractOutputTextTests
 - columns
 - SecondReviewFixTests
 - a_staging_asset.py
@@ -450,9 +448,9 @@
 - check-asset-budgets.mjs
 - Point
 - openTaxSearch
-- parse_section_standard_ids
+- seo-helpers.d.mts
 - postprocess.py
-- reference_data_service.py
+- EnvGuardTests
 - Taxonomy packs
 - columns
 - nodes
@@ -460,7 +458,6 @@
 - nodes
 - _keyed_tables
 - _doc
-- SectionIdTests
 - metrics.py
 - taxonomy_labels.py
 - legal-markdown.ts
@@ -468,58 +465,57 @@
 - PandectsTokenKeyLookupTests
 - HyphenTests
 - vitest
-- block_level_soup_preserve_sequence
+- _format_html_content
 - routes/auth/__init__.py
 - AgreementPageRouteTests
 - Connect Pandects MCP to Claude, ChatGPT, or Codex
 - restore
 - RoundTwoLeadRuleTests
-- set_section_standard_ids
+- XmlBuildEligibleTests
 - DbResourceFromEnvTests
 - _FakeResponsesClient
 - AuthMigrationTests
-- reading-text.tsx
-- _runtime_files
+- normalize_padded_quoted_terms
+- test_ner_characterization.py
 - scan_article_gaps
+- ContextProtocol
 - AgentFakeEngine
 - knip.json
 - Architecture
 - Pandects Panda Mark — 256px WebP rendition
 - clear_reference_caches
 - Docs
-- _signature_judgments
+- TitleTests
 - TaxonomyPackDocsTests
-- ApplyTaggedOutputsGatingTests
+- schemas/transaction_charts.py
 - Full taxonomy: crosswalk from the older trees
 - ._all
-- utc_isoformat
+- _register_sha256
 - b_html_format.py
 - test_openai_batch.py
 - Pandects Terms of Service
 - Pandects API v1 (OpenAPI info page)
-- restore_page_text
+- _load_module
 - scratch/README.md
 - Structural NER Training Pipeline (ARTICLE/SECTION/PAGE)
 - ApiTabs/index.tsx
 - render-prerendered.mjs
-- scan_sig_swallow
+- RawPageLinesTests
 - CommandLineTests
 - delete_duplicate_agreements
 - normalize_text
 - _Connection
-- StagingFetchSettings
+- a_staging.py
 - IntegritySqlTests
 - bioes.py
 - Example prompts
 - build_search_count_cache_key
-- SpaceDecisionTests
 - ._all
 - .test_taxonomy_searches_and_counts_follow_the_serving_release
 - design/README.md
-- _join_groups
+- build_company_entities
 - MigrationTests
 - ODC Open Database License v1.0 (Full Text)
-- test_inline_tag_splits.py
 - tx_metadata_sql.py
 - _extract_monetary_values_with_truncation
 - ._labels
@@ -528,78 +524,58 @@
 - _round_two
 - sec_fetch.py
 - linkify
-- SectionTextSearchBackfillRunTests
 - test_page_joins.py
-- render_appendix.py
 - .test_monetary_values_match_across_search_snippets_and_batch_sections
 - strip_rendered_navigation_chrome
 - _billed_sdk_uses
 - _TransactionalBegin
-- McpOAuthRuntimeTests
 - DagsterAssetGraphTests
 - .test_a_clause_family_label_proves_that_labeling_ran
 - XmlPageTextHookTests
 - unreleased
 - agreement_words
 - ChartValidatorTests
-- ZitadelIdValidationTests
-- SecurityHeaderTests
 - CounselCatalogArgTests
-- NerPathTests
 - core/config.py
 - _contract
-- McpAuthUnavailableMessageTests
 - _Query
 - _HttpResponseReader
 - NoteConflictError
 - Server/index.tsx
-- OrphanHeadingPeriodTests
-- _root
 - Button
-- split_to_pages
-- normalize_section_search_text
 - _seeded_sqlite
 - LegalDocumentTests
-- _UniqueKeyLoader
 - PreProcessingSourceTests
-- GenerateXmlTests
 - _assert_matches_snapshot
 - _repair
-- LevelTests
 - TableDocsTests
-- _load_module
 - r2_publish.py
-- R2ConstantsTests
 - typing
 - LoadEnvFileTests
-- NerImportSideEffectTests
-- FurnitureKindTests
-- GenerateXmlStripsFurnitureTests
 - ReaderGoldFixtureTests
 - _StopAfterPageRead
-- MigrationTests
 - ApiKeysCardProps
 - .test_a_text_search_says_that_headings_are_not_searched
 
 ## God Nodes (most connected - your core abstractions)
-1. `cn()` - 284 edges
+1. `cn()` - 286 edges
 2. `McpTests` - 258 edges
 3. `PipelineConfig` - 185 edges
-4. `vitest` - 168 edges
+4. `vitest` - 170 edges
 5. `DBResource` - 163 edges
 6. `_doc()` - 147 edges
 7. `Button` - 136 edges
 8. `_section()` - 133 edges
 9. `AuthFlowTests` - 129 edges
-10. `react-router-dom` - 120 edges
+10. `react-router-dom` - 123 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `basedpyright JSON Error Gate` --semantically_similar_to--> `Backend Testing Guardrails`  [INFERRED] [semantically similar]
   .github/workflows/backend-quality.yml → backend/ARCHITECTURE.md
+- `10.9 Phase 3: the reader (2026-10-30)` --references--> `_collect_texts()`  [INFERRED]
+  design/smart-reader.md → etl/src/etl/domain/reader_index/texts.py
 - `10.23 Enricher 0.10.0: run-on paragraph letters (2026-11-22)` --references--> `_runon_letters()`  [INFERRED]
   design/smart-reader.md → etl/src/etl/domain/reader_index/outline.py
-- `10.9.1 After the flag went on (2026-11-18)` --references--> `tocEntryOutlineId()`  [INFERRED]
-  design/smart-reader.md → frontend/client/lib/reader-index.ts
 - `6.1 Enricher (ETL)` --references--> `text_hash()`  [INFERRED]
   design/smart-reader.md → etl/src/etl/domain/reader_index/texts.py
 - `Test the connection` --references--> `get_agreements_summary()`  [INFERRED]
@@ -608,39 +584,39 @@
 ## Import Cycles
 - None detected.
 
-## Communities (613 total, 187 thin omitted)
+## Communities (590 total, 177 thin omitted)
 
 ### Community 0 - "navigation-links.ts"
 Cohesion: 0.03
-Nodes (113): AccountDropdown(), AccountDropdown, AuthMenu(), ErrorRecoveryButton(), FooterComponent(), MoreLinks(), createFocusRef(), DeferredMenu() (+105 more)
+Nodes (143): AccountDropdown(), AccountDropdown, AuthMenu(), FooterComponent(), MoreLinks(), createFocusRef(), DeferredMenu(), MenuProps (+135 more)
 
 ### Community 1 - "PipelineConfig"
-Cohesion: 0.05
-Nodes (90): How to add an asset, Layers, regular_ingest_tagging_asset(), ai_repair_poll_asset(), ingestion_cleanup_a_ai_repair_enqueue_asset(), _enqueue(), ingestion_cleanup_a_ai_repair_poll_asset(), ingestion_cleanup_b_ai_repair_poll_asset() (+82 more)
+Cohesion: 0.06
+Nodes (75): How to add an asset, Layers, staging_asset(), ai_repair_enqueue_asset(), ai_repair_poll_asset(), ingestion_cleanup_a_ai_repair_enqueue_asset(), _enqueue(), ingestion_cleanup_a_ai_repair_poll_asset() (+67 more)
 
 ### Community 2 - "frontend/package.json"
-Cohesion: 0.03
-Nodes (80): CheckboxFilter(), CheckboxFilterProps, CheckboxListProps, exposeHighlightedOption(), NO_OPTIONS, FIRMS, openFilter(), Command (+72 more)
+Cohesion: 0.04
+Nodes (72): TransactionChartHint(), TransactionChartHintProps, useCoarsePointer(), AdaptiveTooltip(), AdaptiveTooltipProps, HelpTooltipProps, Tooltip(), TooltipContent (+64 more)
 
 ### Community 3 - "xml_hard_rules.py"
-Cohesion: 0.08
-Nodes (33): _bounding_page_uuids_for_gaps(), _article_has_substantive_non_section_content(), article_heading_first_page_uuid(), _article_heading_page_uuids_in_section(), _article_number_gap_violations(), _article_sort_key(), _article_text_starts_with_section_heading(), _article_title_marks_intentionally_empty() (+25 more)
+Cohesion: 0.07
+Nodes (36): _article_has_substantive_non_section_content(), article_heading_first_page_uuid(), _article_heading_page_uuids_in_section(), _article_number_gap_violations(), _article_sort_key(), _article_text_starts_with_section_heading(), _article_title_marks_intentionally_empty(), _article_uses_local_one_section_numbering() (+28 more)
 
 ### Community 4 - "website_auth.py"
 Cohesion: 0.05
-Nodes (17): linked_user_for_subject(), lock_user(), ExternalIdentity, mcp_oidc_issuer(), no_store(), _password_required_response(), terms_prompt_expired_response(), _unknown_password() (+9 more)
+Nodes (27): is_deleted_account_email(), external_identity_verified_email(), external_link_payload(), _first_dict(), _first_string(), full_name_from_parts(), link_external_identity_for_user(), linked_user_for_subject() (+19 more)
 
 ### Community 5 - "handlers.py"
 Cohesion: 0.03
-Nodes (163): configured_frontend_base_url(), frontend_base_url(), McpPrincipal, AgreementsDeps, ReferenceDataDeps, _invoke(), with_compact_arg_descriptions(), list_agreements_args_schema() (+155 more)
+Nodes (133): configured_frontend_base_url(), McpPrincipal, ReferenceDataDeps, get_mcp_metrics_registry(), with_compact_arg_descriptions(), list_agreements_args_schema(), McpAgreementArgsSchema, McpAgreementIdentifierSchema (+125 more)
 
 ### Community 6 - "Taxonomy.tsx"
-Cohesion: 0.04
-Nodes (97): DescribedError, describeError(), EmptyState(), EmptyStateProps, ErrorLike, ErrorState(), ErrorStateProps, IconType (+89 more)
+Cohesion: 0.03
+Nodes (121): buildSectionTypeOptions(), useSectionTypeFilter(), childrenOf(), coveringIds(), fullySelected(), idsToToggle(), isLeaf(), isNode() (+113 more)
 
 ### Community 7 - "cn"
-Cohesion: 0.02
-Nodes (254): RFC-6749, AccessForm(), handleResendVerification(), startGoogle(), submit(), submitLegal(), AccountAccess(), AuthState (+246 more)
+Cohesion: 0.01
+Nodes (284): RFC-6749, AccessForm(), handleResendVerification(), startGoogle(), submit(), submitLegal(), AccountAccess(), AuthState (+276 more)
 
 ### Community 8 - "counsel.py"
 Cohesion: 0.24
@@ -650,32 +626,32 @@ Nodes (12): canonicalize_counsel_name(), _clean_display_candidate(), _ends_with_
 Cohesion: 0.07
 Nodes (10): _concept(), ValidatorCatchesProblemsTest, change(), change(), change(), change(), change(), change() (+2 more)
 
-### Community 11 - "FakeDB"
-Cohesion: 0.07
-Nodes (19): FakeDB, FakeEngine, _CountingDB, _fake_conn(), _fake_db(), _fake_log(), _fallback_scope(), IngestionCleanupScopeResumeTests (+11 more)
+### Community 11 - "RecordingConnection"
+Cohesion: 0.05
+Nodes (28): FakeDB, FakeEngine, RecordingConnection, _TxEngine, _normalized(), _reconcile(), ReconcileTagsForRequestsTests, _CountingDB (+20 more)
 
 ### Community 12 - "f_xml_toc.py"
 Cohesion: 0.06
 Nodes (47): _append_toc_text_block(), _content_toc_tables(), edge_footer_toc_keys(), _format_toc_flat_row(), format_toc_html_like_screen(), _format_toc_parallel_cell_rows(), _format_toc_table_row(), leading_toc_tail_lines() (+39 more)
 
 ### Community 13 - "mcp_runtime.py"
-Cohesion: 0.08
-Nodes (40): _authenticate_external_identity_for_routes(), public_pem_from_private_pem(), _audience_set(), _auth_error(), authenticate_external_identity(), authenticate_mcp_request(), _authenticate_pandects_access_token(), _bearer_challenge() (+32 more)
+Cohesion: 0.09
+Nodes (36): _authenticate_external_identity_for_routes(), public_pem_from_private_pem(), _audience_set(), _auth_error(), authenticate_external_identity(), authenticate_mcp_request(), _authenticate_pandects_access_token(), _bearer_challenge() (+28 more)
 
 ### Community 14 - "usage.py"
-Cohesion: 0.06
-Nodes (30): current_app_object(), changelog_capabilities_section(), _fetch_changelog_json(), usage_buffer(), record_api_key_usage(), UsageBuffer, UsageHourlyAggregate, AccessContextLike (+22 more)
+Cohesion: 0.07
+Nodes (27): changelog_capabilities_section(), _fetch_changelog_json(), record_api_key_usage(), UsageBuffer, UsageHourlyAggregate, AccessContextLike, _api_route_template(), build_usage_event() (+19 more)
 
 ### Community 15 - "use-reader-jump.ts"
-Cohesion: 0.12
-Nodes (34): isTextPoint(), pointSelector(), TextPoint, focusInText(), isIdle(), JumpFocus, useJumpFocus(), containerOf() (+26 more)
+Cohesion: 0.11
+Nodes (37): isTextPoint(), pointSelector(), TextPoint, focusInText(), isIdle(), JumpFocus, useJumpFocus(), containerOf() (+29 more)
 
 ### Community 16 - "AgreementIndexOverview.tsx"
 Cohesion: 0.02
-Nodes (174): ActionLink(), ActionLinkProps, AwaitingValidationTooltip(), formatCoveragePct(), formatCoverageRatio(), MetadataFieldCoverageTooltip(), OverviewMetricLabel(), STAGE_TOOLTIP_COPY (+166 more)
+Nodes (235): ActionLink(), ActionLinkProps, AwaitingValidationTooltip(), formatCoveragePct(), formatCoverageRatio(), MetadataFieldCoverageTooltip(), OverviewMetricLabel(), STAGE_TOOLTIP_COPY (+227 more)
 
 ### Community 17 - "ReviewDir"
-Cohesion: 0.05
+Cohesion: 0.04
 Nodes (21): Review contracts, Contract, now_utc(), OutputMissing, ReviewDir, run_apply(), write(), run_judge() (+13 more)
 
 ### Community 18 - "assert_error"
@@ -684,63 +660,63 @@ Nodes (8): _BearerClientMixin, FavoritesAgreementMetadataTests, FavoritesRoutesT
 
 ### Community 19 - "taxonomy.py"
 Cohesion: 0.11
-Nodes (25): chunked(), _canonical_queue(), eligible(), _counts(), _differs(), _existing_agreements(), _fill_models(), _load_agreement() (+17 more)
+Nodes (24): chunked(), _canonical_queue(), eligible(), _counts(), _differs(), _existing_agreements(), _fill_models(), _load_agreement() (+16 more)
 
 ### Community 20 - "start_or_resume_logical_run"
-Cohesion: 0.10
-Nodes (16): _managed_logical_run_failure_hook(), load_active_logical_run(), mark_logical_run_failed(), mark_logical_run_stage_completed(), should_skip_managed_stage(), start_or_resume_logical_run(), CompletedStagesColumnTests, _FakeDB (+8 more)
+Cohesion: 0.09
+Nodes (17): regular_ingest_staging_asset(), _managed_logical_run_failure_hook(), load_active_logical_run(), mark_logical_run_failed(), mark_logical_run_stage_completed(), should_skip_managed_stage(), start_or_resume_logical_run(), CompletedStagesColumnTests (+9 more)
 
 ### Community 21 - "AgreementTrendsCharts.tsx"
 Cohesion: 0.03
-Nodes (118): chartLabel(), chartMargin(), DealTypeChartMode, DealTypeChartRow, DealTypesChart(), DealTypesChartProps, DealTypeSeries, PERCENT_AXIS_TICKS (+110 more)
+Nodes (123): DealTypeChartMode, DealTypeChartRow, DealTypesChart(), DealTypesChartProps, DealTypeSeries, PERCENT_AXIS_TICKS, ProcessingStatusChart(), ProcessingStatusChartProps (+115 more)
 
-### Community 22 - "vitest"
+### Community 22 - "Search.tsx"
 Cohesion: 0.01
-Nodes (262): buildReaderMatchesQuery(), MatchesResponse, MatchPage, NON_FILTER_PARAMS, ReaderMatchesQuery, SECTION_FILTER_PARAMS, DocSectionInfo, indexDocumentSections() (+254 more)
+Nodes (396): FlagAsInaccurateButton(), ActionButtons(), CopyLinkButton(), SectionActions(), SectionActionsProps, sectionUrl(), buildReaderMatchesQuery(), MatchPage (+388 more)
 
 ### Community 24 - "extract_sections_from_xml"
-Cohesion: 0.17
-Nodes (5): extract_sections_from_xml(), section_plain_text_from_xml(), _definitions_xml(), ExtractSectionsFromXmlTests, PreArticleDefinitionsRowTests
+Cohesion: 0.09
+Nodes (18): build_section_search_text(), clean_article_title(), _element_text(), extract_sections_from_xml(), get_article_level_xml_excluding_sections(), get_inner_xml(), _is_agreement_opening(), _is_stray_caps_line() (+10 more)
 
 ### Community 25 - "output_schemas.py"
-Cohesion: 0.09
-Nodes (68): _access_schema(), _agreement_list_result_schema(), _agreement_metadata_properties(), _agreement_search_result_schema(), _agreement_trends_output_schema(), _agreements_summary_output_schema(), _auth_help_schema(), _batch_agreement_result_schema() (+60 more)
+Cohesion: 0.11
+Nodes (61): _access_schema(), _agreement_list_result_schema(), _agreement_metadata_properties(), _agreement_search_result_schema(), _agreement_trends_output_schema(), _agreements_summary_output_schema(), _auth_help_schema(), _batch_agreement_result_schema() (+53 more)
 
 ### Community 26 - "concepts"
 Cohesion: 0.04
 Nodes (48): party, branch, description, id, introduced_in, kind, label, order (+40 more)
 
 ### Community 27 - "_page"
-Cohesion: 0.10
-Nodes (9): _clause(), FollowUpTests, GenerateXmlRawEdgeFurnitureTests, _html(), _page(), PageNumberTests, RawPageLinesTests, RepeatedLineTests (+1 more)
+Cohesion: 0.11
+Nodes (8): _clause(), FollowUpTests, GenerateXmlRawEdgeFurnitureTests, _html(), _page(), PageNumberTests, RepeatedLineTests, _strip()
 
 ### Community 28 - "join_raw_block_splits"
-Cohesion: 0.10
-Nodes (9): _after_last_alnum(), _before_first_alnum(), BlockJoinResult, _heading_open_after_each_line(), join_raw_block_splits(), _line_tail(), _prefilter_match(), raw_stream() (+1 more)
+Cohesion: 0.07
+Nodes (17): _after_last_alnum(), _before_first_alnum(), BlockJoinResult, _find_unique(), _heading_open_after_each_line(), join_raw_block_splits(), _letters_upper_share(), _line_head() (+9 more)
 
 ### Community 29 - "build_reader_index"
 Cohesion: 0.12
 Nodes (6): _back(), BackMatterSegmentTests, _doc(), OutlineTests, _xrefs(), XrefTests
 
-### Community 30 - "FlagAsInaccurateButton.tsx"
-Cohesion: 0.06
-Nodes (57): drafts, EMPTY_DRAFT, FlagAsInaccurateButtonProps, ISSUE_OPTIONS, IssueReport(), handleOpenChange(), ReportDraft, LegalDiffDialog() (+49 more)
+### Community 30 - "sqlalchemy"
+Cohesion: 0.04
+Nodes (44): auth_database_uri_or_default(), main(), upgrade_auth_db(), run_migrations_offline(), run_migrations_online(), _apply_legacy_catchup(), _column_names(), _create_api_keys() (+36 more)
 
 ### Community 31 - "xml_repair.py"
 Cohesion: 0.03
-Nodes (53): ReviewLog, SkipApply, body_text(), body_text_problems(), visit(), BodyText, BodyTextChange, brief_text() (+45 more)
+Nodes (53): ReviewLog, body_text(), body_text_problems(), visit(), BodyText, BodyTextChange, brief_text(), build_input() (+45 more)
 
 ### Community 32 - "xml_tag_repairs.py"
-Cohesion: 0.04
-Nodes (62): _apply_article_sequence_heading_repairs(), _apply_cross_row_article_heading_repairs(), _apply_split_article_title_repairs(), _apply_split_section_number_digit_repairs(), _apply_tag_repair_to_body_rows(), _heading_article_context_number(), _merge_article_title_parts(), _section_gaps_from_violations() (+54 more)
+Cohesion: 0.05
+Nodes (57): _apply_article_sequence_heading_repairs(), _apply_cross_row_article_heading_repairs(), _apply_split_article_title_repairs(), _apply_split_section_number_digit_repairs(), _apply_tag_repair_to_body_rows(), _heading_article_context_number(), _merge_article_title_parts(), _source_page_type() (+49 more)
 
-### Community 33 - "steps.py"
-Cohesion: 0.08
-Nodes (18): _ctx(), _reader_index_eligible(), _run_pre_processing(), _run_reader_index_step(), _run_sections(), _run_tagging(), _run_xml_build(), _run_xml_verify() (+10 more)
+### Community 33 - "_FakeConn"
+Cohesion: 0.25
+Nodes (4): reader_index_queue_sql(), _FakeConn, ReaderIndexAssetTests, _run()
 
 ### Community 34 - "ConfirmAccountLimitTests"
-Cohesion: 0.10
-Nodes (7): reset_rate_limit_state(), _body(), ConfirmAccountLimitTests, _token_endpoint_refuses(), _raise(), _provider(), CorsPreflightTests
+Cohesion: 0.13
+Nodes (6): _base_env(), _body(), ConfirmAccountLimitTests, _token_endpoint_refuses(), _raise(), _provider()
 
 ### Community 35 - "logical_job_runs/__init__.py"
 Cohesion: 0.08
@@ -750,25 +726,29 @@ Nodes (39): LogicalJobRun, _pipeline_config_payload(), _claim_logical_run_for_co
 Cohesion: 0.07
 Nodes (14): AIRepairEnqueueAssetTests, _fake_build_jsonl_lines_for_page(), AIRepairEnqueueCommitTests, _batch_key(), _fake_db(), _fake_log(), _FakeOpenAI, _fallback_scope() (+6 more)
 
-### Community 37 - "cn"
-Cohesion: 0.03
-Nodes (119): LazyPandaEasterEgg(), renderPanda(), childrenOf(), coveringIds(), fullySelected(), idsToToggle(), isLeaf(), isNode() (+111 more)
+### Community 37 - "use-search.ts"
+Cohesion: 0.05
+Nodes (46): MatchesResponse, TaxonomyExportButtons(), handleDownload(), TaxonomyExportButtonsProps, mockAuthFetch, mockTrackEvent, useDeals(), useSections() (+38 more)
 
 ### Community 39 - "_plan_corpus_dedupe"
-Cohesion: 0.15
-Nodes (11): _corpus_pair_decision(), _CorpusItem, _plan_corpus_dedupe(), find(), union(), _ReviewFlag, _survivor_input(), DuplicateDecision (+3 more)
+Cohesion: 0.17
+Nodes (7): _plan_corpus_dedupe(), find(), union(), _ReviewFlag, _item(), PlanCorpusDedupeTests, _text()
 
-### Community 41 - "session_runtime.py"
+### Community 40 - "email_runtime.py"
 Cohesion: 0.05
-Nodes (40): init_auth_db(), _api_key_context(), check_data_api_auth_availability(), current_access_context(), is_verified_account(), require_user(), require_verified_user(), user_id_is_verified() (+32 more)
+Nodes (27): assert_zitadel_notification_signing_key_configured(), _emails_workspace_dir(), frontend_base_url(), is_email_like(), normalize_email(), render_react_email_template(), resend_api_key(), resend_from_email() (+19 more)
+
+### Community 41 - "app.py"
+Cohesion: 0.03
+Nodes (87): _ApiExtension, _auth_enumeration_delay(), _auth_rate_limit_guard(), _build_favorites_deps(), _build_route_deps(), _verify_turnstile_token_for_routes(), _build_sections_service_deps(), _build_tax_clauses_service_deps() (+79 more)
 
 ### Community 43 - "mcp_runtime.py"
 Cohesion: 0.06
-Nodes (62): public_api_base_url(), access_token_claims(), AccessTokenClaims, _b64url_uint(), decode_access_token(), encode_access_token(), generate_signing_keypair(), mcp_oauth_access_token_ttl_seconds() (+54 more)
+Nodes (60): public_api_base_url(), access_token_claims(), AccessTokenClaims, _b64url_uint(), decode_access_token(), encode_access_token(), mcp_oauth_access_token_ttl_seconds(), mcp_oauth_authorization_code_ttl_seconds() (+52 more)
 
 ### Community 44 - "FakeResult"
-Cohesion: 0.07
-Nodes (8): FakeResult, _first_column(), result_spec(), ResultSpec, _ReconcileConn, _ClauseDb, TaxClauseRefreshTests, _TrendsConn
+Cohesion: 0.05
+Nodes (10): FakeResult, _first_column(), result_spec(), ResultSpec, StatusCommandTests, RegistryTests, _ReconcileConn, _FakeMetadataSelectionConn (+2 more)
 
 ### Community 45 - "XMLVerifyAssetTests"
 Cohesion: 0.06
@@ -779,12 +759,12 @@ Cohesion: 0.07
 Nodes (35): Dependabot Weekly Update Config, GitHub Funding Config (buy_me_a_coffee: nmbogdan), Backend Quality Workflow, Deploy Backend Workflow, Deploy Docs Workflow, Deploy Frontend Workflow, Frontend Quality Workflow (reusable), OSS Quality Workflow (+27 more)
 
 ### Community 47 - "analytics.ts"
-Cohesion: 0.03
-Nodes (73): App(), AppLayout(), FallbackBody(), FallbackLines(), FallbackTitle(), RouteFallback(), routeShellFor(), renderLayout() (+65 more)
+Cohesion: 0.06
+Nodes (50): App(), AppLayout(), FallbackBody(), FallbackLines(), FallbackTitle(), RouteFallback(), routeShellFor(), renderLayout() (+42 more)
 
 ### Community 48 - "AgreementRoutesTests"
-Cohesion: 0.04
-Nodes (7): AgreementRoutesTests, active(), fake_match(), on_connect(), regexp(), total(), replace()
+Cohesion: 0.03
+Nodes (8): assert_error(), AgreementRoutesTests, active(), fake_match(), on_connect(), regexp(), total(), replace()
 
 ### Community 49 - "concepts"
 Cohesion: 0.04
@@ -795,68 +775,64 @@ Cohesion: 0.07
 Nodes (52): columns, columns, acquirer, acquirer_counsel, acquirer_industry, acquirer_pe, acquirer_type, announce_date (+44 more)
 
 ### Community 52 - "TxMetadataProjectionRefreshTests"
-Cohesion: 0.06
-Nodes (23): _build_offline_counsel_lines(), _run_web_search_mode(), __init__(), _FailureRecordingWebConn, _fake_log(), _FakeCounselSelectionConn, _FakeMetadataSelectionConn, _FakeOfflineConn (+15 more)
+Cohesion: 0.07
+Nodes (19): _build_offline_counsel_lines(), _run_web_search_mode(), __init__(), _FailureRecordingWebConn, _fake_log(), _FakeCounselSelectionConn, _FakeWebClient, _FakeWebConn (+11 more)
 
 ### Community 53 - "cli.py"
 Cohesion: 0.04
-Nodes (40): add_common_arguments(), add_scope_arguments(), build_parser(), _cmd_companies(), _cmd_refresh(), _cmd_review(), _cmd_scan(), _cmd_status() (+32 more)
-
-### Community 54 - "filter_options.py"
-Cohesion: 0.04
-Nodes (43): current_dump_version_token(), database_cache_scope(), _expansion_key(), get_agreement_pages(), get_filter_option_values(), _release_key(), _category_aggregate(), _category_options() (+35 more)
+Nodes (55): add_common_arguments(), add_scope_arguments(), build_parser(), _cmd_companies(), _cmd_refresh(), _cmd_review(), _cmd_scan(), _cmd_status() (+47 more)
 
 ### Community 55 - "TocPrintedTailTests"
 Cohesion: 0.06
 Nodes (5): repeated_toc_extra_keys(), _entry_table(), _lines(), _lines_with(), TocPrintedTailTests
 
 ### Community 56 - "outline.py"
-Cohesion: 0.06
-Nodes (35): 10.17 Enricher 0.10.0: section numbers that the filed text lost (2026-11-20), _deroman(), _norm_num(), _roman_scheme(), _roman_to_int(), _section_key(), _section_num(), _add_subs() (+27 more)
+Cohesion: 0.05
+Nodes (40): 10.17 Enricher 0.10.0: section numbers that the filed text lost (2026-11-20), _deroman(), _norm_num(), _roman_scheme(), _roman_to_int(), _section_key(), _section_num(), _add_attachments() (+32 more)
 
 ### Community 57 - "body_lines.py"
-Cohesion: 0.07
-Nodes (35): _accepted_chain(), _accepted_page_numbers(), _banner_is_outermost(), _bare_title_copies(), _chain_page_numbers(), _chain_tag_gap(), _dominant_side(), _fits_after() (+27 more)
+Cohesion: 0.05
+Nodes (46): _accepted_chain(), _accepted_page_numbers(), _banner_is_outermost(), _bare_title_copies(), _chain_page_numbers(), _chain_tag_gap(), _dominant_side(), _fits_after() (+38 more)
 
 ### Community 58 - "compilerOptions"
 Cohesion: 0.07
 Nodes (26): compilerOptions, allowImportingTsExtensions, allowSyntheticDefaultImports, esModuleInterop, forceConsistentCasingInFileNames, isolatedModules, jsx, lib (+18 more)
 
 ### Community 59 - "summary_data.py"
-Cohesion: 0.06
-Nodes (31): gating_asset(), apply_agreement_gating(), apply_gating(), apply_pages_gating(), apply_tagged_outputs_gating(), apply_xml_gating(), GatingCounts, _set_validation_priority() (+23 more)
+Cohesion: 0.04
+Nodes (44): gating_asset(), apply_agreement_gating(), apply_gating(), apply_pages_gating(), apply_tagged_outputs_gating(), apply_xml_gating(), GatingCounts, _set_validation_priority() (+36 more)
 
 ### Community 60 - "test_review_deal_details.py"
-Cohesion: 0.25
-Nodes (4): ApplyTests, _cite(), _current(), _judgment()
+Cohesion: 0.11
+Nodes (13): ApplyTests, _cite(), _conn(), _current(), _db(), _flags(), _judgment(), _manifest() (+5 more)
 
 ### Community 61 - "i_tx_metadata_update_params.py"
 Cohesion: 0.14
 Nodes (17): build_tx_metadata_update_params(), build_web_search_runtime_metadata(), _cited_fields(), _close_before_announce_allowed_for_target(), _date_years_ago(), _deal_status(), map_consideration_type_to_db(), map_public_flag_to_type() (+9 more)
 
-### Community 62 - "hooks.py"
-Cohesion: 0.08
-Nodes (17): _auth_rate_limit_guard(), _configure_app(), create_app(), _healthz(), _record_api_key_usage(), _register_app(), _register_request_hooks(), _set_security_headers() (+9 more)
+### Community 62 - "PasswordResetSignOutTests"
+Cohesion: 0.11
+Nodes (3): _database_down(), PasswordResetSignOutTests, timed_out()
 
 ### Community 63 - "f_xml_asset.py"
-Cohesion: 0.05
-Nodes (65): apply_source_text_bypasses_for_agreements(), _apply_xml_verify_batch_output(), _dedupe_reason_rows(), _fetch_existing_reason_rows(), _fetch_latest_verified_agreement_uuids(), _fetch_unpulled_xml_verify_batch(), _fetch_xml_verify_queue(), ingestion_cleanup_a_xml_asset() (+57 more)
+Cohesion: 0.08
+Nodes (46): _apply_xml_verify_batch_output(), _dedupe_reason_rows(), _fetch_existing_reason_rows(), _fetch_latest_verified_agreement_uuids(), _fetch_unpulled_xml_verify_batch(), _fetch_xml_verify_queue(), ingestion_cleanup_a_xml_asset(), _build_xml() (+38 more)
 
 ### Community 64 - "_doc"
 Cohesion: 0.13
 Nodes (3): BodyClauseGuardTests, LetterSuffixTests, _section()
 
 ### Community 65 - "main_db.py"
-Cohesion: 0.02
-Nodes (94): _ApiExtension, _auth_enumeration_delay(), _build_favorites_deps(), _build_route_deps(), _verify_turnstile_token_for_routes(), _build_sections_service_deps(), _build_tax_clauses_service_deps(), _load_json() (+86 more)
+Cohesion: 0.04
+Nodes (61): agreement_latest_xml_join_condition(), Agreements, clause_section_join_condition(), Clauses, database_cache_scope(), _expansion_key(), LatestSectionsSearch, LatestSectionsSearchStandardId (+53 more)
 
 ### Community 66 - "_judgment"
 Cohesion: 0.04
-Nodes (32): apply_fixes(), simulate(), ApplyFixesTests, ApplyTests, _approved(), _article_three_with_paragraph(), _articles(), AttackTests (+24 more)
+Nodes (26): apply_fixes(), simulate(), ApplyFixesTests, ApplyTests, _approved(), _article_three_with_paragraph(), _articles(), AttackTests (+18 more)
 
 ### Community 67 - "reader-index.ts"
-Cohesion: 0.06
-Nodes (48): 10.20 Enricher 0.10.0: combined check, review and what stays open (2026-11-20), Active, CardHeading(), moveTermStop(), outlineNodeName(), ReaderOverlayLayer(), ReaderOverlayLayerProps, SignInHint() (+40 more)
+Cohesion: 0.07
+Nodes (34): 10.9.1 After the flag went on (2026-11-18), ReaderOverlayLayerProps, Harness(), overlayFor(), buildReaderOverlay(), collectTextAnchors(), CONTAINER_TAGS, headingsAgree() (+26 more)
 
 ### Community 68 - "dataclasses"
 Cohesion: 0.07
@@ -864,19 +840,19 @@ Nodes (26): 10.15 Enricher 0.10.0: back matter (2026-11-20), 10.2 Table, asset a
 
 ### Community 69 - "ui_favorites.py"
 Cohesion: 0.09
-Nodes (32): PandectsApi, ErrorSchema, FavoriteAgreementMetadataSchema, FavoriteCreatedSchema, FavoriteCreateQuerySchema, FavoriteCreateResponseSchema, FavoriteDeletedResponseSchema, FavoriteMinimalSchema (+24 more)
+Nodes (31): ErrorSchema, FavoriteAgreementMetadataSchema, FavoriteCreatedSchema, FavoriteCreateQuerySchema, FavoriteCreateResponseSchema, FavoriteDeletedResponseSchema, FavoriteMinimalSchema, FavoriteNoteConflictSchema (+23 more)
 
 ### Community 70 - "layoutPanel"
-Cohesion: 0.11
-Nodes (24): TransactionChartDiagramProps, center(), exitPoint(), flowPoint(), mean(), pointInRect(), polylinePoint(), quadraticPoint() (+16 more)
+Cohesion: 0.12
+Nodes (20): TransactionChartDiagramProps, center(), exitPoint(), flowPoint(), mean(), pointInRect(), polylinePoint(), quadraticPoint() (+12 more)
 
 ### Community 71 - "test_post_asset_refresh.py"
 Cohesion: 0.14
 Nodes (10): _asset_name(), _body_nodes(), _defs_modules(), _end_of_job_refresh_gaps(), _is_refresh(), PostAssetRefreshTests, _reachable(), _refresh_calls_outside_end_of_job_assets() (+2 more)
 
-### Community 72 - "XMLRenderer.tsx"
-Cohesion: 0.06
-Nodes (61): buildFindPatterns(), buildFindRegex(), combineHits(), FIND_CONTINUATION_ATTR, FIND_CURRENT_ATTR, FIND_HIT_ATTR, FindColor, findColorNames (+53 more)
+### Community 72 - "find-highlight.tsx"
+Cohesion: 0.10
+Nodes (30): buildFindPatterns(), buildFindRegex(), FIND_CONTINUATION_ATTR, FIND_CURRENT_ATTR, FIND_HIT_ATTR, FindColor, findColorNames, findMark() (+22 more)
 
 ### Community 73 - "Analytics summaries"
 Cohesion: 0.14
@@ -887,16 +863,16 @@ Cohesion: 0.15
 Nodes (11): LabelRow, pack_release(), parse_label_file(), sections_sha256(), CommandTests, _Db, _file(), _Folder (+3 more)
 
 ### Community 75 - "AgreementsDeps"
-Cohesion: 0.04
-Nodes (89): AccessContextProtocol, clamp_page_size(), search_max_page_size(), decode_agreements_cursor(), dedupe_preserve_order(), encode_agreements_cursor(), pagination_metadata(), row_mapping_as_dict() (+81 more)
+Cohesion: 0.02
+Nodes (160): AccessContextProtocol, AgreementsDeps, ApiKeyLikeProtocol, AuthenticateExternalIdentityProtocol, CachedExactQueryCountProtocol, CreateApiKeyProtocol, EnsureCurrentLegalAcceptancesProtocol, ExternalIdentityLikeProtocol (+152 more)
 
-### Community 76 - "_RawEdgePass"
-Cohesion: 0.07
-Nodes (7): _line_shape(), _normalized(), _cut_affix(), _page_token(), _PageToken, _raw_line_is_eligible(), _RawEdgePass
+### Community 76 - "build_status"
+Cohesion: 0.09
+Nodes (14): open_reason(), build_status(), _invalid_xml_reasons(), _open_deal_details(), _open_duplicate_pairs(), _staging_cursor(), status_lines(), _build() (+6 more)
 
 ### Community 77 - "10. Phases"
-Cohesion: 0.04
-Nodes (43): 10.10 Enricher 0.5.0 (2026-10-30), 10.11 Enricher 0.6.0: letter suffixes (2026-10-30), 10.12 Enricher 0.7.0: Roman section numbers (2026-11-02), 10.13 Enricher 0.8.0: a bare "Section 8" is not "ARTICLE VIII" (2026-11-18), 10.14 Enricher 0.9.0: a space inside a section number (2026-11-19), 10.1 Phase 1 progress (2026-10-22), 10.23 Enricher 0.10.0: run-on paragraph letters (2026-11-22), 10.3 Gold-set pilot (2026-10-23) (+35 more)
+Cohesion: 0.05
+Nodes (42): 10.10 Enricher 0.5.0 (2026-10-30), 10.11 Enricher 0.6.0: letter suffixes (2026-10-30), 10.12 Enricher 0.7.0: Roman section numbers (2026-11-02), 10.13 Enricher 0.8.0: a bare "Section 8" is not "ARTICLE VIII" (2026-11-18), 10.14 Enricher 0.9.0: a space inside a section number (2026-11-19), 10.1 Phase 1 progress (2026-10-22), 10.23 Enricher 0.10.0: run-on paragraph letters (2026-11-22), 10.3 Gold-set pilot (2026-10-23) (+34 more)
 
 ### Community 78 - "interface"
 Cohesion: 0.06
@@ -926,89 +902,89 @@ Nodes (47): party, branch, description, id, introduced_in, kind, label, order (+
 Cohesion: 0.07
 Nodes (31): ActionEmail(), button, buttonSection, copy, emailLink, footer, link, linkSection (+23 more)
 
-### Community 85 - "AgreementReader.behavior.spec.tsx"
-Cohesion: 0.08
-Nodes (16): AGREEMENT, enterReader(), INDEX, LocationProbe(), mocks, NO_SECTIONS, openSave(), renderReader() (+8 more)
+### Community 85 - "CoverIdentityTests"
+Cohesion: 0.10
+Nodes (8): extract_ar_reference_dates(), extract_cover_identity(), extract_dated_as_of(), extract_party_tokens(), normalize_party_name(), _normalize_window(), _parse_extracted_date(), CoverIdentityTests
 
 ### Community 86 - "Browser"
-Cohesion: 0.05
-Nodes (10): AuthFlowTestCase, Browser, SentEmail, AccountIsolationTests, _database_down(), PasswordResetSignOutTests, timed_out(), ProviderUserTests (+2 more)
+Cohesion: 0.16
+Nodes (3): AuthFlowTestCase, Browser, SignupTakeoverTests
 
 ### Community 87 - "validity.py"
 Cohesion: 0.05
 Nodes (21): problems(), agreement_rows(), describe_agreement(), excerpt_lines(), first_pages(), _in_query(), _mentioned(), _number() (+13 more)
 
 ### Community 88 - "Anthropic: Claude Connectors Directory submission"
-Cohesion: 0.06
-Nodes (31): Anthropic: Claude Connectors Directory submission, Optional: plugin bundle, Step 10. Review and submit, Step 1. Connection, Step 3. Listing, Step 4. Use cases, Step 5. Company, Step 6. Authentication (+23 more)
+Cohesion: 0.07
+Nodes (28): Anthropic: Claude Connectors Directory submission, Optional: plugin bundle, Step 10. Review and submit, Step 1. Connection, Step 3. Listing, Step 4. Use cases, Step 5. Company, Step 6. Authentication (+20 more)
 
 ### Community 89 - "public_api.py"
 Cohesion: 0.03
-Nodes (97): ttl_cached(), public_cached_json(), validate_text_query_syntax(), year_from_filing_date_value(), agreement_trends_cached(), agreements_deal_types_summary_cached(), agreements_status_summary_cached(), agreements_summary_cached() (+89 more)
+Nodes (98): public_cached_json(), validate_text_query_syntax(), agreement_trends_cached(), default_filter_options_cached(), register_agreements_routes(), get_agreement_page(), get_agreement_pages(), get_agreement_trends() (+90 more)
 
 ### Community 90 - "MlModelsSection.tsx"
-Cohesion: 0.10
-Nodes (40): ClassifierEvalMetrics(), renderModelContent(), ClassifierEvalMetricsProps, ClassifierModel, CLASS_LABELS, ExhibitEvalMetrics(), ExhibitEvalMetricsProps, getStatusDotClass() (+32 more)
+Cohesion: 0.13
+Nodes (28): ClassifierEvalMetrics(), renderModelContent(), ClassifierEvalMetricsProps, ClassifierModel, CLASS_LABELS, ExhibitEvalMetrics(), ExhibitEvalMetricsProps, getStatusDotClass() (+20 more)
 
 ### Community 91 - "ner_datasets.py"
-Cohesion: 0.07
+Cohesion: 0.08
 Nodes (8): _line_text_matches_heading(), _process_document(), _sample_candidates(), TrainDataset, ValWindowedDataset, _window_bounds(), _FakeTokenizer, NerDatasetTests
 
 ### Community 92 - "f_xml_signature.py"
 Cohesion: 0.09
-Nodes (25): format_signature_html_like_screen(), format_signature_text_like_screen(), _is_signature_by_label(), _looks_like_signature_entity_fragment(), _normalize_signature_punctuation_spacing(), _remove_signature_nav_links(), _should_join_signature_entity_lines(), _signature_continuation_value() (+17 more)
+Nodes (24): format_signature_html_like_screen(), format_signature_text_like_screen(), _is_signature_by_label(), _looks_like_signature_entity_fragment(), _normalize_signature_punctuation_spacing(), _remove_signature_nav_links(), _should_join_signature_entity_lines(), _signature_continuation_value() (+16 more)
 
 ### Community 93 - "._verified_token"
-Cohesion: 0.13
-Nodes (8): AuthorizeStartPinTests, _base_params(), _challenge(), CodeExchangePinTests, _serializer(), _url(), _ZitadelCase, ExternalIdentityErrorTests
+Cohesion: 0.14
+Nodes (7): AuthorizeStartPinTests, _base_params(), CodeExchangePinTests, _serializer(), _url(), _ZitadelCase, ExternalIdentityErrorTests
 
-### Community 94 - "domain/tax_clauses.py"
+### Community 94 - "exhibit_classifier_train.py"
 Cohesion: 0.13
-Nodes (12): build_tax_clauses(), _clause_uuid(), context_type_for(), _distinct(), match_key(), _Paragraph, _paragraphs(), plain_text() (+4 more)
+Nodes (18): load_training_data(), _class_weight_from_params(), _compute_and_log_metrics(), _compute_threshold_metrics(), _drop_short_positive_examples(), _hard_negative_mask(), _load_or_create_split(), main() (+10 more)
 
 ### Community 95 - "ner/config.py"
-Cohesion: 0.05
-Nodes (31): build_config(), _build_run_id(), _config_fingerprint(), config_to_dict(), _detect_git_commit(), FrozenExperimentConfig, load_config_from_cli(), load_frozen_experiment_config() (+23 more)
+Cohesion: 0.06
+Nodes (23): build_config(), _build_run_id(), _config_fingerprint(), _detect_git_commit(), FrozenExperimentConfig, load_config_from_cli(), load_frozen_experiment_config(), load_optuna_best_config() (+15 more)
 
 ### Community 96 - "config"
 Cohesion: 0.07
 Nodes (26): ai_repair_attempt_priority, ai_repair_page_budget, allow_billed_providers, embed_agreement_batch_size, embed_focus_section, embed_focus_section_batch_size, embed_target, pre_processing_agreement_batch_size (+18 more)
 
 ### Community 97 - "example-agreement.ts"
-Cohesion: 0.06
-Nodes (47): ExampleAgreement(), facts, renderExample(), sectionTexts, CURL, ExampleQueries, ways, ExampleViewer() (+39 more)
+Cohesion: 0.04
+Nodes (69): SourceCardProps, loadCard(), SourceCard, SourcedValue(), hover(), SourcedValueProps, filing, price() (+61 more)
 
 ### Community 99 - "section_text_search.py"
-Cohesion: 0.12
-Nodes (13): refresh(), build_section_search_text(), _assert_section_text_search_schema(), _delete_stale_rows(), _drifted_agreements_sql(), prune_section_text_search(), refresh_section_text_search(), select_section_text_drift_details() (+5 more)
+Cohesion: 0.07
+Nodes (20): main(), parse_args(), run_backfill(), _validate_table_name(), build_engine_from_env(), load_env_file(), RuntimeDb, _assert_section_text_search_schema() (+12 more)
 
 ### Community 101 - "generate-llms-docs.js"
-Cohesion: 0.09
-Nodes (24): DOCS_DIR, endpoints, fs, GUIDES, guideSlug(), guideText(), guideUrl(), llmsFull (+16 more)
+Cohesion: 0.07
+Nodes (28): fs, path, root, targets, DOCS_DIR, endpoints, fs, GUIDES (+20 more)
 
-### Community 102 - "taxonomy_publish.py"
-Cohesion: 0.15
-Nodes (19): run(), _xml_batch(), run(), TaxQuote, backup_xml_standard_ids(), body_similarity(), body_words(), _build_id_tables() (+11 more)
+### Community 102 - "ref_node_url"
+Cohesion: 0.09
+Nodes (17): loadTemplate(), pascalCase(), TemplateComponent, main(), args, exitWithError(), extractTemplateVariables(), main() (+9 more)
 
 ### Community 103 - "runtime.py"
-Cohesion: 0.10
-Nodes (20): WriterLock, WriterLockLost, _agreements(), _backup_table(), _batches(), check_local(), _existing_backups(), _is_published() (+12 more)
+Cohesion: 0.02
+Nodes (76): 10. Taxonomy, AgentContext, _AssetKey, build_logger(), is_retryable_lock_error(), mysql_error_code(), run_with_lock_retry(), _agreements() (+68 more)
 
 ### Community 104 - "test_sec_fetch.py"
-Cohesion: 0.09
-Nodes (13): sec_fetch(), rate_limited_get(), pull_agreement_content(), sec_get(), _CountingLimiter, ExhibitFetchTests, _FakeClock, _FakeHttp (+5 more)
+Cohesion: 0.07
+Nodes (17): sec_fetch(), rate_limited_get(), pull_agreement_content(), sec_get(), SecRateLimiter, _sleep(), _CountingLimiter, ExhibitFetchTests (+9 more)
 
 ### Community 105 - "db_utils.py"
-Cohesion: 0.08
-Nodes (23): AgreementRow, _batches(), delete_stale_sections(), insert_new_tags(), insert_or_update_pages_by_order(), PageRow, TagRow, update_pages_by_uuid() (+15 more)
+Cohesion: 0.09
+Nodes (20): AgreementRow, _batches(), insert_new_tags(), insert_or_update_pages_by_order(), PageRow, TagRow, update_pages_by_uuid(), upsert_agreements() (+12 more)
 
 ### Community 106 - "_make_inference"
 Cohesion: 0.09
 Nodes (8): repair_stray_bioes(), _bootstrap_entity_f1_ci(), BioesHelperTests, _FakeTagger, _label_summary(), _make_inference(), NerInferenceLabelTests, _rounded()
 
 ### Community 107 - "raw_edge.py"
-Cohesion: 0.08
-Nodes (25): _all_capitals(), _clean_raw_line(), _clean_tag_values(), _digit_fit(), _drop_continued_cuts(), _drop_legend_continuations(), _edge_keys(), _end_tokens() (+17 more)
+Cohesion: 0.04
+Nodes (34): _lines_inside_headings(), _countable_indexes(), FurnitureStripResult, RemovedFurnitureLine, _all_capitals(), _clean_raw_line(), _clean_tag_values(), _cut_affix() (+26 more)
 
 ### Community 108 - "row_counts"
 Cohesion: 0.06
@@ -1019,8 +995,8 @@ Cohesion: 0.11
 Nodes (18): scripts, build, build:client, capture:insights, check:api, check:unused, compute:csp, dev (+10 more)
 
 ### Community 111 - "dumps.py"
-Cohesion: 0.06
-Nodes (13): attach_dump_version_header(), populate_dump_version(), FetchLatestDumpVersionTests, before_first_marker(), _urlopen(), _http_error(), _ManifestResponse, _NetworkCase (+5 more)
+Cohesion: 0.05
+Nodes (17): mcp_introspection_endpoint(), mcp_jwks_url(), _oidc_discovery_document(), attach_dump_version_header(), populate_dump_version(), FetchLatestDumpVersionTests, before_first_marker(), _urlopen() (+9 more)
 
 ### Community 112 - "concepts"
 Cohesion: 0.04
@@ -1032,7 +1008,7 @@ Nodes (7): EdgarSgmlStripResult, _is_rule_line(), _is_short_all_caps_name(), _ke
 
 ### Community 114 - "test_page_classifier_characterization.py"
 Cohesion: 0.08
-Nodes (15): cast_artifact(), main(), compute_snapshot(), fake_fetch_page_judgments(), fake_judgment(), _identity_guard(), _inference_frame(), _load_classifier() (+7 more)
+Nodes (18): typesafe_artifact_metadata(), compute_snapshot(), fake_fetch_page_judgments(), fake_judgment(), _fit_crf_artifact(), _identity_guard(), _inference_frame(), _load_classifier() (+10 more)
 
 ### Community 115 - "TransactionChartDiagram.tsx"
 Cohesion: 0.16
@@ -1051,32 +1027,32 @@ Cohesion: 0.12
 Nodes (24): UserLikeProtocol, ExcerptContextSchema, ExcerptLocationSchema, ExcerptPointSchema, _ExcerptSchema, FavoriteCreateSchema, FavoriteExistsQuerySchema, FavoriteProjectsSetSchema (+16 more)
 
 ### Community 119 - "review_model.py"
-Cohesion: 0.10
-Nodes (30): build_label_sequences(), CRFHyperparameters, build_agreement_documents(), review_summaries_to_frame(), AgreementDocument, _build_ranking_metrics(), _build_review_model_candidates(), _build_review_rows() (+22 more)
+Cohesion: 0.08
+Nodes (35): build_label_sequences(), CRFHyperparameters, AgreementReviewSummary, build_agreement_review_summary(), ClassifierPrediction, ClassifierProbs, review_summaries_to_frame(), ReviewArtifact (+27 more)
 
 ### Community 120 - "NERTagger"
 Cohesion: 0.09
-Nodes (7): ConstrainedLinearChainCRF, NERTagger, _load_entity_audit_builders(), main(), run_article_audit(), run_page_audit(), NerTaggerLoadTests
+Nodes (4): ConstrainedLinearChainCRF, FocalLoss, NERTagger, NerTaggerLoadTests
 
 ### Community 122 - "f_xml.py"
-Cohesion: 0.05
-Nodes (34): _add_body_text_nodes(), add_metadata_nodes(), _add_text_node(), _add_text_nodes_simple(), _agreement_xml(), _append_body(), _body_inline_split_evidence(), collapse_text_into_definitions() (+26 more)
+Cohesion: 0.06
+Nodes (30): 2.3 XML and ETL, _add_body_text_nodes(), add_metadata_nodes(), _add_text_node(), _add_text_nodes_simple(), _agreement_xml(), _append_body(), _body_inline_split_evidence() (+22 more)
 
 ### Community 124 - "InsertMissingSectionHeadingTagTests"
 Cohesion: 0.08
-Nodes (5): insert_missing_section_heading_tags(), _is_stray_section_number(), SectionGap, split_combined_missing_section_tags(), InsertMissingSectionHeadingTagTests
+Nodes (6): insert_missing_section_heading_tags(), _is_stray_section_number(), _section_gaps_from_violations(), SectionGap, split_combined_missing_section_tags(), InsertMissingSectionHeadingTagTests
 
 ### Community 125 - "NERInference"
-Cohesion: 0.08
-Nodes (7): ascii_lower(), NERInference, WindowItem, select_torch_device(), _FakeEncoding, NerInferencePrettyPrintTests, _offsets_for_tokens()
+Cohesion: 0.09
+Nodes (6): load(), NERInference, _FakeCheckpointModel, _FakeEncoding, _FakeHFTokenizer, NerInferenceInitTests
 
 ### Community 126 - "concepts"
 Cohesion: 0.04
 Nodes (46): party, branch, description, id, introduced_in, kind, label, order (+38 more)
 
 ### Community 127 - "_Queue"
-Cohesion: 0.12
-Nodes (9): Agent commands, Company entities, Taxonomy labels, StepSpec, _lock_conn(), _Queue, RunStepTests, fetch() (+1 more)
+Cohesion: 0.14
+Nodes (5): _lock_conn(), _Queue, RunStepTests, fetch(), _states()
 
 ### Community 128 - "pandaAnimator"
 Cohesion: 0.14
@@ -1087,16 +1063,16 @@ Cohesion: 0.12
 Nodes (16): aliases, components, hooks, lib, ui, utils, rsc, $schema (+8 more)
 
 ### Community 130 - "apply_safe_xml_tag_repairs_to_df"
-Cohesion: 0.13
-Nodes (5): apply_safe_xml_tag_repairs_to_df(), ContextProtocol, _hard_rule_result_for_df(), LoggerProtocol, _safe_hard_rule_improvement()
+Cohesion: 0.14
+Nodes (4): apply_safe_xml_tag_repairs_to_df(), _hard_rule_result_for_df(), _safe_hard_rule_improvement(), _with_toc_titles()
 
 ### Community 131 - "backend-quality.yml"
 Cohesion: 0.06
 Nodes (30): concurrency, cancel-in-progress, group, env, FORCE_JAVASCRIPT_ACTIONS_TO_NODE24, MCP_ENABLE_LIVE_TRANSPORT_TESTS, SKIP_MAIN_DB_REFLECTION, jobs (+22 more)
 
-### Community 132 - "re"
-Cohesion: 0.08
-Nodes (28): 10.18 Enricher 0.10.0: round 2 of the census (2026-11-20), analyze(), build_index(), classify_tokens(), collect_definitions(), Definition, enum_kind(), find_refs() (+20 more)
+### Community 132 - "prototype_enrich.py"
+Cohesion: 0.20
+Nodes (15): analyze(), build_index(), classify_tokens(), collect_definitions(), Definition, enum_kind(), find_refs(), Index (+7 more)
 
 ### Community 133 - "year"
 Cohesion: 0.12
@@ -1119,8 +1095,8 @@ Cohesion: 0.20
 Nodes (10): Drill into an agreement, Fetch a specific section, Filter by private equity involvement, Pagination and counts, Read a matching section in Python, Search and retrieve agreements with the REST API, Search by year and clause type, Search for wording (+2 more)
 
 ### Community 138 - "transaction-chart-layout.ts"
-Cohesion: 0.08
-Nodes (33): Rect, Alignment, assignLayers(), isAncestor(), PanelEdge, placeInOrder(), Slot, topologicalOrder() (+25 more)
+Cohesion: 0.10
+Nodes (30): Rect, ACQUIRER_ROLES, EntitySide, H_GAP, LayoutLabel, LayoutNode, PANEL_PAD, SIDE_SCORE (+22 more)
 
 ### Community 139 - "ApiItem/index.tsx"
 Cohesion: 0.12
@@ -1135,20 +1111,20 @@ Cohesion: 0.11
 Nodes (30): comparable(), DiffBlock, diffMarkdown(), add(), addRemoved(), flush(), open(), DiffPart (+22 more)
 
 ### Community 142 - "vite.config.ts"
-Cohesion: 0.04
-Nodes (41): yaml@^2.9.1, api(), side(), { releases }, withDataset(), escapeXml(), outPath, releaseDate (+33 more)
+Cohesion: 0.05
+Nodes (36): vite@^8.4.6, @vitejs/plugin-react-swc@^4.3.3, yaml@^2.9.1, api(), side(), { releases }, withDataset(), changelog (+28 more)
 
 ### Community 143 - "ui_auth.py"
 Cohesion: 0.09
 Nodes (37): AuthApiKeysResponseSchema, AuthApiKeySummarySchema, AuthAuthorizeUrlResponseSchema, AuthCaptchaDebugSchema, AuthCaptchaSiteKeyResponseSchema, AuthCreateApiKeyResponseSchema, AuthCreatedApiKeySchema, AuthCsrfResponseSchema (+29 more)
 
 ### Community 145 - "scans.py"
-Cohesion: 0.14
-Nodes (14): AgreementDoc, _article_title_number(), _body(), _continues_cross_reference(), _last_sections(), _line_at(), _next_heading_re(), _NextSectionHit (+6 more)
-
-### Community 146 - "TaxonomyServiceTests"
 Cohesion: 0.13
-Nodes (6): AgreementSearchResultSchema, TaxClauseSchema, SectionItemSchema, TaxClauseItemSchema, naics_industry_label(), TaxonomyServiceTests
+Nodes (15): _article_title_number(), _body(), _continues_cross_reference(), _finding(), _last_sections(), _line_at(), _next_heading_re(), _NextSectionHit (+7 more)
+
+### Community 146 - "sec_user_agent"
+Cohesion: 0.10
+Nodes (12): _fetch_exhibit_content(), _fetch_texts_from_links(), _load_links(), main(), _parse_args(), _render_agreement_text(), _ResponseLike, _is_one_address() (+4 more)
 
 ### Community 147 - "ui_api.py"
 Cohesion: 0.10
@@ -1159,36 +1135,36 @@ Cohesion: 0.14
 Nodes (13): concurrency, cancel-in-progress, group, env, FORCE_JAVASCRIPT_ACTIONS_TO_NODE24, name, on, push (+5 more)
 
 ### Community 149 - "redact_agreement_xml"
-Cohesion: 0.07
-Nodes (21): opening_and_outline(), _allowed_section_uuids(), _focused_body_article(), _local_name(), redact_agreement_xml(), _is_article(), _is_section(), _redact_article_preamble() (+13 more)
+Cohesion: 0.08
+Nodes (20): _allowed_section_uuids(), _focused_body_article(), _local_name(), redact_agreement_xml(), _is_article(), _is_section(), _redact_article_preamble(), _redact_section_body() (+12 more)
 
 ### Community 150 - "refresh_latest_sections_search"
-Cohesion: 0.10
-Nodes (11): delete_wrong_rows(), _assert_latest_sections_search_columns(), delete_wrong_agreement_rows(), _differs_expression(), find_search_row_drift(), refresh_latest_sections_search(), _search_columns(), _served_sections_from_sql() (+3 more)
+Cohesion: 0.08
+Nodes (11): parse_section_standard_ids(), _assert_latest_sections_search_columns(), _differs_expression(), find_search_row_drift(), refresh_latest_sections_search(), _search_columns(), _served_sections_from_sql(), ParseSectionStandardIdsTests (+3 more)
 
-### Community 151 - "body_lines.py"
-Cohesion: 0.09
-Nodes (24): furniture_kind(), _opens_toc_listing(), _tagged_page_numbers(), _toc_heading_lines(), _countable_indexes(), RemovedFurnitureLine, _body_page_number_anchors(), _first_text_line() (+16 more)
+### Community 151 - "strip_nonbody_page_furniture"
+Cohesion: 0.16
+Nodes (12): _fits_body_sequence(), _is_doc_id_line(), _learned_running_lines(), _NonbodyNumber, _normalized(), strip_nonbody_page_furniture(), chained(), edge_number() (+4 more)
 
 ### Community 152 - "favorites_service.py"
-Cohesion: 0.10
-Nodes (43): _backfill_favorite_project_assignments(), bulk_copy_favorites(), bulk_move_favorites(), bulk_update_favorite_tags(), create_project(), create_tag(), db_session(), delete_favorite() (+35 more)
+Cohesion: 0.09
+Nodes (46): utc_isoformat(), auth_list_external_subjects(), _backfill_favorite_project_assignments(), bulk_copy_favorites(), bulk_move_favorites(), bulk_update_favorite_tags(), create_project(), create_tag() (+38 more)
 
 ### Community 153 - "companies.py"
-Cohesion: 0.20
-Nodes (12): apply_changes(), _batches(), Changes, missing_tables(), plan_changes(), read_entities(), run_load(), _summary() (+4 more)
+Cohesion: 0.24
+Nodes (10): apply_changes(), _batches(), Changes, missing_tables(), plan_changes(), read_entities(), run_load(), _summary() (+2 more)
 
 ### Community 154 - "fulltext_slot"
-Cohesion: 0.10
+Cohesion: 0.09
 Nodes (8): fulltext_slot(), FulltextSearchBusy, _slot_names(), _try_any_slot(), _FakeConn, _FakeEngine, FulltextSlotTests, busy()
 
 ### Community 155 - "_TaxonomyEntry"
 Cohesion: 0.08
-Nodes (21): _contains_words(), _label_is_broader(), is_alias(), _label_parts(), _match_form(), _normalized_text(), _qualified_labels_by_standard_id(), _ranked_taxonomy_matches() (+13 more)
+Nodes (17): _contains_words(), _label_is_broader(), is_alias(), _label_parts(), _match_form(), _normalized_text(), _qualified_labels_by_standard_id(), _score_taxonomy_entry() (+9 more)
 
 ### Community 156 - "._dict_value"
-Cohesion: 0.14
-Nodes (10): _fake_oauth_fetch_json(), _fake_oauth_fetch_json(), _fake_oauth_fetch_json(), _fake_oauth_fetch_json(), _fake_oauth_fetch_json(), _fake_oauth_fetch_json(), _fake_oauth_fetch_json(), _fake_oauth_fetch_json() (+2 more)
+Cohesion: 0.10
+Nodes (7): _fake_oauth_fetch_json(), _fake_oauth_fetch_json(), _fake_oauth_fetch_json(), _fake_oauth_fetch_json(), _fake_oauth_fetch_json(), _fake_oauth_fetch_json(), _fake_send_resend_text_email()
 
 ### Community 157 - "Pandects Panda Mark - 256px (branding source)"
 Cohesion: 0.33
@@ -1198,33 +1174,29 @@ Nodes (10): Pandects Panda Mark - 128px (branding source), Pandects Panda Mark -
 Cohesion: 0.08
 Nodes (23): concurrency, cancel-in-progress, group, env, FORCE_JAVASCRIPT_ACTIONS_TO_NODE24, PYTHONHASHSEED, jobs, refresh (+15 more)
 
-### Community 160 - "rate_limit.py"
-Cohesion: 0.09
-Nodes (26): request_ip_address(), remote_error_id(), _abort_account_backoff(), _abort_rate_limited(), _account_backoff_retry_after(), account_code_attempt(), account_code_key(), account_login_key() (+18 more)
-
 ### Community 161 - "agreement-toc-text.ts"
 Cohesion: 0.17
 Nodes (14): 6.1 Enricher (ETL), 6.2 Storage, 6.3 Payload and the anchor contract, 6.4 API, 6.5 Frontend, 6. Recommended architecture, endsInOwnNumber(), normalizeAgreementTableOfContentsText() (+6 more)
 
-### Community 162 - "StagingAssetTests"
-Cohesion: 0.12
-Nodes (6): PendingSignature, parse_company_index_text(), SecDailyIndexUnavailable, _FakeConn, StagingAssetTests, _listing_get()
+### Community 162 - "page_labels.py"
+Cohesion: 0.16
+Nodes (10): _clean(), _excerpt(), _expand_runs(), _flagged_note(), _in_usual_order(), _is_int(), _label_or_none(), page_view() (+2 more)
 
 ### Community 163 - "typesafe_judgments.py"
 Cohesion: 0.12
-Nodes (11): append_typesafe_features(), build_page_state(), _cache_key(), _checked_judgment(), fetch_page_judgments(), judgment_cache_path_from_env(), JudgmentCache, PageJudgment (+3 more)
+Nodes (9): build_page_state(), _cache_key(), _checked_judgment(), fetch_page_judgments(), judgment_cache_path_from_env(), JudgmentCache, _parse_judgment(), _request_judgment() (+1 more)
 
 ### Community 164 - "InlineSplitEvidence"
-Cohesion: 0.16
-Nodes (4): InlineSplitEvidence, _ordinal_suffix(), raw_inline_plain(), InlineSplitEvidenceTests
+Cohesion: 0.21
+Nodes (3): InlineSplitEvidence, _ordinal_suffix(), InlineSplitEvidenceTests
 
 ### Community 165 - "NukeGuardTests"
 Cohesion: 0.10
 Nodes (6): _FakeConn, _FakeEngine, _FakeInspector, _FakeResult, NukeGuardTests, _create()
 
-### Community 166 - "FakeLog"
-Cohesion: 0.09
-Nodes (10): FakeLog, AIRepairPollAssetTests, _batch(), _output_line(), _poll_client(), _PollConn, _run_poll(), _normalized() (+2 more)
+### Community 166 - "_PollConn"
+Cohesion: 0.21
+Nodes (6): AIRepairPollAssetTests, _batch(), _output_line(), _poll_client(), _PollConn, _run_poll()
 
 ### Community 167 - "concepts"
 Cohesion: 0.04
@@ -1256,15 +1228,15 @@ Nodes (12): _agreement(), _cleanup_b_runs(), _engine(), _on_connect(), _fake_log
 
 ### Community 175 - "ref_node_fs"
 Cohesion: 0.04
-Nodes (38): fs, path, root, targets, apiDir, fs, path, sidebarPath (+30 more)
+Nodes (39): apiDir, fs, path, sidebarPath, tagMdxPath, caseIds, CASES, emailsDir (+31 more)
 
 ### Community 176 - "concepts"
 Cohesion: 0.04
 Nodes (45): party, branch, description, id, introduced_in, kind, label, order (+37 more)
 
 ### Community 177 - "predict_with_transition_overrides"
-Cohesion: 0.12
-Nodes (7): DecodableCRFProtocol, monotonic_transition_overrides(), predict_with_transition_overrides(), GuardBackMatterStartTests, GuardBodyAfterAttachmentTests, _judgments(), PredictWithTransitionOverridesTests
+Cohesion: 0.10
+Nodes (10): DecodableCRFProtocol, monotonic_transition_overrides(), predict_with_transition_overrides(), attachment_after_main_signature(), AttachmentAfterMainSignatureTests, GuardBackMatterStartTests, GuardBodyAfterAttachmentTests, _judgments() (+2 more)
 
 ### Community 178 - "ChangelogTests"
 Cohesion: 0.06
@@ -1275,20 +1247,20 @@ Cohesion: 0.07
 Nodes (17): _continues_wrapped_underline(), _is_dash_line(), _is_prose_line(), _is_underline_line(), _is_whole_word_underline(), _printed(), raw_underlines(), _run_is_under_text() (+9 more)
 
 ### Community 180 - "_row"
-Cohesion: 0.15
+Cohesion: 0.18
 Nodes (3): IdentityTests, _links(), _row()
 
-### Community 181 - "snippets.py"
-Cohesion: 0.10
-Nodes (14): searchable_form(), extract_text_from_xml(), focused_snippet(), _matched_excerpt(), _snippet_window(), _source_span(), prefix_length(), _strip_tags() (+6 more)
+### Community 181 - "normalize_glued_article_title"
+Cohesion: 0.12
+Nodes (9): article_title_number(), _first_word(), normalize_glued_article_title(), normalize_glued_section_title(), _roman_value(), _split_glued_roman(), heading_id_titles(), RomanCallerTests (+1 more)
 
 ### Community 182 - "eval_dedupe_similarity.py"
-Cohesion: 0.04
-Nodes (37): compute_minhash(), party_metadata_conflict(), party_names_conflict(), _collect_documents(), _create_documents_table(), main(), MaterializedDocument, parse_args() (+29 more)
+Cohesion: 0.06
+Nodes (31): _collect_documents(), _create_documents_table(), main(), MaterializedDocument, parse_args(), _resolve_document(), _upsert_documents(), main() (+23 more)
 
-### Community 183 - "splits.py"
-Cohesion: 0.24
-Nodes (11): _agreement_type_from_counts(), build_agreement_split_frame(), _coerce_dict(), _coerce_int(), _coerce_str(), create_split_manifest(), load_or_create_split_manifest(), load_split_manifest() (+3 more)
+### Community 183 - "render-prerendered.mjs"
+Cohesion: 0.09
+Nodes (19): escapeXml(), outPath, releaseDate, urls, xml, CANONICAL_ORIGIN, PUBLIC_ORIGIN, __dirname (+11 more)
 
 ### Community 184 - "CodeTabs/index.tsx"
 Cohesion: 0.13
@@ -1307,12 +1279,12 @@ Cohesion: 0.07
 Nodes (28): 10. Disclaimers, 11. Limitation of Liability, 12. Indemnification, 13. Arbitration and Class Action Waiver, 14. Governing Law and Venue, 15. Miscellaneous, 16. Contact, 1. Who We Are (+20 more)
 
 ### Community 188 - "run_sections"
-Cohesion: 0.05
-Nodes (26): bounded_statement(), run_sections(), _sections_count_metadata_payload(), _remember_text_plan(), reset_text_plan_cache(), text_query_too_expensive_message(), BoundedStatementShapeTests, _bounded() (+18 more)
+Cohesion: 0.03
+Nodes (65): TtlStore, SectionsServiceDeps, dedupe_preserve_order(), expand_taxonomy_standard_ids(), expand_taxonomy_standard_ids_cached(), year_from_filing_date_value(), SectionsArgsPayload, has_agreement_filters() (+57 more)
 
 ### Community 189 - "mcp_runtime.py"
-Cohesion: 0.08
-Nodes (45): mcp_protocol_version(), mcp_server_name(), mcp_server_version(), McpDeps, _apply_protocol_headers(), _auth_error_response(), _bad_request_message(), _client_prefers_sse() (+37 more)
+Cohesion: 0.04
+Nodes (82): mcp_protocol_version(), mcp_server_name(), mcp_server_version(), McpDeps, _apply_protocol_headers(), _auth_error_response(), _bad_request_message(), _client_prefers_sse() (+74 more)
 
 ### Community 190 - "tables"
 Cohesion: 0.07
@@ -1323,8 +1295,12 @@ Cohesion: 0.09
 Nodes (28): browserslist, development, production, dependencies, clsx@^2.0.0, @docusaurus/core@^3.10.2, @docusaurus/preset-classic@^3.10.2, docusaurus-theme-openapi-docs@4.7.1 (+20 more)
 
 ### Community 192 - "toc_validation_audit.py"
-Cohesion: 0.10
-Nodes (21): extract_body_section_sequences(), extract_toc_section_sequences(), toc_consistent_article_numbers(), AgreementAuditResult, AgreementRecord, audit_agreement_record(), _categorize_section_non_sequential_miss(), _consistent_non_sequential_articles() (+13 more)
+Cohesion: 0.13
+Nodes (20): extract_body_section_sequences(), extract_toc_section_sequences(), toc_consistent_article_numbers(), AgreementAuditResult, AgreementRecord, audit_agreement_record(), _categorize_section_non_sequential_miss(), _consistent_non_sequential_articles() (+12 more)
+
+### Community 193 - "fetch_notices_sections"
+Cohesion: 0.13
+Nodes (11): fetch_notices_sections(), has_notices_section_sql(), NoticesSection, pick_notices_sections(), _served_sections(), taxonomy_label_tables_present(), ExistsSqlTests, FetchTests (+3 more)
 
 ### Community 194 - "MimeTabs/index.tsx"
 Cohesion: 0.15
@@ -1346,37 +1322,37 @@ Nodes (8): _checkout_listener(), DBResourceTests, _no_listeners(), ReadOnlySessi
 Cohesion: 0.05
 Nodes (43): devDependencies, esbuild@^0.28.2, eslint@^10.17.0, @eslint/js@^10.0.1, eslint-plugin-jsx-a11y@^6.10.2, eslint-plugin-react-hooks@^7.1.1, globals@^17.15.1, jsdom@^31.3.0 (+35 more)
 
-### Community 199 - "TaxClauseCompare.tsx"
-Cohesion: 0.04
-Nodes (85): openReport(), report(), state, ReaderBackLink(), Reader(), Results(), DraftOwnerContext, useDraftOwner() (+77 more)
+### Community 199 - "RegularIngestScopeResumeTests"
+Cohesion: 0.23
+Nodes (6): _fake_db(), _fake_log(), _fallback_scope(), _logical_run_with_completed(), RegularIngestScopeResumeTests, _run_stage_on_resume()
 
 ### Community 200 - "sentence_split_titles.py"
-Cohesion: 0.06
+Cohesion: 0.07
 Nodes (26): is_title_case(), strip_word(), _caps_term_end(), _defines_term_at(), _in_definitions_run(), _leading_title_run_end(), _letters(), _looks_like_prose() (+18 more)
 
 ### Community 201 - "xrefs.py"
-Cohesion: 0.08
-Nodes (38): 10.16 Enricher 0.10.0: statuses and targets (2026-11-20), 10.19 Enricher 0.10.0: follow-up rules of round 2 (2026-11-20), 10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20), 10.22 Enricher 0.10.0: final rebuild sample and two fallback rules (2026-11-20), _add_attachments(), _content_words(), _Node, _Outline (+30 more)
+Cohesion: 0.06
+Nodes (49): 10.16 Enricher 0.10.0: statuses and targets (2026-11-20), 10.18 Enricher 0.10.0: round 2 of the census (2026-11-20), 10.19 Enricher 0.10.0: follow-up rules of round 2 (2026-11-20), 10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20), 10.22 Enricher 0.10.0: final rebuild sample and two fallback rules (2026-11-20), _content_words(), _Node, _Outline (+41 more)
 
 ### Community 203 - "i_tx_metadata.py"
-Cohesion: 0.12
-Nodes (24): _request_web_search_payload(), _submit_available_work(), _boolish_or_none(), build_tx_metadata_request_body_web_search_only(), build_web_search_retry_context(), _citation_key(), _db_consideration_to_prompt(), _db_type_to_public_flag() (+16 more)
+Cohesion: 0.06
+Nodes (33): _citation_ok(), keep_new(), _request_web_search_payload(), _submit_available_work(), _boolish_or_none(), build_tx_metadata_request_body_web_search_only(), build_web_search_retry_context(), _citation_key() (+25 more)
 
 ### Community 204 - "company_entities.py"
-Cohesion: 0.11
-Nodes (17): _cik(), _closed(), _confirmations(), _confirmed_filer(), _days_between(), _filing_parties(), _former_name_parties(), _going_public() (+9 more)
+Cohesion: 0.12
+Nodes (16): _cik(), _closed(), _confirmations(), _confirmed_filer(), _days_between(), _filing_parties(), _former_name_parties(), _going_public() (+8 more)
 
-### Community 205 - "steps"
-Cohesion: 0.09
-Nodes (22): runs-on, steps, BASE_SHA, HEAD_SHA, jobs, changelog-entry-present, name, on (+14 more)
+### Community 205 - ".walk"
+Cohesion: 0.18
+Nodes (6): _collapse_ws(), is_hidden_tag(), _StreamBuilder, tag_style(), _Builder, HiddenTagTests
 
 ### Community 206 - "FakeZitadel"
-Cohesion: 0.13
-Nodes (3): FakeUser, FakeZitadel, _provider_error()
+Cohesion: 0.12
+Nodes (4): FakeUser, FakeZitadel, _provider_error(), SentEmail
 
-### Community 208 - "UsageCollectionTests"
-Cohesion: 0.09
-Nodes (4): AccessContext, UsageCollectionTests, request(), write()
+### Community 208 - "rate_limit.py"
+Cohesion: 0.04
+Nodes (36): record_signon_event(), _record_signup_attribution(), AccessContext, request_ip_address(), remote_error_id(), _abort_account_backoff(), _abort_rate_limited(), _account_backoff_retry_after() (+28 more)
 
 ### Community 210 - "Full taxonomy for M&A and tax provisions: design"
 Cohesion: 0.04
@@ -1391,8 +1367,8 @@ Cohesion: 0.14
 Nodes (13): runs-on, env, FORCE_JAVASCRIPT_ACTIONS_TO_NODE24, jobs, deploy, name, on, push (+5 more)
 
 ### Community 213 - "useFindInDocument"
-Cohesion: 0.07
-Nodes (20): isDuplicate(), scrollHitIntoView(), useFindInDocument(), step(), updateTerm(), useReaderFind(), UseReaderFindOptions, pickActiveElement() (+12 more)
+Cohesion: 0.12
+Nodes (11): pickActiveElement(), IntersectionObserverStub, spyIdForElement(), useScrollSpy(), UseScrollSpyOptions, UseScrollSpyResult, prefersReducedMotion(), READER_JUMP_GAP (+3 more)
 
 ### Community 214 - "steps"
 Cohesion: 0.22
@@ -1416,15 +1392,15 @@ Nodes (3): ImportMetaEnv, *.md?raw, Window
 
 ### Community 220 - "core/errors.py"
 Cohesion: 0.10
-Nodes (25): require_captcha_token(), require_turnstile_configured(), turnstile_enabled(), turnstile_required(), turnstile_site_key(), is_running_on_fly(), error_code_for_status(), _field_validation_messages() (+17 more)
+Nodes (20): error_code_for_status(), _field_validation_messages(), _flatten_validation_messages(), handle_http_exception(), handle_internal_server_error(), handle_sqlalchemy_error(), handle_validation_error(), _http_exception_message() (+12 more)
 
-### Community 221 - "i_tx_metadata_offline.py"
-Cohesion: 0.10
-Nodes (13): build_offline_counsel_request_body(), build_offline_counsel_update_params(), build_offline_tx_metadata_request_body(), build_offline_update_params(), CounselUpdateParams, parse_offline_counsel_response_text(), parse_offline_tx_metadata_response_text(), json_schema_offline_counsel() (+5 more)
+### Community 221 - "Tag"
+Cohesion: 0.22
+Nodes (9): _collapse_inline_formatting_whitespace(), _collapse_internal_br_to_spaces(), collapse_tables(), _formatting_tag_text(), _is_heading_like_inline_br_text(), _line_break_text_from_tag(), _nearest_ancestor(), _row_table() (+1 more)
 
 ### Community 222 - "b_pre_processing.py"
-Cohesion: 0.09
-Nodes (22): PageFragment, AgreementRow, _attach_preds_to_pages(), _attach_review_predictions_to_pages(), _build_review_summaries_from_pages(), ClassifierModelProtocol, ClassifierPrediction, ClassifierProbs (+14 more)
+Cohesion: 0.06
+Nodes (31): pre_processing_asset(), regular_ingest_pre_processing_asset(), _pre_process(), _run_pre_processing_from_scratch(), ClassifierModel, get_resources(), ReviewModel, PageFragment (+23 more)
 
 ### Community 223 - "columns"
 Cohesion: 0.11
@@ -1442,29 +1418,29 @@ Nodes (19): 11. Deal metadata, counsel, companies and law firms, 12. Reader inde
 Cohesion: 0.12
 Nodes (5): repair_sentence_split_section_titles(), layout(), repl(), SentenceSplitSectionTitleTests, TitleBoundaryTests
 
-### Community 228 - "features.py"
-Cohesion: 0.12
-Nodes (11): append_next_page_annex_feature(), build_feature_sequences(), _count_leading_heading_fragments(), extract_page_features(), fit_tfidf_vectorizer(), _is_annex_context_page(), _is_attached_subdocument_entry_page(), _fit_crf_artifact() (+3 more)
+### Community 228 - "AgreementDocument"
+Cohesion: 0.19
+Nodes (9): append_next_page_annex_feature(), build_feature_sequences(), _count_leading_heading_fragments(), extract_page_features(), fit_tfidf_vectorizer(), _is_annex_context_page(), _is_attached_subdocument_entry_page(), _PreparedInferenceBatch (+1 more)
 
 ### Community 229 - "entity_audit.py"
-Cohesion: 0.16
-Nodes (10): build_article_failure_records(), build_entity_failure_records(), build_page_failure_records(), _context_bounds(), EntityFailureRecord, _line_bounds(), _overlaps(), _span_details() (+2 more)
+Cohesion: 0.09
+Nodes (13): tags_to_spans(), build_article_failure_records(), build_entity_failure_records(), build_page_failure_records(), _context_bounds(), EntityFailureRecord, _line_bounds(), _overlaps() (+5 more)
 
 ### Community 230 - "ReviewDir"
-Cohesion: 0.07
-Nodes (21): values(), ValidityContract, SecContactMissing, _agreement(), _ApplyingDB, ApplyTests, BriefTests, _DB (+13 more)
+Cohesion: 0.08
+Nodes (19): values(), ValidityContract, _agreement(), _ApplyingDB, ApplyTests, BriefTests, _DB, EligibleTests (+11 more)
 
 ### Community 231 - "oss-quality.yml"
 Cohesion: 0.09
 Nodes (21): concurrency, cancel-in-progress, group, runs-on, steps, env, FORCE_JAVASCRIPT_ACTIONS_TO_NODE24, jobs (+13 more)
 
 ### Community 232 - "roman_to_int"
-Cohesion: 0.17
-Nodes (4): int_to_roman(), roman_to_int(), RomanCallerTests, RomanToIntTests
+Cohesion: 0.23
+Nodes (3): int_to_roman(), roman_to_int(), RomanToIntTests
 
 ### Community 233 - "ExhibitClassifier"
-Cohesion: 0.05
-Nodes (25): ExhibitClassifier, _class_weight_from_params(), _compute_and_log_metrics(), _compute_threshold_metrics(), _drop_short_positive_examples(), _hard_negative_mask(), _load_or_create_split(), main() (+17 more)
+Cohesion: 0.09
+Nodes (6): ExhibitClassifier, _build_training_data(), _save_and_load(), _contains_normalized_phrase(), ExhibitClassifierTests, _normalize_text_for_overlap_check()
 
 ### Community 234 - "join_across_pages"
 Cohesion: 0.16
@@ -1486,9 +1462,9 @@ Nodes (44): party, branch, description, id, introduced_in, kind, label, order (+
 Cohesion: 0.04
 Nodes (44): party, branch, description, id, introduced_in, kind, label, order (+36 more)
 
-### Community 240 - "Protocol"
-Cohesion: 0.06
-Nodes (24): ApiKeyLikeProtocol, AuthenticateExternalIdentityProtocol, CachedExactQueryCountProtocol, CreateApiKeyProtocol, EnsureCurrentLegalAcceptancesProtocol, ExternalIdentityLikeProtocol, IsAgreementSectionEligibleProtocol, OidcFetchJsonProtocol (+16 more)
+### Community 240 - "sources.py"
+Cohesion: 0.15
+Nodes (6): agreement_sources(), _citations(), _load(), _text(), AgreementSourcesTests, _read()
 
 ### Community 241 - "emails-quality.yml"
 Cohesion: 0.07
@@ -1519,20 +1495,16 @@ Cohesion: 0.19
 Nodes (10): RFC-8252, classifyOAuthClient(), KNOWN_CLIENTS, KnownClient, knownClientFor(), LOOPBACK_HOSTS, OAuthClientIdentity, OAuthClientKind (+2 more)
 
 ### Community 249 - "validate_chart"
-Cohesion: 0.13
+Cohesion: 0.14
 Nodes (16): _becomes(), ChartValidation, _clean_text(), _Collector, _dict_list(), _enum(), _has_cycle(), visit() (+8 more)
-
-### Community 250 - "StagedFiling"
-Cohesion: 0.24
-Nodes (3): FilingMetadata, StagedFiling, StagingCheckpointTests
 
 ### Community 251 - "restore_prod.sh"
 Cohesion: 0.38
 Nodes (11): cleanup(), db_exec(), db_machine_info(), db_sql(), die(), log(), refresh_insights(), restore_machine_status() (+3 more)
 
 ### Community 252 - "routes/transaction_charts.py"
-Cohesion: 0.11
-Nodes (10): register_transaction_charts_routes(), get(), _text_or_none(), TransactionChartsDeps, TransactionChartAgreementSchema, TransactionChartResponseSchema, _dict_list(), is_agreement_uuid() (+2 more)
+Cohesion: 0.14
+Nodes (3): _dict_list(), preview_chart(), ChartRouteTests
 
 ### Community 253 - "columns"
 Cohesion: 0.15
@@ -1542,12 +1514,8 @@ Nodes (13): ai_repair_attempted, gated, latest, status, status_reason_code, stat
 Cohesion: 0.24
 Nodes (27): _clean_ids(), _csv_arg(), _no_store(), register_favorites_routes(), bulk_copy_favorites(), bulk_move_favorites(), bulk_update_favorite_tags(), create_favorite() (+19 more)
 
-### Community 257 - "classify_exhibit_candidates"
-Cohesion: 0.09
-Nodes (12): classify_exhibit_candidates(), ExhibitClassifierProtocol, ExhibitCandidate, fetch_material_exhibit_links(), exhibits_task(), get_session(), keyword_task(), _make_candidates() (+4 more)
-
 ### Community 258 - "test_ner_first_subword_decode.py"
-Cohesion: 0.18
+Cohesion: 0.19
 Nodes (5): CollectEvalDocsTests, _ConstrainedDecoder, _emissions(), FirstSubwordDecodeTests, _make_inference()
 
 ### Community 259 - "_bash_function"
@@ -1559,12 +1527,12 @@ Cohesion: 0.11
 Nodes (7): _article(), BareSectionToArticleTests, PositionalSectionTests, stated(), stated(), RomanSectionTests, _sections_by_id()
 
 ### Community 263 - "transaction_charts_run.py"
-Cohesion: 0.19
-Nodes (20): _agent_prompt(), build_packet(), cmd_ingest(), cmd_next(), cmd_prepare(), cmd_status(), cmd_validate(), _connect() (+12 more)
+Cohesion: 0.14
+Nodes (21): _agent_prompt(), build_packet(), cmd_ingest(), cmd_next(), cmd_prepare(), cmd_status(), cmd_validate(), _connect() (+13 more)
 
-### Community 264 - "FakeOpenAIClient"
-Cohesion: 0.10
-Nodes (6): options(), _check_offer(), FakeOpenAIBatches, FakeOpenAIClient, FakeOpenAIFiles, FakeOpenAIShell
+### Community 264 - "_apply_offline_batch_output"
+Cohesion: 0.12
+Nodes (6): options(), _apply_offline_batch_output(), FakeOpenAIClient, FakeOpenAIShell, _FakeOfflineConn, _offline_client()
 
 ### Community 265 - "concepts"
 Cohesion: 0.05
@@ -1583,12 +1551,12 @@ Cohesion: 0.05
 Nodes (43): branch, also_listed_under, assignable, crosswalk, description, id, introduced_in, kind (+35 more)
 
 ### Community 272 - "render_changelog.py"
-Cohesion: 0.06
-Nodes (40): _legacy_ids(), _load(), _pack_ids(), _public_files(), PublicTaxonomyIdTests, _derive_expected_api_tables(), R2AllowlistTests, _change_sort_key() (+32 more)
+Cohesion: 0.05
+Nodes (53): _change_sort_key(), _escape_block_start(), _escape_directive_colon(), _escape_outside_code(), _fail(), find_anomalous_tables(), _historical_deltas(), load_allowlist() (+45 more)
 
 ### Community 274 - "deal_details.py"
 Cohesion: 0.08
-Nodes (26): _announce_cited(), _brief(), _check_number(), _citation_ok(), DealDetailsContract, keep_new(), _dropped_reason(), _enum_lines() (+18 more)
+Nodes (27): SkipApply, _announce_cited(), _brief(), _check_number(), DealDetailsContract, _dropped_reason(), _enum_lines(), _field_values() (+19 more)
 
 ### Community 275 - "generate_schema_docs.py"
 Cohesion: 0.15
@@ -1604,7 +1572,7 @@ Nodes (10): __dirname, extractPolicies(), __filename, main(), manifestPath, POLI
 
 ### Community 280 - "argparse"
 Cohesion: 0.04
-Nodes (41): main(), _pages_read(), Probe, _probes(), bucket(), main(), read_patterns(), text_reach() (+33 more)
+Nodes (46): main(), _pages_read(), Probe, _probes(), abandon(), activate(), main(), _marker() (+38 more)
 
 ### Community 282 - "steps"
 Cohesion: 0.17
@@ -1644,7 +1612,7 @@ Nodes (5): reflection_connect_args(), _load_main_db_module_isolated(), _load_ref
 
 ### Community 292 - "fused.py"
 Cohesion: 0.13
-Nodes (16): FurnitureStripResult, _anchored_spans(), _apply_fused(), _cut(), _edge_line_indexes(), _footer_text_is_unique(), _fused_matches(), _heading_depths() (+8 more)
+Nodes (15): _anchored_spans(), _apply_fused(), _cut(), _edge_line_indexes(), _footer_text_is_unique(), _fused_matches(), _heading_depths(), _is_footer_token() (+7 more)
 
 ### Community 293 - "._prepare"
 Cohesion: 0.14
@@ -1678,49 +1646,45 @@ Nodes (7): assigned_at, clause_uuid, is_gold_label, model_name, tax_clause_assig
 Cohesion: 0.15
 Nodes (13): body_section_level_rate, created_date, enricher_version, n_term_uses, n_terms, n_xrefs, n_xrefs_resolved, n_xrefs_unresolved (+5 more)
 
-### Community 301 - "test_sections_text_search.py"
+### Community 301 - "text_search.py"
 Cohesion: 0.03
-Nodes (56): SectionsServiceDeps, _accented_letter_pattern(), _accented_letters(), _accented_pattern(), _character_ranges(), compile_boolean_text_query(), compile_phrase_text_pattern(), compile_term_text_patterns() (+48 more)
+Nodes (36): _accented_letter_pattern(), _accented_letters(), _accented_pattern(), _character_ranges(), compile_boolean_text_query(), compile_phrase_text_pattern(), compile_term_text_patterns(), _covered_stop_word() (+28 more)
 
 ### Community 303 - "emails/package.json"
 Cohesion: 0.06
-Nodes (45): dependencies, dotenv@^18.0.10, react@^19.3.1, react-dom@^19.3.1, @react-email/render@^2.3.2, resend@^6.50.1, tsx@^4.23.16, devDependencies (+37 more)
+Nodes (40): dependencies, dotenv@^18.0.10, react@^19.3.1, react-dom@^19.3.1, @react-email/render@^2.3.2, resend@^6.50.1, tsx@^4.23.16, devDependencies (+32 more)
 
 ### Community 304 - "d_ai_repair_asset.py"
-Cohesion: 0.03
-Nodes (60): _ai_repair_batch_key(), ai_repair_enqueue_asset(), _as_datetime(), _build_toc_context_for_page(), _bulk_update_status(), _enqueue_ai_repair_for_agreements(), _fetch_batch_agreement_uuids(), _fetch_candidate_page_reason_codes() (+52 more)
+Cohesion: 0.04
+Nodes (55): _ai_repair_batch_key(), apply_source_text_bypasses_for_agreements(), _as_datetime(), _bounding_page_uuids_for_gaps(), _build_toc_context_for_page(), _bulk_update_status(), _enqueue_ai_repair_for_agreements(), _fetch_batch_agreement_uuids() (+47 more)
 
 ### Community 305 - "excerpt-location.ts"
-Cohesion: 0.13
-Nodes (21): attributes, ExcerptLocation, excerptRange(), legacyLocation(), locateExcerpt(), resolvePoint(), sameHeadingPassage(), samePassage() (+13 more)
+Cohesion: 0.09
+Nodes (31): attributes, ExcerptLocation, excerptRange(), isExcerptLocation(), legacyLocation(), locateExcerpt(), resolvePoint(), sameHeadingPassage() (+23 more)
 
-### Community 306 - "openai_batch.py"
-Cohesion: 0.11
-Nodes (7): _create_may_have_succeeded(), create_responses_batch_once(), read_openai_file_text(), _rejected_create_wait_seconds(), submit_jsonl_batch(), _BytesReader, ReadOpenAIFileTextTests
+### Community 306 - "read_openai_file_text"
+Cohesion: 0.24
+Nodes (3): read_openai_file_text(), _BytesReader, ReadOpenAIFileTextTests
 
 ### Community 307 - "taxonomy_pack.py"
 Cohesion: 0.06
-Nodes (37): 11.4 Labeling trial and the fixes it led to (2026-11-23), _also_listed_under_errors(), _as_list(), _assignable_errors(), _attribute_errors(), _base_errors(), _concept_parent_errors(), _crosswalk_errors() (+29 more)
+Nodes (39): 11.4 Labeling trial and the fixes it led to (2026-11-23), _packs(), _also_listed_under_errors(), _as_list(), _assignable_errors(), _attribute_errors(), _base_errors(), _concept_parent_errors() (+31 more)
 
 ### Community 308 - "ValidateTests"
-Cohesion: 0.16
-Nodes (9): ApplyRecheckTests, ApplyTests, _conn(), _current(), _FakeResponses, _flags(), _judgment(), PrepareTests (+1 more)
+Cohesion: 0.09
+Nodes (14): ApplyRecheckTests, ApplyTests, _conn(), _current(), _FakeResponses, _flags(), JudgeBilledTests, _judgment() (+6 more)
 
-### Community 309 - "RecordingConnection"
-Cohesion: 0.07
-Nodes (9): RecordingConnection, FetchAllStatesTests, FetchStatesTests, respond(), StatusCommandTests, RegistryTests, _TxEngine, JudgeBilledTests (+1 more)
-
-### Community 312 - "scripts/published-release.ts"
-Cohesion: 0.10
-Nodes (15): vite@^8.4.6, @vitejs/plugin-react-swc@^4.3.3, changelog, PublishedRelease, recent, releaseDefines, { releases }, snapshot (+7 more)
+### Community 309 - "FetchAllStatesTests"
+Cohesion: 0.29
+Nodes (3): FetchAllStatesTests, FetchStatesTests, respond()
 
 ### Community 313 - "getting-started.md"
 Cohesion: 0.14
 Nodes (11): Client recommendations, Codes, REST API errors and retries, Choose how to use the data, Cite a release, Try a filing-year query, Which deals are included?, Base64 keyset cursor pagination (+3 more)
 
 ### Community 317 - "ClassifierInference"
-Cohesion: 0.17
-Nodes (7): Models, ClassifierInference, _PreparedInferenceBatch, ReviewModelInference, _classifier(), _review_artifact(), ReviewModelTypeSafeCheckTests
+Cohesion: 0.15
+Nodes (9): Models, ClassifierInference, _coerce_transition_overrides(), _coerce_typesafe_features(), ReviewModelInference, CoerceTypesafeFeaturesTests, _classifier(), _review_artifact() (+1 more)
 
 ### Community 319 - "concepts"
 Cohesion: 0.05
@@ -1734,9 +1698,9 @@ Nodes (4): BulkSyncMetadataTests, LogicalJobRunsMariaDBTextTests, _MariaDBConn, 
 Cohesion: 0.05
 Nodes (40): branch, also_listed_under, assignable, crosswalk, description, id, introduced_in, kind (+32 more)
 
-### Community 326 - "review/metadata.py"
-Cohesion: 0.06
-Nodes (22): _brief(), _ConnectionAsEngine, _flag_rows(), _flags_sql(), _is_null(), MetadataContract, _needs(), _skip_reason() (+14 more)
+### Community 326 - "i_tx_metadata_asset.py"
+Cohesion: 0.05
+Nodes (42): _brief(), _ConnectionAsEngine, _flag_rows(), _flags_sql(), _is_null(), MetadataContract, _needs(), _skip_reason() (+34 more)
 
 ### Community 327 - "Bulk Data Schema"
 Cohesion: 0.06
@@ -1759,24 +1723,20 @@ Cohesion: 0.12
 Nodes (15): GET /v1/sections/{section_uuid} — Retrieve section text by UUID, GET /v1/sections/{section_uuid}/tax-clauses — Retrieve tax clauses for a section, GET /v1/taxonomy/tax-clauses — Retrieve tax-clause taxonomy, GET /v1/taxonomy — Retrieve clause taxonomy, GET /v1/agreements/{agreement_uuid}/sections — List ordered agreement sections, GET /v1/tax-clauses — List tax clause precedents, sections API tag — full section text retrieval, tax-clause-taxonomy API tag (+7 more)
 
 ### Community 334 - "backfill_auto_verify_edgar.py"
-Cohesion: 0.06
-Nodes (29): _fetch_exhibit_content(), _fetch_texts_from_links(), _load_links(), main(), _parse_args(), _render_agreement_text(), _ResponseLike, agreement_matches_auto_verify_rule() (+21 more)
+Cohesion: 0.10
+Nodes (20): agreement_matches_auto_verify_rule(), AgreementCandidate, apply_status_updates(), _assert_agreements_status_supports_verified(), BatchOutcome, collect_matching_agreement_uuids(), rate_limited_get(), scan_candidate() (+12 more)
 
 ### Community 335 - "concepts"
 Cohesion: 0.06
 Nodes (37): branch, also_listed_under, assignable, crosswalk, description, id, introduced_in, kind (+29 more)
 
-### Community 339 - "ValidateTests"
-Cohesion: 0.26
-Nodes (3): _manifest(), _output(), ValidateTests
-
 ### Community 343 - "_Db"
-Cohesion: 0.20
-Nodes (6): CommandTests, _Db, PublishTests, _run(), _runtime(), _writes()
+Cohesion: 0.12
+Nodes (8): CommandTests, _Db, LevelTests, MigrationTests, PublishTests, _run(), _runtime(), _writes()
 
 ### Community 345 - "test_transaction_charts.py"
-Cohesion: 0.15
-Nodes (9): _register_blueprints(), chart_store_from_env(), ChartStore, DirectoryChartStore, get_chart_response(), NullChartStore, TableChartStore, transaction_charts_enabled() (+1 more)
+Cohesion: 0.12
+Nodes (12): register_transaction_charts_routes(), get(), _text_or_none(), TransactionChartsDeps, chart_store_from_env(), ChartStore, DirectoryChartStore, get_chart_response() (+4 more)
 
 ### Community 346 - "concepts"
 Cohesion: 0.06
@@ -1794,13 +1754,17 @@ Nodes (35): branch, description, id, introduced_in, kind, label, order, concepts
 Cohesion: 0.31
 Nodes (8): AuthApiKeySchema, AuthDeleteAccountSchema, AuthExternalSubjectLinkSchema, AuthFlagInaccurateSchema, AuthPasswordLoginSchema, AuthPasswordResetConfirmSchema, AuthPasswordResetRequestSchema, AuthPasswordSignupSchema
 
-### Community 350 - "resources.py"
-Cohesion: 0.04
-Nodes (31): agent_pipeline_config(), pre_processing_asset(), regular_ingest_pre_processing_asset(), _pre_process(), _run_pre_processing_from_scratch(), check_db_host(), ClassifierModel, _coerce_pipeline_config_value() (+23 more)
+### Community 350 - "FakeLog"
+Cohesion: 0.05
+Nodes (22): PreProcessingMode, QueueRunMode, TxMetadataMode, FakeLog, _cleanup_conn(), _drain_conn(), _from_scratch_conn(), respond() (+14 more)
+
+### Community 351 - "test_b_html_format.py"
+Cohesion: 0.09
+Nodes (5): BlankTagReplacementTests, _first(), FormattingTagTextTests, QuotedRunTests, SpaceDecisionTests
 
 ### Community 353 - "billed.py"
-Cohesion: 0.06
-Nodes (23): Billed providers, Contracts, ETL Architecture, Stages, _EmbedClient, _EmbedResult, _voyage_client(), anthropic_client() (+15 more)
+Cohesion: 0.04
+Nodes (35): Agent commands, Billed providers, Company entities, Contracts, ETL Architecture, Stages, Taxonomy labels, _assert_sections_embedding_columns() (+27 more)
 
 ### Community 354 - "columns"
 Cohesion: 0.10
@@ -1810,9 +1774,9 @@ Nodes (21): also_listed_under, assignable, concept_parent, deprecated_in, derive
 Cohesion: 0.08
 Nodes (24): ACTION_KIND_LABELS, ChartAction, ChartConsideration, ChartEntityChange, ChartOwnership, CONSIDERATION_KIND_LABELS, interfaceMembers(), parsePyStringTuple() (+16 more)
 
-### Community 356 - "dataclasses"
-Cohesion: 0.02
-Nodes (62): _compute_content_fingerprint(), ExhibitSignature, fetch_document_signature(), fetch_exhibit_signature(), render_agreement_text_and_page_count(), _ar_supersedes(), _comparison_text(), compute_content_fingerprint() (+54 more)
+### Community 356 - "dedupe_signatures.py"
+Cohesion: 0.05
+Nodes (29): _ar_supersedes(), _confirmed_cover_parties(), _confirmed_wrapper(), cover_party_conflict(), has_unmatched_party(), decide_duplicate(), DocumentSignature, DuplicateAction (+21 more)
 
 ### Community 357 - "deploy-docs.yml"
 Cohesion: 0.25
@@ -1823,8 +1787,8 @@ Cohesion: 0.23
 Nodes (11): build_counsel_leaderboards_from_summary_rows(), to_payload(), _build_ranked_rows(), _decimal_from_value(), _FirmAggregate, _RankedCounselRow, _sorted_year_payload(), _year_from_value() (+3 more)
 
 ### Community 359 - "merge_batch_duplicates"
-Cohesion: 0.12
-Nodes (11): fetch_new_filings_sec_index(), should_auto_verify_agreement(), BatchSurvivor, first_unconfirmed_pair(), merge_batch_duplicates(), find(), union(), _candidate() (+3 more)
+Cohesion: 0.10
+Nodes (12): fetch_new_filings_sec_index(), should_auto_verify_agreement(), BatchSurvivor, first_unconfirmed_pair(), merge_batch_duplicates(), find(), union(), _candidate() (+4 more)
 
 ### Community 362 - "steps"
 Cohesion: 0.29
@@ -1839,8 +1803,8 @@ Cohesion: 0.10
 Nodes (20): resolutions, body-parser, cross-spawn, css-what, domutils, joi, lodash, **/openapi-to-postmanv2/js-yaml (+12 more)
 
 ### Community 365 - "reader_gold.py"
-Cohesion: 0.15
-Nodes (14): 10.9 Phase 3: the reader (2026-10-30), _collect_texts(), walk(), _utf16_table(), adjudicate(), _article_id(), build_packet(), quoted() (+6 more)
+Cohesion: 0.20
+Nodes (10): adjudicate(), _article_id(), build_packet(), quoted(), sec_texts(), _id_section(), _locate(), main() (+2 more)
 
 ### Community 366 - "gen-api-types.mjs"
 Cohesion: 0.25
@@ -1848,11 +1812,11 @@ Nodes (7): openapi-typescript@7.13.0, check, outPath, outUrl, spec, specUrl, ope
 
 ### Community 367 - "test_support_imports.py"
 Cohesion: 0.05
-Nodes (16): _imported_modules(), ImportLayeringTests, _matches(), _calls_load_dotenv(), first_unguarded_import(), _import_time_nodes(), _imported_modules(), _ImportGraph (+8 more)
+Nodes (18): _imported_modules(), ImportLayeringTests, _matches(), _calls_load_dotenv(), first_unguarded_import(), _import_time_nodes(), _imported_modules(), _ImportGraph (+10 more)
 
-### Community 368 - "assert_error"
-Cohesion: 0.05
-Nodes (3): assert_error(), _fake_authenticate_external_identity(), _make_api_usage_daily()
+### Community 368 - "party_metadata_conflict"
+Cohesion: 0.26
+Nodes (3): party_metadata_conflict(), party_names_conflict(), PartyConflictTests
 
 ### Community 369 - "Pandects plugin"
 Cohesion: 0.25
@@ -1863,12 +1827,12 @@ Cohesion: 0.29
 Nodes (7): details, migration, severity, summary, tables, type, changes
 
 ### Community 371 - "os"
-Cohesion: 0.02
-Nodes (94): create_test_app(), create_api_key(), _emails_workspace_dir(), render_react_email_template(), resend_api_key(), resend_from_email(), resend_from_name(), resend_sender() (+86 more)
+Cohesion: 0.03
+Nodes (50): create_test_app(), create_api_key(), PandectsApi, ApiKey, ApiRequestEvent, ApiUsageDaily, ApiUsageDailyIp, ApiUsageHourly (+42 more)
 
-### Community 372 - "_FakeR2"
-Cohesion: 0.17
-Nodes (5): ChangelogReadTests, _deps(), DumpListingTests, latest(), _FakeR2
+### Community 372 - "dumps.py"
+Cohesion: 0.05
+Nodes (25): _Boto3SessionLike, build_r2_client(), dump_list_cached(), _dump_manifest_cached(), _dump_manifest_key(), DumpVersionInfo, fetch_latest_dump_version(), _read_dump_manifest() (+17 more)
 
 ### Community 373 - "concepts"
 Cohesion: 0.07
@@ -1878,37 +1842,33 @@ Nodes (30): party, branch, also_listed_under, assignable, crosswalk, description
 Cohesion: 0.29
 Nodes (7): releases, dump_key, dump_sha256, released, schema_fingerprint, stats, version
 
-### Community 375 - "inference.py"
+### Community 375 - "exhibit_classifier.py"
 Cohesion: 0.14
-Nodes (8): ClassifierPrediction, ClassifierProbs, _coerce_transition_overrides(), _coerce_typesafe_features(), ReviewArtifact, ReviewPrediction, typesafe_artifact_metadata(), CoerceTypesafeFeaturesTests
+Nodes (3): ExhibitClassifierModelData, ExhibitClassifierCharacterizationTests, _fit()
 
-### Community 376 - "StageQueueAlignmentTests"
-Cohesion: 0.19
-Nodes (10): _context(), _db(), _marked_builder(), builder(), _marker(), _queue_conn(), respond(), _queue_reads() (+2 more)
+### Community 376 - "_check_offer"
+Cohesion: 0.24
+Nodes (3): _check_offer(), FakeOpenAIBatches, FakeOpenAIFiles
 
 ### Community 378 - "StagingAssetTests"
-Cohesion: 0.05
-Nodes (36): DailyIndexListing, parse_daily_index_listing(), _http_error(), _listing_payload(), _ok_response(), _listing_factory(), _get(), _gone() (+28 more)
+Cohesion: 0.04
+Nodes (41): PendingSignature, ExhibitCandidate, parse_company_index_text(), SecDailyIndexUnavailable, _FakeConn, _http_error(), _listing_payload(), _ok_response() (+33 more)
 
-### Community 380 - "SecRateLimiter"
-Cohesion: 0.15
-Nodes (6): SecRateLimiter, _sleep(), make_limiter(), _CountingLimiter, SecRateLimiterTests, stop_scan()
+### Community 381 - "ttl_cached"
+Cohesion: 0.07
+Nodes (10): _default_key(), _Entry, request_cached(), ttl_cached(), decorator(), ttl_caching_active(), TtlCachedFunction, counsel_payload_cached() (+2 more)
 
-### Community 381 - "TtlCachedFunction"
-Cohesion: 0.14
-Nodes (5): _default_key(), _Entry, decorator(), ttl_caching_active(), TtlCachedFunction
-
-### Community 382 - "_output"
-Cohesion: 0.27
-Nodes (3): _manifest(), _output(), ValidateTests
+### Community 382 - "useFindInDocument"
+Cohesion: 0.23
+Nodes (4): isDuplicate(), useFindInDocument(), step(), updateTerm()
 
 ### Community 383 - "MethodEndpoint/index.tsx"
 Cohesion: 0.31
 Nodes (8): colorForMethod(), copyTextToClipboard(), isLocalHostname(), MethodEndpoint(), handleCopyUrl(), Props, renderUrlWithStyledParams(), resolveServerUrl()
 
-### Community 384 - "_conn"
-Cohesion: 0.24
-Nodes (5): _conn(), _db(), _flags(), PrepareTests, _TempDir
+### Community 384 - "load_pipeline_config"
+Cohesion: 0.25
+Nodes (5): _coerce_pipeline_config_value(), load_pipeline_config(), _load_yaml_config(), _parse_bool(), LoadPipelineConfigTests
 
 ### Community 385 - "export_openapi.py"
 Cohesion: 0.08
@@ -1919,8 +1879,8 @@ Cohesion: 0.19
 Nodes (8): contrastRatio(), criticalCss, frontendRoot, globalCss, hslTokenLuminance(), hslTokenRgb(), luminanceContrast(), rgbLuminance()
 
 ### Community 389 - "AccountInputError"
-Cohesion: 0.12
-Nodes (11): AccountInputError, FlagReport, list_api_keys(), normalize_api_key_name(), parse_flag_report(), usage_by_day(), auth_create_api_key(), auth_flag_inaccurate() (+3 more)
+Cohesion: 0.10
+Nodes (18): AccountInputError, api_key_summary(), created_api_key_payload(), FlagReport, list_api_keys(), normalize_api_key_name(), parse_flag_report(), permanently_delete_api_key() (+10 more)
 
 ### Community 390 - "DbMemoryBudgetTests"
 Cohesion: 0.15
@@ -1935,16 +1895,16 @@ Cohesion: 0.13
 Nodes (17): dockerfile_names(), documented(), _environ_aliases(), example_names(), _is_environ(), is_platform(), js_names(), main() (+9 more)
 
 ### Community 394 - "AgreementReader.tsx"
-Cohesion: 0.04
-Nodes (70): AgreementReader(), AgreementReaderProps, FindTerms(), MatchStrip(), readContentsOpen(), readReadingOptions(), readTermHighlightMode(), writeContentsOpen() (+62 more)
+Cohesion: 0.02
+Nodes (123): 10.20 Enricher 0.10.0: combined check, review and what stays open (2026-11-20), AgreementReader(), AgreementReaderProps, AGREEMENT, enterReader(), INDEX, LocationProbe(), mocks (+115 more)
 
-### Community 395 - "g_sections.py"
-Cohesion: 0.24
-Nodes (10): clean_article_title(), _element_text(), get_article_level_xml_excluding_sections(), get_inner_xml(), _is_agreement_opening(), _is_stray_caps_line(), _local_tag_name(), _pre_article_definitions_row() (+2 more)
+### Community 395 - "test_public_taxonomy_ids.py"
+Cohesion: 0.33
+Nodes (5): _legacy_ids(), _load(), _pack_ids(), _public_files(), PublicTaxonomyIdTests
 
 ### Community 396 - "crf_pipeline.py"
-Cohesion: 0.12
-Nodes (27): _build_agreement_level_metrics(), _build_body_involved_error_metrics(), build_postprocess_parameters(), _coerce_text(), CRFMetricsModuleProtocol, CRFModelProtocol, CRFSuiteModuleProtocol, find_label_monotonicity_violations() (+19 more)
+Cohesion: 0.08
+Nodes (39): _build_agreement_level_metrics(), _build_body_involved_error_metrics(), build_postprocess_parameters(), _coerce_text(), CRFMetricsModuleProtocol, CRFModelProtocol, CRFSuiteModuleProtocol, find_label_monotonicity_violations() (+31 more)
 
 ### Community 397 - "domutils/package.json"
 Cohesion: 0.21
@@ -1955,32 +1915,28 @@ Cohesion: 0.50
 Nodes (4): DynamicRouteDefinition, RouteChangefreq, RouteDefinition, RouteRenderStrategy
 
 ### Community 399 - "AgreementState"
-Cohesion: 0.04
-Nodes (46): open_reason(), _clean(), _excerpt(), _expand_runs(), _flagged_note(), _in_usual_order(), _is_int(), _label_or_none() (+38 more)
+Cohesion: 0.10
+Nodes (18): _reason_not_held(), AgreementState, fetch_states(), _int(), not_in_pipeline_reason(), page_gate_reason(), pre_processing_reason(), _read_states() (+10 more)
 
 ### Community 400 - "raw_spaces.py"
-Cohesion: 0.03
-Nodes (45): _clean_text(), _restore_raw_spaces(), _collapse_ws(), _find_unique(), is_hidden_tag(), _letters_upper_share(), _line_head(), _looks_like_caps_heading() (+37 more)
+Cohesion: 0.04
+Nodes (30): agreement_printed_words(), _at_line_edge(), _candidates(), _cheap_raw_tokens(), _check_junction(), _find_unique(), _has_text(), _is_cell_block_wrap() (+22 more)
 
 ### Community 401 - "columns_that_can_be_empty"
 Cohesion: 0.18
 Nodes (10): columns_that_can_be_empty, taxonomy_nodes.deprecated_in, taxonomy_nodes.replaced_by, xml.status_reason_code, xml.status_reason_detail, groups, description, name (+2 more)
 
 ### Community 402 - "c_tagging_asset.py"
-Cohesion: 0.05
-Nodes (26): ingestion_cleanup_a_tagging_asset(), _tag(), _tag(), _run_tagging_for_agreements(), _select_tagging_scope(), tagging_asset(), QueueRunMode, TaggingModel (+18 more)
+Cohesion: 0.09
+Nodes (21): ingestion_cleanup_a_tagging_asset(), _tag(), regular_ingest_tagging_asset(), _tag(), _run_tagging_for_agreements(), _select_tagging_scope(), tagging_asset(), TaggingModel (+13 more)
 
 ### Community 403 - "concepts"
 Cohesion: 0.08
 Nodes (25): branch, also_listed_under, assignable, description, id, introduced_in, kind, label (+17 more)
 
-### Community 404 - "section_text_search_backfill.py"
-Cohesion: 0.17
-Nodes (7): main(), parse_args(), run_backfill(), _validate_table_name(), load_env_file(), select_section_text_backfill_agreements(), SectionTextSearchBackfillCliTests
-
-### Community 405 - "db_resource_from_env"
-Cohesion: 0.17
-Nodes (5): db_resource_from_env(), _env_path_from_variable(), load_env_file(), _xml_worker(), EnvTests
+### Community 404 - "transaction-chart-layers.ts"
+Cohesion: 0.24
+Nodes (7): Alignment, assignLayers(), isAncestor(), PanelEdge, placeInOrder(), Slot, topologicalOrder()
 
 ### Community 406 - "_main"
 Cohesion: 0.09
@@ -1995,32 +1951,32 @@ Cohesion: 0.18
 Nodes (10): Files, Known limits of the packet, Loading and serving, Looking at charts locally, Review before charts are served, Runbook: writing transaction structure charts offline, Setup, Stop and ask the owner when (+2 more)
 
 ### Community 409 - "transaction-chart-layout.spec.ts"
-Cohesion: 0.18
+Cohesion: 0.20
 Nodes (6): BADGE_R, buildChartPanels(), panelState(), charts, EXAMPLES_DIR, boxHeight()
 
 ### Community 410 - "NotebookExamples"
 Cohesion: 0.07
 Nodes (11): AppendTypesafeFeaturesTests, FetchPageJudgmentsTests, post(), request(), _judgment(), JudgmentCacheFileTests, _response(), AgreementCacheTests (+3 more)
 
-### Community 411 - "xml-parser.ts"
+### Community 411 - "XMLRenderer.tsx"
 Cohesion: 0.09
-Nodes (33): ReaderContentsProps, bodyText(), extractSectionPlainText(), findSection(), NON_BREAKING_CHARS_RE, collectExpandableIds(), extractTOCFromXML(), filterTocItems() (+25 more)
+Nodes (39): combineHits(), FindHit, FindPattern, SectionHits, AGREEMENT_REGION_LABELS, CollapseToggle(), EMPTY_SET, FindActive (+31 more)
 
 ### Community 412 - "ner.py"
 Cohesion: 0.06
-Nodes (23): _eval_runs_dir(), run_hparam_tuning(), run_training_and_eval(), _bucket_agreement_lengths(), _bucket_agreement_tag_density(), _build_strat_labels(), _count_non_upsample_rows(), _eval_job_dir() (+15 more)
+Nodes (36): config_to_dict(), _append_experiment_row(), NERDataModule, _eval_runs_dir(), _extract_headline_metrics(), _flatten_metrics(), _load_entity_audit_builders(), load_grid_row() (+28 more)
 
 ### Community 414 - "MimeTabs/index.tsx"
 Cohesion: 0.36
 Nodes (5): MimeTabs(), Props, TabContent(), TabList(), TabsComponent()
 
-### Community 418 - "._build"
-Cohesion: 0.21
-Nodes (4): load(), _FakeCheckpointModel, _FakeHFTokenizer, NerInferenceInitTests
-
 ### Community 419 - "Transaction structure chart format (schema version 2)"
 Cohesion: 0.18
 Nodes (10): Actions, Consideration, Entities, Ownership, Steps, Storage, Top level, Transaction structure chart format (schema version 2) (+2 more)
+
+### Community 420 - "._load"
+Cohesion: 0.17
+Nodes (3): LoadTests, NameTests, RunLoadTests
 
 ### Community 421 - "on"
 Cohesion: 0.40
@@ -2031,16 +1987,12 @@ Cohesion: 0.19
 Nodes (8): _engine(), _insert(), _Log, _mariadb_to_sqlite(), _register_functions(), _seed(), _start_logical_run(), _substring_index()
 
 ### Community 423 - "run_scans"
-Cohesion: 0.16
-Nodes (5): _finding(), _page_rows(), PageRow, run_scans(), _xml_rows()
-
-### Community 425 - "SearchResultsTable.tsx"
-Cohesion: 0.04
-Nodes (73): SourceCard(), SourceCardProps, loadCard(), SourceCard, SourcedValue(), hover(), SourcedValueProps, filing (+65 more)
+Cohesion: 0.17
+Nodes (4): AgreementDoc, _page_rows(), run_scans(), _xml_rows()
 
 ### Community 427 - "._create_local_user"
 Cohesion: 0.04
-Nodes (7): AuthOAuthAuthorizationCode, AuthOAuthClient, AuthOAuthRefreshToken, AuthFlowTests, _fail_oauth_fetch_json(), _fake_oauth_fetch_json(), _pkce_challenge()
+Nodes (8): AuthFlowTests, _fake_authenticate_external_identity(), _fake_oauth_fetch_json(), _fake_oauth_fetch_json(), _fake_oauth_fetch_json(), _fake_oauth_fetch_json(), _make_api_usage_daily(), _pkce_challenge()
 
 ### Community 431 - "DB"
 Cohesion: 0.22
@@ -2050,37 +2002,33 @@ Nodes (8): DB, Environment variables, Maintainer-only dependencies and quirks, P
 Cohesion: 0.17
 Nodes (12): Bulk, Changelog, Environment variables, Failure recovery, Maintainer-only dependencies and quirks, Production restore setup, Public download checks, Public schema docs (+4 more)
 
-### Community 433 - "sqlalchemy"
+### Community 433 - "datetime"
 Cohesion: 0.02
-Nodes (51): clear_all_ttl_caches(), TtlStore, auth_database_uri_or_default(), main(), upgrade_auth_db(), run_migrations_offline(), run_migrations_online(), _apply_legacy_catchup() (+43 more)
+Nodes (21): clear_all_ttl_caches(), current_dump_version_token(), create_summary_tables(), MainRoutesTestCase, restore_base_dataset(), AgreementSourcesRouteTests, ErrorModelGuideTests, _meaning() (+13 more)
 
 ### Community 434 - "Brief: write the transaction structure chart of one agreement"
 Cohesion: 0.29
 Nodes (6): Brief: write the transaction structure chart of one agreement, Common mistakes, Housekeeping, How to work, What to read, Write, check, fix
-
-### Community 439 - "set_section_standard_ids"
-Cohesion: 0.23
-Nodes (4): 10. Taxonomy, set_section_standard_ids(), XmlAttributeTests, respond()
 
 ### Community 440 - "columns"
 Cohesion: 0.14
 Nodes (14): article_order, article_title, article_title_normed, embedding, gold_label_model, section_order, section_standard_id, section_standard_id_gold_label (+6 more)
 
 ### Community 442 - "a_staging_asset.py"
-Cohesion: 0.07
-Nodes (31): _carry_over_loser_metadata(), _CorpusAgreement, _DagsterContextAdapter, _DagsterLogAdapter, _decide_missing_index_day(), _DuplicateResolution, _latest_sec_index_date_available(), _merge_secondary_filing_urls() (+23 more)
+Cohesion: 0.05
+Nodes (47): _carry_over_loser_metadata(), _corpus_pair_decision(), _CorpusAgreement, _CorpusItem, _DagsterContextAdapter, _DagsterLogAdapter, _DuplicateResolution, _latest_sec_index_date_available() (+39 more)
 
 ### Community 443 - "compute-csp-script-hashes.mjs"
-Cohesion: 0.14
+Cohesion: 0.13
 Nodes (13): baseInline, byScript, check, __dirname, __filename, hashSet, indexHtml, indexHtmlPath (+5 more)
 
 ### Community 444 - "_run"
-Cohesion: 0.23
-Nodes (4): _db_conn(), respond(), _run(), RunScansTests
+Cohesion: 0.18
+Nodes (5): _db_conn(), respond(), RegistryTests, _run(), RunScansTests
 
 ### Community 445 - "check-asset-budgets.mjs"
-Cohesion: 0.07
-Nodes (23): caseIds, CASES, emailsDir, failures, renderScript, templateIds, tsxBin, attr() (+15 more)
+Cohesion: 0.26
+Nodes (8): attr(), checkBudgets(), CSS_BUDGET_BYTES, findEntryAssets(), JS_BUDGET_BYTES, main(), resolveAsset(), dirs
 
 ### Community 446 - "Point"
 Cohesion: 0.40
@@ -2090,13 +2038,13 @@ Nodes (6): Point, LayoutFlow, LayoutOwnershipEdge, RawFlow, ActionKind, Consider
 Cohesion: 0.22
 Nodes (4): openTaxSearch(), app(), comparison(), row()
 
-### Community 449 - "postprocess.py"
-Cohesion: 0.11
-Nodes (16): _coerce_postprocess_parameters(), back_matter_start_evidence(), default_postprocess_parameters(), enforce_monotonic_prediction_sequence(), guard_back_matter_start(), guard_body_after_attachment(), guard_page_sequence(), guard_page_sequences() (+8 more)
+### Community 448 - "seo-helpers.d.mts"
+Cohesion: 0.33
+Nodes (5): JsonLdInput, SeoConfig, SeoHeadTag, SeoHtmlFields, SeoPageWithJsonLd
 
-### Community 450 - "reference_data_service.py"
-Cohesion: 0.22
-Nodes (5): _dump_manifest_key(), _single_slot(), changelog_payload_cached(), changelog_response(), sanitized_changelog_release()
+### Community 449 - "postprocess.py"
+Cohesion: 0.10
+Nodes (17): _coerce_postprocess_parameters(), back_matter_start_evidence(), default_postprocess_parameters(), enforce_monotonic_prediction_sequence(), guard_back_matter_start(), guard_body_after_attachment(), guard_page_sequence(), guard_page_sequences() (+9 more)
 
 ### Community 451 - "Taxonomy packs"
 Cohesion: 0.20
@@ -2119,8 +2067,8 @@ Cohesion: 0.25
 Nodes (7): nodes, id, label, leaf, level, parent, scheme
 
 ### Community 458 - "_doc"
-Cohesion: 0.38
-Nodes (3): scan_last_section(), LastSectionTests, _page()
+Cohesion: 0.26
+Nodes (6): scan_last_section(), scan_sig_swallow(), _doc(), LastSectionTests, _page(), SigSwallowTests
 
 ### Community 460 - "metrics.py"
 Cohesion: 0.27
@@ -2131,56 +2079,52 @@ Cohesion: 0.32
 Nodes (5): _as_dict(), node_rows(), _opt_str(), _str_or_none(), NodeRowsTests
 
 ### Community 462 - "legal-markdown.ts"
-Cohesion: 0.20
-Nodes (6): remarkable, remarkable/linkify, Remarkable, RemarkablePlugin, RemarkableRule, RemarkableToken
+Cohesion: 0.12
+Nodes (14): PreparedMarkdown, preparedMarkdownCache, prepareLegalMarkdownForPage(), renderedHtmlCache, renderLegalMarkdownToHtml(), slugifyHeading(), remarkable, remarkable/linkify (+6 more)
 
 ### Community 463 - "columns"
 Cohesion: 0.14
 Nodes (14): concept_id, confidence, fixed_by, label_id, label_seq, model, party, quote (+6 more)
 
-### Community 467 - "vitest"
-Cohesion: 0.02
-Nodes (72): apiPost, apiRequest, api, compare, noteDrafts, Result, review, show() (+64 more)
+### Community 465 - "PandectsTokenKeyLookupTests"
+Cohesion: 0.12
+Nodes (6): generate_signing_keypair(), _AuthAppTestCase, McpAuthUnavailableMessageTests, PandectsTokenKeyLookupTests, ZitadelIdValidationTests, _fake_oauth_fetch_json()
 
-### Community 468 - "block_level_soup_preserve_sequence"
-Cohesion: 0.22
-Nodes (6): block_level_soup_preserve_sequence(), _append_node_sequence(), _flush_inline_buffer(), _inline_node_text(), normalize_padded_quoted_terms(), _normalize_padded_quoted_terms()
+### Community 467 - "vitest"
+Cohesion: 0.01
+Nodes (135): Login(), pressedSignInOn(), session, apiPost, apiRequest, api, compare, noteDrafts (+127 more)
+
+### Community 468 - "_format_html_content"
+Cohesion: 0.13
+Nodes (14): block_level_soup(), block_level_soup_preserve_sequence(), _append_node_sequence(), _flush_inline_buffer(), _inline_node_text(), collapse_source_line_breaks(), _extract_relaxed_html_text(), _format_html_content() (+6 more)
 
 ### Community 469 - "routes/auth/__init__.py"
-Cohesion: 0.03
-Nodes (81): permanently_delete_api_key(), revoke_api_key(), verify_zitadel_signature(), external_identity_verified_email(), external_link_payload(), _first_dict(), _first_string(), full_name_from_parts() (+73 more)
+Cohesion: 0.04
+Nodes (68): send_pandects_auth_email(), verify_zitadel_signature(), safe_next_path(), clear_code_accepted_cookie(), _clear_signed_cookie(), clear_signup_cookie(), clear_verification_return(), _clear_zitadel_link_cookie() (+60 more)
+
+### Community 470 - "AgreementPageRouteTests"
+Cohesion: 0.19
+Nodes (4): AgreementPageResponseSchema, Meta, AgreementPagesResponseSchema, AgreementPageRouteTests
 
 ### Community 471 - "Connect Pandects MCP to Claude, ChatGPT, or Codex"
 Cohesion: 0.29
 Nodes (7): ChatGPT, Claude, Claude Code, Codex, Connect Pandects MCP to Claude, ChatGPT, or Codex, Test the connection, Troubleshooting
 
 ### Community 472 - "restore"
-Cohesion: 0.05
-Nodes (9): CellBlockWrapBoundaryTests, CellBlockWrapTests, CjkTests, HyphenTests, InsertTests, MarkupTests, NarrowCellWrapTests, NoInsertTests (+1 more)
-
-### Community 474 - "set_section_standard_ids"
-Cohesion: 0.20
-Nodes (8): LabelCarry, move_labels_to_rebuilt_sections(), plan_label_carry_over(), SectionLabelRow, LabelMoveTests, respond(), row(), _sec()
+Cohesion: 0.07
+Nodes (8): CellBlockWrapTests, CjkTests, HyphenTests, InsertTests, MarkupTests, NarrowCellWrapTests, NoInsertTests, restore()
 
 ### Community 476 - "_FakeResponsesClient"
 Cohesion: 0.20
 Nodes (3): _fake_web_search_output(), _FakeResponsesClient, _RoutingResponsesClient
 
-### Community 478 - "reading-text.tsx"
-Cohesion: 0.31
-Nodes (7): ReadingOptions, abbreviations, decorateReadingText(), visit(), markParentheticals(), markPeriods(), show()
-
-### Community 480 - "_runtime_files"
-Cohesion: 0.31
-Nodes (3): _backend_python_files(), _runtime_files(), RuntimeTypingGuardTests
+### Community 480 - "test_ner_characterization.py"
+Cohesion: 0.04
+Nodes (15): _backend_python_files(), _runtime_files(), RuntimeTypingGuardTests, main(), _marks(), render_crosswalk(), render_tree(), cast_artifact() (+7 more)
 
 ### Community 481 - "scan_article_gaps"
-Cohesion: 0.35
-Nodes (4): scan_article_gaps(), ArticleGapTests, _doc(), _xml()
-
-### Community 483 - "AgentFakeEngine"
-Cohesion: 0.26
-Nodes (3): AgentFakeDB, AgentFakeEngine, fake_runtime()
+Cohesion: 0.31
+Nodes (3): scan_article_gaps(), ArticleGapTests, _xml()
 
 ### Community 484 - "knip.json"
 Cohesion: 0.29
@@ -2194,29 +2138,17 @@ Nodes (8): Architecture, Areas, Checks, Commands, Data flow, Generated files, Wh
 Cohesion: 0.15
 Nodes (11): Docs Contribution Notes, Dependency security resolutions, Docs, Environment variables, Local commands, Maintainer-only dependencies and quirks, Publishing guides and machine-readable docs, Purpose (+3 more)
 
-### Community 489 - "_signature_judgments"
-Cohesion: 0.44
-Nodes (3): attachment_after_main_signature(), AttachmentAfterMainSignatureTests, _signature_judgments()
-
-### Community 491 - "ApplyTaggedOutputsGatingTests"
-Cohesion: 0.18
-Nodes (4): ApplyTaggedOutputsGatingTests, ApplyXmlGatingTests, _normalize(), _rowcount()
-
 ### Community 492 - "Full taxonomy: crosswalk from the older trees"
 Cohesion: 0.33
 Nodes (5): 140-leaf redesign (`section_v2`), Full taxonomy: crosswalk from the older trees, Live section tree (`section_v1`, 99 leaves), M&A concepts with no older leaf (106), Tax clause tree (`tax_v1`, all 150 nodes)
 
-### Community 494 - "utc_isoformat"
-Cohesion: 0.33
-Nodes (5): api_key_summary(), created_api_key_payload(), utc_isoformat(), auth_list_external_subjects(), serialize_favorite_minimal()
-
 ### Community 495 - "b_html_format.py"
-Cohesion: 0.08
-Nodes (42): _blank_tag_replacement(), block_level_soup(), _collapse_inline_formatting_whitespace(), _collapse_internal_br_to_spaces(), collapse_source_line_breaks(), collapse_tables(), _extract_relaxed_html_text(), _first_nonspace_char() (+34 more)
+Cohesion: 0.15
+Nodes (23): _blank_tag_replacement(), _first_nonspace_char(), _inline_boundary_inside_word(), _is_formatting_or_whitespace_node(), _is_whitespace_insertion_only(), _last_nonspace_char(), _looks_like_heading_boundary(), _needs_space_after() (+15 more)
 
 ### Community 497 - "test_openai_batch.py"
 Cohesion: 0.11
-Nodes (10): BatchCreateCallSiteTests, CreateResponsesBatchOnceTests, _direct_batch_create_lines(), _error(), ExtractOutputTextTests, _notes(), _read_timeout(), _responses() (+2 more)
+Nodes (11): _create_may_have_succeeded(), create_responses_batch_once(), _rejected_create_wait_seconds(), submit_jsonl_batch(), CreateResponsesBatchOnceTests, _error(), _notes(), _read_timeout() (+3 more)
 
 ### Community 498 - "Pandects Terms of Service"
 Cohesion: 0.22
@@ -2235,24 +2167,24 @@ Cohesion: 0.36
 Nodes (4): ApiTabs(), TabContent(), TabList(), TabsComponent()
 
 ### Community 505 - "render-prerendered.mjs"
-Cohesion: 0.05
-Nodes (39): applySeo(), applySeoForLocation(), getSeoForPath(), frontendRoot, nginxConf, addHeaderLines(), argsMapVariableUsedBy(), frontendRoot (+31 more)
+Cohesion: 0.06
+Nodes (34): STATIC_ROUTE_PATHS, applySeo(), applySeoForLocation(), getSeoForPath(), PRERENDER_COMPONENTS, addHeaderLines(), argsMapVariableUsedBy(), frontendRoot (+26 more)
 
-### Community 511 - "StagingFetchSettings"
-Cohesion: 0.20
-Nodes (5): StagingFetchSettings, _no_request(), NoRequestWithoutContactTests, _result(), StagingCliTests
+### Community 511 - "a_staging.py"
+Cohesion: 0.07
+Nodes (18): classify_exhibit_candidates(), _compute_content_fingerprint(), compute_minhash(), ExhibitClassifierProtocol, ExhibitSignature, fetch_document_signature(), fetch_exhibit_signature(), render_agreement_text_and_page_count() (+10 more)
 
 ### Community 515 - "bioes.py"
-Cohesion: 0.05
-Nodes (14): build_bioes_constraints(), _legal_bioes(), _parse_bioes(), prf1_from_spans(), prf1_from_spans_lenient(), _singleton_tag(), spans_to_tags(), tags_to_spans() (+6 more)
+Cohesion: 0.06
+Nodes (13): build_bioes_constraints(), _legal_bioes(), _parse_bioes(), prf1_from_spans(), prf1_from_spans_lenient(), _singleton_tag(), spans_to_tags(), ascii_lower() (+5 more)
 
 ### Community 516 - "Example prompts"
 Cohesion: 0.25
 Nodes (8): Check a count, Check the evidence, Compare clauses, Example prompts, Find a specific filing, Research M&A agreements with Pandects MCP, Trace a tax provision, Your first query
 
 ### Community 518 - "build_search_count_cache_key"
-Cohesion: 0.16
-Nodes (7): build_search_count_cache_key(), cached_exact_query_count(), exact_query_count(), BuildSearchCountCacheKeyTests, CachedExactQueryCountTests, _fake_query(), _to_int()
+Cohesion: 0.10
+Nodes (10): unverified_dump_request(), ToIntProtocol, build_search_count_cache_key(), cached_exact_query_count(), exact_query_count(), _StatementQuery, BuildSearchCountCacheKeyTests, CachedExactQueryCountTests (+2 more)
 
 ### Community 527 - "ODC Open Database License v1.0 (Full Text)"
 Cohesion: 0.18
@@ -2263,12 +2195,8 @@ Cohesion: 0.22
 Nodes (6): _flags_sql(), _has_text_sql(), null_reasons_recorded_sql(), web_search_candidate_sql(), web_search_has_context_sql(), web_search_missing_core_metadata_sql()
 
 ### Community 541 - "sec_fetch.py"
-Cohesion: 0.06
-Nodes (26): check_filing_for_keywords(), _check_parsed(), company_index_url_for(), _Context, daily_index_listing_url(), _fetch_exhibit_content(), _get_daily_index(), get_exhibit_links_from_index_page() (+18 more)
-
-### Community 545 - "render_appendix.py"
-Cohesion: 0.43
-Nodes (4): main(), _marks(), render_crosswalk(), render_tree()
+Cohesion: 0.05
+Nodes (38): _decide_missing_index_day(), check_filing_for_keywords(), _check_parsed(), company_index_url_for(), _Context, daily_index_listing_url(), DailyIndexListing, fetch_material_exhibit_links() (+30 more)
 
 ### Community 548 - "_billed_sdk_uses"
 Cohesion: 0.20
@@ -2279,12 +2207,12 @@ Cohesion: 0.25
 Nodes (7): details, migration, severity, summary, tables, type, unreleased
 
 ### Community 558 - "ChartValidatorTests"
-Cohesion: 0.11
+Cohesion: 0.10
 Nodes (5): _changed(), ChartValidatorTests, change(), _example_uuids(), _load()
 
 ### Community 573 - "core/config.py"
 Cohesion: 0.05
-Nodes (30): app_config_map(), _auth_bind_config(), configure_app(), configure_auth_bind(), configure_auth_bind_engine_options(), configure_cors(), configure_extensions(), configure_main_db() (+22 more)
+Nodes (32): app_config_map(), _auth_bind_config(), bounded_statement(), configure_app(), configure_auth_bind(), configure_auth_bind_engine_options(), configure_cors(), configure_extensions() (+24 more)
 
 ### Community 582 - "Server/index.tsx"
 Cohesion: 0.70
@@ -2292,11 +2220,7 @@ Nodes (4): isLocalHostname(), normalizeServerOptions(), renderResolvedUrl(), Ser
 
 ### Community 585 - "Button"
 Cohesion: 0.02
-Nodes (253): FAVORITES_BATCH_LIMIT, fetchAgreementMetadataBatch(), fetchInChunks(), fetchSectionDetailsBatch(), setFavoriteProjects(), BulkTagActions(), CatalogStatus(), ColorPicker() (+245 more)
-
-### Community 586 - "split_to_pages"
-Cohesion: 0.60
-Nodes (4): split_to_pages(), _is_break_value(), is_page_break_div(), _parse_style()
+Nodes (227): NewPasswordForm(), DefaultErrorFallback(), FAVORITES_BATCH_LIMIT, fetchAgreementMetadataBatch(), fetchInChunks(), fetchSectionDetailsBatch(), setFavoriteProjects(), BulkTagActions() (+219 more)
 
 ### Community 588 - "_seeded_sqlite"
 Cohesion: 0.40
@@ -2307,12 +2231,12 @@ Cohesion: 0.25
 Nodes (4): _assert_matches_snapshot(), _normalized_capabilities_snapshot(), _normalized_tools_snapshot(), _ordered_like()
 
 ### Community 600 - "r2_publish.py"
-Cohesion: 0.05
-Nodes (48): _check_password(), fulltext_settings_ok(), mariadb_client_option_text(), mydumper_option_text(), ProgressPrinter, section_search_integrity_failures(), sha256_file(), write_private_file() (+40 more)
+Cohesion: 0.04
+Nodes (48): _load_module(), PushScriptSourceTests, R2ConstantsTests, _derive_expected_api_tables(), R2AllowlistTests, _check_password(), fulltext_settings_ok(), mariadb_client_option_text() (+40 more)
 
 ### Community 602 - "typing"
-Cohesion: 0.02
-Nodes (30): main(), FulltextSettingsTests, _load_generator(), MarketplaceBundleTests, _mcp_url(), _load_script(), NukeNormalizerTests, ExhibitClassifierModelData (+22 more)
+Cohesion: 0.03
+Nodes (27): main(), FulltextSettingsTests, _load_generator(), tearDownModule(), MarketplaceBundleTests, _mcp_url(), _load_script(), NukeNormalizerTests (+19 more)
 
 ## Ambiguous Edges - Review These
 - `Fly Postgres Auth-DB Access Notes` → `Passwords and API Keys Stored As Hashes`  [AMBIGUOUS]
@@ -2322,22 +2246,22 @@ Nodes (30): main(), FulltextSettingsTests, _load_generator(), MarketplaceBundleT
 
 ## Knowledge Gaps
 - **44 isolated node(s):** `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)`, `RFC-8252`, `etl`, `linkify` (+39 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 6552 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **187 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 6579 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **177 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20)` connect `xrefs.py` to `public_api.py`, `reader-index.ts`, `xml-parser.ts`, `10. Phases`?**
-  _High betweenness centrality (0.187) - this node is a cross-community bridge._
+- **Why does `10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20)` connect `xrefs.py` to `public_api.py`, `AgreementReader.tsx`, `reader-index.ts`, `10. Phases`?**
+  _High betweenness centrality (0.179) - this node is a cross-community bridge._
 - **What connects `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)`, `RFC-8252` to the rest of the system?**
   _44 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `navigation-links.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.0309688719051031 - nodes in this community are weakly interconnected._
-- **Why does `ReaderOutlineNode` connect `xml-parser.ts` to `xrefs.py`, `AgreementReader.tsx`, `reader-index.ts`, `use-reader-jump.ts`?**
-  _High betweenness centrality (0.168) - this node is a cross-community bridge._
+  _Cohesion score 0.026648933550071426 - nodes in this community are weakly interconnected._
+- **Why does `ReaderOutlineNode` connect `AgreementReader.tsx` to `xrefs.py`, `reader-index.ts`, `use-reader-jump.ts`?**
+  _High betweenness centrality (0.155) - this node is a cross-community bridge._
 - **Should `PipelineConfig` be split into smaller, more focused modules?**
-  _Cohesion score 0.04733948373870096 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.05586801649793776 - nodes in this community are weakly interconnected._
 
 ### Low-confidence Hints
 _AMBIGUOUS edges — the extractor was unsure. Verify before acting on these._

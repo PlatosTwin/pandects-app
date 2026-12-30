@@ -1,5 +1,5 @@
 import { localDateStamp } from "@/lib/local-date";
-import type { TaxonomyLevel1 } from "@/lib/taxonomy-search";
+import { isTaxonomyType, type TaxonomyLevel1 } from "@/lib/taxonomy-search";
 
 const BRANCH = "├── ";
 const LAST_BRANCH = "└── ";
@@ -38,7 +38,7 @@ export const formatTaxonomyTreeText = (entries: TaxonomyLevel1[]): string => {
           isLastChild ? LAST_BRANCH : BRANCH,
           child.label,
           child.id,
-          child.children.length > 0 ? countOf(child.children.length, "type") : undefined,
+          isTaxonomyType(child) ? undefined : countOf(child.children.length, "type"),
         ),
       );
 

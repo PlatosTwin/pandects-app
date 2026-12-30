@@ -251,7 +251,14 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </table>
 </div>
 </div>
-<div class="mt-4 text-xs text-muted-foreground">Private targets include PE-controlled companies. Private equity buyers include sponsors, their funds, and their acquisition vehicles. A portfolio company buying in its own name counts under its own company type.</div>
+<div class="mt-4 text-xs text-muted-foreground">
+<div class="space-y-2">
+<p>
+<a class="underline underline-offset-2 hover:text-foreground" href="/sources-methods#overview" data-discover="true">DMA Corpus through 2020 → EDGAR from 2021</a>
+</p>
+<p>Private targets include PE-controlled companies. Private equity buyers include sponsors, their funds, and their acquisition vehicles. A portfolio company buying in its own name counts under its own company type.</p>
+</div>
+</div>
 </section>
 </div>
 </div>
@@ -508,6 +515,11 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </tbody>
 </table>
 </div>
+</div>
+<div class="mt-4 text-xs text-muted-foreground">
+<p>
+<a class="underline underline-offset-2 hover:text-foreground" href="/sources-methods#overview" data-discover="true">DMA Corpus through 2020 → EDGAR from 2021</a>
+</p>
 </div>
 </section>
 <section aria-labelledby="_r_e_" class="chart-panel">
@@ -837,7 +849,14 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </table>
 </div>
 </div>
-<div class="mt-4 text-xs text-muted-foreground">Private targets include PE-controlled companies. Private equity buyers include sponsors, their funds, and their acquisition vehicles. A portfolio company buying in its own name counts under its own company type.</div>
+<div class="mt-4 text-xs text-muted-foreground">
+<div class="space-y-2">
+<p>
+<a class="underline underline-offset-2 hover:text-foreground" href="/sources-methods#overview" data-discover="true">DMA Corpus through 2020 → EDGAR from 2021</a>
+</p>
+<p>Private targets include PE-controlled companies. Private equity buyers include sponsors, their funds, and their acquisition vehicles. A portfolio company buying in its own name counts under its own company type.</p>
+</div>
+</div>
 </section>
 </div>
 </div>
@@ -1094,6 +1113,11 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </tbody>
 </table>
 </div>
+</div>
+<div class="mt-4 text-xs text-muted-foreground">
+<p>
+<a class="underline underline-offset-2 hover:text-foreground" href="/sources-methods#overview" data-discover="true">DMA Corpus through 2020 → EDGAR from 2021</a>
+</p>
 </div>
 </section>
 <section aria-labelledby="_r_e_" class="chart-panel">

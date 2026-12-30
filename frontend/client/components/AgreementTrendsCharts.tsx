@@ -18,7 +18,14 @@ import {
   OWNERSHIP_SERIES_COLORS,
   YEAR_GRID_MAJOR_STROKE,
   YEAR_GRID_MINOR_STROKE,
+  spansSourceSplit,
 } from "@/lib/chart-palette";
+import { getYearRange } from "@/lib/agreement-index-overview";
+import {
+  SourceSplitLine,
+  sourceSplitChartLabel,
+  sourceSplitChartMargin,
+} from "@/components/SourceSplitLine";
 import {
   type ChartConfig,
   ChartContainer,
@@ -181,6 +188,7 @@ export function TrendsStackedShareAreaChart({
   );
 
   const percentData = useMemo(() => data.map(row => annualShares(row, series)), [data, series]);
+  const showSourceSplit = spansSourceSplit(getYearRange(data));
   const yearAxisGuides = useMemo(
     () => buildYearAxisGuides(percentData),
     [percentData],
@@ -191,10 +199,10 @@ export function TrendsStackedShareAreaChart({
       <ChartContainer
         className="h-[260px] w-full min-w-0 aspect-auto tabular-nums sm:h-[320px] lg:h-[360px]"
         config={chartConfig}
-        aria-label={ariaLabel}
+        aria-label={sourceSplitChartLabel(ariaLabel, showSourceSplit)}
         aria-describedby={`${describedBy} ${tableId}`}
       >
-        <AreaChart data={percentData} margin={{ top: 6, right: 24, left: 8, bottom: 0 }}>
+        <AreaChart data={percentData} margin={sourceSplitChartMargin(showSourceSplit)}>
           <CartesianGrid vertical={false} stroke={CHART_GRID_STROKE} />
           <CartesianGrid
             horizontal={false}
@@ -301,6 +309,7 @@ export function TrendsStackedShareAreaChart({
               isAnimationActive={false}
             />
           ))}
+          {showSourceSplit ? <SourceSplitLine /> : null}
         </AreaChart>
       </ChartContainer>
       {separateLegend && (
@@ -326,6 +335,7 @@ export function TrendsMedianBandChart({
   valueFormatter,
 }: TrendsMedianBandChartProps) {
   const isMobile = useIsMobile();
+  const showSourceSplit = spansSourceSplit(getYearRange(data));
   const yearAxisGuides = useMemo(
     () => buildYearAxisGuides(data),
     [data],
@@ -336,10 +346,10 @@ export function TrendsMedianBandChart({
       <ChartContainer
         className="h-[260px] w-full min-w-0 aspect-auto tabular-nums sm:h-[320px] lg:h-[360px]"
         config={MEDIAN_CHART_CONFIG}
-        aria-label={ariaLabel}
+        aria-label={sourceSplitChartLabel(ariaLabel, showSourceSplit)}
         aria-describedby={`${describedBy} ${tableId}`}
       >
-        <AreaChart data={data} margin={{ top: 6, right: 24, left: 8, bottom: 0 }}>
+        <AreaChart data={data} margin={sourceSplitChartMargin(showSourceSplit)}>
           <CartesianGrid vertical={false} stroke={CHART_GRID_STROKE} />
           <CartesianGrid
             horizontal={false}
@@ -440,6 +450,7 @@ export function TrendsMedianBandChart({
             connectNulls={false}
             name="Private targets"
           />
+          {showSourceSplit ? <SourceSplitLine /> : null}
         </AreaChart>
       </ChartContainer>
     </div>
@@ -454,6 +465,7 @@ export function TrendsPercentLineChart({
   lineColor,
   tableId,
 }: TrendsPercentLineChartProps) {
+  const showSourceSplit = spansSourceSplit(getYearRange(data));
   const yearAxisGuides = useMemo(
     () => buildYearAxisGuides(data),
     [data],
@@ -469,10 +481,10 @@ export function TrendsPercentLineChart({
             color: lineColor,
           },
         }}
-        aria-label={ariaLabel}
+        aria-label={sourceSplitChartLabel(ariaLabel, showSourceSplit)}
         aria-describedby={`${describedBy} ${tableId}`}
       >
-        <LineChart data={data} margin={{ top: 6, right: 24, left: 8, bottom: 0 }}>
+        <LineChart data={data} margin={sourceSplitChartMargin(showSourceSplit)}>
           <CartesianGrid vertical={false} stroke={CHART_GRID_STROKE} />
           <CartesianGrid
             horizontal={false}
@@ -533,6 +545,7 @@ export function TrendsPercentLineChart({
             activeDot={{ r: 4 }}
             name="Share"
           />
+          {showSourceSplit ? <SourceSplitLine /> : null}
         </LineChart>
       </ChartContainer>
     </div>
