@@ -13,7 +13,7 @@ import { ErrorState, EmptyState } from "@/components/StateMessage";
 import { csvExportLimit } from "@/lib/csv-export";
 import { formatNumber } from "@/lib/format-utils";
 import { useFocusThroughLoading } from "@/hooks/use-focus-through-loading";
-import { returnFocusTo } from "@/lib/restore-focus";
+import { returnFocusToSection } from "@/lib/restore-focus";
 import { TAX_COMPARE_MAX, TAX_COMPARE_MIN } from "@/lib/tax-compare-handoff";
 import { cn } from "@/lib/utils";
 import type { SearchMode } from "@shared/search";
@@ -71,8 +71,6 @@ function countText(mode: SearchMode, total: number, approximate: boolean): strin
   return `${approximate ? "about " : ""}${formatNumber(total)} ${noun}`;
 }
 
-const toResults = returnFocusTo((bar) => bar.closest<HTMLElement>("#search-results"));
-
 function SelectionBar({
   mode,
   selectedSize,
@@ -87,7 +85,7 @@ function SelectionBar({
       : `Compare up to ${TAX_COMPARE_MAX} clauses at once.`;
   return (
     <div
-      ref={toResults}
+      ref={returnFocusToSection}
       role="region"
       aria-label="Selected results"
       className="pointer-events-none sticky bottom-4 z-30 mt-4 flex justify-center px-2 pb-[env(safe-area-inset-bottom)]"

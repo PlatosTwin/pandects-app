@@ -43,3 +43,6 @@ export const returnFocusToNeighbor = returnFocusTo((removed) => {
     }
   }
 });
+
+/** The same: focus goes to the part of the page around the control, such as the search results or the main content. */
+export const returnFocusToSection = returnFocusTo((removed) => removed.closest<HTMLElement>('[tabindex="-1"]'));

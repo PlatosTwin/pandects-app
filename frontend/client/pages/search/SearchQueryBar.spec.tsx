@@ -95,6 +95,15 @@ it("summarizes a linked phone search, preserves the filters, and focuses the fie
   expect(document.activeElement).toBe(updated);
 });
 
+it("moves focus to the results when a starter search takes its link away", async () => {
+  showSearch("/search", false);
+  const link = await screen.findByRole("link", { name: /^Reverse termination fee/ });
+  link.focus();
+  fireEvent.click(link);
+  await waitFor(() => expect(link.isConnected).toBe(false));
+  await waitFor(() => expect(document.activeElement?.id).toBe("search-results"));
+});
+
 it("hides the old mobile result count as soon as a filter changes", async () => {
   showSearch("/search?q=termination&year=2024");
   fireEvent.click(await screen.findByRole("button", { name: "Filters (1)" }));

@@ -49,7 +49,7 @@ Path aliases (`tsconfig.json`): `@/*` is `client/*` and `@shared/*` is `shared/*
 A browser drops focus to the document when the control that holds it goes away or turns `inert` or `disabled`. Do not leave it there.
 
 - `Dialog`, `AlertDialog` and `Sheet` in `components/ui/` return focus to what opened them, with or without a trigger. If the opener can be gone, call `restoreFocus` in `onCloseAutoFocus` with a control nearby.
-- A control that removes itself takes `ref={returnFocusTo(...)}` or `ref={returnFocusToNeighbor}` from `client/lib/restore-focus.ts`.
+- A control that removes itself takes `ref={returnFocusTo(...)}`, `ref={returnFocusToNeighbor}` or `ref={returnFocusToSection}` from `client/lib/restore-focus.ts`.
 - A button that starts a save is a `FocusableButton`.
 - A part of a page that turns `inert` while it loads uses `client/hooks/use-focus-through-loading.ts`.
 

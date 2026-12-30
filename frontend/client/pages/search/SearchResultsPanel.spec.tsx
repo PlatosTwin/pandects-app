@@ -263,3 +263,11 @@ it("moves focus to the results when Clear selection goes away", async () => {
   update({ selectedSize: 0 });
   await waitFor(() => expect(document.activeElement).toBe(document.getElementById("search-results")));
 });
+
+it("moves focus to the results when Try again goes away", async () => {
+  const update = renderPanel([], LABELS, false, { error: new Error("offline"), onRetry: vi.fn() });
+  screen.getByRole("button", { name: "Try again" }).focus();
+  update({ error: null, isSearching: true });
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  await waitFor(() => expect(document.activeElement?.id).toBe("search-results"));
+});
