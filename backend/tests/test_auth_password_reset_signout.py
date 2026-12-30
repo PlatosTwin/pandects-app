@@ -9,7 +9,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from hashlib import sha256
 from typing import Any, cast
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlencode, urlparse
 
 from sqlalchemy import event, update
@@ -379,6 +379,33 @@ class PasswordResetSignOutTests(AuthFlowTestCase):
             self.assertLess(ended, first, statement)
         links_read = [i for i, s in enumerate(sent) if "FROM auth_external_subjects" in s]
         self.assertLess(ended, min(links_read))
+
+    def test_only_a_reset_or_a_deletion_waits_for_the_lock_without_a_limit(self) -> None:
+        # SQLite has no lock to wait for, so this reads what PostgreSQL would get.
+        for exclusive, limit in ((False, ["SET LOCAL lock_timeout = '5s'"]), (True, [])):
+            with self.subTest(exclusive=exclusive):
+                deps = MagicMock()
+                connection = deps.db.session.connection.return_value
+                connection.dialect.name = "postgresql"
+                lock = deps.AuthUser.query.filter_by.return_value.populate_existing.return_value
+                sent = connection.exec_driver_sql
+                lock.with_for_update.side_effect = lambda **_: self.assertEqual(
+                    [call.args[0] for call in sent.call_args_list], limit
+                ) or MagicMock()
+                _ = identity_links.lock_user(deps, MagicMock(id="u"), exclusive=exclusive)
+                lock.with_for_update.assert_called_once_with(key_share=not exclusive)
+
+    def test_a_request_that_waited_too_long_gets_a_503(self) -> None:
+        pending = "pending@example.com"
+        self.assertEqual(Browser(self).sign_up(_OLD_PASSWORD, pending).status_code, 200)
+        timed_out = OperationalError("SELECT", {}, Exception("canceling statement due to lock timeout"))
+        with patch.object(identity_links, "lock_user", side_effect=timed_out):
+            for res in (
+                Browser(self).sign_in(_OLD_PASSWORD),
+                Browser(self).sign_up(_OLD_PASSWORD, pending),
+            ):
+                self.assertEqual((res.status_code, res.get_json()["error"]), (503, "service_unavailable"))
+        self.assertEqual(Browser(self).sign_in(_OLD_PASSWORD).status_code, 200)
 
     def _delete_account(self, browser: Browser, session: dict[str, str]) -> None:
         res = browser.client.post(

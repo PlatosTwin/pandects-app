@@ -136,7 +136,7 @@ Anyone can type any email into the sign-up form, so an unverified account may ho
 
 A password reset also signs out every browser of the account and disconnects its MCP apps (sessions, consents, refresh tokens and unused codes). API keys keep working. MCP access tokens are not stored, so they last until they expire. Zitadel changes the password first; if the auth database then fails, the answer is `503 sign_out_incomplete`, and the same browser can repeat the sign-out alone. A `password_reset` sign-on event marks the time. A sign-in or a terms prompt whose proof is older than that gives no session.
 
-These steps run one after the other through a lock on the user's row (`identity_links.lock_user`). Code that writes a session or an MCP token takes the lock, checks for a later reset or an ended consent, and writes in the same transaction. A reset and an account deletion take the exclusive form before they end anything. Do not commit between the lock and the write. SQLite ignores the lock, so the tests check the order of the statements.
+These steps run one after the other through a lock on the user's row (`identity_links.lock_user`). Code that writes a session or an MCP token takes the lock, checks for a later reset or an ended consent, and writes in the same transaction. A reset and an account deletion take the exclusive form before they end anything. Do not commit between the lock and the write. On PostgreSQL, a request waits at most 5 seconds for the lock and then answers 503. A reset and a deletion wait without a limit. SQLite ignores the lock, so the tests check the order of the statements.
 
 Logout also clears the cookie of an open terms prompt. A prompt that `/oauth/authorize` started needs the live session of the same person.
 

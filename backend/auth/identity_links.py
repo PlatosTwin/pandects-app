@@ -140,6 +140,12 @@ def external_identity_verified_email(deps: AuthDeps, external_identity: Any) -> 
     return normalized
 
 
+# How long a request waits for another request on the same account. The holder
+# can be waiting for the identity provider, and each waiting request takes one
+# of the few server threads.
+_LOCK_WAIT_SECONDS = 5
+
+
 def lock_user(deps: AuthDeps, user: Any, *, exclusive: bool = False) -> Any:
     """Re-read ``user`` and hold its row until the transaction ends.
 
@@ -148,7 +154,17 @@ def lock_user(deps: AuthDeps, user: Any, *, exclusive: bool = False) -> Any:
     after the other, so none acts on what another changed. ``exclusive`` also
     waits for every insert that points at the user and is not committed yet.
     SQLite ignores the lock.
+
+    On PostgreSQL a request that waits longer than ``_LOCK_WAIT_SECONDS`` gets
+    a database error, which the routes answer with a 503. A password reset and
+    an account deletion (``exclusive``) wait as long as it takes: a sign-in in
+    flight must not be able to stop them.
     """
+    if not exclusive:
+        connection = deps.db.session.connection(bind_arguments={"mapper": deps.AuthUser})
+        if connection.dialect.name == "postgresql":
+            # LOCAL: the setting ends with the transaction.
+            _ = connection.exec_driver_sql(f"SET LOCAL lock_timeout = '{_LOCK_WAIT_SECONDS}s'")
     return (
         deps.AuthUser.query.filter_by(id=user.id)
         .populate_existing()
