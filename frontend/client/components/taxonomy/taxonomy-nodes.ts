@@ -1,6 +1,6 @@
 import { buildAgreementHref } from "@/lib/agreement-links";
 import type { ClauseTypeTree } from "@/lib/clause-types";
-import { buildTaxonomyEntries } from "@/lib/taxonomy-search";
+import { buildTaxonomyEntries, isTaxonomyType } from "@/lib/taxonomy-search";
 import {
   buildSearchStateParams,
   createEmptySearchFilters,
@@ -115,12 +115,12 @@ const TAXONOMY_LEVEL_NAMES: Record<
   tax: { 1: "Category", 2: "Group", 3: "Clause type" },
 };
 
-/** An entry without children is a type, also when it sits directly under a category. */
+/** A type is a type also when it sits directly under a category (see `isTaxonomyType`). */
 export function taxonomyLevelName(
   kind: TaxonomyKind,
-  node: Pick<TaxonomyNodeInfo, "level" | "children">,
+  node: Pick<TaxonomyNodeInfo, "id" | "level" | "children">,
 ): string {
-  return TAXONOMY_LEVEL_NAMES[kind][node.children.length > 0 ? node.level : 3];
+  return TAXONOMY_LEVEL_NAMES[kind][isTaxonomyType(node) ? 3 : node.level];
 }
 
 // Unlike formatCount in format-utils, keeps up to 3 decimals and takes no null.

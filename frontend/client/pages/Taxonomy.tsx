@@ -28,6 +28,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useTaxonomy, useTaxonomyCounts } from "@/hooks/use-taxonomy";
 import { scheduleWhenBrowserIdle } from "@/lib/idle";
+import { UNLABELED_GROUP_IDS } from "@/lib/clause-type-index";
 import { getDocsUrl } from "@/lib/docs-url";
 import type { TaxonomyKind } from "@/lib/query-keys";
 import {
@@ -36,6 +37,7 @@ import {
   filterTaxonomySearchEntries,
   normalizeForTaxonomySearch,
   groupTaxonomyResults,
+  isTaxonomyType,
 } from "@/lib/taxonomy-search";
 import { countOf, formatTaxonomyTreeText, taxonomyTextFileName } from "@/lib/taxonomy-export";
 import { restoreFocus } from "@/lib/restore-focus";
@@ -155,7 +157,7 @@ export default function Taxonomy() {
   );
   const groupIds = useMemo(
     () => new Set(taxonomyEntries.flatMap((entry) =>
-      entry.children.filter((child) => child.children.length > 0).map((child) => child.id),
+      entry.children.filter((child) => !isTaxonomyType(child)).map((child) => child.id),
     )),
     [taxonomyEntries],
   );
@@ -354,7 +356,7 @@ export default function Taxonomy() {
             ) : null}
           </span>
         </button>
-        {searchLink(id, label)}
+        {UNLABELED_GROUP_IDS.has(id) ? null : searchLink(id, label)}
       </div>
     );
   };

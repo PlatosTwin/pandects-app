@@ -13,6 +13,7 @@ import {
   useTaxonomyNodeExample,
   type TaxonomyKind,
 } from "@/hooks/use-taxonomy";
+import { UNLABELED_GROUP_IDS } from "@/lib/clause-type-index";
 import { cn } from "@/lib/utils";
 import { wrapTaxonomyId } from "./wrap-id";
 import {
@@ -175,12 +176,14 @@ export function TaxonomyNodePanel({
 
       {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
 
-      <Button asChild size="sm" className="w-full sm:w-auto">
-        <Link to={taxonomySearchHref(kind, node.id)}>
-          <Search aria-hidden="true" />
-          Find in search
-        </Link>
-      </Button>
+      {UNLABELED_GROUP_IDS.has(node.id) ? null : (
+        <Button asChild size="sm" className="w-full sm:w-auto">
+          <Link to={taxonomySearchHref(kind, node.id)}>
+            <Search aria-hidden="true" />
+            Find in search
+          </Link>
+        </Button>
+      )}
 
       {node.children.length > 0 ? (
         <section aria-label="Contains" className="space-y-2">
