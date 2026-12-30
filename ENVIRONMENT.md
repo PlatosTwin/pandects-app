@@ -134,8 +134,8 @@ See `backend/MCP.md` for how these fit together. Website sign-in through Zitadel
 | `AUTH_ZITADEL_REDIRECT_URI` | Website sign-in callback. | `{PUBLIC_FRONTEND_BASE_URL}/auth/zitadel/callback` | no | maintainer |
 | `AUTH_ZITADEL_GOOGLE_IDP_HINT` | Sends "Continue with Google" straight to the Google IdP in Zitadel. | none | no | maintainer |
 | `AUTH_ZITADEL_GOOGLE_IDP_ID` | Google IdP id. | `AUTH_ZITADEL_GOOGLE_IDP_HINT` | no | maintainer |
-| `AUTH_ZITADEL_API_TOKEN` | Static Zitadel API token. | none | yes | maintainer |
-| `AUTH_ZITADEL_API_CLIENT_ID`, `AUTH_ZITADEL_API_KEY_ID`, `AUTH_ZITADEL_API_PRIVATE_KEY` | Service-app key that mints the Zitadel API token. | none | private key: yes | maintainer |
+| `AUTH_ZITADEL_API_TOKEN` | Static Zitadel API token. Its service account needs the same rights as the key below. | none | yes | maintainer |
+| `AUTH_ZITADEL_API_CLIENT_ID`, `AUTH_ZITADEL_API_KEY_ID`, `AUTH_ZITADEL_API_PRIVATE_KEY` | Service-app key that mints the Zitadel API token. The service account needs `user.delete` in the organization that holds the users, for example through the role `ORG_USER_MANAGER`. Sign-up for an unverified account, the emailed link on another device and account deletion delete Zitadel users. A refusal is logged as `zitadel_user_delete_refused`. | none | private key: yes | maintainer |
 | `AUTH_ZITADEL_DEFAULT_ROLE_KEYS` | Comma-separated roles given to new users. | none | no | maintainer |
 | `AUTH_ZITADEL_PROJECT_ID` | Zitadel project id. Some Zitadel routes answer 503 without it. | none | no | maintainer |
 | `AUTH_ZITADEL_NOTIFICATION_SIGNING_KEY` | Checks the `Zitadel-Signature` header on the email webhook. | none | yes | maintainer |

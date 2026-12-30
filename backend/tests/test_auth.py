@@ -2155,7 +2155,7 @@ class AuthFlowTests(AuthDbTestCase):
             self.assertIsNone(data)
             if url == "https://pandects-test-zitadel.example.com/v2/users/zitadel-stale-pending-user":
                 self.assertEqual(method, "DELETE")
-                raise NotFound(description="Not found")
+                raise NotFound(description="User could not be found")
             if url == "https://pandects-test-zitadel.example.com/v2/users/human":
                 self.assertEqual(method, "POST")
                 self.assertIsInstance(json_body, dict)
@@ -5117,7 +5117,7 @@ class AuthFlowTests(AuthDbTestCase):
                     )
                 provider.assert_called_once()
                 self.assertEqual(res.status_code, 200)
-                self.assertIn("account_delete_zitadel_orphan", "".join(logs.output))
+                self.assertIn("zitadel_user_delete_refused", "".join(logs.output))
                 cleared = [c for c in res.headers.getlist("Set-Cookie") if "Max-Age=0" in c]
                 self.assertEqual(len(cleared), 2)
 

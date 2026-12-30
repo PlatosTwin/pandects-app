@@ -40,6 +40,7 @@ from backend.routes.auth.zitadel_api import (
     ZitadelApiClient,
     ZitadelEmailVerificationRequiredError,
     user_already_exists,
+    user_is_missing,
 )
 from backend.routes.auth.zitadel_config import (
     _add_zitadel_resource_audience,
@@ -507,7 +508,7 @@ class WebsiteAuthService:
         try:
             proven = self.zitadel_api.user_identity(user_id=subject)
         except HTTPException as exc:
-            if exc.code != 404 or not may_be_gone:
+            if not (may_be_gone and user_is_missing(exc)):
                 raise
         else:
             proven_email = identity_links.external_identity_verified_email(deps, proven)
@@ -1150,28 +1151,17 @@ class WebsiteAuthService:
             if isinstance(link.subject, str) and link.subject.strip()
         ]
 
-    def _delete_zitadel_subjects_best_effort(self, subjects: list[str], *, user_id: str) -> None:
+    def _delete_zitadel_subjects_best_effort(self, subjects: list[str]) -> None:
         # Called AFTER the local tombstone is committed. A failure here
         # leaves a Zitadel orphan but does not roll back the local-side
         # privacy guarantee — losing the local row is the part the user
-        # is asking for. Log the orphan so it can be cleaned up out of
-        # band rather than aborting and leaving the caller's account in
-        # a half-deleted state.
+        # is asking for. delete_user logs the orphan so it can be cleaned
+        # up out of band.
         for subject in subjects:
             try:
-                _ = self.zitadel_api.request(
-                    path=f"/v2/users/{subject}",
-                    method="DELETE",
-                )
-            except HTTPException as exc:
-                if exc.code == 404:
-                    continue
-                current_app.logger.warning(
-                    "account_delete_zitadel_orphan local_user_id=%s zitadel_subject=%s code=%s",
-                    user_id,
-                    subject,
-                    exc.code,
-                )
+                self.zitadel_api.delete_user(user_id=subject)
+            except HTTPException:
+                continue
 
     def delete_account(self, *, user: Any) -> None:
         deps = self.deps
@@ -1183,7 +1173,6 @@ class WebsiteAuthService:
         # next attempt.
         try:
             zitadel_subjects = self._collect_zitadel_subjects_for_user(user=user)
-            local_user_id = user.id
             now = deps._utc_now()
             deps.AuthExternalSubject.query.filter_by(user_id=user.id).delete(
                 synchronize_session=False
@@ -1199,4 +1188,4 @@ class WebsiteAuthService:
         except SQLAlchemyError:
             abort(503, description="Auth backend is unavailable right now.")
 
-        self._delete_zitadel_subjects_best_effort(zitadel_subjects, user_id=local_user_id)
+        self._delete_zitadel_subjects_best_effort(zitadel_subjects)

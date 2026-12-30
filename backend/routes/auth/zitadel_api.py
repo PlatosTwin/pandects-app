@@ -13,8 +13,8 @@ import secrets
 import time
 import uuid
 
-from flask import abort
-from werkzeug.exceptions import BadRequest, HTTPException
+from flask import abort, current_app
+from werkzeug.exceptions import BadRequest, HTTPException, ServiceUnavailable
 
 from backend.auth.mcp_runtime import ExternalIdentity, mcp_oidc_issuer
 from backend.routes.auth.zitadel_config import (
@@ -27,6 +27,7 @@ from backend.routes.auth.zitadel_config import (
     _zitadel_token_endpoint,
 )
 from backend.core.deps import AuthDeps
+from backend.core.errors import remote_error_id
 
 # Module-level cache so tests can clear it between cases without reaching into
 # the client instance owned by the blueprint closure.
@@ -49,6 +50,22 @@ class ZitadelEmailVerificationRequiredError(BadRequest):
     """Password sign-in reached an account whose email is not yet verified."""
 
     description = "Verify your email before signing in."
+
+
+class ZitadelUserDeleteError(ServiceUnavailable):
+    """ZITADEL did not delete a user. The log has the reason; the person gets plain words."""
+
+    description = "We could not finish setting up this account. Please try again later."
+
+
+def user_is_missing(exc: HTTPException) -> bool:
+    """Whether ZITADEL answered that the user does not exist.
+
+    A 404 alone does not say so: ZITADEL also answers 404 ("membership not
+    found", AUTHZ-cdgFk) when the service account has no role.
+    """
+    description = exc.description if isinstance(exc.description, str) else ""
+    return exc.code == 404 and "user could not be found" in description.lower()
 
 
 def user_already_exists(exc: HTTPException) -> bool:
@@ -408,8 +425,15 @@ class ZitadelApiClient:
         try:
             _ = self.request(path=f"/v2/users/{user_id}", method="DELETE")
         except HTTPException as exc:
-            if exc.code != 404:
-                raise
+            if user_is_missing(exc):
+                return
+            current_app.logger.error(
+                "zitadel_user_delete_refused zitadel_subject=%s status=%s error_id=%s",
+                user_id,
+                exc.code,
+                remote_error_id(exc),
+            )
+            raise ZitadelUserDeleteError() from exc
 
     def send_email_verification(self, *, user_id: str, url_template: str) -> None:
         self.json(
