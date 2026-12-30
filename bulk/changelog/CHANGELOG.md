@@ -11,12 +11,12 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-83 changes: 2 breaking, 41 notable, 40 minor.
+84 changes: 2 breaking, 42 notable, 40 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
-| Data | – | 1 | – | 1 |
+| Data | – | 2 | – | 2 |
 | API | 1 | 15 | 12 | 28 |
 | MCP | 1 | 17 | 15 | 33 |
 | Docs | – | 1 | 7 | 8 |
@@ -36,7 +36,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (41)
+### Notable (42)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -45,6 +45,16 @@ the MCP surface. Machine-readable version:
   We restored board recommendation and tax tags that stayed hidden after we removed duplicate or narrower labels. We corrected which representations concern buyers, merger subsidiaries, or targets. We also corrected the evidence for tax tags and removed timing tags from statements about accounting methods alone. In the reviewed sections, a reference to a definition alone no longer supports a tag for a substantive tax provision.
 
   **Tables:** `taxonomy_labeled_agreements`, `section_taxonomy_labels`, `sections`, `latest_sections_search`, `latest_sections_search_standard_ids`, `xml`, `clauses`, `tax_clause_assignments`
+
+- **Data:** Deal details checked against their sources: 191 values changed in 155 agreements, and better sources in 826 more.
+
+  We compared dates, prices and party details with the sources stored beside them and reviewed the cases that did not agree. We changed, filled or cleared 93 announcement dates, 47 closing dates, 30 price values (28 of them were empty), 3 deal statuses, and 18 values for purpose, industry, private equity ownership or public status.
+
+  A changed announcement date is the day a party first disclosed the signed agreement. When that disclosure was an SEC filing, it is the filing date. For an amended and restated agreement, it is the day that version was first disclosed. For a private target it can be later than the closing date. Four of the closing dates are now empty: for three of them no source gives the day, and one agreement was replaced by a later one that closed.
+
+  We also replaced sources that were about another deal or an earlier event, and repaired or removed 67 links that were not usable addresses. Each new source in metadata_sources names the AI model that judged it.
+
+  **Tables:** `agreements`
 
 - **API:** GET /v1/tax-clauses returns tax representations without a flag when tax_standard_id names them.
 
@@ -270,7 +280,7 @@ the MCP surface. Machine-readable version:
 
 - **API:** The API and MCP can return the sources of the deal details.
 
-  Pass include_sources=true to GET /v1/agreements/{agreement_uuid} or to the MCP tool get_agreement. The response then has sources, with a link, publication date, location, and supporting text, and uncited_fields, the deal details that have a value but no source. The text can be shortened or paraphrased, or be a comment, so check it against the link before you quote it. The data comes from metadata_sources in the agreements table, which the database download already has. Each source names a response field: for example, purchase_price.cash in the table is transaction_price_cash in sources. The model key is null when the model was not recorded, as for all sources until now.
+  Pass include_sources=true to GET /v1/agreements/{agreement_uuid} or to the MCP tool get_agreement. The response then has sources, with a link, publication date, location, and supporting text, and uncited_fields, the deal details that have a value but no source. The text can be shortened or paraphrased, or be a comment, so check it against the link before you quote it. The data comes from metadata_sources in the agreements table, which the database download already has. Each source names a response field: for example, purchase_price.cash in the table is transaction_price_cash in sources. The model key is null when the model was not recorded, as for most sources.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 
@@ -380,7 +390,7 @@ the MCP surface. Machine-readable version:
 
 - **Pipeline:** New deal detail citations name the AI model that wrote them.
 
-  In agreements.metadata_sources, each new citation has a model key with the exact model ID, for example claude-opus-5-6. Citations from before this change do not have the key, because the model was not recorded. They stay as they are.
+  In agreements.metadata_sources, each new citation has a model key with the exact model ID, for example claude-opus-5-6. Citations from before this change do not have the key, because the model was not recorded.
 
   **Tables:** `agreements`
 
