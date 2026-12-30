@@ -11,7 +11,12 @@ const NON_BREAKING_CHARS_RE = /[\u00a0\u2007\u202f\u2060\ufeff]/g;
 const TOC_HEADER_LINE_RE = /^(?:TABLE OF CONTENTS|\(continued\)|Page)$/i;
 const TOC_HEADING_LINE_RE = /^TABLE OF /i;
 const TOC_PAGE_NUMBER_RE = /^(?:\d{1,4}|[ivxlcdm]+)$/i;
-const TOC_TRAILING_PAGE_RE = /^(.*\S)\s+(?<page>(?:\d{1,4}|[ivxlcdm]+))$/i;
+const TOC_TRAILING_PAGE_RE = /^(?<title>.*\S)(?<gap>\s+)(?<page>\d{1,4}|[ivxlcdm]+)$/i;
+/** The space between a title and its page number: a wide gap, or a line of dots. */
+const TOC_PAGE_GAP_RE = /(?:\t|[.\u00b7\u2022\u2024\u2025\u2026]\s*)$/u;
+const TOC_BARE_LABEL_RE = /^(?:Page\s+)?(?:ARTICLE|Section|Annex|Exhibit|Schedule|Appendix)$/i;
+// Not "Schedule": "Disclosure Schedule 34" is an entry and its page.
+const TOC_NUMBERED_LABEL_RE = /\b(?:ARTICLE|Section)$/i;
 const TOC_DOT_LEADER_RE = /[.\u00b7\u2022\u2024\u2025\u2026\s]+$/u;
 const TOC_ENTRY_START_PATTERN =
   "(?:TABLE OF CONTENTS|TABLE OF SCHEDULES AND EXHIBITS|\\(continued\\)|ARTICLE\\s+[IVXLCDM]+\\b|Section\\s+\\d+(?:\\.\\d+)*\\b|Annex\\s+[A-Z0-9]+\\b|Exhibit\\s+[A-Z0-9]+\\b|Schedule\\s+[A-Z0-9]+\\b|Appendix\\s+[A-Z0-9]+\\b)";
@@ -32,7 +37,8 @@ export function normalizeAgreementTableOfContentsText(
   for (const chunk of textChunks) {
     const lines = normalizeAgreementTocChunk(chunk);
 
-    for (const line of lines) {
+    for (const columns of lines) {
+      const line = columns.replace(/\t/g, " ");
       if (TOC_HEADER_LINE_RE.test(line)) {
         continue;
       }
@@ -54,7 +60,7 @@ export function normalizeAgreementTableOfContentsText(
         continue;
       }
 
-      const entry = splitAgreementTocLine(line);
+      const entry = splitAgreementTocLine(columns);
       rows.push({
         kind: "entry",
         text: entry.text,
@@ -66,9 +72,10 @@ export function normalizeAgreementTableOfContentsText(
   return rows;
 }
 
+/** The lines of one chunk. A tab marks a gap wide enough to separate columns. */
 function normalizeAgreementTocChunk(content: string): string[] {
   const normalized = normalizeXmlText(content)
-    .replace(/[^\S\r\n]+/g, " ")
+    .replace(/[^\S\r\n]+/g, (gap) => (gap.length > 2 ? "\t" : " "))
     .replace(/\s*\n\s*/g, "\n")
     .trim();
 
@@ -109,16 +116,27 @@ export function extractAgreementTocTextChunks(children: XMLNode[] | undefined): 
   });
 }
 
+/**
+ * "ARTICLE I" and "MERGER SUB II" end in a number of their own. Filings print
+ * roman page numbers in lower case, so an upper-case one is a page only when it
+ * stands in the page column.
+ */
+function endsInOwnNumber(title: string, gap: string, number: string): boolean {
+  const column = TOC_PAGE_GAP_RE.test(title + gap);
+  if (/^[IVXLCDM]+$/.test(number)) return !column || TOC_BARE_LABEL_RE.test(title);
+  return /^\d+$/.test(number) && !column && TOC_NUMBERED_LABEL_RE.test(title);
+}
+
 function splitAgreementTocLine(
   line: string,
 ): { text: string; pageNumber?: string } {
-  const match = line.match(TOC_TRAILING_PAGE_RE);
-  if (!match?.groups?.page) {
-    return { text: line };
+  const { title, gap, page } = line.match(TOC_TRAILING_PAGE_RE)?.groups ?? {};
+  if (!page || endsInOwnNumber(title, gap, page)) {
+    return { text: line.replace(/\t/g, " ") };
   }
 
   return {
-    text: match[1].replace(TOC_DOT_LEADER_RE, "").trim(),
-    pageNumber: match.groups.page,
+    text: title.replace(TOC_DOT_LEADER_RE, "").replace(/\t/g, " ").trim(),
+    pageNumber: page,
   };
 }
