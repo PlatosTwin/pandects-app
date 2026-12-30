@@ -126,7 +126,9 @@ export function ReaderHeader({
   // Pins sit beside Contents, which leaves the breadcrumb no room for the terms.
   const columns = showContentsPanel && hasPins;
   const shortcutHint = isMacPlatform() ? "⌘F" : "Ctrl F";
-  const iconButtonClass = "size-10 max-w-[44px] shrink-0 text-muted-foreground hover:text-foreground";
+  // On the narrowest phones, slimmer buttons leave room for the agreement's name.
+  const iconSizeClass = "size-10 max-w-[44px] max-[359px]:w-8";
+  const iconButtonClass = cn(iconSizeClass, "shrink-0 text-muted-foreground hover:text-foreground");
   const labeledButtonClass =
     "h-10 shrink-0 gap-1.5 px-2.5 text-muted-foreground hover:text-foreground";
 
@@ -136,7 +138,7 @@ export function ReaderHeader({
       className="sticky top-16 z-30 border-b border-border bg-background shadow-raised print:hidden [@media(height<32rem)]:top-0"
     >
       <div className="app-frame">
-        <div className="flex h-12 items-center gap-1 sm:h-14 sm:gap-2">
+        <div className="flex h-12 items-center gap-1 max-[359px]:gap-0 sm:h-14 sm:gap-2">
           <ReaderBackLink origin={origin} compact={isMobile} />
           <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
             <h1
@@ -242,7 +244,7 @@ export function ReaderHeader({
               filing_date: agreement.filing_date,
             }}
             className="shrink-0"
-            buttonClassName="size-10 max-w-[44px]"
+            buttonClassName={iconSizeClass}
             showTagSwatches={false}
           />
 

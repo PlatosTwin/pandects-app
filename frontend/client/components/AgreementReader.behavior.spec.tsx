@@ -1867,6 +1867,20 @@ describe("AgreementReader focus after a jump", () => {
     fireEvent.click(screen.getByRole("button", { name: "Actions for Section 1.1 Definitions" }));
     expect(await screen.findByRole("dialog", { name: "Actions for Section 1.1 Definitions" })).toBeTruthy();
   });
+
+  // jsdom has no layout. At 320 px in a browser the name went from 28 px to 94 px.
+  it("slims the header's icon buttons on the narrowest phones, where the name had no room", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width"), addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    renderReader("/agreements/A");
+    await documentRendered();
+    for (const [role, name] of [
+      ["link", "Search"], ["button", "Find in agreement"], ["button", "Contents"], ["button", "More options"],
+    ]) {
+      expect(screen.getByRole(role, { name }).classList).toContain("max-[359px]:w-8");
+    }
+  });
 });
 
 describe("AgreementReader match stepping", () => {
