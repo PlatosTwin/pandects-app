@@ -125,6 +125,7 @@ export function AgreementReader({
 
   const headerRef = useRef<HTMLElement>(null);
   const contentsButtonRef = useRef<HTMLButtonElement>(null);
+  const optionsButtonRef = useRef<HTMLButtonElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const matchDockRef = useRef<HTMLDivElement>(null);
   const findPanelRef = useRef<HTMLDivElement>(null);
@@ -207,7 +208,10 @@ export function AgreementReader({
     scrollToTextAnchor,
     jumpToOutline,
     restorePosition,
+    currentPosition,
     scrollToAnchor,
+    claimFocus,
+    holdsFocus,
   } = useReaderJump({
     contentRef,
     measureBottom,
@@ -218,12 +222,15 @@ export function AgreementReader({
     onJump: closeTocSheet,
     initialJumpingUuid: focusSectionUuid ?? null,
   });
-  const { historyState, requestedExcerpt, restoredPositionRef, followOutline, followXref, goBack } = useReaderHistory({
+  const { historyState, requestedExcerpt, restoredPositionRef, followOutline, followXref, followDefinition, goBack } = useReaderHistory({
     overlay,
     docReady,
     focusSectionUuid,
     jumpToOutline,
+    scrollToTextAnchor,
     restorePosition,
+    currentPosition,
+    holdsFocus,
   });
 
   // A new focus (e.g. a pasted section link within the same agreement)
@@ -244,7 +251,7 @@ export function AgreementReader({
         setJumpingUuid(null);
         return;
       }
-      scrollToSection(focusSectionUuid, { instant: true, preferHit: true });
+      scrollToSection(focusSectionUuid, { instant: true, preferHit: true, focus: "idle" });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [docReady, focusReady, focusSectionUuid, restoredPositionRef, scrollToSection, searchPattern, setJumpingUuid]);
@@ -255,7 +262,7 @@ export function AgreementReader({
       const wrapped = (index + matchedUuids.length) % matchedUuids.length;
       const uuid = matchedUuids[wrapped];
       setCurrentMatchUuid(uuid);
-      scrollToSection(uuid, { preferHit: true });
+      scrollToSection(uuid, { preferHit: true, focus: "keep" });
     },
     [matchedUuids, scrollToSection],
   );
@@ -372,10 +379,10 @@ export function AgreementReader({
     ? [{ id: spyActiveId, text: decodeXmlEntities(currentHeading) }]
     : [];
 
-  const goToExcerpt: typeof scrollToExcerpt = (location, section, quote) => {
+  const goToExcerpt: typeof scrollToExcerpt = (location, section, quote, options) => {
     if (section && matchedSet.has(section)) setCurrentMatchUuid(section);
     if (location.region !== "body") setShowBodyOnly(false);
-    scrollToExcerpt(location, section, quote);
+    scrollToExcerpt(location, section, quote, options);
   };
 
   const contents = (
@@ -443,6 +450,7 @@ export function AgreementReader({
         )}
         contentsOpen={contentsOpen}
         contentsButtonRef={contentsButtonRef}
+        optionsButtonRef={optionsButtonRef}
         showContentsPanel={showContentsPanel}
         onToggleContents={toggleContents}
         details={details}
@@ -472,11 +480,12 @@ export function AgreementReader({
             agreementUuid={agreementUuid}
             contentRef={contentRef}
             onGoToSection={scrollToSection}
-            onGoToExcerpt={(location, section, quote) => {
+            onGoToExcerpt={(location, section, quote, options) => {
               // A cached excerpt may resolve before the queued section jump.
               restoredPositionRef.current = true;
-              goToExcerpt(location, section, quote);
+              goToExcerpt(location, section, quote, options);
             }}
+            claimFocus={claimFocus}
           />
         )}
         excerpts={user && (
@@ -490,6 +499,7 @@ export function AgreementReader({
             contentRef={contentRef}
             onGoToSection={scrollToSection}
             onGoToExcerpt={({ location, sectionUuid, quote }) => goToExcerpt(location, sectionUuid, quote)}
+            claimFocus={claimFocus}
           />
         )}
       />
@@ -577,7 +587,7 @@ export function AgreementReader({
           className="flex w-[min(356px,100vw)] flex-col gap-0 overflow-hidden p-0"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            focusContentsButton();
+            if (!claimFocus(event)) focusContentsButton();
           }}
           onOpenAutoFocus={(event) => {
             const current = (event.target as HTMLElement).querySelector<HTMLElement>('button[aria-current="true"]');
@@ -606,7 +616,8 @@ export function AgreementReader({
           isMobile={isMobile}
           onFollowXref={followXref}
           onFollowOutline={followOutline}
-          onGoToAnchor={(key, container) => scrollToTextAnchor(key, container)}
+          onGoToAnchor={followDefinition}
+          claimFocus={claimFocus}
         />
       ) : null}
 
@@ -627,7 +638,15 @@ export function AgreementReader({
       ) : null}
 
       <Sheet open={detailsSheetOpen} onOpenChange={setDetailsSheetOpen}>
-        <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto">
+        <SheetContent
+          side="bottom"
+          className="max-h-[85vh] overflow-y-auto"
+          onCloseAutoFocus={(event) => {
+            // The menu item that opened this sheet is gone.
+            event.preventDefault();
+            optionsButtonRef.current?.focus({ preventScroll: true });
+          }}
+        >
           <SheetTitle className="mb-2 text-base">Deal details</SheetTitle>
           <SheetDescription className="sr-only">Metadata for this agreement.</SheetDescription>
           {details}

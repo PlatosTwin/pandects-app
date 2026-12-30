@@ -32,9 +32,19 @@ describe("readHistoryState", () => {
     expect(readHistoryState(undefined)).toBeNull();
     expect(readHistoryState("state")).toBeNull();
     expect(readHistoryState({ readerY: "120" })).toBeNull();
-    expect(readHistoryState({ readerSource: { kind: "xref", id: "0", top: NaN } })).toBeNull();
-    expect(readHistoryState({ readerSource: { kind: "other", id: "0", top: 80 } })).toBeNull();
+    const at = { kind: "paragraph", key: "s-1/0", offset: 4 };
+    expect(readHistoryState({ readerPlace: { at, top: NaN } })).toBeNull();
+    expect(readHistoryState({ readerPlace: { at: { ...at, kind: "other" }, top: 80 } })).toBeNull();
     expect(readHistoryState({ readerJump: 3 })).toBeNull();
     expect(readHistoryState({ readerBack: false })).toBeNull();
+  });
+
+  it("keeps the paragraph of a source saved by an older version, never its link number", () => {
+    const place = (source: unknown) => readHistoryState({ readerY: 9, readerSource: source })?.readerPlace;
+    expect(place({ kind: "xref", id: "0", top: 80, anchor: "s-1/2" })).toEqual({
+      at: { kind: "paragraph", key: "s-1/2", offset: 0 }, top: 80,
+    });
+    expect(place({ kind: "outline", id: "s1.1", top: 80 })).toBeUndefined();
+    expect(place({ kind: "xref", id: "0", top: NaN, anchor: "s-1/2" })).toBeUndefined();
   });
 });

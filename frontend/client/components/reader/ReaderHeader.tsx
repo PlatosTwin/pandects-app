@@ -55,6 +55,7 @@ interface ReaderHeaderProps {
   findTerms: ReactNode;
   contentsOpen: boolean;
   contentsButtonRef: Ref<HTMLButtonElement>;
+  optionsButtonRef: Ref<HTMLButtonElement>;
   showContentsPanel: boolean;
   onToggleContents: () => void;
   /** Deal details: a popover here on desktop, a sheet (opened from the menu) on phones. */
@@ -97,6 +98,7 @@ export function ReaderHeader({
   findTerms,
   contentsOpen,
   contentsButtonRef,
+  optionsButtonRef,
   showContentsPanel,
   onToggleContents,
   details,
@@ -247,6 +249,7 @@ export function ReaderHeader({
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button
+                ref={optionsButtonRef}
                 type="button"
                 variant="ghost"
                 size="icon"
