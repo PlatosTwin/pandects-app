@@ -303,10 +303,9 @@ it("loads all data again when another tab signs in after the first check failed"
   expect(client.getQueryData(["agreement"])).toBeUndefined();
 });
 
-it("leaves a failed check after a sign-in to the sign-in page, and checks again on another page", async () => {
+it("leaves a failed check after a sign-in to the sign-in page", async () => {
   vi.useFakeTimers();
-  history.replaceState(null, "", "/login");
-  api.fetchMe.mockRejectedValueOnce(guest).mockRejectedValueOnce(offline).mockResolvedValue({ user });
+  api.fetchMe.mockRejectedValueOnce(guest).mockRejectedValueOnce(offline);
   const { result } = session();
   await settle();
   await act(async () => { await expect(result.current.refresh()).rejects.toBe(offline); });
@@ -314,10 +313,6 @@ it("leaves a failed check after a sign-in to the sign-in page, and checks again 
   await act(async () => returnToTab());
   expect(result.current.status).toBe("unavailable");
   expect(api.fetchMe).toHaveBeenCalledTimes(2);
-  history.replaceState(null, "", "/");
-  await settle(1_000);
-  await act(async () => returnToTab());
-  expect(result.current.user).toEqual(user);
 });
 
 /** A check that takes as long as a real one, so React commits the states between. */

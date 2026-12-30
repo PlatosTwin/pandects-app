@@ -102,8 +102,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // The page's own check failed, and no other tab changed the cookie since. The
   // page then stays as it is until an answer comes, and keeps what it loaded.
   const ownCheckFailed = useRef(false);
-  // The sign-in page whose last check failed. It offers its own retry.
-  const signInPath = useRef<string | null>(null);
   // One failed check may start one timer. The timer's own check starts no other,
   // until a page load, another tab, or a new connection allows it again.
   const timerAllowed = useRef(true);
@@ -184,7 +182,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (isApiError(error) && error.status === 401) apply(clearSession);
           else apply(() => {
             checkFailed(error);
-            signInPath.current = afterLogin ? location.pathname : null;
+            // After a sign-in, the sign-in page offers its own retry.
+            if (afterLogin) markTab(null);
             ownCheckFailed.current = true;
             setWakePending(false);
           });
@@ -257,7 +256,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [checkFailed, clearSession, ended, markTab, queryClient, releasePage, reload, resetAccessQueries, status, user]);
 
   const retryTab = useCallback(() => {
-    if (tabPhase.current === "failed" && signInPath.current !== location.pathname) void recheck(true);
+    if (tabPhase.current === "failed") void recheck(true);
   }, [recheck]);
 
   useEffect(() => {
@@ -278,7 +277,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const changed = (event: StorageEvent) => {
       if (event.key !== SESSION_CHANGE) return;
       ownCheckFailed.current = false;
-      signInPath.current = null;
       timerAllowed.current = true;
       // Another tab can change the cookie before the first check ever succeeds.
       setDrafts((old) => old.owner === undefined ? { ...old, key: old.key + 1 } : old);
