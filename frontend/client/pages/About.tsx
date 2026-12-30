@@ -7,7 +7,7 @@ import {
   GITHUB_URL,
 } from "@/components/navigation-links";
 import { PageHeader } from "@/components/PageHeader";
-import { PublishedFiguresNote } from "@/components/PublishedFiguresNote";
+import { PublishedFiguresNote, SlowFiguresNote } from "@/components/PublishedFiguresNote";
 import { PageShell } from "@/components/PageShell";
 import { SectionHeader } from "@/components/SectionHeader";
 import { SplitIntro } from "@/components/SplitIntro";
@@ -135,7 +135,8 @@ export default function About() {
               );
             })}
           </dl>
-          {summary && !live && <div className="pb-3 empty:hidden"><PublishedFiguresNote loading={!error} /></div>}
+          {error && summary && !live && <div className="pb-3"><PublishedFiguresNote /></div>}
+          <SlowFiguresNote parts={[!error && summary && !live && "figures"]} />
           <Link
             to="/agreement-index"
             className="group flex items-center justify-between gap-3 border-t border-border py-3 text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"

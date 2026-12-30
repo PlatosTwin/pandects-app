@@ -4,7 +4,7 @@ import { LazyPart } from "@/components/LazyPart";
 import { PageShell } from "@/components/PageShell";
 import { ChartDataTable } from "@/components/ChartDataTable";
 import { ChartPanel } from "@/components/ChartPanel";
-import { PublishedFiguresNote } from "@/components/PublishedFiguresNote";
+import { PublishedFiguresNote, SlowFiguresNote } from "@/components/PublishedFiguresNote";
 import { EmptyState, ErrorState } from "@/components/StateMessage";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -331,7 +331,8 @@ export default function Leaderboards() {
         {loading ? <LeaderboardsSkeleton /> : null}
 
         {error && !data ? <ErrorState error={apiError ?? error} onRetry={() => void refetch()} /> : null}
-        {data && !live ? <PublishedFiguresNote loading={!error} /> : null}
+        {error && data && !live ? <PublishedFiguresNote /> : null}
+        <SlowFiguresNote parts={[!error && data && !live && "figures"]} />
 
         {data ? (
           <>

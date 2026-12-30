@@ -7,7 +7,7 @@ import { BulkReleases } from "@/components/landing/BulkReleases";
 import { BROWSE_DEALS_HREF, DOCS_HOME_URL, DOCS_MCP_SETUP_URL } from "@/components/navigation-links";
 import { ActionLink } from "@/components/ActionLink";
 import { ErrorBoundary, ErrorRecoveryButton } from "@/components/ErrorBoundary";
-import { PublishedFiguresNote } from "@/components/PublishedFiguresNote";
+import { PublishedFiguresNote, SlowFiguresNote } from "@/components/PublishedFiguresNote";
 import { useAgreementDealTypesSummary, useChangelog, useDumps } from "@/hooks/use-insights";
 import { filingYearTotals } from "@shared/filing-years";
 import { trackEvent } from "@/lib/analytics";
@@ -139,7 +139,7 @@ export default function Landing() {
 
 export function LandingPage({ example }: { example: ReactElement }) {
   const deals = useAgreementDealTypesSummary();
-  const { dumps: liveDumps, isLoading: loadingDumps, error: dumpsError } = useDumps();
+  const { dumps: liveDumps, isLoading: loadingDumps, isPlaceholder: savedDumps, error: dumpsError } = useDumps();
   const changelog = useChangelog();
   const lostDumps = Boolean(dumpsError) && liveDumps.length === 0;
   const dumps = lostDumps ? publishedDumps ?? [] : liveDumps;
@@ -148,6 +148,7 @@ export function LandingPage({ example }: { example: ReactElement }) {
     ? [!!deals && "agreement counts", !!dumps && "download size", !!releases && "release list"]
     : [];
   const failed = parts(deals.error && !deals.data, lostDumps, changelog.isError && !changelog.data);
+  const loading = parts(deals.isLoading, savedDumps, changelog.isPending);
   // Store the filing year across refreshes. A null cutoff follows the newest year.
   const [cutoff, setCutoff] = useState<number | null>(null);
   const points = deals.data ? filingYearTotals(deals.data.years) : published?.filingYears ?? [];
@@ -209,6 +210,7 @@ export function LandingPage({ example }: { example: ReactElement }) {
             )}
           </div>
           {failed.some(Boolean) && <div className="pt-4"><PublishedFiguresNote parts={failed} /></div>}
+          <SlowFiguresNote parts={loading} />
         </div>
         <DataAccess size={dumps[0]?.size_bytes} loading={loadingDumps} />
       </SplitIntro>

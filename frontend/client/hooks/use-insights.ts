@@ -198,6 +198,8 @@ export function useDumps() {
   return {
     ...(query.data ?? EMPTY_DUMPS),
     isLoading: query.isPending || (query.isFetching && query.isError),
+    /** The list built into the page, until the first answer. */
+    isPlaceholder: query.isPlaceholderData,
     error: queryError(query.error, "Failed to load dumps"),
     /** The raw ApiError, so ErrorState can map its status. */
     apiError: query.error ?? null,

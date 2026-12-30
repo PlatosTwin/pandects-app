@@ -114,22 +114,31 @@ it.each<[string, ComponentType]>([
   ["Leaderboards", Leaderboards],
   ["Trends & analyses", TrendsAnalyses],
   ["About", About],
-])("%s gives the date of the built-in figures while the API is slow", async (_name, Page) => {
-  let answer = (_response: Response) => {};
-  vi.mocked(fetch).mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+  ["The front page", Landing],
+  ["Agreement index", AgreementIndex],
+])("%s dates the built-in figures while the API is slow, without a move of the page", async (_name, Page) => {
+  const answers: ((response: Response) => void)[] = [];
+  vi.mocked(fetch).mockImplementation(() => new Promise((resolve) => { answers.push(resolve); }));
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
     open(Page);
     act(() => { vi.advanceTimersByTime(1_000); });
-    expect(screen.queryByText(/The latest figures/)).toBeNull();
+    expect(screen.queryByText(/still loading/)).toBeNull();
     act(() => { vi.advanceTimersByTime(1_500); });
   } finally {
     vi.useRealTimers();
   }
-  expect(screen.getByText(/The latest figures are still loading. These are from the \w+ \d+, 2\d{3} release/)).toBeTruthy();
+  const line = screen.getByText(/^The latest figures are still loading. These are from the \w+ \d+, 2\d{3} release.$/);
+  // It lies over the page, not in it.
+  expect(line.parentElement).toBe(document.body);
+  expect(line.className).toContain("fixed");
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-  answer(Response.json({ agreements: 3, processed_agreements: 2, sections: 1, pages: 1, buy_side: side, sell_side: side, ownership, industries: { target_industries_by_year: [], pairings: [] } }));
-  await vi.waitFor(() => expect(screen.queryByText(/The latest figures/)).toBeNull());
+  const answer = {
+    agreements: 3, processed_agreements: 2, sections: 1, pages: 1, years: [], releases: [],
+    buy_side: side, sell_side: side, ownership, industries: { target_industries_by_year: [], pairings: [] },
+  };
+  for (const send of answers) send(Response.json(answer));
+  await vi.waitFor(() => expect(screen.queryByText(/still loading/)).toBeNull());
 });
 
 it.each([
@@ -164,4 +173,16 @@ it.each(Object.keys(LANDING_CALLS) as LandingCall[])("names only the old part of
   expect(await screen.findByText(new RegExp(`^The latest ${part} did not load. ${these} from the \\w+ \\d+, 2\\d{3} release.$`))).toBeTruthy();
   expect(screen.getAllByText(/did not load/)).toHaveLength(1);
   expect(screen.getAllByRole("button", { name: "Try again" })).toHaveLength(1);
+});
+
+it("names a failed part of the front page apart from one that is still loading", async () => {
+  vi.mocked(fetch).mockImplementation(async (request) => {
+    const call = landingCall(request);
+    if (call === "changelog") return new Promise(() => {});
+    if (call === "dumps") return Response.json(LANDING_CALLS.dumps[2]);
+    throw new TypeError("Failed to fetch");
+  });
+  open(Landing);
+  expect(await screen.findByText(/^The latest agreement counts did not load. These are/)).toBeTruthy();
+  expect(await screen.findByText(/^The latest release list is still loading. This is/, undefined, { timeout: 4_000 })).toBeTruthy();
 });

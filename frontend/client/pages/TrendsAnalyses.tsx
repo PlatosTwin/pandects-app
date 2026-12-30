@@ -1,5 +1,5 @@
 import { PageShell } from "@/components/PageShell";
-import { PublishedFiguresNote } from "@/components/PublishedFiguresNote";
+import { PublishedFiguresNote, SlowFiguresNote } from "@/components/PublishedFiguresNote";
 import { ErrorState } from "@/components/StateMessage";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -48,7 +48,8 @@ export default function TrendsAnalyses() {
         {loading ? <TrendsSkeleton /> : null}
 
         {error && !ownership ? <ErrorState error={apiError ?? error} onRetry={() => void refetch()} /> : null}
-        {ownership && !data ? <PublishedFiguresNote loading={!error} /> : null}
+        {error && ownership && !data ? <PublishedFiguresNote /> : null}
+        <SlowFiguresNote parts={[!error && ownership && !data && "figures"]} />
 
         {ownership ? (
           <Tabs defaultValue="ownership">

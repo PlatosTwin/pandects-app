@@ -123,6 +123,7 @@ export default function AgreementIndex() {
       </section>
 
       <AgreementIndexOverview
+        slowTotals={pending && !!release}
         initialStatus={coverageChanged ? undefined : initialStatus}
         initialDealTypes={coverageChanged ? undefined : release?.dealTypes}
       />
