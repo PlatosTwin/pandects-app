@@ -24,13 +24,13 @@ from backend.services.agreements.metadata import (
 )
 from backend.services.text_search_plans import (
     SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE,
-    TEXT_QUERY_TOO_EXPENSIVE_MESSAGE,
-    budgeted_exact_count,
+    budgeted_page_total,
     build_section_text_candidate_expression,
     build_section_text_phrase_expression,
     fetch_with_text_plan_race,
     is_text_plan_exhausted_error,
     text_plan_cache_key,
+    text_query_too_expensive_message,
 )
 from backend.services.snippets import (
     extract_text_from_xml,
@@ -111,7 +111,7 @@ def search_agreements(
             if not is_text_plan_exhausted_error(exc):
                 raise
             deps.db.session.rollback()
-            raise ValidationError({"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]}) from exc
+            raise ValidationError({"text_query": [text_query_too_expensive_message(parsed_args["text_match_mode"])]}) from exc
 
     section_uuid = parsed_args["section_uuid"]
     if parsed_args["standard_id"] or (section_uuid and section_uuid.strip()):
@@ -168,18 +168,23 @@ def _search_agreements_direct(
     has_next = len(page_rows_raw) > page_size
     page_rows = page_rows_raw[:page_size]
     count_mode = parsed_args["count_mode"]
-    count_cache_key = (
-        None
-        if count_mode == "exact"
-        else build_search_count_cache_key("agreements_search:direct", parsed_args)
+    total_count, approximate, count_method = budgeted_page_total(
+        deps.db,
+        cached_exact_query_count=deps._cached_exact_query_count,
+        query=direct_query,
+        cache_key=build_search_count_cache_key("agreements_search:direct", parsed_args),
+        fresh=count_mode == "exact",
+        page=page,
+        page_size=page_size,
+        item_count=len(page_rows),
+        has_next=has_next,
     )
-    total_count = deps._cached_exact_query_count(direct_query, cache_key=count_cache_key)
     meta = pagination_metadata(
         total_count=total_count,
         page=page,
         page_size=page_size,
         has_next_override=has_next,
-        total_count_is_approximate=False,
+        total_count_is_approximate=approximate,
     )
     results: list[dict[str, object]] = []
     for row in page_rows:
@@ -191,7 +196,7 @@ def _search_agreements_direct(
         "results": results,
         "access": _search_access(ctx),
         "count_metadata": _count_metadata(
-            approximate=False, method="query_count", exact_requested=count_mode == "exact"
+            approximate=approximate, method=count_method, exact_requested=count_mode == "exact"
         ),
         **meta,
     }
@@ -268,18 +273,23 @@ def _search_agreements_by_clause(
     has_next = len(page_rows_raw) > page_size
     page_rows = page_rows_raw[:page_size]
     count_mode = parsed_args["count_mode"]
-    count_cache_key = (
-        None
-        if count_mode == "exact"
-        else build_search_count_cache_key("agreements_search:clause", parsed_args)
+    total_count, approximate, count_method = budgeted_page_total(
+        deps.db,
+        cached_exact_query_count=deps._cached_exact_query_count,
+        query=eligible,
+        cache_key=build_search_count_cache_key("agreements_search:clause", parsed_args),
+        fresh=count_mode == "exact",
+        page=page,
+        page_size=page_size,
+        item_count=len(page_rows),
+        has_next=has_next,
     )
-    total_count = deps._cached_exact_query_count(eligible, cache_key=count_cache_key)
     meta = pagination_metadata(
         total_count=total_count,
         page=page,
         page_size=page_size,
         has_next_override=has_next,
-        total_count_is_approximate=False,
+        total_count_is_approximate=approximate,
     )
 
     agreement_ids: list[str] = []
@@ -402,7 +412,7 @@ def _search_agreements_by_clause(
         "results": results,
         "access": _search_access(ctx),
         "count_metadata": _count_metadata(
-            approximate=False, method="query_count", exact_requested=count_mode == "exact"
+            approximate=approximate, method=count_method, exact_requested=count_mode == "exact"
         ),
         **meta,
     }
@@ -614,31 +624,19 @@ def _search_agreements_by_text(
     ]
 
     count_mode = parsed_args["count_mode"]
-    item_count = len(agreement_ids)
-    page_lower_bound = offset + item_count
-    if not has_next and (page == 1 or item_count > 0):
-        # The whole result set ends on this page, so its size is known exactly.
-        total_count = page_lower_bound
-        approximate = False
-        count_method = "query_count"
-    else:
-        # Counting always uses the FULLTEXT shape (see sections_service._run_sections:
-        # the scan plan has no candidate predicate, so counting it would REGEXP the corpus).
-        counted = budgeted_exact_count(
-            deps.db,
-            cached_exact_query_count=deps._cached_exact_query_count,
-            query=fulltext_query,
-            cache_key=None if count_mode == "exact" else f"{search_key}:count",
-        )
-        if counted is not None:
-            total_count = counted
-            approximate = False
-            count_method = "query_count"
-        else:
-            # An empty page past the end proves nothing about earlier matches.
-            total_count = page_lower_bound + 1 if has_next else 0
-            approximate = True
-            count_method = "filtered_lower_bound"
+    # Counting always uses the FULLTEXT shape (see sections_service._section_id_query:
+    # the scan plan has no candidate predicate, so counting it would REGEXP the corpus).
+    total_count, approximate, count_method = budgeted_page_total(
+        deps.db,
+        cached_exact_query_count=deps._cached_exact_query_count,
+        query=fulltext_query,
+        cache_key=f"{search_key}:count",
+        fresh=count_mode == "exact",
+        page=page,
+        page_size=page_size,
+        item_count=len(agreement_ids),
+        has_next=has_next,
+    )
 
     match_patterns = text_match_patterns(text_query, match_mode)
     match_count_by_agreement, matched_sections_by_agreement = _text_matched_sections(

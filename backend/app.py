@@ -248,11 +248,6 @@ class _ApiExtension(Protocol):
         ...
 
 
-_SEARCH_EXPLAIN_ESTIMATE_ENABLED = (
-    os.environ.get("SEARCH_EXPLAIN_ESTIMATE_ENABLED", "1").strip() != "0"
-)
-
-
 # ── Small adapters handed to route deps ───────────────────────────────────
 def _load_json(schema: Schema) -> dict[str, object]:
     return _core_load_json(schema, json_error=_json_error)
@@ -277,7 +272,6 @@ def _build_sections_service_deps() -> SectionsServiceDeps:
         LatestSectionsSearchStandardId=LatestSectionsSearchStandardId,
         SectionTextSearch=SectionTextSearch,
         Sections=Sections,
-        _SEARCH_EXPLAIN_ESTIMATE_ENABLED=_SEARCH_EXPLAIN_ESTIMATE_ENABLED,
         _cached_exact_query_count=_cached_exact_query_count,
     )
 

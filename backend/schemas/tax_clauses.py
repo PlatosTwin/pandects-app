@@ -105,6 +105,12 @@ class TaxClausesArgsSchema(Schema):
     count_mode = fields.Str(
         load_default="auto",
         validate=validate.OneOf(["auto", "exact"]),
+        metadata={
+            "description": (
+                "`auto` can reuse a recent total. `exact` counts again. If the count times out, "
+                "the total is approximate in both modes. Check count_metadata."
+            ),
+        },
     )
     sort_by = fields.Str(
         load_default="year",
@@ -170,7 +176,17 @@ class TaxClausesResponseSchema(Schema):
     page_size = fields.Int(required=True)
     total_count = fields.Int(required=True)
     total_count_is_approximate = fields.Bool(required=True)
-    count_metadata = fields.Dict(required=True)
+    count_metadata = fields.Dict(
+        required=True,
+        metadata={
+            "description": (
+                "How total_count was computed: `mode` (exact/estimated), `method`, "
+                "`planning_reliability`, `exact_count_requested`. When the total is approximate, "
+                "`method` says what it is. `filtered_lower_bound` is a minimum. `table_estimate`, "
+                "for a search without filters, is a database estimate."
+            ),
+        },
+    )
     total_pages = fields.Int(required=True)
     has_next = fields.Bool(required=True)
     has_prev = fields.Bool(required=True)

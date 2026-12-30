@@ -11,15 +11,15 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-103 changes: 2 breaking, 49 notable, 52 minor.
+108 changes: 2 breaking, 49 notable, 57 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
-| API | 1 | 20 | 17 | 38 |
-| MCP | 1 | 19 | 22 | 42 |
-| Docs | – | 1 | 7 | 8 |
+| API | 1 | 20 | 19 | 40 |
+| MCP | 1 | 19 | 24 | 44 |
+| Docs | – | 1 | 8 | 9 |
 | Pipeline | – | 7 | 5 | 12 |
 
 ### Breaking (2)
@@ -46,13 +46,15 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `taxonomy_labeled_agreements`, `section_taxonomy_labels`, `sections`, `latest_sections_search`, `latest_sections_search_standard_ids`, `xml`, `clauses`, `tax_clause_assignments`
 
-- **Data:** Deal details checked against their sources: 191 values changed in 155 agreements, and better sources in 826 more.
+- **Data:** Deal details checked against their sources: 1,382 values changed in 1,209 agreements, and better sources in 4,017 more.
 
-  We compared dates, prices and party details with the sources stored beside them and reviewed the cases that did not agree. We changed, filled or cleared 93 announcement dates, 47 closing dates, 30 price values (28 of them were empty), 3 deal statuses, and 18 values for purpose, industry, private equity ownership or public status.
+  We compared dates, prices and party details with the sources stored beside them and reviewed the cases that did not agree or that had only the agreement or an old quote as a source. We changed, filled or cleared 791 announcement dates, 77 closing dates, 477 price values (150 of them were empty), 10 deal statuses, and 27 values for purpose, industry, private equity ownership, public status or type of consideration.
 
-  A changed announcement date is the day a party first disclosed the signed agreement. When that disclosure was an SEC filing, it is the filing date. For an amended and restated agreement, it is the day that version was first disclosed. For a private target it can be later than the closing date. Four of the closing dates are now empty: for three of them no source gives the day, and one agreement was replaced by a later one that closed.
+  A changed announcement date is the earliest day on which we found that a party disclosed the signed agreement. When that disclosure was an SEC filing, it is the filing date, and a later filing counts when we found no earlier disclosure. Most of these dates moved one to seven days later, because the earlier value was the signing day. About 150 moved earlier, often because the earlier value was the filing day. For an amended and restated agreement, the date is the day that version was first disclosed. For a private target it can be later than the closing date. Five closing dates are now empty: for three of them no source that we found gives the day, one agreement was replaced by a later one that closed, and one was terminated.
 
-  We also replaced sources that were about another deal or an earlier event, and repaired or removed 67 links that were not usable addresses. Each new source in metadata_sources names the AI model that judged it.
+  For private targets, the cash part now includes assumed or repaid debt when the parties announced a price that includes debt and a source prints each other part or rules it out. Where no source does, the cash part stays as it was or empty, so the parts can add up to less than the total. Some totals, mostly for public targets, changed from the equity value to the value including debt that the parties announced. Other price values changed for several reasons. Some held the amount paid at closing and now hold the amount agreed at signing. Some used a wrong share count, for example one that included shares that receive nothing. For some public targets, the cash part included debt. In others, the amount that the parties printed replaced a computed one. The parts can add up to slightly more than the total when the parties announced a rounded total.
+
+  We also replaced about 2,200 older quotes for price values with a quote that prints the value, or each number it is computed from; the locator then shows the arithmetic. We replaced or removed sources that were about another deal or an earlier event, quotes that were not in the document, and links that were not usable addresses. Each new source in metadata_sources names the AI model that judged it.
 
   **Tables:** `agreements`
 
@@ -264,7 +266,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (52)
+### Minor (57)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -332,6 +334,14 @@ the MCP surface. Machine-readable version:
 
   This applies to GET /v1/sections and GET /v1/search/agreements with a phrase in text_query, and to the MCP tool search_sections. Agreement search is the only one with a sort by value. Such a request can now return an exact total_count where it returned an approximate one before. A very common phrase can still take long or return 422.
 
+- **API:** A clause type search with a deal filter returns its total much sooner, and a slow count no longer fails the page.
+
+  GET /v1/sections with standard_id and another filter, such as year, could take most of a minute to count its results, and then answer 503. The count now checks the filter once for each agreement, not once for each section. The totals did not change. Every count in /v1/sections, /v1/search/agreements, and /v1/tax-clauses, and in the MCP tools search_sections and search_tax_clauses, now stops after 4 seconds. The page then returns a minimum, with total_count_is_approximate true and count_metadata.method filtered_lower_bound. This already applied to keyword searches. A tax clause search without filters returns an estimate instead of a minimum, with the method table_estimate. The server tries a count that timed out again after 2 minutes, not 15. With count_mode=exact, a section search also uses a total that the server already holds after a count timed out.
+
+- **API:** Error messages name the unknown ID, and the API reference gives the range of neighbor_sections.
+
+  A read of an unknown agreement or section still answers 404 with the code not_found. Its message now says that no agreement or section has this ID, not that the URL is wrong. neighbor_sections accepts 0 to 5, and its error message now uses that name. The 422 for a keyword search that is too broad now suggests a filing date range for a phrase, and rarer words or a phrase search for all_terms and any_terms.
+
 - **API:** GET /v1/agreements/{agreement_uuid}/reader-index gives anonymous callers the use count of each term.
 
   When is_redacted is true, each term has a new field, use_count: how often the whole agreement uses the term. The uses map still lists only the uses in visible text.
@@ -398,6 +408,14 @@ the MCP surface. Machine-readable version:
 
   recorded_at now ends in Z, because the time is in UTC, like the times in the API. A summary, detail, or suggestions text with a character that cannot be stored, such as NUL, now gets an invalid-arguments error. Before, the call failed with an internal error.
 
+- **MCP:** A password reset disconnects the MCP apps of the account.
+
+  After a password reset, an app must connect again and ask for consent again. An access token that an app already holds works until it expires. API keys keep working.
+
+- **MCP:** The MCP error for an unavailable database has data.retryable true.
+
+  The error -32004 with data.category database now tells the client to retry, as the error for a busy keyword search already did.
+
 - **MCP:** The MCP server answers every notification with 202 and no body.
 
   Only notifications/initialized did. Other notifications, such as notifications/cancelled, got HTTP 200 with a JSON-RPC error, which the protocol does not allow. A message without an id is a notification, so a request must send one.
@@ -451,6 +469,12 @@ the MCP surface. Machine-readable version:
   The schema described the column as an embedding used for semantic search. It is NULL in every row, and no search in the app, the API, or MCP uses it. The column stays, and its VECTOR type still needs MariaDB 11.7.1 or later. A release now stops if a column has no value in any row and the schema does not say so. The data did not change.
 
   **Tables:** `sections`
+
+- **Docs:** The bulk schema relates taxonomy labels to taxonomy_nodes.
+
+  tax_clause_assignments.standard_id and latest_sections_search_standard_ids.standard_id were related to the third taxonomy level only, but a label can be a node of another level. A join on that relationship lost those rows. Both now relate to taxonomy_nodes.node_id. The data did not change.
+
+  **Tables:** `tax_clause_assignments`, `latest_sections_search_standard_ids`
 
 - **Pipeline:** Release checks reject section labels without a matching section and agreement in the search index.
 

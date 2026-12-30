@@ -1457,7 +1457,7 @@ class McpTests(McpFixtureCase):
         self.assertEqual(body["jsonrpc"], "2.0")
         self.assertEqual(body["id"], 7)
         self.assertEqual(body["error"]["code"], -32004)
-        self.assertEqual(body["error"]["data"], {"category": "database", "status_code": 503})
+        self.assertEqual(body["error"]["data"], {"category": "database", "status_code": 503, "retryable": True})
 
     def test_database_engine_options_use_pre_ping_and_recycle(self):
         from backend.core.config import configure_auth_bind, configure_main_db
@@ -3479,12 +3479,12 @@ class McpTests(McpFixtureCase):
     def test_search_sections_surfaces_text_search_service_errors_as_invalid_params(self):
         from marshmallow import ValidationError
 
-        from backend.services.sections_service import (
+        from backend.services.text_search_plans import (
             SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE,
-            TEXT_QUERY_TOO_EXPENSIVE_MESSAGE,
+            text_query_too_expensive_message,
         )
 
-        for message in (SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE, TEXT_QUERY_TOO_EXPENSIVE_MESSAGE):
+        for message in (SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE, text_query_too_expensive_message("phrase")):
             with self.subTest(message=message), patch(
                 "backend.mcp.tools.handlers.run_sections",
                 side_effect=ValidationError({"text_query": [message]}),
@@ -3499,6 +3499,21 @@ class McpTests(McpFixtureCase):
             self.assertEqual(body["error"]["code"], -32602)
             self.assertIn(message, body["error"]["message"])
             self.assertEqual(body["error"]["data"], {"text_query": [message]})
+
+    def test_advice_for_a_search_that_is_too_broad_fits_the_match_mode(self):
+        from sqlalchemy.exc import OperationalError
+
+        too_slow = OperationalError("SELECT 1", {}, Exception(1969, "max_statement_time exceeded"))
+        for mode in ("phrase", "all_terms", "any_terms"):
+            with self.subTest(mode=mode), patch(
+                "backend.services.sections_service._select_section_page", side_effect=too_slow
+            ):
+                res = self._call_tool(
+                    "search_sections", {"text_query": "agreement party", "text_match_mode": mode}
+                )
+                message = res.get_json()["error"]["message"]
+                self.assertEqual("filed_after" in message, mode == "phrase", message)
+                self.assertEqual("text_match_mode=phrase" in message, mode != "phrase", message)
 
     def test_search_sections_text_query_rate_limit_is_enforced_and_resets(self):
         from backend.mcp.tools.handlers import _TEXT_QUERY_RATE_LIMIT_PER_MINUTE
@@ -4873,19 +4888,18 @@ class McpTests(McpFixtureCase):
         self.enterContext(patch("backend.services.dumps.fetch_latest_dump_version", return_value={
             "hash": "a" * 64, "dump_ts": "release-a",
         }))
-        with patch("backend.services.search_count_policy.estimated_query_row_count", return_value=125):
-            for page in (3, 1, 2, 8):
-                with self.subTest(page=page):
-                    response = self._call_tool(
-                        "search_sections",
-                        {"target": ["Target A"], "page_size": 1, "page": page},
-                        scope="sections:search",
-                    )
-                    payload = response.get_json()["result"]["structuredContent"]
-                    self.assertEqual(payload["total_count"], 3)
-                    self.assertEqual(payload["total_pages"], 3)
-                    self.assertFalse(payload["total_count_is_approximate"])
-                    self.assertEqual(payload["has_next"], page < 3)
+        for page in (3, 1, 2, 8):
+            with self.subTest(page=page):
+                response = self._call_tool(
+                    "search_sections",
+                    {"target": ["Target A"], "page_size": 1, "page": page},
+                    scope="sections:search",
+                )
+                payload = response.get_json()["result"]["structuredContent"]
+                self.assertEqual(payload["total_count"], 3)
+                self.assertEqual(payload["total_pages"], 3)
+                self.assertFalse(payload["total_count_is_approximate"])
+                self.assertEqual(payload["has_next"], page < 3)
 
     def test_search_sections_default_count_mode_and_interpretation(self):
         res = self._call_tool(
