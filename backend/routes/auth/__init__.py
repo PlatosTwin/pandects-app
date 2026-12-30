@@ -595,25 +595,29 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             abort(400, description="Invalid legal acceptance payload.")
         checked_at = deps._require_legal_acceptance(data)
 
-        user_id = pending.get("user_id")
         next_path = deps._safe_next_path(pending.get("next")) or "/account"
         action = pending.get("action") or "login"
         provider_name = pending.get("provider") or "zitadel"
-        if not isinstance(user_id, str) or not user_id.strip():
+        if not pending.get("user_id") and not pending.get("email"):
             resp = terms_prompt_expired_response()
             _clear_zitadel_pending_cookie(resp)
             return resp
 
         try:
-            user = deps.db.session.get(deps.AuthUser, user_id)
+            user = website_auth.user_of_terms_prompt(pending)
             if user is None:
                 abort(401, description="Pending account no longer exists.")
             user = identity_links.lock_user(deps, user)
             if user.email_verified_at is not None and not pending_identity_proven(pending):
                 # The sign-up form starts this prompt without proof of who the
-                # caller is. That can lead to a verification email, never to
-                # a session or to terms recorded for the account.
-                abort(terms_prompt_expired_response())
+                # caller is. That can lead to an email, never to a session or
+                # to terms recorded for a verified account. The answer is the
+                # one for a new account.
+                deps._count_verification_mail_request(user.email)
+                website_auth.tell_owner_account_exists(user=user)
+                resp = website_auth.verification_required_response(user=user, next_path=next_path)
+                _clear_zitadel_pending_cookie(resp)
+                return resp
             if provider_name == TERMS_PROVIDER_SESSION:
                 # The prompt came from a signed-in page. Signing out ends it.
                 ctx = current_access_context()

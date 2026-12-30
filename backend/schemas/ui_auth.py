@@ -401,7 +401,10 @@ AUTH_OPERATIONS: tuple[UiOperation, ...] = (
         summary="Create an account with email and password",
         response=AuthFlowResponseSchema,
         request_body=AuthPasswordSignupSchema,
-        description="Returns `verification_required` or `legal_required`.",
+        description=(
+            "Returns `legal_required` for a new and for an existing email. The user id in the "
+            "answer is a placeholder."
+        ),
     ),
     UiOperation(
         path="/v1/auth/password-reset/request",

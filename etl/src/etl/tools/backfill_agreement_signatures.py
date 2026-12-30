@@ -82,7 +82,7 @@ def _select_backfill_targets(
 
 
 def load_agreement_text_from_pages(
-    conn: Connection, schema: str, agreement_uuid: str, *, pages_table: str = "pages"
+    conn: Connection, schema: str, agreement_uuid: str
 ) -> tuple[str, int]:
     """Rebuild the rendered agreement text from stored page content.
 
@@ -96,7 +96,7 @@ def load_agreement_text_from_pages(
         text(
             f"""
             SELECT processed_page_content
-            FROM {schema}.{pages_table}
+            FROM {schema}.pages
             WHERE agreement_uuid = :agreement_uuid
             ORDER BY page_order ASC
             """
@@ -112,11 +112,9 @@ def compute_stored_signature_from_pages(
     schema: str,
     agreement_uuid: str,
     url: str,
-    *,
-    pages_table: str = "pages",
 ) -> StoredSignature:
     rendered_text, page_count = load_agreement_text_from_pages(
-        conn, schema, agreement_uuid, pages_table=pages_table
+        conn, schema, agreement_uuid
     )
     return StoredSignature(
         agreement_uuid=agreement_uuid,

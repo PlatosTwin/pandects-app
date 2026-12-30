@@ -22,6 +22,7 @@ from werkzeug.exceptions import ServiceUnavailable
 import backend.app as backend_app
 from backend.auth import identity_links
 from backend.auth.api_keys import lookup_api_key
+from backend.core import rate_limit
 from backend.core.runtime_utils import utc_now
 from backend.extensions import db
 from backend.models.auth import AuthOAuthUserGrant, AuthSession, AuthUser, LegalAcceptance
@@ -211,6 +212,61 @@ class PasswordResetSignOutTests(AuthFlowTestCase):
 
         self.assert_no_session(intruder.accept_terms())
         self.assertEqual(self.finish(owner, owner.sign_in(_NEW_PASSWORD)), EMAIL)
+
+    # -- the lock after failed sign-ins ----------------------------------------------------------
+
+    def _lock(self, email: str = EMAIL) -> None:
+        for _ in range(rate_limit.ACCOUNT_LOGIN_FAILURE_LIMIT):
+            self.assertEqual(Browser(self).sign_in("wrong-password-1", email).status_code, 401)
+        self.assertEqual(Browser(self).sign_in(_OLD_PASSWORD, email).status_code, 429)
+
+    def test_a_reset_ends_the_lock_after_failed_sign_ins(self) -> None:
+        self._lock()
+        mail = self._reset_email()
+        self.assertEqual(Browser(self).sign_in(_OLD_PASSWORD).status_code, 429)
+        failures = dict(rate_limit.account_login_failure_state)
+
+        self.assertEqual(self._confirm(Browser(self), mail).status_code, 200)
+
+        # The reset itself leaves the counts in memory alone. It can run in another
+        # worker, so this worker must see it in the database.
+        self.assertEqual(rate_limit.account_login_failure_state, failures)
+        owner = Browser(self)
+        self.assertEqual(self.finish(owner, owner.sign_in(_NEW_PASSWORD)), EMAIL)
+
+    def test_failures_from_before_a_reset_no_longer_count(self) -> None:
+        for _ in range(rate_limit.ACCOUNT_LOGIN_FAILURE_LIMIT - 1):
+            _ = Browser(self).sign_in("wrong-password-1")
+        self._reset_now()
+        self.assertEqual(Browser(self).sign_in("wrong-password-1").status_code, 401)
+        owner = Browser(self)
+        self.assertEqual(self.finish(owner, owner.sign_in(_NEW_PASSWORD)), EMAIL)
+
+    def test_failures_after_a_reset_lock_the_account_again(self) -> None:
+        self._reset_now()
+        self._lock()
+        self.assertEqual(Browser(self).sign_in(_NEW_PASSWORD).status_code, 429)
+
+    def test_a_reset_that_does_not_finish_keeps_the_lock(self) -> None:
+        self._lock()
+        mail = self._reset_email()
+        wrong = SentEmail(mail.kind, mail.to, mail.user_id, "wrong-code")
+        self.assertEqual(self._confirm(Browser(self), wrong).status_code, 400)
+        self.assertEqual(Browser(self).sign_in(_OLD_PASSWORD).status_code, 429)
+
+    def test_a_reset_leaves_the_lock_of_another_email_and_the_limit_per_address(self) -> None:
+        self._lock()
+        self._lock("other@example.com")
+        self.assertEqual(self._confirm(Browser(self), self._reset_email()).status_code, 200)
+        self.assertEqual(Browser(self).sign_in(_NEW_PASSWORD, "other@example.com").status_code, 429)
+
+        one_address = Browser(self)
+        limit = rate_limit.ENDPOINT_RATE_LIMITS[("POST", "/v1/auth/login/password")]
+        for _ in range(limit):
+            self.assertNotEqual(one_address.sign_in(_NEW_PASSWORD).status_code, 429)
+        self._reset_now()
+        self.assertEqual(one_address.sign_in(_NEW_PASSWORD).status_code, 429)
+        self.assertEqual(Browser(self).sign_in(_NEW_PASSWORD).status_code, 200)
 
     # -- a request that is under way during the reset -----------------------------------------
 

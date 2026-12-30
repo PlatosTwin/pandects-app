@@ -1,8 +1,9 @@
-"""Emails that the backend sends by itself: sign-up notices, welcomes and issue reports.
+"""Emails that the backend sends by itself: sign-up notices, existing-account notices,
+welcomes and issue reports.
 
-Sign-up notices and issue reports go to ``admin_notification_email()``. Sign-up
-notices and welcome emails are best effort. For issue reports the email is the
-only copy, so check acceptance.
+Sign-up notices and issue reports go to ``admin_notification_email()``. All but
+the issue reports are best effort. For issue reports the email is the only copy,
+so check acceptance.
 """
 
 from __future__ import annotations
@@ -93,6 +94,22 @@ def send_welcome_email(*, to_email: str, full_name: str | None = None) -> None:
     _run_in_background(_send)
 
 
+def send_account_exists_email(*, to_email: str) -> None:
+    """Tell the owner of a verified account that a sign-up used its address.
+
+    The sign-up answer must not show whether an account exists, so a failure is
+    logged and never raised.
+    """
+
+    def _send() -> None:
+        try:
+            email_runtime.send_account_exists_email(to_email=to_email)
+        except Exception:
+            current_app.logger.exception("Existing-account email failed.")
+
+    _run_in_background(_send)
+
+
 def send_flag_notification_email(
     *,
     user_email: str,
@@ -150,6 +167,7 @@ def is_agreement_section_eligible(agreement_uuid: str, section_uuid: str | None)
 __all__ = [
     "admin_notification_email",
     "is_agreement_section_eligible",
+    "send_account_exists_email",
     "send_flag_notification_email",
     "send_signup_notification_email",
     "send_welcome_email",

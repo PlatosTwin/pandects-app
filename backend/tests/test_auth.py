@@ -1973,6 +1973,7 @@ class AuthFlowTests(AuthDbTestCase):
 
     def test_password_signup_does_not_resume_a_verified_account_without_current_terms(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
+        os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
         client = self.app.test_client()
         with self.app.app_context():
             user_id = self._create_local_user(
@@ -1991,10 +1992,11 @@ class AuthFlowTests(AuthDbTestCase):
             db.session.commit()
 
 
-        def _fail_oauth_fetch_json(*args, **kwargs):
-            self.fail("Signup resume should not create or fetch a remote auth user.")
+        def _only_a_lookup(url: str, **_kwargs: object) -> dict[str, object]:
+            self.assertEqual(url, "https://pandects-test-zitadel.example.com/v2/users")
+            return {"result": []}
 
-        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fail_oauth_fetch_json))
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _only_a_lookup))
         res = client.post(
             "/v1/auth/signup/password",
             json={
@@ -2010,15 +2012,13 @@ class AuthFlowTests(AuthDbTestCase):
         # /login/password. The sign-up form answers as for a new address.
         self.assertEqual(res.status_code, 200)
         payload = res.get_json()
-        self.assertEqual(payload["status"], "verification_required")
+        self.assertEqual(payload["status"], "legal_required")
         self.assertEqual(payload["user"]["email"], "resume-signup@example.com")
         self.assertNotEqual(payload["user"]["id"], user_id)
-        self.assertIsNone(
-            client.get_cookie("pdcts_zitadel_pending", path="/v1/auth/zitadel/finalize")
-        )
 
     def test_password_signup_masks_existing_verified_account_to_prevent_enumeration(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
+        os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
         client = self.app.test_client()
         with self.app.app_context():
             user_id = self._create_local_user(
@@ -2037,10 +2037,11 @@ class AuthFlowTests(AuthDbTestCase):
             db.session.commit()
 
 
-        def _fail_oauth_fetch_json(*args, **kwargs):
-            self.fail("Masked-existing-account signup must not call the remote auth provider.")
+        def _only_a_lookup(url: str, **_kwargs: object) -> dict[str, object]:
+            self.assertEqual(url, "https://pandects-test-zitadel.example.com/v2/users")
+            return {"result": []}
 
-        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fail_oauth_fetch_json))
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _only_a_lookup))
         res = client.post(
             "/v1/auth/signup/password",
             json={
@@ -2052,11 +2053,11 @@ class AuthFlowTests(AuthDbTestCase):
 
         self.assertEqual(res.status_code, 200)
         payload = res.get_json()
-        self.assertEqual(payload["status"], "verification_required")
+        self.assertEqual(payload["status"], "legal_required")
         self.assertEqual(payload["user"]["email"], "taken@example.com")
-        # Masked response must mint a throwaway UUID, not echo the real user
-        # id and not return an obviously-fake empty string — both would let
-        # an unauthenticated caller distinguish "existing" from "new".
+        # The id must be a placeholder, not the real user id and not an
+        # obviously-fake empty string — both would let an unauthenticated
+        # caller distinguish "existing" from "new".
         masked_id = payload["user"]["id"]
         self.assertIsInstance(masked_id, str)
         self.assertNotEqual(masked_id, user_id)
@@ -2219,7 +2220,7 @@ class AuthFlowTests(AuthDbTestCase):
             ).one()
             self.assertEqual(link.subject, "zitadel-recreated-pending-user")
 
-    def test_password_signup_existing_unverified_user_resends_verification(self):
+    def test_password_signup_existing_unverified_user_resends_verification_after_the_terms(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
         client = self.app.test_client()
@@ -2239,6 +2240,8 @@ class AuthFlowTests(AuthDbTestCase):
             )
             db.session.commit()
 
+
+        sent: list[str] = []
 
         def _fake_oauth_fetch_json(
             url: str,
@@ -2271,6 +2274,7 @@ class AuthFlowTests(AuthDbTestCase):
                     }
                 },
             )
+            sent.append("zitadel-verify-again-new-user")
             return {"details": {}}
 
         _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
@@ -2285,8 +2289,25 @@ class AuthFlowTests(AuthDbTestCase):
 
         self.assertEqual(res.status_code, 200)
         payload = res.get_json()
-        self.assertEqual(payload["status"], "verification_required")
+        # The terms come first even if they were accepted: the step must be the
+        # same for every email.
+        self.assertEqual(payload["status"], "legal_required")
         self.assertEqual(payload["user"]["email"], "verify-again@example.com")
+        self.assertEqual(sent, [])
+
+        finalize = client.post(
+            "/v1/auth/zitadel/finalize",
+            json={
+                "legal": {
+                    "checked_at_ms": 1_715_000_000_000,
+                    "docs": ["tos", "privacy", "license"],
+                }
+            },
+        )
+
+        self.assertEqual(finalize.status_code, 200)
+        self.assertEqual(finalize.get_json()["status"], "verification_required")
+        self.assertEqual(sent, ["zitadel-verify-again-new-user"])
 
     def test_password_signup_defers_verification_send_until_finalize(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -5549,6 +5570,7 @@ class AuthFlowTests(AuthDbTestCase):
         # The endpoint masks existing-vs-new in its response shape; the log
         # line must not leak the answer back to whoever has log access.
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
+        os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
         existing_email = "log-leak@example.com"
         with self.app.app_context():
             user_id = self._create_local_user(
@@ -5562,6 +5584,8 @@ class AuthFlowTests(AuthDbTestCase):
                 )
             )
             db.session.commit()
+        lookup = patch.object(backend_app, "_oauth_fetch_json", lambda _url, **_kwargs: {"result": []})
+        _ = self.enterContext(lookup)
         client = self.app.test_client()
 
         import logging
