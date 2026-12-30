@@ -765,6 +765,13 @@ unreleased:
   details: >
     The error code is -32602, and the message names the arguments. Before, the prompt text held
     "(unspecified)" in their place. An optional argument that is missing still does.
+- type: mcp
+  severity: minor
+  summary: 'MCP tool descriptions no longer state old counts.'
+  details: >
+    get_counsel_catalog said that the full catalog has about 1,300 firms, and it has more.
+    list_agreement_sections_batch named an old maximum of sections per agreement. The results
+    did not change.
 
 releases:
 - version: '2026-12-26'

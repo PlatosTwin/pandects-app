@@ -4468,7 +4468,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000,
-            "description": "Maximum sections returned per agreement (1-1000, default 200). Agreements run up to 530 sections, so 20 of them uncapped is several thousand rows in one response. `sections_truncated` and `matched_section_count` report when the cap bit; use list_agreement_sections to page through a single long agreement."
+            "description": "Maximum sections returned per agreement (1-1000, default 200). An agreement can have several hundred sections, so 20 of them uncapped is several thousand rows in one response. `sections_truncated` and `matched_section_count` report when the cap bit; use list_agreement_sections to page through a single long agreement."
           }
         },
         "additionalProperties": false,

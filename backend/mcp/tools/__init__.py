@@ -204,7 +204,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         },
         "max_sections_per_agreement": {
             "type": "integer",
-            "description": "Maximum sections returned per agreement (1-1000, default 200). Agreements run up to 530 sections, so 20 of them uncapped is several thousand rows in one response. `sections_truncated` and `matched_section_count` report when the cap bit; use list_agreement_sections to page through a single long agreement.",
+            "description": "Maximum sections returned per agreement (1-1000, default 200). An agreement can have several hundred sections, so 20 of them uncapped is several thousand rows in one response. `sections_truncated` and `matched_section_count` report when the cap bit; use list_agreement_sections to page through a single long agreement.",
         },
     }
     suggest_clause_families_schema = McpSuggestClauseFamiliesArgsSchema()
@@ -763,7 +763,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
             description=(
                 "Return canonical law-firm names used as counsel filters. "
                 "Pass `query` to filter by substring (case-insensitive) — e.g. query='Kirkland' returns only Kirkland & Ellis entries. "
-                "Without `query` the full catalog (~1 300 entries) is returned; prefer a scoped query whenever you know the firm name."
+                "Without `query` the full catalog is returned, more than a thousand firms; prefer a scoped query whenever you know the firm name."
             ),
             input_schema=_object_schema(
                 {

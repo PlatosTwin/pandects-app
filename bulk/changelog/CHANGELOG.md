@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-95 changes: 2 breaking, 46 notable, 47 minor.
+96 changes: 2 breaking, 46 notable, 48 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
 | API | 1 | 19 | 16 | 36 |
-| MCP | 1 | 17 | 18 | 36 |
+| MCP | 1 | 17 | 19 | 37 |
 | Docs | – | 1 | 7 | 8 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -250,7 +250,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (47)
+### Minor (48)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -387,6 +387,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** MCP prompts/get returns an error if a required argument is missing.
 
   The error code is -32602, and the message names the arguments. Before, the prompt text held "(unspecified)" in their place. An optional argument that is missing still does.
+
+- **MCP:** MCP tool descriptions no longer state old counts.
+
+  get_counsel_catalog said that the full catalog has about 1,300 firms, and it has more. list_agreement_sections_batch named an old maximum of sections per agreement. The results did not change.
 
 - **Docs:** Clarify when the API returns the release hash.
 

@@ -4043,6 +4043,11 @@ class McpTests(McpFixtureCase):
                 self.assertEqual(tool["_meta"]["pandects/requiredScopes"], list(spec.scopes))
                 self.assertNotIn("examples", tool)
 
+    def test_the_counsel_catalog_description_holds_no_count_that_can_go_stale(self):
+        from backend.mcp.tools import _tool_spec_map
+
+        self.assertNotRegex(_tool_spec_map()["get_counsel_catalog"].description, r"\d")
+
     def test_search_tools_document_every_consideration_type(self):
         from backend.mcp.tools import _tool_spec_map
 
