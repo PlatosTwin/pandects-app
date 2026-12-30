@@ -7,6 +7,7 @@ from typing import Protocol, cast
 from flask import Flask
 from flask_cors import CORS
 from sqlalchemy import event
+from sqlalchemy.engine import ExceptionContext
 
 from backend.extensions import api, db
 from backend.models.main_db import (
@@ -164,6 +165,9 @@ def _resilient_engine_options(existing: dict[str, object]) -> dict[str, object]:
     options = dict(existing)
     _ = options.setdefault("pool_pre_ping", True)
     _ = options.setdefault("pool_recycle", _DB_POOL_RECYCLE_SECONDS)
+    # The values of a failed statement can hold an email address, and the
+    # error text goes to the server log.
+    _ = options.setdefault("hide_parameters", True)
     return options
 
 
@@ -300,11 +304,22 @@ def configure_main_db(target_app: Flask) -> None:
     configure_auth_bind_engine_options(target_app)
 
 
+def _drop_error_detail(context: ExceptionContext) -> None:
+    """Cut PostgreSQL's DETAIL line, which quotes values of the row, from an error."""
+    for error in (context.original_exception, context.sqlalchemy_exception):
+        if error is not None:
+            error.args = tuple(
+                arg.partition("\nDETAIL:")[0] if isinstance(arg, str) else arg
+                for arg in cast(tuple[object, ...], error.args)
+            )
+
+
 def configure_extensions(target_app: Flask) -> None:
     _ = cast(_FlaskExtension, cast(object, api)).init_app(target_app)
     _ = cast(_FlaskExtension, cast(object, db)).init_app(target_app)
     with target_app.app_context():
         event.listen(db.engine, "before_cursor_execute", bounded_statement, retval=True)
+        event.listen(db.engines["auth"], "handle_error", _drop_error_detail)
 
 
 # How long a browser may reuse a preflight answer. A browser can hold the old
