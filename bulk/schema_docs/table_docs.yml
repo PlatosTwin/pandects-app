@@ -3,14 +3,17 @@
 # bulk/schema_docs/generate_schema_docs.py merges this file with the live
 # MariaDB schema (types, keys, indexes come from the database; prose comes from
 # here) and fails if any dump table or column is missing a description, or if a
-# description refers to a table/column that no longer exists.
+# description refers to a table/column that no longer exists. It also fails if a
+# column holds no value in any row and its description does not say so with the
+# words "Always NULL". Put a column that can be empty for now, but is filled when
+# there is something to record, in `columns_that_can_be_empty` instead.
 #
 # Groups control the order and section structure of the generated docs.
 
 groups:
   - name: Agreements and documents
     description: >-
-      The corpus itself: one row per merger agreement, plus the versioned XML
+      The corpus itself: one row per filing, plus the versioned XML
       conversions, the per-section breakdown of the latest XML, and the
       clause-level spans carved out of sections.
     tables: [agreements, xml, sections, clauses]
@@ -96,13 +99,23 @@ groups:
         agreement_counsel_leaderboard_summary,
       ]
 
+# Columns that can hold no value in any row of a release, with the reason.
+columns_that_can_be_empty:
+  taxonomy_nodes.deprecated_in: No node is retired yet.
+  taxonomy_nodes.replaced_by: No node is retired yet.
+  xml.status_reason_code: A release can hold no invalid or retired XML.
+  xml.status_reason_detail: A release can hold no invalid or retired XML.
+
 tables:
   agreements:
     description: >-
-      One row per merger agreement. Rows are discovered from SEC EDGAR filings
-      (or the original DMA seed corpus) and enriched with AI-extracted deal
-      metadata. This is the root table: nearly every other table references
-      `agreement_uuid`.
+      One row per filing that was taken in as a merger agreement. Rows are
+      discovered from SEC EDGAR filings (or the original DMA seed corpus) and
+      enriched with AI-extracted deal metadata. This is the root table: nearly
+      every other table references `agreement_uuid`. It also holds rejected
+      filings and filings without verified XML. To select the agreements that
+      the site and the API serve, join `agreement_index_summary` on
+      `agreement_uuid`. `status` alone does not select them.
     columns:
       agreement_uuid: Primary key (UUID).
       url: EDGAR URL of the filing exhibit the agreement was ingested from.
@@ -137,7 +150,7 @@ tables:
       acquirer_industry: NAICS industry code for the acquirer.
       announce_date: Date the deal was publicly announced.
       close_date: Date the deal closed, if it completed.
-      deal_status: Deal outcome to date.
+      deal_status: Deal outcome to date. NULL when it was not found.
       attitude: Deal attitude (friendly, hostile, or unsolicited).
       deal_type: Transaction structure.
       purpose: Whether the acquisition is strategic or financial.
@@ -148,24 +161,34 @@ tables:
         (field, source URL, supporting quote). New citations also have `model`,
         the ID of the AI model that wrote them. Citations from before 2026-12-29
         do not have this key, because the model was not recorded.
-      metadata: 1 once AI deal-metadata extraction has completed for this agreement.
-      verified: 1 if the agreement has passed validation.
+      metadata: 1 once AI deal-metadata extraction has completed for this agreement. NULL when it has not run.
+      verified: >-
+        Always NULL. It is reserved for a review of the deal metadata by hand,
+        and no such review is recorded. It says nothing about `status` or about
+        whether an agreement is served.
       seed: Internal flag marking rows from the original seed corpus.
       status: >-
-        Validation status. verified means the document is a well-formed merger
-        agreement; invalid means it was rejected during validation.
+        Result of the check that the filing is a merger agreement in scope.
+        verified means it was accepted. invalid means it was rejected, and the
+        site and the API never serve it. NULL means that no result was recorded.
+        This is normal when `source` is dma: those agreements come from the
+        original corpus and did not need the check, and they are served on the
+        same terms as verified ones. When `source` is edgar, NULL means that the
+        filing still waits for the check and has no XML yet.
       paginated: >-
         1 once the source document has been split into pages by the
         pre-processing pipeline (the page-level tables are internal and not
-        part of the public dump).
+        part of the public dump). 0 when it could not be split into usable
+        pages, so it has no XML. NULL when no result was recorded, as for some
+        dma agreements that do have XML and for filings rejected before this step.
       source: >-
         Where the record originated: dma (original seed corpus) or edgar
         (ongoing SEC EDGAR discovery).
       ingested_date: When the row was first ingested (UTC).
       updated_date: When the row was last updated (UTC).
       gated: >-
-        1 holds the agreement out of public app/API surfaces until it is
-        verified. Gated, unverified agreements are excluded from API results.
+        1 while an EDGAR filing waits for the `status` check. The site and the
+        API leave such filings out. Otherwise 0.
       validation_priority: >-
         Score used to order agreements in the internal validation queue.
       metadata_uncited_fields: >-
@@ -238,7 +261,11 @@ tables:
       version: >-
         Version number of the conversion for this agreement (composite PK with
         `agreement_uuid`).
-      status: Validation status of this XML version.
+      status: >-
+        Validation status of this XML version. verified means it passed the
+        checks. invalid means it failed them, or a reviewer retired it, for
+        example as a duplicate. NULL means it has not been checked yet. The site
+        and the API serve verified XML only.
       status_source: >-
         How the status was assigned: asset (automated pipeline validation) or
         manual (human review).
@@ -246,11 +273,14 @@ tables:
       latest: >-
         1 for the newest XML version of each agreement. Always 1 in the bulk
         dump, which leaves out superseded versions.
-      gated: 1 if this XML version is gated out of public serving.
+      gated: >-
+        Internal flag. 1 when the XML waits for repair or review. NULL when the
+        flag was not computed. Use `status` to tell whether the XML is served.
       validation_priority: Internal review-queue priority flag.
       status_reason_code: >-
         Machine-readable reason an XML version was marked invalid (e.g.
-        section_article_mismatch, too_few_articles, llm_invalid).
+        section_article_mismatch, too_few_articles, llm_invalid) or retired by a
+        reviewer (e.g. superseded_version). NULL for other versions.
       status_reason_detail: Free-text detail accompanying `status_reason_code`.
       ai_repair_attempted: 1 if the AI-repair stage attempted to fix this XML version.
 
@@ -258,7 +288,7 @@ tables:
     description: >-
       One row per section of each agreement's XML, in document order. This is
       the main unit of retrieval in the app and API: sections carry the
-      section text, taxonomy labels, and a vector embedding.
+      section text and taxonomy labels.
     columns:
       section_uuid: Primary key (UUID).
       agreement_uuid: Agreement the section belongs to.
@@ -281,8 +311,9 @@ tables:
         `section_standard_id`.
       xml_version: The `xml.version` this section was extracted from.
       embedding: >-
-        1024-dimension MariaDB VECTOR embedding of the section text, used for
-        semantic search.
+        Always NULL. The column is reserved for a 1024-dimension MariaDB VECTOR
+        embedding of the section text. Pandects does not compute these
+        embeddings, and search in the app, API, and MCP does not use them.
       gold_label_model: Always NULL. It named the model behind `section_standard_id_gold_label`.
 
   clauses:
@@ -344,7 +375,7 @@ tables:
       also_listed_under: JSON array of other browse-tree nodes where the node also belongs.
       introduced_in: Taxonomy release that added the node.
       deprecated_in: Taxonomy release that retired the node; NULL while it is in use.
-      replaced_by: JSON array of the ids that replace a retired node.
+      replaced_by: JSON array of the ids that replace a retired node; NULL while the node is in use.
       release: Taxonomy release that this row was written from.
       synced_at: When the row was last written (UTC).
 
@@ -502,7 +533,7 @@ tables:
       purpose: Copied from `agreements.purpose`.
       target_pe: Copied from `agreements.target_pe`.
       acquirer_pe: Copied from `agreements.acquirer_pe`.
-      verified: Copied from `agreements.verified`.
+      verified: Always NULL, like `agreements.verified`.
       url: Copied from `agreements.url`.
       section_standard_ids: >-
         JSON array of section-taxonomy `standard_id`s; mirrors
@@ -582,7 +613,7 @@ tables:
       count_distinct_acquirer: Distinct acquirer names in this bucket.
       count_distinct_target: Distinct target names in this bucket.
       sum_transaction_value_total: Sum of reported values in USD. Several agreements can report the same deal value.
-      count_verified: Number of verified agreements in this bucket.
+      count_verified: Always 0. It counts `agreements.verified`, which is always NULL.
 
   agreement_overview_summary:
     description: Single-row headline statistics for the data overview page.
@@ -604,7 +635,7 @@ tables:
       year: Filing year.
       target: Target company name.
       acquirer: Acquirer company name.
-      verified: 1 if the agreement is verified.
+      verified: Always 0, because `agreements.verified` is always NULL. Every agreement in this table has verified XML.
 
   agreement_filter_option_summary:
     description: >-

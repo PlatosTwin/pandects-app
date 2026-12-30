@@ -632,6 +632,26 @@ unreleased:
     the other labels. When a review changed the concept, fixed_by chose the current one and
     model still names the first reader. The labels themselves did not change.
   tables: [section_taxonomy_labels]
+- type: docs
+  severity: minor
+  summary: 'The bulk schema says what NULL means in the status columns.'
+  details: >
+    agreements.status is NULL in about half of the rows. These agreements come from the original
+    corpus, which did not need the check that the column records, and they are served like the
+    others. To select the agreements that the site and the API serve, join
+    agreement_index_summary. agreements.verified is NULL in every row, and the columns that
+    copy or count it are NULL or 0. The descriptions of paginated, gated, metadata,
+    deal_status, and the xml status columns also say what NULL means. The data did not change.
+  tables: [agreements, xml, latest_sections_search, summary_data, agreement_index_summary]
+- type: docs
+  severity: minor
+  summary: 'The bulk schema says that sections.embedding is empty.'
+  details: >
+    The schema described the column as an embedding used for semantic search. It is NULL in
+    every row, and no search in the app, the API, or MCP uses it. The column stays, and its
+    VECTOR type still needs MariaDB 11.7.1 or later. A release now stops if a column has no
+    value in any row and the schema does not say so. The data did not change.
+  tables: [sections]
 
 releases:
 - version: '2026-12-26'

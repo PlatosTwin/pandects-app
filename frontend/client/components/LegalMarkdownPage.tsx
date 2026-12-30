@@ -90,6 +90,7 @@ export function LegalMarkdownPage({
               <a
                 className="rounded-sm text-primary underline underline-offset-4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                 href={downloadHref}
+                download
                 aria-label={`Download ${title} as Markdown`}
               >
                 Markdown
