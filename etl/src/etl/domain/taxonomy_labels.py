@@ -31,6 +31,7 @@ MAX_QUOTE_CHARS = 4000
 # not fit rejects the file in validation, before any write.
 MAX_SOURCE_CHARS = 32  # section_taxonomy_labels.source
 MAX_SUPERSEDED_CHARS = 32  # section_taxonomy_labels.superseded_by
+MAX_MODEL_CHARS = 64  # section_taxonomy_labels.model and .fixed_by (20261229_taxonomy_label_model.sql)
 MAX_RUN_SET_CHARS = 32  # taxonomy_labeled_agreements.run_set
 MAX_CONCEPT_ID_CHARS = 128  # section_taxonomy_labels.concept_id
 
@@ -52,6 +53,10 @@ class LabelRow:
     confidence: str | None
     source: str
     superseded_by: str | None
+    # The exact ID of the model that made the label, or `script`. None: the run did not record it.
+    model: str | None
+    # The model whose review changed or added the label; `model` still names the first reader.
+    fixed_by: str | None
 
 
 @dataclass(frozen=True)
@@ -228,6 +233,17 @@ def parse_label_file(
             errors.append(f"{where}: superseded is not a string")
         elif superseded is not None and len(superseded) > MAX_SUPERSEDED_CHARS:
             errors.append(f"{where}: superseded is longer than {MAX_SUPERSEDED_CHARS} characters")
+        # Every label states its model, so a harness cannot drop it unnoticed. Null is allowed.
+        if "model" not in label:
+            errors.append(f"{where}: model is missing (write null when it was not recorded)")
+        for name in ("model", "fixed_by"):
+            value = label.get(name)
+            if value is None:
+                continue
+            if not isinstance(value, str) or not value.strip():
+                errors.append(f"{where}: {name} is not a model id or null")
+            elif len(value) > MAX_MODEL_CHARS:
+                errors.append(f"{where}: {name} is longer than {MAX_MODEL_CHARS} characters")
         quote_ok = label.get("quote_ok")
         rows.append(
             LabelRow(
@@ -240,6 +256,8 @@ def parse_label_file(
                 confidence=_str_or_none(confidence),
                 source=str(source),
                 superseded_by=_str_or_none(superseded),
+                model=_str_or_none(label.get("model")),
+                fixed_by=_str_or_none(label.get("fixed_by")),
             )
         )
     if errors:

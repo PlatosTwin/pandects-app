@@ -257,23 +257,53 @@ def _format_retry_value(value: Any) -> str:
     return str(value)
 
 
+def stamp_citation_model(tx_metadata_obj: dict[str, Any], model: str) -> None:
+    """Record in place which AI model wrote each citation of a new answer.
+
+    A citation that already names its model keeps it. Call this on the new answer only,
+    before it is merged with stored citations: a stored citation without a model stays
+    without one. Malformed sources are left for the update-params builder to reject.
+    """
+    sources = tx_metadata_obj.get("metadata_sources")
+    citations = sources.get("citations") if isinstance(sources, dict) else None
+    if not isinstance(citations, list):
+        return
+    for citation in citations:
+        if isinstance(citation, dict):
+            _ = citation.setdefault("model", model)
+
+
+def _citation_key(citation: dict[str, Any]) -> tuple[object, ...]:
+    """What makes two citations the same source. `model` is not part of it."""
+    return tuple(
+        citation.get(name) for name in ("field", "url", "source_type", "published_at", "locator", "excerpt")
+    )
+
+
 def _dedupe_citations(citations: list[dict[str, Any]]) -> list[dict[str, Any]]:
     deduped: list[dict[str, Any]] = []
-    seen: set[tuple[object, object, object, object, object, object]] = set()
+    seen: set[tuple[object, ...]] = set()
     for citation in citations:
-        key = (
-            citation.get("field"),
-            citation.get("url"),
-            citation.get("source_type"),
-            citation.get("published_at"),
-            citation.get("locator"),
-            citation.get("excerpt"),
-        )
+        key = _citation_key(citation)
         if key in seen:
             continue
         seen.add(key)
         deduped.append(citation)
     return deduped
+
+
+def _prefer_stored_citations(
+    new: list[dict[str, Any]], stored: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The new citations, with each repeat of a stored one replaced by the stored copy.
+
+    The stored copy says who wrote the citation first, or that nobody recorded it. A later
+    model that cites the same words must not take it over.
+    """
+    by_key: dict[tuple[object, ...], dict[str, Any]] = {}
+    for citation in stored:
+        _ = by_key.setdefault(_citation_key(citation), citation)
+    return [copy.deepcopy(by_key.get(_citation_key(citation), citation)) for citation in new]
 
 
 def build_tx_metadata_request_body_web_search_only(
@@ -418,10 +448,9 @@ def merge_retry_web_search_response(
             _set_output_field_value(merged_obj, field_name, existing_value)
             preserved_fields.add(field_name)
 
-    merged_citations = list(new_citations)
-    for citation in existing_citations:
-        if not isinstance(citation, dict):
-            continue
+    stored_citations = [citation for citation in existing_citations if isinstance(citation, dict)]
+    merged_citations = _prefer_stored_citations(new_citations, stored_citations)
+    for citation in stored_citations:
         field_name = citation.get("field")
         if field_name not in preserved_fields:
             continue

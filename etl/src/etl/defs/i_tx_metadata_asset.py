@@ -49,6 +49,7 @@ from etl.domain.i_tx_metadata import (
     build_tx_metadata_request_body_web_search_only,
     merge_retry_web_search_response,
     parse_tx_metadata_response_text_web_search,
+    stamp_citation_model,
 )
 from etl.domain.i_tx_metadata_offline import (
     build_offline_counsel_request_body,
@@ -1998,6 +1999,9 @@ def _run_web_search_mode(
                 f"web-search answer did not parse (not retried): {exc}",
                 raw_payload=raw_text,
             ) from exc
+        # The response names the exact model that answered; the request can hold an alias of it.
+        answered_by = getattr(resp, "model", None)
+        stamp_citation_model(parsed_payload, answered_by if isinstance(answered_by, str) and answered_by else model_name)
         return parsed_payload, raw_text, usage, search_count
 
     attempted = 0

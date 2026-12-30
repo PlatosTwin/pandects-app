@@ -12,9 +12,17 @@ from unittest.mock import patch
 
 from agent_fakes import fake_runtime
 from fakes import FakeResult, RecordingConnection
+from sqlalchemy import create_engine, text
 
 from etl.agent import cli
-from etl.agent.taxonomy import MIGRATION, TABLES, run_load
+from etl.agent.taxonomy import (
+    MIGRATION,
+    MODEL_COLUMNS,
+    MODEL_MIGRATION,
+    TABLES,
+    _fill_models,  # pyright: ignore[reportPrivateUsage]
+    run_load,
+)
 from etl.domain import taxonomy_pack
 from etl.domain.taxonomy_labels import (
     LABEL_FILE_SCHEMA,
@@ -47,6 +55,7 @@ def _label(section: str, concept: str = "ma.notices", **extra: Any) -> dict[str,
         "quote_ok": True,
         "confidence": "high",
         "source": "first_read",
+        "model": "claude-sonnet-5-6",
         "flags": [],
         **extra,
     }
@@ -76,17 +85,33 @@ class _Db:
         agreements: tuple[str, ...] = (A1, A2),
         served: dict[str, list[str]] | None = None,
         loaded: dict[str, tuple[str, str]] | None = None,
+        columns: tuple[str, ...] = MODEL_COLUMNS,
+        without_model: list[dict[str, Any]] | None = None,
+        lock_answers: list[int] | None = None,
+        fill_rowcount: int = 1,
     ) -> None:
+        self.lock_answers = lock_answers
+        self.fill_rowcount = fill_rowcount
+        self.columns = columns
+        self.without_model = without_model or []
         self.tables = tables
         self.agreements = agreements
         self.served = served if served is not None else {A1: [S1, S2], A2: [S1]}
         self.loaded = loaded or {}
 
     def __call__(self, sql: str, _params: object) -> FakeResult | None:
+        if "IS_USED_LOCK" in sql and self.lock_answers is not None:
+            return FakeResult([(self.lock_answers.pop(0),)])
         if "GET_LOCK" in sql or "IS_USED_LOCK" in sql:
             return FakeResult([(1,)])
         if "RELEASE_LOCK" in sql or sql.lstrip().startswith(("INSERT", "DELETE")):
             return FakeResult()
+        if sql.lstrip().startswith("UPDATE pdx.section_taxonomy_labels"):
+            return FakeResult(rowcount=self.fill_rowcount)
+        if "information_schema.COLUMNS" in sql:
+            return FakeResult([(c,) for c in self.columns])
+        if "FROM pdx.section_taxonomy_labels" in sql and "model IS NULL" in sql:
+            return FakeResult(self.without_model)
         if "information_schema.TABLES" in sql:
             return FakeResult([(t,) for t in self.tables])
         if "FROM pdx.agreements" in sql:
@@ -163,6 +188,30 @@ class ParseLabelFileTests(_Folder):
         self.assertIn("party 'acquirer'", joined)
         self.assertIn(f"section_uuid {S2} is not in sections", joined)
         self.assertIn("ma.nav.general is a navigation node that is not assignable", joined)
+
+    def test_each_label_keeps_its_model_and_its_reviewer(self) -> None:
+        labels = [_label(S1), _label(S1, model="script"), _label(S1, model=None), _label(S1, fixed_by="claude-opus-5-6")]
+        file, errors = parse_label_file(self.write(A1, _file(A1, [S1], labels)), _PACKS, pack_release())
+        self.assertEqual(errors, [])
+        assert file is not None
+        self.assertEqual([lab.model for lab in file.labels], ["claude-sonnet-5-6", "script", None, "claude-sonnet-5-6"])
+        self.assertEqual([lab.fixed_by for lab in file.labels], [None, None, None, "claude-opus-5-6"])
+
+    def test_a_label_without_the_model_key_or_with_a_bad_model_rejects_the_file(self) -> None:
+        silent = _label(S1)
+        del silent["model"]
+        labels = [silent, _label(S1, model=""), _label(S1, model="m" * 65), _label(S1, fixed_by=["x"])]
+        file, errors = parse_label_file(self.write(A1, _file(A1, [S1], labels)), _PACKS, pack_release())
+        self.assertIsNone(file)
+        self.assertEqual(
+            errors,
+            [
+                "labels[0]: model is missing (write null when it was not recorded)",
+                "labels[1]: model is not a model id or null",
+                "labels[2]: model is longer than 64 characters",
+                "labels[3]: fixed_by is not a model id or null",
+            ],
+        )
 
     def test_values_wider_than_their_columns_reject_the_file(self) -> None:
         doc = _file(A1, [S1], [_label(S1, source="s" * 33), _label(S1, superseded="w" * 33)])
@@ -256,6 +305,9 @@ class RunLoadTests(_Folder):
         labels = writes[2][1]
         self.assertEqual([row["label_seq"] for row in labels], [0, 1, 2])
         self.assertEqual(labels[2]["superseded_by"], "wave2")
+        self.assertEqual([row["model"] for row in labels], ["claude-sonnet-5-6"] * 3)
+        self.assertEqual([row["fixed_by"] for row in labels], [None] * 3)
+        self.assertRegex(writes[2][0], r"superseded_by, model, fixed_by\s+\) VALUES")
         record = writes[3][1]
         self.assertEqual((record["run_set"], record["xml_version"], record["label_count"]), ("S001", 3, 3))
         self.assertEqual(record["sections_sha256"], sections_sha256([S1, S2]))
@@ -269,6 +321,104 @@ class RunLoadTests(_Folder):
         self.assertTrue(ok)
         self.assertEqual((result["unchanged"], result["loaded"]), ([A1], []))
         self.assertFalse(any("section_taxonomy_labels" in sql and "DELETE" in sql for sql in conn.executed_sql))
+
+    def test_a_rerun_fills_the_models_of_labels_loaded_before_the_columns(self) -> None:
+        labels = [_label(S1), _label(S2, model=None), _label(S2, fixed_by="claude-opus-5-6")]
+        path = self.write(A1, _file(A1, [S1, S2], labels))
+        file, _ = parse_label_file(path, _PACKS, pack_release())
+        assert file is not None
+        rows = [{"agreement_uuid": A1, "label_seq": i, "fixed_by": None} for i in range(3)]
+        # The sections changed after the load: the agreement is skipped, but its loaded labels still get their models.
+        for served in ([S1, S2], [S1]):
+            with self.subTest(served=served):
+                db = _Db(
+                    loaded={A1: (file.file_sha256, sections_sha256([S1, S2]))},
+                    served={A1: served},
+                    without_model=rows,
+                )
+                result, _, conn, _ = self._run(db, dry_run=True)
+                self.assertEqual(result["would_fill_models"], {"agreements": 1, "labels": 2})
+                self.assertFalse(any(sql.lstrip().startswith("UPDATE") for sql in conn.executed_sql))
+                result, _, conn, _ = self._run(db, dry_run=False)
+                self.assertEqual((result["loaded"], result["filled_models"]["agreements"]), ([], 1))
+                updates = [p for sql, p in conn.executed if sql.lstrip().startswith("UPDATE")]
+                self.assertEqual(
+                    [(p["model"], p["fixed_by"], p["seqs"], p["file_sha256"]) for p in updates],
+                    [
+                        ("claude-sonnet-5-6", None, (0,), file.file_sha256),
+                        ("claude-sonnet-5-6", "claude-opus-5-6", (2,), file.file_sha256),
+                    ],
+                )
+                self.assertFalse(any("DELETE FROM pdx.section_taxonomy_labels" in sql for sql in conn.executed_sql))
+
+    def _one_gap(self, **db: Any) -> _Db:
+        path = self.write(A1, _file(A1, [S1, S2], [_label(S1)]))
+        file, _ = parse_label_file(path, _PACKS, pack_release())
+        assert file is not None
+        return _Db(
+            loaded={A1: (file.file_sha256, sections_sha256([S1, S2]))},
+            without_model=[{"agreement_uuid": A1, "label_seq": 0, "fixed_by": None}],
+            **db,
+        )
+
+    def test_the_fill_stops_when_the_writer_lock_is_lost(self) -> None:
+        # Held for the nodes, lost before the first fill.
+        conn = RecordingConnection(self._one_gap(lock_answers=[1, 0]))
+        result, ok, aborted = run_load(fake_runtime(conn), self.dir, dry_run=False, emit=lambda _s: None)
+        self.assertEqual((ok, aborted, result["filled_models"]), (False, True, {"agreements": 0, "labels": 0}))
+        self.assertFalse(any(sql.lstrip().startswith("UPDATE") for sql in conn.executed_sql))
+
+    def test_only_agreements_whose_rows_changed_count_as_filled(self) -> None:
+        result, _, conn, _ = self._run(self._one_gap(fill_rowcount=0), dry_run=False)
+        self.assertTrue(any(sql.lstrip().startswith("UPDATE") for sql in conn.executed_sql))
+        self.assertEqual(result["filled_models"], {"agreements": 0, "labels": 0})
+
+    def test_the_fill_statement_writes_only_rows_without_a_model_of_the_loaded_file(self) -> None:
+        path = self.write(A1, _file(A1, [S1], [_label(S1, fixed_by="claude-opus-5-6")] * 3))
+        file, _ = parse_label_file(path, _PACKS, pack_release())
+        assert file is not None
+        for loaded_sha, changed in ((file.file_sha256, 1), ("0" * 64, 0)):
+            with self.subTest(loaded_sha=loaded_sha), create_engine("sqlite://").connect() as conn:
+                for sql in (
+                    "ATTACH ':memory:' AS pdx",
+                    "CREATE TABLE pdx.section_taxonomy_labels (agreement_uuid, label_seq, model, fixed_by)",
+                    "CREATE TABLE pdx.taxonomy_labeled_agreements (agreement_uuid, file_sha256)",
+                    f"INSERT INTO pdx.taxonomy_labeled_agreements VALUES ('{A1}', '{loaded_sha}')",
+                    # Row 1 has a model already, row 2 is not in the list, and A2 is another agreement.
+                    f"""INSERT INTO pdx.section_taxonomy_labels VALUES
+                        ('{A1}', 0, NULL, NULL), ('{A1}', 1, 'earlier', NULL),
+                        ('{A1}', 2, NULL, NULL), ('{A2}', 0, NULL, NULL)""",
+                ):
+                    _ = conn.execute(text(sql))
+                gaps = {("claude-sonnet-5-6", "claude-opus-5-6"): [0, 1]}
+                self.assertEqual(_fill_models(conn, "pdx", file, {**gaps}), changed)
+                rows = conn.execute(
+                    text("SELECT model, fixed_by FROM pdx.section_taxonomy_labels ORDER BY agreement_uuid, label_seq")
+                ).fetchall()
+                first = ("claude-sonnet-5-6", "claude-opus-5-6") if changed else (None, None)
+                self.assertEqual([tuple(r) for r in rows], [first, ("earlier", None), (None, None), (None, None)])
+
+    def test_a_changed_file_is_loaded_again_and_not_filled(self) -> None:
+        _ = self.write(A1, _file(A1, [S1, S2], [_label(S1)]))
+        db = _Db(
+            loaded={A1: ("0" * 64, sections_sha256([S1, S2]))},
+            without_model=[{"agreement_uuid": A1, "label_seq": 0, "fixed_by": None}],
+        )
+        result, _, conn, _ = self._run(db, dry_run=False)
+        self.assertEqual((result["loaded"], result["filled_models"]["agreements"]), ([A1], 0))
+        self.assertFalse(any(sql.lstrip().startswith("UPDATE") for sql in conn.executed_sql))
+
+    def test_the_load_needs_the_model_columns(self) -> None:
+        _ = self.write(A1, _file(A1, [S1, S2], [_label(S1)]))
+        result, _, _, _ = self._run(_Db(columns=("model",)), dry_run=True)
+        self.assertEqual(result["missing_columns"], ["fixed_by"])
+        self.assertIn(MODEL_MIGRATION, result["message"])
+        # Not 0, which means that the fill is finished.
+        self.assertIsNone(result["would_fill_models"])
+        conn = RecordingConnection(_Db(columns=()))
+        with self.assertRaisesRegex(RuntimeError, re.escape(MODEL_MIGRATION)):
+            _ = run_load(fake_runtime(conn), self.dir, dry_run=False, emit=lambda _s: None)
+        self.assertFalse(any(sql.lstrip().startswith(("INSERT", "DELETE", "UPDATE")) for sql in conn.executed_sql))
 
     def test_two_files_for_one_agreement_are_both_rejected(self) -> None:
         _ = self.write(A1, _file(A1, [S1, S2], [_label(S1)]), "S001")
@@ -318,6 +468,16 @@ class MigrationTests(unittest.TestCase):
         self.assertIn("idx_section_taxonomy_labels_concept (concept_id", self.sql)
         for column in ("sections_sha256", "file_sha256", "xml_version", "run_set", "taxonomy_sha"):
             self.assertIn(column, self.sql)
+
+    def test_the_model_migration_only_adds_the_two_nullable_columns(self) -> None:
+        sql = (_ETL_ROOT.parent / MODEL_MIGRATION).read_text()
+        code = " ".join(line for line in sql.splitlines() if not line.lstrip().startswith("--"))
+        self.assertEqual(
+            re.sub(r"\s+", " ", code).strip(),
+            "ALTER TABLE section_taxonomy_labels "
+            + "ADD COLUMN IF NOT EXISTS model VARCHAR(64) NULL AFTER superseded_by, "
+            + "ADD COLUMN IF NOT EXISTS fixed_by VARCHAR(64) NULL AFTER model;",
+        )
 
     def test_the_loader_writes_only_columns_the_migration_creates(self) -> None:
         from etl.agent.taxonomy import NODE_COLUMNS

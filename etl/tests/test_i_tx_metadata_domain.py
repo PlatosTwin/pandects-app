@@ -9,6 +9,7 @@ from etl.domain.i_tx_metadata import (
     build_tx_metadata_request_body_web_search_only,
     build_web_search_retry_context,
     merge_retry_web_search_response,
+    stamp_citation_model,
     parse_tx_metadata_response_text_web_search,
 )
 from etl.domain.i_tx_metadata_offline import build_offline_tx_metadata_request_body
@@ -778,6 +779,43 @@ class TxMetadataDomainTests(unittest.TestCase):
             if citation.get("field") == "target_public"
         ]
         self.assertEqual(len(target_public_citations), 1)
+
+    def test_merge_retry_web_search_response_never_relabels_a_stored_citation(self) -> None:
+        stored = self._citation("close_date")
+        agreement = self._requeue_agreement_row()
+        agreement["metadata_sources"] = json.dumps({"metadata_sources": {"citations": [stored], "notes": None}})
+        retry_payload = self._valid_web_search_obj()
+        retry_payload["metadata_sources"] = {
+            "citations": [self._citation("close_date"), self._citation("deal_status")],
+            "notes": None,
+        }
+        stamp_citation_model(retry_payload, "gpt-5.4")
+
+        merged = merge_retry_web_search_response(agreement=agreement, tx_metadata_obj=retry_payload)
+
+        # close_date is open, so the retry fills it; the same evidence was cited before, by no recorded model.
+        citations = cast(list[dict[str, object]], cast(dict[str, object], merged["metadata_sources"])["citations"])
+        self.assertEqual(citations, [stored, {**self._citation("deal_status"), "model": "gpt-5.4"}])
+
+    def test_stamp_citation_model_leaves_malformed_sources_to_the_builder(self) -> None:
+        for sources in (None, [], {"citations": None}, {"citations": ["x"]}):
+            with self.subTest(sources=sources):
+                obj: dict[str, object] = {"metadata_sources": sources}
+                stamp_citation_model(obj, "gpt-5.4")
+                self.assertEqual(obj, {"metadata_sources": sources})
+
+    def test_update_params_reject_an_empty_citation_model(self) -> None:
+        for model in ("", " ", None, 5):
+            with self.subTest(model=model):
+                payload = self._valid_web_search_obj()
+                sources = cast(dict[str, list[dict[str, object]]], payload["metadata_sources"])
+                sources["citations"][0]["model"] = model
+                with self.assertRaisesRegex(TypeError, "model must be a non-empty string"):
+                    _ = build_tx_metadata_update_params_web_search_only(
+                        agreement_uuid="agreement-1",
+                        tx_metadata_obj=payload,
+                        response_usage={"input_tokens": 1, "output_tokens": 1, "total_tokens": 2},
+                    )
 
     def test_build_update_params_web_search_only_requires_citation_coverage_for_non_null_fields(self) -> None:
         payload = self._valid_web_search_obj()
