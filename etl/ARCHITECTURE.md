@@ -86,6 +86,24 @@ Steps: `pre_processing`, `tagging`, `xml_build`, `xml_verify` (hard rules only),
 
 `scan` is read-only. It looks in the latest XML and the page text for defects that pass the hard rules: a skipped article number (`article_gaps`), an untagged section heading after the last section of an article (`last_section`) and a section heading on a signature page (`sig_swallow`). Run it after `sections` on every new agreement; `scan --list` names the scans. `AGENT_RUNBOOK.md` gives the order of commands for a full ingest.
 
+### Company entities
+
+`companies load` links each agreement's target and acquirer to a standard company, as `counsel` and `agreement_counsel` do for law firms:
+
+```bash
+.venv/bin/python -m etl.agent companies load
+.venv/bin/python -m etl.agent companies load --apply
+```
+
+| Rule | Detail |
+|---|---|
+| Tables | `company` and `agreement_company`, from `etl/sql/migrations/20261229_company_entities.sql`. A dry run without them reports the migration; `--apply` stops with exit code 2. |
+| Identity | The filing's SEC CIK, when the filer's name is a party's name. A parent or a merger vehicle that filed gives no party its number. A party without a number joins the one number that other filings confirm for its name, or else is grouped by name. The legal form counts, so "Acme Inc." and "Acme Corp." stay apart. |
+| Shared names | A name with two CIKs, or one in `SHARED_NAME_KEYS` (`domain/company_entities.py`), never joins them. Its parties with no CIK go to one row with `is_shared_name = 1`, which is not one company. |
+| Evidence | Each link keeps `method`, the CIK and the matched filer name, so a wrong link can be traced. |
+| Writes | Under the writer lock, one transaction. Only rows that differ change, so a company keeps its `company_id` while its identity is the same, and a second run changes nothing. |
+| Production | Private serving tables: a push carries them, and the public dump does not. |
+
 ### Taxonomy labels
 
 Claude agents label the sections of each agreement with the taxonomy packs in `etl/taxonomy/` (harness and rules: `ma_validation_review/taxonomy_corpus_run/RUNBOOK.md`). Each agreement gets one file in the format `pandects.taxonomy_labels/1`. `taxonomy load` stores them:
