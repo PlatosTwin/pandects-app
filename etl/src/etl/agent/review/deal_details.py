@@ -35,11 +35,11 @@ Apply    fills only empty fields. Stored values win: the judgment is merged
          would change is skipped. One stored value is replaceable: an
          `announce_date` that the metadata review wrote from the agreement
          date (found in `agent_review_log`) and that no stored citation
-         supports is a stand-in, and a cited, high-confidence date 1 to
-         `ANNOUNCE_STAND_IN_MAX_DAYS` days later and not after the filing
-         date replaces it (a date after the closing date only for a private
-         target). Any other differing date leaves the stand-in stored and
-         goes to `owner_actions.json`.
+         supports is a stand-in, and a cited, high-confidence later date
+         replaces it, whatever the gap, when it is not after the filing
+         date (a date after the closing date only for a private target).
+         Any other differing date leaves the stand-in stored and goes to
+         `owner_actions.json`.
          A new mixed price total requires a value for cash, stock, and assets.
          A stored `transaction_price_total` always stays. New price legs are
          written only when the total they make is
@@ -146,9 +146,7 @@ TOTAL_LEGS = ("purchase_price.cash", "purchase_price.stock", "purchase_price.ass
 # "unknown" is allowed by the pipeline prompt and stored as NULL; here the judge writes null with a reason.
 UNKNOWN = "unknown"
 # The metadata review fills an empty `announce_date` with the agreement's "dated as of" date. That
-# date is a stand-in for the announcement. A cited announcement date at most this many days later
-# replaces it; a date further away stays for the owner.
-ANNOUNCE_STAND_IN_MAX_DAYS = 7
+# date is a stand-in for the announcement: a later cited announcement date replaces it (`_stand_in`).
 METADATA_CONTRACT = "metadata"
 METADATA_FILL_ACTION = "fill_metadata"
 
@@ -304,10 +302,9 @@ The pipeline's web-search answer, plus `model`, `confidence` and `null_reasons`:
 - Fill every field, also fields that are already set (the header lists them): the apply step fills
   only empty fields and never overwrites a stored value. Your value for a set field is not used.
   One exception: an `announce_date` that the header marks as the agreement date is a stand-in.
-  Apply replaces it with your date when your date is 1 to {{STAND_IN_DAYS}} days later, is not
-  after the filing date, and has high confidence and a citation. A date after the closing date
-  replaces it only for a private target. Any other difference stays as stored and is named for
-  the owner.
+  Apply replaces it with your date when your date is later (whatever the gap), is not after the
+  filing date, and has high confidence and a citation. A date after the closing date replaces it
+  only for a private target. Any other difference stays as stored and is named for the owner.
 
 ## Allowed values
 {{ENUMS}}
@@ -332,7 +329,9 @@ Price:
 - Private target or carve-out: the price includes assumed or repaid debt. Use the printed base
   purchase price, also on a cash-free, debt-free basis, or the debt-inclusive value the parties
   announce, and not the smaller amount that reaches the sellers. The stock leg is the printed
-  stock amount and the cash leg is the rest of that price. Say in the notes what the sellers
+  stock amount. Compute the cash leg as that price less the other parts, but only when each other
+  part (stock, notes, rolled equity) has a printed amount or the price clause rules it out. When
+  a part has no stated size, do not compute cash: write null. Say in the notes what the sellers
   receive.
 - For every mixed deal, account for cash, stock, and assets. Write 0 only when the price
   clause rules out that leg. Cite the clause and give the zero high confidence. For example,
@@ -355,7 +354,9 @@ Price:
 - De-SPAC: the target holders' equity at the SPAC share price ($10.00, the printed rollover
   equity) plus printed cash.
 - A value a party prints only in a later filing counts only when its value date is within 7 days
-  of signing.
+  of signing. One exception is a share count: you may use a count printed in a later proxy, S-4 or
+  other filing with the price per share or exchange ratio fixed at signing. Cite that filing. When
+  it prints the count as an estimate, say so in `metadata_sources.notes`.
 Public status and private equity:
 - OTC-quoted is public. Non-traded REITs and BDCs, Form 10 shells and unquoted SEC-registered
   banks are private.
@@ -367,9 +368,12 @@ Public status and private equity:
   not count; a minority block does not count.
 - A printed portfolio company that buys in its own name is the buyer: `acquirer_pe` is false.
 Dates and status:
-- `announce_date` is the announcement of the served signed agreement, not an earlier letter of
-  intent, offer or superseded agreement. For an amended and restated agreement, the announcement
-  of the restated agreement.
+- `announce_date` is the day the public first learned of the served signed agreement, whatever the
+  gap after signing. A release or a filing must prove that day; the filing that first discloses
+  the agreement counts. It is not the date of an earlier letter of intent, offer or superseded
+  agreement. For an auction sale, it is the announcement of the signed agreement, not of the
+  winning bid. For an amended and restated agreement, it is the announcement of the restated
+  agreement.
 - `close_date` is the last closing of a staged deal. When sources prove only the month, null.
 - A deal that went dark, delisted or passed its deadline without closing is `cancelled`. A served
   agreement replaced by a new agreement that closed is `cancelled`. Closed then unwound stays
@@ -407,7 +411,6 @@ def _brief() -> str:
         BRIEF.replace("{{FIELDS}}", ", ".join(f"`{f}`" for f in FIELDS))
         .replace("{{ENUMS}}", _enum_lines())
         .replace("{{PIPELINE_PROMPT}}", TX_METADATA_INSTRUCTIONS_WEB_SEARCH)
-        .replace("{{STAND_IN_DAYS}}", str(ANNOUNCE_STAND_IN_MAX_DAYS))
     )
 
 
@@ -563,10 +566,6 @@ def stand_in_announce_dates(conn: Connection, schema: str, agreement_uuids: Sequ
 def _stand_in_gap(stored: date, judged: date) -> str:
     days = (judged - stored).days
     return f"{abs(days)} day{'' if abs(days) == 1 else 's'} {'later' if days > 0 else 'earlier'}"
-
-
-def _in_stand_in_window(stored: date, judged: date) -> bool:
-    return 1 <= (judged - stored).days <= ANNOUNCE_STAND_IN_MAX_DAYS
 
 
 def _announce_cited(blob: dict[str, Any]) -> bool:
@@ -982,10 +981,11 @@ class DealDetailsContract(Contract):
         if stand_in is not None and judged_announce is not None and judged_announce != stand_in:
             notes.append(
                 f"announce_date: the stored {stand_in.isoformat()} is the agreement date; apply replaces it only "
-                + f"when yours is 1 to {ANNOUNCE_STAND_IN_MAX_DAYS} days later and has high confidence "
+                + "when yours is later, is not after the filing date and has high confidence "
                 + f"(yours is {_stand_in_gap(stand_in, judged_announce)})"
             )
-            if _in_stand_in_window(stand_in, judged_announce):
+            filed = _as_date(filing)
+            if judged_announce > stand_in and (filed is None or judged_announce <= filed):
                 # Apply treats the field as empty, so the second-review rule covers it too.
                 empty = empty | {"announce_date"}
         if ignored := [f for f in FIELDS if values[f] is not None and f not in empty]:
@@ -1023,13 +1023,15 @@ class DealDetailsContract(Contract):
         """(the row with a replaceable stand-in announce_date emptied, an owner line for one that stays).
 
         A stored announce_date is a stand-in when the metadata review wrote it from the agreement
-        date and no stored citation supports it. The judged date replaces it when it is 1 to
-        `ANNOUNCE_STAND_IN_MAX_DAYS` days later, has high confidence, and is not after the
-        filing date. A date after the closing date replaces it only for a private target: the
-        builder allows no other target to close before the announcement. A date in the window
-        with lower confidence is a second-review case, as for an empty field. Any other
-        differing date leaves the stand-in stored and gives the owner a line. A date that the
-        metadata review did not write, or that a citation supports, is never replaced.
+        date and no stored citation supports it. The announcement is the day the public first
+        learned of the signed agreement, so the judged date replaces the stand-in when it is
+        later, whatever the gap, and has high confidence. It must not be after the filing date:
+        the filing itself discloses the agreement, so the first disclosure is that day at the
+        latest. A date after the closing date replaces it only for a private target: the
+        builder allows no other target to close before the announcement. A date that meets
+        these limits with lower confidence is a second-review case, as for an empty field. Any
+        other differing date leaves the stand-in stored and gives the owner a line. A date that
+        the metadata review did not write, or that a citation supports, is never replaced.
         """
         stored = _as_date(current["announce_date"])
         answer = cast("dict[str, Any]", judgment["answer"])
@@ -1044,8 +1046,8 @@ class DealDetailsContract(Contract):
             private_target = answer.get("target_public") is False
         else:
             private_target = current["target_type"] == "private"
-        if not _in_stand_in_window(stored, judged):
-            why = f"outside 1 to {ANNOUNCE_STAND_IN_MAX_DAYS} days later"
+        if judged < stored:
+            why = "it is before the agreement date"
         elif filed is not None and judged > filed:
             why = f"it is after the filing date {filed.isoformat()}"
         elif closed is not None and judged > closed and not private_target:
