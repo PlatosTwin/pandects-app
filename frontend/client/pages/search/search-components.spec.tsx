@@ -19,6 +19,7 @@ vi.mock("@/lib/auth-api", () => ({ flagAsInaccurate: submitFlag }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 
 import { SearchResultsTable, type SearchResultsTableProps } from "@/components/search/SearchResultsTable";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { SearchSidebar, type SearchSidebarProps } from "@/components/search/SearchSidebar";
 import {
   TransactionResultsList,
@@ -189,20 +190,25 @@ describe("SearchSidebar", () => {
     expect(screen.queryByRole("button", { name: "Reset Parties filters" })).toBeNull();
   });
 
-  it("keeps focus in the filter rail when Reset and Clear filters go away", async () => {
+  it.each(["rail", "sheet"] as const)("keeps focus in the filter %s when Reset and Clear filters go away", async (variant) => {
     function Rail() {
       const [filters, setFilters] = useState({ ...createEmptySearchFilters(), deal_status: ["pending"], target_counsel: ["Firm A"] });
       return (
         <SearchSidebar
-          mode="sections" taxTree={{}} filters={filters}
+          variant={variant} mode="sections" taxTree={{}} filters={filters}
           target_counsels={[]} acquirer_counsels={[]} target_industries={[]} acquirer_industries={[]}
           isLoadingFilterOptions={false} onToggleFilterValue={vi.fn()} onTextFilterChange={vi.fn()} onCollapse={vi.fn()}
           onPatchFilters={(patch) => setFilters((prev) => ({ ...prev, ...patch }) as typeof prev)}
         />
       );
     }
-    wrap(<Rail />);
-    for (const [name, next] of [["Reset Counsel filters", "Counsel"], ["Clear sidebar filters", "Collapse filters"]]) {
+    if (variant === "rail") wrap(<Rail />);
+    else {
+      // An open dialog takes focus on its own box when the focused control goes away.
+      wrap(<Sheet open><SheetContent aria-describedby={undefined}><SheetTitle>Filters</SheetTitle><Rail /></SheetContent></Sheet>);
+    }
+    const steps = [["Reset Counsel filters", "Counsel"], ["Clear sidebar filters", "Collapse filters"]];
+    for (const [name, next] of variant === "rail" ? steps : steps.slice(0, 1)) {
       const button = screen.getByRole("button", { name });
       button.focus();
       fireEvent.click(button);

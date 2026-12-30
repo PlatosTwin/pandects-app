@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
-import { returnFocusTo, returnFocusToNeighbor } from "./restore-focus";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+
+import { restoreFocus, returnFocusTo, returnFocusToNeighbor } from "./restore-focus";
 
 afterEach(cleanup);
 
@@ -55,4 +57,33 @@ it("moves focus only when the removed part held it", async () => {
   screen.getByText("Inside").focus();
   rerender(<Bar shown={false} />);
   await waitFor(() => expect(document.activeElement).toBe(screen.getByText("Target")));
+});
+
+it("does not pull focus out of a dialog that holds it on its own box", async () => {
+  render(
+    <>
+      <button>Outside</button>
+      <Sheet open>
+        <SheetContent aria-describedby={undefined} onOpenAutoFocus={(event) => event.preventDefault()}>
+          <SheetTitle>Title</SheetTitle>
+        </SheetContent>
+      </Sheet>
+    </>,
+  );
+  const dialog = screen.getByRole("dialog");
+  dialog.focus();
+  const outside = screen.getByText("Outside");
+  const focus = vi.spyOn(outside, "focus");
+  restoreFocus(() => outside);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  expect(focus).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(dialog);
+});
+
+it("leaves focus on a control of the dialog that holds the target", async () => {
+  render(<div role="dialog" aria-label="Filters" tabIndex={-1}><button>Target</button><button>Elsewhere</button></div>);
+  screen.getByText("Elsewhere").focus();
+  restoreFocus(() => screen.getByText("Target"));
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  expect(document.activeElement).toBe(screen.getByText("Elsewhere"));
 });

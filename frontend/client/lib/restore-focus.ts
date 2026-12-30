@@ -1,9 +1,18 @@
+const DIALOG = '[role="dialog"], [role="alertdialog"]';
+
 /**
  * Focus a control after the focused one was removed. Focus that moved elsewhere stays there,
  * and so does the page: the user can have scrolled on while a save ran.
  */
 export function restoreFocus(find: () => HTMLElement | null | undefined) {
-  setTimeout(() => { if (document.activeElement === document.body) find()?.focus({ preventScroll: true }); });
+  setTimeout(() => {
+    const active = document.activeElement;
+    const target = find();
+    if (!target) return;
+    // An open dialog takes focus on its own box when the focused control inside it goes away.
+    const lost = active === document.body || (active?.matches(DIALOG) && active.contains(target));
+    if (lost) target.focus({ preventScroll: true });
+  });
 }
 
 /**
