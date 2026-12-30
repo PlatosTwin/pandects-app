@@ -38,7 +38,7 @@ from backend.schemas.favorites import (
     TagUpdateSchema,
 )
 from backend.services import favorites_service as svc
-from backend.services.favorites_service import FavoritesDeps, FavoritesError
+from backend.services.favorites_service import FavoritesDeps, FavoritesError, NoteConflictError
 
 __all__ = ["FavoritesDeps", "register_favorites_routes"]
 
@@ -254,9 +254,19 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
     def update_favorite(favorite_id: str):
         user = _favorites_user()
         data = deps._load_json(FavoriteUpdateSchema())
-        fav = _run(
-            lambda: svc.update_favorite(deps, user_id=user.id, favorite_id=favorite_id, data=data)
-        )
+        try:
+            fav = _run(
+                lambda: svc.update_favorite(deps, user_id=user.id, favorite_id=favorite_id, data=data)
+            )
+        except NoteConflictError as exc:
+            return _no_store(
+                {
+                    "error": "note_conflict",
+                    "message": str(exc),
+                    "favorite": svc.favorite_payloads(deps, [exc.favorite])[0],
+                },
+                status=409,
+            )
         return _no_store({"favorite": svc.favorite_payloads(deps, [fav])[0]})
 
     @favorites_blp.route("/favorites/bulk-move", methods=["POST"])

@@ -65,6 +65,14 @@ class FavoritesError(Exception):
         self.message: str = message
 
 
+class NoteConflictError(Exception):
+    """The saved note is not the one the edit started from. Carries the current favorite."""
+
+    def __init__(self, favorite: Any) -> None:
+        super().__init__("The note was changed somewhere else.")
+        self.favorite: Any = favorite
+
+
 def db_session(deps: FavoritesDeps) -> Any:
     return cast(Any, deps.db).session
 
@@ -699,13 +707,33 @@ def upsert_favorite(
     return fav, created
 
 
+def _save_note_if_unchanged(
+    deps: FavoritesDeps, fav: Any, *, note: str | None, base_note: str | None
+) -> bool:
+    """Save ``note`` in one statement, but only over ``base_note``.
+
+    The database checks and writes the row together, so two saves cannot both
+    pass. A note that already has the new text also passes: the client may
+    repeat a save whose answer it never received.
+
+    The note text is the version. ``updated_at`` would refuse good saves,
+    because tag and project changes move it too.
+    """
+    favorite = cast(Any, deps.Favorite)
+    saved = favorite.query.filter(
+        favorite.id == fav.id,
+        favorite.note.is_not_distinct_from(base_note) | favorite.note.is_not_distinct_from(note),
+    ).update({"note": note}, synchronize_session=False)
+    return bool(saved)
+
+
 def update_favorite(
     deps: FavoritesDeps, *, user_id: str, favorite_id: str, data: dict[str, object]
 ) -> Any:
+    """Change the note, the project, or both. Raises ``NoteConflictError`` and
+    changes nothing when ``base_note`` is given and is not the saved note."""
     fav = _owned_favorite(deps, user_id=user_id, favorite_id=favorite_id)
-    if "note" in data:
-        note_val = data.get("note")
-        fav.note = note_val.strip() if isinstance(note_val, str) and note_val.strip() else None
+    session = db_session(deps)
     if "project_id" in data:
         project_id = data.get("project_id")
         if project_id is None:
@@ -718,8 +746,18 @@ def update_favorite(
                 raise FavoritesError(404, "Project not found.")
             fav.project_id = project.id
         ensure_favorite_project_assignment(deps, favorite_id=fav.id, project_id=fav.project_id)
+    if "note" in data:
+        note_val = data.get("note")
+        note = note_val.strip() if isinstance(note_val, str) and note_val.strip() else None
+        if "base_note" not in data:
+            fav.note = note
+        elif not _save_note_if_unchanged(
+            deps, fav, note=note, base_note=cast("str | None", data["base_note"]) or None
+        ):
+            session.rollback()
+            raise NoteConflictError(_owned_favorite(deps, user_id=user_id, favorite_id=favorite_id))
     fav.updated_at = deps._utc_now()
-    db_session(deps).commit()
+    session.commit()
     return fav
 
 

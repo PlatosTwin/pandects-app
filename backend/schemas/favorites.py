@@ -143,6 +143,17 @@ class FavoriteCreateSchema(Schema):
 
 class FavoriteUpdateSchema(Schema):
     note = fields.Str(required=False, allow_none=True, validate=_storable)
+    base_note = fields.Str(
+        required=False,
+        allow_none=True,
+        validate=_storable,
+        metadata={
+            "description": (
+                "The saved note that the edit in `note` started from. When the saved note is no longer "
+                "this one, the update is refused with 409 `note_conflict`. Leave it out to skip the check."
+            )
+        },
+    )
     project_id = fields.Str(required=False, allow_none=True, validate=_storable)
 
 

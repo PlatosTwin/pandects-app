@@ -4,7 +4,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from threading import Barrier
-from typing import cast
+from typing import Any, cast
 from unittest.mock import patch
 
 from flask import Flask
@@ -17,6 +17,7 @@ from backend.auth.session_runtime import AccessContext
 from backend.extensions import db
 from backend.models.auth import AuthUser, FavoriteProject, FavoriteProjectAssignment
 from backend.routes.favorites import register_favorites_routes
+from backend.services import favorites_service
 import backend.app as backend_app
 
 
@@ -487,6 +488,63 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
 
         res = client.get("/v1/me/favorites")
         self.assertEqual(res.get_json()["favorites"], [])
+
+    def test_a_stale_tab_cannot_overwrite_a_newer_note(self):
+        client = self._client_with_bearer()
+        favorite = client.post(
+            "/v1/me/favorites", json={"item_type": "agreement", "item_uuid": "a", "note": "First"}
+        ).get_json()["favorite"]
+        other = client.post("/v1/me/favorite-projects", json={"name": "Other"}).get_json()["project"]["id"]
+        path = f"/v1/me/favorites/{favorite['id']}"
+
+        def save(**body: object):
+            return client.patch(path, json=body)
+
+        self.assertEqual(save(note="Second", base_note="First").status_code, 200)
+        # A save repeated after a lost answer is not a conflict.
+        self.assertEqual(save(note="Second", base_note="First").status_code, 200)
+        res = save(note="Stale", base_note="First", project_id=other)
+        self.assertEqual(res.status_code, 409)
+        body = res.get_json()
+        self.assertEqual(body["error"], "note_conflict")
+        self.assertEqual(body["favorite"]["note"], "Second")
+        self.assertEqual(body["favorite"]["project_ids"], favorite["project_ids"])
+        self.assertEqual(client.get("/v1/me/favorites").get_json()["favorites"][0], body["favorite"])
+        # Tag and project changes do not make a note edit stale.
+        tag = client.post("/v1/me/tags", json={"name": "Review"}).get_json()["tag"]["id"]
+        self.assertEqual(client.put(f"{path}/tags", json={"tag_ids": [tag]}).status_code, 200)
+        self.assertEqual(save(note=None, base_note="Second").status_code, 200)
+        self.assertEqual(save(note="Again", base_note="Second").status_code, 409)
+        self.assertEqual(save(note="Again", base_note=None).status_code, 200)
+        # A client that sends no base note still saves.
+        self.assertEqual(save(note="Old client").get_json()["favorite"]["note"], "Old client")
+
+    def test_two_tabs_cannot_both_save_over_the_same_note(self):
+        headers = {"Authorization": f"Bearer {self._create_user_and_bearer()}"}
+        client = self.app.test_client()
+        client.environ_base["HTTP_AUTHORIZATION"] = headers["Authorization"]
+        favorite = client.post(
+            "/v1/me/favorites", json={"item_type": "agreement", "item_uuid": "a", "note": "First"}
+        ).get_json()["favorite"]
+        path = f"/v1/me/favorites/{favorite['id']}"
+        ready = Barrier(2)
+        save_note = favorites_service._save_note_if_unchanged
+
+        def together(*args: Any, **kwargs: Any) -> bool:
+            ready.wait(timeout=5)
+            return save_note(*args, **kwargs)
+
+        with patch.object(favorites_service, "_save_note_if_unchanged", together):
+            with ThreadPoolExecutor(2) as pool:
+                results = list(pool.map(
+                    lambda text: self.app.test_client().patch(
+                        path, json={"note": text, "base_note": "First"}, headers=headers
+                    ),
+                    ("A", "B"),
+                ))
+        self.assertEqual(sorted(res.status_code for res in results), [200, 409])
+        saved = {res.get_json()["favorite"]["note"] for res in results}
+        self.assertEqual(saved, {client.get("/v1/me/favorites").get_json()["favorites"][0]["note"]})
 
     def test_user_isolation(self):
         client_a = self._client_with_bearer()
