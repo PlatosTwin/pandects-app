@@ -766,7 +766,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
             name="get_counsel_catalog",
             title="Law firm catalog",
             description=(
-                "Return canonical law-firm names used as counsel filters. "
+                "Return canonical law-firm names on served agreements, for use as counsel filters. "
                 "Pass `query` for the names that contain it, in any case and without regard to punctuation, accents, 'and' or '&', or an ending such as LLP: query='Paul Weiss' returns Paul, Weiss, Rifkind, Wharton & Garrison. "
                 "Without `query` the full catalog is returned, more than a thousand firms; prefer a scoped query whenever you know the firm name."
             ),
