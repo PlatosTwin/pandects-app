@@ -664,12 +664,13 @@ unreleased:
 
     We looked up the 58 deals announced from 2023 to 2025 that were marked as pending. Seven had
     closed and four had ended without closing. The other 47 stay pending, because we found no
-    source that states an end. We did not check the status of pending deals announced in 2026.
+    source that shows a final end. Eight pending deals announced in 2026 had also closed. We did not
+    check the status of the other 317.
 
     A changed announcement date is the earliest day on which we found that a party disclosed the
     signed agreement. When that disclosure was an SEC filing, it is the filing date, and a later
     filing counts when we found no earlier disclosure. Most of these dates moved one to seven days
-    later, because the earlier value was the signing day. About 150 moved earlier,
+    later, because the earlier value was the signing day. About 160 moved earlier,
     often because the earlier value was the filing day. For an amended and restated agreement, the
     date is the day that version was first disclosed. For a private target it can be later than the
     closing date. Five closing dates are now empty: for three of them no source that we
@@ -679,12 +680,14 @@ unreleased:
     a price that includes debt and a source prints each other part or rules it out. Where no source
     does, the cash part stays as it was or empty, so the parts can add up to less than the total.
     Some totals, mostly for public targets, changed from the equity value to the value including debt
-    that the parties announced. When the buyer already owned part of the target and a source
-    prints the size of that stake, we subtracted it. Other price values changed for several reasons. Some held the amount
+    that the parties announced. When the buyer already owned part of the target and the
+    sources give the full size of that stake, we subtracted it from the announced value. Other price
+    values changed for several reasons. Some held the amount
     paid at closing and now hold the amount agreed at signing. Some used a wrong share count, for
     example one that included shares that receive nothing. For some public targets, the cash part
-    included debt. In others, the amount that the parties printed replaced a computed one. The parts can add up to slightly
-    more than the total when the parties announced a rounded total.
+    included debt. In others, the amount that the parties printed replaced a computed one. The
+    parts can add up to as much as 4.5 percent more than the total, for example when the parties
+    announced a rounded total.
 
     We also replaced about 2,200 older quotes for price values with a quote that prints the value, or
     each number it is computed from; the locator then shows the arithmetic. We replaced or removed
