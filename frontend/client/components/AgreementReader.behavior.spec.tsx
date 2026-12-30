@@ -42,6 +42,7 @@ const mocks = vi.hoisted(() => ({
   backMatter: false,
   sections: [] as object[],
   loading: false,
+  served: null as string | null,
   fetchNextPage: vi.fn(),
   isFetchingNextPage: false,
   useReaderIndex: vi.fn(),
@@ -168,6 +169,9 @@ vi.mock("@/components/reader/use-reader-data", () => ({
     isFetchingNextPage: mocks.isFetchingNextPage,
   }),
 }));
+vi.mock("@/lib/served-page", () => ({
+  servedPage: () => mocks.served && { path: "/agreements/A", html: mocks.served, about: "" },
+}));
 vi.mock("@/hooks/use-taxonomy", () => ({ useTaxonomy: () => ({ taxonomyTree: null }) }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: mocks.user }) }));
 vi.mock("@/lib/favorites-api", async (original) => ({
@@ -240,6 +244,7 @@ beforeEach(() => {
   mocks.backMatter = false;
   mocks.sections = [];
   mocks.loading = false;
+  mocks.served = null;
   mocks.fetchNextPage.mockReset();
   mocks.isFetchingNextPage = false;
   mocks.useReaderIndex.mockReset().mockReturnValue(INDEX);
@@ -2054,7 +2059,7 @@ describe("AgreementReader saved positions", () => {
     const none = () => null;
     const options = {
       overlay: null, docReady: false, focusSectionUuid: undefined, jumpToOutline: () => false,
-      scrollToTextAnchor: none, restorePosition: none, currentPosition: none, holdsFocus: () => false, focusMissing: false,
+      scrollToTextAnchor: none, restorePosition: none, currentPosition: none, holdsFocus: () => false, focusMissing: false, servedPlaceRef: { current: null },
     };
     const { result, rerender } = renderHook(() => useReaderHistory(options), {
       wrapper: ({ children }) => (
@@ -3026,5 +3031,91 @@ describe("AgreementReader find shortcut", () => {
     expect(fireEvent.keyDown(window, { key: "f" })).toBe(true);
     await act(async () => {});
     expect(screen.queryByRole("searchbox", { name: "Find in agreement" })).toBeNull();
+  });
+});
+
+describe("AgreementReader on a page that nginx served", () => {
+  const SERVED = [
+    '<div class="agreement-page"><div class="agreement-main"><div class="agreement-opening">',
+    "<p>First words.</p><p>Access text.</p></div></div>",
+    '<section class="agreement-outline"><ol><li>ARTICLE V COVENANTS<ol><li>Section 5.3 Access</li></ol></li></ol></section></div>',
+  ].join("");
+  /** The served paragraph at the reading line is 160px down the window after a scroll of 300. */
+  const served: Record<string, number> = { "First words.": 200, "Access text.": 460 };
+
+  function layOut() {
+    vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockImplementation(function (this: HTMLElement) {
+      if (this.tagName === "HEADER") return new DOMRect(0, 64, 100, 48);
+      if (this.closest(".agreement-page")) return new DOMRect(0, (served[this.textContent!] ?? 2000) - window.scrollY, 100, 10);
+      const block = this.closest("[data-anchor],[data-section-uuid]");
+      const key = block?.getAttribute("data-anchor") ?? block?.getAttribute("data-section-uuid") ?? "";
+      return new DOMRect(0, ({ ...TOPS, "body/0": 700, "body/1": 760, "s53/0": 1540 }[key] ?? 0) - window.scrollY, 100, 10);
+    });
+    vi.spyOn(document, "createRange").mockImplementation(() => {
+      const range = new Range();
+      range.getClientRects = () => Object.assign(
+        [range.startContainer.parentElement!.getBoundingClientRect()], { item: () => null });
+      return range;
+    });
+    scrollTo.mockImplementation(({ top }: ScrollToOptions) => {
+      window.scrollY = top ?? 0;
+      window.dispatchEvent(new Event("scroll"));
+    });
+  }
+  const opening = (text: string) => XML.replace("<body>", `<body><text>First words.</text><text>${text}</text>`);
+  const landed = () => act(() => new Promise<void>((resolve) => { setTimeout(resolve, 100); }));
+
+  async function open(xml: string, scrolled: boolean, focus?: string) {
+    layOut();
+    mocks.served = SERVED;
+    mocks.loading = true;
+    const original = AGREEMENT.xml;
+    AGREEMENT.xml = xml;
+    const view = renderReader("/agreements/A", focus);
+    if (scrolled) {
+      fireEvent.wheel(window);
+      window.scrollY = 300;
+      fireEvent.scroll(window);
+    }
+    mocks.loading = false;
+    view.rerenderWithFocus(focus);
+    await waitFor(() => expect(document.querySelector('[data-anchor="s53/0"]')).toBeTruthy());
+    await landed();
+    AGREEMENT.xml = original;
+  }
+
+  it("shows no empty text between the served page and the reader", async () => {
+    layOut();
+    mocks.served = SERVED;
+    mocks.loading = true;
+    const view = renderReader("/agreements/A");
+    const states = new Set<string>();
+    const observer = new MutationObserver(() => {
+      const page = document.querySelector(".agreement-page");
+      states.add(page ? "served" : document.querySelector('[data-anchor="s53/0"]') ? "reader" : "empty");
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    mocks.loading = false;
+    view.rerenderWithFocus();
+    await waitFor(() => expect(document.querySelector('[data-anchor="s53/0"]')).toBeTruthy());
+    await landed();
+    observer.disconnect();
+    expect([...states]).toEqual(["reader"]);
+  });
+
+  it.each([undefined, "s52"])("keeps the words that the person scrolled to (link to %s)", async (focus) => {
+    await open(opening("Access  text."), true, focus);
+    const block = document.querySelector<HTMLElement>('[data-anchor="body/1"]')!;
+    expect(block.getBoundingClientRect().top).toBe(160);
+  });
+
+  it("goes to the target of a link when the person has not scrolled", async () => {
+    await open(opening("Access text."), false, "s52");
+    expect(window.scrollY).toBe(920 - LANDING_OFFSET);
+  });
+
+  it("goes to the start of the body when the words are redacted", async () => {
+    await open(opening("[REDACTED]"), true);
+    expect(document.querySelector('[data-anchor="body/0"]')!.getBoundingClientRect().top).toBe(160);
   });
 });

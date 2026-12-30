@@ -82,8 +82,9 @@ beforeEach(() => {
     return range;
   });
   const contentRef = { current: root };
+  const servedPlaceRef = { current: null };
   const measureBottom = () => header;
-  view = renderHook(({ showBodyOnly }) => useKeepPlace({ contentRef, measureBottom, docReady: true, showBodyOnly }), {
+  view = renderHook(({ showBodyOnly }) => useKeepPlace({ contentRef, measureBottom, docReady: true, showBodyOnly, servedPlaceRef }), {
     initialProps: { showBodyOnly: false as boolean },
   });
 });

@@ -16,6 +16,8 @@ export interface ServedPlace {
   text: string;
   /** Which block of its part it is. */
   index: number;
+  /** How far down the window that block starts. */
+  blockTop: number;
   /** Letters of the text before the words, without spaces. */
   letters: number;
 }
@@ -46,7 +48,7 @@ export function readServedPlace(byPerson: boolean): ServedPlace | null {
       const { top, left, right } = block.getBoundingClientRect();
       // On a wide screen the contents stand beside the text.
       if (top > LINE || right <= column.left || left >= column.right) return;
-      place = { byPerson, top, part, text: ownText(block), index, letters: 0 };
+      place = { byPerson, top, part, text: ownText(block), index, blockTop: top, letters: 0 };
       last = block;
     });
   }
@@ -70,20 +72,21 @@ const startsWith = (row: string[], entry: string[]) => entry.length > 0 && entry
 /** How far down the window the same words are in the reader, or the nearest ones that it has. */
 export function findServedPlace(root: Element, { part, text, index, letters }: ServedPlace): number | undefined {
   if (part === "about") return document.querySelectorAll(ABOUT)[index]?.getBoundingClientRect().top;
+  // Text that only the served page has, or that is redacted now, goes to the start of the body.
+  const blocks = [...root.querySelectorAll<HTMLElement>('[data-anchor^="body/"]')];
   if (part === "outline") {
     const entry = words(text);
     // The printed contents have the same rows around it. An agreement without them has the heading.
     const rows = root.querySelectorAll('[data-reader-region="tableOfContents"] :is([role="list"] > *, [data-anchor])');
     const row = [...rows].find((element) => startsWith(words(rowText(element)), entry)) ??
       [...root.querySelectorAll("[data-section-uuid]")].find((element) =>
-        startsWith(words(headingText(element)), entry));
+        startsWith(words(headingText(element)), entry)) ?? blocks[0];
     return row?.getBoundingClientRect().top;
   }
   const squeeze = (value: string) => value.replace(/\s/g, "");
   const start = squeeze(text).replace(/…$/, "");
-  const blocks = [...root.querySelectorAll<HTMLElement>('[data-anchor^="body/"]')];
-  const block = blocks.find((element) => squeeze(element.textContent ?? "").startsWith(start)) ?? blocks[0];
-  if (!block) return undefined;
+  const block = blocks.find((element) => squeeze(element.textContent ?? "").startsWith(start));
+  if (!block) return blocks[0]?.getBoundingClientRect().top;
   let offset = 0;
   const source = block.textContent ?? "";
   for (let left = letters; offset < source.length && (left > 0 || /\s/.test(source[offset])); offset += 1) {
@@ -116,7 +119,11 @@ export function useServedPlace(placeRef: RefObject<ServedPlace | null>) {
     const [load] = performance.getEntriesByType?.("navigation") as PerformanceNavigationTiming[] ?? [];
     const opened = first && load?.type === "navigate";
     first = false;
-    let byPerson = placeRef.current?.byPerson ?? false;
+    // The note that the text did not load goes above the page, and goes away on a retry.
+    const place = placeRef.current;
+    const block = place && document.querySelectorAll(`.agreement-page ${PARTS[place.part]}`)[place.index];
+    if (block) window.scrollBy({ top: block.getBoundingClientRect().top - place.blockTop });
+    let byPerson = place?.byPerson ?? false;
     let input = false;
     const onInput = () => { input = true; };
     const onScroll = () => { byPerson ||= input; };
