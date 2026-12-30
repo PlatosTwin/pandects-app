@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-96 changes: 2 breaking, 46 notable, 48 minor.
+97 changes: 2 breaking, 47 notable, 48 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
 | API | 1 | 19 | 16 | 36 |
-| MCP | 1 | 17 | 19 | 37 |
+| MCP | 1 | 18 | 19 | 38 |
 | Docs | – | 1 | 7 | 8 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -36,7 +36,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (46)
+### Notable (47)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -205,6 +205,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** Deleting a Pandects account ends its MCP access.
 
   Existing connections, refresh tokens, and pending authorization codes stop working. The same access checks cover previously deleted accounts.
+
+- **MCP:** MCP suggest_clause_families says when a label is broader than the concept.
+
+  The tool called some labels a direct fit for a concept that is only a part of them. For "section 338(h)(10) election" it returned the label for all Section 338, 336, and similar elections with fit canonical. Such a match still comes first, but its fit and the coverage are now proxy, and scope_note and coverage_note say that the label is broader. Other examples are "reasonable best efforts", "HSR", "stock options", and "Form W-9". The labels and the searches that use them did not change.
 
 - **Docs:** Distinguish sponsor control of a target from the role of a private equity buyer.
 

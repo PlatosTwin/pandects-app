@@ -743,9 +743,10 @@ def _suggest_clause_families(
         # wrong one would otherwise read a tax topic as missing from the corpus.
         other = "clauses" if taxonomy == "tax_clauses" else "tax_clauses"
         elsewhere = _ranked_taxonomy_matches(deps=deps, concept=concept, taxonomy=other, top_k=1)
-        if elsewhere and elsewhere[0]["fit"] == "canonical":
+        # Only an equal name scores 1.0. Its label can still be broader than the concept.
+        if elsewhere and (elsewhere[0]["fit"] == "canonical" or elsewhere[0]["score"] == 1.0):
             coverage_note += (
-                f" The other taxonomy has a direct match: call again with taxonomy='{other}' "
+                f" The other taxonomy names this concept: call again with taxonomy='{other}' "
                 f"({elsewhere[0]['label']}, {elsewhere[0]['standard_id']})."
             )
     response = {

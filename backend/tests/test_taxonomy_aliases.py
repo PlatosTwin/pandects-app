@@ -14,7 +14,7 @@ import yaml
 
 from backend.mcp.tools import shared
 from backend.mcp.tools.shared import _TaxonomyEntry, _match_form
-from backend.mcp.tools.taxonomy_aliases import TAXONOMY_ALIASES, UNLABELED_GROUP_IDS
+from backend.mcp.tools.taxonomy_aliases import NARROWER_ALIASES, TAXONOMY_ALIASES, UNLABELED_GROUP_IDS
 
 _PACK_ROOT = Path(__file__).resolve().parents[2] / "etl" / "taxonomy"
 _PACK_BY_TAXONOMY = {"clauses": "ma", "tax_clauses": "tax"}
@@ -127,8 +127,44 @@ class TaxonomyAliasTests(unittest.TestCase):
                     matches = suggest(concept, taxonomy)
                     ranked = [match["standard_id"] for match in matches]
                     self.assertEqual(ranked[0], expected, ranked)
-                    self.assertEqual(matches[0]["fit"], "canonical")
+                    is_narrower = _match_form(concept) in map(_match_form, NARROWER_ALIASES.get(expected, ()))
+                    self.assertEqual(matches[0]["fit"], "proxy" if is_narrower else "canonical")
                     self.assertEqual(matches[0]["confidence"], "high")
+
+    def test_a_label_broader_than_the_concept_says_so(self) -> None:
+        for concept, taxonomy, expected in (
+            ("section 338(h)(10) election", "tax_clauses", "tax.election.338h10"),
+            ("Section 338", "tax_clauses", "tax.election.338h10"),
+            ("W-9", "tax_clauses", "tax.withholding.form_delivery"),
+            ("reasonable best efforts", "clauses", "ma.efforts.general"),
+            # The label of another node holds the word too, and does not come first.
+            ("waiver", "clauses", "ma.amendment"),
+        ):
+            with self.subTest(concept=concept):
+                matches = suggest(concept, taxonomy)
+                self.assertEqual((matches[0]["standard_id"], matches[0]["fit"]), (expected, "proxy"))
+                self.assertIn("broader than the concept", str(matches[0]["scope_note"]))
+                coverage, note = shared._taxonomy_coverage(matches)
+                self.assertEqual(coverage, "proxy")
+                self.assertIn("broader than the concept", note)
+
+    def test_the_other_taxonomy_is_named_when_its_label_is_broader(self) -> None:
+        from backend.mcp.tools import handlers
+
+        deps = MagicMock()
+
+        def entries(*, l1_model: object, **_: object) -> list[_TaxonomyEntry]:
+            return list(pack_entries("tax_clauses" if l1_model is deps.TaxClauseTaxonomyL1 else "clauses"))
+
+        with patch.object(shared, "_taxonomy_entries", side_effect=entries):
+            result = handlers._suggest_clause_families(
+                deps,
+                principal=MagicMock(scopes=frozenset({"sections:search"})),
+                payload={"concept": "338(h)(10) election"},
+            )
+        content = cast(dict[str, object], result.structured_content)
+        self.assertIn("call again with taxonomy='tax_clauses'", str(content["coverage_note"]))
+        self.assertIn("tax.election.338h10", str(content["coverage_note"]))
 
     def test_no_alias_is_the_label_of_another_node(self) -> None:
         # Only an equal name scores 1.0, so each label ranks its own node first
@@ -137,7 +173,7 @@ class TaxonomyAliasTests(unittest.TestCase):
             entries = pack_entries(taxonomy)
             node_by_label = {_match_form(entry.label): entry.standard_id for entry in entries}
             for entry in entries:
-                for alias in TAXONOMY_ALIASES.get(entry.standard_id, ()):
+                for alias in shared._taxonomy_alias_terms(entry):
                     owner = node_by_label.get(_match_form(alias), entry.standard_id)
                     self.assertEqual(owner, entry.standard_id, alias)
 
@@ -177,15 +213,18 @@ class TaxonomyAliasTests(unittest.TestCase):
 
     def test_every_alias_key_is_a_node(self) -> None:
         node_ids = {entry.standard_id for name in _PACK_BY_TAXONOMY for entry in pack_entries(name)}
-        self.assertEqual(sorted(set(TAXONOMY_ALIASES) - node_ids), [])
+        self.assertEqual(sorted({*TAXONOMY_ALIASES, *NARROWER_ALIASES} - node_ids), [])
 
     def test_an_alias_belongs_to_one_node(self) -> None:
         owners: dict[str, set[str]] = {}
-        for node_id, aliases in TAXONOMY_ALIASES.items():
-            for alias in aliases:
-                self.assertEqual(alias, alias.lower())
-                owners.setdefault(_match_form(alias), set()).add(node_id)
+        for aliases_by_node in (TAXONOMY_ALIASES, NARROWER_ALIASES):
+            for node_id, aliases in aliases_by_node.items():
+                for alias in aliases:
+                    self.assertEqual(alias, alias.lower())
+                    owners.setdefault(_match_form(alias), set()).add(node_id)
         self.assertEqual({alias: ids for alias, ids in owners.items() if len(ids) > 1}, {})
+        for node_id, aliases in NARROWER_ALIASES.items():
+            self.assertFalse(set(aliases) & set(TAXONOMY_ALIASES.get(node_id, ())), node_id)
 
     def test_the_tree_has_at_most_three_levels(self) -> None:
         # The served tables hold three levels, and the site and the API read no more.

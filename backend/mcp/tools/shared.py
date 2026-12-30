@@ -19,7 +19,7 @@ from backend.auth.email_runtime import configured_frontend_base_url
 from backend.core.caching import current_dump_version_token, ttl_cached
 from backend.core.pagination import AUTHENTICATED_MAX_PAGE_SIZE, clamp_page_size
 from backend.mcp.tools.constants import _STRUCTURED_FILTER_ARRAY_FIELDS
-from backend.mcp.tools.taxonomy_aliases import TAXONOMY_ALIASES, UNLABELED_GROUP_IDS
+from backend.mcp.tools.taxonomy_aliases import NARROWER_ALIASES, TAXONOMY_ALIASES, UNLABELED_GROUP_IDS
 from backend.services.filtering import (
     agreement_is_public_eligible_expr,
     escape_like_literal,
@@ -462,7 +462,13 @@ def _contains_words(haystack: str, needle: str) -> bool:
 
 
 def _taxonomy_alias_terms(entry: _TaxonomyEntry) -> tuple[str, ...]:
-    return TAXONOMY_ALIASES.get(entry.standard_id, ())
+    return (*TAXONOMY_ALIASES.get(entry.standard_id, ()), *NARROWER_ALIASES.get(entry.standard_id, ()))
+
+
+def _label_is_broader(entry: _TaxonomyEntry, concept: str) -> bool:
+    """Whether the concept is a name for only a part of what the node's label covers."""
+    concept_form = _match_form(concept)
+    return any(_match_form(alias) == concept_form for alias in NARROWER_ALIASES.get(entry.standard_id, ()))
 
 
 def _score_taxonomy_entry(entry: _TaxonomyEntry, concept: str) -> tuple[float, list[str]]:
@@ -499,6 +505,8 @@ def _score_taxonomy_entry(entry: _TaxonomyEntry, concept: str) -> tuple[float, l
 
 
 def _taxonomy_fit(score: float, *, matched_terms: list[str], entry: _TaxonomyEntry, concept: str) -> str:
+    if _label_is_broader(entry, concept):
+        return "proxy"
     concept_form = _match_form(concept)
     if concept_form and (
         _contains_words(_match_form(entry.label), concept_form)
@@ -518,7 +526,12 @@ def _taxonomy_confidence(score: float) -> str:
     return "low"
 
 
-def _taxonomy_scope_note(*, fit: str) -> str:
+def _taxonomy_scope_note(*, fit: str, label_is_broader: bool) -> str:
+    if label_is_broader:
+        return (
+            "This label is broader than the concept: some clauses with it are about something else. "
+            "A count of the label is not a count of the concept."
+        )
     if fit == "canonical":
         return "This taxonomy node is a close canonical match for the concept."
     if fit == "proxy":
@@ -542,16 +555,16 @@ def _taxonomy_coverage(matches: list[dict[str, object]]) -> tuple[str, str]:
             "represented as a distinct clause family. Rephrase the concept or treat "
             "it as unsupported rather than filtering on an unrelated node.",
         )
-    fits = {str(match.get("fit")) for match in matches}
-    if "canonical" in fits:
+    if matches[0]["fit"] == "canonical":
         return (
             "canonical",
             "A close canonical taxonomy node exists for this concept; the top match is a direct fit.",
         )
-    if "proxy" in fits:
+    proxy = next((match for match in matches if match["fit"] == "proxy"), None)
+    if proxy is not None:
         return (
             "proxy",
-            "No exact node exists, but a reasonable proxy is available. Confirm the "
+            f"No node covers exactly this concept. {proxy['scope_note']} Confirm the "
             "returned clause text matches your concept before relying on the filter.",
         )
     return (
@@ -593,10 +606,15 @@ def _ranked_taxonomy_matches(
         if score > 0:
             fit = _taxonomy_fit(score, matched_terms=matched_terms, entry=entry, concept=concept)
             scored.append((score, fit, entry, matched_terms))
-    # A canonical node comes first even when an alias of another node scores higher:
-    # "release" is in "press release", but it names the release of claims.
+    # A node with the concept's name comes first even when an alias of another node scores
+    # higher: "release" is in "press release", but it names the release of claims.
     scored.sort(
-        key=lambda item: (item[1] != "canonical", -item[0], len(item[2].path), item[2].path)
+        key=lambda item: (
+            item[1] != "canonical" and not _label_is_broader(item[2], concept),
+            -item[0],
+            len(item[2].path),
+            item[2].path,
+        )
     )
 
     qualified_label_by_id = _qualified_labels_by_standard_id(entries)
@@ -614,7 +632,9 @@ def _ranked_taxonomy_matches(
                 "score": score,
                 "matched_terms": matched_terms,
                 "fit": fit,
-                "scope_note": _taxonomy_scope_note(fit=fit),
+                "scope_note": _taxonomy_scope_note(
+                    fit=fit, label_is_broader=_label_is_broader(entry, concept)
+                ),
                 "confidence": _taxonomy_confidence(score),
                 "reason": "Matched concept tokens and clause-family synonyms."
                 if matched_terms
