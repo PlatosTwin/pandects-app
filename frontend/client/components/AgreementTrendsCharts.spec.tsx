@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ResponsiveContainer } from "recharts";
 import { afterEach, describe, expect, it } from "vitest";
-import { TrendsPercentLineChart, TrendsStackedShareAreaChart } from "./AgreementTrendsCharts";
+import { TrendsMedianBandChart, TrendsPercentLineChart, TrendsStackedShareAreaChart } from "./AgreementTrendsCharts";
 
 afterEach(cleanup);
 
@@ -41,5 +41,35 @@ describe("Trends chart tooltips", () => {
     expect(await screen.findByText("Filing year 2020")).toBeTruthy();
     expect(screen.getByText("A", { selector: "span" })).toBeTruthy();
     expect(screen.getByText("B", { selector: "span" })).toBeTruthy();
+  });
+});
+
+describe("Trends source marker", () => {
+  const median = { public_low: 1, public_band: 1, public_median: 2, private_low: 1, private_band: 1, private_median: 2 };
+  const charts = (years: number[]) => [
+    <TrendsStackedShareAreaChart
+      key="mix"
+      {...props}
+      data={years.map((year) => ({ year, a: 30, b: 70 }))}
+      series={[{ key: "a", label: "A", color: "blue" }, { key: "b", label: "B", color: "red" }]}
+      valueFormatter={String}
+    />,
+    <TrendsMedianBandChart key="size" {...props} data={years.map((year) => ({ year, ...median }))} valueFormatter={String} />,
+    <TrendsPercentLineChart key="sector" {...props} lineColor="blue" data={years.map((year) => ({ year, share: 60 }))} />,
+  ];
+  const show = (years: number[]) => render(
+    <>{charts(years).map((chart) => <ResponsiveContainer key={chart.key} width={720} height={340}>{chart}</ResponsiveContainer>)}</>,
+  );
+
+  it("marks the change of source on every chart whose years cross it", async () => {
+    show([2019, 2020, 2021, 2022]);
+    expect(await screen.findAllByText("DMA Corpus through 2020 → EDGAR from 2021")).toHaveLength(3);
+    expect(screen.getAllByRole("img", { name: /Sector trend The dashed line separates the DMA Corpus through 2020/ })).toHaveLength(3);
+  });
+
+  it("leaves the marker out when all the years come from one source", async () => {
+    show([2021, 2022]);
+    expect(await screen.findAllByRole("img", { name: "Sector trend" })).toHaveLength(3);
+    expect(screen.queryByText(/DMA Corpus/)).toBeNull();
   });
 });

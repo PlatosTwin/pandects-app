@@ -1,3 +1,4 @@
+import { UNLABELED_GROUP_IDS } from "@/lib/clause-type-index";
 import type { ClauseTypeNode, ClauseTypeTree } from "@/lib/clause-types";
 
 type ClauseTypeValue = ClauseTypeTree[keyof ClauseTypeTree];
@@ -17,9 +18,9 @@ export type TaxonomyLevel1 = {
   label: string;
   id: string;
   children: TaxonomyLevel2[];
-  /** Level 2 entries that hold types. */
+  /** Level 2 entries that are groups. */
   groupCount: number;
-  /** Entries without children, at level 2 or 3. */
+  /** Types at level 2 or 3 (see `isTaxonomyType`). */
   typeCount: number;
 };
 
@@ -40,6 +41,10 @@ export type TaxonomySearchEntry = {
 export const normalizeForTaxonomySearch = (value: string) =>
   value.toLowerCase().replace(/[^a-z0-9]+/g, "");
 
+/** An entry without children is a type, unless it is a group that has no types yet. */
+export const isTaxonomyType = (entry: { id: string; children: readonly unknown[] }) =>
+  entry.children.length === 0 && !UNLABELED_GROUP_IDS.has(entry.id);
+
 const toNode = (value: ClauseTypeValue): ClauseTypeNode => value as ClauseTypeNode;
 
 export const buildTaxonomyEntries = (tree: ClauseTypeTree): TaxonomyLevel1[] =>
@@ -55,10 +60,11 @@ export const buildTaxonomyEntries = (tree: ClauseTypeTree): TaxonomyLevel1[] =>
       });
       return { label: l2Label, id: l2Node.id, children: l3Entries };
     });
-    const groupCount = l2Entries.filter((entry) => entry.children.length > 0).length;
-    const typeCount = l2Entries.reduce(
-      (sum, entry) => sum + (entry.children.length || 1),
-      0,
+    const groups = l2Entries.filter((entry) => !isTaxonomyType(entry));
+    const groupCount = groups.length;
+    const typeCount = groups.reduce(
+      (sum, entry) => sum + entry.children.length,
+      l2Entries.length - groupCount,
     );
     return {
       label: l1Label,

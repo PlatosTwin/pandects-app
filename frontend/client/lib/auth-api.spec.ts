@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // headers, body and credentials. Sign-in must not change when the module is
 // refactored, so this spec runs below authFetch, at the real network boundary.
 
-type AuthApi = typeof import("./auth-api");
+type AuthApi = typeof import("./auth-api") & typeof import("./session-api");
 
 interface SentRequest {
   url: string;
@@ -285,7 +285,7 @@ async function loadAuthApi(transport: "cookie" | "bearer") {
       });
     }),
   );
-  const api = await import("./auth-api");
+  const api = { ...(await import("./auth-api")), ...(await import("./session-api")) };
   const { API_BASE_URL } = await import("./api-config");
   if (transport === "bearer") {
     const { setSessionToken } = await import("./auth-session");

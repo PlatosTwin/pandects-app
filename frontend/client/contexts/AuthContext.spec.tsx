@@ -26,7 +26,7 @@ import { FavoritesProvider } from "@/contexts/FavoritesContext";
 import { AuthProvider } from "./AuthContext";
 
 const api = vi.hoisted(() => ({ fetchMe: vi.fn(), logoutSession: vi.fn(), prewarmAuthBackend: vi.fn() }));
-vi.mock("@/lib/auth-api", () => api);
+vi.mock("@/lib/session-api", () => api);
 const mode = vi.hoisted(() => ({ transport: "cookie" }));
 vi.mock("@/lib/auth-transport", () => ({ authSessionTransport: () => mode.transport }));
 
