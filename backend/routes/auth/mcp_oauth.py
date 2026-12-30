@@ -43,7 +43,7 @@ from backend.auth import identity_links
 from backend.core.errors import oauth_error
 from backend.core.runtime_utils import utc_now
 from backend.routes.auth.cookies import _clear_oauth_authorize_cookie
-from backend.routes.auth.website_auth import no_store, set_terms_prompt_cookie
+from backend.routes.auth.website_auth import TERMS_PROVIDER_SESSION, no_store, set_terms_prompt_cookie
 from backend.routes.auth.zitadel_config import _build_pkce_challenge
 from backend.core.deps import AuthDeps
 
@@ -704,7 +704,7 @@ window.location.replace({json.dumps(login_url)});
                 user_id=user.id,
                 next_path=next_path,
                 action="login",
-                provider_name="session",
+                provider_name=TERMS_PROVIDER_SESSION,
                 proven_since=utc_now(),
             )
             return no_store(resp)

@@ -16,6 +16,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.exceptions import HTTPException
 
 from backend.auth import account, identity_links
+from backend.auth.access import current_access_context
 from backend.auth.account import AccountInputError
 from backend.auth.email_runtime import send_pandects_auth_email, verify_zitadel_signature
 from backend.auth.session_runtime import load_session_token as _load_session_token
@@ -32,6 +33,7 @@ from backend.routes.auth.cookies import (
 )
 from backend.routes.auth.mcp_oauth import register_mcp_oauth_routes
 from backend.routes.auth.website_auth import (
+    TERMS_PROVIDER_SESSION,
     WebsiteAuthService,
     pending_identity_proven,
     pending_proven_since,
@@ -598,6 +600,11 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                 # caller is. That can lead to a verification email, never to
                 # a session or to terms recorded for the account.
                 abort(400, description="No pending auth flow to complete.")
+            if provider_name == TERMS_PROVIDER_SESSION:
+                # The prompt came from a signed-in page. Signing out ends it.
+                ctx = current_access_context()
+                if ctx.tier != "user" or ctx.user_id != user.id:
+                    abort(400, description="You are signed out. Please sign in again.")
             if pending_identity_proven(pending):
                 website_auth.refuse_sign_in_older_than_reset(
                     user=user, proven_since=pending_proven_since(pending)
@@ -1070,6 +1077,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                 )
             deps._revoke_session_token(token)
         deps._clear_auth_cookies(resp)
+        _clear_zitadel_pending_cookie(resp)
         return resp
 
     @auth_blp.route("/flag-inaccurate", methods=["POST"])
