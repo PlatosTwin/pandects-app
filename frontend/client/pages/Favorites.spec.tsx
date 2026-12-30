@@ -38,7 +38,8 @@ vi.mock("@/lib/favorites-api", async (importOriginal) => ({
   listTags: vi.fn(async () => []),
   listFavoriteProjects: vi.fn(async () => []),
 }));
-vi.mock("@/components/favorites/api", () => ({
+vi.mock("@/components/favorites/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/favorites/api")>()),
   FAVORITES_BATCH_LIMIT: 2, // Exercise the boundary without rendering 501 rows.
   fetchAgreementMetadataBatch: vi.fn(async () => ({})),
   fetchSectionDetailsBatch: vi.fn(async () => ({})),
@@ -46,7 +47,7 @@ vi.mock("@/components/favorites/api", () => ({
 
 import { ApiError } from "@/lib/api/client";
 import * as favoritesApi from "@/lib/favorites-api";
-import { fetchAgreementMetadataBatch } from "@/components/favorites/api";
+import { fetchAgreementMetadataBatch, fetchSectionDetailsBatch } from "@/components/favorites/api";
 import { StarButton } from "@/components/StarButton";
 import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
 import { parseAgreementOrigin } from "@/lib/agreement-links";
@@ -552,6 +553,36 @@ describe("Favorites page", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Retry deal details" }));
     expect(screen.queryByText("No favorites match these filters")).toBeNull();
     expect(await screen.findByText("1 of 1 shown")).toBeTruthy();
+  });
+
+  it("asks again for section details on the next visit after a failed request", async () => {
+    api.listFavorites.mockResolvedValue([fav({ item_uuid: "s1" })]);
+    const details = {
+      section_uuid: "s1", agreement_uuid: "a", section_title: "Escrow", article_title: null,
+      xml: "<p>The escrow agent holds the funds.</p>", section_standard_id: [], standard_id_labels: {},
+    };
+    const real = await vi.importActual<typeof import("@/components/favorites/api")>("@/components/favorites/api");
+    vi.mocked(fetchSectionDetailsBatch).mockImplementationOnce(real.fetchSectionDetailsBatch)
+      .mockImplementationOnce(real.fetchSectionDetailsBatch);
+    let reachable = false;
+    vi.stubGlobal("fetch", async () => {
+      if (!reachable) throw new TypeError("Failed to fetch");
+      return new Response(JSON.stringify({ sections: { s1: details } }), { headers: { "Content-Type": "application/json" } });
+    });
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    // The app keeps the provider when the page closes. A new provider would clear the cache.
+    const client = new QueryClient();
+    const page = (open: boolean) => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter><FavoritesProvider>{open && <FavoritesPage />}</FavoritesProvider></MemoryRouter>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(page(true));
+    expect(await screen.findByText("Details unavailable")).toBeTruthy();
+    rerender(page(false));
+    reachable = true;
+    rerender(page(true));
+    expect(await screen.findByText("The escrow agent holds the funds.")).toBeTruthy();
   });
 
   it("settles a deal that is no longer available and keeps its row, note and remove action", async () => {

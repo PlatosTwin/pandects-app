@@ -34,6 +34,7 @@ import { ProjectSidebar } from "@/components/favorites/ProjectSidebar";
 import { TagsManager } from "@/components/favorites/TagsManager";
 import {
   FAVORITES_BATCH_LIMIT,
+  batchStaleTime,
   fetchAgreementMetadataBatch,
   fetchSectionDetailsBatch,
 } from "@/components/favorites/api";
@@ -78,7 +79,7 @@ const projectUnderPointer: CollisionDetection = ({ droppableContainers, pointerC
 };
 
 const EMPTY_AGREEMENTS: Partial<Record<string, AgreementMetadata | null>> = {};
-const EMPTY_SECTIONS: Record<string, SectionDetails | null> = {};
+const EMPTY_SECTIONS: Partial<Record<string, SectionDetails | null>> = {};
 const EMPTY_FAVORITES: Favorite[] = [];
 // Dragging is for a pointer only, and the default messages read out internal ids.
 // "Move to project" does the same job, and a toast reports each move.
@@ -182,13 +183,13 @@ function AccountFavorites() {
     placeholderData: keepPreviousData,
     enabled:
       status === "authenticated" && !!user && agreementUuids.length > 0,
-    staleTime: 5 * 60 * 1000,
+    staleTime: batchStaleTime(agreementUuids),
   });
   const agreementByUuid = agreementQuery.data ?? EMPTY_AGREEMENTS;
 
   // Same batching for section details: one request per 500 section favorites.
-  // While the query is in flight, lookups are undefined (= loading); after it
-  // settles, misses are null (= "Details unavailable").
+  // While the query is in flight, lookups are undefined (= loading). After it
+  // settles, a row without details shows "Details unavailable".
   const sectionUuids = useMemo(() => {
     const unique = new Set<string>();
     for (const fav of favorites) {
@@ -196,16 +197,19 @@ function AccountFavorites() {
     }
     return Array.from(unique).sort();
   }, [favorites]);
-  const { data: sectionByUuid = EMPTY_SECTIONS, isLoading: loadingSections } = useQuery({
+  const sectionQuery = useQuery({
     queryKey: keys.favorites.sectionDetails(sectionUuids),
     queryFn: () => fetchSectionDetailsBatch(sectionUuids),
     placeholderData: keepPreviousData,
     enabled: status === "authenticated" && !!user && sectionUuids.length > 0,
-    staleTime: 5 * 60 * 1000,
+    staleTime: batchStaleTime(sectionUuids),
   });
 
+  const sectionByUuid = sectionQuery.data ?? EMPTY_SECTIONS;
+  const sectionsSettled = sectionQuery.isSuccess && !sectionQuery.isPlaceholderData;
+
   const { initial, remember, container } = useSavedReturn(
-    savedReturns.favorites, favoritesQuery.isSuccess && !agreementQuery.isLoading && !loadingSections,
+    savedReturns.favorites, favoritesQuery.isSuccess && !agreementQuery.isLoading && !sectionQuery.isLoading,
   );
   const [filter, setFilter] = useState<Filter>(initial?.filter ?? "all");
   const [openProjectId, setActiveProjectId] = useState<string | null>(initial?.activeProjectId ?? null);
@@ -746,7 +750,7 @@ function AccountFavorites() {
                       }
                       sectionDetails={
                         fav.item_type === "section"
-                          ? sectionByUuid[fav.item_uuid]
+                          ? sectionByUuid[fav.item_uuid] ?? (sectionsSettled ? null : undefined)
                           : null
                       }
                       selected={selectedIds.has(fav.id)}

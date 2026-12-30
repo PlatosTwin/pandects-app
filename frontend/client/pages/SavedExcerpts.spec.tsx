@@ -19,7 +19,8 @@ import SavedExcerpts from "./SavedExcerpts";
 
 const auth = vi.hoisted(() => ({ id: "reader" as string | null }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
-vi.mock("@/components/favorites/api", () => ({
+vi.mock("@/components/favorites/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/favorites/api")>()),
   fetchAgreementMetadataBatch: vi.fn(async () => ({})),
   fetchSectionDetailsBatch: vi.fn(async () => ({})),
 }));
