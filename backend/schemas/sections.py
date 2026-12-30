@@ -449,7 +449,18 @@ class SectionsResponseSchema(Schema):
     total_count = fields.Int(required=True)
     total_agreement_count = fields.Int(required=False)
     total_count_is_approximate = fields.Bool(required=True)
-    count_metadata = fields.Dict(required=True)
+    count_metadata = fields.Dict(
+        required=True,
+        metadata={
+            "description": (
+                "How total_count was computed: `mode` (exact/estimated), `method`, "
+                "`planning_reliability`, `exact_count_requested`. When the total is approximate, "
+                "`method` says what it is. `filtered_lower_bound` is a minimum. "
+                "`fulltext_candidate_count` is a maximum: it counts the sections that contain the "
+                "indexed words of a phrase in any order. `table_estimate` is a database estimate."
+            ),
+        },
+    )
     interpretation = fields.Dict(required=True)
     total_pages = fields.Int(required=True)
     has_next = fields.Bool(required=True)

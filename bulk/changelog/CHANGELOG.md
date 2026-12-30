@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-82 changes: 2 breaking, 41 notable, 39 minor.
+83 changes: 2 breaking, 42 notable, 39 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 1 | – | 1 |
-| API | 1 | 15 | 13 | 29 |
+| API | 1 | 16 | 13 | 30 |
 | MCP | 1 | 17 | 15 | 33 |
 | Docs | – | 1 | 5 | 6 |
 | Pipeline | – | 7 | 5 | 12 |
@@ -36,7 +36,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (41)
+### Notable (42)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -109,6 +109,10 @@ the MCP surface. Machine-readable version:
   REST and MCP searches check agreement eligibility before pagination. This keeps a pending document on a later page from inflating the exact total on the first page while the search index updates.
 
   **Tables:** `agreements`, `xml`, `latest_sections_search`
+
+- **API:** The default total of a phrase search is exact more often, and an upper bound is marked as low reliability.
+
+  For text_match_mode=phrase, GET /v1/sections and the MCP tool search_sections could report the number of sections that contain the words of the phrase in any order. For "S&P 500" that total was 21,455, and only 12 sections contain the phrase. The total is now exact for rare phrases. For common phrases, count_metadata.method is still fulltext_candidate_count, but planning_reliability is now low, not medium. Report that total as a maximum, or send count_mode=exact to count the phrase itself.
 
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 

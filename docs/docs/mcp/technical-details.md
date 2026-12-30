@@ -133,7 +133,7 @@ For a known record, use `get_agreement_tax_clauses` or `get_section_tax_clauses`
 
 ## Counting search results
 
-`search_sections` counts matching **sections** in `total_count`. Before citing it, check `count_metadata.mode` and `total_count_is_approximate`. Even `count_mode: "exact"` can return an estimate after a timeout. Report `filtered_lower_bound` as a minimum. On an empty page past the end, a minimum of zero tells you nothing about earlier pages.
+`search_sections` counts matching **sections** in `total_count`. Before citing it, check `count_metadata.mode` and `total_count_is_approximate`. Even `count_mode: "exact"` can return an estimate after a timeout. Report `filtered_lower_bound` as a minimum. Report `fulltext_candidate_count` as a maximum. It counts the sections that contain the indexed words of a common phrase in any order, and it can be far above the number of matches. Use `count_mode: "exact"` to count the phrase itself. On an empty page past the end, a minimum of zero tells you nothing about earlier pages.
 
 For **distinct agreements**, request `count_mode: "exact"` and read `total_agreement_count`. If that separate count times out, the field can be absent even when the section count is exact. In that case, count each `agreement_uuid` once across all matching pages. Adding `page_unique_agreement_count` values can double-count agreements that span pages. Multiple agreements can describe one deal.
 

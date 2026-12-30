@@ -57,6 +57,12 @@ from backend.core.runtime_utils import (
 _INELIGIBLE_UUIDS_TTL_SECONDS = 60
 
 
+# The most candidates for which a phrase search also counts the phrase itself. The
+# recount reads pages that the candidate count just read, so it costs CPU but
+# almost no disk reads. Common phrases have more candidates and skip it.
+_PHRASE_RECOUNT_MAX_CANDIDATES = 2000
+
+
 class SectionIndexUnavailable(ServiceUnavailable):
     description = "The section index is out of sync. Please try again later."
     retryable = True
@@ -120,9 +126,8 @@ def _sections_count_metadata_payload(
     planning_reliability = "high"
     if total_count_is_approximate:
         planning_reliability = (
-            "medium"
-            if count_method in {"table_estimate", "fulltext_candidate_count"}
-            else "low"
+            # The other methods are bounds, and the exact total can be far away.
+            "medium" if count_method == "table_estimate" else "low"
         )
     return {
         "mode": "estimated" if total_count_is_approximate else "exact",
@@ -220,8 +225,9 @@ def _sections_interpretation_payload(
             notes.append("The count timed out. The total is a lower bound. Follow has_next to page through matches.")
         elif count_method == "fulltext_candidate_count":
             notes.append(
-                "The text count is a stable upper bound from indexed all-term candidates; "
-                "use count_mode=exact when phrase-filtered pagination certainty matters."
+                "The total is an upper bound. It counts the sections that contain the phrase's indexed "
+                "words in any order, so it can be far above the number of phrase matches. "
+                "Use count_mode=exact to count the phrase itself."
             )
         else:
             notes.append("Counts are approximate under the current mode; use count_mode=exact when pagination certainty matters.")
@@ -395,6 +401,11 @@ def _section_id_query(
     # candidate predicate: counting it means running the phrase REGEXP across the
     # whole corpus instead of across the phrase's candidates.
     count_query = q
+    page_query = q
+    if phrase_mode:
+        # This plan reads the text of every candidate and collects all matches before
+        # it can sort them, so the page can carry the exact total at no extra read.
+        page_query = q.add_columns(func.count().over().label("matched_total"))
     agreement_count_query = q.order_by(None).with_entities(latest.agreement_uuid).distinct()
     if (
         expanded_standard_ids
@@ -412,7 +423,7 @@ def _section_id_query(
             column="agreement_uuid",
         )
     return _SectionQueries(
-        page_query=q,
+        page_query=page_query,
         alternate_query=alternate_query,
         text_count_query=text_count_query,
         count_query=count_query,
@@ -476,6 +487,15 @@ def _section_total_count(
     )
     if counted_exactly:
         if use_candidates and queries.phrase_mode:
+            if cast(int, counted) <= _PHRASE_RECOUNT_MAX_CANDIDATES:
+                phrase_total = budgeted_exact_count(
+                    deps.db,
+                    cached_exact_query_count=deps._cached_exact_query_count,
+                    query=queries.count_query,
+                    cache_key=count_cache_key,
+                )
+                if phrase_total is not None:
+                    return phrase_total, False, "query_count"
             return cast(int, counted), True, "fulltext_candidate_count"
         return cast(int, counted), False, "query_count"
 

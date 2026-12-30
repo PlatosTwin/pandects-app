@@ -1392,6 +1392,7 @@ export interface components {
             total_count: number;
             total_agreement_count?: number;
             total_count_is_approximate: boolean;
+            /** @description How total_count was computed: `mode` (exact/estimated), `method`, `planning_reliability`, `exact_count_requested`. When the total is approximate, `method` says what it is. `filtered_lower_bound` is a minimum. `fulltext_candidate_count` is a maximum: it counts the sections that contain the indexed words of a phrase in any order. `table_estimate` is a database estimate. */
             count_metadata: {
                 [key: string]: unknown;
             };

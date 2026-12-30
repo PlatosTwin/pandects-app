@@ -1378,3 +1378,61 @@ class FulltextInterruptedTests(unittest.TestCase):
                 ctx=cast(Any, _CTX),
                 parsed_args=_parsed_args(text_query="consideration effect"),
             )
+
+
+class PhraseTotalTests(unittest.TestCase):
+    """The default total of a phrase search says what it counts."""
+
+    def setUp(self) -> None:
+        reset_text_plan_cache()
+
+    def tearDown(self) -> None:
+        reset_text_plan_cache()
+
+    def _run(self, deps: MagicMock) -> dict[str, Any]:
+        return cast(
+            "dict[str, Any]",
+            run_sections(deps, ctx=_CTX, parsed_args=_parsed_args(text_query="S&P 500", page_size=5)),
+        )
+
+    def test_the_fulltext_plan_carries_the_exact_phrase_total(self) -> None:
+        query, with_total = _chained_query(), _chained_query()
+        query.add_columns.return_value = with_total
+        query.all.side_effect = _statement_timeout()  # the date-ordered plan
+        with_total.all.return_value = [{"matched_total": 12}] * 6
+        deps = _service_deps(query)
+
+        response = self._run(deps)
+
+        self.assertEqual(response["total_count"], 12)
+        self.assertFalse(response["total_count_is_approximate"])
+        self.assertEqual(response["count_metadata"]["method"], "query_count")
+        deps._cached_exact_query_count.assert_not_called()
+        window = str(query.add_columns.call_args.args[0].compile(dialect=mysql.dialect()))
+        self.assertEqual(window, "count(*) OVER ()")
+
+    def test_few_candidates_are_recounted_as_a_phrase(self) -> None:
+        query = _chained_query()
+        query.all.return_value = [{}] * 6
+        deps = _service_deps(query)
+        deps._cached_exact_query_count.side_effect = [1431, 838]
+
+        response = self._run(deps)
+
+        self.assertEqual(response["total_count"], 838)
+        self.assertEqual(response["count_metadata"]["planning_reliability"], "high")
+
+    def test_many_candidates_are_an_upper_bound_of_low_reliability(self) -> None:
+        query = _chained_query()
+        query.all.return_value = [{}] * 6
+        deps = _service_deps(query)
+        deps._cached_exact_query_count.return_value = 21_455
+
+        response = self._run(deps)
+
+        deps._cached_exact_query_count.assert_called_once()
+        self.assertEqual(response["total_count"], 21_455)
+        self.assertTrue(response["total_count_is_approximate"])
+        self.assertEqual(response["count_metadata"]["method"], "fulltext_candidate_count")
+        self.assertEqual(response["count_metadata"]["planning_reliability"], "low")
+        self.assertIn("upper bound", " ".join(response["interpretation"]["notes"]))
