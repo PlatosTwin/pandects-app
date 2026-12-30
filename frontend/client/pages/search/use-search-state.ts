@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
-import { useLocation, useNavigationType, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/use-auth";
-import { useDraftOwner, useResetDraftOnOwnerChange } from "@/hooks/use-draft-owner";
+import { useResetDraftOnOwnerChange } from "@/hooks/use-draft-owner";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useSearch, type SortDirection, type SearchSnapshot } from "@/hooks/use-search";
 import { useTaxonomy } from "@/hooks/use-taxonomy";
@@ -17,7 +17,6 @@ import {
   SECTIONS_SEARCH_CONFIG,
   TAX_CLAUSES_SEARCH_CONFIG,
 } from "@/lib/search-configs";
-import { endCompareTrip } from "@/lib/tax-compare-handoff";
 import { buildSearchStateParams, createEmptySearchFilters, parseSearchFilters } from "@/lib/url-params";
 import {
   parseSearchMode,
@@ -38,6 +37,7 @@ import {
   saveRecentSearch,
   type RecentSearch,
 } from "./search-ui";
+import { useComparedSelection } from "./use-compared-selection";
 
 const EMPTY_TREE: ClauseTypeTree = {};
 /** Facet edits apply on their own after this pause (see the Search page notes). */
@@ -77,9 +77,6 @@ function parseSort(
 export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: boolean) {
   const hydrated = useHydrated();
   const [searchParams, setSearchParams] = useSearchParams();
-  const location = useLocation();
-  const navigationType = useNavigationType();
-  const draftOwner = useDraftOwner();
   // The prerendered HTML is the bare page's, so hydration starts from its mode;
   // the URL effect below then applies the real one.
   const [mode, setMode] = useState<SearchMode>(() =>
@@ -167,7 +164,6 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
         source?: "action" | "url";
         sortBy?: SortField;
         sortDirection?: SortDirection;
-        select?: readonly string[];
       } = {},
     ) => {
       const nextSortBy = options.sortBy ?? currentSort;
@@ -177,7 +173,6 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
       void searchesRef.current[targetMode].actions.performSearch({
         ...snapshot,
         markAsSearched: options.source !== undefined,
-        select: options.select,
       });
       // Back and shared links can replay a different account's query. Run
       // those searches as usual, but record only this user's actions.
@@ -234,20 +229,16 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
 
     const shouldSearch =
       nextMode === "transactions" || searchParams.has("page") || hasAnySearchFilter(nextFilters, nextMode);
-    const compared = endCompareTrip({
-      historyKey: navigationType === "POP" ? location.key : null,
-      fromComparison: location.state?.fromComparison,
-      owner: draftOwner,
-    });
     if (shouldSearch) {
-      runSearch(nextMode, nextFilters, { source: "url", select: compared, ...sort });
+      runSearch(nextMode, nextFilters, { source: "url", ...sort });
     } else {
       appliedKeyRef.current[nextMode] = applyKeyFor(nextMode, { filters: nextFilters, ...sort });
       searchesRef.current[nextMode].actions.clearResults();
     }
-    // runSearch and the arrival (location, account) are read at URL-change time only.
+    // runSearch is read at URL-change time only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams, hydrateFilters, setSortBy, setSortDirection, activateMode]);
+  useComparedSelection(taxSearch, mode === "tax", owner);
 
   // Write the draft back to the URL.
   useEffect(() => {
@@ -424,7 +415,7 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
       : sortResults(field, field === "year" || field === "value" ? "desc" : "asc");
 
   return {
-    active, mode, sectionSearch, dealSearch, taxSearch, filters, currentSort, sortDirection, beyondGuestLimit, resultsStale,
+    owner, active, mode, sectionSearch, dealSearch, taxSearch, filters, currentSort, sortDirection, beyondGuestLimit, resultsStale,
     editingQuery, setEditingQuery, draftRevision, recentSearches, taxTree, clauseTree, clauseTypeLabelById,
     isLoadingTaxonomy, taxTaxonomy, runSearch, patchFilters, onToggleFilterValue, clearAll, onModeChange,
     onKeywordSubmit, goToPage, changePageSize, sortResults, toggleSortDirection, onTableSort,
