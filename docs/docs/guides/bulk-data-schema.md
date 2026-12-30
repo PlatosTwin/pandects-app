@@ -80,7 +80,7 @@ The corpus itself: one row per merger agreement, plus the versioned XML conversi
 
 ### `agreements`
 
-One row per merger agreement. Rows are discovered from SEC EDGAR filings (or the original DMA seed corpus) and enriched with AI-extracted deal metadata. This is the root table: nearly every other table references `agreement_uuid`.
+One row per filing that was taken in as a merger agreement. Rows are discovered from SEC EDGAR filings (or the original DMA seed corpus) and enriched with AI-extracted deal metadata. This is the root table: nearly every other table references `agreement_uuid`. It also holds rejected filings and filings without verified XML. To select the agreements that the site and the API serve, join `agreement_index_summary` on `agreement_uuid`. `status` alone does not select them.
 
 **Primary key**: `agreement_uuid`
 

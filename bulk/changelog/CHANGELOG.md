@@ -11,7 +11,7 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-81 changes: 2 breaking, 41 notable, 38 minor.
+82 changes: 2 breaking, 41 notable, 39 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
@@ -19,7 +19,7 @@ the MCP surface. Machine-readable version:
 | Data | – | 1 | – | 1 |
 | API | 1 | 15 | 12 | 28 |
 | MCP | 1 | 17 | 15 | 33 |
-| Docs | – | 1 | 5 | 6 |
+| Docs | – | 1 | 6 | 7 |
 | Pipeline | – | 7 | 5 | 12 |
 
 ### Breaking (2)
@@ -220,7 +220,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (38)
+### Minor (39)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -347,6 +347,12 @@ the MCP surface. Machine-readable version:
 - **Docs:** Describe target and acquirer counsel fields as text in the bulk schema.
 
   The guide previously described these fields as JSON arrays. Use agreement_counsel and counsel for individual firms. The guide also identifies summary fields that require unpublished source tables. The data is unchanged.
+
+- **Docs:** The bulk schema says what NULL means in the status columns.
+
+  agreements.status is NULL in about half of the rows. These agreements come from the original corpus, which did not need the check that the column records, and they are served like the others. To select the agreements that the site and the API serve, join agreement_index_summary. agreements.verified is NULL in every row, and the columns that copy or count it are NULL or 0. The descriptions of paginated, gated, metadata, deal_status, and the xml status columns also say what NULL means. The data did not change.
+
+  **Tables:** `agreements`, `xml`, `latest_sections_search`, `summary_data`, `agreement_index_summary`
 
 - **Pipeline:** Release checks reject section labels without a matching section and agreement in the search index.
 
