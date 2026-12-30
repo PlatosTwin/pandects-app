@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { QueryClientProvider, onlineManager } from "@tanstack/react-query";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authFetch } from "@/lib/auth-fetch";
 import { createQueryClient } from "@/lib/query-client";
+import { keys } from "@/lib/query-keys";
 import AgreementPage from "./Agreement";
 
 const ID = "0aa96f83-4962-5fc5-9031-8aa052aa0986";
@@ -35,13 +36,15 @@ function serve() {
 }
 
 function openPage(id = ID) {
+  const client = createQueryClient();
   render(
     <MemoryRouter initialEntries={["/agreements/" + id]}>
-      <QueryClientProvider client={createQueryClient()}>
+      <QueryClientProvider client={client}>
         <Routes><Route path="/agreements/:agreementUuid" element={<AgreementPage />} /></Routes>
       </QueryClientProvider>
     </MemoryRouter>,
   );
+  return client;
 }
 
 beforeEach(() => {
@@ -54,6 +57,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  onlineManager.setOnline(true);
   vi.unstubAllGlobals();
 });
 
@@ -65,4 +69,31 @@ it("shows saved excerpts when the URL has the id in uppercase", async () => {
   serve();
   openPage(ID.toUpperCase());
   expect(await screen.findByRole("button", { name: "Saved excerpts (1)" })).toBeTruthy();
+});
+
+describe("offline", () => {
+  const goOffline = () => {
+    onlineManager.setOnline(false);
+    vi.mocked(authFetch).mockRejectedValue(new TypeError("Failed to fetch"));
+  };
+
+  it("says that an agreement cannot load, and loads it when the connection returns", async () => {
+    goOffline();
+    openPage();
+    expect(await screen.findByRole("button", { name: /try again|retry/i }, { timeout: 4000 })).toBeTruthy();
+    serve();
+    act(() => onlineManager.setOnline(true));
+    expect(await screen.findByText("Buyer agrees.")).toBeTruthy();
+  });
+
+  it("keeps the open text when a refresh fails", async () => {
+    serve();
+    const client = openPage();
+    await screen.findByText("Buyer agrees.");
+    goOffline();
+    const key = keys.agreement.detail(ID, undefined);
+    await act(() => client.refetchQueries({ queryKey: key }));
+    await waitFor(() => expect(client.getQueryState(key)?.status).toBe("error"), { timeout: 4000 });
+    expect(screen.getByText("Buyer agrees.")).toBeTruthy();
+  });
 });

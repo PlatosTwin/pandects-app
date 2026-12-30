@@ -86,7 +86,6 @@ export function AgreementReader({
   const {
     agreement,
     isLoading,
-    error,
     query: agreementQuery,
   } = useAgreementQuery(agreementUuid, focusSectionUuid);
   const { sections: sectionIndex, error: sectionIndexError } =
@@ -303,7 +302,8 @@ export function AgreementReader({
     return <ReaderSkeleton />;
   }
 
-  if (error || !agreement) {
+  // A failed refresh leaves the text that is already open.
+  if (!agreement) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-10 sm:px-6 lg:px-8">
         <ErrorState

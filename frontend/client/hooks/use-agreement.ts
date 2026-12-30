@@ -43,6 +43,9 @@ export function useAgreementQuery(
     queryFn: ({ signal }) => fetchAgreement(agreementUuid!, focusSectionUuid, signal),
     enabled: !IS_SERVER_RENDER && Boolean(agreementUuid),
     staleTime: AGREEMENT_STALE_TIME_MS,
+    // Offline, fail and say so. By default the query waits and looks like slow loading.
+    networkMode: "always",
+    refetchOnReconnect: true,
   });
 
   useEffect(() => {
@@ -53,7 +56,6 @@ export function useAgreementQuery(
     agreement: query.data ?? null,
     // True until the first response for this (uuid, focus) arrives.
     isLoading: query.isPending,
-    error: query.error ? errorMessage(query.error, "Failed to load agreement") : null,
     query,
   };
 }
