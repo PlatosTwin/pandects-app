@@ -131,7 +131,7 @@ export function EvalSummaryGrid({
   metrics: Array<{ label: string; value: string }>;
 }) {
   return (
-    <div className="rounded-lg bg-success/10 p-3 lg:col-span-2">
+    <div className="rounded-lg bg-success/8 p-3 lg:col-span-2">
       <div
         className={cn(
           "grid gap-3 text-foreground",
@@ -146,6 +146,31 @@ export function EvalSummaryGrid({
           />
         ))}
       </div>
+    </div>
+  );
+}
+
+/** Box around a wide table. It takes focus, so that the arrow keys can scroll it. */
+export function TableScrollBox({
+  children,
+  className,
+  label,
+}: {
+  children: ReactNode;
+  className?: string;
+  label: string;
+}) {
+  return (
+    <div
+      role="region"
+      aria-label={label}
+      tabIndex={0}
+      className={cn(
+        "w-full overflow-x-auto focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+        className,
+      )}
+    >
+      {children}
     </div>
   );
 }
@@ -168,7 +193,7 @@ export function ConfusionMatrixPanel({
         <div className="text-center text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
           Predicted
         </div>
-        <div className="w-full max-w-full overflow-x-auto">
+        <TableScrollBox label={caption} className="max-w-full">
           <div className="flex items-stretch gap-0">
             <div className="relative w-0">
               <span className="absolute right-1 top-1/2 -translate-y-1/2 -rotate-90 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -249,7 +274,7 @@ export function ConfusionMatrixPanel({
               </tbody>
             </table>
           </div>
-        </div>
+        </TableScrollBox>
       </div>
     </EvalPanel>
   );
@@ -266,7 +291,7 @@ export function PerClassMetricsPanel({
 }) {
   return (
     <EvalPanel title="Per-class metrics">
-      <div className="mt-3 w-full overflow-x-auto">
+      <TableScrollBox label={caption} className="mt-3">
         <table className="w-full min-w-[320px] text-xs">
           <caption className="sr-only">{caption}</caption>
           <thead>
@@ -326,7 +351,7 @@ export function PerClassMetricsPanel({
             })}
           </tbody>
         </table>
-      </div>
+      </TableScrollBox>
     </EvalPanel>
   );
 }
