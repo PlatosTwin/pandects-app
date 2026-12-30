@@ -7,7 +7,7 @@ trees and counts are cached per database by ``taxonomy_service``.
 
 from __future__ import annotations
 
-from flask import Response
+from flask import Response, abort
 from flask.views import MethodView
 from flask_smorest import Blueprint
 
@@ -24,6 +24,7 @@ from backend.schemas.public_api import (
 )
 
 TAXONOMY_TTL_SECONDS = taxonomy_service.TAXONOMY_TTL_SECONDS
+_STORAGE_UNAVAILABLE = "The release files are unavailable right now. Try again later."
 
 
 def register_reference_data_routes(
@@ -79,7 +80,8 @@ def register_reference_data_routes(
             summary="Retrieve clause taxonomy",
             description=(
                 "Returns the hierarchical Pandects clause taxonomy: nodes keyed by label, "
-                "each carrying its `id` (standard ID) and, below L3, its `children`."
+                "each carrying its `id` (standard ID). Nodes in the first two of the three levels "
+                "also carry their `children`."
             ),
         )
         @taxonomy_blp.response(
@@ -212,7 +214,10 @@ def register_reference_data_routes(
         )
         @dumps_blp.response(200, DumpEntrySchema(many=True))
         def get(self) -> list[dict[str, object]]:
-            return dumps.dump_list_cached(deps)
+            listing = dumps.dump_list_cached(deps)
+            if listing is None:
+                abort(503, description=_STORAGE_UNAVAILABLE)
+            return listing
 
     @changelog_blp.route("")
     class ChangelogResource(MethodView):
@@ -232,8 +237,11 @@ def register_reference_data_routes(
         @changelog_blp.arguments(ChangelogArgsSchema, location="query")
         @changelog_blp.response(200, ChangelogResponseSchema)
         def get(self, args: dict[str, object]) -> dict[str, object]:
-            return reference_data_service.changelog_response(
+            payload = reference_data_service.changelog_response(
                 deps, dump_sha256=args.get("dump_sha256"), since=args.get("since")
             )
+            if payload is None:
+                abort(503, description=_STORAGE_UNAVAILABLE)
+            return payload
 
     return taxonomy_blp, naics_blp, counsel_blp, dumps_blp, tax_clause_taxonomy_blp, changelog_blp

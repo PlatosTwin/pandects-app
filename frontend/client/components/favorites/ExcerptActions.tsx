@@ -23,8 +23,11 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
   pinAction?: ReactNode;
   openAction?: ReactNode;
   onDeleted?: () => void;
-  /** A note typed before the page knew that the passage was saved. `onKept` runs once this editor has it. */
-  pending?: { note: string; onKept: () => void };
+  /**
+   * A note typed before the page knew that the passage was saved. `sent` is the note of this
+   * person's own earlier save. `onKept` runs once this editor has the note.
+   */
+  pending?: { note: string; sent?: string | null; onKept: () => void };
 }) {
   const client = useQueryClient();
   const { deleteFavorite } = useFavorites();
@@ -32,14 +35,15 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
   const beside = useRef<HTMLElement>(null);
   const note = useNoteDraft(userId, fav);
   // The first read can find a saved passage while the user is typing.
-  // Keep both notes for review. Only an explicit save changes the favorite.
+  // Keep both notes for review, unless the saved one is an earlier text of
+  // the same note. Only an explicit save changes the favorite.
   const combined = useRef(false);
   useLayoutEffect(() => {
     if (!pending || combined.current || note.saving) return;
     combined.current = true;
     if (pending.note.trim()) {
       const prior = note.draft?.text ?? fav.note;
-      note.edit(prior ? `${prior}\n\n${pending.note}` : pending.note);
+      note.edit(prior && prior !== pending.sent ? `${prior}\n\n${pending.note}` : pending.note);
     }
     pending.onKept();
   }, [pending, note, fav.note]);

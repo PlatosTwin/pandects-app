@@ -10,6 +10,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { ClauseTypeTree } from "@/lib/clause-types";
 import { DraftOwnerContext } from "@/hooks/use-draft-owner";
+import { formatTaxonomyTreeText } from "@/lib/taxonomy-export";
+import { buildTaxonomyEntries } from "@/lib/taxonomy-search";
 
 const useTaxonomyMock = vi.fn();
 const useTaxonomyCountsMock = vi.fn();
@@ -97,6 +99,24 @@ function taxonomyPage(path: string, owner: number) {
 }
 
 describe("Taxonomy page", () => {
+  it("shows a group without types as a group, with no search that finds nothing", async () => {
+    const covenants = {
+      id: "ma.nav.covenants",
+      children: {
+        Governance: { id: "ma.nav.covenants.governance", children: { "D&O": { id: "ma.dando" } } },
+        "Tax Matters": { id: "ma.nav.covenants.tax" },
+      },
+    };
+    renderPage({ taxonomyTree: { "Other Covenants": covenants }, isLoading: false }, "/taxonomy?node=ma.nav.covenants.tax");
+    expect(await screen.findByText("1 category · 2 groups · 1 type")).toBeTruthy();
+    const panel = within(await screen.findByRole("dialog"));
+    expect(panel.getByText("Group")).toBeTruthy();
+    expect(panel.queryByRole("link", { name: "Find in search" })).toBeNull();
+    const sideLinks = () => screen.queryAllByRole("link", { name: /^Find .* in search$/, hidden: true }).map((link) => link.getAttribute("aria-label"));
+    await waitFor(() => expect(sideLinks()).toEqual(["Find D&O in search"]), { timeout: 4000 });
+    expect(formatTaxonomyTreeText(buildTaxonomyEntries({ "Other Covenants": covenants }))).toContain("Tax Matters [ma.nav.covenants.tax] (0 types)");
+  });
+
   it("forgets a local filter when another account takes over", () => {
     const page = renderPage();
     fireEvent.click(screen.getByRole("radio", { name: "Tile" }));

@@ -4,7 +4,7 @@
  * a rejected keyword with a generic 422, so the query bar checks these first
  * and explains the problem inline.
  */
-import { foldText } from "@/lib/normalized-matches";
+import { typedText } from "@/lib/normalized-matches";
 import type { TextMatchMode } from "@shared/search";
 
 export const MAX_KEYWORD_CHARS = 256;
@@ -20,7 +20,7 @@ const STOPWORDS = new Set([
   "this", "to", "und", "was", "what", "when", "where", "who", "will", "with", "www",
 ]);
 
-const TERM_RE = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*\*?/gu;
+const TERM_RE = /[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*\*?/gu;
 const ALNUM_RE = /[\p{L}\p{N}]/u;
 
 export const TEXT_MATCH_MODE_LABELS: Record<TextMatchMode, string> = {
@@ -32,12 +32,12 @@ export const TEXT_MATCH_MODE_LABELS: Record<TextMatchMode, string> = {
 /** The common word that a prefix also matches: "with" for "wit*". The index holds none. */
 function coveredStopword(term: string): string | undefined {
   if (!term.endsWith("*")) return undefined;
-  const stem = term.slice(0, -1).split(/['’]/u).at(-1) ?? "";
+  const stem = term.slice(0, -1).split("'").at(-1) ?? "";
   return Array.from(STOPWORDS).find((word) => word.startsWith(stem));
 }
 
 function isIndexedTerm(term: string): boolean {
-  const parts = term.split(/['’]/u);
+  const parts = term.split("'");
   if (coveredStopword(term)) parts.pop();
   return parts.some(
     (part) => Array.from(part.replace(/\*$/, "")).length >= MIN_PREFIX_CHARS && !STOPWORDS.has(part),
@@ -62,7 +62,7 @@ export function validateKeywordQuery(raw: string, mode: TextMatchMode): string |
       return "Use * only at the end of a word, for example indemnif*.";
     }
   }
-  const terms: string[] = foldText(normalized).match(TERM_RE) ?? [];
+  const terms: string[] = typedText(normalized).match(TERM_RE) ?? [];
   if (terms.length === 0) return "Include at least one letter or number.";
   if (terms.length > MAX_TERMS) return `Use at most ${MAX_TERMS} words.`;
   const prefixTerms = terms.filter((term) => term.endsWith("*"));

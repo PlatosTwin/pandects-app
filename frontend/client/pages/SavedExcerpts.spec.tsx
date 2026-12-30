@@ -235,6 +235,17 @@ describe("Saved excerpts", () => {
     expect(screen.getByRole("link", { name: "Open passage" }).getAttribute("href")).toContain("focusSectionUuid=s1");
   });
 
+  it("keeps an excerpt of an agreement that is no longer available, without links to it", async () => {
+    vi.mocked(fetchAgreementMetadataBatch).mockResolvedValueOnce({ a1: null });
+    renderPage();
+    expect(await screen.findByText("This agreement is no longer available.")).toBeTruthy();
+    expect(screen.getByRole("blockquote").textContent).toBe(quote);
+    expect(screen.queryByRole("link", { name: "Open passage" })).toBeNull();
+    expect(screen.queryByTitle("Go to saved passage")).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit note" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove" })).toBeTruthy();
+  });
+
   it("keeps the full text out of the source URL, copies only the quote and searches locally", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText } });

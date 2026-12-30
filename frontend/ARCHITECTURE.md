@@ -52,6 +52,7 @@ A browser drops focus to the document when the control that holds it goes away o
 - A control that removes itself takes `ref={returnFocusTo(...)}`, `ref={returnFocusToNeighbor}` or `ref={returnFocusToSection}` from `client/lib/restore-focus.ts`.
 - A button that starts a save is a `FocusableButton`.
 - A part of a page that turns `inert` while it loads uses `client/hooks/use-focus-through-loading.ts`.
+- `client/lib/clear-focus.ts` scrolls the page when Tab reaches a control behind a sticky bar. It reads the real bars, so a new bar needs no setup. Do not add `scroll-padding`: it would add to every `scroll-margin` and jump.
 
 ## Contracts
 

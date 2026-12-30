@@ -10,6 +10,7 @@ import { setSessionToken } from "@/lib/auth-session";
 import { authSessionTransport } from "@/lib/auth-transport";
 import type { McpTokenResult } from "@/lib/auth-api";
 import { navigateToMcpTokenResult } from "@/lib/mcp-token-result";
+import { forgetResetReturn } from "@/lib/reset-return";
 
 interface SessionCheck {
   nextPath: string;
@@ -52,6 +53,8 @@ export function useFinishSession() {
       if (!payload.session_token) throw new Error("Missing session token.");
       setSessionToken(payload.session_token);
     }
+    // A person who asked for a password reset can still sign in without it.
+    forgetResetReturn();
     return verify(safeNextPath(payload.next_path));
   }, [verify]);
 

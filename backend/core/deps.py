@@ -112,6 +112,10 @@ class SendSignupNotificationEmailProtocol(Protocol):
     ) -> None: ...
 
 
+class SendWelcomeEmailProtocol(Protocol):
+    def __call__(self, *, to_email: str, full_name: str | None = None) -> None: ...
+
+
 class SendFlagNotificationEmailProtocol(Protocol):
     def __call__(
         self,
@@ -269,6 +273,7 @@ class AuthDeps:
     _safe_next_path: Callable[[str | None], str | None]
     _send_flag_notification_email: SendFlagNotificationEmailProtocol
     _send_signup_notification_email: SendSignupNotificationEmailProtocol
+    _send_welcome_email: SendWelcomeEmailProtocol
     _set_auth_cookies: SetAuthCookiesProtocol
     _set_csrf_cookie: SetCsrfCookieProtocol
     _status_response: StatusResponseProtocol

@@ -308,8 +308,8 @@ class FilterOptionsResponseSchema(Schema):
     acquirers = _option_list("Distinct acquirer names.")
     target_counsels = _option_list("Distinct target counsel names.")
     acquirer_counsels = _option_list("Distinct acquirer counsel names.")
-    target_industries = _option_list("Distinct target NAICS codes.")
-    acquirer_industries = _option_list("Distinct acquirer NAICS codes.")
+    target_industries = _option_list("Distinct target NAICS codes, with the two-digit sector of each.")
+    acquirer_industries = _option_list("Distinct acquirer NAICS codes, with the two-digit sector of each.")
     industry_labels = fields.Dict(
         keys=fields.Str(),
         values=fields.Str(),

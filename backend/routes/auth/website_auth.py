@@ -416,7 +416,7 @@ class WebsiteAuthService:
         provider's answer was checked. A password reset after it wins.
         """
         deps = self.deps
-        action, user = identity_links.resolve_user_from_external_identity(
+        action, user, opened = identity_links.resolve_user_from_external_identity(
             deps, external_identity=external_identity, email_proven=email_proven
         )
         self.refuse_sign_in_older_than_reset(user=user, proven_since=proof_started_at)
@@ -427,12 +427,18 @@ class WebsiteAuthService:
         signup_last_name = claims.get("family_name") if isinstance(claims, dict) else None
         signup_full_name = identity_links.full_name_from_parts(signup_first_name, signup_last_name)
         signup_provider = notification_provider or provider_name
-        if not deps._user_has_current_legal_acceptances(user_id=user.id):
-            deps.db.session.commit()
+
+        def _send_emails() -> None:
             if action == "register":
                 self._send_signup_notification(
                     user=user, provider=signup_provider, full_name=signup_full_name
                 )
+            if opened:
+                deps._send_welcome_email(to_email=user.email, full_name=signup_full_name)
+
+        if not deps._user_has_current_legal_acceptances(user_id=user.id):
+            deps.db.session.commit()
+            _send_emails()
             return self.pending_website_auth_response(
                 user=user,
                 next_path=next_path,
@@ -443,10 +449,7 @@ class WebsiteAuthService:
 
         deps._record_signon_event(user_id=user.id, provider=provider_name, action=action)
         resp = self.auth_success_response(user=user, next_path=next_path)
-        if action == "register":
-            self._send_signup_notification(
-                user=user, provider=signup_provider, full_name=signup_full_name
-            )
+        _send_emails()
         return resp
 
     # -- email verification ---------------------------------------------------
