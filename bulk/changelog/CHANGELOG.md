@@ -46,13 +46,15 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `taxonomy_labeled_agreements`, `section_taxonomy_labels`, `sections`, `latest_sections_search`, `latest_sections_search_standard_ids`, `xml`, `clauses`, `tax_clause_assignments`
 
-- **Data:** Deal details checked against their sources: 191 values changed in 155 agreements, and better sources in 826 more.
+- **Data:** Deal details checked against their sources: 1,382 values changed in 1,209 agreements, and better sources in 4,017 more.
 
-  We compared dates, prices and party details with the sources stored beside them and reviewed the cases that did not agree. We changed, filled or cleared 93 announcement dates, 47 closing dates, 30 price values (28 of them were empty), 3 deal statuses, and 18 values for purpose, industry, private equity ownership or public status.
+  We compared dates, prices and party details with the sources stored beside them and reviewed the cases that did not agree or that had only the agreement or an old quote as a source. We changed, filled or cleared 791 announcement dates, 77 closing dates, 477 price values (150 of them were empty), 10 deal statuses, and 27 values for purpose, industry, private equity ownership, public status or type of consideration.
 
-  A changed announcement date is the day a party first disclosed the signed agreement. When that disclosure was an SEC filing, it is the filing date. For an amended and restated agreement, it is the day that version was first disclosed. For a private target it can be later than the closing date. Four of the closing dates are now empty: for three of them no source gives the day, and one agreement was replaced by a later one that closed.
+  A changed announcement date is the earliest day on which we found that a party disclosed the signed agreement. When that disclosure was an SEC filing, it is the filing date, and a later filing counts when we found no earlier disclosure. Most of these dates moved one to seven days later, because the earlier value was the signing day. About 150 moved earlier, often because the earlier value was the filing day. For an amended and restated agreement, the date is the day that version was first disclosed. For a private target it can be later than the closing date. Five closing dates are now empty: for three of them no source that we found gives the day, one agreement was replaced by a later one that closed, and one was terminated.
 
-  We also replaced sources that were about another deal or an earlier event, and repaired or removed 67 links that were not usable addresses. Each new source in metadata_sources names the AI model that judged it.
+  For private targets, the cash part now includes assumed or repaid debt when the parties announced a price that includes debt and a source prints each other part or rules it out. Where no source does, the cash part stays as it was or empty, so the parts can add up to less than the total. Some totals, mostly for public targets, changed from the equity value to the value including debt that the parties announced. Other price values changed for several reasons. Some held the amount paid at closing and now hold the amount agreed at signing. Some used a wrong share count, for example one that included shares that receive nothing. For some public targets, the cash part included debt. In others, the amount that the parties printed replaced a computed one. The parts can add up to slightly more than the total when the parties announced a rounded total.
+
+  We also replaced about 2,200 older quotes for price values with a quote that prints the value, or each number it is computed from; the locator then shows the arithmetic. We replaced or removed sources that were about another deal or an earlier event, quotes that were not in the document, and links that were not usable addresses. Each new source in metadata_sources names the AI model that judged it.
 
   **Tables:** `agreements`
 
