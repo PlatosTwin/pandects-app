@@ -405,9 +405,14 @@ it.each([
   };
   const code = new Promise<{ default: typeof Text }>((resolve) => { load = () => resolve({ default: Text }); });
   const Late = lazy(() => code);
+  // Like the app's layout, this reads the session outside the part that still loads.
+  const Layout = ({ page: Page }: { page: ComponentType }) => {
+    useAuth();
+    return <Suspense fallback="Loading"><Page /></Suspense>;
+  };
   const page = (Page: ComponentType) => (
     <QueryClientProvider client={new QueryClient()}>
-      <AuthProvider><Suspense fallback="Loading"><Page /></Suspense></AuthProvider>
+      <AuthProvider><Layout page={Page} /></AuthProvider>
     </QueryClientProvider>
   );
   const container = document.createElement("div");
