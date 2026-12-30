@@ -139,6 +139,10 @@ class StatusResponseProtocol(Protocol):
     def __call__(self, status: str, *, code: int = 200) -> Response: ...
 
 
+class PendingLegalDocumentsProtocol(Protocol):
+    def __call__(self, *, user_id: str) -> list[dict[str, str | None]]: ...
+
+
 class UserHasCurrentLegalAcceptancesProtocol(Protocol):
     def __call__(self, *, user_id: str) -> bool: ...
 
@@ -269,6 +273,7 @@ class AuthDeps:
     _turnstile_enabled: Callable[[], bool]
     _require_turnstile_configured: Callable[[], None]
     _turnstile_site_key: Callable[[], str]
+    _pending_legal_documents: PendingLegalDocumentsProtocol
     _user_has_current_legal_acceptances: UserHasCurrentLegalAcceptancesProtocol
     _utc_now: Callable[[], datetime]
     _utc_today: Callable[[], date]
