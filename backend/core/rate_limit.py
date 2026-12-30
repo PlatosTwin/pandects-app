@@ -7,7 +7,8 @@ Three layers, all fixed one-minute windows held in process memory:
 - per-endpoint, per-IP limits for abuse-prone POSTs (sign-up, login, ...);
 - a per-account failure throttle with a back-off window, for password login
   (keyed on the email) and for the emailed-code confirm endpoints (keyed on
-  the identity-provider user id).
+  the identity-provider user id); requests that can send a verification email
+  use the same throttle, keyed on the email.
 
 Counts are local to each process: on a horizontally scaled deployment the
 effective limit is N times the per-process threshold.
@@ -68,6 +69,7 @@ ENDPOINT_RATE_LIMITS: dict[tuple[str, str], int] = {
     ("POST", "/v1/auth/password-reset/confirm"): 10,
     ("POST", "/v1/auth/email/verify/confirm"): 10,
     ("POST", "/v1/auth/email/verify/resend"): 5,
+    ("POST", "/v1/auth/zitadel/finalize"): 10,
     ("POST", "/v1/auth/oauth/register"): 10,
 }
 
@@ -75,8 +77,9 @@ ENDPOINT_RATE_LIMITS: dict[tuple[str, str], int] = {
 # an attacker can't spread guesses across many IPs against one account.
 # Password login keys on SHA-256(email), so plaintext addresses never sit in
 # process memory or logs. The code-confirm endpoints (email verification,
-# password reset) key on "code:<user id>" and share the same state, limit,
-# window and back-off.
+# password reset) key on "code:<user id>", and requests that can send a
+# verification email key on "mail:<SHA-256(email)>". All share the same state,
+# limit, window and back-off.
 account_login_failure_lock = Lock()
 account_login_failure_state: dict[str, dict[str, float | int]] = {}
 ACCOUNT_LOGIN_FAILURE_WINDOW_SECONDS = 15 * 60
@@ -327,6 +330,27 @@ def record_account_login_success(email_normalized: str) -> None:
     _clear_account_failures(account_login_key(email_normalized))
 
 
+def _abort_account_backoff(message: str, *, retry_after: int) -> None:
+    minutes = -(-retry_after // 60)
+    unit = "minute" if minutes == 1 else "minutes"
+    _abort_rate_limited(
+        f"{message} Please try again in {minutes} {unit}.", retry_after=retry_after
+    )
+
+
+def count_verification_mail_request(email_normalized: str) -> None:
+    """Count one request that can send a verification email, or refuse it with 429.
+
+    Callers that take an email from the request count every address, so a
+    refusal does not reveal whether an account exists.
+    """
+    key = f"mail:{account_login_key(email_normalized)}"
+    retry_after = _account_backoff_retry_after(key)
+    if retry_after is not None:
+        _abort_account_backoff("Too many attempts for this email.", retry_after=retry_after)
+    _record_account_failure(key)
+
+
 @contextmanager
 def account_code_attempt(user_id: str) -> Generator[None]:
     """Guard one emailed-code check against the identity provider for ``user_id``.
@@ -342,12 +366,7 @@ def account_code_attempt(user_id: str) -> Generator[None]:
     key = account_code_key(user_id)
     retry_after = _account_backoff_retry_after(key)
     if retry_after is not None:
-        minutes = -(-retry_after // 60)
-        unit = "minute" if minutes == 1 else "minutes"
-        _abort_rate_limited(
-            f"Too many failed attempts. Please try again in {minutes} {unit}.",
-            retry_after=retry_after,
-        )
+        _abort_account_backoff("Too many failed attempts.", retry_after=retry_after)
     try:
         yield
     except HTTPException as exc:

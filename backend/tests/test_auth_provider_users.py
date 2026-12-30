@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from backend.tests.support import env as env  # noqa: F401  (installs the env guard)
 
+from typing import Any
 from unittest.mock import patch
 
 from sqlalchemy.exc import OperationalError
@@ -13,6 +14,7 @@ from backend.core.errors import REMOTE_ERROR_ID_ATTR
 from backend.core.runtime_utils import utc_now
 from backend.extensions import db
 from backend.models.auth import AuthExternalSubject, AuthUser
+from backend.tests.support.app_case import reset_runtime_state
 from backend.tests.support.auth_flow_case import EMAIL, AuthFlowTestCase, Browser
 from backend.tests.support.fake_zitadel import ISSUER
 
@@ -273,3 +275,58 @@ class ProviderUserTests(AuthFlowTestCase):
         self.assertEqual(self.finish(browser, browser.sign_in_with_google(email="Victim@Example.COM")), EMAIL)
         user = self.zitadel.users.popitem()[1]
         self.assertEqual((user.login_name, user.email), (EMAIL, EMAIL))
+
+    # -- how many verification emails one address can get ----------------------------------
+
+    def _assert_limited(self, res: Any) -> None:
+        self.assertEqual((res.status_code, res.get_json()["error"]), (429, "rate_limited"))
+        self.assertEqual(
+            res.get_json()["message"],
+            "Too many attempts for this email. Please try again in 15 minutes.",
+        )
+        self.assertGreater(int(res.headers["Retry-After"]), 0)
+
+    def test_one_terms_cookie_cannot_send_many_emails(self) -> None:
+        browser = Browser(self)
+        self.assertEqual(browser.sign_up(_FIRST_PASSWORD).get_json()["status"], "legal_required")
+        cookie = browser.client.get_cookie("pdcts_zitadel_pending", path="/v1/auth/zitadel/finalize")
+        assert cookie is not None
+
+        answers: list[Any] = []
+        for _ in range(12):
+            replay = Browser(self)  # each one from another address
+            replay.client.set_cookie(cookie.key, cookie.value, path="/v1/auth/zitadel/finalize")
+            answers.append(replay.accept_terms())
+
+        self._assert_limited(answers[-1])
+        # The sign-up counted as the first of eight.
+        self.assertEqual(len(self.zitadel.outbox), 7)
+
+    def test_the_email_limit_does_not_tell_whether_an_account_exists(self) -> None:
+        with self.app.app_context():
+            db.session.add(AuthUser(email="open@example.com", email_verified_at=utc_now()))
+            db.session.add(AuthUser(email="pending@example.com"))
+            db.session.commit()
+        for path in ("/v1/auth/email/verify/resend", "/v1/auth/signup/password"):
+            for email in ("nobody@example.com", "open@example.com", "pending@example.com"):
+                with self.subTest(path=path, email=email):
+                    reset_runtime_state()
+                    body: dict[str, object] = {"email": email}
+                    if "signup" in path:
+                        body["password"] = _FIRST_PASSWORD
+                    for _ in range(8):
+                        self.assertEqual(Browser(self).post(path, body).status_code, 200)
+                    self._assert_limited(Browser(self).post(path, body))
+                    # Letter case makes no difference, and another address is free.
+                    self._assert_limited(Browser(self).post(path, {**body, "email": email.upper()}))
+                    free = Browser(self).post(path, {**body, "email": "free@example.com"})
+                    self.assertEqual(free.status_code, 200)
+
+    def test_the_email_limit_leaves_sign_in_alone(self) -> None:
+        browser = Browser(self)
+        opened = browser.open_link(browser.sign_up_and_get_email(_FIRST_PASSWORD))
+        self.assertEqual(self.finish(browser, opened), EMAIL)
+        for _ in range(8):
+            _ = Browser(self).post("/v1/auth/email/verify/resend", {"email": EMAIL})
+        self._assert_limited(Browser(self).post("/v1/auth/email/verify/resend", {"email": EMAIL}))
+        self.assert_only_password(_FIRST_PASSWORD, fail=())

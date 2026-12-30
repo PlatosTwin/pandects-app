@@ -144,6 +144,7 @@ class ConfirmEndpointRateLimitTests(unittest.TestCase):
                 ("POST", "/v1/auth/password-reset/confirm"): 10,
                 ("POST", "/v1/auth/email/verify/confirm"): 10,
                 ("POST", "/v1/auth/email/verify/resend"): 5,
+                ("POST", "/v1/auth/zitadel/finalize"): 10,
                 ("POST", "/v1/auth/oauth/register"): 10,
             },
         )

@@ -611,6 +611,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                 )
             deps._ensure_current_legal_acceptances(user_id=user.id, checked_at=checked_at)
             if user.email_verified_at is None:
+                deps._count_verification_mail_request(user.email)
                 if not website_auth.send_email_verification_for_user(user=user):
                     abort(
                         400,
@@ -695,6 +696,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         if not deps._is_email_like(email):
             abort(400, description="Enter a valid email address.")
 
+        deps._count_verification_mail_request(email)
         return website_auth.password_signup(
             email=email,
             password=password,
@@ -752,6 +754,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         # Always respond with the same shape regardless of whether the account
         # exists or is already verified. Distinguishing those states would let an
         # unauthenticated caller enumerate registered emails.
+        deps._count_verification_mail_request(email)
         website_auth.resend_email_verification(email=email)
 
         resp = make_response(
