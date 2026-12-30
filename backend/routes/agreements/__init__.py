@@ -171,7 +171,8 @@ def register_agreements_routes(
                 "at least one of its latest sections matches them all; `match_count` counts those "
                 "sections and `matched_sections` previews the first three in document order "
                 "(with `text_query`, each snippet is centered on the match and `matched_terms` "
-                "lists the matched text). Every row includes the full agreement metadata."
+                "lists the matched text). `text_query` searches section bodies, not headings. "
+                "Every row includes the full agreement metadata."
             ),
         )
         @agreement_search_blp.arguments(AgreementSearchArgsSchema, location="query")

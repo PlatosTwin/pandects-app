@@ -2717,7 +2717,7 @@
         ],
         "operationId": "searchAgreements",
         "summary": "Search agreements with matched section previews",
-        "description": "Searches agreements with the same structured filters as `/v1/sections`, including taxonomy IDs and `text_query`, and returns one row per agreement. With `standard_id`, `section_uuid`, or `text_query`, an agreement matches when at least one of its latest sections matches them all; `match_count` counts those sections and `matched_sections` previews the first three in document order (with `text_query`, each snippet is centered on the match and `matched_terms` lists the matched text). Every row includes the full agreement metadata."
+        "description": "Searches agreements with the same structured filters as `/v1/sections`, including taxonomy IDs and `text_query`, and returns one row per agreement. With `standard_id`, `section_uuid`, or `text_query`, an agreement matches when at least one of its latest sections matches them all; `match_count` counts those sections and `matched_sections` previews the first three in document order (with `text_query`, each snippet is centered on the match and `matched_terms` lists the matched text). `text_query` searches section bodies, not headings. Every row includes the full agreement metadata."
       }
     },
     "/v1/taxonomy": {
