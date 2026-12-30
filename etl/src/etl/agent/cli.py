@@ -319,6 +319,15 @@ def _cmd_taxonomy(args: argparse.Namespace) -> int:
     return EXIT_ABORTED if aborted else code
 
 
+def _cmd_companies(args: argparse.Namespace) -> int:
+    """Recompute the company tables from the agreements."""
+    from etl.agent.companies import run_load
+
+    runtime = build_runtime("companies_load", env_file=args.env_file, quiet=args.quiet)
+    result = run_load(runtime, dry_run=not args.apply, wait_lock_seconds=args.wait_lock, emit=_emit)
+    return finish(result, result_path=args.result, ok=True)
+
+
 def build_parser() -> argparse.ArgumentParser:
     from etl.agent.steps import STEPS
 
@@ -432,6 +441,19 @@ def build_parser() -> argparse.ArgumentParser:
     _ = taxonomy.add_argument("--wait-lock", type=int, default=0, help="seconds to wait for the writer lock")
     add_common_arguments(taxonomy)
     taxonomy.set_defaults(handler=_cmd_taxonomy)
+
+    companies = commands.add_parser(
+        "companies",
+        help="link each agreement's target and acquirer to a standard company",
+        description="`companies load` recomputes the company and agreement_company tables from the "
+        + "agreements, using the filer's SEC CIK where its name is a party's name. It is a dry run "
+        + "without --apply.",
+    )
+    _ = companies.add_argument("action", choices=["load"])
+    _ = companies.add_argument("--apply", action="store_true", help="write; the default is a dry run")
+    _ = companies.add_argument("--wait-lock", type=int, default=0, help="seconds to wait for the writer lock")
+    add_common_arguments(companies)
+    companies.set_defaults(handler=_cmd_companies)
 
     refresh = commands.add_parser(
         "refresh", help="recompute the gating flags and summary data (table-wide)"

@@ -59,6 +59,7 @@ function Harness({ target, xref = {} }: { target: ReaderOutlineNode; xref?: Part
         onFollowXref={() => {}}
         onFollowOutline={() => {}}
         onGoToAnchor={() => {}}
+        claimFocus={() => false}
       />
     </MemoryRouter>
   );
