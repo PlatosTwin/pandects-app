@@ -1579,7 +1579,7 @@ describe("AgreementReader saved positions", () => {
     window.scrollY = y;
     fireEvent.scroll(window);
   };
-  const settle = () => act(() => new Promise<void>(resolve => { setTimeout(resolve, 350); }));
+  const settle = (ms = 350) => act(() => new Promise<void>(resolve => { setTimeout(resolve, ms); }));
 
   it("goes Back to the citing link when a sign-in changes the reader index", async () => {
     const tops = layOut();
@@ -1712,9 +1712,65 @@ describe("AgreementReader saved positions", () => {
       await documentRendered();
       await settle();
       fireEvent.click(linkTo("Section 5.2"));
-      await settle();
+      await settle(1100);
       expect(window.location.hash).toBe("#s5.2(c)");
       expect(window.history.state.usr).toMatchObject({ readerJump: "s5.2(c)", readerY: TOPS["s52/1"] - LANDING_OFFSET });
+    });
+
+    it("saves rarely while scroll keys or buttons are held, and at once before the reader leaves", async () => {
+      layOut();
+      render(page());
+      await documentRendered();
+      await settle();
+      vi.useFakeTimers();
+      try {
+        vi.advanceTimersByTime(60_000);
+        const write = vi.spyOn(window.history, "replaceState");
+        const step = (y: number, act: () => void) => {
+          scrollBy(y);
+          act();
+          vi.advanceTimersByTime(33);
+        };
+        for (let i = 0; i < 900; i++) step(200 + i, () => fireEvent.keyDown(document.body, { key: "ArrowDown", repeat: i > 0 }));
+        expect(write.mock.calls.length).toBeLessThanOrEqual(1);
+
+        // Pauses let each wait run out, and a held Enter clicks its button again and again.
+        write.mockClear();
+        for (let i = 0; i < 90; i++) step(200 + i, () => vi.advanceTimersByTime(300));
+        for (let i = 0; i < 90; i++) step(200 + i, () => fireEvent.click(document.body));
+        expect(write.mock.calls.length).toBeLessThanOrEqual(40);
+
+        vi.advanceTimersByTime(60_000);
+        for (const leave of [
+          () => fireEvent.click(document.body),
+          () => fireEvent.keyDown(document.body, { key: "Enter" }),
+          () => fireEvent.keyDown(document.body, { key: "ArrowLeft", altKey: true }),
+          () => fireEvent(window, new Event("pagehide")),
+          () => fireEvent(document, new Event("visibilitychange")),
+        ]) {
+          scrollBy(window.scrollY + 10);
+          leave();
+          expect(window.history.state.usr.readerY).toBe(window.scrollY);
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("still follows a cross-reference when the browser refuses to write history", async () => {
+      layOut();
+      render(page());
+      await documentRendered();
+      await settle();
+      const refuse = () => { throw new DOMException("More than 100 times per 30 seconds", "SecurityError"); };
+      const refused = vi.spyOn(window.history, "replaceState").mockImplementation(refuse);
+      const pushed = vi.spyOn(window.history, "pushState").mockImplementation(refuse);
+      scrollBy(1500);
+      fireEvent.click(linkTo("Section 5.2"));
+      await waitFor(() => expect(window.scrollY).toBe(TOPS["s52/1"] - LANDING_OFFSET));
+      expect(refused).toHaveBeenCalled();
+      refused.mockRestore();
+      pushed.mockRestore();
     });
 
     it("never writes to the entry of another page", async () => {

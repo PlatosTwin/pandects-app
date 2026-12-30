@@ -7,8 +7,15 @@ import type { JumpFocus } from "./jump-focus";
 import { isReaderPlace, type ReaderPlace, type SavedPosition } from "./reader-place";
 import type { JumpOptions } from "./use-reader-jump";
 
-/** Text settles for this long before its position is saved. Safari limits history writes. */
+/** Text settles for this long before its position is saved. */
 const SAVE_DELAY_MS = 300;
+/**
+ * Safari refuses a page's history writes after 100 in 30 seconds, and then
+ * links stop working. Keep well below that, for the router needs some as well.
+ */
+const SAVE_GAP_MS = 1000;
+const SAVE_WINDOW_MS = 30_000;
+const MAX_SAVES = 30;
 
 /** History state the smart reader puts on entries it creates or leaves. */
 interface ReaderHistoryState extends Partial<SavedPosition> {
@@ -62,6 +69,12 @@ export function readHistoryState(state: unknown): ReaderHistoryState | null {
   return { ...state, readerPlace: placeFromOldSource(readerSource) };
 }
 
+/** Enter opens links. The others are the browser's keys for Back and Forward. */
+function mayLeave({ key, repeat, altKey, metaKey }: KeyboardEvent) {
+  if (repeat) return false;
+  return key === "Enter" || ((altKey || metaKey) && ["ArrowLeft", "ArrowRight", "[", "]"].includes(key));
+}
+
 /**
  * Save the position on the browser's own entry, so that it lives as long as the
  * entry does. A router navigation would render the document again. React Router
@@ -74,7 +87,7 @@ function saveOnEntry(key: string, position: SavedPosition) {
   try {
     window.history.replaceState({ ...entry, usr: { ...entry?.usr, ...position } }, "");
   } catch {
-    // Safari refuses more than 100 writes in 30 seconds. The next one will do.
+    // Refused, as Safari does after too many. The next one will do.
   }
 }
 
@@ -115,6 +128,8 @@ export function useReaderHistory({
   const handled = useRef<{ key: string; stale: boolean } | null>(null);
   const lastPosition = useRef<{ key: string; position: SavedPosition } | null>(null);
   const unsaved = useRef(false);
+  /** Times of the latest saves. */
+  const saves = useRef<number[]>([]);
   const usedBackButton = useRef(false);
   // A queued focus jump must yield to a position restored before the next frame.
   const restoredPositionRef = useRef(false);
@@ -136,10 +151,12 @@ export function useReaderHistory({
   useEffect(() => {
     if (!docReady) return;
     let timer: number | undefined;
+    const recentSaves = () => saves.current.filter((time) => time > Date.now() - SAVE_WINDOW_MS);
     const save = () => {
       window.clearTimeout(timer);
       timer = undefined;
       unsaved.current = false;
+      saves.current = [...recentSaves(), Date.now()];
       const position = currentPosition();
       if (!position) return;
       lastPosition.current = { key: location.key, position };
@@ -148,22 +165,28 @@ export function useReaderHistory({
     const onScroll = () => {
       unsaved.current = true;
       window.clearTimeout(timer);
-      timer = window.setTimeout(save, SAVE_DELAY_MS);
+      const recent = recentSaves();
+      const next = recent.length < MAX_SAVES
+        ? (recent.at(-1) ?? -Infinity) + SAVE_GAP_MS
+        : recent[0] + SAVE_WINDOW_MS;
+      timer = window.setTimeout(save, Math.max(SAVE_DELAY_MS, next - Date.now()));
     };
-    // Run before the click or key that leaves the page.
     const flush = () => { if (timer !== undefined) save(); };
+    // Run before the click or key that leaves the page. A held key repeats both.
+    const flushInput = () => { if (recentSaves().length < MAX_SAVES) flush(); };
+    const onKeyDown = (event: KeyboardEvent) => { if (mayLeave(event)) flushInput(); };
     // A jump scrolls before its own entry gets here.
     if (unsaved.current) onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("click", flush, true);
-    window.addEventListener("keydown", flush, true);
+    window.addEventListener("click", flushInput, true);
+    window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("pagehide", flush);
     document.addEventListener("visibilitychange", flush);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("click", flush, true);
-      window.removeEventListener("keydown", flush, true);
+      window.removeEventListener("click", flushInput, true);
+      window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("pagehide", flush);
       document.removeEventListener("visibilitychange", flush);
     };
@@ -177,22 +200,26 @@ export function useReaderHistory({
       const sourceKey = source.closest("[data-anchor]")?.getAttribute("data-anchor");
       const from = overlay && sourceKey ? nodeOfAnchor(overlay, sourceKey) : null;
       const here = { pathname: window.location.pathname, search: window.location.search };
-      navigate(
-        { ...here, hash: window.location.hash },
-        { replace: true, state: { ...historyState, ...currentPosition(source) } satisfies ReaderHistoryState },
-      );
-      navigate(
-        { ...here, hash },
-        {
-          state: {
-            readerJump: target,
-            readerBack: from
-              ? outlineNodeName(from)
-              // An entry of the printed table of contents has no text anchor.
-              : source.closest("[data-outline-id]") ? "Table of Contents" : undefined,
-          } satisfies ReaderHistoryState,
-        },
-      );
+      try {
+        navigate(
+          { ...here, hash: window.location.hash },
+          { replace: true, state: { ...historyState, ...currentPosition(source) } satisfies ReaderHistoryState },
+        );
+        navigate(
+          { ...here, hash },
+          {
+            state: {
+              readerJump: target,
+              readerBack: from
+                ? outlineNodeName(from)
+                // An entry of the printed table of contents has no text anchor.
+                : source.closest("[data-outline-id]") ? "Table of Contents" : undefined,
+            } satisfies ReaderHistoryState,
+          },
+        );
+      } catch {
+        // The browser refused the write. The jump still runs, without a step for Back.
+      }
     },
     [currentPosition, historyState, navigate, overlay],
   );
