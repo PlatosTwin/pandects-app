@@ -277,7 +277,10 @@ class SectionsArgsSchema(Schema):
         ),
         metadata={
             "description": (
-                "Literal section-text query that ignores case and accents. A single trailing `*` "
+                "Literal section-text query that ignores case and accents. It searches the body of "
+                "a section, not the article or section heading, so a section with the words only in "
+                "its heading does not match. To find a clause by its subject, filter by "
+                "`standard_id`, which returns labeled agreements only. A single trailing `*` "
                 "on a word enables prefix matching. Boolean-looking punctuation is "
                 "tokenized as literal separators rather than interpreted as operators."
             ),

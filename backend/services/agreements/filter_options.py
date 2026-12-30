@@ -3,18 +3,24 @@
 from __future__ import annotations
 
 import json
+import logging
+import time
 from typing import Any, cast
 
-from sqlalchemy import bindparam, func, text
+from sqlalchemy import Enum, bindparam, func, text
+from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.caching import current_dump_version_token, ttl_cached
 from backend.core.deps import AgreementsDeps
+from backend.core.text_search import searchable_form
+from backend.services.agreements.listing import served_agreements_query
 from backend.services.filtering import agreement_is_public_eligible_expr, escape_like_literal
 from backend.models.main_db import xml_latest_ok_filter
 from backend.services import taxonomy_service
 from backend.services.reference_labels import industry_labels_for
-from backend.core.runtime_utils import row_mapping_as_dict
+from backend.core.runtime_utils import row_mapping_as_dict, to_int
 
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Filter options
@@ -81,6 +87,23 @@ def filter_options_payload(deps: AgreementsDeps, requested_fields: tuple[str, ..
     if "clause_types" in requested_fields:
         payload["clause_types"] = clause_types_tree()
     return payload
+
+
+def filter_option_counts(deps: AgreementsDeps, fields: tuple[str, ...]) -> dict[str, int]:
+    """How many values each field of the filter-option summary has."""
+    rows = deps.db.session.execute(
+        text(
+            f"""
+            SELECT field_name, COUNT(*)
+            FROM {deps._schema_prefix()}agreement_filter_option_summary
+            WHERE field_name IN :field_names
+            GROUP BY field_name
+            """
+        ).bindparams(bindparam("field_names", expanding=True)),
+        {"field_names": list(fields)},
+    ).all()
+    counts = {cast(str, field_name): to_int(count) for field_name, count in rows}
+    return {field: counts.get(field, 0) for field in fields}
 
 
 def filter_option_values(
@@ -224,3 +247,112 @@ def _name_options(deps: AgreementsDeps, field_name: str) -> list[str]:
         .all()
     )
     return [cast(str, row[0]) for row in rows]
+
+
+# ---------------------------------------------------------------------------
+# Filter values that match nothing (MCP search notes)
+# ---------------------------------------------------------------------------
+
+COUNSEL_FILTER_FIELDS: tuple[str, ...] = ("target_counsel", "acquirer_counsel", "any_counsel")
+# The summary's name for each agreement column that is not an ENUM.
+_SUMMARY_FIELDS = {
+    "target": "targets",
+    "acquirer": "acquirers",
+    "target_industry": "target_industries",
+    "acquirer_industry": "acquirer_industries",
+}
+MAX_CHECKED_FILTER_VALUES = 100
+_FILTER_VALUE_CHECK_SECONDS = 2.0
+
+
+def _enum_form(value: str) -> str:
+    """Equal for two values that MariaDB finds equal: it ignores case, accents and trailing spaces."""
+    return searchable_form(value).rstrip(" ")
+
+
+def unknown_filter_values(deps: AgreementsDeps, values_by_field: dict[str, list[str]]) -> dict[str, list[str]]:
+    """The values of each filter field that no served agreement or law firm has.
+
+    Only the first ``MAX_CHECKED_FILTER_VALUES`` values of a field are checked. The answer
+    explains a search that is already done, so a check that fails or takes too long leaves
+    its fields out and does not raise.
+    """
+    agreements = deps.Agreements
+    unknown: dict[str, list[str]] = {}
+    lookups: list[tuple[str, str]] = []
+    for field, field_values in values_by_field.items():
+        values = field_values[:MAX_CHECKED_FILTER_VALUES]
+        column_type = None if field in COUNSEL_FILTER_FIELDS else getattr(agreements, field).type
+        if isinstance(column_type, Enum):
+            allowed = {_enum_form(value) for value in column_type.enums}
+            unknown[field] = [value for value in values if _enum_form(value) not in allowed]
+        else:
+            lookups.extend((field, value) for value in values)
+    if lookups:
+        try:
+            unknown.update(_unknown_lookup_values(deps, lookups))
+        except SQLAlchemyError:
+            # The failed statement leaves the session unusable, and the search still needs it.
+            deps.db.session.rollback()
+            logger.warning("unknown_filter_value_check_failed", exc_info=True)
+    return {field: unknown[field] for field in values_by_field if unknown.get(field)}
+
+
+def _unknown_lookup_values(deps: AgreementsDeps, lookups: list[tuple[str, str]]) -> dict[str, list[str]]:
+    deadline = time.monotonic() + _FILTER_VALUE_CHECK_SECONDS
+    unknown: dict[str, list[str]] = {}
+    for field, value in _values_without_an_index_entry(deps, lookups, deadline):
+        unknown.setdefault(field, []).append(value)
+    return {
+        field: values if field in COUNSEL_FILTER_FIELDS else _values_without_an_agreement(deps, field, values, deadline)
+        for field, values in unknown.items()
+    }
+
+
+def _time_left(deadline: float) -> dict[str, float]:
+    # MariaDB reads a limit of 0 as no limit.
+    return {"max_statement_time": max(0.05, round(deadline - time.monotonic(), 2))}
+
+
+def _values_without_an_index_entry(
+    deps: AgreementsDeps, lookups: list[tuple[str, str]], deadline: float
+) -> list[tuple[str, str]]:
+    """The values that the filter-option summary and the firm list do not hold.
+
+    One EXISTS per value lets the database compare as the search does.
+    """
+    prefix = deps._schema_prefix()
+    checks: list[str] = []
+    for index, (field, _) in enumerate(lookups):
+        if field in COUNSEL_FILTER_FIELDS:
+            source = f"{prefix}counsel WHERE canonical_name = :value_{index}"
+        else:
+            # A field that the summary does not have finds no row here.
+            source = (
+                f"{prefix}agreement_filter_option_summary "
+                f"WHERE field_name = '{_SUMMARY_FIELDS.get(field, field)}' AND option_value = :value_{index}"
+            )
+        checks.append(f"EXISTS (SELECT 1 FROM {source})")
+    found = deps.db.session.execute(
+        text(f"SELECT {', '.join(checks)}"),
+        {f"value_{index}": value for index, (_, value) in enumerate(lookups)},
+        execution_options=_time_left(deadline),
+    ).one()
+    return [lookup for lookup, is_found in zip(lookups, found, strict=True) if not is_found]
+
+
+def _values_without_an_agreement(
+    deps: AgreementsDeps, field: str, values: list[str], deadline: float
+) -> list[str]:
+    """The values that no served agreement has. The summary lacks new values until its next refresh.
+
+    ``acquirer_industry`` has no index, so all the values share one read of the agreements.
+    """
+    column = getattr(deps.Agreements, field)
+    found = (
+        served_agreements_query(deps, *(func.max(column == value) for value in values))
+        .filter(column.in_(values))
+        .execution_options(**_time_left(deadline))
+        .one()
+    )
+    return [value for value, is_found in zip(values, found, strict=True) if not is_found]
