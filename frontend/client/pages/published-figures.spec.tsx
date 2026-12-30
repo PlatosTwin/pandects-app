@@ -46,7 +46,7 @@ it.each([
   ["Trends & analyses", TrendsAnalyses, 1],
 ] as const)("%s keeps the published figures when the API does not answer", async (_name, Page, notes) => {
   open(Page);
-  await vi.waitFor(() => expect(screen.getAllByText(/The latest figures did not load/)).toHaveLength(notes));
+  await vi.waitFor(() => expect(screen.getAllByText(/The latest (figures|totals) did not load/)).toHaveLength(notes));
   expect(screen.queryByRole("alert")).toBeNull();
   expect(document.querySelectorAll("tbody tr").length).toBeGreaterThan(20);
   expect(document.body.textContent).toMatch(/These are from the \w+ \d+, 2\d{3} release/);
@@ -60,7 +60,7 @@ it("keeps the totals of the About page", async () => {
 
 it("keeps the chart control, and repeats every failed request with one press", async () => {
   open(AgreementIndex);
-  await vi.waitFor(() => expect(screen.getAllByText(/The latest figures did not load/)).toHaveLength(3));
+  await vi.waitFor(() => expect(screen.getAllByText(/The latest (figures|totals) did not load/)).toHaveLength(3));
   expect(screen.getByLabelText("Deal type chart mode")).toBeTruthy();
   const paths = () => vi.mocked(fetch).mock.calls.map(([url]) => new URL(String(url instanceof Request ? url.url : url)).pathname);
   const first = new Set(paths());
@@ -138,8 +138,30 @@ it.each([
 ])("shows the same built-in Agreement index after %s", async (_name, answer) => {
   vi.mocked(fetch).mockImplementation(answer);
   open(AgreementIndex);
-  await vi.waitFor(() => expect(screen.getAllByText(/The latest figures did not load/)).toHaveLength(3));
+  await vi.waitFor(() => expect(screen.getAllByText(/The latest (figures|totals) did not load/)).toHaveLength(3));
   expect(screen.queryByText("Something went wrong")).toBeNull();
   expect(within(screen.getByRole("region", { name: "Dataset totals" })).queryByText("—")).toBeNull();
   expect(screen.getByLabelText("Deal type chart mode")).toBeTruthy();
+});
+
+const LANDING_CALLS = {
+  "agreements-deal-types-summary": ["agreement counts", "These are", { years: [{ year: 2026, deal_type: "merger", count: 5 }] }],
+  dumps: ["download size", "This is", [{ timestamp: "latest", sql: "https://bulk.pandects.org/dumps/latest.sql.gz", size_bytes: 5e9 }]],
+  changelog: ["release list", "This is", { releases: [{ version: "2027-01-02", dump_key: "dumps/x.sql.gz", dump_sha256: "x", stats: {} }] }],
+} as const;
+type LandingCall = keyof typeof LANDING_CALLS;
+const landingCall = (request: RequestInfo | URL) =>
+  new URL(String(request instanceof Request ? request.url : request)).pathname.split("/").pop() as LandingCall;
+
+it.each(Object.keys(LANDING_CALLS) as LandingCall[])("names only the old part of the front page when %s fails alone", async (failed) => {
+  vi.mocked(fetch).mockImplementation(async (request) => {
+    const call = landingCall(request);
+    if (call === failed) throw new TypeError("Failed to fetch");
+    return Response.json(LANDING_CALLS[call][2]);
+  });
+  open(Landing);
+  const [part, these] = LANDING_CALLS[failed];
+  expect(await screen.findByText(new RegExp(`^The latest ${part} did not load. ${these} from the \\w+ \\d+, 2\\d{3} release.$`))).toBeTruthy();
+  expect(screen.getAllByText(/did not load/)).toHaveLength(1);
+  expect(screen.getAllByRole("button", { name: "Try again" })).toHaveLength(1);
 });

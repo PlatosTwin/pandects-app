@@ -144,8 +144,10 @@ export function LandingPage({ example }: { example: ReactElement }) {
   const lostDumps = Boolean(dumpsError) && liveDumps.length === 0;
   const dumps = lostDumps ? publishedDumps ?? [] : liveDumps;
   // The release built into the page stands in for each answer that did not come.
-  const outdated = published
-    && ((deals.error && !deals.data) || lostDumps || (changelog.isError && !changelog.data));
+  const parts = (deals: unknown, dumps: unknown, releases: unknown) => published
+    ? [!!deals && "agreement counts", !!dumps && "download size", !!releases && "release list"]
+    : [];
+  const failed = parts(deals.error && !deals.data, lostDumps, changelog.isError && !changelog.data);
   // Store the filing year across refreshes. A null cutoff follows the newest year.
   const [cutoff, setCutoff] = useState<number | null>(null);
   const points = deals.data ? filingYearTotals(deals.data.years) : published?.filingYears ?? [];
@@ -206,7 +208,7 @@ export function LandingPage({ example }: { example: ReactElement }) {
               <span className="landing-placeholder" aria-hidden="true" />
             )}
           </div>
-          {outdated && <div className="pt-4"><PublishedFiguresNote /></div>}
+          {failed.some(Boolean) && <div className="pt-4"><PublishedFiguresNote parts={failed} /></div>}
         </div>
         <DataAccess size={dumps[0]?.size_bytes} loading={loadingDumps} />
       </SplitIntro>
