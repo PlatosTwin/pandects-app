@@ -320,8 +320,10 @@ function SectionGroup({ group, props, savedBySection }: {
   );
 }
 
-function SectionResults({ props, saved = NO_SAVES }: { props: SearchResultsTableProps; saved?: readonly Favorite[] }) {
+// One component with and without a user, so the rows stay as they are when the user becomes known.
+export function SearchResultsTable(props: SearchResultsTableProps) {
   const { searchResults, startPosition, matchMode = "phrase", highlightPattern } = props;
+  const { data: saved = NO_SAVES } = useSavedExcerpts(props.userId);
   const groups = useMemo(
     () => groupSectionResults(searchResults, startPosition, matchMode === "phrase" ? highlightPattern : null),
     [searchResults, startPosition, matchMode, highlightPattern],
@@ -345,15 +347,4 @@ function SectionResults({ props, saved = NO_SAVES }: { props: SearchResultsTable
       ))}
     </ul>
   );
-}
-
-function PersonalResults({ userId, props }: { userId: string; props: SearchResultsTableProps }) {
-  const { data } = useSavedExcerpts(userId);
-  return <SectionResults props={props} saved={data} />;
-}
-
-export function SearchResultsTable(props: SearchResultsTableProps) {
-  return props.userId
-    ? <PersonalResults userId={props.userId} props={props} />
-    : <SectionResults props={props} />;
 }
