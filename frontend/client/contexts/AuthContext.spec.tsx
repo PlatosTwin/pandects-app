@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { lazy, Suspense, useEffect, type ComponentType, type ReactNode } from "react";
+import { renderToString } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { BrowserRouter, Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
@@ -302,9 +303,10 @@ it("loads all data again when another tab signs in after the first check failed"
   expect(client.getQueryData(["agreement"])).toBeUndefined();
 });
 
-it("leaves a failed check after a sign-in to the sign-in page", async () => {
+it("leaves a failed check after a sign-in to the sign-in page, and checks again on another page", async () => {
   vi.useFakeTimers();
-  api.fetchMe.mockRejectedValueOnce(guest).mockRejectedValueOnce(offline);
+  history.replaceState(null, "", "/login");
+  api.fetchMe.mockRejectedValueOnce(guest).mockRejectedValueOnce(offline).mockResolvedValue({ user });
   const { result } = session();
   await settle();
   await act(async () => { await expect(result.current.refresh()).rejects.toBe(offline); });
@@ -312,6 +314,119 @@ it("leaves a failed check after a sign-in to the sign-in page", async () => {
   await act(async () => returnToTab());
   expect(result.current.status).toBe("unavailable");
   expect(api.fetchMe).toHaveBeenCalledTimes(2);
+  history.replaceState(null, "", "/");
+  await settle(1_000);
+  await act(async () => returnToTab());
+  expect(result.current.user).toEqual(user);
+});
+
+/** A check that takes as long as a real one, so React commits the states between. */
+const answerLater = (error: Error) => () => new Promise((_, reject) => { setTimeout(() => reject(error), 200); });
+const steps = async (ms: number) => { for (let at = 0; at < ms; at += 100) await settle(100); };
+
+it.each([
+  ["signed out", guest],
+  ["unknown", offline],
+])("makes one timed check after another tab signs in during an outage, when this tab was %s", async (_, first) => {
+  vi.useFakeTimers();
+  api.fetchMe.mockImplementationOnce(answerLater(first))
+    .mockImplementation(answerLater(new ApiError({ status: 503, message: "Down" })));
+  const alerts = vi.fn();
+  function Alert() {
+    const { status } = useAuth();
+    useEffect(() => { if (status === "unavailable") alerts(); }, [status]);
+    return null;
+  }
+  render(<QueryClientProvider client={new QueryClient()}><AuthProvider><Alert /></AuthProvider></QueryClientProvider>);
+  await steps(1_000);
+  alerts.mockClear();
+  act(() => changeTab());
+  await steps(60_000);
+  expect(api.fetchMe).toHaveBeenCalledTimes(3);
+  expect(alerts.mock.calls.length).toBeLessThanOrEqual(1);
+});
+
+it("makes one timed check after a check on online fails, and no more", async () => {
+  vi.useFakeTimers();
+  api.fetchMe.mockImplementation(answerLater(offline));
+  session();
+  await steps(20_000);
+  expect(api.fetchMe).toHaveBeenCalledTimes(2);
+  act(() => { window.dispatchEvent(new Event("online")); });
+  await steps(1_000);
+  expect(api.fetchMe).toHaveBeenCalledTimes(3);
+  await steps(120_000);
+  expect(api.fetchMe).toHaveBeenCalledTimes(4);
+  await steps(1_000);
+  act(returnToTab);
+  await steps(120_000);
+  expect(api.fetchMe).toHaveBeenCalledTimes(5);
+});
+
+it.each([
+  ["a member", () => Promise.resolve({ user }), "preview"],
+  ["signed out", () => Promise.reject(guest), "full"],
+])("drops the old text of a restored page whose first check failed, once the answer is %s", async (_, answer, text) => {
+  vi.useFakeTimers();
+  api.fetchMe.mockRejectedValue(offline);
+  const { client } = session();
+  await settle();
+  client.setQueryDefaults(["agreement"], { meta: { dependsOnAccess: true } });
+  await client.fetchQuery({ queryKey: ["agreement"], queryFn: () => text });
+  api.fetchMe.mockImplementation(answer);
+  await act(async () => { window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); });
+  expect(client.getQueryData(["agreement"])).toBeUndefined();
+});
+
+it("loads the text again, and keeps the place, when the page's own retry says signed out", async () => {
+  vi.useFakeTimers();
+  api.fetchMe.mockRejectedValueOnce(offline).mockRejectedValue(guest);
+  const texts: string[] = [];
+  const read = vi.fn().mockResolvedValueOnce("full").mockResolvedValue("preview");
+  function Page() {
+    texts.push(String(useQuery({ queryKey: ["text"], queryFn: read, meta: { dependsOnAccess: true } }).data));
+    return null;
+  }
+  render(<QueryClientProvider client={new QueryClient()}><AuthProvider><Page /></AuthProvider></QueryClientProvider>);
+  await settle(10);
+  await act(async () => returnToTab());
+  await settle(10);
+  expect([...new Set(texts)]).toEqual(["undefined", "full", "preview"]);
+  expect(texts.lastIndexOf("undefined")).toBeLessThan(texts.indexOf("full"));
+});
+
+it.each([
+  ["a member", () => Promise.resolve({ user }), "u1"],
+  ["signed out", () => Promise.reject(guest), "anonymous"],
+  ["another failure", () => Promise.reject(offline), "unavailable"],
+])("keeps the server HTML of a page that still loads when its own retry answers (%s)", async (_, answer, state) => {
+  api.fetchMe.mockRejectedValueOnce(offline).mockImplementation(answer);
+  let load!: () => void;
+  let seen = "";
+  const Text = () => {
+    const { user: current, status } = useAuth();
+    useEffect(() => { seen = current?.id ?? status; });
+    return <output>Text to read</output>;
+  };
+  const code = new Promise<{ default: typeof Text }>((resolve) => { load = () => resolve({ default: Text }); });
+  const Late = lazy(() => code);
+  const page = (Page: ComponentType) => (
+    <QueryClientProvider client={new QueryClient()}>
+      <AuthProvider><Suspense fallback="Loading"><Page /></Suspense></AuthProvider>
+    </QueryClientProvider>
+  );
+  const container = document.createElement("div");
+  container.innerHTML = renderToString(page(Text));
+  document.body.append(container);
+  const served = container.querySelector("output");
+  render(page(Late), { container, hydrate: true });
+  await act(async () => {});
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+  expect(api.fetchMe).toHaveBeenCalledTimes(2);
+  expect(container.textContent).toBe("Text to read");
+  await act(async () => load());
+  expect(container.querySelector("output")).toBe(served);
+  expect(seen).toBe(state);
 });
 
 it("keeps the protected URL on a temporary failure and retries only the session check", async () => {
