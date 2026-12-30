@@ -73,8 +73,8 @@ it.each([[1, "1 agreement"], [2, "2 agreements"]] as const)("reports %i agreemen
 });
 
 it("tells a screen reader which page of results is shown", () => {
-  const status = (page: number, totalPages: number) => {
-    renderPanel([], LABELS, false, { totalCount: 80, resultsLength: 25, currentPage: page, totalPages });
+  const status = (page: number, totalPages: number, overrides: Partial<SearchResultsPanelProps> = {}) => {
+    renderPanel([], LABELS, false, { totalCount: 80, resultsLength: 25, currentPage: page, totalPages, ...overrides });
     const text = screen.getByRole("status").textContent;
     cleanup();
     return text;
@@ -82,6 +82,8 @@ it("tells a screen reader which page of results is shown", () => {
   expect(status(1, 4)).toBe("80 sections, page 1");
   expect(status(2, 4)).toBe("80 sections, page 2");
   expect(status(1, 1)).toBe("80 sections");
+  // The rows still belong to the earlier page.
+  expect(status(1, 4, { isSearching: true, isSlow: true, resultsStale: true })).toBe("Still searching…");
 });
 
 it("keeps full-result CSV export available on phones even with a row selected", async () => {

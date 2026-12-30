@@ -210,7 +210,7 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
             <span>
               {status}
               {/* The count is the same on every page. Without this, a live region stays silent. */}
-              {showRows && props.totalPages > 1 ? <span className="sr-only">, page {props.currentPage}</span> : null}
+              {showRows && status === count && props.totalPages > 1 ? <span className="sr-only">, page {props.currentPage}</span> : null}
             </span>
           </p>
           <div className="hidden min-w-0 flex-1 xl:block">{props.chips}</div>
