@@ -1082,7 +1082,7 @@
     {
       "name": "search_sections",
       "title": "Search clause sections",
-      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "required_scopes": [
         "sections:search"
       ],
@@ -1333,37 +1333,37 @@
     },
     {
       "tool": "search_sections",
-      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "do_not_use_for": "Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections."
     },
     {
       "tool": "search_sections",
-      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "do_not_use_for": "Do not treat a missing taxonomy hit as proof that an agreement lacks the clause: labels cover part of the agreements. Check with text_query."
     },
     {
       "tool": "search_sections",
-      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "do_not_use_for": "Do not assume taxonomy hits are always canonical for the user concept; inspect interpretation notes, and the concept_notes section of get_server_capabilities, first."
     },
     {
       "tool": "search_sections",
-      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "do_not_use_for": "Do not treat literal text search as semantic search: use suggest_clause_families for concepts and text_query for words or phrases that should actually appear in the clause."
     },
     {
       "tool": "search_sections",
-      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "do_not_use_for": "Do not pass raw boolean-search operators, leading wildcards, or infix wildcards. Choose text_match_mode and use only a trailing * for word-prefix matching."
     },
     {
       "tool": "search_sections",
-      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "do_not_use_for": "Do not follow this tool with get_section_snippets_batch for sections it just returned; pass include_snippet=true instead and save the round-trip."
     },
     {
       "tool": "search_sections",
-      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "do_not_use_for": "Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for the corpus-wide total_agreement_count. If the distinct count times out, this field can be absent even when total_count is exact."
     },
     {
@@ -2187,7 +2187,7 @@
         "sections:search"
       ],
       "pagination": "page",
-      "selection_hint": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "selection_hint": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "negative_guidance": [
         "Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections.",
         "Do not treat a missing taxonomy hit as proof that an agreement lacks the clause: labels cover part of the agreements. Check with text_query.",
@@ -2605,7 +2605,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Terms used to centre each snippet, as in get_section_snippet. Only applies when include_snippet is true."
+            "description": "Terms to center each snippet on, as in get_section_snippet. Without them, a snippet centers on text_query, or with standard_id alone on the words that the label rests on. Only applies when include_snippet is true."
           },
           "snippet_max_chars": {
             "type": "integer",

@@ -437,6 +437,21 @@ class McpFixtureCase(MainDbTestCase):
                 )
                 conn.execute(
                     text(
+                        "CREATE TABLE IF NOT EXISTS section_taxonomy_labels ("
+                        "section_uuid TEXT NOT NULL, concept_id TEXT NOT NULL, quote TEXT NULL, superseded_by TEXT NULL)"
+                    )
+                )
+                conn.execute(
+                    text(
+                        "INSERT INTO section_taxonomy_labels (section_uuid, concept_id, quote, superseded_by) VALUES "
+                        "('00000000-0000-0000-0000-000000000003', '2.1', 'any  effect, except', NULL), "
+                        "('00000000-0000-0000-0000-000000000003', '2.1.1', 'participants in the Industry', NULL), "
+                        "('00000000-0000-0000-0000-000000000003', '2.1.1', 'Material Adverse Effect means', 'wave2'), "
+                        "('00000000-0000-0000-0000-000000000004', '2.1.1', 'words of another text', NULL)"
+                    )
+                )
+                conn.execute(
+                    text(
                         "INSERT INTO clauses (clause_uuid, agreement_uuid, section_uuid, xml_version, module, clause_order, "
                         "anchor_label, start_char, end_char, clause_text, source_method, context_type) VALUES "
                         "('clause-a1-1', 'a1', '00000000-0000-0000-0000-000000000001', 1, 'tax', 1, "
@@ -3540,6 +3555,58 @@ class McpTests(McpFixtureCase):
                 "notes": [],
             },
         }
+
+    def test_a_label_search_centers_each_snippet_on_the_words_behind_the_label(self):
+        def search(arguments: dict[str, object]) -> tuple[dict[str, dict[str, Any]], list[str]]:
+            payload = self._call_tool(
+                "search_sections", {"include_snippet": True, "snippet_max_chars": 120, **arguments}
+            ).get_json()["result"]["structuredContent"]
+            return {row["agreement_uuid"]: row for row in payload["results"]}, payload["interpretation"]["notes"]
+
+        rows, notes = search({"standard_id": ["2.1.1"]})
+        # The words are spelled as in the section. A replaced label has no say.
+        self.assertEqual(rows["a1"]["matched_terms"], ["participants in the industry"])
+        self.assertIn("participants in the industry", rows["a1"]["snippet"])
+        self.assertTrue(rows["a1"]["snippet"].startswith("..."))
+        # Words that the section does not have leave its start, and a note says so.
+        self.assertEqual(rows["a2"]["matched_terms"], [])
+        self.assertTrue(rows["a2"]["snippet"].startswith("Material Adverse Effect excludes"))
+        self.assertTrue(any("the start of its section" in note and "snippet_focus_terms" in note for note in notes))
+
+        # A parent label finds its descendants, and matched_terms names only what the snippet shows.
+        rows, notes = search({"standard_id": ["2.1"], "agreement_uuid": "a1"})
+        self.assertEqual(rows["a1"]["matched_terms"], ["any effect except"])
+        self.assertIn("any effect except", rows["a1"]["snippet"])
+        self.assertFalse(any("the start of its section" in note for note in notes))
+
+        # An explicit focus or a text query decides alone.
+        for arguments, expected in (
+            ({"snippet_focus_terms": ["reasonable"]}, ["reasonable"]),
+            ({"text_query": "best efforts"}, ["best efforts"]),
+        ):
+            with (
+                self.subTest(arguments=arguments),
+                patch("backend.mcp.tools.handlers.run_sections", return_value=self._text_search_service_response()),
+                patch("backend.mcp.tools.handlers.label_quotes") as quotes,
+            ):
+                rows, _ = search({"standard_id": ["2.1.1"], "text_match_mode": "phrase", **arguments})
+                self.assertEqual([row["matched_terms"] for row in rows.values()], [expected])
+                quotes.assert_not_called()
+
+    def test_a_label_search_answers_when_the_label_words_cannot_be_read(self):
+        def drop_or_restore(drop: bool) -> None:
+            names = ("section_taxonomy_labels", "section_taxonomy_labels_away")
+            old, new = names if drop else reversed(names)
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text(f"ALTER TABLE {old} RENAME TO {new}"))
+
+        drop_or_restore(True)
+        self.addCleanup(drop_or_restore, False)
+        with self.assertLogs("backend.services.taxonomy_service", level="WARNING"):
+            res = self._call_tool("search_sections", {"standard_id": ["2.1"], "include_snippet": True})
+        payload = res.get_json()["result"]["structuredContent"]
+        self.assertEqual(len(payload["results"]), 2)
+        self.assertTrue(all(row["snippet"] and not row["matched_terms"] for row in payload["results"]))
 
     def test_search_sections_text_query_focuses_snippet_and_preserves_exact_agreement_count(self):
         service_response = self._text_search_service_response()

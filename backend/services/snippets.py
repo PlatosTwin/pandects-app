@@ -116,6 +116,19 @@ def text_match_snippet(
     return _matched_excerpt(text_content, [(pattern, None) for pattern in patterns], max_chars)
 
 
+def quoted_snippet(text_content: str, *, quotes: list[str], max_chars: int) -> tuple[str, list[str]]:
+    """Excerpt centered on words quoted from the text, plus the quotes that it shows, as the text has them.
+
+    A quote can differ from the text in case, accents, punctuation, and spacing.
+    """
+    patterns = [
+        re.compile(rf"(?<!\w){body}(?!\w)", re.IGNORECASE)
+        for quote in quotes
+        if (body := r"\W+".join(map(re.escape, re.findall(r"\w+", searchable_form(quote)))))
+    ]
+    return _matched_excerpt(text_content, [(pattern, None) for pattern in patterns], max_chars, shown_only=True)
+
+
 def _closest_hits(text: str, patterns: list[re.Pattern[str]], reach: int) -> dict[int, tuple[int, int]]:
     """One hit for each pattern in the first place where the most patterns occur together.
 
@@ -150,7 +163,11 @@ def _closest_hits(text: str, patterns: list[re.Pattern[str]], reach: int) -> dic
 
 
 def _matched_excerpt(
-    text_content: str, patterns: list[tuple[re.Pattern[str], str | None]], max_chars: int
+    text_content: str,
+    patterns: list[tuple[re.Pattern[str], str | None]],
+    max_chars: int,
+    *,
+    shown_only: bool = False,
 ) -> tuple[str, list[str]]:
     cleaned_text = unicodedata.normalize("NFC", _WHITESPACE_RE.sub(" ", text_content).strip())
     if cleaned_text == "":
@@ -170,6 +187,8 @@ def _matched_excerpt(
     starts: list[int] = []
     matched_terms: list[str] = []
     for index, (_, label, first_span) in enumerate(found):
+        if shown_only and index not in closest:
+            continue
         # Name the hit that the excerpt shows. Another spelling can come first elsewhere.
         start, end = closest.get(index, first_span)
         if remap:
@@ -187,6 +206,7 @@ def _matched_excerpt(
 __all__ = [
     "extract_text_from_xml",
     "focused_snippet",
+    "quoted_snippet",
     "strip_xml_snippet",
     "text_match_patterns",
     "text_match_snippet",

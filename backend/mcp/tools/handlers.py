@@ -118,9 +118,10 @@ from backend.services.reference_labels import (
 )
 from backend.services.redaction import redact_agreement_xml
 from backend.services.sections_service import SectionIndexUnavailable, run_sections
-from backend.services.snippets import text_match_patterns, text_match_snippet
+from backend.services.snippets import quoted_snippet, text_match_patterns, text_match_snippet
 from backend.services.taxonomy_service import (
     TAXONOMY_COVERAGE_NOTE,
+    label_quotes,
     labeled_agreement_uuids,
     names_tax_representation,
     taxonomy_total_note,
@@ -1347,17 +1348,32 @@ def _search_sections(
     )
     results = cast(list[dict[str, object]], response.get("results", []))
 
+    interpretation = cast(dict[str, object], response["interpretation"])
+    notes = cast(list[str], interpretation["notes"])
+    requested_standard_ids = [v for v in cast(list[str], parsed_args["standard_id"]) if v]
+
     # Snippets require source XML; derive them before optional XML is dropped.
     if include_snippet:
         patterns = (
             text_match_patterns(text_query, parsed_args["text_match_mode"])
             if text_query and not snippet_focus_terms else None
         )
+        quotes: dict[str, list[str]] | None = None
+        if requested_standard_ids and patterns is None and not snippet_focus_terms:
+            found = {sid for item in results for sid in cast(list[str], item["standard_id"])}
+            quotes = label_quotes(
+                [cast(str, item["section_uuid"]) for item in results],
+                found.intersection(expand_taxonomy_standard_ids_cached(tuple(sorted(set(requested_standard_ids))))),
+            )
         for item in results:
             xml_text = _extract_text_from_xml(item.get("xml"))
             if patterns is not None:
                 snippet, matched_terms = text_match_snippet(
                     xml_text, patterns=patterns, max_chars=snippet_max_chars
+                )
+            elif quotes is not None:
+                snippet, matched_terms = quoted_snippet(
+                    xml_text, quotes=quotes.get(cast(str, item["section_uuid"]), []), max_chars=snippet_max_chars
                 )
             else:
                 snippet, matched_terms = _focused_snippet(
@@ -1369,6 +1385,11 @@ def _search_sections(
             monetary_values, monetary_values_truncated = _extract_monetary_values_with_truncation(xml_text)
             item["monetary_values"] = monetary_values
             item["monetary_values_truncated"] = monetary_values_truncated
+        if quotes is not None and any(not item["matched_terms"] for item in results):
+            notes.append(
+                "A snippet with empty matched_terms is the start of its section: the words that the label rests "
+                "on were not found there. Pass snippet_focus_terms to see another part."
+            )
 
     if not include_xml:
         for item in results:
@@ -1392,9 +1413,6 @@ def _search_sections(
     if "unique_agreement_count" in response:
         response["page_unique_agreement_count"] = response.pop("unique_agreement_count")
 
-    interpretation = cast(dict[str, object], response["interpretation"])
-    notes = cast(list[str], interpretation["notes"])
-    requested_standard_ids = [v for v in cast(list[str], parsed_args["standard_id"]) if v]
     if requested_standard_ids:
         _, unrecognized_standard_ids = _partition_known_standard_ids(
             agreements_deps, requested_standard_ids

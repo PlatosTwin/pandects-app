@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-126 changes: 2 breaking, 54 notable, 70 minor.
+127 changes: 2 breaking, 55 notable, 70 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
 | API | 1 | 21 | 23 | 45 |
-| MCP | 1 | 23 | 32 | 56 |
+| MCP | 1 | 24 | 32 | 57 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -36,7 +36,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (54)
+### Notable (55)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -243,6 +243,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** search_agreements finds a company by the start of any word in its name.
 
   query matched only the start of a target or acquirer name, so "Kroger" and "Boeing" returned nothing for The Kroger Co. and The Boeing Co., and a buyer that was second in a list of names was missed. The query now also ignores accents, punctuation, and the difference between "and" and "&", "Company" and "Co.". Every earlier match stays. A note gives the number of matching names, and an empty answer says that it does not prove that there is no such deal and what to try next.
+
+- **MCP:** search_sections centers a snippet on the words that the label rests on.
+
+  With standard_id, include_snippet=true, and no text_query or snippet_focus_terms, each snippet was the start of its section, which often does not name the subject: no snippet of 50 for ma.mae.definition named a material adverse effect. The snippet now shows the quoted words that support the label, and matched_terms holds them. If a section does not have them, the snippet stays the start of the section, and a note says so. An explicit snippet_focus_terms or a text_query works as before.
 
 - **Docs:** Distinguish sponsor control of a target from the role of a private equity buyer.
 

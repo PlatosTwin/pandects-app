@@ -51,8 +51,9 @@ class McpSectionsArgsSchema(SectionsArgsSchema):
         load_default=list,
         metadata={
             "description": (
-                "Terms used to centre each snippet, as in get_section_snippet. Only "
-                "applies when include_snippet is true."
+                "Terms to center each snippet on, as in get_section_snippet. Without them, a "
+                "snippet centers on text_query, or with standard_id alone on the words that "
+                "the label rests on. Only applies when include_snippet is true."
             ),
         },
     )
