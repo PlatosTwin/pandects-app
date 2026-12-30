@@ -9,9 +9,11 @@ import { buildAgreementHref, parseAgreementOrigin } from "@/lib/agreement-links"
 import { fireEvent, render, screen } from "@testing-library/react";
 import { AgreementReader } from "@/components/AgreementReader";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
+import { Toaster } from "@/components/ui/toaster";
 import { useAgreementQuery, useReaderIndex } from "@/hooks/use-agreement";
 import { useAuth } from "@/hooks/use-auth";
 import { ApiError } from "@/lib/api/client";
+import { patchFavorite } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
 import { useSearchState } from "@/pages/search/use-search-state";
 import { loadRecentSearches } from "@/pages/search/search-ui";
@@ -27,6 +29,7 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   sessionStorage.clear();
+  history.replaceState(null, "", "/");
   vi.unstubAllGlobals();
   vi.resetAllMocks();
 });
@@ -264,6 +267,73 @@ it("rechecks an expired session on a private read but leaves transient failures 
   await act(async () => { await expect(failedRead(401)).rejects.toThrow(); });
   expect(result.current.status).toBe("anonymous");
   expect(result.current.user).toBeNull();
+});
+
+async function pageWithRefusedWrite() {
+  api.fetchMe.mockResolvedValueOnce({ user });
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "unauthorized", message: "Sign in." }, { status: 401 })));
+  history.replaceState(null, "", "/favorites?tab=notes#n1");
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AuthProvider>
+        <MemoryRouter initialEntries={["/favorites"]}>
+          <Routes>
+            <Route path="/favorites" element={<ProtectedRoute><input aria-label="Note" /></ProtectedRoute>} />
+            <Route path="/login" element={<p>Login page</p>} />
+          </Routes>
+        </MemoryRouter>
+        <Toaster />
+      </AuthProvider>
+    </QueryClientProvider>,
+  );
+  await act(async () => {});
+  const note = screen.getByLabelText("Note");
+  fireEvent.change(note, { target: { value: "unsaved" } });
+  return {
+    note,
+    write: () => act(async () => { await expect(patchFavorite("f", { note: "unsaved" })).rejects.toThrow(); }),
+  };
+}
+
+it.each(["u1", "u2"])("keeps the page and its text after a write finds the session ended, for its owner only (%s)", async (next) => {
+  const { note, write } = await pageWithRefusedWrite();
+  api.fetchMe.mockRejectedValue(new ApiError({ status: 401, message: "Expired" }));
+  await write();
+  expect(screen.queryByText("Login page")).toBeNull();
+  expect(screen.getByLabelText("Note")).toBe(note);
+  expect(note).toHaveProperty("value", "unsaved");
+  expect(screen.getByText("Your session ended")).toBeTruthy();
+  const signIn = screen.getByRole("link", { name: /Sign in again/ });
+  expect(signIn.getAttribute("href")).toBe("/login?next=%2Ffavorites%3Ftab%3Dnotes%23n1");
+  expect(signIn.getAttribute("target")).toBe("_blank");
+  // A restored page or a second failed save must not discard the text either.
+  await act(async () => { window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); });
+  await write();
+  expect(screen.getByLabelText("Note")).toBe(note);
+
+  api.fetchMe.mockResolvedValue({ user: { ...user, id: next } });
+  await act(async () => changeTab());
+  expect(screen.getByLabelText("Note")).toHaveProperty("value", next === "u1" ? "unsaved" : "");
+  expect(screen.queryByText("Your session ended")).toBeNull();
+});
+
+it.each([503, 200])("keeps the account when a write is refused but the session check answers %s", async (status) => {
+  const { note, write } = await pageWithRefusedWrite();
+  if (status === 200) api.fetchMe.mockResolvedValue({ user });
+  else api.fetchMe.mockRejectedValue(new ApiError({ status, message: "Down" }));
+  await write();
+  expect(screen.getByLabelText("Note")).toBe(note);
+  expect(screen.queryByText("Your session ended")).toBeNull();
+  expect(api.fetchMe).toHaveBeenCalledTimes(2);
+});
+
+it("clears a kept page when another tab signs out", async () => {
+  const { write } = await pageWithRefusedWrite();
+  api.fetchMe.mockRejectedValue(new ApiError({ status: 401, message: "Expired" }));
+  await write();
+  await act(async () => changeTab("logout"));
+  expect(screen.getByText("Login page")).toBeTruthy();
+  expect(screen.queryByText("Your session ended")).toBeNull();
 });
 
 it.each(["sign out", "delete account"])("refreshes the agreement and index after %s", async (action) => {
