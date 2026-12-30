@@ -37,6 +37,8 @@ const ISSUE_OPTIONS = [
   "Something else",
 ] as const;
 
+const MAX_MESSAGE_LENGTH = 2000;
+
 interface FlagAsInaccurateButtonProps {
   source: FlagInaccurateSource;
   agreement_uuid: string;
@@ -248,13 +250,22 @@ function IssueReport({
               <Label htmlFor={textareaId} className="sr-only">
                 Issue description
               </Label>
-              <Textarea
-                id={textareaId}
-                disabled={submitting}
-                placeholder="Describe the issue..."
-                value={draft.message}
-                onChange={(event) => editDraft({ message: event.target.value })}
-              />
+              <div>
+                <Textarea
+                  id={textareaId}
+                  disabled={submitting}
+                  placeholder="Describe the issue..."
+                  value={draft.message}
+                  maxLength={MAX_MESSAGE_LENGTH}
+                  onChange={(event) => editDraft({ message: event.target.value })}
+                />
+                {/* The browser cuts a long paste without a word. */}
+                <div role="status" className="text-sm text-muted-foreground">
+                  {draft.message.length >= MAX_MESSAGE_LENGTH && (
+                    <p className="mt-2">This field holds 2,000 characters. Longer text is cut.</p>
+                  )}
+                </div>
+              </div>
             </div>
             <div className="flex items-center gap-2">
               <Checkbox

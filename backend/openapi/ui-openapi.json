@@ -364,7 +364,7 @@
           {
             "in": "query",
             "name": "target_industry",
-            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error.",
+            "description": "NAICS codes of the target's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -379,7 +379,7 @@
           {
             "in": "query",
             "name": "acquirer_industry",
-            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error.",
+            "description": "NAICS codes of the acquirer's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -562,7 +562,7 @@
           {
             "in": "query",
             "name": "text_query",
-            "description": "Literal section-text query that ignores case and accents. It searches the body of a section, not the article or section heading, so a section with the words only in its heading does not match. To find a clause by its subject, filter by `standard_id`, which returns labeled agreements only. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators.",
+            "description": "Literal section-text query that ignores case, accents, and whether quotes and apostrophes are straight or curly. It searches the body of a section, not the article or section heading, so a section with the words only in its heading does not match. To find a clause by its subject, filter by `standard_id`, which returns labeled agreements only. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators.",
             "schema": {
               "type": "string",
               "default": null,
@@ -1069,7 +1069,7 @@
           {
             "in": "query",
             "name": "target_industry",
-            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error.",
+            "description": "NAICS codes of the target's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1084,7 +1084,7 @@
           {
             "in": "query",
             "name": "acquirer_industry",
-            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error.",
+            "description": "NAICS codes of the acquirer's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1866,7 +1866,7 @@
           {
             "in": "query",
             "name": "target_industry",
-            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error.",
+            "description": "NAICS codes of the target's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1881,7 +1881,7 @@
           {
             "in": "query",
             "name": "acquirer_industry",
-            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error.",
+            "description": "NAICS codes of the acquirer's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2488,7 +2488,7 @@
           {
             "in": "query",
             "name": "target_industry",
-            "description": "NAICS code of the target's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error.",
+            "description": "NAICS codes of the target's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2503,7 +2503,7 @@
           {
             "in": "query",
             "name": "acquirer_industry",
-            "description": "NAICS code of the acquirer's industry, not its name. A sector code, such as 62, also matches its subsectors. `GET /v1/naics` lists the codes (MCP: `get_naics_catalog`). A code that no agreement has matches nothing and gives no error.",
+            "description": "NAICS codes of the acquirer's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2639,7 +2639,7 @@
           {
             "in": "query",
             "name": "text_query",
-            "description": "Literal section-text query that ignores case and accents. It searches the body of a section, not the article or section heading, so a section with the words only in its heading does not match. To find a clause by its subject, filter by `standard_id`, which returns labeled agreements only. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators.",
+            "description": "Literal section-text query that ignores case, accents, and whether quotes and apostrophes are straight or curly. It searches the body of a section, not the article or section heading, so a section with the words only in its heading does not match. To find a clause by its subject, filter by `standard_id`, which returns labeled agreements only. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators.",
             "schema": {
               "type": "string",
               "default": null,
@@ -8596,14 +8596,14 @@
           },
           "target_industries": {
             "type": "array",
-            "description": "Distinct target NAICS codes.",
+            "description": "Distinct target NAICS codes, with the two-digit sector of each.",
             "items": {
               "type": "string"
             }
           },
           "acquirer_industries": {
             "type": "array",
-            "description": "Distinct acquirer NAICS codes.",
+            "description": "Distinct acquirer NAICS codes, with the two-digit sector of each.",
             "items": {
               "type": "string"
             }

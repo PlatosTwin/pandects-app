@@ -13,7 +13,7 @@ import { ColorPicker } from "@/components/favorites/ColorPicker";
 import { TagPill } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { CatalogStatus } from "./CatalogStatus";
-import { isNameSubmitKey } from "./helpers";
+import { isNameSubmitKey, MAX_TAG_NAME_LENGTH } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/api/client";
 import { type TagColor } from "@/lib/favorites-api";
@@ -129,6 +129,7 @@ export function BulkTagActions({
             aria-label="New bulk tag name"
             placeholder="Tag name"
             value={newName}
+            maxLength={MAX_TAG_NAME_LENGTH}
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => {
               if (isNameSubmitKey(e)) {

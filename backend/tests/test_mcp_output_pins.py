@@ -135,7 +135,11 @@ class McpOutputPinTests(mcp_fixture.McpFixtureCase):
         """Guards against pins that pass because the fixture returned nothing."""
         expected = cast(dict[str, dict[str, object]], json.loads(PINS_PATH.read_text()))
         industries = expected["filter_options_industries"]
-        self.assertEqual(industries["industry_labels"], {"111": "Crop Production", "1112": "Agriculture, Forestry, Fishing and Hunting"})
+        self.assertEqual(industries["industry_labels"], {
+            "11": "Agriculture, Forestry, Fishing and Hunting",
+            "111": "Crop Production",
+            "1112": "Agriculture, Forestry, Fishing and Hunting",
+        })
         a5 = expected["get_agreement_a5"]
         self.assertEqual(a5["acquirer_industry_label"], "Agriculture, Forestry, Fishing and Hunting")
         self.assertEqual(len(cast(list[object], expected["list_default"]["results"])), 3)

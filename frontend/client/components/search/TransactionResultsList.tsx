@@ -14,7 +14,7 @@ import { formatIndustry } from "@/lib/naics";
 import { PE_LABELS } from "@/lib/private-equity";
 import { cn } from "@/lib/utils";
 import type { TransactionSearchResult } from "@shared/transactions";
-import { Highlight, literalTermsPattern } from "@/pages/search/Highlight";
+import { Highlight } from "@/pages/search/Highlight";
 import { cleanSnippet } from "@/pages/search/search-ui";
 
 export interface TransactionResultsListProps {
@@ -35,7 +35,6 @@ export interface TransactionResultsListProps {
   /** Clicking the active column reverses the sort. */
   onSort: (field: SortField) => void;
   density?: ResultsDensity;
-  /** Fallback highlight when a result carries no `matched_terms`. */
   highlightPattern?: RegExp | null;
 }
 
@@ -124,7 +123,6 @@ function DealDetails({
   props: TransactionResultsListProps;
   onPhone: boolean;
 }) {
-  const pattern = (terms?: string[]) => literalTermsPattern(terms) ?? props.highlightPattern ?? null;
   const showPanel = props.showMatches;
   const actions = (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-border/60 md:border-t md:pt-3">
@@ -206,7 +204,7 @@ function DealDetails({
                         ) : null}
                         {section.snippet ? (
                           <p className="mt-1.5 text-sm leading-relaxed text-foreground/90">
-                            <Highlight text={cleanSnippet(section.snippet)} pattern={pattern(section.matched_terms)} />
+                            <Highlight text={cleanSnippet(section.snippet)} pattern={props.highlightPattern ?? null} />
                           </p>
                         ) : null}
                       </li>

@@ -42,6 +42,35 @@ it("announces the option that Enter selects, from the first letter on", async ()
   await waitFor(() => expect(announced()).toBeNull());
 });
 
+it("finds a firm by the usual forms of its name", async () => {
+  const firms = ["Latham & Watkins", "O’Melveny & Myers", "Paul, Weiss, Rifkind, Wharton & Garrison", "Gómez-Acebo & Pombo"];
+  const { input } = await openFilter({ options: firms });
+  for (const [query, firm] of [
+    ["Latham and Watkins", firms[0]], ["Latham & Watkins LLP", firms[0]], ["O'Melveny", firms[1]],
+    ["Paul Weiss", firms[2]], ["Paul Weiss L.L.P.", firms[2]], ["gomez acebo", firms[3]],
+  ]) {
+    fireEvent.change(input, { target: { value: query } });
+    await waitFor(() => expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([firm]));
+  }
+});
+
+it("does not match the letters of an “and” that the list prints as “&”", async () => {
+  const firms = [
+    "Advokatfirman Hammarskiöld & Co", "Ropes & Gray", "Shea Nerland Calnan",
+    "Shumaker, Loop & Kendrick", "Skadden, Arps, Slate, Meagher & Flom", "Sullivan & Cromwell",
+    "Wagner Kirkman Blaine Klomparens & Youmans",
+  ];
+  const { input } = await openFilter({ options: firms });
+  const shown = () => screen.getAllByRole("option").map((option) => option.textContent);
+  fireEvent.change(input, { target: { value: "S&C" } });
+  await waitFor(() => expect(shown()[0]).toBe("Sullivan & Cromwell"));
+  expect(shown()).not.toContain("Shea Nerland Calnan");
+  for (const [query, firm] of [["Skadden", firms[4]], ["Ropes and Gray", firms[1]]]) {
+    fireEvent.change(input, { target: { value: query } });
+    await waitFor(() => expect(shown()).toEqual([firm]));
+  }
+});
+
 it("announces the first name that loads from the server", async () => {
   const { input } = await openFilter({ options: [], asyncSearch: { loadOptions: async (query) => [`${query} Corp`, "Other"] } });
   fireEvent.change(input, { target: { value: "Acme" } });

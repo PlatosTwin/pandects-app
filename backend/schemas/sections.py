@@ -158,15 +158,17 @@ def deal_detail_list_field(column: str) -> fields.List[str]:
 
 
 def industry_list_field(side: DealSide) -> fields.List[str]:
+    # An `example` would fill the request form of the reference with a second filter.
     return fields.List(
         fields.Str(),
         load_default=[],
         metadata={
             "description": (
-                f"NAICS code of the {side}'s industry, not its name. A sector code, such as 62, "
-                "also matches its subsectors. `GET /v1/naics` lists the codes (MCP: "
-                "`get_naics_catalog`). A code that no "
-                f"agreement has {_NO_MATCH}"
+                f"NAICS codes of the {side}'s industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). "
+                "A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. "
+                "NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, "
+                "`32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, "
+                f"`48` and `49`. A code that no agreement has {_NO_MATCH}"
             )
         },
     )
@@ -335,7 +337,8 @@ class SectionsArgsSchema(Schema):
         ),
         metadata={
             "description": (
-                "Literal section-text query that ignores case and accents. It searches the body of "
+                "Literal section-text query that ignores case, accents, and whether quotes and "
+                "apostrophes are straight or curly. It searches the body of "
                 "a section, not the article or section heading, so a section with the words only in "
                 "its heading does not match. To find a clause by its subject, filter by "
                 "`standard_id`, which returns labeled agreements only. A single trailing `*` "

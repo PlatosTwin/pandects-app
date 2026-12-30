@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-111 changes: 2 breaking, 48 notable, 61 minor.
+125 changes: 2 breaking, 53 notable, 70 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
-| API | 1 | 19 | 21 | 41 |
-| MCP | 1 | 19 | 25 | 45 |
+| API | 1 | 21 | 23 | 45 |
+| MCP | 1 | 22 | 32 | 55 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -36,7 +36,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (48)
+### Notable (53)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -144,6 +144,14 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Use a longer prefix, such as withh* for withhold, or add another word.
 
+- **API:** The industry filters of REST and MCP searches also match the subsectors of a two-digit NAICS code.
+
+  target_industry=62 now finds agreements coded 62, 621, 622, 623, or 624. Before, it found only the few agreements that store the code 62 itself. The same holds for acquirer_industry and for the industry filters on the website. Manufacturing (31, 32, 33), Retail Trade (44, 45), and Transportation and Warehousing (48, 49) need all their codes for the whole sector. Longer codes match as before. GET /v1/filter-options and the MCP tool list_filter_options now also list the sector of each code in use.
+
+- **API:** Text searches match straight and curly apostrophes to each other.
+
+  A search for arm's length with a straight apostrophe now also finds text printed with a curly one, and the other way around. In agreements filed in 2024, both forms find 332 sections. Before, the straight form found 15 and the curly form 317. REST, MCP, and the website use the same rule in every match mode. Excerpts, matched_terms, and focus terms treat straight and curly apostrophes and double quotes alike too.
+
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 
   The default is the same as in GET /v1/tax-clauses. When a value of tax_standard_id is tax.nav.reps or a type below it, the search includes clauses inside representations and warranties for the whole request. An explicit include_rep_warranty always applies.
@@ -220,6 +228,18 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Name the lists or sections that you need in fields or sections, for example {"sections": ["ownership", "target_industries"]}.
 
+- **MCP:** get_counsel_catalog finds a law firm by the usual forms of its name.
+
+  The query now ignores punctuation, accents, the difference between "and" and "&", and an ending such as LLP. "Paul Weiss", "Latham and Watkins", and "O'Melveny" returned nothing before. An empty answer now has a note that suggests one distinctive word of the name. The law firm filters on the website follow the same rule.
+
+- **MCP:** get_agreements_summary gives the number of agreements that have taxonomy labels.
+
+  agreements_with_clause_labels and agreements_with_tax_clause_labels count the agreements that a standard_id or tax_standard_id filter can return, over all years and deals. With standard_id, search_agreements also returns labeled_agreement_count: the labeled agreements that match the other filters. Divide total_count by it to say how often a clause appears.
+
+- **MCP:** suggest_clause_families marks fewer matches as canonical.
+
+  A match is canonical only if the concept is most of the label or a known name of the node. Before, one shared word was enough: "damages" was a direct fit for the waiver of consequential damages, and "vote" for the force-the-vote provision. Such matches are now a proxy. The concept_notes of get_server_capabilities agree with the tool on specific performance and antitrust efforts.
+
 - **Docs:** Distinguish sponsor control of a target from the role of a private equity buyer.
 
   The app, REST API, and MCP descriptions now distinguish the two flags. A sponsor must own a majority of the target or control it for target_pe. For acquirer_pe, the buyer must be a sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name has acquirer_pe set to zero. This clarification leaves the data and filters unchanged.
@@ -264,7 +284,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (61)
+### Minor (70)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -339,6 +359,14 @@ the MCP surface. Machine-readable version:
 - **API:** GET /v1/agreements/{agreement_uuid}/reader-index gives anonymous callers the use count of each term.
 
   When is_redacted is true, each term has a new field, use_count: how often the whole agreement uses the term. The uses map still lists only the uses in visible text.
+
+- **API:** Search excerpts show the place where the most search words stand close together.
+
+  In all_terms and any_terms, an excerpt could show the first "fee" of a section for the search ticking fee, although the words "ticking fee" came later. The excerpts of REST, MCP, and the website now show the first place with the most words of the query. If the words are always far apart, the excerpt shows the word that the section uses least.
+
+- **API:** The taxonomy note in search answers gives the number of labeled agreements.
+
+  interpretation.notes of GET /v1/sections, search_sections, and search_tax_clauses with a taxonomy filter now says how many agreements have labels of that taxonomy, and that the total counts sections or tax clauses.
 
 - **API:** The API reference and the MCP input schemas give examples that work together.
 
@@ -449,6 +477,34 @@ the MCP surface. Machine-readable version:
 - **MCP:** The API and the MCP server say that a text search reads section bodies, not headings.
 
   text_query searches the body of a section and not its article or section heading, so a section titled "Governing Law" matches only if its body has those words too. The search did not change. The text_query descriptions in REST and MCP now say so, and MCP search_sections adds a note to each text search. To find a clause by its subject, use suggest_clause_families and standard_id. Only part of the agreements have labels.
+
+- **MCP:** retry_after_seconds in the MCP search limit is now long enough.
+
+  The value was rounded down, so a client that waited exactly that long could be refused again.
+
+- **MCP:** A refused MCP call names the missing permission.
+
+  The error has data.required_scope, and the WWW-Authenticate header has error="insufficient_scope" with the scopes to ask for. No permission changed.
+
+- **MCP:** An outage of the sign-in service answers with a retryable error.
+
+  The error is now -32004 with retryable true and no sign-in challenge. Before, it was -32003 with reason invalid_token, so a client could send the user to sign in again. The call is still refused.
+
+- **MCP:** MCP answers explain more of what they leave out.
+
+  search_agreements, list_agreements, search_sections, and search_tax_clauses name an agreement_uuid or section_uuid that no search can return. search_tax_clauses says when it leaves out clauses inside representations and warranties. If the count of agreements times out, the note no longer says that all counts are exact. If an answer is too large to repeat as text, the advice fits the tool.
+
+- **MCP:** The changelog section of get_server_capabilities sums up the latest release.
+
+  latest_changes lists the breaking and notable changes of the latest release, 20 at most.
+
+- **MCP:** get_counsel_catalog and get_server_capabilities refuse unknown arguments.
+
+  Both ignored an argument with a wrong name before. get_server_capabilities also refuses a request that names only unknown sections.
+
+- **MCP:** search_agreements can sort by deal value.
+
+  sort_by=value sorts as GET /v1/search/agreements does, with missing values last in either direction, and adds transaction_price_total to each row.
 
 - **Docs:** Clarify when the API returns the release hash.
 

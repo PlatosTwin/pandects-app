@@ -110,6 +110,8 @@ export const CHART_MARKER_TEXT_FILL = "hsl(var(--muted-foreground))";
 
 /** Last filing year sourced from the DMA Corpus; EDGAR supplies later years. */
 export const SOURCE_SPLIT_LAST_DMA_YEAR = 2020;
+export const SOURCE_SPLIT_LABEL =
+  `DMA Corpus through ${SOURCE_SPLIT_LAST_DMA_YEAR} → EDGAR from ${SOURCE_SPLIT_LAST_DMA_YEAR + 1}`;
 
 /** True when a chart's years run across the DMA Corpus / EDGAR boundary. */
 export function spansSourceSplit(

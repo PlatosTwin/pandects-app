@@ -3,7 +3,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Any, cast
 
-from marshmallow import EXCLUDE, Schema, fields as ma_fields, validate
+from marshmallow import Schema, fields as ma_fields, validate
 
 from backend.core.pagination import MAX_PAGING_VALUE
 from backend.mcp.tools.constants import (
@@ -191,6 +191,16 @@ class McpBatchAgreementSectionsArgsSchema(Schema):
 
 class McpSearchAgreementsExtraArgsSchema(Schema):
     any_counsel = counsel_list_field()
+    sort_by = ma_fields.Str(
+        load_default="year",
+        validate=validate.OneOf(["year", "target", "acquirer", "value"]),
+        metadata={
+            "description": (
+                "`value` sorts by transaction_price_total, with missing values last in either "
+                "direction, and adds that field to each row."
+            )
+        },
+    )
 
 
 _SEARCH_AGREEMENTS_FIELDS_KWARGS: dict[str, Any] = {
@@ -381,14 +391,7 @@ class McpBatchSectionsArgsSchema(Schema):
 
 
 class McpCounselCatalogArgsSchema(Schema):
-    """get_counsel_catalog arguments.
-
-    The advertised input schema is written by hand in the tool spec. Unknown keys
-    and null values are accepted and ignored, as the tool always did.
-    """
-
-    class Meta:
-        unknown = EXCLUDE
+    """get_counsel_catalog arguments. The advertised input schema is written by hand in the tool spec."""
 
     query = ma_fields.Str(allow_none=True, load_default=None)
     limit = ma_fields.Int(
