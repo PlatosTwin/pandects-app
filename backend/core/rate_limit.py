@@ -4,7 +4,7 @@ Three layers, all fixed one-minute windows held in process memory:
 
 - a per-caller bucket keyed by access tier (API key, user, or anonymous IP);
   paginated search reads get their own higher-ceiling bucket, and so do the
-  reads that a signed-out visit to a page makes;
+  reads that a visit to a page makes and the changes that a member saves;
 - per-endpoint, per-IP limits for abuse-prone POSTs (sign-up, login, ...);
 - a per-account failure throttle with a back-off window, for password login
   (keyed on the email) and for the emailed-code confirm endpoints (keyed on
@@ -62,9 +62,10 @@ SEARCH_READ_RATE_LIMITS_BY_TIER = {
     "user": 600,
     "api_key": 1200,
 }
-# A signed-out visit to a page makes several of these cheap reads, and a class
-# or an office shares one address. 40 people who each open the front page and
-# then an agreement in a new tab make 240 of them. None returns agreement text.
+# A visit to a page makes several of these cheap reads, and signed-out people in
+# a class or an office share one address. 40 of them who each open the front page
+# and then an agreement in a new tab make 240. None returns agreement text. No
+# caller's general limit is higher, so a key or an account gets at least as many.
 PAGE_READ_RATE_LIMIT_PATHS = frozenset(
     {
         "/v1/agreement-trends",
@@ -83,13 +84,22 @@ PAGE_READ_RATE_LIMIT_PATHS = frozenset(
 )
 PAGE_READ_RATE_LIMIT = 300
 # The reader makes one of each for an agreement. Each kind has its own bucket at
-# the general signed-out limit, so an address can open 60 agreements a minute.
-# That is as many agreement texts as when all reads shared one bucket.
+# the caller's general limit, so an address can open 60 agreements a minute. That
+# is as many of these texts as when all reads shared one bucket.
 READER_READ_PATTERN = re.compile(r"/v1/agreements/[^/]+(/sections|/reader-index)?")
 # The web server asks for these when it builds a page, so every visitor's
 # request comes from its one address. It keeps the answers for a while.
 AGREEMENT_PAGES_PATH = "/v1/agreement-pages"
 AGREEMENT_PAGES_RATE_LIMIT = 300
+
+# These reads are sent as POST because of their size. Every other request of a
+# signed-in person that is not a read counts as a change.
+READ_BY_POST_PATHS = frozenset(
+    {
+        "/v1/me/favorites/agreement-metadata",
+        "/v1/me/favorites/section-details",
+    }
+)
 
 PAGE_VIEWS_PATH = "/v1/page-views"
 ENDPOINT_RATE_LIMITS: dict[tuple[str, str], int] = {
@@ -211,12 +221,20 @@ def apply_search_read_rate_limit(
         return f"pages:{key}", AGREEMENT_PAGES_RATE_LIMIT
     if is_search_read_request():
         return f"search:{key}", SEARCH_READ_RATE_LIMITS_BY_TIER.get(ctx.tier, per_minute)
-    if ctx.tier == "anonymous" and request.method == "GET":
+    if request.method == "GET":
         if path in PAGE_READ_RATE_LIMIT_PATHS:
             return f"page:{key}", PAGE_READ_RATE_LIMIT
         reader_read = READER_READ_PATTERN.fullmatch(path)
         if reader_read:
             return f"reader{reader_read[1] or ''}:{key}", per_minute
+    # Reading must not use up what a person needs to save notes and favorites.
+    # Only a signed-in person can save them: an API key cannot.
+    elif (
+        ctx.tier == "user"
+        and request.method not in {"HEAD", "OPTIONS"}
+        and path not in READ_BY_POST_PATHS
+    ):
+        return f"change:{key}", per_minute
     return key, per_minute
 
 
