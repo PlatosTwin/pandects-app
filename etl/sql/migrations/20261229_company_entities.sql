@@ -22,6 +22,7 @@
 --      filer_variant  the same after removing a state tag such as /DE/ and
 --                     joining single letters (F.N.B. = FNB)
 --      filer_former   a reviewed former name of the filing's filer
+--      joined         a reviewed join of a company that the rules stored twice
 --      successor      the business in a SPAC or reverse merger, under the number
 --                     that stands for it since
 --      name_of_filer  the name has exactly one registrant number in other filings

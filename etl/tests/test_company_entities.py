@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 from sqlalchemy import create_engine, text
 
 from etl.agent.companies import apply_changes, plan_changes, run_load
+from etl.domain import company_entities
 from etl.domain.company_entities import (
     build_company_entities,
     name_key,
@@ -181,6 +182,24 @@ class IdentityTests(unittest.TestCase):
     def test_a_pending_spac_merger_joins_nothing(self):
         rows = [_row("a", "Target Co.", "Blue Acquisition Corp.", "Blue Acquisition Corp.", "9", "2026-01-01", "pending")]
         self.assertEqual(_links(rows)[("a", "acquirer", 0)], ("cik:9", "filer"))
+
+    def test_a_listed_join_keeps_the_current_name(self):
+        rows = [
+            _row("a", "Small Co. A", "Acme Corp.", "Acme Corp.", "7", "2015-01-01"),
+            _row("b", "Small Co. B", "Acme, Darmstadt", filed="2025-01-01"),
+        ]
+        with patch.dict(company_entities._JOINED, {"name:acme darmstadt": "cik:7"}):
+            built = build_company_entities(rows)
+        links = {(link.agreement_uuid, link.side): (link.identity_key, link.method, link.filer_cik) for link in built.links}
+        self.assertEqual(links[("b", "acquirer")], ("cik:7", "joined", 7))
+        self.assertEqual(built.companies["cik:7"].name, "Acme Corp.")
+
+    def test_a_listed_record_join_leaves_the_other_records(self):
+        rows = [_row("a", "Small Co. A", "Acme Ltd."), _row("b", "Small Co. B", "Acme Ltd.")]
+        with patch.dict(company_entities._JOINED_RECORDS, {("b", "name:acme ltd"): "name:acme holdings"}):
+            links = _links(rows)
+        self.assertEqual(links[("a", "acquirer", 0)], ("name:acme ltd", "name"))
+        self.assertEqual(links[("b", "acquirer", 0)], ("name:acme holdings", "joined"))
 
     def test_a_buyer_group_never_joins_another_deal(self):
         links = _links([

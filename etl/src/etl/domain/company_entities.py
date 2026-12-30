@@ -39,10 +39,11 @@ from etl.domain.going_public import (
     SAME_BUSINESS_CIKS,
     SPAC_NAME_RE,
 )
+from etl.domain.same_company import SAME_COMPANY, SAME_RECORDS
 
 Side = Literal["target", "acquirer"]
 SIDES: tuple[Side, Side] = ("target", "acquirer")
-Method = Literal["filer", "filer_variant", "filer_former", "successor", "name_of_filer", "name", "shared_name"]
+Method = Literal["filer", "filer_variant", "filer_former", "successor", "name_of_filer", "name", "shared_name", "joined"]
 
 # The identity_key column is this wide. A longer name is a list of parties that
 # was not split, so it is left out and reported.
@@ -515,6 +516,20 @@ def _names_on_both_sides(parties: list[_Party], ciks_of_name: Mapping[str, set[i
     return names
 
 
+_JOINED = dict(SAME_COMPANY)
+_JOINED_RECORDS = {(uuid, identity): kept for uuid, identity, kept in SAME_RECORDS}
+
+
+def _joined(uuid: str, identity: str) -> str:
+    """The company that a record is part of, following listed joins."""
+    seen = {identity}
+    kept = _JOINED_RECORDS.get((uuid, identity), _JOINED.get(identity, identity))
+    while kept not in seen:
+        seen.add(kept)
+        kept = _JOINED.get(kept, kept)
+    return kept
+
+
 def build_company_entities(rows: Iterable[Mapping[str, object]]) -> CompanyEntities:
     """Rows carry agreement_uuid, target, acquirer, filing_date, deal_type, deal_status
     and the filer's name and CIK."""
@@ -533,8 +548,8 @@ def build_company_entities(rows: Iterable[Mapping[str, object]]) -> CompanyEntit
     )
 
     links: list[PartyLink] = []
-    # identity_key -> (filed date, company name) of every party linked to it.
-    printed: defaultdict[str, list[tuple[str, str]]] = defaultdict(list)
+    # identity_key -> (its own record, filed date, company name) of every party linked to it.
+    printed: defaultdict[str, list[tuple[bool, str, str]]] = defaultdict(list)
     cik_of: dict[str, int | None] = {}
     shared: set[str] = set()
     for party in parties:
@@ -565,8 +580,15 @@ def build_company_entities(rows: Iterable[Mapping[str, object]]) -> CompanyEntit
             shared.add(identity)
         else:
             identity = f"name:{party.key}"
+        own = True
+        joined = _joined(party.agreement_uuid, identity)
+        if joined != identity:
+            shared.discard(identity)
+            identity, method, own = joined, "joined", False
+            kept = int(joined[4:]) if joined.startswith("cik:") else None
+            cik = kept
         cik_of[identity] = kept
-        printed[identity].append((party.filed, party.name))
+        printed[identity].append((own, party.filed, party.name))
         links.append(
             PartyLink(
                 agreement_uuid=party.agreement_uuid,
@@ -583,8 +605,9 @@ def build_company_entities(rows: Iterable[Mapping[str, object]]) -> CompanyEntit
     companies = {
         identity: Company(
             identity_key=identity,
-            # The name printed on the latest filing, so a rename shows the current name.
-            name=max(names)[1],
+            # The name on its latest own filing, so a rename shows the current name and a
+            # joined spelling does not take its place.
+            name=max(names)[2],
             cik=cik_of[identity],
             is_shared_name=identity in shared,
         )
