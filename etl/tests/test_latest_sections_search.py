@@ -1,10 +1,22 @@
 # pyright: reportAny=false
+import io
+import json
+import logging
 import unittest
+from collections.abc import Generator
+from contextlib import contextmanager, redirect_stdout
+from types import SimpleNamespace
+from typing import Any, cast
+from unittest.mock import patch
 
+from agent_fakes import AgentFakeDB
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Connection, Engine
 
-from etl.utils.latest_sections_search import refresh_latest_sections_search
+from etl.agent import cli
+from etl.agent.runtime import AgentContext, Runtime
+from etl.defs.resources import DBResource, PipelineConfig
+from etl.utils.latest_sections_search import find_search_row_drift, refresh_latest_sections_search
 
 
 class LatestSectionsSearchRefreshTests(unittest.TestCase):
@@ -415,6 +427,122 @@ class LatestSectionsSearchRefreshTests(unittest.TestCase):
             text("SELECT section_uuid FROM section_text_search ORDER BY section_uuid")
         ).scalars().all()
         self.assertEqual(rows, ["fresh-section", "other-section"])
+
+    def _add_agreement(self, agreement_uuid: str, *, xml_status: str = "verified") -> None:
+        """One agreement with one section of its latest XML and a current search row."""
+        assert self.conn is not None
+        if agreement_uuid != "a1":
+            _ = self.conn.execute(
+                text("INSERT INTO agreements (agreement_uuid, target, announce_date) VALUES (:u, 'Target', '2020-01-02')"),
+                {"u": agreement_uuid},
+            )
+        _ = self.conn.execute(
+            text("INSERT INTO xml (agreement_uuid, version, status, latest) VALUES (:u, 1, :status, 1)"),
+            {"u": agreement_uuid, "status": xml_status},
+        )
+        _ = self.conn.execute(
+            text(
+                """
+                INSERT INTO sections (section_uuid, agreement_uuid, article_title, section_title,
+                                      section_standard_id, xml_version)
+                VALUES (:s, :u, 'ARTICLE I', 'Notices', '["ma.notices"]', 1)
+                """
+            ),
+            {"s": f"{agreement_uuid}-s", "u": agreement_uuid},
+        )
+        _ = refresh_latest_sections_search(self.conn, "", [agreement_uuid])
+
+    def _run_refresh(self, *argv: str) -> tuple[int, dict[str, Any]]:
+        """`etl.agent refresh` on the test tables, without gating, summary data and the MariaDB lock."""
+        assert self.conn is not None
+
+        @contextmanager
+        def no_lock(*_args: object, **_kwargs: object) -> Generator[SimpleNamespace]:
+            yield SimpleNamespace(ensure_held=lambda: None)
+
+        db = AgentFakeDB(self.conn, database="")
+        runtime = Runtime(
+            db=cast(DBResource, cast(object, db)),
+            pipeline_config=PipelineConfig(),
+            context=AgentContext("refresh", log=logging.getLogger("etl.agent.test")),
+        )
+        gated = SimpleNamespace(agreements_gated=0, pages_gated=0, tagged_outputs_gated=0, xml_gated=0)
+        out = io.StringIO()
+        with (
+            patch.object(cli, "build_runtime", return_value=runtime),
+            patch.object(cli, "writer_lock", no_lock),
+            patch("etl.domain.gating.apply_gating", return_value=gated),
+            patch("etl.utils.summary_data.refresh_summary_data"),
+            redirect_stdout(out),
+        ):
+            code = cli.main(["refresh", *argv])
+        return code, json.loads(out.getvalue().split("RESULT ", 1)[1])
+
+    def test_drift_is_empty_when_the_rows_are_current(self) -> None:
+        assert self.conn is not None
+        self._add_agreement("a1")
+        self._add_agreement("a2")
+        self.assertEqual(find_search_row_drift(self.conn, ""), {})
+
+    def test_drift_names_the_columns_a_plain_sql_correction_changed(self) -> None:
+        assert self.conn is not None
+        self._add_agreement("a1")
+        self._add_agreement("a2")
+        self._add_agreement("a3")
+        # From NULL to a value, from a value to NULL, and a change of case only.
+        _ = self.conn.execute(
+            text("UPDATE agreements SET transaction_price_cash = 5, target_counsel = NULL WHERE agreement_uuid = 'a1'")
+        )
+        _ = self.conn.execute(text("UPDATE agreements SET target = 'TARGET' WHERE agreement_uuid = 'a2'"))
+        _ = self.conn.execute(text("UPDATE sections SET section_title = 'Notice' WHERE agreement_uuid = 'a3'"))
+        self.assertEqual(
+            find_search_row_drift(self.conn, ""),
+            {"a1": ["transaction_price_cash", "target_counsel"], "a2": ["target"], "a3": ["section_title"]},
+        )
+
+    def test_drift_finds_missing_and_extra_rows(self) -> None:
+        assert self.conn is not None
+        self._add_agreement("a1")
+        self._add_agreement("a2")
+        self._add_agreement("a3", xml_status="invalid")  # not served, so no row is right
+        _ = self.conn.execute(text("DELETE FROM latest_sections_search WHERE agreement_uuid = 'a1'"))
+        _ = self.conn.execute(text("UPDATE xml SET status = 'invalid' WHERE agreement_uuid = 'a2'"))
+        self.assertEqual(find_search_row_drift(self.conn, ""), {"a1": ["missing_rows"], "a2": ["extra_rows"]})
+
+    def test_refresh_command_repairs_rows_after_a_plain_sql_correction(self) -> None:
+        # In December 2026, 1,209 agreements were corrected with plain SQL and the search
+        # table kept the old values after `etl.agent refresh --apply`.
+        assert self.conn is not None
+        for agreement_uuid in ("a1", "a2", "a3"):
+            self._add_agreement(agreement_uuid)
+        _ = self.conn.execute(
+            text("UPDATE agreements SET announce_date = '2021-05-05' WHERE agreement_uuid IN ('a1', 'a3')")
+        )
+
+        code, result = self._run_refresh()
+        self.assertEqual((code, result["search_agreements_differ"]), (0, 2))
+        self.assertEqual(result["search_columns_differ"], {"announce_date": 2})
+        self.assertEqual(self._announce_dates(), [None, "2020-01-02", "2020-01-02"])  # dry run: no write
+
+        with patch.object(cli, "SEARCH_REFRESH_BATCH", 1):
+            code, result = self._run_refresh("--apply")
+        self.assertEqual((code, result["search_agreements_differ"], result["search_agreements_left"]), (0, 2, 0))
+        self.assertEqual(self._announce_dates(), ["2021-05-05", "2020-01-02", "2021-05-05"])
+
+    def test_refresh_command_fails_when_rows_still_differ(self) -> None:
+        assert self.conn is not None
+        self._add_agreement("a1")
+        _ = self.conn.execute(text("UPDATE agreements SET purpose = 'financial' WHERE agreement_uuid = 'a1'"))
+        with patch("etl.utils.latest_sections_search.refresh_latest_sections_search", return_value=0):
+            code, result = self._run_refresh("--apply")
+        self.assertEqual(code, cli.EXIT_FAILED)
+        self.assertEqual(result["search_rows_left"], {"a1": ["purpose"]})
+
+    def _announce_dates(self) -> list[str | None]:
+        assert self.conn is not None
+        return list(
+            self.conn.execute(text("SELECT announce_date FROM latest_sections_search ORDER BY agreement_uuid")).scalars()
+        )
 
     def test_refresh_fails_fast_when_projection_schema_is_missing_required_columns(self) -> None:
         assert self.conn is not None

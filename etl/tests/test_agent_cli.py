@@ -122,13 +122,20 @@ class OtherCommandTests(unittest.TestCase):
         self.assertEqual(code, cli.EXIT_OK)
         self.assertIn("xml_verify", listed)
 
-    def test_refresh_dry_run_writes_nothing(self) -> None:
+    def test_refresh_dry_run_reports_search_rows_and_writes_nothing(self) -> None:
         conn = RecordingConnection()  # any SQL fails the test
-        with patch.object(cli, "build_runtime", return_value=fake_runtime(conn)):
+        drift = {"a-1": ["announce_date", "transaction_price_cash"], "a-2": ["announce_date"]}
+        with (
+            patch.object(cli, "build_runtime", return_value=fake_runtime(conn)),
+            patch("etl.utils.latest_sections_search.find_search_row_drift", return_value=drift),
+        ):
             code, out, _ = _main(["refresh"])
         self.assertEqual(code, cli.EXIT_OK)
         self.assertEqual(conn.executed, [])
-        self.assertIn("PROGRESS refresh 0/2 dry_run=1", out)
+        self.assertIn("PROGRESS refresh 0/3 dry_run=1", out)
+        result = json.loads(out.split("RESULT ", 1)[1])
+        self.assertEqual(result["search_agreements_differ"], 2)
+        self.assertEqual(result["search_columns_differ"], {"announce_date": 2, "transaction_price_cash": 1})
 
     def test_missing_database_settings_are_a_setup_error(self) -> None:
         with patch.object(cli, "build_runtime", side_effect=RuntimeError("Missing database settings: MARIADB_USER")):
