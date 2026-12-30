@@ -48,10 +48,11 @@ instructions test change with it.
 
 ## P2. Privacy policy section for the MCP server
 
-**Status.** Done in the P1/P2 PR, which is not merged yet. The shipped text in
-`frontend/public/legal/privacy-policy.md` (section 3.E) replaces the draft below. It answers
-the open question from the code: the per-call log holds no arguments, nothing logs request
-bodies, and only an unexpected-error traceback can hold part of a request.
+**Status.** Done on `main` by [PR #571](https://github.com/PlatosTwin/pandects-app/pull/571),
+which describes AI app connections, tool usage counts and feedback in section 3.B of
+`frontend/public/legal/privacy-policy.md`. That text replaces the draft below. The P1/P2 PR,
+which is not merged yet, changes one sentence: apps are told to send feedback only when the
+user asks or agrees.
 
 **Problem.** Both programs require a privacy policy that covers the connector's data. The
 current policy (`frontend/public/legal/privacy-policy.md`) covers accounts, server logs and API

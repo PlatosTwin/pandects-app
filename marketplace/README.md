@@ -23,9 +23,11 @@ The [audit](audit.md) records the findings from November 17, 2026. Two changes s
 Before submitting to either program:
 
 - [ ] Merge the P1/P2 PR. It makes `submit_feedback` user-initiated
-      ([P1](proposals.md#p1-make-feedback-user-initiated)) and adds the MCP section to the
-      privacy policy ([P2](proposals.md#p2-privacy-policy-section-for-the-mcp-server)). It bumps
-      the privacy-policy version, so every existing user re-accepts once at next sign-in.
+      ([P1](proposals.md#p1-make-feedback-user-initiated)) and updates the
+      sentence on AI app feedback in the privacy policy
+      ([P2](proposals.md#p2-privacy-policy-section-for-the-mcp-server)). It bumps the
+      privacy-policy version, so every existing user re-accepts once at next sign-in. Set the
+      policy's effective date, version and hash to the merge date first.
       (Maintainer; a merge deploys to production)
 - [ ] Create a dedicated reviewer account with a verified email, password sign-in and no MFA.
       Check that it works from outside your network. (Maintainer, production write)

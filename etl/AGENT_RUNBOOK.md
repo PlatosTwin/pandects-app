@@ -281,7 +281,7 @@ Then link the parties to standard companies (see "Company entities" in `ARCHITEC
 .venv/bin/python -m etl.agent companies load --apply --result W/companies.json
 ```
 
-Read the new names in this run for one that two companies now share and that SEC numbers do not show (a spin-off or a buyer that took the old name). Add each to `SHARED_NAME_KEYS` in `domain/company_entities.py` and load again. A company that was sold and is still the same company goes in `CONTINUING_NAME_KEYS`. A party that is the filer under an earlier or later name goes in `_REVIEWED_FORMER_NAMES`; add only the same legal entity, never a parent or a subsidiary.
+Read the new names in this run for one that two companies now share and that SEC numbers do not show (a spin-off or a buyer that took the old name). Add each to `SHARED_NAME_KEYS` in `domain/company_entities.py` and load again. A company that was sold and is still the same company goes in `CONTINUING_NAME_KEYS`. A party that is the filer under an earlier or later name goes in `_REVIEWED_FORMER_NAMES`; add only the same legal entity, never a parent or a subsidiary. A new reverse merger goes in `REVERSE_MERGERS`, and a SPAC whose name does not say so goes in `OTHER_SHELLS`. A number that passed to another business by some other route goes in `EARLIER_NAMES`, with the old name (all in `domain/going_public.py`). Merger agreements of a SPAC name a "Trust Account", which finds the ones to add.
 
 ### 12. Reader index and summary data
 
