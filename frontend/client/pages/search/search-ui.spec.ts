@@ -24,7 +24,6 @@ import {
   loadRecentSearches,
   resetFieldsPatch,
   saveRecentSearch,
-  sectionXmlToPlainText,
   summarizeYearRange,
   yearsBetween,
 } from "./search-ui";
@@ -132,12 +131,6 @@ describe("ranges", () => {
 });
 
 describe("section text and grouping", () => {
-  it("renders section XML as plain paragraphs without page markers", () => {
-    const xml =
-      "<text>(a) First &amp; part.</text><page>87</page><pageUUID>ba25-uuid</pageUUID><text>(b) Second.</text>";
-    expect(sectionXmlToPlainText(xml)).toBe("(a) First & part.\n(b) Second.");
-  });
-
   it("collapses repeated taxonomy segments", () => {
     expect(collapseTaxonomyPath(["Other / Unclassified", "Other / Unclassified", "Other / Unclassified"])).toEqual([
       "Other / Unclassified",

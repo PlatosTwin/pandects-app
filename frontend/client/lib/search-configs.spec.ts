@@ -85,6 +85,14 @@ describe("Search CSV", () => {
     expect(deal.split(",")[1]).toBe(`"'@name"`);
   });
 
+  it("exports the section text a reader sees, not its XML", () => {
+    const row = SEARCH_CONFIGS.sections.csv.toRow({
+      xml: '<text>(a) The “Fee” &amp; costs.</text><page>87</page><pageUUID>17b9709c-ff12</pageUUID><text>(b) No &quot;waiver&quot;.</text>',
+      section_uuid: "s", agreement_uuid: "a",
+    } as SearchResult);
+    expect(row).toBe(',,,,,"(a) The “Fee” & costs.\n(b) No ""waiver"".",s,a');
+  });
+
   it.each([123456789, 123123456, 1000000.75, -42.5, 0, null])("keeps the raw price %s and ISO dates", (amount) => {
     const row = DEALS_SEARCH_CONFIG.csv.toRow({
       transaction_price_total: amount,

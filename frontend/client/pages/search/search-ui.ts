@@ -7,8 +7,8 @@ import type { SearchResult } from "@shared/sections";
 import type { SearchMode, SearchQueryFilters } from "@shared/search";
 import { AVAILABLE_YEARS, TRANSACTION_PRICE_OPTIONS } from "@/lib/constants";
 import { KEYWORD_SEARCH_SUPPORT } from "@/lib/search-configs";
+import { sectionXmlToPlainText } from "@/lib/section-plain-text";
 import { readSessionStorage, removeLocalStorage, writeSessionStorage } from "@/lib/storage";
-import { decodeXmlEntities } from "@/lib/text-utils";
 import { KEYWORD_MATCH_URL_PARAM, KEYWORD_URL_PARAM } from "@/lib/url-params";
 
 // ---------------------------------------------------------------------------
@@ -202,23 +202,6 @@ export function formatBucketRange(from: string, to: string): string {
 // ---------------------------------------------------------------------------
 // Section text and taxonomy paths
 // ---------------------------------------------------------------------------
-
-/** Section XML to plain paragraphs: drops page markers, keeps text/definition blocks. */
-export function sectionXmlToPlainText(xml: string | null | undefined): string {
-  if (!xml) return "";
-  const withoutPages = xml
-    .replace(/<pageUUID>[\s\S]*?<\/pageUUID>/g, " ")
-    .replace(/<page>[\s\S]*?<\/page>/g, " ");
-  return withoutPages
-    .split(/<\/(?:text|definition)>/i)
-    .map((chunk) =>
-      decodeXmlEntities(chunk.replace(/<[^>]+>/g, " "))
-        .replace(/\s+/g, " ")
-        .trim(),
-    )
-    .filter(Boolean)
-    .join("\n");
-}
 
 const PAGE_MARKER_RE =
   /(?:\b\d{1,4}\s+)?\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;

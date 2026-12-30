@@ -11,6 +11,7 @@ import type { TransactionSearchResult } from "@shared/transactions";
 import { csvEscape } from "@/lib/csv-export";
 import { formatEnumValue } from "@/lib/format-utils";
 import { keys } from "@/lib/query-keys";
+import { sectionXmlToPlainText } from "@/lib/section-plain-text";
 import { buildSearchParams, buildTaxClauseParams } from "@/lib/url-params";
 import type { SearchEndpointConfig, SearchSnapshot } from "@/hooks/use-search";
 
@@ -117,7 +118,7 @@ export const SECTIONS_SEARCH_CONFIG: SearchEndpointConfig<SearchResult> = {
         csvEscape(result.acquirer),
         csvEscape(result.article_title),
         csvEscape(result.section_title),
-        csvEscape(result.xml),
+        csvEscape(sectionXmlToPlainText(result.xml)),
         result.section_uuid,
         result.agreement_uuid,
       ].join(","),
