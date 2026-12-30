@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `936b9228`
+- Built from commit: `54bcf639`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -602,14 +602,14 @@
 ## Surprising Connections (you probably didn't know these)
 - `basedpyright JSON Error Gate` --semantically_similar_to--> `Backend Testing Guardrails`  [INFERRED] [semantically similar]
   .github/workflows/backend-quality.yml → backend/ARCHITECTURE.md
+- `Test the connection` --references--> `get_agreements_summary()`  [INFERRED]
+  docs/docs/mcp/setup.md → backend/routes/agreements/__init__.py
 - `6.4 API` --references--> `get_section()`  [INFERRED]
   design/smart-reader.md → backend/services/agreements/reads.py
 - `3. Check the complete sections` --references--> `get_section()`  [INFERRED]
   docs/docs/mcp/examples/research-examples.mdx → backend/services/agreements/reads.py
 - `Search for wording` --references--> `search_agreements()`  [INFERRED]
   docs/docs/guides/request-patterns.md → backend/services/agreements/search.py
-- `Test the connection` --references--> `get_agreements_summary()`  [INFERRED]
-  docs/docs/mcp/setup.md → backend/routes/agreements/__init__.py
 
 ## Import Cycles
 - None detected.
@@ -2339,13 +2339,13 @@ Nodes (3): defaults, run, shell
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20)` connect `xrefs.py` to `public_api.py`, `reader-index.ts`, `10. Phases`, `AgreementReader.tsx`?**
-  _High betweenness centrality (0.225) - this node is a cross-community bridge._
+  _High betweenness centrality (0.185) - this node is a cross-community bridge._
 - **What connects `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)`, `RFC-8252` to the rest of the system?**
   _45 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `PipelineConfig` be split into smaller, more focused modules?**
   _Cohesion score 0.04230868002054443 - nodes in this community are weakly interconnected._
 - **Why does `ReaderOutlineNode` connect `AgreementReader.tsx` to `use-reader-jump.ts`, `xrefs.py`, `reader-index.ts`?**
-  _High betweenness centrality (0.200) - this node is a cross-community bridge._
+  _High betweenness centrality (0.159) - this node is a cross-community bridge._
 - **Should `frontend/package.json` be split into smaller, more focused modules?**
   _Cohesion score 0.035283993115318414 - nodes in this community are weakly interconnected._
 
