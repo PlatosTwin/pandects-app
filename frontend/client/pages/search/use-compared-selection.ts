@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigationType } from "react-router-dom";
+import { useDraftOwner } from "@/hooks/use-draft-owner";
 import type { CommittedSearch } from "@/hooks/use-search";
 import {
   comparisonOnReturn,
@@ -28,6 +29,7 @@ export function useComparedSelection(
 ) {
   const location = useLocation();
   const navigationType = useNavigationType();
+  const draftKey = useDraftOwner();
   const [returning, setReturning] = useState(() =>
     comparisonOnReturn(navigationType === "POP" ? location.key : null, location.state?.fromComparison),
   );
@@ -38,7 +40,7 @@ export function useComparedSelection(
   const onFirstSearch = inTaxMode && committed?.nonce === 1;
   if (returning && onFirstSearch && owner !== undefined) {
     setReturning(null);
-    const selection = loadCompareSelection(returning, owner);
+    const selection = loadCompareSelection(returning, owner, draftKey);
     // A slow session check can answer after the user has started a new selection.
     if (selection && selectedResults.size === 0) {
       selectWhenLoaded(selection);
@@ -48,6 +50,6 @@ export function useComparedSelection(
 
   useEffect(() => {
     if (!restored || !onFirstSearch || owner === undefined || isSelectionPending) return;
-    saveCompareSelection(restored, owner, [...selectedResults]);
-  }, [restored, onFirstSearch, owner, isSelectionPending, selectedResults]);
+    saveCompareSelection(restored, owner, draftKey, [...selectedResults]);
+  }, [restored, onFirstSearch, owner, draftKey, isSelectionPending, selectedResults]);
 }
