@@ -31,6 +31,7 @@ from datetime import date
 from typing import Literal
 
 from etl.domain.going_public import (
+    EARLIER_NAMES,
     NOT_SHELLS,
     OTHER_SHELLS,
     OWN_NUMBER_DEALS,
@@ -359,7 +360,7 @@ def _going_public(
     After these deals the filer number stands for the business, so no party with
     an old company's name takes it (see `etl.domain.going_public`).
     """
-    old: set[tuple[str, int]] = set()
+    old: set[tuple[str, int]] = {(name_key(name), cik) for name, cik in EARLIER_NAMES}
     found: list[tuple[str, int, Side, str]] = []
     # The numbers a name files under, each with the deals that show it.
     filed_as: defaultdict[str, defaultdict[int, set[str]]] = defaultdict(lambda: defaultdict(set))
@@ -385,8 +386,9 @@ def _going_public(
         if old_side is None:
             continue
         old.update((name_key(name), cik) for side, _, name, _ in named if side == old_side)
-        others = [name_key(name) for side, _, name, _ in named if side != old_side]
-        if len(others) != 1 or uuid in OWN_NUMBER_DEALS:
+        others = [name_key(name) for side, _, name, part in named if side != old_side and part == name]
+        # A seller of assets, or of one business, does not become the public company.
+        if len(others) != 1 or uuid in OWN_NUMBER_DEALS or row.get("deal_type") == "asset_acquisition":
             continue
         # A new holding company files under its own number. Where the business
         # files under another number elsewhere, this one does not stand for it.

@@ -160,6 +160,16 @@ class IdentityTests(unittest.TestCase):
         self.assertEqual(links[("7c63a18d-aa32-57d2-999a-3d39a303f6c7", "acquirer", 0)], ("name:cipherloc corp", "name"))
         self.assertEqual(links[("z-old", "acquirer", 0)], ("name:cipherloc corp", "name"))
 
+    def test_a_seller_of_assets_takes_no_number(self):
+        row = _row("a", "EnerVest Fund XIV-A, L.P.", "TPG Pace Energy Holdings Corp.",
+                   "TPG Pace Energy Holdings Corp.", "1698990")
+        links = _links([{**row, "deal_type": "asset_acquisition"}])
+        self.assertEqual(links[("a", "target", 0)][1], "name")
+
+    def test_an_old_company_under_an_earlier_name_stays_apart(self):
+        rows = [_row("a", "Old Unit LLC", "Menlo Therapeutics Inc.", "Menlo Therapeutics Inc.", "1566044")]
+        self.assertEqual(_links(rows)[("a", "acquirer", 0)], ("name:menlo therapeutics inc", "name"))
+
     def test_two_operating_companies_that_merged_stay_apart(self):
         rows = [
             _row("a", "TCF Financial Corp.", "Chemical Financial Corp.", "Chemical Financial Corp.", "19612"),

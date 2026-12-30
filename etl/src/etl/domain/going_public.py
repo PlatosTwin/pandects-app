@@ -172,6 +172,12 @@ OWN_NUMBER_DEALS: frozenset[str] = frozenset(
     }
 )
 
+# An old company's earlier name, with the number that stands for another business now.
+EARLIER_NAMES: tuple[tuple[str, int], ...] = (
+    ("Menlo Therapeutics Inc.", 1566044),  # VYNE, later Yarrow
+    ("United States Basketball League, Inc.", 764630),  # Shorepower, later Aeternum
+)
+
 # agreement uuid -> the side of the old public company. The other side is the
 # business that carried on as the public company.
 REVERSE_MERGERS: dict[str, Literal["target", "acquirer"]] = {
@@ -219,7 +225,6 @@ REVERSE_MERGERS: dict[str, Literal["target", "acquirer"]] = {
     "d8d94e6f-8a04-52a8-9798-7be8ea5083cf": "acquirer",  # HWGC Holdings Ltd.: Fintech Scion Ltd.
     "194ec9d1-147c-55ae-96fc-63f3e5e0e917": "acquirer",  # Urban-Gro, Inc.: Flash Sports & Media, Inc.
     "5d3ba610-de90-5a70-b6bc-6cbcdf9e7492": "acquirer",  # Vallon Pharmaceuticals, Inc.: GRI Bio, Inc.
-    "d67bf13d-4684-529b-9412-d355e7bafec8": "acquirer",  # Acasti Pharma Inc.: Grace Therapeutics, Inc.
     "da60a77f-7d9c-5dd4-b900-dfd05e5d44c1": "acquirer",  # Sunrise Global, Inc.: Greenkraft, Inc.
     "f6448355-db5e-5d0b-8ba5-28882e78b182": "acquirer",  # Akerna Corp.: Gryphon Digital Mining, Inc.
     "7658303f-7994-5914-a5ec-e7a8f583b207": "acquirer",  # Silver Butte Co.: Gulfmark Energy Group, Inc.
