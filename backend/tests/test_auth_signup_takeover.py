@@ -248,6 +248,21 @@ class SignupTakeoverTests(AuthFlowTestCase):
         self.assert_only_password(_VICTIM_PASSWORD, fail=(_STRANGER_PASSWORD,))
         self.assert_no_session(stranger.sign_in(_STRANGER_PASSWORD))
 
+    def test_two_first_signups_at_once_both_get_the_usual_answer(self) -> None:
+        first, second = Browser(self), Browser(self)
+        # The first sign-up saves the account while the second waits for the provider.
+        self.zitadel.after_next(
+            "POST", "/v2/users/human", lambda: self.assertEqual(
+                first.sign_up(_STRANGER_PASSWORD).get_json()["status"], "legal_required"
+            )
+        )
+        mail = second.sign_up_and_get_email(_VICTIM_PASSWORD)
+
+        self.assertEqual(self.finish(second, second.open_link(mail)), EMAIL)
+        self.assert_no_session(first.accept_terms())
+        self.assert_only_password(_VICTIM_PASSWORD, fail=(_STRANGER_PASSWORD,))
+        self.assertEqual(len(self.zitadel.users), 1)
+
     # -- the other ways to a verified account ---------------------------------------------
 
     def _pending_account(

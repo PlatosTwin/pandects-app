@@ -17,7 +17,7 @@ from hashlib import sha256
 from typing import Any, cast
 
 from flask import Response, abort, after_this_request, current_app, jsonify, make_response
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash
 
@@ -807,7 +807,8 @@ class WebsiteAuthService:
         first_name: str | None,
         last_name: str | None,
         next_path: str,
-    ) -> Response:
+    ) -> Response | None:
+        """None when another sign-up made the account in the meantime."""
         deps = self.deps
         try:
             # An earlier try can have stopped after it made the provider user.
@@ -821,12 +822,13 @@ class WebsiteAuthService:
                     email_is_verified=False,
                 ).subject,
             )
-            if self._local_user_by_email(email=email) is not None:
-                # Another request made the account in the meantime.
-                raise AccountSetupError()
             user = deps.AuthUser(email=email, password_hash=None, email_verified_at=None)
             deps.db.session.add(user)
-            deps.db.session.flush()
+            try:
+                deps.db.session.flush()
+            except IntegrityError:
+                deps.db.session.rollback()
+                return None
             self._set_zitadel_link_subject(user=user, subject=subject)
             has_current_legal = deps._user_has_current_legal_acceptances(user_id=user.id)
             if has_current_legal:
@@ -870,16 +872,21 @@ class WebsiteAuthService:
         next_path: str,
     ) -> Response:
         existing_user = self._local_user_by_email(email=email)
-        if existing_user is not None:
-            return self._signup_for_existing_user(
-                user=existing_user,
+        if existing_user is None:
+            resp = self._signup_new_user(
                 email=email,
                 password=password,
                 first_name=first_name,
                 last_name=last_name,
                 next_path=next_path,
             )
-        return self._signup_new_user(
+            if resp is not None:
+                return resp
+            existing_user = self._local_user_by_email(email=email)
+            if existing_user is None:
+                raise AccountSetupError()
+        return self._signup_for_existing_user(
+            user=existing_user,
             email=email,
             password=password,
             first_name=first_name,
