@@ -2654,6 +2654,9 @@ describe("AgreementReader reading tools", () => {
     expect(screen.getByText("Acquirer: Buyer Inc")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 1 }).title).toBe("Acme Corp, Acquirer: Buyer Inc");
     const tooltip = screen.getByTitle("Acquirer: Buyer Inc");
+    // A long list of acquirers is cut before the target is.
+    expect(screen.getByRole("heading", { level: 1 }).className).toMatch(/\bmax-w-full shrink-0\b/);
+    expect(tooltip.className).toMatch(/\bshrink\b/);
     expect(within(tooltip).getByText("Acquirer:")).toBeTruthy();
   });
 
