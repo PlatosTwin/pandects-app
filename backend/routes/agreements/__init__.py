@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import gzip
 import os
+import re
 from collections.abc import Hashable
 from typing import cast
 
@@ -50,6 +51,7 @@ from backend.services.dumps import with_dump_version
 from backend.services.agreements import (
     filter_options,
     listing,
+    pages,
     reads,
     search,
     summaries,
@@ -64,6 +66,7 @@ __all__ = [
 ]
 
 AGREEMENTS_SUMMARY_TTL_SECONDS = int(os.environ.get("AGREEMENTS_SUMMARY_TTL_SECONDS", "60"))
+FILING_YEAR_RE = re.compile(r"[12][0-9]{3}")
 FILTER_OPTIONS_TTL_SECONDS = int(os.environ.get("FILTER_OPTIONS_TTL_SECONDS", "21600"))
 
 
@@ -421,6 +424,27 @@ def register_agreements_routes(
     def get_agreements_summary() -> tuple[Response, int]:
         return _summary_response(agreements_summary_cached(deps))
 
+    def get_agreement_page(agreement_uuid: str) -> tuple[Response, int]:
+        payload = pages.agreement_page(deps, agreement_uuid.strip().lower())
+        if payload is None:
+            abort(404)
+        return public_cached_json(payload, max_age=pages.AGREEMENT_PAGES_TTL_SECONDS), 200
+
+    def get_agreement_pages() -> tuple[Response, int]:
+        reject_unsupported_params(
+            {"year": None}, alternative="For filters and paging, use /v1/agreements."
+        )
+        years = pages.agreement_page_years(deps)
+        payload: dict[str, object] = {"years": years}
+        year = request.args.get("year")
+        if year is not None:
+            if not FILING_YEAR_RE.fullmatch(year):
+                abort(400, description="Invalid year.")
+            if int(year) not in {entry["year"] for entry in years}:
+                abort(404)
+            payload.update(year=int(year), results=pages.agreement_pages_of_year(deps, int(year)))
+        return public_cached_json(payload, max_age=pages.AGREEMENT_PAGES_TTL_SECONDS), 200
+
     def get_filter_options() -> tuple[Response, int]:
         allowed_fields = set(filter_options.FILTER_OPTION_FIELDS)
         requested_fields_raw = [
@@ -455,6 +479,12 @@ def register_agreements_routes(
         )
         return jsonify({"options": options}), 200
 
+    target_app.add_url_rule("/v1/agreement-pages", view_func=get_agreement_pages, methods=["GET"])
+    target_app.add_url_rule(
+        "/v1/agreement-pages/<string:agreement_uuid>",
+        view_func=get_agreement_page,
+        methods=["GET"],
+    )
     target_app.add_url_rule("/v1/agreements-index", view_func=get_agreements_index, methods=["GET"])
     target_app.add_url_rule("/v1/agreements-summary", view_func=get_agreements_summary, methods=["GET"])
     target_app.add_url_rule(

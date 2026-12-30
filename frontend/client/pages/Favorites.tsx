@@ -1,12 +1,11 @@
 import {
   DndContext,
-  KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
+  type Announcements,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Star } from "lucide-react";
@@ -58,12 +57,23 @@ import {
   type FavoriteTag,
 } from "@/lib/favorites-api";
 import { IS_SERVER_RENDER } from "@/lib/query-client";
+import { returnFocusTo } from "@/lib/restore-focus";
 import { updateFavoriteList } from "@/lib/update-favorite-list";
 import { keys } from "@/lib/query-keys";
 
 const EMPTY_AGREEMENTS: Record<string, AgreementMetadata | null> = {};
 const EMPTY_SECTIONS: Record<string, SectionDetails | null> = {};
 const EMPTY_FAVORITES: Favorite[] = [];
+// Dragging is for a pointer only, and the default messages read out internal ids.
+// "Move to project" does the same job, and a toast reports each move.
+const NO_ANNOUNCEMENTS: Announcements = {
+  onDragStart: () => undefined,
+  onDragOver: () => undefined,
+  onDragEnd: () => undefined,
+  onDragCancel: () => undefined,
+};
+// The bulk bar goes away with the selection.
+const toCurrentTab = returnFocusTo(() => document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'));
 
 export default function FavoritesPage() {
   const { user } = useAuth();
@@ -91,9 +101,6 @@ function AccountFavorites() {
   }, []);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    }),
   );
 
   const signedIn = status === "authenticated" && !!user;
@@ -441,7 +448,7 @@ function AccountFavorites() {
   };
 
   return (
-    <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+    <DndContext sensors={sensors} onDragEnd={handleDragEnd} accessibility={{ announcements: NO_ANNOUNCEMENTS }}>
       <AccountShell
         title="Favorites"
         actions={
@@ -560,7 +567,7 @@ function AccountFavorites() {
               </div>
 
               {selectedIds.size > 0 ? (
-                <div className="sticky top-16 z-20 flex flex-col gap-2 border-y border-border bg-background py-3 sm:flex-row sm:items-center">
+                <div ref={toCurrentTab} className="sticky top-16 z-20 flex flex-col gap-2 border-y border-border bg-background py-3 sm:flex-row sm:items-center">
                   <span className="shrink-0 text-sm font-medium tabular-nums text-vermilion">
                     {selectedIds.size} selected
                   </span>

@@ -403,7 +403,7 @@ describe("Favorites page", () => {
     const expand = screen.queryByRole("button", { name: "Expand projects" });
     if (expand) fireEvent.click(expand);
     fireEvent.click(await screen.findByText("Work"));
-    const handle = screen.getByLabelText("Drag favorite to project");
+    const handle = screen.getByTitle("Drag to project");
     const target = screen.getByText(name).closest("button");
     // jsdom has no layout. Give the real drag sensor a row and a distinct drop target.
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
@@ -414,10 +414,6 @@ describe("Favorites page", () => {
     fireEvent.pointerMove(document, { clientX: 295, clientY: 110 });
     fireEvent.pointerMove(document, { clientX: 110, clientY: 110 });
     fireEvent.pointerUp(document, { clientX: 110, clientY: 110 });
-    await screen.findByText(new RegExp(`dropped over droppable area project:${projectId}`));
-    expect(api.bulkMoveFavorites.mock.calls).toEqual(move ? [[["f"], projectId]] : []);
-    const rows = client.getQueryData<Favorite[]>(["favorites", "list", "u1"]);
-    expect(rows?.[0].project_ids).toEqual(move ? [projectId] : ["p1", "p2"]);
     // The drag sensor still intercepts clicks on the document after pointerup.
     // Wait for normal clicks before the next test opens a menu.
     const clicked = vi.fn();
@@ -426,6 +422,68 @@ describe("Favorites page", () => {
       fireEvent.click(document.body);
       expect(clicked).toHaveBeenCalled();
     });
+    expect(api.bulkMoveFavorites.mock.calls).toEqual(move ? [[["f"], projectId]] : []);
+    const rows = client.getQueryData<Favorite[]>(["favorites", "list", "u1"]);
+    expect(rows?.[0].project_ids).toEqual(move ? [projectId] : ["p1", "p2"]);
+    // A screen reader hears the toast, never the internal ids of the drag.
+    expect(document.body.textContent).not.toMatch(/draggable item f|droppable area/i);
+  });
+
+  it("keeps the drag handle away from the keyboard and screen readers", async () => {
+    api.listFavorites.mockResolvedValue([fav({})]);
+    await renderPage();
+    const handle = await screen.findByTitle("Drag to project");
+    expect(handle.getAttribute("aria-hidden")).toBe("true");
+    expect(handle.tabIndex).toBe(-1);
+  });
+
+  it.each(["Remove tag Review", "Edit tags"])("moves focus to the next row when %s takes a row out of the filter", async (control) => {
+    const tag = { id: "t", name: "Review", color: "blue", created_at: null } as const;
+    api.listTags.mockResolvedValueOnce([tag]);
+    api.listFavorites.mockResolvedValue(["a", "b"].map(id => fav({ id, item_uuid: id, tags: [tag] })));
+    let finish!: () => void;
+    api.bulkUpdateFavoriteTags.mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({ action: "remove", tag_ids: ["t"], favorite_ids: ["a"], updated: 1, tags_by_favorite: { a: [] } });
+    }));
+    await renderPage();
+    fireEvent.click(screen.getByLabelText("Open filters"));
+    const filter = await screen.findByRole("button", { name: "Review" });
+    fireEvent.click(filter);
+    fireEvent.keyDown(filter, { key: "Escape" });
+    await screen.findByText("2 of 2 shown");
+    const press = (button: HTMLElement) => {
+      button.focus();
+      fireEvent.click(button);
+    };
+    press(screen.getAllByRole("button", { name: control })[0]);
+    if (control === "Edit tags") press(await screen.findByRole("button", { name: "Review", pressed: true }));
+    const [, next] = screen.getAllByRole("button", { name: "Remove favorite", hidden: true });
+    await waitFor(() => expect(api.bulkUpdateFavoriteTags).toHaveBeenCalled());
+    // The control goes at once and the row goes when the save is done.
+    await new Promise(resolve => setTimeout(resolve, 5));
+    await act(async () => finish());
+    await screen.findByText("1 of 2 shown");
+    await waitFor(() => expect(document.activeElement).toBe(next));
+  });
+
+  it.each(["Clear", "Move"])("moves focus to the current tab when %s takes the bulk bar away", async (action) => {
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+    api.listFavorites.mockResolvedValue([fav({})]);
+    api.listFavoriteProjects.mockResolvedValueOnce([
+      { id: "p2", name: "Work", color: "blue", sort_order: 0, is_default: true, created_at: null },
+    ]);
+    api.bulkMoveFavorites.mockResolvedValue({ favorite_ids: ["f"], project_id: "p2", moved: 1 });
+    await renderPage();
+    fireEvent.click(screen.getByLabelText("Select all visible favorites"));
+    if (action === "Move") {
+      fireEvent.keyDown(screen.getByLabelText("Move selected favorites to project"), { key: "ArrowDown" });
+      fireEvent.click(await screen.findByRole("option", { name: "Work" }));
+    }
+    const button = await screen.findByRole("button", { name: action });
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("tab", { name: "All (1)" })));
+    expect(screen.queryByText("1 selected")).toBeNull();
   });
 
   it("keeps filtered rows while refetching and reports missing metadata before declaring an empty list", async () => {

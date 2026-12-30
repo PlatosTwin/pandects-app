@@ -18,3 +18,20 @@ for (const location of ["navbar", "sidebar"]) {
   const reference = links.find(link => link[location] && link.label === "API reference");
   assert.equal(reference?.href, entry, `API reference in the ${location}`);
 }
+
+// Tag pages are lists of links. Every other page belongs in the sitemap.
+const docsRoot = path.join(__dirname, "..");
+const sitemap = fs.readFileSync(path.join(docsRoot, "build/sitemap.xml"), "utf8");
+const apiPages = fs.readdirSync(path.join(docsRoot, "docs/pandects"));
+const pageName = (file) => `/docs/pandects/${file.split(".")[0]}`;
+const tagPages = apiPages.filter((file) => file.endsWith(".tag.mdx")).map(pageName);
+const endpointPages = apiPages.filter((file) => file.endsWith(".api.mdx")).map(pageName);
+assert.ok(tagPages.length > 0 && endpointPages.length > 0, "Generated API pages");
+for (const page of tagPages) {
+  const built = fs.readFileSync(path.join(docsRoot, "build", `${page}.html`), "utf8");
+  assert.match(built, /<meta[^>]*name="robots"[^>]*content="noindex,follow"/, `${page} is not noindex`);
+  assert.ok(!sitemap.includes(`${page}</loc>`), `${page} is in the sitemap`);
+}
+for (const page of endpointPages) {
+  assert.ok(sitemap.includes(`${page}</loc>`), `${page} is missing from the sitemap`);
+}

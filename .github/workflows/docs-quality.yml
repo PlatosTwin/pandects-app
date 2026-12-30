@@ -59,3 +59,8 @@ jobs:
         run: |
           corepack enable
           yarn build
+
+      - name: Check that the committed API pages are current
+        run: |
+          git add --all docs/pandects
+          git diff --cached --exit-code --stat -- docs/pandects

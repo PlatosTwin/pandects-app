@@ -76,6 +76,7 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
   const compact = isMobile && mobileSummary !== null;
   const summaryRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const moveFocus = useRef(false);
   const [draft, setDraft] = useState(keyword);
   const [draftMatch, setDraftMatch] = useState<TextMatchMode>(matchMode);
@@ -135,6 +136,7 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
         aria-hidden="true"
       />
       <input
+        ref={inputRef}
         id={inputId}
         type="search"
         value={keywordSupported ? draft : ""}
@@ -160,7 +162,9 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
       {draft && keywordSupported ? (
         <button
           type="button"
-          onClick={() => {
+          onClick={(event) => {
+            // The button goes away. A mouse click must not open a phone's keyboard or draw a ring.
+            if (event.detail === 0) inputRef.current?.focus({ preventScroll: true });
             setDraft("");
             setError(null);
             if (keyword) onSubmit("", draftMatch);

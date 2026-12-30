@@ -17,7 +17,7 @@ from hashlib import sha256
 from typing import Any, cast
 
 from flask import Response, abort, after_this_request, current_app, jsonify, make_response
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash
 
@@ -53,6 +53,7 @@ from backend.routes.auth.zitadel_config import (
 )
 from backend.core.deps import AuthDeps
 from backend.core.errors import json_error
+from backend.core.rate_limit import CODE_FAILURE_STATUSES
 from backend.core.runtime_utils import utc_now
 from backend.models.auth import AuthSignonEvent
 
@@ -64,6 +65,30 @@ def no_store(resp: Response) -> Response:
 
 def website_auth_error_response(message: str, *, code: int = 400) -> Response:
     return no_store(make_response(jsonify({"message": message, "error": "auth_failed"}), code))
+
+
+def terms_prompt_expired_response() -> Response:
+    """This browser holds no terms prompt that it can still answer."""
+    return no_store(
+        json_error(
+            400,
+            error="terms_prompt_expired",
+            message="This page expired. Please sign in again.",
+        )
+    )
+
+
+def _verification_link_invalid_response() -> Response:
+    """One answer for an expired, used, replaced or unknown emailed link, so it says nothing about the account."""
+    return no_store(
+        json_error(
+            400,
+            error="verification_link_invalid",
+            message=(
+                "This link expired, or it was already used or replaced. Get a new email, or sign in."
+            ),
+        )
+    )
 
 
 # The provider name of a terms prompt that a live session started.
@@ -495,6 +520,10 @@ class WebsiteAuthService:
             account_open = user is not None and is_verified_account(user)
             if password is None and not account_open and not signup_cookie_matches(user_id):
                 deps.db.session.rollback()
+                if user is None and self.zitadel_api.user_email(user_id=user_id)[0] is None:
+                    # A newer sign-up replaced this link's provider user. No
+                    # password can make the link work.
+                    abort(_verification_link_invalid_response())
                 return _password_required_response(next_path=next_path)
             code_accepted = (
                 user is not None and not account_open and code_accepted_cookie_matches(user_id)
@@ -534,13 +563,18 @@ class WebsiteAuthService:
         # The service token is fetched outside the limiter, so a failure of
         # the backend's own credentials never counts against the user id.
         token = self.zitadel_api.access_token()
-        with self.deps._account_code_attempt(user_id):
-            _ = self.zitadel_api.request_with_token(
-                path=f"/v2/users/{user_id}/email/verify",
-                method="POST",
-                json_body={"verificationCode": code},
-                token=token,
-            )
+        try:
+            with self.deps._account_code_attempt(user_id):
+                _ = self.zitadel_api.request_with_token(
+                    path=f"/v2/users/{user_id}/email/verify",
+                    method="POST",
+                    json_body={"verificationCode": code},
+                    token=token,
+                )
+        except HTTPException as exc:
+            if exc.code in CODE_FAILURE_STATUSES:
+                abort(_verification_link_invalid_response())
+            raise
 
         @after_this_request
         def _allow_retry(resp: Response) -> Response:
@@ -807,7 +841,8 @@ class WebsiteAuthService:
         first_name: str | None,
         last_name: str | None,
         next_path: str,
-    ) -> Response:
+    ) -> Response | None:
+        """None when another sign-up made the account in the meantime."""
         deps = self.deps
         try:
             # An earlier try can have stopped after it made the provider user.
@@ -821,12 +856,13 @@ class WebsiteAuthService:
                     email_is_verified=False,
                 ).subject,
             )
-            if self._local_user_by_email(email=email) is not None:
-                # Another request made the account in the meantime.
-                raise AccountSetupError()
             user = deps.AuthUser(email=email, password_hash=None, email_verified_at=None)
             deps.db.session.add(user)
-            deps.db.session.flush()
+            try:
+                deps.db.session.flush()
+            except IntegrityError:
+                deps.db.session.rollback()
+                return None
             self._set_zitadel_link_subject(user=user, subject=subject)
             has_current_legal = deps._user_has_current_legal_acceptances(user_id=user.id)
             if has_current_legal:
@@ -870,16 +906,21 @@ class WebsiteAuthService:
         next_path: str,
     ) -> Response:
         existing_user = self._local_user_by_email(email=email)
-        if existing_user is not None:
-            return self._signup_for_existing_user(
-                user=existing_user,
+        if existing_user is None:
+            resp = self._signup_new_user(
                 email=email,
                 password=password,
                 first_name=first_name,
                 last_name=last_name,
                 next_path=next_path,
             )
-        return self._signup_new_user(
+            if resp is not None:
+                return resp
+            existing_user = self._local_user_by_email(email=email)
+            if existing_user is None:
+                raise AccountSetupError()
+        return self._signup_for_existing_user(
+            user=existing_user,
             email=email,
             password=password,
             first_name=first_name,
