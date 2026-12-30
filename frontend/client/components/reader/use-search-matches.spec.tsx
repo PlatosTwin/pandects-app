@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authFetch } from "@/lib/auth-fetch";
 import { keys } from "@/lib/query-keys";
 import { AgreementReader } from "../AgreementReader";
@@ -21,10 +21,11 @@ const agreement = {
     '<section uuid="s1" title="Section 1.1"><text>Buyer agrees.</text></section></article></body></document>',
 };
 const matches = vi.hoisted(() => ({ sectionUuids: [] as string[] }));
+const index = vi.hoisted(() => ({ rows: [] as unknown[] }));
 vi.mock("@/lib/auth-fetch", () => ({ authFetch: vi.fn() }));
 vi.mock("@/hooks/use-agreement", () => ({
   useAgreementQuery: () => ({ agreement }),
-  useAgreementSections: () => ({ sections: [row] }),
+  useAgreementSections: () => ({ sections: index.rows }),
   useReaderIndex: () => null,
 }));
 vi.mock("./use-reader-data", () => ({ useReaderMatches: () => ({ data: matches }) }));
@@ -37,6 +38,7 @@ vi.mock("@/components/FlagAsInaccurateButton", () => ({ FlagAsInaccurateButton: 
 
 beforeEach(() => {
   matches.sectionUuids = [];
+  index.rows = [row];
   vi.mocked(authFetch).mockReset().mockResolvedValue(Response.json(detail));
   vi.stubGlobal("scrollTo", vi.fn());
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
@@ -120,3 +122,33 @@ it.each([{ agreement_uuid: "b" }, { section_uuid: "other" }, { xml: "<text>Stale
     expect(screen.queryByLabelText("Search matches in this agreement")).toBeNull();
   },
 );
+
+describe("the section-type filter in Contents", () => {
+  beforeEach(() => {
+    const labels = { mae: "MAE Definition", fees: "Fees" };
+    index.rows = [
+      { ...row, standard_id: ["mae"], standard_id_labels: labels },
+      { ...row, section_uuid: "s1", section_order: 1, article_order: 1, standard_id: ["fees"], standard_id_labels: labels },
+    ];
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("min-width"), addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+  });
+
+  it("lists labeled definitions that have no heading, and goes to them", async () => {
+    openReader("");
+    fireEvent.click(await screen.findByRole("button", { name: /^MAE Definition/ }));
+    expect(screen.queryByText("No sections of this type.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Go to section: Section 1.1" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Go to section: Defined Terms" }));
+    expect(window.scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ top: 460 }));
+  });
+
+  it("offers no type for a section it cannot find in the document", async () => {
+    vi.mocked(authFetch).mockResolvedValue(new Response(null, { status: 404 }));
+    const { client } = openReader("");
+    expect(await screen.findByRole("button", { name: /^Fees/ })).toBeTruthy();
+    await waitFor(() => expect(client.getQueryState(keys.sections.detail("defs"))?.status).toBe("error"));
+    expect(screen.queryByRole("button", { name: /^MAE Definition/ })).toBeNull();
+  });
+});

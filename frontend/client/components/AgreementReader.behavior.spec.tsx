@@ -4,10 +4,11 @@
  * match stepping, and the find shortcut. The data hooks are mocked; the
  * document, overlay and history run for real.
  */
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, type ReactElement } from "react";
 import {
+  BrowserRouter,
   MemoryRouter,
   Navigate,
   Route,
@@ -19,6 +20,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AgreementReader } from "./AgreementReader";
+import { useReaderHistory } from "./reader/use-reader-history";
 import type { FavoriteCreateInput } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
 import type { ReaderIndex } from "@/lib/reader-index";
@@ -35,6 +37,7 @@ const mocks = vi.hoisted(() => ({
   refetchMatches: vi.fn(),
   redacted: false,
   withToc: false,
+  loading: false,
   fetchNextPage: vi.fn(),
   isFetchingNextPage: false,
   useReaderIndex: vi.fn(),
@@ -138,8 +141,8 @@ const WITH_TOC = {
 
 vi.mock("@/hooks/use-agreement", () => ({
   useAgreementQuery: () => ({
-    agreement: mocks.withToc ? WITH_TOC : mocks.redacted ? { ...AGREEMENT, is_redacted: true } : AGREEMENT,
-    isLoading: false,
+    agreement: mocks.loading ? null : mocks.withToc ? WITH_TOC : mocks.redacted ? { ...AGREEMENT, is_redacted: true } : AGREEMENT,
+    isLoading: mocks.loading,
     error: null,
     query: { error: null, refetch: () => Promise.resolve() },
   }),
@@ -225,6 +228,7 @@ beforeEach(() => {
   mocks.refetchMatches.mockReset();
   mocks.redacted = false;
   mocks.withToc = false;
+  mocks.loading = false;
   mocks.fetchNextPage.mockReset();
   mocks.isFetchingNextPage = false;
   mocks.useReaderIndex.mockReset().mockReturnValue(INDEX);
@@ -1550,6 +1554,487 @@ describe("AgreementReader cross-references", () => {
   });
 });
 
+describe("AgreementReader saved positions", () => {
+  /** Like the page: rects follow the scroll, and a link sits below its paragraph's top. */
+  function layOut(extra: Record<string, number> = {}) {
+    const tops: Record<string, number> = { ...TOPS, "s1/0": 260, "s52/0": 940, "s53/0": 1540, "s53/1": 1580, "s53/2": 1620, ...extra };
+    vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockImplementation(function (this: HTMLElement) {
+      if (this.tagName === "HEADER") return new DOMRect(0, 64, 100, 48);
+      const block = this.closest("[data-anchor],[data-section-uuid]");
+      const key = block?.getAttribute("data-anchor") ?? block?.getAttribute("data-section-uuid") ?? "";
+      return new DOMRect(0, (tops[key] ?? 0) + (this === block ? 0 : 7) - window.scrollY, 100, 10);
+    });
+    scrollTo.mockImplementation(({ top }: ScrollToOptions) => {
+      window.scrollY = top ?? 0;
+      window.dispatchEvent(new Event("scroll"));
+    });
+    return tops;
+  }
+
+  const toBuyer = {
+    at: { s: "s53", t: 1 }, span: [0, 15], text: "Notice to Buyer", status: "resolved", target: "s1.1",
+  } satisfies ReaderIndex["xrefs"][number];
+  const linkTo = (text: string) =>
+    Array.from(document.querySelectorAll<HTMLElement>(".reader-xref")).find(link => link.textContent === text)!;
+  const scrollBy = (y: number) => {
+    window.scrollY = y;
+    fireEvent.scroll(window);
+  };
+  const settle = (ms = 350) => act(() => new Promise<void>(resolve => { setTimeout(resolve, ms); }));
+
+  it("goes Back to the citing link when a sign-in changes the reader index", async () => {
+    const tops = layOut();
+    // A signed-out reader gets fewer links, so the same link moves in the list.
+    mocks.useReaderIndex.mockReturnValue({ ...INDEX, xrefs: [toBuyer] });
+    const { rerenderWithFocus } = renderReader("/agreements/A");
+    await documentRendered();
+    scrollBy(1500);
+    fireEvent.click(linkTo("Notice to Buyer"));
+    mocks.useReaderIndex.mockReturnValue({ ...INDEX, xrefs: [...INDEX.xrefs, toBuyer] });
+    rerenderWithFocus();
+    await waitFor(() => expect(linkTo("Section 5.2")).toBeTruthy());
+    // Other text above it reflowed as well.
+    tops["s53/1"] += 400;
+    fireEvent.click(screen.getByRole("button", { name: "Back to Section 5.3" }));
+    await waitFor(() => expect(window.scrollY).toBe(1900));
+  });
+
+  it("uses only the paragraph of an entry that saved a link's old number", async () => {
+    layOut();
+    mocks.useReaderIndex.mockReturnValue({ ...INDEX, xrefs: [...INDEX.xrefs, toBuyer] });
+    renderReader({
+      pathname: "/agreements/A",
+      state: { readerY: 9000, readerSource: { kind: "xref", id: "0", top: 100, anchor: "s53/1" } },
+    });
+    await documentRendered();
+    // 1580 is the paragraph and 7 the first line in it.
+    await waitFor(() => expect(window.scrollY).toBe(1580 + 7 - 100));
+  });
+
+  it("reads the state of an older entry once, not on every render", () => {
+    const state = { readerY: 9000, readerSource: { kind: "xref", id: "0", top: 100, anchor: "s53/1" } };
+    const none = () => null;
+    const options = {
+      overlay: null, docReady: false, focusSectionUuid: undefined, jumpToOutline: () => false,
+      scrollToTextAnchor: none, restorePosition: none, currentPosition: none, holdsFocus: () => false,
+    };
+    const { result, rerender } = renderHook(() => useReaderHistory(options), {
+      wrapper: ({ children }) => (
+        <MemoryRouter initialEntries={[{ pathname: "/agreements/A", state }]}>{children}</MemoryRouter>
+      ),
+    });
+    const first = result.current;
+    expect(first.historyState?.readerPlace?.top).toBe(100);
+    rerender();
+    expect(result.current.historyState).toBe(first.historyState);
+    expect(result.current.followXref).toBe(first.followXref);
+  });
+
+  it("waits for no link: the words place it before the reader index loads", async () => {
+    layOut();
+    vi.spyOn(document, "createRange").mockImplementation(() => {
+      const range = new Range();
+      range.getClientRects = () => Object.assign(
+        [new DOMRect(0, 1580 + 30 + range.startOffset - window.scrollY, 5, 10)], { item: () => null });
+      return range;
+    });
+    mocks.useReaderIndex.mockReturnValue(null);
+    renderReader({
+      pathname: "/agreements/A",
+      state: { readerY: 9000, readerPlace: { at: { kind: "paragraph", key: "s53/1", offset: 17 }, top: 100 } },
+    });
+    await documentRendered();
+    await waitFor(() => expect(window.scrollY).toBe(1580 + 30 + 17 - 100));
+  });
+
+  it("opens a section folded after the jump, and focuses the citing link", async () => {
+    layOut();
+    mocks.useReaderIndex.mockReturnValue({ ...INDEX, xrefs: [...INDEX.xrefs, toBuyer] });
+    renderReader("/agreements/A");
+    await documentRendered();
+    scrollBy(1500);
+    act(() => linkTo("Notice to Buyer").focus());
+    fireEvent.click(linkTo("Notice to Buyer"));
+    await waitFor(() => expect(window.scrollY).toBe(TOPS.s1 - LANDING_OFFSET));
+    const article = document.querySelector<HTMLElement>('[data-section-uuid="a5"]')!;
+    fireEvent.click(within(article).getAllByRole("button", { name: "Collapse section" })[0]);
+    expect(linkTo("Notice to Buyer")).toBeUndefined();
+    const back = screen.getByRole("button", { name: "Back to Section 5.3" });
+    act(() => back.focus());
+    fireEvent.click(back);
+    await waitFor(() => expect(window.scrollY).toBe(1500));
+    expect(document.activeElement).toBe(linkTo("Notice to Buyer"));
+  });
+
+  it("keeps the place when a sign-in or sign-out replaces the text", async () => {
+    layOut();
+    const { rerenderWithFocus } = renderReader("/agreements/A", "s1");
+    await documentRendered();
+    await waitFor(() => expect(window.scrollY).toBe(TOPS.s1 - LANDING_OFFSET));
+    scrollBy(1500);
+    await settle();
+    mocks.loading = true;
+    rerenderWithFocus("s1");
+    scrollBy(0);
+    mocks.loading = false;
+    rerenderWithFocus("s1");
+    await documentRendered();
+    await settle();
+    expect(window.scrollY).toBe(1500);
+  });
+
+  describe("in the browser's history", () => {
+    const page = (focus = "s1") => (
+      <BrowserRouter>
+        <QueryClientProvider client={new QueryClient()}>
+          <AgreementReader agreementUuid="A" focusSectionUuid={focus} />
+        </QueryClientProvider>
+      </BrowserRouter>
+    );
+    beforeEach(() => window.history.replaceState(null, "", "/agreements/A?focusSectionUuid=s1"));
+    afterEach(() => window.history.replaceState(null, "", "/"));
+
+    it("opens a section link at the section, then keeps the reader's place across reloads", async () => {
+      const tops = layOut();
+      const first = render(page());
+      await documentRendered();
+      await waitFor(() => expect(window.scrollY).toBe(TOPS.s1 - LANDING_OFFSET));
+      scrollBy(1500);
+      await settle();
+      expect(JSON.stringify(window.history.state)).not.toContain("Notice");
+      first.unmount();
+
+      // Text above the place can take another height on the next visit.
+      window.scrollY = 0;
+      for (const key of ["s53", "s53/0", "s53/1", "s53/2"]) tops[key] += 300;
+      render(page());
+      await documentRendered();
+      await settle();
+      expect(window.scrollY).toBe(1800);
+    });
+
+    it("opens the section again when the same link loads the page again", async () => {
+      layOut();
+      const { now } = performance;
+      /** Load the page in document `timeOrigin`, return where it opens, and leave it at 1500. */
+      const visit = async (type: string, timeOrigin: number, leaveAt: number | null = 1500) => {
+        vi.stubGlobal("performance", { now: now.bind(performance), timeOrigin, getEntriesByType: () => [{ type }] });
+        window.scrollY = 0;
+        const linked = new URLSearchParams(window.location.search).get("focusSectionUuid");
+        const view = render(page(linked ?? ""));
+        await documentRendered();
+        await settle();
+        const y = window.scrollY;
+        if (leaveAt !== null) scrollBy(leaveAt);
+        fireEvent(window, new Event("pagehide"));
+        view.unmount();
+        vi.unstubAllGlobals();
+        vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+        return y;
+      };
+      const section = TOPS.s1 - LANDING_OFFSET;
+      expect(await visit("navigate", 1)).toBe(section);
+      // Back inside the app: this document saved the place itself.
+      expect(await visit("navigate", 1)).toBe(1500);
+      expect(await visit("reload", 2)).toBe(1500);
+      expect(await visit("back_forward", 3)).toBe(1500);
+      expect(await visit("navigate", 4)).toBe(section);
+      window.history.replaceState(window.history.state, "", "/agreements/A?focusSectionUuid=s1#s5.2(c)");
+      expect(await visit("navigate", 5)).toBe(TOPS["s52/1"] - LANDING_OFFSET);
+      window.history.replaceState(window.history.state, "", "/agreements/A");
+      expect(await visit("navigate", 6, null)).toBe(0);
+      expect(await visit("reload", 7)).toBe(0);
+    });
+
+    it("returns to the citing link again and again, until the reader moves away", async () => {
+      layOut();
+      mocks.useReaderIndex.mockReturnValue({ ...INDEX, xrefs: [...INDEX.xrefs, toBuyer] });
+      const first = render(page());
+      await documentRendered();
+      await settle();
+      scrollBy(1500);
+      act(() => linkTo("Notice to Buyer").focus());
+      fireEvent.click(linkTo("Notice to Buyer"));
+      const saved = () => window.history.state.usr.readerPlace.at;
+      const link = { kind: "paragraph", key: "s53/1", offset: 0 };
+      const goBack = async () => {
+        await settle();
+        const back = screen.getByRole("button", { name: "Back to Section 5.3" });
+        act(() => back.focus());
+        fireEvent.click(back);
+        await waitFor(() => expect(window.scrollY).toBe(1500));
+        await settle(1100);
+        expect(document.activeElement).toBe(linkTo("Notice to Buyer"));
+        expect(saved()).toEqual(link);
+      };
+      for (let i = 0; i < 2; i++) {
+        await goBack();
+        act(() => window.history.forward());
+        await waitFor(() => expect(window.location.hash).toBe("#s1.1"));
+      }
+      await goBack();
+      first.unmount();
+
+      window.scrollY = 0;
+      render(page());
+      await documentRendered();
+      await waitFor(() => expect(window.scrollY).toBe(1500));
+      await settle(1100);
+      expect(saved()).toEqual(link);
+      scrollBy(1000);
+      await settle(1100);
+      expect(saved()).not.toEqual(link);
+    }, 15_000);
+
+    it("saves the last scroll when the page is hidden or a link is clicked", async () => {
+      layOut();
+      render(page());
+      await documentRendered();
+      await settle();
+      scrollBy(1500);
+      fireEvent(document, new Event("visibilitychange"));
+      expect(window.history.state.usr.readerY).toBe(1500);
+      scrollBy(1400);
+      fireEvent.click(document.body);
+      expect(window.history.state.usr.readerY).toBe(1400);
+    });
+
+    it("saves the place a jump lands on, on the entry of the jump", async () => {
+      layOut();
+      render(page());
+      await documentRendered();
+      await settle();
+      fireEvent.click(linkTo("Section 5.2"));
+      await settle(1100);
+      expect(window.location.hash).toBe("#s5.2(c)");
+      expect(window.history.state.usr).toMatchObject({ readerJump: "s5.2(c)", readerY: TOPS["s52/1"] - LANDING_OFFSET });
+    });
+
+    it("saves rarely while scroll keys or buttons are held, and at once before the reader leaves", async () => {
+      layOut();
+      render(page());
+      await documentRendered();
+      await settle();
+      vi.useFakeTimers();
+      try {
+        vi.advanceTimersByTime(60_000);
+        const write = vi.spyOn(window.history, "replaceState");
+        const step = (y: number, act: () => void) => {
+          scrollBy(y);
+          act();
+          vi.advanceTimersByTime(33);
+        };
+        for (let i = 0; i < 900; i++) step(200 + i, () => fireEvent.keyDown(document.body, { key: "ArrowDown", repeat: i > 0 }));
+        expect(write.mock.calls.length).toBeLessThanOrEqual(1);
+
+        // Pauses let each wait run out, and a held Enter clicks its button again and again.
+        write.mockClear();
+        for (let i = 0; i < 90; i++) step(200 + i, () => vi.advanceTimersByTime(300));
+        for (let i = 0; i < 90; i++) step(200 + i, () => fireEvent.click(document.body));
+        expect(write.mock.calls.length).toBeLessThanOrEqual(40);
+
+        vi.advanceTimersByTime(60_000);
+        for (const leave of [
+          () => fireEvent.click(document.body),
+          () => fireEvent.keyDown(document.body, { key: "Enter" }),
+          () => fireEvent.keyDown(document.body, { key: "ArrowLeft", altKey: true }),
+          () => fireEvent.keyDown(document.body, { key: "r", metaKey: true }),
+          () => fireEvent.keyDown(document.body, { key: "F5" }),
+          () => fireEvent.mouseLeave(document.documentElement),
+          () => fireEvent(window, new Event("pagehide")),
+          () => fireEvent(document, new Event("visibilitychange")),
+        ]) {
+          scrollBy(window.scrollY + 10);
+          leave();
+          expect(window.history.state.usr.readerY).toBe(window.scrollY);
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("still follows a cross-reference when the browser refuses to write history", async () => {
+      layOut();
+      render(page());
+      await documentRendered();
+      await settle();
+      const refuse = () => { throw new DOMException("More than 100 times per 30 seconds", "SecurityError"); };
+      const refused = vi.spyOn(window.history, "replaceState").mockImplementation(refuse);
+      const pushed = vi.spyOn(window.history, "pushState").mockImplementation(refuse);
+      scrollBy(1500);
+      fireEvent.click(linkTo("Section 5.2"));
+      await waitFor(() => expect(window.scrollY).toBe(TOPS["s52/1"] - LANDING_OFFSET));
+      expect(refused).toHaveBeenCalled();
+      refused.mockRestore();
+      pushed.mockRestore();
+    });
+
+    it("never writes to the entry of another page", async () => {
+      layOut();
+      render(page());
+      await documentRendered();
+      await settle();
+      scrollBy(1500);
+      const next = { key: "next", idx: 1, usr: null };
+      window.history.pushState(next, "", "/taxonomy");
+      await settle();
+      expect(window.history.state).toEqual(next);
+    });
+  });
+});
+
+describe("AgreementReader focus after a jump", () => {
+  const place = () => {
+    const element = document.activeElement!;
+    return element.getAttribute("data-anchor") ?? element.getAttribute("data-section-uuid");
+  };
+  const defined = {
+    ...INDEX,
+    terms: [{
+      ...INDEX.terms[0],
+      decls: [{ kind: "inline", form: "x", anchor: { s: "s53", t: 0 }, span: [0, 6], in: "Section 5.3", as: "Access" }],
+    }],
+  } as unknown as ReaderIndex;
+
+  it("follows a jump from Contents", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("min-width"), addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    renderReader("/agreements/A", "s1");
+    await documentRendered();
+    const panel = within(screen.getByRole("complementary", { name: "Contents" }));
+    fireEvent.click(await panel.findByRole("button", { name: "Expand ARTICLE V COVENANTS" }));
+    const button = panel.getByRole("button", { name: "Go to section: Section 5.3 Access" });
+    act(() => button.focus());
+    fireEvent.click(button);
+    expect(place()).toBe("s53");
+    fireEvent.click(panel.getByRole("button", { name: "Go to section: Body" }));
+    expect(document.activeElement?.id).toBe("agreement-region-body");
+  });
+
+  it("follows a deep link, unless the reader has moved to a control", async () => {
+    renderReader("/agreements/A", "s53");
+    await waitFor(() => expect(place()).toBe("s53"));
+    cleanup();
+
+    mocks.loading = true;
+    const { rerenderWithFocus } = renderReader("/agreements/A", "s53");
+    const control = document.body.appendChild(document.createElement("button"));
+    act(() => control.focus());
+    scrollTo.mockClear();
+    mocks.loading = false;
+    rerenderWithFocus("s53");
+    await documentRendered();
+    await waitFor(() => expect(scrollTops()).toContain(TOPS.s53 - LANDING_OFFSET));
+    expect(document.activeElement).toBe(control);
+    control.remove();
+  });
+
+  it("lets the hash take focus from the section the text was opened around", async () => {
+    mocks.useReaderIndex.mockReturnValue(null);
+    const { rerenderWithFocus } = renderReader("/agreements/A#s5.2(c)", "s53");
+    await waitFor(() => expect(place()).toBe("s53"));
+    mocks.useReaderIndex.mockReturnValue(INDEX);
+    rerenderWithFocus("s53");
+    await waitFor(() => expect(place()).toBe("s52/1"));
+  });
+
+  it("keeps focus on the match controls", async () => {
+    mocks.matches = { sectionUuids: ["s52", "s53"] };
+    renderReader("/agreements/A", "s52", "/search?standard_id=x");
+    await documentRendered();
+    await waitFor(() => expect(place()).toBe("s52"));
+    const next = screen.getByRole("button", { name: "Next matched section" });
+    act(() => next.focus());
+    fireEvent.click(next);
+    expect(scrollTops().at(-1)).toBe(TOPS.s53 - LANDING_OFFSET);
+    expect(document.activeElement).toBe(next);
+  });
+
+  it.each([false, true])("adds a history step for Go to definition, and Back returns to the term (mobile=%s)", async mobile => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: mobile && query.includes("max-width"), addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    mocks.useReaderIndex.mockReturnValue(defined);
+    renderReader("/agreements/A");
+    await documentRendered();
+    window.scrollY = 300;
+    const term = screen.getByRole("button", { name: "Company" });
+    act(() => term.focus());
+    fireEvent.keyDown(term, { key: "Enter" });
+    const go = await screen.findByRole("button", { name: "Go to definition" });
+    act(() => go.focus());
+    fireEvent.click(go);
+    await waitFor(() => expect(place()).toBe("s53/0"));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Company" })).toBeNull());
+    expect(place()).toBe("s53/0");
+    expect(seen.location?.hash).toBe("#s5.3");
+    const back = screen.getByRole("button", { name: "Back to Section 5.2(c)" });
+    act(() => back.focus());
+    fireEvent.click(back);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Company" })));
+    expect(seen.location?.hash).toBe("");
+    expect(scrollTops().at(-1)).toBe(300);
+  });
+
+  it("returns focus to More options when Deal details closes on a phone", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width"), addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    renderReader("/agreements/A");
+    await documentRendered();
+    const options = screen.getByRole("button", { name: "More options" });
+    act(() => options.focus());
+    fireEvent.keyDown(options, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Deal details" }));
+    const sheet = await screen.findByRole("dialog", { name: "Deal details" });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(document.activeElement).toBe(options));
+  });
+
+  it("returns focus to the passage, or its pin, when Save excerpt closes", async () => {
+    mocks.user = { id: "reader" };
+    renderReader("/agreements/A");
+    await documentRendered();
+    selectReaderText();
+    await screen.findByRole("dialog", { name: "Selected text" });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.keyDown(await screen.findByRole("dialog", { name: "Save excerpt" }), { key: "Escape" });
+    await waitFor(() => expect(place()).toBe("s53/0"));
+
+    selectReaderText();
+    fireEvent.click(await screen.findByRole("button", { name: "Pin to top" }));
+    const pin = screen.getByRole("button", { name: "Save pinned excerpt" });
+    fireEvent.click(pin);
+    fireEvent.keyDown(await screen.findByRole("dialog", { name: "Save excerpt" }), { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(pin));
+  });
+
+  it("names the section actions of a touch screen", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(hover: none)", addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    renderReader("/agreements/A");
+    await documentRendered();
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Section 1.1 Definitions" }));
+    expect(await screen.findByRole("dialog", { name: "Actions for Section 1.1 Definitions" })).toBeTruthy();
+  });
+
+  // jsdom has no layout. At 320 px in a browser the name went from 28 px to 94 px.
+  it("slims the header's icon buttons on the narrowest phones, where the name had no room", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width"), addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    renderReader("/agreements/A");
+    await documentRendered();
+    for (const [role, name] of [
+      ["link", "Search"], ["button", "Find in agreement"], ["button", "Contents"], ["button", "More options"],
+    ]) {
+      expect(screen.getByRole(role, { name }).classList).toContain("max-[359px]:w-8");
+    }
+  });
+});
+
 describe("AgreementReader match stepping", () => {
   it.each(["s53", undefined])("retries the first page of matches with focus %s", async (focus) => {
     mocks.matchStatus = "error";
@@ -1824,7 +2309,7 @@ describe("AgreementReader reading tools", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(scrollTops().at(-1)).toBe(TOPS.s1 - LANDING_OFFSET);
     fireEvent.click(sheet.getByRole("button", { name: "Go to section: Section 5.3 Access" }));
-    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    await waitFor(() => expect(document.activeElement?.getAttribute("data-section-uuid")).toBe("s53"));
     expect(scrollTops().at(-1)).toBe(TOPS.s53 - LANDING_OFFSET);
 
     const reopened = await openContents();

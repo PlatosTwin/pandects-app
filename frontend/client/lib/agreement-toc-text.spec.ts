@@ -101,4 +101,28 @@ describe("normalizeAgreementTableOfContentsText", () => {
       { kind: "entry", text: "Section 1.1 Defined Terms", pageNumber: "v" },
     ]);
   });
+
+  // Lines as filed. An article's own number, or the last word of a title, is not a page.
+  it.each([
+    ["ARTICLE I", "ARTICLE I", undefined],
+    ["Article 3", "Article 3", undefined],
+    ["Annex I", "Annex I", undefined],
+    ["Exhibit C", "Exhibit C", undefined],
+    ["WARRANTIES OF PARENT, MERGER SUB I AND MERGER SUB II", "WARRANTIES OF PARENT, MERGER SUB I AND MERGER SUB II", undefined],
+    ["Conversion of MBS Textbook Exchange, LLC", "Conversion of MBS Textbook Exchange, LLC", undefined],
+    ["ARTICLE I 5", "ARTICLE I", "5"],
+    ["ARTICLE V COVENANTS        4", "ARTICLE V COVENANTS", "4"],
+    ["SECTION 10.03 Method of Asserting Claims. l", "SECTION 10.03 Method of Asserting Claims", "l"],
+    ["Company Disclosure Letter          IV", "Company Disclosure Letter", "IV"],
+    ["Section ........ 56", "Section", "56"],
+  ])("reads the page number of %j", (line, text, pageNumber) => {
+    expect(normalizeAgreementTableOfContentsText([line])).toEqual([{ kind: "entry", text, pageNumber }]);
+  });
+
+  it("gives an article the page number printed on the next line", () => {
+    expect(normalizeAgreementTableOfContentsText(["ARTICLE I", "1", "DEFINITIONS", "2"])).toEqual([
+      { kind: "entry", text: "ARTICLE I", pageNumber: "1" },
+      { kind: "entry", text: "DEFINITIONS", pageNumber: "2" },
+    ]);
+  });
 });

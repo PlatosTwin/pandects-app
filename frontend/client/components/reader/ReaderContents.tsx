@@ -57,6 +57,7 @@ export function buildSectionTypeOptions(
 
 interface ReaderContentsProps {
   xmlContent: string;
+  definitions: { uuid: string; title: string } | null;
   showBodyOnly: boolean;
   activeItemId: string | null;
   targetSectionUuid?: string;
@@ -80,6 +81,7 @@ const COLLAPSED_CHIP_COUNT = 6;
 /** Contents list with section-type filter chips. */
 export function ReaderContents({
   xmlContent,
+  definitions,
   showBodyOnly,
   activeItemId,
   targetSectionUuid,
@@ -175,6 +177,7 @@ export function ReaderContents({
       ) : null}
       <TableOfContents
         xmlContent={xmlContent}
+        definitions={definitions}
         showBodyOnly={showBodyOnly}
         targetSectionUuid={targetSectionUuid}
         activeItemId={activeItemId}

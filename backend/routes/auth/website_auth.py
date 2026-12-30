@@ -65,10 +65,10 @@ def website_auth_error_response(message: str, *, code: int = 400) -> Response:
     return no_store(make_response(jsonify({"message": message, "error": "auth_failed"}), code))
 
 
-# Pending-cookie field, set only when the caller proved who they are before
-# the terms prompt.
 # The provider name of a terms prompt that a live session started.
 TERMS_PROVIDER_SESSION = "session"
+# Pending-cookie field, set only when the caller proved who they are before
+# the terms prompt.
 _PENDING_IDENTITY_PROVEN_FIELD = "identity_proven"
 _PENDING_PROVEN_AT_FIELD = "proven_at"
 _PASSWORD_RESET_ACTION = "password_reset"
