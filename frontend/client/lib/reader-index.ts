@@ -108,10 +108,10 @@ export interface ReaderOverlay {
 }
 
 // Uses include plurals, possessives and singulars of plural terms
-// ("Subsidiaries" for Subsidiary, "Company’s"), so a use counts as aligned
-// when it shares all but the last couple of characters with the term.
+// ("Subsidiaries" for Subsidiary, "Party’s" for Parties), so a use counts as
+// aligned when it shares all but the last couple of characters with the term.
 function spanMatchesTerm(slice: string, term: string): boolean {
-  const a = slice.toLowerCase();
+  const a = slice.toLowerCase().replace(/['’]s?$/, "");
   const b = term.toLowerCase();
   if (a === b) return true;
   let common = 0;

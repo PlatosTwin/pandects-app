@@ -90,6 +90,14 @@ it("counts every use of a term when the index hides some of them", () => {
     .toEqual([key]);
 });
 
+it.each([["Acquired Companies", "Acquired Company’s"], ["Parties", "Party's"], ["NZ", "NZ’s"]])(
+  "counts the possessive of one of the %s as a use", (term, used) => {
+    const anchors = collectTextAnchors(parseXMLContent(`<document><body><section uuid="s"><text>The ${used} assets</text></section></body></document>`));
+    const index = { ...indexFrom(expected.payload), terms: [{ id: 1, term, confidence: "high", decls: [] }],
+      uses: { "s/0": [[4, 4 + used.length, 1]] }, xrefs: [] } as ReaderIndex;
+    expect(buildReaderOverlay(index, anchors).useCounts.get(1)).toBe(1);
+  });
+
 describe("declaration and subsection anchors", () => {
   const anchors = collectTextAnchors(parseXMLContent(xml));
 
