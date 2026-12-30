@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
 import { READER_JUMP_GAP } from "@/lib/scroll";
 import { edgeOfBody, locatePoint, wordsAtLine, type ReaderPlace } from "./reader-place";
+import { findServedPlace, type ServedPlace } from "./served-place";
 
 /** How often the place is read while the text scrolls. */
 const READ_MS = 100;
@@ -13,6 +14,8 @@ interface UseKeepPlaceOptions {
   measureBottom: () => number;
   docReady: boolean;
   showBodyOnly: boolean;
+  /** Where the visitor was in the page that nginx served, when the reader opens on one. */
+  servedPlaceRef: RefObject<ServedPlace | null>;
 }
 
 /**
@@ -29,7 +32,7 @@ interface UseKeepPlaceOptions {
  * the height, pinch zoom changes neither, and a panel or another text size
  * changes the text but not the page.
  */
-export function useKeepPlace({ contentRef, measureBottom, docReady, showBodyOnly }: UseKeepPlaceOptions) {
+export function useKeepPlace({ contentRef, measureBottom, docReady, showBodyOnly, servedPlaceRef }: UseKeepPlaceOptions) {
   const keeper = useRef<{ hold: () => void; put: () => void; settle: () => void } | null>(null);
   const held = useRef(false);
   const holdPlace = useCallback(() => {
@@ -42,13 +45,15 @@ export function useKeepPlace({ contentRef, measureBottom, docReady, showBodyOnly
     held.current = false;
   }, [showBodyOnly]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = contentRef.current;
     if (!docReady || !root) return;
     const pageWidth = () => document.documentElement.clientWidth;
     let width = pageWidth();
     /** `top` counts from the bottom of the header, whose height can change with the width. */
     let kept: ReaderPlace | undefined;
+    /** Holds until the first place is read. */
+    let served = servedPlaceRef.current;
     /** Where this hook last scrolled to. The place stays until the reader leaves it. */
     let placed = NaN;
     let reading: number | undefined;
@@ -74,6 +79,7 @@ export function useKeepPlace({ contentRef, measureBottom, docReady, showBodyOnly
     const take = () => {
       const bottom = measureBottom();
       const words = wordsAtLine(root, bottom + READER_JUMP_GAP + 8);
+      served = null;
       kept = words && { at: words.at, top: words.top - bottom };
     };
     const settle = () => {
@@ -86,14 +92,21 @@ export function useKeepPlace({ contentRef, measureBottom, docReady, showBodyOnly
       reading = undefined;
       if (!atPlaced()) take();
     };
+    const servedDistance = (place: ServedPlace) => {
+      const top = findServedPlace(root, place);
+      return top === undefined ? undefined : top - Math.max(place.top, measureBottom());
+    };
+    const keptDistance = () => {
+      if (!kept) return undefined;
+      const found = locatePoint(root, kept.at);
+      const target = found ?? edgeOfBody(root, kept.at);
+      return target ? target.top - measureBottom() - (found ? kept.top : READER_JUMP_GAP) : undefined;
+    };
     const put = () => {
       window.clearTimeout(settling);
       settling = window.setTimeout(settle, SETTLE_MS);
-      if (!kept) return;
-      const found = locatePoint(root, kept.at);
-      const target = found ?? edgeOfBody(root, kept.at);
-      if (!target) return;
-      const distance = target.top - measureBottom() - (found ? kept.top : READER_JUMP_GAP);
+      const distance = served ? servedDistance(served) : keptDistance();
+      if (distance === undefined) return;
       if (Math.abs(distance) >= 1) window.scrollTo({ top: Math.max(0, window.scrollY + distance) });
       placed = window.scrollY;
     };
@@ -116,7 +129,11 @@ export function useKeepPlace({ contentRef, measureBottom, docReady, showBodyOnly
       else put();
     });
 
-    read();
+    if (served) {
+      put();
+      // A link target or a saved place goes next, unless the person has scrolled.
+      if (!served.byPerson) settle();
+    } else read();
     keeper.current = { hold, put, settle };
     observer.observe(root);
     window.addEventListener("resize", onResize);
@@ -131,7 +148,7 @@ export function useKeepPlace({ contentRef, measureBottom, docReady, showBodyOnly
       window.removeEventListener("scroll", onScroll);
       for (const type of INPUTS) window.removeEventListener(type, settle, { capture: true });
     };
-  }, [contentRef, docReady, measureBottom]);
+  }, [contentRef, docReady, measureBottom, servedPlaceRef]);
 
   return holdPlace;
 }

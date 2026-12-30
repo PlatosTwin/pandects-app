@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type MouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type MouseEvent, type RefObject } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { outlineNodeName } from "@/components/reader/ReaderOverlayLayer";
 import { excerptIdFromHash } from "@/lib/agreement-links";
@@ -6,6 +6,7 @@ import type { ReaderOutlineNode, ReaderOverlay, ReaderXref } from "@/lib/reader-
 import type { JumpFocus } from "./jump-focus";
 import { sayMissingSection } from "./missing-section";
 import { isReaderPlace, type ReaderPlace, type SavedPosition } from "./reader-place";
+import type { ServedPlace } from "./served-place";
 import type { JumpOptions } from "./use-reader-jump";
 
 /** Text settles for this long before its position is saved. */
@@ -118,6 +119,7 @@ interface UseReaderHistoryOptions {
   currentPosition: (source?: Element) => SavedPosition | null;
   /** Focus is still where the last jump put it. */
   holdsFocus: () => boolean;
+  servedPlaceRef: RefObject<ServedPlace | null>;
 }
 
 /**
@@ -134,6 +136,7 @@ export function useReaderHistory({
   restorePosition,
   currentPosition,
   holdsFocus,
+  servedPlaceRef,
 }: UseReaderHistoryOptions) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -288,6 +291,14 @@ export function useReaderHistory({
       if (handled.current) handled.current.stale = true;
       return;
     }
+    // The person has scrolled the served page, and useKeepPlace holds that place.
+    const scrolled = servedPlaceRef.current?.byPerson;
+    servedPlaceRef.current = null;
+    if (scrolled) {
+      handled.current = { key: location.key, stale: false };
+      restoredPositionRef.current = true;
+      return;
+    }
     const again = handled.current?.key === location.key;
     if (again && !handled.current?.stale) return;
     restoredPositionRef.current = false;
@@ -331,6 +342,7 @@ export function useReaderHistory({
     navigationType,
     overlay,
     reportMissing,
+    servedPlaceRef,
   ]);
 
   // The hash has its own report, and a restored entry reported its section before.

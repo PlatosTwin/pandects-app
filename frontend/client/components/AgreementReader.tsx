@@ -66,8 +66,9 @@ import { agreementTitle } from "@/lib/agreement-page";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { decodeXmlEntities } from "@/lib/text-utils";
 import { useKeepPlace } from "@/components/reader/use-keep-place";
-import { useReaderJump } from "@/components/reader/use-reader-jump";
+import { useReaderJump, type JumpOptions } from "@/components/reader/use-reader-jump";
 import { useSearchMatches } from "@/components/reader/use-search-matches";
+import type { ServedPlace } from "@/components/reader/served-place";
 import { useSectionTypeFilter } from "@/components/reader/use-section-type-filter";
 import { useStickyBottom } from "@/components/reader/use-sticky-bottom";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -140,9 +141,12 @@ export function AgreementReader({
   const contentRef = useRef<HTMLDivElement>(null);
   const matchDockRef = useRef<HTMLDivElement>(null);
   const findPanelRef = useRef<HTMLDivElement>(null);
+  const servedPlaceRef = useRef<ServedPlace | null>(null);
 
   const xml = agreement?.xml ?? null;
   const docReady = xml !== null && renderedXml === xml;
+  // The page nginx served stays until the first text can take its place in one step.
+  const showsServed = xml !== null && renderedXml === null && servedPage(`/agreements/${agreementUuid}`) !== null;
 
   useEffect(() => {
     if (xml === null) return;
@@ -159,7 +163,7 @@ export function AgreementReader({
     writeContentsOpen(open);
   }, []);
 
-  const { stickyBottom, measureBottom } = useStickyBottom(headerRef, agreement);
+  const { stickyBottom, measureBottom } = useStickyBottom(headerRef, showsServed ? null : agreement);
 
   // ---- Find in agreement ----------------------------------------------------
   const {
@@ -246,9 +250,10 @@ export function AgreementReader({
     restorePosition,
     currentPosition,
     holdsFocus,
+    servedPlaceRef,
   });
 
-  const holdPlace = useKeepPlace({ contentRef, measureBottom, docReady, showBodyOnly });
+  const holdPlace = useKeepPlace({ contentRef, measureBottom, docReady, showBodyOnly, servedPlaceRef });
 
   // A new focus (e.g. a pasted section link within the same agreement)
   // becomes the current match.
@@ -317,15 +322,15 @@ export function AgreementReader({
   const focusContentsButton = () => contentsButtonRef.current?.focus({ preventScroll: true });
 
   // ---- Render ----------------------------------------------------------------
-  if (isLoading && !agreement) {
-    return <ReaderSkeleton agreementUuid={agreementUuid} />;
+  if ((isLoading && !agreement) || showsServed) {
+    return <ReaderSkeleton agreementUuid={agreementUuid} placeRef={servedPlaceRef} />;
   }
 
   // A failed refresh leaves the text that is already open.
   if (!agreement) {
     const missing = agreementQuery.error instanceof ApiError && agreementQuery.error.status === 404;
     const served = missing ? null : servedPage(`/agreements/${agreementUuid}`);
-    if (served) return <ServedAgreement html={served.html} onRetry={() => void agreementQuery.refetch()} />;
+    if (served) return <ServedAgreement html={served.html} placeRef={servedPlaceRef} onRetry={() => void agreementQuery.refetch()} />;
     return (
       <div className="mx-auto max-w-2xl px-4 py-10 sm:px-6 lg:px-8">
         <ErrorState
@@ -400,6 +405,8 @@ export function AgreementReader({
     ? [{ id: spyActiveId, text: decodeXmlEntities(currentHeading) }]
     : [];
 
+  // The passage that a link names waits for a place the reader has gone to already.
+  const yieldsToPlace = (options?: JumpOptions) => options?.focus === "idle" && restoredPositionRef.current;
   const goToExcerpt: typeof scrollToExcerpt = (location, section, quote, options) => {
     if (section && matchedSet.has(section)) setCurrentMatchUuid(section);
     scrollToExcerpt(location, section, quote, options);
@@ -506,8 +513,11 @@ export function AgreementReader({
             userId={user.id}
             agreementUuid={agreementUuid}
             contentRef={contentRef}
-            onGoToSection={scrollToSection}
+            onGoToSection={(uuid, options) => {
+              if (!yieldsToPlace(options)) scrollToSection(uuid, options);
+            }}
             onGoToExcerpt={(location, section, quote, options) => {
+              if (yieldsToPlace(options)) return;
               // A cached excerpt may resolve before the queued section jump.
               restoredPositionRef.current = true;
               goToExcerpt(location, section, quote, options);
