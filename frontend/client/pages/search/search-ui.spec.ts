@@ -227,6 +227,9 @@ describe("keyword helpers", () => {
     expect(validateKeywordQuery("a*b", "phrase")).toMatch(/end of a word/);
     expect(validateKeywordQuery("indemnif*", "any_terms")).toBeNull();
     expect(validateKeywordQuery("one two three four five six seven eight nine", "any_terms")).toMatch(/at most 8/);
+    // The API drops accents first: "thé" is the common word "the", and "œu" has three letters.
+    expect(validateKeywordQuery("thé vert", "all_terms")).toMatch(/Exact phrase/);
+    expect(validateKeywordQuery("œu*", "phrase")).toBeNull();
   });
 
   it("highlights a phrase across punctuation and word prefixes", () => {

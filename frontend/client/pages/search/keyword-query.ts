@@ -4,6 +4,7 @@
  * a rejected keyword with a generic 422, so the query bar checks these first
  * and explains the problem inline.
  */
+import { foldText } from "@/lib/normalized-matches";
 import type { TextMatchMode } from "@shared/search";
 
 export const MAX_KEYWORD_CHARS = 256;
@@ -52,7 +53,7 @@ export function validateKeywordQuery(raw: string, mode: TextMatchMode): string |
       return "Use * only at the end of a word, for example indemnif*.";
     }
   }
-  const terms: string[] = normalized.match(TERM_RE) ?? [];
+  const terms: string[] = foldText(normalized).match(TERM_RE) ?? [];
   if (terms.length === 0) return "Include at least one letter or number.";
   if (terms.length > MAX_TERMS) return `Use at most ${MAX_TERMS} words.`;
   const prefixTerms = terms.filter((term) => term.endsWith("*"));
