@@ -12,7 +12,9 @@ Three layers, all fixed one-minute windows held in process memory:
   use the same throttle, keyed on the email.
 
 Counts are local to each process: on a horizontally scaled deployment the
-effective limit is N times the per-process threshold.
+effective limit is N times the per-process threshold. A password reset ends the
+sign-in back-off of its account in every process, because each one compares its
+last failure with the time of the reset in the auth database.
 
 CORS preflights are not counted (see ``answer_cors_preflight``).
 """
@@ -24,8 +26,9 @@ import math
 import os
 import re
 import time
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from threading import Lock
 
 from flask import Response, abort, current_app, g, request
@@ -367,8 +370,36 @@ def _clear_account_failures(key: str) -> None:
         _ = account_login_failure_state.pop(key, None)
 
 
-def check_account_login_rate_limit(email_normalized: str) -> None:
-    retry_after = _account_backoff_retry_after(account_login_key(email_normalized))
+def _forget_failures_before(key: str, read_time: Callable[[], datetime | None]) -> None:
+    """Drop the failures of ``key`` if all came before ``read_time()``, a naive UTC time.
+
+    ``read_time`` can ask the database, so it runs only when there are failures,
+    and outside the lock.
+    """
+    with account_login_failure_lock:
+        if key not in account_login_failure_state:
+            return
+    moment = read_time()
+    if moment is None:
+        return
+    with account_login_failure_lock:
+        state = account_login_failure_state.get(key)
+        if state is not None and float(state["ts"]) < moment.replace(tzinfo=timezone.utc).timestamp():
+            del account_login_failure_state[key]
+
+
+def check_account_login_rate_limit(
+    email_normalized: str, last_password_reset: Callable[[], datetime | None]
+) -> None:
+    """Refuse a sign-in with 429 while the account is backed off.
+
+    A completed password reset ends the back-off and the count of failures
+    before it. The failures are local to this process, but the time of the
+    reset is in the auth database, so a reset in any process counts here.
+    """
+    key = account_login_key(email_normalized)
+    _forget_failures_before(key, last_password_reset)
+    retry_after = _account_backoff_retry_after(key)
     if retry_after is None:
         return
     _abort_account_backoff(

@@ -242,7 +242,7 @@ class AuthDeps:
     _UUID_RE: Pattern[str]
     _auth_db_is_configured: Callable[[], bool]
     _auth_enumeration_delay: Callable[[], None]
-    _check_account_login_rate_limit: Callable[[str], None]
+    _check_account_login_rate_limit: Callable[[str, Callable[[], datetime | None]], None]
     _record_account_login_failure: Callable[[str], None]
     _record_account_login_success: Callable[[str], None]
     _account_code_attempt: Callable[[str], AbstractContextManager[None]]

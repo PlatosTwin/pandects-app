@@ -791,8 +791,9 @@ class WebsiteAuthService:
         deps = self.deps
         # Per-account throttle layered on top of the per-IP endpoint limit.
         # Prevents credential stuffing where attempts are spread across many
-        # source IPs against the same email. Aborts 429 if backed off.
-        deps._check_account_login_rate_limit(email)
+        # source IPs against the same email. Aborts 429 if backed off. A password
+        # reset ends the back-off.
+        deps._check_account_login_rate_limit(email, lambda: self._last_password_reset(email=email))
 
         existing_user = self._local_user_by_email(email=email)
         if existing_user is not None and self._zitadel_link_for_user(user=existing_user) is not None:
@@ -1266,6 +1267,16 @@ class WebsiteAuthService:
         deps.AuthOAuthAuthorizationCode.query.filter_by(user_id=user_id, used_at=None).update(
             {"used_at": now}, synchronize_session=False
         )
+
+    def _last_password_reset(self, *, email: str) -> datetime | None:
+        user = self.deps.AuthUser
+        last_reset = (
+            AuthSignonEvent.query.join(user, user.id == AuthSignonEvent.user_id)
+            .filter(user.email == email, AuthSignonEvent.action == _PASSWORD_RESET_ACTION)
+            .order_by(AuthSignonEvent.id.desc())
+            .first()
+        )
+        return None if last_reset is None else last_reset.occurred_at
 
     def refuse_sign_in_older_than_reset(self, *, user: Any, proven_since: datetime | None) -> None:
         """Lock the user, and stop if the password was reset after ``proven_since``
