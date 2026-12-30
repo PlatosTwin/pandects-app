@@ -317,6 +317,21 @@ it.each(["u1", "u2"])("keeps the page and its text after a write finds the sessi
   expect(screen.queryByText("Your session ended")).toBeNull();
 });
 
+it.each(["u1", "u2"])("clears the session message after a sign-in whose check takes longer than one update (%s)", async (next) => {
+  const { write } = await pageWithRefusedWrite();
+  api.fetchMe.mockRejectedValue(new ApiError({ status: 401, message: "Expired" }));
+  await write();
+  expect(screen.getByText("Your session ended")).toBeTruthy();
+  let answer!: () => void;
+  api.fetchMe.mockReturnValue(new Promise(resolve => { answer = () => resolve({ user: { ...user, id: next } }); }));
+  // The hidden page disconnects the toaster while the check is pending.
+  await act(async () => changeTab());
+  expect(screen.getByText("Checking your session…")).toBeTruthy();
+  await act(async () => answer());
+  expect(screen.getByLabelText("Note")).toBeTruthy();
+  expect(screen.queryByText("Your session ended")).toBeNull();
+});
+
 it.each([503, 200])("keeps the account when a write is refused but the session check answers %s", async (status) => {
   const { note, write } = await pageWithRefusedWrite();
   if (status === 200) api.fetchMe.mockResolvedValue({ user });

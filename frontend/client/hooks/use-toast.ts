@@ -168,13 +168,15 @@ function useToast() {
 
   React.useEffect(() => {
     listeners.push(setState);
+    // A hidden page does not listen. Catch up on what it missed.
+    setState(memoryState);
     return () => {
       const index = listeners.indexOf(setState);
       if (index > -1) {
         listeners.splice(index, 1);
       }
     };
-  }, [state]);
+  }, []);
 
   return {
     ...state,
