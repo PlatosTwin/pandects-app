@@ -19,3 +19,15 @@ if (fs.existsSync(sidebarPath)) {
 
 const tagMdxPath = path.join(__dirname, "..", "docs/pandects/agreements-search.tag.mdx");
 if (fs.existsSync(tagMdxPath)) fs.unlinkSync(tagMdxPath);
+
+// Each tag page is only a list of links to its endpoints. The endpoint pages
+// hold the content, so keep the lists out of search results. Docusaurus also
+// leaves a noindex page out of the sitemap.
+const apiDir = path.join(__dirname, "..", "docs/pandects");
+const noindex = '<head><meta name="robots" content="noindex,follow" /></head>';
+for (const file of fs.readdirSync(apiDir).filter((name) => name.endsWith(".tag.mdx"))) {
+  const page = path.join(apiDir, file);
+  const original = fs.readFileSync(page, "utf8");
+  if (original.includes(noindex)) continue;
+  fs.writeFileSync(page, original.replace(/^---\n[\s\S]*?\n---\n/, (frontMatter) => `${frontMatter}\n${noindex}\n`));
+}
