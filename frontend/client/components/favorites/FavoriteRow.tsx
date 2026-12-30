@@ -374,15 +374,29 @@ export function FavoriteRow({
                 </Button>
               </div>
             </div>
+          ) : fav.note ? (
+            // The button covers the note, so its name cannot replace the text.
+            <div className="relative min-h-11 w-fit max-w-full text-sm text-muted-foreground hover:text-foreground sm:min-h-0">
+              <p className="whitespace-pre-wrap wrap-break-word">
+                <span className="sr-only">Note. </span>
+                {fav.note}
+              </p>
+              <button
+                type="button"
+                id={note.openerId}
+                onClick={() => note.edit(fav.note ?? "")}
+                aria-label="Edit note"
+                className="absolute inset-0 w-full"
+              />
+            </div>
           ) : (
             <button
               type="button"
               id={note.openerId}
-              onClick={() => note.edit(fav.note ?? "")}
-              aria-label="Edit note"
-              className="block min-h-11 max-w-full whitespace-pre-wrap wrap-break-word text-left text-sm text-muted-foreground hover:text-foreground sm:min-h-0"
+              onClick={() => note.edit("")}
+              className="block min-h-11 text-left text-sm text-muted-foreground hover:text-foreground sm:min-h-0"
             >
-              {fav.note ?? "Add a note…"}
+              Add a note…
             </button>
           )}
         </div>

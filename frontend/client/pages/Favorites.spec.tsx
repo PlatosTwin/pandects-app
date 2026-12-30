@@ -226,7 +226,7 @@ describe("Favorites page", () => {
     { action: "Remove", open: ["Apply/remove tags", "Review"], write: api.bulkUpdateFavoriteTags },
     { action: "Delete tag", open: ["Open tag manager", "Delete tag Review"], write: api.deleteTag },
     { action: "Remove from favorites", open: ["Remove favorite"], write: api.deleteFavorite },
-    { action: "Save", field: /^Note for/, open: ["Edit note"], write: api.patchFavorite },
+    { action: "Save", field: /^Note for/, open: ["Add a note…"], write: api.patchFavorite },
   ])("keeps focus on $action while it runs and sends it once ($field$open)", async ({ action, field, open, write }) => {
     const project = { id: "p1", name: "Work", color: "blue", sort_order: 0, is_default: true, created_at: null } as const;
     api.listFavorites.mockResolvedValue([fav({})]);
@@ -249,8 +249,8 @@ describe("Favorites page", () => {
   });
 
   it.each([
-    { after: "saving a note", open: ["Edit note"], field: /^Note for/, press: "Save", target: "Edit note" },
-    { after: "canceling a note", open: ["Edit note"], field: /^Note for/, press: "Cancel", target: "Edit note" },
+    { after: "saving a note", open: ["Add a note…"], field: /^Note for/, press: "Save", target: "Edit note" },
+    { after: "canceling a note", open: ["Add a note…"], field: /^Note for/, press: "Cancel", target: "Add a note…" },
     { after: "renaming a project", open: ["Edit project Work"], field: "Project name for Work", press: "Save", target: "Edit project Work" },
     { after: "renaming a tag", open: ["Open tag manager", "Edit tag Review"], field: "Tag name for Review", press: "Save", target: "Edit tag Review" },
     { after: "deleting a tag", open: ["Open tag manager", "Delete tag Review"], press: "Delete tag", target: /tag manager$/ },
@@ -787,7 +787,8 @@ describe("Favorites page", () => {
     expect(screen.getByRole("link", { name: "Open" }).getAttribute("href")).toBe(
       "/agreements/agr-1?from=%2Ffavorites&focusSectionUuid=sec-1#excerpt=excerpt",
     );
-    fireEvent.click(screen.getByText("Compare"));
+    expect(screen.getByText("Compare")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Edit note" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Note for Acme" }), {
       target: { value: "Reviewed" },
     });
