@@ -4,9 +4,11 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import signal
 import subprocess
 import time
+import unicodedata
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -357,11 +359,44 @@ def send_pandects_auth_email(
 
 
 _WELCOME_DELAY_MINUTES = 7
+_MAX_GREETING_NAME_LENGTH = 40
+
+
+# Apostrophes, hyphens, middle dots, and the two joiners of Persian and Indic text.
+_NAME_JOINERS = "'\u2018\u2019-\u2010\u2011\u00b7\u30fb\u200c\u200d"
+# A degree such as LL.M. or Ph.D. has one letter on a side of each dot.
+_ADDRESS = re.compile(r"[@/:]|[^\W_]{2}[.\u3002\uff0e\uff61][^\W_]{2}")
+
+
+def _is_letter(ch: str) -> bool:
+    return unicodedata.category(ch)[0] in "LM"
+
+
+def _is_first_name(word: str) -> bool:
+    """Letters, with joiners between them. A dot only ends the word or an initial."""
+    core = word.rstrip(".,")
+    if "." in core and any(len(part) != 1 for part in core.split(".")):
+        return False
+    if not core or not _is_letter(core[-1]) or core[0] in "\u200c\u200d":
+        return False
+    return all(_is_letter(ch) or ch == "." or ch in _NAME_JOINERS for ch in core)
+
+
+def _greeting_name(full_name: str | None) -> str | None:
+    """The first name, or None when the text is no plain name, such as a web address.
+
+    Anyone can type any text as a name at sign-up. The email prints only the first
+    word, so the other words, such as a degree or a nickname, need no strict check.
+    """
+    words = full_name.split() if full_name else []
+    if not words or len(words[0]) > _MAX_GREETING_NAME_LENGTH or not _is_first_name(words[0]):
+        return None
+    return None if any(_ADDRESS.search(word) for word in words) else words[0].rstrip(",")
 
 
 def send_welcome_email(*, to_email: str, name: str | None) -> None:
     year = str(datetime.now(timezone.utc).year)
-    display_name = (name.strip().split()[0] if isinstance(name, str) and name.strip() else None) or "there"
+    display_name = _greeting_name(name) or "there"
     html, text = render_react_email_template(
         template_name="welcome",
         props={"NAME": display_name, "YEAR": year},

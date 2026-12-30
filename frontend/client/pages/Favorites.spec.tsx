@@ -3,7 +3,7 @@ import { Activity, createElement } from "react";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { Favorite } from "@/lib/favorites-api";
 
@@ -130,12 +130,12 @@ afterEach(() => {
 
 describe("Favorites page", () => {
   it.each([
-    { field: "New project name", open: [], write: api.createProject },
-    { field: "Project name for Work", open: ["Edit project Work"], write: api.patchProject },
-    { field: "New tag name", open: ["Add tags"], write: api.createTag },
-    { field: "New bulk tag name", open: ["Apply/remove tags"], write: api.createTag },
-    { field: "Tag name for Review", open: ["Open tag manager", "Edit tag Review"], write: api.patchTag },
-  ])("lets the IME confirm text in $field before Enter saves", async ({ field, open, write }) => {
+    { field: "New project name", limit: 120, open: [], write: api.createProject },
+    { field: "Project name for Work", limit: 120, open: ["Edit project Work"], write: api.patchProject },
+    { field: "New tag name", limit: 64, open: ["Add tags"], write: api.createTag },
+    { field: "New bulk tag name", limit: 64, open: ["Apply/remove tags"], write: api.createTag },
+    { field: "Tag name for Review", limit: 64, open: ["Open tag manager", "Edit tag Review"], write: api.patchTag },
+  ])("lets the IME confirm text in $field before Enter saves", async ({ field, limit, open, write }) => {
     const project = { id: "p1", name: "Work", color: "blue", sort_order: 0, is_default: true, created_at: null } as const;
     const tag = { id: "t", name: "Review", color: "blue", created_at: null } as const;
     const newTag = { ...tag, id: "t2", name: "日本" };
@@ -152,7 +152,9 @@ describe("Favorites page", () => {
     await renderPage();
     if (field === "New bulk tag name") fireEvent.click(screen.getByLabelText("Select all visible favorites"));
     for (const name of open) fireEvent.click(await screen.findByRole("button", { name }));
-    const input = await screen.findByLabelText(field);
+    const input = await screen.findByLabelText<HTMLInputElement>(field);
+    // The API refuses a longer name.
+    expect(input.maxLength).toBe(limit);
     fireEvent.compositionStart(input);
     fireEvent.change(input, { target: { value: "にほん" } });
     expect(fireEvent.keyDown(input, { key: "Enter", isComposing: true })).toBe(true);
@@ -224,7 +226,7 @@ describe("Favorites page", () => {
     { action: "Remove", open: ["Apply/remove tags", "Review"], write: api.bulkUpdateFavoriteTags },
     { action: "Delete tag", open: ["Open tag manager", "Delete tag Review"], write: api.deleteTag },
     { action: "Remove from favorites", open: ["Remove favorite"], write: api.deleteFavorite },
-    { action: "Save", field: /^Note for/, open: ["Edit note"], write: api.patchFavorite },
+    { action: "Save", field: /^Note for/, open: ["Add a note…"], write: api.patchFavorite },
   ])("keeps focus on $action while it runs and sends it once ($field$open)", async ({ action, field, open, write }) => {
     const project = { id: "p1", name: "Work", color: "blue", sort_order: 0, is_default: true, created_at: null } as const;
     api.listFavorites.mockResolvedValue([fav({})]);
@@ -247,8 +249,8 @@ describe("Favorites page", () => {
   });
 
   it.each([
-    { after: "saving a note", open: ["Edit note"], field: /^Note for/, press: "Save", target: "Edit note" },
-    { after: "canceling a note", open: ["Edit note"], field: /^Note for/, press: "Cancel", target: "Edit note" },
+    { after: "saving a note", open: ["Add a note…"], field: /^Note for/, press: "Save", target: "Edit note" },
+    { after: "canceling a note", open: ["Add a note…"], field: /^Note for/, press: "Cancel", target: "Add a note…" },
     { after: "renaming a project", open: ["Edit project Work"], field: "Project name for Work", press: "Save", target: "Edit project Work" },
     { after: "renaming a tag", open: ["Open tag manager", "Edit tag Review"], field: "Tag name for Review", press: "Save", target: "Edit tag Review" },
     { after: "deleting a tag", open: ["Open tag manager", "Delete tag Review"], press: "Delete tag", target: /tag manager$/ },
@@ -386,6 +388,8 @@ describe("Favorites page", () => {
     for (const name of ["All projects", "Work", "Personal"]) {
       const button = (await screen.findByText(name)).closest("button");
       expect(button?.textContent).toBe(`${name}1`);
+      // A long name is cut after three lines. The title shows the rest.
+      if (name !== "All projects") expect(screen.getByTitle(name)).toBeTruthy();
     }
   });
 
@@ -405,11 +409,16 @@ describe("Favorites page", () => {
     fireEvent.click(await screen.findByText("Work"));
     const handle = screen.getByTitle("Drag to project");
     const target = screen.getByText(name).closest("button");
-    // jsdom has no layout. Give the real drag sensor a row and a distinct drop target.
+    // jsdom has no layout. Give the real drag sensor a row, a drop target under the
+    // pointer, and a taller project below it that the dragged row covers more.
+    const taller = screen.getByText(name === "Archive" ? "Personal" : "Archive").closest("button");
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
       if (this === target) return new DOMRect(100, 100, 120, 40);
-      return this.contains(handle) ? new DOMRect(300, 100, 120, 40) : new DOMRect();
+      if (this === taller) return new DOMRect(100, 140, 120, 80);
+      return this.contains(handle) ? new DOMRect(300, 100, 120, 160) : new DOMRect();
     });
+    document.elementsFromPoint = () => [handle, target!.firstElementChild!, target!, document.body];
+    onTestFinished(() => { Reflect.deleteProperty(document, "elementsFromPoint"); });
     fireEvent.pointerDown(handle, { isPrimary: true, button: 0, clientX: 310, clientY: 110 });
     fireEvent.pointerMove(document, { clientX: 295, clientY: 110 });
     fireEvent.pointerMove(document, { clientX: 110, clientY: 110 });
@@ -427,6 +436,37 @@ describe("Favorites page", () => {
     expect(rows?.[0].project_ids).toEqual(move ? [projectId] : ["p1", "p2"]);
     // A screen reader hears the toast, never the internal ids of the drag.
     expect(document.body.textContent).not.toMatch(/draggable item f|droppable area/i);
+  });
+
+  it("moves nothing when a drop is over a project that is scrolled out of the list", async () => {
+    api.listFavorites.mockResolvedValue([fav({ project_ids: ["p1"] })]);
+    api.listFavoriteProjects.mockResolvedValueOnce(["Personal", "Work"].map((name, i) => ({
+      id: `p${i + 1}`, name, color: "blue", sort_order: i, is_default: !i, created_at: null,
+    })));
+    api.bulkMoveFavorites.mockClear();
+    await renderPage();
+    const expand = screen.queryByRole("button", { name: "Expand projects" });
+    if (expand) fireEvent.click(expand);
+    const handle = await screen.findByTitle("Drag to project");
+    const hidden = (await screen.findByText("Work")).closest("button");
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this === hidden) return new DOMRect(100, 10, 120, 40);
+      return this.contains(handle) ? new DOMRect(300, 100, 120, 40) : new DOMRect();
+    });
+    // The site header shows at this point.
+    document.elementsFromPoint = () => [handle, document.body];
+    onTestFinished(() => { Reflect.deleteProperty(document, "elementsFromPoint"); });
+    fireEvent.pointerDown(handle, { isPrimary: true, button: 0, clientX: 310, clientY: 110 });
+    fireEvent.pointerMove(document, { clientX: 295, clientY: 110 });
+    fireEvent.pointerMove(document, { clientX: 110, clientY: 20 });
+    fireEvent.pointerUp(document, { clientX: 110, clientY: 20 });
+    const clicked = vi.fn();
+    document.body.addEventListener("click", clicked, { once: true });
+    await waitFor(() => {
+      fireEvent.click(document.body);
+      expect(clicked).toHaveBeenCalled();
+    });
+    expect(api.bulkMoveFavorites).not.toHaveBeenCalled();
   });
 
   it("keeps the drag handle away from the keyboard and screen readers", async () => {
@@ -493,7 +533,7 @@ describe("Favorites page", () => {
     let finish!: () => void;
     vi.mocked(fetchAgreementMetadataBatch)
       .mockResolvedValueOnce({ a, b: { ...a, agreement_uuid: "b" } })
-      .mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ a: null }); }))
+      .mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({}); }))
       .mockResolvedValueOnce({ a });
     const client = await renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Open filters" }));
@@ -506,6 +546,31 @@ describe("Favorites page", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Retry deal details" }));
     expect(screen.queryByText("No favorites match these filters")).toBeNull();
     expect(await screen.findByText("1 of 1 shown")).toBeTruthy();
+  });
+
+  it("settles a deal that is no longer available and keeps its row, note and remove action", async () => {
+    const a = { agreement_uuid: "a", year: 2021, acquirer: "Buyer", target: "Target", transaction_price_total: null };
+    vi.mocked(fetchAgreementMetadataBatch).mockResolvedValueOnce({ a, gone: null });
+    api.listFavorites.mockResolvedValue([
+      fav({ id: "1", agreement_uuid: "a", item_type: "agreement", item_uuid: "a" }),
+      fav({
+        id: "2", agreement_uuid: "gone", item_type: "agreement", item_uuid: "gone", note: "Read the escrow terms",
+        context: { target: "Old target", acquirer: "Old buyer" },
+      }),
+    ]);
+    await renderPage();
+    expect(await screen.findByText("This agreement is no longer available.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Old target — Old buyer" })).toBeTruthy();
+    expect(screen.getByText("Read the escrow terms")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Remove favorite" })).toHaveLength(2);
+    expect(screen.getAllByRole("link", { name: "Open" }).map((link) => link.getAttribute("href")))
+      .toEqual(["/agreements/a?from=%2Ffavorites"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Open filters" }));
+    fireEvent.change(screen.getByLabelText("Minimum year"), { target: { value: "2020" } });
+    fireEvent.keyDown(screen.getByLabelText("Minimum year"), { key: "Escape" });
+    expect(await screen.findByText("1 of 2 shown")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry deal details" })).toBeNull();
   });
 
   it.each(["Move", "Copy"])("%s keeps each batch's assignments after a late reconnect refresh", async (action) => {
@@ -760,7 +825,8 @@ describe("Favorites page", () => {
     expect(screen.getByRole("link", { name: "Open" }).getAttribute("href")).toBe(
       "/agreements/agr-1?from=%2Ffavorites&focusSectionUuid=sec-1#excerpt=excerpt",
     );
-    fireEvent.click(screen.getByText("Compare"));
+    expect(screen.getByText("Compare")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Edit note" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Note for Acme" }), {
       target: { value: "Reviewed" },
     });

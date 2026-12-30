@@ -12,6 +12,7 @@ import { prewarmAuthBackend } from "@/lib/auth-wake";
 import AuthZitadelCallback from "./AuthZitadelCallback";
 import Login from "./Login";
 import ResetPassword from "./ResetPassword";
+import ResetPasswordConfirm from "./ResetPasswordConfirm";
 import Signup from "./Signup";
 import VerifyEmail from "./VerifyEmail";
 
@@ -21,11 +22,13 @@ const api = vi.hoisted(() => ({
   fetchMe: vi.fn(),
   fetchCaptchaSiteKey: vi.fn(),
   requestPasswordReset: vi.fn(),
+  confirmPasswordReset: vi.fn(),
   signupWithPassword: vi.fn(),
   finalizeZitadelWebsiteAuth: vi.fn(),
   fetchPendingLegalDocuments: vi.fn(),
   startZitadelGoogleWebsiteAuth: vi.fn(),
   loginWithPassword: vi.fn(),
+  resendEmailVerification: vi.fn(),
 }));
 vi.mock("@/lib/auth-api", () => api);
 vi.mock("@/lib/session-api", () => api);
@@ -61,6 +64,7 @@ function renderPage(path: string) {
             <Route path="/auth/zitadel/callback" element={<AuthZitadelCallback />} />
             <Route path="/account" element={<div>Account overview</div>} />
             <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/reset-password/confirm" element={<ResetPasswordConfirm />} />
             <Route path="/login" element={<Login />} />
             <Route path="/favorites" element={<div>My favorites</div>} />
             <Route path="/search" element={<ReturnLocation />} />
@@ -77,6 +81,7 @@ afterEach(() => {
   cleanup();
   window.history.replaceState(null, "", "/");
   window.sessionStorage.clear();
+  window.localStorage.clear();
   document.querySelector('script[data-turnstile="true"]')?.remove();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -505,13 +510,58 @@ it("preserves the destination from sign-in through signup, terms and verificatio
     checked_at_ms: expect.any(Number), docs: ["tos", "privacy", "license"],
   });
   expect(refresh).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  fireEvent.click(screen.getByRole("link", { name: "Sign in" }));
   expect(screen.getByDisplayValue(email)).toBeTruthy();
   fillCredentials();
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
   expect(await screen.findByText("My favorites")).toBeTruthy();
   expect(api.loginWithPassword).toHaveBeenCalledWith({ email, password, next: "/favorites" });
   expect(refresh).toHaveBeenCalledOnce();
+});
+
+// The server gives a new account and an existing verified one the same answer, and the
+// verified one gets no email.
+it("claims no sent email after sign-up, and leads an existing account on", async () => {
+  api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: false });
+  api.signupWithPassword.mockResolvedValue({ status: "verification_required", next_path: "/favorites", user });
+  api.resendEmailVerification
+    .mockRejectedValueOnce(new ApiError({ status: 429, message: "Too many requests." }))
+    .mockResolvedValueOnce({ status: "verification_required", user: { email } });
+  renderPage("/signup?next=%2Ffavorites");
+  const submit = screen.getByRole<HTMLButtonElement>("button", { name: "Create account" });
+  await waitFor(() => expect(submit.disabled).toBe(false));
+  fillCredentials();
+  fireEvent.click(submit);
+  await screen.findByText("Check your email");
+  expect(document.body.textContent).toContain(
+    `A new account for ${email} gets an email with a link. Open the link to verify your address.`,
+  );
+  const request = screen.getByRole("button", { name: "Request a new email" });
+  fireEvent.click(request);
+  expect(await screen.findByRole("heading", { name: "Could not send the email" })).toBeTruthy();
+  fireEvent.click(request);
+  expect(await screen.findByRole("button", { name: "New email requested" })).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/\bsent\b/i);
+  const account = `email=${encodeURIComponent(email)}&next=%2Ffavorites`;
+  expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe(`/login?${account}`);
+  const reset = screen.getByRole("link", { name: "reset your password" });
+  expect(reset.getAttribute("href")).toBe(`/reset-password?${account}`);
+  fireEvent.click(reset);
+  expect(screen.getByLabelText<HTMLInputElement>("Email").value).toBe(email);
+  expect(screen.getByRole("link", { name: "Back to sign in" }).getAttribute("href")).toBe("/login?next=%2Ffavorites");
+});
+
+it("keeps the request for a new email within reach when it fails after a sign-in", async () => {
+  api.loginWithPassword.mockRejectedValue(
+    new ApiError({ status: 400, message: "Verify your email before signing in." }),
+  );
+  api.resendEmailVerification.mockRejectedValue(new ApiError({ status: 429, message: "Too many requests." }));
+  renderPage("/login");
+  fillCredentials();
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Resend verification email" }));
+  expect(await screen.findByRole("heading", { name: "Could not send the email" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Request a new email" })).toBeTruthy();
 });
 
 it.each([true, false])("returns from a new verification tab after closing signup (terms first %s)", async (termsFirst) => {
@@ -582,6 +632,61 @@ it.each(["/signup", "/reset-password"])("keeps %s blocked until settings load, t
   await waitFor(() => expect(button.disabled).toBe(false));
   expect(screen.getByDisplayValue(email)).toBeTruthy();
   expect(api.fetchCaptchaSiteKey).toHaveBeenCalledTimes(2);
+});
+
+it("returns to the page or app request that a password reset started from", async () => {
+  const next = "/v1/auth/oauth/authorize?client_id=test&state=request";
+  async function requestReset(path: string) {
+    renderPage(path);
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: email } });
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: "Send reset link" });
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await screen.findByText("Check your email");
+    cleanup();
+  }
+  const signInHref = () => screen.getByRole("link", { name: "Back to sign in" }).getAttribute("href");
+  // The emailed link opens in a new tab and does not name the destination.
+  const openEmail = () => renderPage("/reset-password/confirm?user_id=u1&code=once&org_id=test");
+  api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: false });
+  api.confirmPasswordReset.mockResolvedValue({ status: "updated" });
+
+  await requestReset(`/reset-password?next=${encodeURIComponent(next)}`);
+  openEmail();
+  expect(signInHref()).toBe(`/login?next=${encodeURIComponent(next)}`);
+  for (const label of ["New password", "Confirm password"]) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value: password } });
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Update password" }));
+  await screen.findByRole("heading", { name: "Password updated" });
+  expect(signInHref()).toBe(`/login?next=${encodeURIComponent(next)}`);
+  cleanup();
+
+  // It serves one reset, and only for one hour.
+  openEmail();
+  expect(signInHref()).toBe("/login");
+  cleanup();
+  await requestReset("/reset-password?next=%2Ffavorites");
+  await requestReset("/reset-password");
+  openEmail();
+  expect(signInHref()).toBe("/login");
+  cleanup();
+  await requestReset("/reset-password?next=%2Ffavorites");
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61 * 60 * 1000);
+  openEmail();
+  expect(signInHref()).toBe("/login");
+});
+
+it("forgets where a password reset started from after a sign-in", async () => {
+  localStorage.setItem("pandects:reset-return", `${Date.now()} /favorites`);
+  api.loginWithPassword.mockResolvedValue({ status: "authenticated", next_path: "/favorites", user });
+  renderPage("/login?next=%2Ffavorites");
+  fillCredentials();
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  await waitFor(() => expect(refresh).toHaveBeenCalled());
+  cleanup();
+  renderPage("/reset-password/confirm?user_id=u1&code=once&org_id=test");
+  expect(screen.getByRole("link", { name: "Back to sign in" }).getAttribute("href")).toBe("/login");
 });
 
 it.each(["error", "load"])("replaces a failed CAPTCHA script after %s and ignores callbacks from a failed widget", async (event) => {

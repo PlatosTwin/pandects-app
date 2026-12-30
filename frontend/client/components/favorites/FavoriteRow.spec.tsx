@@ -51,7 +51,7 @@ function deferEdit() {
   return { resolve, reject };
 }
 
-function show(initial: FavoriteTag[] = []) {
+function show(initial: FavoriteTag[] = [], note: string | null = null) {
   function Row() {
     const [tags, setTags] = useState(initial);
     return (
@@ -59,7 +59,7 @@ function show(initial: FavoriteTag[] = []) {
         userId="reader"
         fav={{
           id: "f", item_type: "agreement", item_uuid: "a", project_id: "p", project_ids: ["p"],
-          agreement_uuid: null, tags, note: null, context: null, created_at: null, updated_at: null,
+          agreement_uuid: null, tags, note, context: null, created_at: null, updated_at: null,
         }}
         agreement={null} sectionDetails={null} selected={false}
         onSelectChange={vi.fn()} onTagDeleted={vi.fn()}
@@ -79,7 +79,7 @@ const expectSaved = () => waitFor(() => {
 
 it("keeps an unsaved note when filtering hides the favorite and clears it on cancel", () => {
   show();
-  click("Edit note");
+  click("Add a note…");
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "Review dates" } });
   cleanup();
   show();
@@ -88,6 +88,19 @@ it("keeps an unsaved note when filtering hides the favorite and clears it on can
   cleanup();
   show();
   expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+it("lets a screen reader read the note, and tells a row with a note from one without", () => {
+  show([], "Compare the escrow terms");
+  const edit = screen.getByRole("button", { name: "Edit note" });
+  const text = screen.getByText("Compare the escrow terms");
+  // An aria-label replaces the content of its button, so the note is outside.
+  expect(edit.contains(text)).toBe(false);
+  expect(text.textContent).toBe("Note. Compare the escrow terms");
+  cleanup();
+  show();
+  expect(screen.queryByRole("button", { name: "Edit note" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Add a note…" })).toBeTruthy();
 });
 
 it("queues rapid tag additions and a subsequent removal in click order", async () => {

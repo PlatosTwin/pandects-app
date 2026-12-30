@@ -4,6 +4,7 @@ import {
   useSensor,
   useSensors,
   type Announcements,
+  type CollisionDetection,
   type DragEndEvent,
 } from "@dnd-kit/core";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -61,7 +62,20 @@ import { returnFocusTo } from "@/lib/restore-focus";
 import { updateFavoriteList } from "@/lib/update-favorite-list";
 import { keys } from "@/lib/query-keys";
 
-const EMPTY_AGREEMENTS: Record<string, AgreementMetadata | null> = {};
+/**
+ * The project that shows under the pointer, behind the dragged row. The rules of
+ * dnd-kit compare boxes: they prefer a taller project, and they also find one
+ * that is scrolled out of the list.
+ */
+const projectUnderPointer: CollisionDetection = ({ droppableContainers, pointerCoordinates }) => {
+  if (!pointerCoordinates) return [];
+  const top = document
+    .elementsFromPoint(pointerCoordinates.x, pointerCoordinates.y)
+    .find((element) => !element.closest("[data-saved-row]"));
+  return droppableContainers.filter(({ node }) => top && node.current?.contains(top)).map(({ id }) => ({ id }));
+};
+
+const EMPTY_AGREEMENTS: Partial<Record<string, AgreementMetadata | null>> = {};
 const EMPTY_SECTIONS: Record<string, SectionDetails | null> = {};
 const EMPTY_FAVORITES: Favorite[] = [];
 // Dragging is for a pointer only, and the default messages read out internal ids.
@@ -186,8 +200,9 @@ function AccountFavorites() {
   const [filter, setFilter] = useState<Filter>(initial?.filter ?? "all");
   const [activeProjectId, setActiveProjectId] = useState<string | null>(initial?.activeProjectId ?? null);
   const [filters, setFilters] = useState<FavoriteFilters>(initial?.filters ?? EMPTY_FILTERS);
+  // A deal that is no longer available (null) is settled: a retry cannot find it.
   const incompleteFilter = hasActiveFilters({ ...filters, tagIds: [] })
-    && agreementUuids.some(id => agreementByUuid[id] == null);
+    && agreementUuids.some(id => agreementByUuid[id] === undefined);
 
   const counts = useMemo(() => {
     const c: Record<Filter, number> = {
@@ -448,7 +463,7 @@ function AccountFavorites() {
   };
 
   return (
-    <DndContext sensors={sensors} onDragEnd={handleDragEnd} accessibility={{ announcements: NO_ANNOUNCEMENTS }}>
+    <DndContext sensors={sensors} collisionDetection={projectUnderPointer} onDragEnd={handleDragEnd} accessibility={{ announcements: NO_ANNOUNCEMENTS }}>
       <AccountShell
         title="Favorites"
         actions={
@@ -709,8 +724,8 @@ function AccountFavorites() {
                       fav={fav}
                       agreement={
                         fav.agreement_uuid
-                          ? (agreementByUuid[fav.agreement_uuid] ?? null)
-                          : null
+                          ? agreementByUuid[fav.agreement_uuid]
+                          : undefined
                       }
                       sectionDetails={
                         fav.item_type === "section"

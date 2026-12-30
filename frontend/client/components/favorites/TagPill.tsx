@@ -78,7 +78,7 @@ export function TagPill({
       onClick={onClick}
       aria-pressed={interactive ? Boolean(selected) : undefined}
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset",
+        "inline-flex min-w-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset",
         tagPillClassName(color),
         interactive &&
           "min-h-11 cursor-pointer transition-shadow hover:shadow-raised sm:min-h-0",
@@ -88,7 +88,7 @@ export function TagPill({
         className,
       )}
     >
-      <TagSwatch color={color} className="h-1.5 w-1.5" />
+      <TagSwatch color={color} className="h-1.5 w-1.5 shrink-0" />
       <span className="truncate">{name}</span>
       {interactive && selected ? (
         <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -102,7 +102,7 @@ export function TagPill({
             onRemove();
           }}
           aria-label={`Remove tag ${name}`}
-          className="ml-0.5 inline-flex h-11 w-11 items-center justify-center rounded-full hover:bg-black/5 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:h-5 sm:w-5 dark:hover:bg-white/10"
+          className="ml-0.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-black/5 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:h-5 sm:w-5 dark:hover:bg-white/10"
         >
           <X className="h-3 w-3" />
         </button>

@@ -8,7 +8,9 @@ import { FocusableButton } from "@/components/ui/focusable-button";
 import { useAuth } from "@/hooks/use-auth";
 import { useEmailedLink } from "@/hooks/use-emailed-link";
 import { confirmPasswordReset } from "@/lib/auth-api";
+import { buildLoginPathWithNext } from "@/lib/auth-next";
 import { errorMessage, isApiError } from "@/lib/api/client";
+import { forgetResetReturn, resetReturn } from "@/lib/reset-return";
 
 const linkClassName = "text-primary underline underline-offset-4 hover:text-primary/80";
 
@@ -22,6 +24,7 @@ export default function ResetPasswordConfirm() {
   const { status, retrySession } = useAuth();
   const { userId, code, forgetLink } = useEmailedLink();
   const linkComplete = Boolean(userId && code);
+  const [nextPath] = useState(resetReturn);
   const [state, setState] = useState<ResetState>({ kind: "form" });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +40,7 @@ export default function ResetPasswordConfirm() {
         ...(signOutOnly ? { sign_out_only: true } : {}),
       });
       forgetLink();
+      forgetResetReturn();
       setState({ kind: "done" });
       // The reset can have ended this browser's own session.
       if (status === "authenticated") void retrySession();
@@ -124,7 +128,7 @@ export default function ResetPasswordConfirm() {
           ) : null}
 
           <div className="text-sm text-muted-foreground">
-            <Link to="/login" className={linkClassName}>
+            <Link to={buildLoginPathWithNext(nextPath)} className={linkClassName}>
               Back to sign in
             </Link>
           </div>

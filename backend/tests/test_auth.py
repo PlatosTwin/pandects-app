@@ -5173,6 +5173,16 @@ class AuthFlowTests(AuthDbTestCase):
                 )
                 assert_error(self, res, 400, "bad_request")
 
+    def test_an_api_key_name_over_the_limit_names_the_limit(self):
+        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
+        self._create_local_user(email="keylimit@example.com")
+        token = self._issue_bearer_session(email="keylimit@example.com")
+        res = self.app.test_client().post(
+            "/v1/auth/api-keys", json={"name": "x" * 121}, headers={"Authorization": f"Bearer {token}"}
+        )
+        body = assert_error(self, res, 400, "bad_request")
+        self.assertEqual(body["message"], "Key name must be at most 120 characters.")
+
     def test_delete_account_succeeds_when_the_identity_provider_drops_the_call(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "cookie"
         os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
@@ -5601,7 +5611,8 @@ class AuthFlowTests(AuthDbTestCase):
                 "issue_types": ["Incorrect metadata"],
             },
         )
-        self.assertIn(res.status_code, (400, 422))
+        body = assert_error(self, res, 400, "validation_error")
+        self.assertEqual(body["message"], "Message must be at most 2,000 characters.")
 
     def test_password_reset_request_allowed_when_turnstile_explicitly_disabled(self):
         # Explicit opt-out (TURNSTILE_ENABLED=0) must keep working even on Fly
