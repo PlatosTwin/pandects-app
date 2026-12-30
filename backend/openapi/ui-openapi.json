@@ -8223,16 +8223,17 @@
               "authenticated",
               "legal_required",
               "verification_required",
+              "password_required",
               "mcp_token"
             ],
-            "description": "`authenticated` (session issued), `legal_required` (accept the terms via `/v1/auth/zitadel/finalize`), `verification_required` (check email), or `mcp_token` (`/v1/auth/zitadel/complete` in the MCP-token flow only)."
+            "description": "`authenticated` (session issued), `legal_required` (accept the terms via `/v1/auth/zitadel/finalize`), `verification_required` (check email), `password_required` (`/v1/auth/email/verify/confirm` only: send the same code again with a new `password`), or `mcp_token` (`/v1/auth/zitadel/complete` in the MCP-token flow only)."
           },
           "next_path": {
             "type": "string",
             "description": "Where the client goes next."
           },
           "user": {
-            "description": "Present for every status except `mcp_token`.",
+            "description": "Present for every status except `mcp_token` and `password_required`.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/AuthUser"
@@ -8348,6 +8349,10 @@
           },
           "code": {
             "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "description": "A new password for the account, 8 to 128 characters. Send it after a `password_required` answer."
           },
           "next": {
             "type": "string"

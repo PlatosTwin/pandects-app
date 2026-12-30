@@ -80,6 +80,45 @@ describe("VerifyEmail", () => {
     expect(mocks.completeEmailVerification).toHaveBeenCalledOnce();
   });
 
+  it("asks for a password in another browser and sends it with the same code", async () => {
+    mocks.completeEmailVerification
+      .mockResolvedValueOnce({ status: "password_required", next_path: "/search" })
+      .mockRejectedValueOnce(new Error("Password must contain a number"))
+      .mockResolvedValueOnce({
+        status: "authenticated",
+        next_path: "/search",
+        user: { id: "u1", email: "a@example.com" },
+      });
+    await renderAt("/verify-email?user_id=u1&code=123&next=%2Fsearch");
+    expect(screen.getByRole("heading", { name: "Choose a password" })).toBeTruthy();
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    const submit = screen.getByRole("button", { name: "Set password and continue" });
+    const enter = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+    enter("New password", "a-new-password");
+    enter("Confirm password", "another-password");
+    fireEvent.click(submit);
+    expect(screen.getByRole("alert").textContent).toBe("Passwords do not match.");
+    expect(document.activeElement).toBe(screen.getByLabelText("Confirm password"));
+    expect(mocks.completeEmailVerification).toHaveBeenCalledOnce();
+
+    enter("Confirm password", "a-new-password");
+    fireEvent.click(submit);
+    expect(await screen.findByText("Password must contain a number")).toBeTruthy();
+
+    enter("New password", "a-new-password-1");
+    enter("Confirm password", "a-new-password-1");
+    fireEvent.click(submit);
+    expect(await screen.findByText("search page")).toBeTruthy();
+    expect(mocks.completeEmailVerification).toHaveBeenLastCalledWith({
+      user_id: "u1",
+      code: "123",
+      next: "/search",
+      password: "a-new-password-1",
+    });
+  });
+
   it("shows the server's message when the exchange fails", async () => {
     mocks.completeEmailVerification.mockRejectedValue(new Error("Code expired."));
     await renderAt("/verify-email?user_id=u1&code=123");

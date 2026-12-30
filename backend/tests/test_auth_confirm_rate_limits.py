@@ -127,7 +127,7 @@ class ConfirmEndpointRateLimitTests(unittest.TestCase):
     def test_email_verify_confirm_eleventh_call_is_limited(self) -> None:
         self._assert_eleventh_call_is_limited(
             "/v1/auth/email/verify/confirm",
-            {"user_id": _USER_ID, "code": "ABC123"},
+            {"user_id": _USER_ID, "code": "ABC123", "password": "a-long-enough-password-1"},
         )
 
     def test_endpoint_limit_table(self) -> None:

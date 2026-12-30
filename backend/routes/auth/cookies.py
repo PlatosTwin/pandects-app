@@ -6,6 +6,8 @@ the destination can include a search query or an OAuth authorization URL.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import os
 from base64 import urlsafe_b64encode
 
@@ -28,11 +30,17 @@ _OAUTH_AUTHORIZE_COOKIE_NAME = "pdcts_oauth_authorize"
 _VERIFY_RETURN_NAME = "pdcts_verify_return"
 _VERIFY_RETURN_PATH = "/v1/auth/email/verify/confirm"
 _VERIFY_RETURN_TTL = 15 * 60
+_SIGNUP_COOKIE_NAME = "pdcts_signup"
+_SIGNUP_COOKIE_MAX_AGE = 60 * 60 * 24
+_CODE_ACCEPTED_COOKIE_NAME = "pdcts_code_accepted"
+_CODE_ACCEPTED_COOKIE_MAX_AGE = 60 * 20
 
 
 _ZITADEL_LINK_COOKIE_SALT = "pandects-zitadel-link-cookie"
 _ZITADEL_WEB_COOKIE_SALT = "pandects-zitadel-web-cookie"
 _ZITADEL_PENDING_COOKIE_SALT = "pandects-zitadel-pending-cookie"
+_SIGNUP_COOKIE_SALT = "pandects-signup-cookie"
+_CODE_ACCEPTED_COOKIE_SALT = "pandects-code-accepted-cookie"
 
 
 def _signed_cookie_serializer(salt: str) -> URLSafeTimedSerializer:
@@ -134,6 +142,79 @@ def verification_return(user_id: str) -> str | None:
         return safe_next_path(_return_cipher(user_id).decrypt(raw, ttl=_VERIFY_RETURN_TTL).decode())
     except InvalidToken:
         return None
+
+
+def _subject_digest(subject: str) -> str:
+    """Name a provider user in a cookie without showing its id, which is half of an emailed link."""
+    secret = os.environ.get("AUTH_SECRET_KEY")
+    if not secret:
+        abort(503, description="Auth is not configured (missing AUTH_SECRET_KEY).")
+    return hmac.new(secret.encode(), b"zitadel-subject:" + subject.encode(), hashlib.sha256).hexdigest()
+
+
+def _cookie_names_subject(payload: dict[str, str] | None, subject: str) -> bool:
+    return payload is not None and hmac.compare_digest(
+        payload.get("subject", ""), _subject_digest(subject)
+    )
+
+
+def set_signup_cookie(resp: Response, *, subject: str) -> None:
+    """Mark this browser as the one whose sign-up created the provider user ``subject``."""
+    _set_signed_cookie(
+        name=_SIGNUP_COOKIE_NAME,
+        serializer=_signed_cookie_serializer(_SIGNUP_COOKIE_SALT),
+        payload={"subject": _subject_digest(subject)},
+        max_age=_SIGNUP_COOKIE_MAX_AGE,
+        path=_VERIFY_RETURN_PATH,
+        resp=resp,
+    )
+
+
+def signup_cookie_matches(subject: str) -> bool:
+    payload = _load_signed_cookie(
+        name=_SIGNUP_COOKIE_NAME,
+        serializer=_signed_cookie_serializer(_SIGNUP_COOKIE_SALT),
+        max_age=_SIGNUP_COOKIE_MAX_AGE,
+    )
+    return _cookie_names_subject(payload, subject)
+
+
+def clear_signup_cookie(resp: Response) -> None:
+    _clear_signed_cookie(name=_SIGNUP_COOKIE_NAME, path=_VERIFY_RETURN_PATH, resp=resp)
+
+
+def _code_accepted_serializer() -> URLSafeTimedSerializer:
+    # One salt per route: a code accepted for one purpose proves nothing for another.
+    return _signed_cookie_serializer(f"{_CODE_ACCEPTED_COOKIE_SALT}:{request.path}")
+
+
+def set_code_accepted_cookie(resp: Response, *, subject: str) -> None:
+    """Remember that this browser sent a valid emailed code for ``subject`` to this route.
+
+    The provider accepts a code once. After a failure in a later step, the
+    cookie lets the same browser finish without a second email.
+    """
+    _set_signed_cookie(
+        name=_CODE_ACCEPTED_COOKIE_NAME,
+        serializer=_code_accepted_serializer(),
+        payload={"subject": _subject_digest(subject)},
+        max_age=_CODE_ACCEPTED_COOKIE_MAX_AGE,
+        path=request.path,
+        resp=resp,
+    )
+
+
+def code_accepted_cookie_matches(subject: str) -> bool:
+    payload = _load_signed_cookie(
+        name=_CODE_ACCEPTED_COOKIE_NAME,
+        serializer=_code_accepted_serializer(),
+        max_age=_CODE_ACCEPTED_COOKIE_MAX_AGE,
+    )
+    return _cookie_names_subject(payload, subject)
+
+
+def clear_code_accepted_cookie(resp: Response) -> None:
+    _clear_signed_cookie(name=_CODE_ACCEPTED_COOKIE_NAME, path=request.path, resp=resp)
 
 
 def _set_zitadel_link_cookie(resp, payload: dict[str, str]) -> None:

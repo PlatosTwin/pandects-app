@@ -120,9 +120,16 @@ Registration functions (called in `backend.app._register_blueprints`):
 | `legal_runtime.py` | Legal acceptance and sign-on event logging |
 | `mcp_runtime.py`, `mcp_oauth_runtime.py` | MCP bearer-token identity and the built-in OAuth server (see `backend/MCP.md`) |
 
-Website sign-in uses pages in the web app backed by Zitadel. On the first successful sign-in the backend checks the Zitadel token. It reuses the local user linked to that issuer and subject (`auth_external_subjects`), or links a verified local user with the same verified email, or creates a user and links it. If current legal acceptance is missing, the web app shows a legal-acceptance step before the session is issued.
+Website sign-in uses pages in the web app backed by Zitadel. On the first successful sign-in the backend checks the Zitadel token. It reuses the local user linked to that issuer and subject (`auth_external_subjects`), or links a verified local user with the same verified email, or creates a user and links it. Only an emailed code or Google proves who owns an email, so only they open an unverified local account; a password check or an unproven link does not. If current legal acceptance is missing, the web app shows a legal-acceptance step before the session is issued.
 
 The main website auth routes (prefix `/v1/auth`) are the Zitadel start, complete and finalize routes, password sign-in and sign-up, email verification and password reset. `backend/routes/auth/__init__.py` lists them all. A Zitadel email HTTP provider can call `POST /zitadel/notifications/email`. The backend checks the `Zitadel-Signature` header with `AUTH_ZITADEL_NOTIFICATION_SIGNING_KEY`. The variables are in `ENVIRONMENT.md` ("Website auth, email and other services").
+
+Anyone can type any email into the sign-up form, so an unverified account may hold someone else's password. These rules keep that person out:
+
+- Each sign-up for an unverified account deletes its Zitadel user and creates a new one with only the new password. The answer sets a signed cookie, `pdcts_signup`, that names the new user by a keyed digest. The answer for a verified account changes nothing and sets a cookie of the same shape.
+- `/email/verify/confirm` accepts the emailed link alone only from the browser whose cookie names that Zitadel user. Any other browser gets `password_required` before the code is used, and sends the code again with a new password. The backend then replaces the Zitadel user, which ends the old password and sessions.
+- The local account stays unverified, and so closed, until the last step commits. Zitadel accepts a code once, so a failure after the code check sets a short-lived signed cookie, `pdcts_code_accepted`, that lets the same browser repeat the request.
+- Google sign-in on an unverified account replaces the Zitadel user in the same way.
 
 Auth DB schema changes go through Alembic only (`backend/alembic.ini`, `backend/migrations/`). Never add DDL at startup.
 

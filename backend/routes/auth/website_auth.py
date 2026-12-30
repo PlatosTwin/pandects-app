@@ -11,26 +11,35 @@ from __future__ import annotations
 
 import secrets
 import uuid
+from collections.abc import Callable
 from datetime import datetime
 from hashlib import sha256
 from typing import Any, cast
 
-from flask import Response, abort, current_app, jsonify, make_response
+from flask import Response, abort, after_this_request, current_app, jsonify, make_response
 from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash
 
 from backend.auth import identity_links
+from backend.auth.access import is_verified_account
 from backend.auth.mcp_runtime import ExternalIdentity, mcp_oidc_issuer
 from backend.routes.auth.cookies import (
     _set_zitadel_pending_cookie,
+    clear_code_accepted_cookie,
+    clear_signup_cookie,
     clear_verification_return,
+    code_accepted_cookie_matches,
+    set_code_accepted_cookie,
+    set_signup_cookie,
     set_verification_return,
+    signup_cookie_matches,
     verification_return,
 )
 from backend.routes.auth.zitadel_api import (
     ZitadelApiClient,
     ZitadelEmailVerificationRequiredError,
+    user_already_exists,
 )
 from backend.routes.auth.zitadel_config import (
     _add_zitadel_resource_audience,
@@ -80,6 +89,13 @@ def _user_payload(user: Any) -> dict[str, object]:
     return {"id": user.id, "email": user.email}
 
 
+def _password_required_response(*, next_path: str) -> Response:
+    """Ask for a new password before the emailed code is used up. Says nothing about the account."""
+    return no_store(
+        make_response(jsonify({"status": "password_required", "next_path": next_path}))
+    )
+
+
 def _verification_required_payload(*, next_path: str, user: dict[str, object]) -> Response:
     resp = no_store(
         make_response(
@@ -107,8 +123,14 @@ class WebsiteAuthService:
         ).first()
 
     def _set_zitadel_link_subject(self, *, user: Any, subject: str) -> None:
-        existing_link = self._zitadel_link_for_user(user=user)
-        if existing_link is None:
+        """Make ``subject`` the only provider user of ``user``."""
+        links = self.deps.AuthExternalSubject.query.filter_by(
+            user_id=user.id, issuer=mcp_oidc_issuer()
+        ).all()
+        if any(link.subject == subject for link in links):
+            stale = [link for link in links if link.subject != subject]
+        else:
+            stale = links
             self.deps.db.session.add(
                 self.deps.AuthExternalSubject(
                     user_id=user.id,
@@ -116,8 +138,8 @@ class WebsiteAuthService:
                     subject=subject,
                 )
             )
-        else:
-            existing_link.subject = subject
+        for link in stale:
+            self.deps.db.session.delete(link)
         self.deps.db.session.flush()
 
     def _delete_zitadel_link(self, *, user: Any) -> None:
@@ -125,6 +147,31 @@ class WebsiteAuthService:
         if existing_link is not None:
             self.deps.db.session.delete(existing_link)
             self.deps.db.session.flush()
+
+    def _create_remote_user(
+        self, *, email: str, create: Callable[[], str], email_proven: bool = False
+    ) -> tuple[str, bool]:
+        """Create a provider user for ``email``: ``(subject, created)``.
+
+        Another provider user can already have this login name. One that never
+        verified the email is replaced: whoever made it may know its password.
+        One that did verify it is kept and returned, unless this request proved
+        who owns the email (``email_proven``) and wants a clean start.
+        """
+        try:
+            return create(), True
+        except HTTPException as exc:
+            holder = (
+                self.zitadel_api.search_user_id_by_login_name(login_name=email)
+                if user_already_exists(exc)
+                else None
+            )
+            if holder is None:
+                raise
+        if not email_proven and self.zitadel_api.user_email_is_verified(user_id=holder):
+            return holder, False
+        self.zitadel_api.delete_user(user_id=holder)
+        return create(), True
 
     def _ensure_zitadel_user_for_local_password_user(self, *, user: Any, password: str):
         existing_link = self._zitadel_link_for_user(user=user)
@@ -158,31 +205,19 @@ class WebsiteAuthService:
         if existing_link is not None:
             return existing_link.subject
         if isinstance(user.password_hash, str) and user.password_hash.strip():
-            try:
-                migrated = self.zitadel_api.create_human_user(
+            subject, _created = self._create_remote_user(
+                email=user.email,
+                create=lambda: self.zitadel_api.create_human_user(
                     email=user.email,
                     password=secrets.token_urlsafe(24),
                     email_is_verified=user.email_verified_at is not None,
-                )
-            except HTTPException as exc:
-                description = exc.description if isinstance(exc.description, str) else ""
-                if exc.code == 409 and "already exists" in description.lower():
-                    existing_user_id = self.zitadel_api.search_user_id_by_login_name(
-                        login_name=user.email
-                    )
-                    if not isinstance(existing_user_id, str) or not existing_user_id.strip():
-                        raise
-                    migrated = self.zitadel_api.build_external_identity(
-                        subject=existing_user_id.strip(),
-                        email=user.email,
-                    )
-                else:
-                    raise
-            _ = identity_links.resolve_user_from_external_identity(
-                self.deps, external_identity=migrated
+                ).subject,
             )
+            # A link only names the provider user. It says nothing about who
+            # owns the email, so it must not verify a pending account.
+            self._set_zitadel_link_subject(user=user, subject=subject)
             self.deps.db.session.commit()
-            return migrated.subject
+            return subject
         return None
 
     def ensure_linked_zitadel_subject_for_user(self, *, user: Any) -> str | None:
@@ -303,10 +338,11 @@ class WebsiteAuthService:
         provider_name: str,
         notification_provider: str | None = None,
         email_verification: bool = False,
+        email_proven: bool = False,
     ) -> Response:
         deps = self.deps
         action, user = identity_links.resolve_user_from_external_identity(
-            deps, external_identity=external_identity
+            deps, external_identity=external_identity, email_proven=email_proven
         )
         if email_verification and next_path == "/account":
             next_path = verification_return(user.id) or next_path
@@ -374,27 +410,52 @@ class WebsiteAuthService:
         self._delete_zitadel_link(user=user)
         return False
 
-    def confirm_email_verification(self, *, user_id: str, code: str, next_path: str) -> Response:
+    def confirm_email_verification(
+        self, *, user_id: str, code: str, password: str | None, next_path: str
+    ) -> Response:
+        """Finish an emailed link for the provider user ``user_id``.
+
+        The password of a pending account counts only in the browser whose
+        sign-up set it. Any other browser must send a new password with the
+        code. That password goes to a new provider user, and the old one is
+        deleted with everything that an earlier party could hold there.
+
+        The local account stays unverified, and so closed to every sign-in,
+        until the last step. A failure on the way leaves it closed, and this
+        browser may repeat the request without a new code.
+        """
         deps = self.deps
         try:
-            # The service token is fetched outside the limiter, so a failure of
-            # the backend's own credentials never counts against the user id.
-            token = self.zitadel_api.access_token()
-            with deps._account_code_attempt(user_id):
-                _ = self.zitadel_api.request_with_token(
-                    path=f"/v2/users/{user_id}/email/verify",
-                    method="POST",
-                    json_body={"verificationCode": code},
-                    token=token,
+            user = identity_links.linked_user_for_subject(
+                deps, issuer=mcp_oidc_issuer(), subject=user_id
+            )
+            if user is not None:
+                user = identity_links.lock_user(deps, user)
+            account_open = user is not None and is_verified_account(user)
+            if password is None and not account_open and not signup_cookie_matches(user_id):
+                deps.db.session.rollback()
+                return _password_required_response(next_path=next_path)
+            code_accepted = (
+                user is not None and not account_open and code_accepted_cookie_matches(user_id)
+            )
+            if not code_accepted:
+                self._check_email_code(user_id=user_id, code=code)
+            if account_open or password is None:
+                external_identity = self.zitadel_api.user_identity(user_id=user_id)
+            else:
+                external_identity = self._replace_remote_user_of_proven_email(
+                    user=user, subject=user_id, password=password, may_be_gone=code_accepted
                 )
-            external_identity = self.zitadel_api.user_identity(user_id=user_id)
             resp = self.complete_website_auth_for_identity(
                 external_identity=external_identity,
                 next_path=next_path,
                 provider_name="zitadel",
                 email_verification=True,
+                email_proven=True,
             )
             clear_verification_return(resp)
+            clear_signup_cookie(resp)
+            clear_code_accepted_cookie(resp)
             return resp
         except HTTPException:
             deps.db.session.rollback()
@@ -406,6 +467,79 @@ class WebsiteAuthService:
             deps.db.session.rollback()
             current_app.logger.exception("Email verification completion failed.")
             abort(503, description="Remote auth provider is unavailable right now.")
+
+    def _check_email_code(self, *, user_id: str, code: str) -> None:
+        # The service token is fetched outside the limiter, so a failure of
+        # the backend's own credentials never counts against the user id.
+        token = self.zitadel_api.access_token()
+        with self.deps._account_code_attempt(user_id):
+            _ = self.zitadel_api.request_with_token(
+                path=f"/v2/users/{user_id}/email/verify",
+                method="POST",
+                json_body={"verificationCode": code},
+                token=token,
+            )
+
+        @after_this_request
+        def _allow_retry(resp: Response) -> Response:
+            if resp.status_code >= 400:
+                set_code_accepted_cookie(resp, subject=user_id)
+            return resp
+
+    def _replace_remote_user_of_proven_email(
+        self, *, user: Any, subject: str, password: str, may_be_gone: bool
+    ) -> ExternalIdentity:
+        """Give the owner of a proven email a new provider user with ``password``.
+
+        ``may_be_gone`` is set on a retry: the first try can have deleted the
+        old provider user already.
+        """
+        deps = self.deps
+        email = user.email if user is not None else None
+        first_name: str | None = None
+        last_name: str | None = None
+        try:
+            proven = self.zitadel_api.user_identity(user_id=subject)
+        except HTTPException as exc:
+            if exc.code != 404 or not may_be_gone:
+                raise
+        else:
+            proven_email = identity_links.external_identity_verified_email(deps, proven)
+            if proven_email is None or (email is not None and proven_email != email):
+                abort(
+                    400,
+                    description="The verified email does not match this account. Please sign up again.",
+                )
+            email = proven_email
+            given_name, family_name = proven.claims.get("given_name"), proven.claims.get("family_name")
+            first_name = given_name if isinstance(given_name, str) else None
+            last_name = family_name if isinstance(family_name, str) else None
+        proven_address = cast(str, email)
+        if user is None:
+            user = self._local_user_by_email(email=proven_address)
+            if user is not None:
+                user = identity_links.lock_user(deps, user)
+
+        self.zitadel_api.delete_user(user_id=subject)
+        new_subject, _created = self._create_remote_user(
+            email=proven_address,
+            create=lambda: self.zitadel_api.create_human_user(
+                email=proven_address,
+                password=password,
+                first_name=first_name,
+                last_name=last_name,
+                email_is_verified=True,
+            ).subject,
+            email_proven=True,
+        )
+        if user is not None:
+            self._set_zitadel_link_subject(user=user, subject=new_subject)
+        return self.zitadel_api.build_external_identity(
+            subject=new_subject,
+            email=proven_address,
+            given_name=first_name,
+            family_name=last_name,
+        )
 
     def resend_email_verification(self, *, email: str) -> None:
         """Best effort: never raises, so the caller's response cannot reveal the account state."""
@@ -505,73 +639,35 @@ class WebsiteAuthService:
 
     # -- password signup ------------------------------------------------------
 
-    def _ensure_pending_signup_remote_user(
+    def _new_remote_user_for_signup(
         self,
         *,
         user: Any,
         password: str,
-        first_name: str | None = None,
-        last_name: str | None = None,
-        send_verification: bool = False,
+        first_name: str | None,
+        last_name: str | None,
     ) -> str | None:
-        subject = self.ensure_linked_zitadel_subject_for_user(user=user)
-        if isinstance(subject, str) and subject.strip():
-            try:
-                if self.zitadel_api.user_email_matches(user_id=subject.strip(), email=user.email):
-                    return subject.strip()
-            except HTTPException as exc:
-                if exc.code != 404:
-                    raise
-                self._delete_zitadel_link(user=user)
-        try:
-            external_identity = self.zitadel_api.create_human_user(
+        """Give a pending account a new provider user that has only this sign-up's password.
+
+        Returns its id, or None when the provider has a user with this login
+        name whose email is verified there. A sign-up form proves nothing, so
+        that user stays, and the emailed link asks for a password.
+        """
+
+        for subject in self._collect_zitadel_subjects_for_user(user=user):
+            self.zitadel_api.delete_user(user_id=subject)
+        subject, created = self._create_remote_user(
+            email=user.email,
+            create=lambda: self.zitadel_api.create_human_user(
                 email=user.email,
                 password=password,
                 first_name=first_name,
                 last_name=last_name,
                 email_is_verified=False,
-                verify_url_template=(
-                    self._email_verify_url_template() if send_verification else None
-                ),
-            )
-        except HTTPException as exc:
-            description = exc.description if isinstance(exc.description, str) else ""
-            if not (exc.code == 409 and "already exists" in description.lower()):
-                raise
-            existing_user_id = self.zitadel_api.search_user_id_by_login_name(login_name=user.email)
-            if not isinstance(existing_user_id, str) or not existing_user_id.strip():
-                return None
-            external_identity = self.zitadel_api.build_external_identity(
-                subject=existing_user_id.strip(),
-                email=user.email,
-                email_verified=False,
-            )
-        self._set_zitadel_link_subject(user=user, subject=external_identity.subject)
-        return external_identity.subject if isinstance(external_identity.subject, str) else None
-
-    def _resume_incomplete_signup_if_eligible(
-        self, *, user: Any, next_path: str, provider_name: str
-    ) -> Response | None:
-        if user.email_verified_at is not None:
-            # A verified account signs in through /login/password, which
-            # checks the password before it asks for the terms. The sign-up
-            # form never checks the submitted password against the account.
-            return None
-        subject = self.ensure_linked_zitadel_subject_for_user(user=user)
-        if subject is None:
-            return None
-        if not self.deps._user_has_current_legal_acceptances(user_id=user.id):
-            self.deps.db.session.commit()
-            return self.pending_website_auth_response(
-                user=user,
-                next_path=next_path,
-                action="register",
-                provider_name=provider_name,
-                identity_proven=False,
-            )
-        _ = self.send_email_verification_for_user(user=user)
-        self.deps.db.session.commit()
-        return self.verification_required_response(user=user, next_path=next_path)
+            ).subject,
+        )
+        self._set_zitadel_link_subject(user=user, subject=subject)
+        return subject if created else None
 
     def _signup_for_existing_user(
         self,
@@ -584,35 +680,29 @@ class WebsiteAuthService:
         next_path: str,
     ) -> Response:
         deps = self.deps
+        user = identity_links.lock_user(deps, user)
         if user.email_verified_at is None:
-            has_current_legal = deps._user_has_current_legal_acceptances(user_id=user.id)
-            remote_subject = self._ensure_pending_signup_remote_user(
-                user=user,
-                password=password,
-                first_name=first_name,
-                last_name=last_name,
-                send_verification=has_current_legal,
+            subject = self._new_remote_user_for_signup(
+                user=user, password=password, first_name=first_name, last_name=last_name
             )
-            if isinstance(remote_subject, str) and remote_subject.strip():
-                if not has_current_legal:
-                    deps.db.session.commit()
-                    return self.pending_website_auth_response(
-                        user=user,
-                        next_path=next_path,
-                        action="register",
-                        provider_name="zitadel",
-                        identity_proven=False,
-                    )
-                if self.send_email_verification_for_user(user=user):
-                    deps.db.session.commit()
-                    return self.verification_required_response(user=user, next_path=next_path)
-        resumed = self._resume_incomplete_signup_if_eligible(
-            user=user,
-            next_path=next_path,
-            provider_name="zitadel",
-        )
-        if resumed is not None:
-            return resumed
+            deps.db.session.commit()
+            if deps._user_has_current_legal_acceptances(user_id=user.id):
+                _ = self.send_email_verification_for_user(user=user)
+                deps.db.session.commit()
+                resp = self.verification_required_response(user=user, next_path=next_path)
+            else:
+                resp = self.pending_website_auth_response(
+                    user=user,
+                    next_path=next_path,
+                    action="register",
+                    provider_name="zitadel",
+                    identity_proven=False,
+                )
+            set_signup_cookie(resp, subject=subject or str(uuid.uuid4()))
+            return resp
+        # A verified account signs in through /login/password, which checks
+        # the password before it asks for the terms. The sign-up form never
+        # checks the submitted password against the account.
         # Existing fully-provisioned account. Return the same shape as a fresh
         # signup so an unauthenticated caller can't use this endpoint to
         # enumerate registered emails. The id is a throwaway UUID so the
@@ -627,9 +717,12 @@ class WebsiteAuthService:
             "signup_password_existing_account_masked email_sha256=%s",
             sha256(email.encode("utf-8")).hexdigest()[:16],
         )
-        return _verification_required_payload(
+        resp = _verification_required_payload(
             next_path=next_path, user={"id": str(uuid.uuid4()), "email": email}
         )
+        # A pending account's answer carries this cookie, so this one does too.
+        set_signup_cookie(resp, subject=str(uuid.uuid4()))
+        return resp
 
     def _ensure_pending_signup_user(self, *, external_identity: Any) -> Any:
         deps = self.deps
@@ -690,14 +783,17 @@ class WebsiteAuthService:
                 full_name=identity_links.full_name_from_parts(first_name, last_name),
             )
             if has_current_legal:
-                return self.verification_required_response(user=user, next_path=next_path)
-            return self.pending_website_auth_response(
-                user=user,
-                next_path=next_path,
-                action="register",
-                provider_name="zitadel",
-                identity_proven=False,
-            )
+                resp = self.verification_required_response(user=user, next_path=next_path)
+            else:
+                resp = self.pending_website_auth_response(
+                    user=user,
+                    next_path=next_path,
+                    action="register",
+                    provider_name="zitadel",
+                    identity_proven=False,
+                )
+            set_signup_cookie(resp, subject=external_identity.subject)
+            return resp
         except HTTPException:
             deps.db.session.rollback()
             raise
@@ -807,20 +903,40 @@ class WebsiteAuthService:
         requested_user_id = user_id.strip() if isinstance(user_id, str) and user_id.strip() else None
         if requested_user_id is not None and requested_user_id != resolved_user_id:
             abort(400, description="Invalid authorization state.")
+        raw_email = raw_user.get("email")
+        verified_email = (
+            self.deps._normalize_email(raw_email)
+            if isinstance(raw_email, str)
+            and raw_email.strip()
+            and raw_user.get("email_verified") is True
+            else None
+        )
+        pending_user = self._pending_user_for_google(
+            subject=resolved_user_id, verified_email=verified_email
+        )
         if resolved_user_id is None:
-            email = raw_user.get("email")
-            email_verified = raw_user.get("email_verified")
-            if not isinstance(email, str) or not email.strip() or email_verified is not True:
+            if verified_email is None:
                 abort(400, description="Google did not return a verified email address.")
-            existing_subject = self.linked_zitadel_subject_for_email(
-                email=self.deps._normalize_email(email)
-            )
-            if isinstance(existing_subject, str) and existing_subject.strip():
-                resolved_user_id = existing_subject.strip()
+            if pending_user is None:
+                resolved_user_id = self.linked_zitadel_subject_for_email(email=verified_email)
+        if pending_user is not None:
+            if verified_email != pending_user.email:
+                abort(400, description="Google did not return a verified email address.")
+            # Someone else can have started this sign-up. Google proves who
+            # owns the email, so the owner gets a new provider user.
+            subjects = set(self._collect_zitadel_subjects_for_user(user=pending_user))
+            for subject in subjects | ({resolved_user_id} if resolved_user_id else set()):
+                self.zitadel_api.delete_user(user_id=subject)
+            resolved_user_id = None
         if resolved_user_id is None:
             resolved_user_id = self._create_google_zitadel_user(
-                raw_user=raw_user, idp_id=idp_id, external_subject=external_subject.strip()
+                raw_user=raw_user,
+                idp_id=idp_id,
+                external_subject=external_subject.strip(),
+                email_proven=pending_user is not None,
             )
+        if pending_user is not None:
+            self._set_zitadel_link_subject(user=pending_user, subject=resolved_user_id)
 
         claims: dict[str, object] = {
             "email": raw_user.get("email"),
@@ -838,8 +954,27 @@ class WebsiteAuthService:
             claims=claims,
         )
 
+    def _pending_user_for_google(self, *, subject: str | None, verified_email: str | None) -> Any:
+        """The local account this Google sign-in would open for the first time, if any."""
+        user = None
+        if subject is not None:
+            user = identity_links.linked_user_for_subject(
+                self.deps, issuer=mcp_oidc_issuer(), subject=subject
+            )
+        if user is None and verified_email is not None:
+            user = self._local_user_by_email(email=verified_email)
+        if user is None or user.email_verified_at is not None:
+            return None
+        user = identity_links.lock_user(self.deps, user)
+        return user if user.email_verified_at is None else None
+
     def _create_google_zitadel_user(
-        self, *, raw_user: dict[Any, Any], idp_id: str, external_subject: str
+        self,
+        *,
+        raw_user: dict[Any, Any],
+        idp_id: str,
+        external_subject: str,
+        email_proven: bool,
     ) -> str:
         email = cast(str, raw_user.get("email"))
         display_name = raw_user.get("name")
@@ -867,22 +1002,19 @@ class WebsiteAuthService:
                 }
             ],
         }
-        try:
+
+        def create() -> str:
             created = self.zitadel_api.json(path="/v2/users/human", json_body=create_payload)
             user_id_candidate = created.get("userId") or created.get("user_id")
             if not isinstance(user_id_candidate, str) or not user_id_candidate.strip():
                 abort(502, description="ZITADEL did not return a user identifier for the Google login.")
             self.zitadel_api.ensure_default_user_grant(user_id=user_id_candidate.strip())
             return user_id_candidate.strip()
-        except HTTPException as exc:
-            description = exc.description if isinstance(exc.description, str) else ""
-            if exc.code == 409 and "already exists" in description.lower():
-                existing_user_id = self.zitadel_api.search_user_id_by_login_name(
-                    login_name=email.strip()
-                )
-                if isinstance(existing_user_id, str) and existing_user_id.strip():
-                    return existing_user_id.strip()
-            raise
+
+        subject, _created = self._create_remote_user(
+            email=email.strip(), create=create, email_proven=email_proven
+        )
+        return subject
 
     # -- account deletion -------------------------------------------------------
 

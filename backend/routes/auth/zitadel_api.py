@@ -14,7 +14,7 @@ import time
 import uuid
 
 from flask import abort
-from werkzeug.exceptions import BadRequest
+from werkzeug.exceptions import BadRequest, HTTPException
 
 from backend.auth.mcp_runtime import ExternalIdentity, mcp_oidc_issuer
 from backend.routes.auth.zitadel_config import (
@@ -49,6 +49,11 @@ class ZitadelEmailVerificationRequiredError(BadRequest):
     """Password sign-in reached an account whose email is not yet verified."""
 
     description = "Verify your email before signing in."
+
+
+def user_already_exists(exc: HTTPException) -> bool:
+    description = exc.description if isinstance(exc.description, str) else ""
+    return exc.code == 409 and "already exists" in description.lower()
 
 
 class ZitadelApiClient:
@@ -203,7 +208,6 @@ class ZitadelApiClient:
         first_name: str | None = None,
         last_name: str | None = None,
         email_is_verified: bool,
-        verify_url_template: str | None = None,
     ) -> dict[str, object]:
         display_name = " ".join(
             part.strip() for part in (first_name, last_name) if isinstance(part, str) and part.strip()
@@ -215,18 +219,11 @@ class ZitadelApiClient:
             profile["givenName"] = first_name.strip()
         if isinstance(last_name, str) and last_name.strip():
             profile["familyName"] = last_name.strip()
-        email_payload: dict[str, object] = {
-            "email": email,
-        }
-        if isinstance(verify_url_template, str) and verify_url_template.strip():
-            email_payload["sendCode"] = {"urlTemplate": verify_url_template.strip()}
-        else:
-            email_payload["isVerified"] = email_is_verified
         return {
             "userId": str(uuid.uuid4()),
             "username": email,
             "profile": profile,
-            "email": email_payload,
+            "email": {"email": email, "isVerified": email_is_verified},
             "password": {
                 "password": password,
                 "changeRequired": False,
@@ -300,7 +297,6 @@ class ZitadelApiClient:
         first_name: str | None = None,
         last_name: str | None = None,
         email_is_verified: bool,
-        verify_url_template: str | None = None,
     ) -> ExternalIdentity:
         created = self.json(
             path="/v2/users/human",
@@ -310,7 +306,6 @@ class ZitadelApiClient:
                 first_name=first_name,
                 last_name=last_name,
                 email_is_verified=email_is_verified,
-                verify_url_template=verify_url_template,
             ),
         )
         user_id = created.get("userId") or created.get("user_id")
@@ -401,24 +396,20 @@ class ZitadelApiClient:
             picture=avatar_url if isinstance(avatar_url, str) else None,
         )
 
-    def user_email_matches(self, *, user_id: str, email: str) -> bool:
-        payload = self.request(
-            path=f"/v2/users/{user_id}",
-            method="GET",
-        )
-        user_payload = payload.get("user")
-        if not isinstance(user_payload, dict):
+    def user_email_is_verified(self, *, user_id: str) -> bool:
+        try:
+            _ = self.user_identity(user_id=user_id)
+        except ZitadelUnverifiedEmailError:
             return False
-        human = user_payload.get("human")
-        if not isinstance(human, dict):
-            return False
-        email_payload = human.get("email")
-        if not isinstance(email_payload, dict):
-            return False
-        remote_email = email_payload.get("email")
-        if not isinstance(remote_email, str) or not remote_email.strip():
-            return False
-        return self._deps._normalize_email(remote_email) == email
+        return True
+
+    def delete_user(self, *, user_id: str) -> None:
+        """Delete a user with its password, sessions and linked identities. A missing user is fine."""
+        try:
+            _ = self.request(path=f"/v2/users/{user_id}", method="DELETE")
+        except HTTPException as exc:
+            if exc.code != 404:
+                raise
 
     def send_email_verification(self, *, user_id: str, url_template: str) -> None:
         self.json(

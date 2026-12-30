@@ -52,12 +52,20 @@ class AuthFlowResponseSchema(Schema):
     status = fields.Str(
         required=True,
         validate=validate.OneOf(
-            ("authenticated", "legal_required", "verification_required", "mcp_token")
+            (
+                "authenticated",
+                "legal_required",
+                "verification_required",
+                "password_required",
+                "mcp_token",
+            )
         ),
         metadata={
             "description": (
                 "`authenticated` (session issued), `legal_required` (accept the terms via "
-                "`/v1/auth/zitadel/finalize`), `verification_required` (check email), or "
+                "`/v1/auth/zitadel/finalize`), `verification_required` (check email), "
+                "`password_required` (`/v1/auth/email/verify/confirm` only: send the same code "
+                "again with a new `password`), or "
                 "`mcp_token` (`/v1/auth/zitadel/complete` in the MCP-token flow only)."
             )
         },
@@ -65,7 +73,9 @@ class AuthFlowResponseSchema(Schema):
     next_path = fields.Str(required=True, metadata={"description": "Where the client goes next."})
     user = fields.Nested(
         AuthUserSchema,
-        metadata={"description": "Present for every status except `mcp_token`."},
+        metadata={
+            "description": "Present for every status except `mcp_token` and `password_required`."
+        },
     )
     legal_documents_changed = fields.Bool(
         metadata={
@@ -132,6 +142,14 @@ class AuthVerificationResendResponseSchema(Schema):
 class AuthEmailVerifyConfirmBodySchema(Schema):
     user_id = fields.Str(required=True)
     code = fields.Str(required=True)
+    password = fields.Str(
+        metadata={
+            "description": (
+                "A new password for the account, 8 to 128 characters. Send it after a "
+                "`password_required` answer."
+            )
+        }
+    )
     next = fields.Str()
 
 

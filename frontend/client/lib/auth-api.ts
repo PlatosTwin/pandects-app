@@ -137,10 +137,18 @@ export async function finalizeZitadelWebsiteAuth(legal: LegalAcceptancePayload) 
   return apiPost<WebsiteAuthResult>("v1/auth/zitadel/finalize", { legal });
 }
 
+/**
+ * `password_required`: this browser did not make the latest sign-up for the
+ * email. The code is still unused; send it again with a new `password`.
+ */
+export type EmailVerificationResult =
+  | WebsiteAuthResult
+  | (Pick<AuthFlowResponse, "next_path"> & { status: "password_required" });
+
 export async function completeEmailVerification(
   payload: Schemas["AuthEmailVerifyConfirmBody"],
 ) {
-  return apiPost<WebsiteAuthResult>("v1/auth/email/verify/confirm", payload);
+  return apiPost<EmailVerificationResult>("v1/auth/email/verify/confirm", payload);
 }
 
 export async function resendEmailVerification(payload: Schemas["AuthEmailVerifyResendBody"]) {

@@ -528,6 +528,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                 next_path=next_path,
                 provider_name=provider_name,
                 notification_provider="google" if flow == "google_intent" else None,
+                email_proven=has_intent,
             )
         except HTTPException as exc:
             deps.db.session.rollback()
@@ -699,6 +700,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             abort(400, description="Invalid email verification payload.")
         user_id = data.get("user_id")
         code = data.get("code")
+        password = data.get("password")
         next_path = (
             deps._safe_next_path(data.get("next") if isinstance(data.get("next"), str) else None)
             or "/account"
@@ -707,9 +709,14 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             abort(400, description="User ID is required.")
         if not isinstance(code, str) or not code.strip():
             abort(400, description="Verification code is required.")
+        if password is not None and (
+            not isinstance(password, str)
+            or not _PASSWORD_MIN_LENGTH <= len(password) <= _PASSWORD_MAX_LENGTH
+        ):
+            abort(400, description=_PASSWORD_LENGTH_MESSAGE)
 
         return website_auth.confirm_email_verification(
-            user_id=user_id.strip(), code=code.strip(), next_path=next_path
+            user_id=user_id.strip(), code=code.strip(), password=password, next_path=next_path
         )
 
     @auth_blp.route("/email/verify/resend", methods=["POST"])
