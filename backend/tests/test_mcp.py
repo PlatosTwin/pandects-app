@@ -1491,6 +1491,26 @@ class McpTests(McpFixtureCase):
         )
         self.assertEqual(res.get_json()["error"]["code"], -32601)
 
+    def test_prompts_get_names_missing_required_arguments(self):
+        for name, arguments, missing in (
+            ("compare_agreements", {}, "agreement_a, agreement_b"),
+            ("compare_agreements", {"agreement_a": "a1", "agreement_b": " "}, "agreement_b"),
+            ("clause_family_survey", {"filters": "2020"}, "concept"),
+            ("deal_trend_brief", {"slice": None}, "slice"),
+        ):
+            with self.subTest(name=name, arguments=arguments):
+                res = self.client.post(
+                    "/mcp",
+                    headers={"Authorization": self._bearer()},
+                    json={
+                        "jsonrpc": "2.0", "id": 1, "method": "prompts/get",
+                        "params": {"name": name, "arguments": arguments},
+                    },
+                )
+                error = res.get_json()["error"]
+                self.assertEqual(error["code"], -32602)
+                self.assertEqual(error["message"], f"Missing required prompt arguments: {missing}")
+
     def test_prompts_list_and_get(self):
         client = self.app.test_client()
         res = client.post(

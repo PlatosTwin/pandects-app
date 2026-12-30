@@ -30,6 +30,7 @@ from backend.mcp.routes.helpers import (
     _issue_session_id,
     _json_rpc_error,
     _json_rpc_result,
+    _missing_prompt_arguments,
     _negotiated_version,
     _prompt_definitions,
     _read_resource,
@@ -184,6 +185,13 @@ def register_mcp_routes(target_app: Flask, *, deps: McpDeps) -> Blueprint:
                 )
             arguments = params_obj.get("arguments")
             arguments_dict = arguments if isinstance(arguments, dict) else {}
+            missing = _missing_prompt_arguments(prompt_name, cast(dict[str, object], arguments_dict))
+            if missing:
+                return _json_rpc_error(
+                    request_id=request_id,
+                    code=-32602,
+                    message=f"Missing required prompt arguments: {', '.join(missing)}",
+                )
             prompt_payload = _render_prompt(
                 prompt_name,
                 cast(dict[str, object], arguments_dict),

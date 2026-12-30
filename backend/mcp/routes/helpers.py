@@ -603,6 +603,17 @@ def _prompt_definitions() -> list[dict[str, object]]:
     return definitions
 
 
+def _missing_prompt_arguments(name: str, arguments: dict[str, object]) -> list[str]:
+    """The required arguments of a prompt that are absent or blank."""
+    return [
+        cast(str, argument["name"])
+        for prompt in _PROMPT_TEMPLATES
+        if prompt["name"] == name
+        for argument in cast(list[dict[str, object]], prompt["arguments"])
+        if argument["required"] and not str(arguments.get(cast(str, argument["name"])) or "").strip()
+    ]
+
+
 def _render_prompt(name: str, arguments: dict[str, object]) -> dict[str, object] | None:
     for prompt in _PROMPT_TEMPLATES:
         if prompt["name"] != name:

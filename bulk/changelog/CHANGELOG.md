@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-94 changes: 2 breaking, 46 notable, 46 minor.
+95 changes: 2 breaking, 46 notable, 47 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
 | API | 1 | 19 | 16 | 36 |
-| MCP | 1 | 17 | 17 | 35 |
+| MCP | 1 | 17 | 18 | 36 |
 | Docs | – | 1 | 7 | 8 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -250,7 +250,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (46)
+### Minor (47)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -383,6 +383,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** The MCP server answers every notification with 202 and no body.
 
   Only notifications/initialized did. Other notifications, such as notifications/cancelled, got HTTP 200 with a JSON-RPC error, which the protocol does not allow. A message without an id is a notification, so a request must send one.
+
+- **MCP:** MCP prompts/get returns an error if a required argument is missing.
+
+  The error code is -32602, and the message names the arguments. Before, the prompt text held "(unspecified)" in their place. An optional argument that is missing still does.
 
 - **Docs:** Clarify when the API returns the release hash.
 
