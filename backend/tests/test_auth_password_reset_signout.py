@@ -327,10 +327,7 @@ class PasswordResetSignOutTests(AuthFlowTestCase):
     def test_account_deletion_takes_the_same_lock(self) -> None:
         browser, session = self._signed_in()
         with self._recorded_statements() as seen:
-            res = browser.client.post(
-                "/v1/auth/account/delete", json={"confirm": "Delete"}, headers=session
-            )
-        self.assertEqual(res.status_code, 200)
+            self._delete_account(browser, session)
         lock = next(i for i, s in enumerate(seen) if "auth_users" in s and s.endswith("FOR UPDATE"))
         ended = next(i for i, s in enumerate(seen) if s.startswith("UPDATE auth_sessions "))
         self.assertLess(lock, ended)
@@ -362,8 +359,38 @@ class PasswordResetSignOutTests(AuthFlowTestCase):
         with self.app.app_context():
             _ = AuthUser.query.update({"password_hash": "an-old-local-hash"})
             db.session.commit()
-            engine = db.session.get_bind(AuthUser)
         mail = self._reset_email()
+        with self._sent_sql() as sent:
+            self.assertEqual(self._confirm(Browser(self), mail).status_code, 200)
+
+        # The lock comes just before the sessions end.
+        updates = [s.split()[1] for s in sent if s.startswith("UPDATE ")]
+        self.assertLess(updates.index("auth_sessions"), updates.index("auth_users"))
+
+    def test_a_deletion_reads_the_links_and_writes_only_after_it_has_the_lock(self) -> None:
+        browser, session = self._signed_in()
+        with self._sent_sql() as sent:
+            self._delete_account(browser, session)
+
+        # The lock comes just before the sessions end.
+        ended = next(i for i, s in enumerate(sent) if s.startswith("UPDATE auth_sessions "))
+        for statement in ("UPDATE auth_users ", "DELETE FROM auth_external_subjects "):
+            first = next(i for i, s in enumerate(sent) if s.startswith(statement))
+            self.assertLess(ended, first, statement)
+        links_read = [i for i, s in enumerate(sent) if "FROM auth_external_subjects" in s]
+        self.assertLess(ended, min(links_read))
+
+    def _delete_account(self, browser: Browser, session: dict[str, str]) -> None:
+        res = browser.client.post(
+            "/v1/auth/account/delete", json={"confirm": "Delete"}, headers=session
+        )
+        self.assertEqual(res.status_code, 200)
+
+    @contextmanager
+    def _sent_sql(self) -> Generator[list[str]]:
+        """The SQL that reaches the auth database, writes included, in order."""
+        with self.app.app_context():
+            engine = db.session.get_bind(AuthUser)
         sent: list[str] = []
 
         def record(_conn: object, _cursor: object, statement: str, *_rest: object) -> None:
@@ -371,13 +398,9 @@ class PasswordResetSignOutTests(AuthFlowTestCase):
 
         event.listen(engine, "before_cursor_execute", record)
         try:
-            self.assertEqual(self._confirm(Browser(self), mail).status_code, 200)
+            yield sent
         finally:
             event.remove(engine, "before_cursor_execute", record)
-
-        # The lock comes just before the sessions end.
-        updates = [s.split()[1] for s in sent if s.startswith("UPDATE ")]
-        self.assertLess(updates.index("auth_sessions"), updates.index("auth_users"))
 
     @contextmanager
     def _recorded_statements(self) -> Generator[list[str]]:

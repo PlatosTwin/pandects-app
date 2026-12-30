@@ -1227,20 +1227,24 @@ class WebsiteAuthService:
         # can't sign in" state that's impossible to recover from on the
         # next attempt.
         try:
-            zitadel_subjects = self._collect_zitadel_subjects_for_user(user=user)
             now = deps._utc_now()
+            # This takes the lock, so it comes before the links are read and before any
+            # write. A write takes a weaker lock, and raising that one can deadlock with
+            # a sign-in.
+            self._sign_out_and_disconnect_apps(user=user, now=now)
+            zitadel_subjects = self._collect_zitadel_subjects_for_user(user=user)
             deps.AuthExternalSubject.query.filter_by(user_id=user.id).delete(
                 synchronize_session=False
             )
             user.email = f"deleted+{uuid.uuid4().hex}@deleted.invalid"
             user.email_verified_at = None
             user.password_hash = None
-            self._sign_out_and_disconnect_apps(user=user, now=now)
             deps.ApiKey.query.filter_by(user_id=user.id, revoked_at=None).update(
                 {"revoked_at": now}, synchronize_session=False
             )
             deps.db.session.commit()
         except SQLAlchemyError:
+            deps.db.session.rollback()
             abort(503, description="Auth backend is unavailable right now.")
 
         self._delete_zitadel_subjects_best_effort(zitadel_subjects)
