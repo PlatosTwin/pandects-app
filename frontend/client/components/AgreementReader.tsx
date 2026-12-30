@@ -145,8 +145,8 @@ export function AgreementReader({
 
   const xml = agreement?.xml ?? null;
   const docReady = xml !== null && renderedXml === xml;
-  // The page nginx served stays until the first text can take its place in one step.
-  const showsServed = xml !== null && renderedXml === null && servedPage(`/agreements/${agreementUuid}`) !== null;
+  // The page nginx served stays until the text can take its place in one step.
+  const showsServed = xml !== null && !docReady && servedPage(`/agreements/${agreementUuid}`) !== null;
 
   useEffect(() => {
     if (xml === null) return;

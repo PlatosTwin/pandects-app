@@ -117,7 +117,8 @@ export function useServedPlace(placeRef: RefObject<ServedPlace | null>) {
     // Nothing else scrolls a page opened by a link, and people scroll before this code
     // has loaded. After a reload or Back, the browser scrolls too.
     const [load] = performance.getEntriesByType?.("navigation") as PerformanceNavigationTiming[] ?? [];
-    const opened = first && load?.type === "navigate";
+    const arrival = first;
+    const opened = arrival && load?.type === "navigate";
     first = false;
     // The note that the text did not load goes above the page, and goes away on a retry.
     const place = placeRef.current;
@@ -132,7 +133,8 @@ export function useServedPlace(placeRef: RefObject<ServedPlace | null>) {
     return () => {
       for (const type of INPUTS) window.removeEventListener(type, onInput, { capture: true });
       window.removeEventListener("scroll", onScroll);
-      placeRef.current = readServedPlace(byPerson || opened);
+      // After a sign-in the page stands in for the reader for a moment. The reader has its own place then.
+      placeRef.current = arrival || place || byPerson ? readServedPlace(byPerson || opened) : null;
     };
   }, [placeRef]);
 }
