@@ -269,7 +269,7 @@
 
 /* Forced colors drop the backgrounds that mark a choice. */
 @media (forced-colors: active) {
-  .example-topics button[aria-pressed="true"], .example-queries .data-access[data-state="active"]:not(:focus-visible)::before { outline: 1px solid; outline-offset: -1px; }
+  .example-queries .data-access[data-state="active"]:not(:focus-visible)::before { outline: 1px solid; outline-offset: -1px; }
 }
 
 @media (max-width: 1000px) {
