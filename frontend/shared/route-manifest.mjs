@@ -38,8 +38,6 @@ const ROUTE_MANIFEST = [
       "Search and filter merger agreement clauses across deals, years, and parties in the Pandects database.",
     pageType: "WebPage",
     pageName: "Search Merger Agreements",
-    pageDescription:
-      "Search and filter merger agreement clauses across deals, years, and parties in the Pandects database.",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "search.html",
@@ -170,8 +168,6 @@ const ROUTE_MANIFEST = [
     robots: NOINDEX_FOLLOW,
     pageType: "WebPage",
     pageName: "Feedback",
-    pageDescription:
-      "Share feedback, report issues, or suggest improvements for the Pandects platform.",
     renderStrategy: "prerender",
     prerenderFilename: "feedback.html",
     changefreq: "monthly",
@@ -185,8 +181,6 @@ const ROUTE_MANIFEST = [
     robots: NOINDEX_FOLLOW,
     pageType: "WebPage",
     pageName: "Support",
-    pageDescription:
-      "Support Pandects to help maintain and expand open access to M&A agreement research data.",
     renderStrategy: "prerender",
     prerenderFilename: "support.html",
     changefreq: "monthly",
@@ -199,7 +193,6 @@ const ROUTE_MANIFEST = [
     robots: NOINDEX,
     pageType: "WebPage",
     pageName: "Sign In",
-    pageDescription: "Sign in to your Pandects account.",
   }),
   defineRoute({
     pathname: "/signup",
@@ -208,7 +201,6 @@ const ROUTE_MANIFEST = [
     robots: NOINDEX,
     pageType: "WebPage",
     pageName: "Create Account",
-    pageDescription: "Create a Pandects account.",
   }),
   defineRoute({
     pathname: "/oauth/consent",
@@ -217,7 +209,6 @@ const ROUTE_MANIFEST = [
     robots: NOINDEX,
     pageType: "WebPage",
     pageName: "Authorize Access",
-    pageDescription: "Review the access an external application is requesting from your Pandects account.",
   }),
   defineRoute({
     pathname: "/reset-password",
@@ -226,7 +217,6 @@ const ROUTE_MANIFEST = [
     robots: NOINDEX,
     pageType: "WebPage",
     pageName: "Reset Password",
-    pageDescription: "Request a password reset for your Pandects account.",
   }),
   defineRoute({
     pathname: "/reset-password/confirm",
@@ -235,7 +225,6 @@ const ROUTE_MANIFEST = [
     robots: NOINDEX,
     pageType: "WebPage",
     pageName: "Choose a New Password",
-    pageDescription: "Choose a new password for your Pandects account.",
   }),
   defineRoute({
     pathname: "/verify-email",
@@ -244,7 +233,6 @@ const ROUTE_MANIFEST = [
     robots: NOINDEX,
     pageType: "WebPage",
     pageName: "Verify Email",
-    pageDescription: "Verify your email address for your Pandects account.",
   }),
   defineRoute({
     pathname: "/privacy-policy",
@@ -252,7 +240,6 @@ const ROUTE_MANIFEST = [
     description: "Read Pandects' Privacy Policy.",
     pageType: "WebPage",
     pageName: "Privacy Policy",
-    pageDescription: "Read Pandects' Privacy Policy.",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "privacy-policy.html",
@@ -265,7 +252,6 @@ const ROUTE_MANIFEST = [
     description: "Read the Pandects Terms of Service.",
     pageType: "WebPage",
     pageName: "Terms of Service",
-    pageDescription: "Read the Pandects Terms of Service.",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "terms.html",
@@ -278,7 +264,6 @@ const ROUTE_MANIFEST = [
     description: "Pandects licensing overview for software and data.",
     pageType: "WebPage",
     pageName: "License",
-    pageDescription: "Pandects licensing overview for software and data.",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "license.html",
@@ -291,7 +276,6 @@ const ROUTE_MANIFEST = [
     description: "Read the full GNU GPLv3 text that applies to Pandects software.",
     pageType: "WebPage",
     pageName: "GPLv3 Software License",
-    pageDescription: "Read the full GNU GPLv3 text that applies to Pandects software.",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "license-software.html",
@@ -304,7 +288,6 @@ const ROUTE_MANIFEST = [
     description: "Read the full ODbL 1.0 text that applies to Pandects-owned database materials.",
     pageType: "WebPage",
     pageName: "ODbL Data License",
-    pageDescription: "Read the full ODbL 1.0 text that applies to Pandects-owned database materials.",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "license-data.html",
@@ -318,7 +301,6 @@ const ROUTE_MANIFEST = [
     robots: NOINDEX,
     pageType: "WebPage",
     pageName: "Account",
-    pageDescription: "Manage your Pandects account, access, and saved settings.",
   }),
   defineRoute({
     pathname: "/account/settings",
@@ -327,7 +309,6 @@ const ROUTE_MANIFEST = [
     robots: NOINDEX,
     pageType: "WebPage",
     pageName: "Settings",
-    pageDescription: "Manage your Pandects profile and reading preferences.",
   }),
   defineRoute({
     pathname: "/account/excerpts",
@@ -336,7 +317,6 @@ const ROUTE_MANIFEST = [
     robots: NOINDEX,
     pageType: "WebPage",
     pageName: "Saved excerpts",
-    pageDescription: "Review passages and notes saved from agreements.",
   }),
   defineRoute({
     pathname: "/favorites",
@@ -345,7 +325,6 @@ const ROUTE_MANIFEST = [
     robots: NOINDEX,
     pageType: "WebPage",
     pageName: "Favorites",
-    pageDescription: "Sections, deals, and tax clauses you've starred on Pandects.",
   }),
   defineRoute({
     pathname: "/auth/zitadel/callback",
@@ -354,7 +333,6 @@ const ROUTE_MANIFEST = [
     robots: NOINDEX,
     pageType: "WebPage",
     pageName: "Signing In",
-    pageDescription: "Completing your Pandects sign-in flow.",
   }),
 ];
 
@@ -369,8 +347,6 @@ const DYNAMIC_ROUTES = [
       "Read a merger agreement with section navigation, metadata, and in-document search in Pandects.",
     pageType: "WebPage",
     pageName: "Agreement Viewer",
-    pageDescription:
-      "Read a merger agreement with section navigation, metadata, and in-document search in Pandects.",
     robots: NOINDEX_FOLLOW,
   }),
   defineRoute({
@@ -383,8 +359,6 @@ const DYNAMIC_ROUTES = [
       "The structure chart of a merger agreement: entities, ownership, steps, and consideration.",
     pageType: "WebPage",
     pageName: "Transaction Structure",
-    pageDescription:
-      "The structure chart of a merger agreement: entities, ownership, steps, and consideration.",
     robots: NOINDEX_FOLLOW,
   }),
 ];
