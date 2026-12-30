@@ -609,7 +609,11 @@ def build_company_entities(rows: Iterable[Mapping[str, object]]) -> CompanyEntit
     have = {(party.agreement_uuid, identity) for party, identity, _, _ in read}
     # Listed entries that match no row: the deals changed since they were read.
     unmatched = sorted({identity for pair in _JOINED for identity in pair if identity not in latest})
-    unmatched += sorted(f"{uuid} {identity}" for uuid, identity in _JOINED_RECORDS if (uuid, identity) not in have)
+    unmatched += sorted(
+        f"{uuid} {identity}"
+        for (uuid, identity), kept in _JOINED_RECORDS.items()
+        if (uuid, identity) not in have or joins.get(kept, kept) not in latest
+    )
 
     links: list[PartyLink] = []
     # identity_key -> (filed date, company name) of every party linked to it.

@@ -150,7 +150,6 @@ SAME_COMPANY: tuple[tuple[str, str], ...] = (
     ("name:mb midcity inc", "cik:1139812"),  # MB-MidCity Inc. -> MB Financial, Inc.
     # MB Financial, Inc. -> MB Financial, Inc.
     ("party:886c0a49-11d7-52c1-b282-007115859b2d:target:0", "cik:1139812"),
-    ("cik:64978", "cik:310158"),  # Merck & Co., Inc. -> Merck & Co., Inc.
     # Merck & Co., Inc. -> Merck & Co., Inc.
     ("party:2a3c60a6-9a88-5b39-a66d-f0f77b7dc8ae:acquirer:0", "cik:310158"),
     # Merck & Co., Inc. -> Merck & Co., Inc.
@@ -259,6 +258,18 @@ SAME_COMPANY: tuple[tuple[str, str], ...] = (
 # (agreement uuid, identity) -> the company that record is part of, where only
 # some records of an identity belong there.
 SAME_RECORDS: tuple[tuple[str, str, str], ...] = (
+    # Merck & Co., Inc. before 2009, one by one: the subsidiary may file under that number
+    (
+        "7d7505d6-0612-5329-900f-f1cc3c1e7c6e",
+        "cik:64978",
+        "cik:310158",
+    ),
+    # Merck & Co., Inc. before 2009, one by one: the subsidiary may file under that number
+    (
+        "e3da3c38-917a-5e38-88c7-7d16c773c7e8",
+        "cik:64978",
+        "cik:310158",
+    ),
     # STERIS Corp. -> STERIS plc
     (
         "0423c55a-deb4-5fb4-b17e-db41cc062bcd",
