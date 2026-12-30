@@ -205,8 +205,9 @@ class SignupTakeoverTests(AuthFlowTestCase):
         self.assertEqual(open_answer.get_json()["status"], pending_answer.get_json()["status"])
 
         def cookie_shapes(answer: Any) -> list[str]:
+            # Expires is a clock time, so it can differ by a second. Max-Age says the same.
             return [
-                re.sub(r"=[^;]+", "=value", header, count=1)
+                re.sub(r"Expires=[^;]+", "Expires=date", re.sub(r"=[^;]+", "=value", header, count=1))
                 for header in answer.headers.getlist("Set-Cookie")
             ]
 

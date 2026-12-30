@@ -774,7 +774,7 @@ def run_sections(
 
 
 __all__ = [
-    # The two messages stay only for the frozen MCP tests; drop them when the freeze ends.
+    # This message stays only for the frozen MCP tests. Drop it when the freeze ends.
     "SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE",
     "apply_section_visibility",
     "section_text_matches_source",
