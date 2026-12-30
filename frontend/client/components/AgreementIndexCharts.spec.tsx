@@ -27,7 +27,7 @@ describe("Agreement Index source labels", () => {
         />
       </ResponsiveContainer>,
     );
-    expect(screen.getByRole("img", { name: /DMA Corpus through 2020.*EDGAR.*2021/ })).toBeTruthy();
+    expect(screen.getByRole("group", { name: /DMA Corpus through 2020.*EDGAR.*2021/ })).toBeTruthy();
     const label = await screen.findByText("DMA Corpus → EDGAR from 2021");
     const box = label.parentElement!.querySelector("rect")!;
     expect(Number(box.getAttribute("x")) + Number(box.getAttribute("width"))).toBeLessThanOrEqual(284);
@@ -51,7 +51,7 @@ describe("Agreement Index source labels", () => {
     expect(await screen.findByText("DMA Corpus through 2020 → EDGAR from 2021")).toBeTruthy();
     rerender(chart(false));
     expect(screen.queryByText(/DMA Corpus/)).toBeNull();
-    expect(screen.getByRole("img").getAttribute("aria-label")).not.toContain("DMA Corpus");
+    expect(screen.getByRole("group").getAttribute("aria-label")).not.toContain("DMA Corpus");
   });
 });
 

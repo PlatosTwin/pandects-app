@@ -10,8 +10,7 @@ import { decorateReadingText } from "@/components/reader/reading-text";
 import type { ReadingOptions } from "@/components/reader/reader-preferences";
 import {
   TOC_SUBENTRY_START_RE,
-  extractAgreementTocTextChunks,
-  normalizeAgreementTableOfContentsText,
+  agreementTocRows,
 } from "@/lib/agreement-toc-text";
 import { createSectionMatcher, mapTextHits, markedSlice, type SectionHits } from "@/components/reader/search-highlights";
 import {
@@ -155,8 +154,7 @@ function renderAgreementTableOfContents(
   children: XMLNode[] | undefined,
   shared: SharedNodeProps,
 ) {
-  const textChunks = extractAgreementTocTextChunks(children);
-  const rows = normalizeAgreementTableOfContentsText(textChunks);
+  const rows = agreementTocRows(children);
 
   if (rows.length === 0) {
     return renderNodeList(children, 0, "tableOfContents", shared);
@@ -169,10 +167,13 @@ function renderAgreementTableOfContents(
       aria-label="Agreement table of contents entries"
     >
       {rows.map((row, rowIndex) => {
+        // Definitions can stand in this block, and their links need a target.
+        const anchor = row.source && shared.anchorKeys.get(row.source);
         if (row.kind === "heading") {
           return (
             <div
               key={`toc-heading-${rowIndex}`}
+              data-anchor={anchor}
               className="pt-4 text-center text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground first:pt-0"
             >
               {renderFindHighlights(row.text, shared.findPatterns)}
@@ -189,6 +190,7 @@ function renderAgreementTableOfContents(
         return (
           <div
             key={`toc-entry-${rowIndex}`}
+            data-anchor={anchor}
             role="listitem"
             className={cn(
               "flex items-baseline gap-4 py-0.5",

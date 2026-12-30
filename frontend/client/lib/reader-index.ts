@@ -239,6 +239,7 @@ export function buildReaderOverlay(index: ReaderIndex, anchors: TextAnchors): Re
 
 const REGION_LABELS: Record<string, string> = {
   frontMatter: "the front matter",
+  tableOfContents: "the table of contents",
   body: "the preamble",
   backMatter: "the back matter",
   sigPages: "the signature pages",
@@ -312,6 +313,9 @@ const TOC_ARTICLE_RE = new RegExp(
 // the match may not stop in front of another ".1".
 const TOC_SECTION_RE =
   /^(?:Section\s+)?(\d+(?:\.\d+)*)(?!\.\d)(?=[.\s:)\u2013\u2014-]|$)[\s.:)\u2013\u2014-]*/i;
+const ATTACHMENT_ENTRY_RE = /^(?:Annex|Appendix|Exhibit|Schedule)\s+(?:[A-Z]|\d\S*)(?:\s|$)/i;
+const INDEX_REFERENCE_RE =
+  /\s(?:Section\s+(?<section>\d+(?:\.\d+)+)(?:\s?\([a-z\d]+\))*|Article\s+(?<article>[IVXLCDM]+|\d+))[.;]?$/i;
 
 function romanToInt(roman: string): number {
   let total = 0;
@@ -412,5 +416,11 @@ export function tocEntryOutlineId(overlay: ReaderOverlay, entryText: string): st
       return accept(lookup.byLabel.get(`article:${label}`));
     }
   }
-  return lookup.byHeading.get(normalizeHeading(text))?.id ?? null;
+  const heading = lookup.byHeading.get(normalizeHeading(text));
+  if (heading) return heading.id;
+  // "Balance Sheet Date Section 4.7(a)" in an index of defined terms.
+  const reference = section || ATTACHMENT_ENTRY_RE.test(text) ? null : INDEX_REFERENCE_RE.exec(text)?.groups;
+  if (!reference) return null;
+  const kind = reference.section ? "section" : "article";
+  return lookup.byLabel.get(`${kind}:${normalizeOutlineLabel(reference[kind])}`)?.id ?? null;
 }

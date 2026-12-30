@@ -19,7 +19,10 @@ describe("Trends chart tooltips", () => {
         />
       </ResponsiveContainer>,
     );
-    const chart = await screen.findByRole("application");
+    // The Tab stop has the chart's name. It is not inside an image, which would hide it.
+    const chart = await screen.findByRole("application", { name: /^Sector trend/ });
+    expect(chart.getAttribute("tabindex")).toBe("0");
+    expect(chart.closest('[role="img"]')).toBeNull();
     fireEvent.focus(chart);
     fireEvent.keyDown(chart, { key: "ArrowRight" });
     expect(await screen.findByText("63.0%")).toBeTruthy();
@@ -64,12 +67,12 @@ describe("Trends source marker", () => {
   it("marks the change of source on every chart whose years cross it", async () => {
     show([2019, 2020, 2021, 2022]);
     expect(await screen.findAllByText("DMA Corpus through 2020 → EDGAR from 2021")).toHaveLength(3);
-    expect(screen.getAllByRole("img", { name: /Sector trend The dashed line separates the DMA Corpus through 2020/ })).toHaveLength(3);
+    expect(screen.getAllByRole("group", { name: /Sector trend The dashed line separates the DMA Corpus through 2020/ })).toHaveLength(3);
   });
 
   it("leaves the marker out when all the years come from one source", async () => {
     show([2021, 2022]);
-    expect(await screen.findAllByRole("img", { name: "Sector trend" })).toHaveLength(3);
+    expect(await screen.findAllByRole("group", { name: "Sector trend" })).toHaveLength(3);
     expect(screen.queryByText(/DMA Corpus/)).toBeNull();
   });
 });

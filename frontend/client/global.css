@@ -48,6 +48,23 @@
   }
 }
 
+/* Forced colors (Windows high contrast) drop the fills and shadows that mark a
+   choice, and paint transparent borders. Frame the selected choice instead, and
+   hide the line that only a current link or tab should show. */
+@media (forced-colors: active) {
+  :is(a, button).border-transparent {
+    border-color: Canvas;
+  }
+  :is([aria-checked='true'][role='radio'], [aria-selected='true'][role='tab'], [aria-pressed='true']) {
+    border: 2px solid Highlight;
+  }
+  /* A switch cuts off an outline outside its button. */
+  :is([role='radio'], [role='tab']):focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: -4px;
+  }
+}
+
 /* Give the ink a little room on each line without moving the surrounding text. */
 .search-hit {
   color: inherit;

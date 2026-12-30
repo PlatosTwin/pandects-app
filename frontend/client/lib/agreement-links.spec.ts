@@ -85,6 +85,12 @@ describe("safeOriginPath", () => {
     ["search"],
     ["/agreements/abc"],
     ["/agreements/abc?from=/search"],
+    ["/agreements/abc?x=/transaction-structure"],
+    ["/agreements/abc#/transaction-structure"],
+    ["/agreements/abc/transaction-structure/more"],
+    ["/agreements//transaction-structure"],
+    ["//evil.test/agreements/abc/transaction-structure"],
+    ["https://evil.test/agreements/abc/transaction-structure"],
   ])("rejects %j", (value) => {
     expect(safeOriginPath(value)).toBeNull();
   });
@@ -95,6 +101,8 @@ describe("safeOriginPath", () => {
     ["/favorites?project=p1"],
     ["/compare/tax"],
     ["/leaderboards"],
+    ["/agreements/abc/transaction-structure"],
+    ["/agreements/abc/transaction-structure?view=figures&step=2"],
   ])("accepts %s", (value) => {
     expect(safeOriginPath(value)).toBe(value);
   });

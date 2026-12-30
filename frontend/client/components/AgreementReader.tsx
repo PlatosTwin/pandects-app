@@ -57,6 +57,7 @@ import { useExcerptPins } from "@/components/reader/use-excerpt-pins";
 import { useReaderFind } from "@/components/reader/use-reader-find";
 import { useReaderHistory } from "@/components/reader/use-reader-history";
 import { decodeXmlEntities } from "@/lib/text-utils";
+import { useKeepPlace } from "@/components/reader/use-keep-place";
 import { useReaderJump } from "@/components/reader/use-reader-jump";
 import { useSearchMatches } from "@/components/reader/use-search-matches";
 import { useSectionTypeFilter } from "@/components/reader/use-section-type-filter";
@@ -69,6 +70,8 @@ import { cn } from "@/lib/utils";
 interface AgreementReaderProps {
   agreementUuid: string;
   focusSectionUuid?: string | null;
+  /** The link names a section, but not by an id. */
+  focusDamaged?: boolean;
   /** The `from` query param: app path the reader was opened from (see lib/agreement-links). */
   backTo?: string | null;
 }
@@ -78,6 +81,7 @@ const DESKTOP_CONTENTS_QUERY = "(min-width: 1024px)";
 export function AgreementReader({
   agreementUuid,
   focusSectionUuid: requestedFocus,
+  focusDamaged = false,
   backTo,
 }: AgreementReaderProps) {
   const focusSectionUuid = requestedFocus?.trim().toLowerCase();
@@ -188,7 +192,7 @@ export function AgreementReader({
   }, [ensureLoaded, sectionIndex, user]);
 
   // ---- Matches from the originating search ---------------------------------
-  const { docSections, matchedUuids, matchedSet, searchPattern, definitions } =
+  const { docSections, matchedUuids, matchedSet, searchPattern, definitions, focusMissing } =
     useSearchMatches(xml, matchesQuery.data, focusSectionUuid, origin, agreementUuid, sectionIndex);
   const { sectionType, setSectionType, sectionTypeOptions, visibleSectionUuids } =
     useSectionTypeFilter(sectionIndex, docSections);
@@ -197,6 +201,7 @@ export function AgreementReader({
 
   // ---- Jumping and history ------------------------------------------------
   const closeTocSheet = useCallback(() => setTocSheetOpen(false), []);
+  const showWholeDocument = useCallback(() => setShowBodyOnly(false), []);
   const {
     jumpingUuid,
     setJumpingUuid,
@@ -218,18 +223,22 @@ export function AgreementReader({
     overlay,
     notifyJump,
     onJump: closeTocSheet,
+    showWholeDocument,
     initialJumpingUuid: focusSectionUuid ?? null,
   });
   const { historyState, requestedExcerpt, restoredPositionRef, followOutline, followXref, followDefinition, goBack } = useReaderHistory({
     overlay,
     docReady,
     focusSectionUuid,
+    focusMissing: focusMissing || focusDamaged,
     jumpToOutline,
     scrollToTextAnchor,
     restorePosition,
     currentPosition,
     holdsFocus,
   });
+
+  useKeepPlace({ contentRef, measureBottom, docReady });
 
   // A new focus (e.g. a pasted section link within the same agreement)
   // becomes the current match.
@@ -380,7 +389,6 @@ export function AgreementReader({
 
   const goToExcerpt: typeof scrollToExcerpt = (location, section, quote, options) => {
     if (section && matchedSet.has(section)) setCurrentMatchUuid(section);
-    if (location.region !== "body") setShowBodyOnly(false);
     scrollToExcerpt(location, section, quote, options);
   };
 

@@ -77,3 +77,25 @@ export function placeAtLine(root: Element, line: number): ReaderPlace | undefine
   }
   return low ? placeOf(root, pointOf(blocks[low - 1])) : undefined;
 }
+
+/**
+ * The words at the reading line. `placeAtLine` holds the start of the block,
+ * which can be far above the window when the paragraph is long, and then a new
+ * width puts the reader in another paragraph.
+ */
+export function wordsAtLine(root: Element, line: number): ReaderPlace | undefined {
+  const start = placeAtLine(root, line);
+  if (start?.at.kind !== "paragraph") return start;
+  let place = start;
+  let low = 1;
+  let high = root.querySelector(pointSelector(start.at))?.textContent?.length ?? 0;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    const words = placeOf(root, { ...start.at, offset: middle });
+    if (words && words.top <= line) {
+      place = words;
+      low = middle + 1;
+    } else high = middle;
+  }
+  return place;
+}
