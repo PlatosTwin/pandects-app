@@ -97,12 +97,14 @@ it.each<[string, ComponentType, unknown]>([
   ["counsel-leaderboards without annual", Leaderboards, { buy_side: { ...side, annual: undefined }, sell_side: side }],
   ["agreement-trends without industries", TrendsAnalyses, { ownership }],
   ["deal types and changelog without their lists", Landing, {}],
+  ["agreements-summary without its numbers", About, {}],
 ])("shows the built-in figures after an incomplete answer: %s", async (_name, Page, answer) => {
   vi.mocked(fetch).mockImplementation(async () => Response.json(answer));
   open(Page);
-  expect(await screen.findByText(/The latest figures did not load/)).toBeTruthy();
+  expect(await screen.findByText(/did not load. These are from/)).toBeTruthy();
+  expect(screen.queryByText("Unavailable")).toBeNull();
   expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
-  expect(screen.getAllByRole("row", { hidden: true }).length).toBeGreaterThan(3);
+  expect(document.body.textContent).toMatch(/\d,\d{3}/);
   const calls = vi.mocked(fetch).mock.calls.length;
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await vi.waitFor(() => expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThan(calls));
@@ -126,6 +128,18 @@ it.each<[string, ComponentType]>([
   }
   expect(screen.getByText(/The latest figures are still loading. These are from the \w+ \d+, 2\d{3} release/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-  answer(Response.json({ buy_side: side, sell_side: side, ownership, industries: { target_industries_by_year: [], pairings: [] } }));
+  answer(Response.json({ agreements: 3, processed_agreements: 2, sections: 1, pages: 1, buy_side: side, sell_side: side, ownership, industries: { target_industries_by_year: [], pairings: [] } }));
   await vi.waitFor(() => expect(screen.queryByText(/The latest figures/)).toBeNull());
+});
+
+it.each([
+  ["an empty answer", async () => Response.json({})],
+  ["a server error", async () => Response.json({ error: "down" }, { status: 500 })],
+])("shows the same built-in Agreement index after %s", async (_name, answer) => {
+  vi.mocked(fetch).mockImplementation(answer);
+  open(AgreementIndex);
+  await vi.waitFor(() => expect(screen.getAllByText(/The latest figures did not load/)).toHaveLength(3));
+  expect(screen.queryByText("Something went wrong")).toBeNull();
+  expect(within(screen.getByRole("region", { name: "Dataset totals" })).queryByText("—")).toBeNull();
+  expect(screen.getByLabelText("Deal type chart mode")).toBeTruthy();
 });
