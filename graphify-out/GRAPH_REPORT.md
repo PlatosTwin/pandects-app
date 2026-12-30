@@ -1,7 +1,7 @@
 # Graph Report - pandects-app  (2026-12-30)
 
 ## Corpus Check
-- 1481 files · ~1,649,879 words
+- 1481 files · ~1,650,387 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 53 file(s) not represented in the graph (top: (none) 14, .toml 7, .woff2 7)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `2ceb8a25`
+- Built from commit: `abd7eac4`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -2246,13 +2246,13 @@ Nodes (34): FulltextSettingsTests, _load_generator(), TableDocsTests, _load_modu
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20)` connect `xrefs.py` to `TableOfContents.tsx`, `public_api.py`, `reader-index.ts`, `10. Phases`?**
-  _High betweenness centrality (0.191) - this node is a cross-community bridge._
+  _High betweenness centrality (0.189) - this node is a cross-community bridge._
 - **What connects `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)`, `RFC-8252` to the rest of the system?**
   _44 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `trackEvent` be split into smaller, more focused modules?**
   _Cohesion score 0.01755497240068772 - nodes in this community are weakly interconnected._
 - **Why does `ReaderOutlineNode` connect `TableOfContents.tsx` to `xrefs.py`, `reader-index.ts`, `use-reader-jump.ts`, `AgreementReader.tsx`?**
-  _High betweenness centrality (0.169) - this node is a cross-community bridge._
+  _High betweenness centrality (0.168) - this node is a cross-community bridge._
 - **Should `PipelineConfig` be split into smaller, more focused modules?**
   _Cohesion score 0.04409090909090909 - nodes in this community are weakly interconnected._
 
