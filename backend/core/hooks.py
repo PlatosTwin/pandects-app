@@ -6,6 +6,8 @@ from collections.abc import Callable
 
 from flask import Flask, Response, abort, g, request
 
+from backend.core.rate_limit import answer_cors_preflight
+
 
 def capture_request_start() -> None:
     g.request_start = time.perf_counter()
@@ -75,6 +77,7 @@ def register_request_hooks(
     attach_dump_version_header: Callable[[Response], Response],
 ) -> None:
     _before_req_start: object = target_app.before_request(capture_request_start)
+    _before_req_preflight: object = target_app.before_request(answer_cors_preflight)
     _before_req_guard: object = target_app.before_request(auth_rate_limit_guard)
     _before_req_dump: object = target_app.before_request(populate_dump_version)
     _after_req_usage: object = target_app.after_request(record_api_key_usage)

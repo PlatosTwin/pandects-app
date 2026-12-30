@@ -24,7 +24,7 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 <dt class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Awaiting validation</span>
-<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] max-w-[360px] overflow-y-auto text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(24rem,calc(100vw-2rem))] max-w-[24rem] overflow-y-auto p-3 text-xs&quot;}" data-delay="0">
+<span data-mock="adaptive-tooltip" data-popover-props="{&quot;aria-label&quot;:&quot;Awaiting validation details&quot;,&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(24rem,calc(100vw-2rem))] max-w-[24rem] overflow-y-auto p-3 text-xs&quot;}" data-delay="undefined">
 <button type="button" aria-label="Awaiting validation details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
 <span data-mock="tooltip-content">
 <div class="space-y-3">
@@ -62,7 +62,7 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 <dt class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Metadata coverage</span>
-<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] max-w-[340px] overflow-y-auto text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(22rem,calc(100vw-2rem))] max-w-88 overflow-y-auto p-3 text-xs&quot;}" data-delay="0">
+<span data-mock="adaptive-tooltip" data-popover-props="{&quot;aria-label&quot;:&quot;Metadata coverage details by field&quot;,&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(22rem,calc(100vw-2rem))] max-w-88 overflow-y-auto p-3 text-xs&quot;}" data-delay="undefined">
 <button type="button" aria-label="Metadata coverage details by field" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
 <span data-mock="tooltip-content">
 <div class="space-y-3">
@@ -98,7 +98,7 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 <div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Awaiting validation</span>
-<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] max-w-[360px] overflow-y-auto text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(24rem,calc(100vw-2rem))] max-w-[24rem] overflow-y-auto p-3 text-xs&quot;}" data-delay="0">
+<span data-mock="adaptive-tooltip" data-popover-props="{&quot;aria-label&quot;:&quot;Awaiting validation details&quot;,&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(24rem,calc(100vw-2rem))] max-w-[24rem] overflow-y-auto p-3 text-xs&quot;}" data-delay="undefined">
 <button type="button" aria-label="Awaiting validation details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
 <span data-mock="tooltip-content">
 <div class="space-y-3">
@@ -138,7 +138,7 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 <div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Metadata coverage</span>
-<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] max-w-[340px] overflow-y-auto text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(22rem,calc(100vw-2rem))] max-w-88 overflow-y-auto p-3 text-xs&quot;}" data-delay="0">
+<span data-mock="adaptive-tooltip" data-popover-props="{&quot;aria-label&quot;:&quot;Metadata coverage details by field&quot;,&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(22rem,calc(100vw-2rem))] max-w-88 overflow-y-auto p-3 text-xs&quot;}" data-delay="undefined">
 <button type="button" aria-label="Metadata coverage details by field" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
 <span data-mock="tooltip-content">
 <div class="space-y-3">
@@ -689,7 +689,7 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 <dt class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Awaiting validation</span>
-<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] max-w-[360px] overflow-y-auto text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(24rem,calc(100vw-2rem))] max-w-[24rem] overflow-y-auto p-3 text-xs&quot;}" data-delay="0">
+<span data-mock="adaptive-tooltip" data-popover-props="{&quot;aria-label&quot;:&quot;Awaiting validation details&quot;,&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(24rem,calc(100vw-2rem))] max-w-[24rem] overflow-y-auto p-3 text-xs&quot;}" data-delay="undefined">
 <button type="button" aria-label="Awaiting validation details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
 <span data-mock="tooltip-content">
 <div class="space-y-3">
@@ -727,7 +727,7 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 <dt class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Metadata coverage</span>
-<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] max-w-[340px] overflow-y-auto text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(22rem,calc(100vw-2rem))] max-w-88 overflow-y-auto p-3 text-xs&quot;}" data-delay="0">
+<span data-mock="adaptive-tooltip" data-popover-props="{&quot;aria-label&quot;:&quot;Metadata coverage details by field&quot;,&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(22rem,calc(100vw-2rem))] max-w-88 overflow-y-auto p-3 text-xs&quot;}" data-delay="undefined">
 <button type="button" aria-label="Metadata coverage details by field" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
 <span data-mock="tooltip-content">
 <div class="space-y-3">
@@ -781,7 +781,7 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 <div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Awaiting validation</span>
-<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] max-w-[360px] overflow-y-auto text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(24rem,calc(100vw-2rem))] max-w-[24rem] overflow-y-auto p-3 text-xs&quot;}" data-delay="0">
+<span data-mock="adaptive-tooltip" data-popover-props="{&quot;aria-label&quot;:&quot;Awaiting validation details&quot;,&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(24rem,calc(100vw-2rem))] max-w-[24rem] overflow-y-auto p-3 text-xs&quot;}" data-delay="undefined">
 <button type="button" aria-label="Awaiting validation details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
 <span data-mock="tooltip-content">
 <div class="space-y-3">
@@ -821,7 +821,7 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 <div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Metadata coverage</span>
-<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] max-w-[340px] overflow-y-auto text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(22rem,calc(100vw-2rem))] max-w-88 overflow-y-auto p-3 text-xs&quot;}" data-delay="0">
+<span data-mock="adaptive-tooltip" data-popover-props="{&quot;aria-label&quot;:&quot;Metadata coverage details by field&quot;,&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(22rem,calc(100vw-2rem))] max-w-88 overflow-y-auto p-3 text-xs&quot;}" data-delay="undefined">
 <button type="button" aria-label="Metadata coverage details by field" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
 <span data-mock="tooltip-content">
 <div class="space-y-3">

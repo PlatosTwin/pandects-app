@@ -250,7 +250,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <span class="font-mono text-sm font-semibold text-foreground">Taxonomy</span>
 <span class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground">LLM</span>
 </div>
-<p class="text-sm prose-copy">Claude agents read sections and assign labels with supporting quotations. A section can cover several topics, such as governing law and forum selection. For tax labels, we also identify the paragraph containing the quoted text.</p>
+<p class="text-sm prose-copy">AI agents read sections and assign labels with supporting quotations. A section can cover several topics, such as governing law and forum selection. For tax labels, we also identify the paragraph containing the quoted text.</p>
 </div>
 </li>
 <li class="relative flex gap-3 sm:gap-4">

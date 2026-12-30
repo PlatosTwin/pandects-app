@@ -1,7 +1,9 @@
 import type { Dispatch, SetStateAction } from "react";
 import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { toast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/api/client";
 import type { ApiKeySummary } from "@/lib/auth-types";
 import { Trash2 } from "lucide-react";
 import { formatDate } from "@/lib/format-utils";
@@ -64,21 +66,21 @@ export function ApiKeysCard({
           </p>
         </div>
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-          <Button
+          <FocusableButton
             variant="outline"
             onClick={() => {
               setApiKeysPending(true);
               reloadAccountData()
                 .catch((err) => {
-                  toast({ title: "Failed to refresh", description: String(err) });
+                  toast({ title: "Failed to refresh", description: errorMessage(err, "Please try again.") });
                 })
                 .finally(() => setApiKeysPending(false));
             }}
-            disabled={apiKeysPending || accountDataLoading || accountDataBootstrapping}
+            inactive={apiKeysPending || accountDataLoading || accountDataBootstrapping}
             className="w-full sm:w-auto"
           >
             Refresh
-          </Button>
+          </FocusableButton>
           <Button
             onClick={() => {
               setNewKeyName("");

@@ -614,14 +614,14 @@ unreleased:
     agreements table, which the database download already has. Each source names a
     response field: for example, purchase_price.cash in the table is
     transaction_price_cash in sources. The model key is null when the model was not
-    recorded, as for all sources until now.
+    recorded, as for most sources.
 - type: pipeline
   severity: minor
   summary: 'New deal detail citations name the AI model that wrote them.'
   details: >
     In agreements.metadata_sources, each new citation has a model key with the exact
     model ID, for example claude-opus-5-6. Citations from before this change do not
-    have the key, because the model was not recorded. They stay as they are.
+    have the key, because the model was not recorded.
   tables: [agreements]
 - type: schema
   severity: minor
@@ -632,6 +632,45 @@ unreleased:
     the other labels. When a review changed the concept, fixed_by chose the current one and
     model still names the first reader. The labels themselves did not change.
   tables: [section_taxonomy_labels]
+- type: docs
+  severity: minor
+  summary: 'The bulk schema says what NULL means in the status columns.'
+  details: >
+    agreements.status is NULL in about half of the rows. These agreements come from the original
+    corpus, which did not need the check that the column records, and they are served like the
+    others. To select the agreements that the site and the API serve, join
+    agreement_index_summary. agreements.verified is NULL in every row, and the columns that
+    copy or count it are NULL or 0. The descriptions of paginated, gated, metadata,
+    deal_status, and the xml status columns also say what NULL means. The data did not change.
+  tables: [agreements, xml, latest_sections_search, summary_data, agreement_index_summary]
+- type: docs
+  severity: minor
+  summary: 'The bulk schema says that sections.embedding is empty.'
+  details: >
+    The schema described the column as an embedding used for semantic search. It is NULL in
+    every row, and no search in the app, the API, or MCP uses it. The column stays, and its
+    VECTOR type still needs MariaDB 11.7.1 or later. A release now stops if a column has no
+    value in any row and the schema does not say so. The data did not change.
+  tables: [sections]
+- type: data
+  severity: notable
+  summary: 'Deal details checked against their sources: 191 values changed in 155 agreements, and better sources in 826 more.'
+  details: >
+    We compared dates, prices and party details with the sources stored beside them and
+    reviewed the cases that did not agree. We changed, filled or cleared 93 announcement dates,
+    47 closing dates, 30 price values (28 of them were empty), 3 deal statuses, and 18 values
+    for purpose, industry, private equity ownership or public status.
+
+    A changed announcement date is the day a party first disclosed the signed agreement. When
+    that disclosure was an SEC filing, it is the filing date. For an amended and restated
+    agreement, it is the day that version was first disclosed. For a private target it can be
+    later than the closing date. Four of the closing dates are now empty: for three of them no source
+    gives the day, and one agreement was replaced by a later one that closed.
+
+    We also replaced sources that were about another deal or an earlier event, and repaired or
+    removed 67 links that were not usable addresses. Each new source in metadata_sources names
+    the AI model that judged it.
+  tables: [agreements]
 - type: api
   severity: minor
   summary: 'REST and MCP keyword searches no longer fail with 503 when they reach their time limit.'

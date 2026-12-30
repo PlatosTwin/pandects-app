@@ -141,7 +141,7 @@ export default function Search() {
   );
   const sectionTree = filterOptions.clause_types;
   const {
-    active, mode, sectionSearch, dealSearch, taxSearch, filters, currentSort, sortDirection,
+    owner, active, mode, sectionSearch, dealSearch, taxSearch, filters, currentSort, sortDirection,
     editingQuery, setEditingQuery, draftRevision, recentSearches, taxTree, clauseTree, clauseTypeLabelById,
     isLoadingTaxonomy, taxTaxonomy, runSearch, patchFilters, onToggleFilterValue, clearAll, onModeChange,
     onKeywordSubmit, goToPage, changePageSize, sortResults, toggleSortDirection, onTableSort, beyondGuestLimit, resultsStale,
@@ -194,7 +194,9 @@ export default function Search() {
 
   const onTaxCompare = () => {
     const clauses = taxSearch.results.filter((r) => taxSearch.selectedResults.has(r.id));
-    const taxComparison = stashCompareClauses(clauses);
+    const taxComparison = stashCompareClauses(clauses, undefined, owner === undefined ? undefined : {
+      searchKey: location.key, owner, selected: clauses.map((clause) => clause.id),
+    });
     trackEvent("tax_clauses_compare_click", { selected_count: clauses.length });
     navigate(buildCompareHref(currentUrl), { state: { taxComparison } });
   };
@@ -489,6 +491,8 @@ export default function Search() {
           totalCountIsApproximate={active.totalCountIsApproximate}
           totalUnavailable={active.totalUnavailable}
           resultsLength={active.results.length}
+          currentPage={active.currentPage}
+          totalPages={active.totalPages}
           mobileFilters={mobileFilters}
           sortControls={
             <ResultsToolbar

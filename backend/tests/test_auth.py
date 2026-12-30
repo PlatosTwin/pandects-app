@@ -11,6 +11,7 @@ from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from email.message import Message
+from http.client import RemoteDisconnected
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
 from unittest.mock import patch
@@ -27,6 +28,7 @@ from backend.models.auth import ApiKey, ApiUsageDaily, AuthExternalSubject, Auth
 import backend.app as backend_app
 from backend.auth import api_keys as api_keys_module
 from backend.auth import email_runtime as email_runtime_module
+from backend.core import runtime_utils
 from backend.services import notifications as notifications_module
 from backend.services.async_tasks import AsyncTaskRunner
 from backend.services import side_effects as side_effects_module
@@ -4964,6 +4966,49 @@ class AuthFlowTests(AuthDbTestCase):
             str(observed["email_at_zitadel_call"]).endswith("@deleted.invalid")
         )
         self.assertEqual(observed["links_at_zitadel_call"], 0)
+
+    def test_api_key_name_that_postgresql_cannot_store_is_rejected(self):
+        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
+        self._create_local_user(email="keyname@example.com")
+        token = self._issue_bearer_session(email="keyname@example.com")
+        for name in ("a\x00b", "\ud800"):
+            with self.subTest(name=ascii(name)):
+                res = self.app.test_client().post(
+                    "/v1/auth/api-keys", json={"name": name}, headers={"Authorization": f"Bearer {token}"}
+                )
+                assert_error(self, res, 400, "bad_request")
+
+    def test_delete_account_succeeds_when_the_identity_provider_drops_the_call(self):
+        os.environ["AUTH_SESSION_TRANSPORT"] = "cookie"
+        os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
+        for number, failure in enumerate((TimeoutError("timed out"), RemoteDisconnected("closed"))):
+            with self.subTest(failure=type(failure).__name__):
+                email = f"delete-timeout-{number}@example.com"
+                client = self.app.test_client()
+                user_id = self._create_local_user(email=email)
+                with self.app.app_context():
+                    db.session.add(self._auth_external_subject(
+                        user_id=user_id,
+                        issuer="https://pandects-test-zitadel.example.com",
+                        subject=f"zitadel-timeout-{number}",
+                    ))
+                    db.session.commit()
+                client.get("/v1/auth/csrf")
+                self._set_cookie_session(client, email=email)
+                with (
+                    patch.object(runtime_utils, "urlopen", side_effect=failure) as provider,
+                    self.assertLogs(self.app.logger, "WARNING") as logs,
+                ):
+                    res = client.post(
+                        "/v1/auth/account/delete",
+                        json={"confirm": "Delete"},
+                        headers={"X-CSRF-Token": self._csrf_cookie_value(client)},
+                    )
+                provider.assert_called_once()
+                self.assertEqual(res.status_code, 200)
+                self.assertIn("account_delete_zitadel_orphan", "".join(logs.output))
+                cleared = [c for c in res.headers.getlist("Set-Cookie") if "Max-Age=0" in c]
+                self.assertEqual(len(cleared), 2)
 
     def test_api_key_whitespace_is_ignored_for_last_used(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
