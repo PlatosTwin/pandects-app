@@ -29,6 +29,16 @@ for (const directive of ["base-uri 'self'", "object-src 'none'", "frame-ancestor
   assert.ok(policy.includes(directive), `Missing docs CSP directive: ${directive}`);
 }
 
+// The text reference (llms.txt, the Markdown files and the OpenAPI copy) must
+// arrive as UTF-8 text. The stock mime.types has no Markdown or YAML entry.
+assert.match(config, /^types \{[^}]*\btext\/markdown md;/m, "Missing Markdown type");
+assert.match(config, /^types \{[^}]*\bapplication\/yaml yaml;/m, "Missing YAML type");
+assert.match(server, /^\s*charset utf-8;/m, "Missing UTF-8 charset");
+const charsetTypes = server.match(/^\s*charset_types ([^;]+);/m)?.[1].split(/\s+/) ?? [];
+for (const type of ["text/plain", "text/markdown", "application/yaml"]) {
+  assert.ok(charsetTypes.includes(type), `No charset for ${type}`);
+}
+
 // Only files with a content hash in the name may be cached for a year.
 assert.match(
   config,
