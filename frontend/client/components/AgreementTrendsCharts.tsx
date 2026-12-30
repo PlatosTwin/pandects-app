@@ -191,7 +191,6 @@ export function TrendsStackedShareAreaChart({
       <ChartContainer
         className="h-[260px] w-full min-w-0 aspect-auto tabular-nums sm:h-[320px] lg:h-[360px]"
         config={chartConfig}
-        role="img"
         aria-label={ariaLabel}
         aria-describedby={`${describedBy} ${tableId}`}
       >
@@ -337,7 +336,6 @@ export function TrendsMedianBandChart({
       <ChartContainer
         className="h-[260px] w-full min-w-0 aspect-auto tabular-nums sm:h-[320px] lg:h-[360px]"
         config={MEDIAN_CHART_CONFIG}
-        role="img"
         aria-label={ariaLabel}
         aria-describedby={`${describedBy} ${tableId}`}
       >
@@ -471,7 +469,6 @@ export function TrendsPercentLineChart({
             color: lineColor,
           },
         }}
-        role="img"
         aria-label={ariaLabel}
         aria-describedby={`${describedBy} ${tableId}`}
       >

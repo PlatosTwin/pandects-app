@@ -75,7 +75,7 @@ it.each([
   expect(panel.getByText(share)).toBeTruthy();
   const basis = panel.getByText(new RegExp(`top ${count} firms by all-time ${label}`));
   expect(basis.closest(".sr-only")).toBeNull();
-  expect(panel.getByRole("img").getAttribute("aria-describedby")?.split(" ")).toContain(basis.id);
+  expect(panel.getByRole("group", { name: /stacked area chart/ }).getAttribute("aria-describedby")?.split(" ")).toContain(basis.id);
   fireEvent.click(panel.getByText("View annual values and shares"));
   const annual = within(await panel.findByRole("table"));
   expect(annual.getByRole("rowheader", { name: "2026" })).toBeTruthy();

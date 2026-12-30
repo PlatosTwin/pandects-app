@@ -160,7 +160,6 @@ export function ProcessingStatusChart({
             color: PROCESSING_STATUS_COLORS.notPaginated,
           },
         }}
-        role="img"
         aria-label={chartLabel(
           "Stacked bar chart showing complete, staged, awaiting validation, and not paginated agreements by filing year.",
           showSourceSplit,
@@ -340,7 +339,6 @@ export function DealTypesChart({
       <ChartContainer
         className="h-[240px] w-full min-w-0 aspect-auto tabular-nums sm:h-[300px] lg:h-[340px]"
         config={chartConfig}
-        role="img"
         aria-label={chartLabel(
           mode === "percent"
             ? "100 percent stacked bar chart showing deal type share by filing year."

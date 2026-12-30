@@ -210,7 +210,7 @@ describe("Account page", () => {
     fireEvent.click(screen.getByRole("radio", { name: "1W" }));
     expect(await screen.findByText("Loading usage…")).toBeTruthy();
     expect(screen.queryByText(/Total in selected/)).toBeNull();
-    expect(screen.queryByRole("img", { name: /Usage chart/ })).toBeNull();
+    expect(screen.queryByRole("group", { name: /Usage chart/ })).toBeNull();
     expect(screen.getByRole("table", { name: "Active API keys" }).textContent).toContain("laptop");
     finish(new Response(JSON.stringify({ total: 0, by_day: [] }), {
       headers: { "Content-Type": "application/json" },
@@ -228,7 +228,7 @@ describe("Account page", () => {
     expect(await screen.findByText("Usage unavailable")).toBeTruthy();
     expect(screen.getByText("Showing: laptop (pdx_aaaa)")).toBeTruthy();
     expect(screen.queryByText(/Total in selected/)).toBeNull();
-    expect(screen.queryByRole("img", { name: /Usage chart/ })).toBeNull();
+    expect(screen.queryByRole("group", { name: /Usage chart/ })).toBeNull();
     failUsage = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect((await screen.findByText(/Total in selected 1 month period/)).textContent).toContain("1,234 API requests.");

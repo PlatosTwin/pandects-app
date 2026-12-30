@@ -19,7 +19,10 @@ describe("Trends chart tooltips", () => {
         />
       </ResponsiveContainer>,
     );
-    const chart = await screen.findByRole("application");
+    // The Tab stop has the chart's name. It is not inside an image, which would hide it.
+    const chart = await screen.findByRole("application", { name: "Sector trend" });
+    expect(chart.getAttribute("tabindex")).toBe("0");
+    expect(chart.closest('[role="img"]')).toBeNull();
     fireEvent.focus(chart);
     fireEvent.keyDown(chart, { key: "ArrowRight" });
     expect(await screen.findByText("63.0%")).toBeTruthy();
