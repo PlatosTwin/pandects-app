@@ -4395,6 +4395,22 @@ class McpTests(McpFixtureCase):
                 self.assertIn("year", json.dumps(error["data"]))
                 self.assertIn("result", self._call_tool(name, {}).get_json())
 
+    def test_texts_say_that_text_query_matches_whole_words_and_how_to_count_a_tax_clause(self):
+        from backend.mcp.tools import tool_definitions
+
+        tool = next(tool for tool in tool_definitions() if tool["name"] == "search_sections")
+        argument = tool["inputSchema"]["properties"]["text_query"]["description"]
+        for description in (tool["description"], argument):
+            self.assertIn("hole words", description)
+            self.assertIn("pandemic*", description)
+
+        def notes(tool: str, arguments: dict[str, object]) -> str:
+            payload = self._call_tool(tool, arguments).get_json()["result"]["structuredContent"]
+            return " ".join(payload["interpretation"]["notes"])
+
+        self.assertIn("count the different agreement_uuid values", notes("search_tax_clauses", {"tax_standard_id": ["1.1"]}))
+        self.assertNotIn("count the different agreement_uuid values", notes("search_sections", {"standard_id": ["2.1"]}))
+
     def test_unknown_ids_are_named(self):
         section = "00000000-0000-0000-0000-000000000001"
         for tool in ("search_agreements", "list_agreements", "search_sections", "search_tax_clauses"):

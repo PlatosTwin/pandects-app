@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-128 changes: 2 breaking, 55 notable, 71 minor.
+129 changes: 2 breaking, 55 notable, 72 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
 | API | 1 | 21 | 23 | 45 |
-| MCP | 1 | 24 | 33 | 58 |
+| MCP | 1 | 24 | 34 | 59 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -294,7 +294,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (71)
+### Minor (72)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -521,6 +521,10 @@ the MCP surface. Machine-readable version:
   fields accepts deal_status. With sort_by=value, each row has deal_status unless fields leaves it out, and a note says that pending and cancelled deals are included if there is no deal_status filter.
 
   A tool that takes no arguments, such as get_agreements_summary, now refuses a search filter. Before, get_agreements_summary with a year ignored it and answered for the whole dataset.
+
+- **MCP:** MCP texts say how text_query matches words and how to count agreements with a tax clause.
+
+  The description of text_query in search_sections says that it matches whole words, and that pandemic* also finds "pandemics". A note in search_tax_clauses says how to find how common a tax clause is. The searches work as before.
 
 - **Docs:** Clarify when the API returns the release hash.
 

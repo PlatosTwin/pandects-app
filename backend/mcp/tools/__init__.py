@@ -171,7 +171,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
             "maxLength": 256,
             "description": (
                 "Literal section-text query that ignores case, accents, and quote style (maximum 256 characters and "
-                "24 terms). It searches the body of a section, not its heading. Append `*` only to the end of a word for prefix matching; "
+                "24 terms). It searches the body of a section, not its heading. It matches whole words: `pandemic*` also finds \"pandemics\". Append `*` only to the end of a word; "
                 "at most four prefix terms are allowed and each prefix stem must contain "
                 "at least three characters. Boolean punctuation is treated as a separator."
             ),
@@ -251,7 +251,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
                 "`text_query` searches the body of a section, not its heading: a section titled \"Governing Law\" matches only if "
                 "those words are in its body too. To find a clause by its subject, call suggest_clause_families and filter by "
                 "standard_id, which returns labeled agreements only. "
-                "`text_query` supports phrase, all-terms, and any-terms matching. Append `*` only to the end of a word for prefix matching. "
+                "`text_query` matches whole words, as a phrase, all terms, or any term. `pandemic` does not find \"pandemics\"; `pandemic*` finds both. "
                 f"With `text_query`, the last supported page is {MAX_TEXT_SEARCH_PAGE}. For more results, split the search into "
                 "filing date ranges with filed_after (inclusive) and filed_before (exclusive)."
             ),

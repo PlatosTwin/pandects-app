@@ -1056,6 +1056,13 @@ unreleased:
 
     A tool that takes no arguments, such as get_agreements_summary, now refuses a search filter. Before,
     get_agreements_summary with a year ignored it and answered for the whole dataset.
+- type: mcp
+  severity: minor
+  summary: 'MCP texts say how text_query matches words and how to count agreements with a tax clause.'
+  details: >
+    The description of text_query in search_sections says that it matches whole words, and that
+    pandemic* also finds "pandemics". A note in search_tax_clauses says how to find how common a tax
+    clause is. The searches work as before.
 
 releases:
 - version: '2026-12-26'
