@@ -11,9 +11,9 @@ export function applySeoForLocation(pathname: string, search = ""): void {
   // as the dataset release. Keep a head that already belongs to this address.
   const served = (selector: string, attribute: string) =>
     document.head.querySelector(selector)?.getAttribute(attribute);
-  const canonical = served('link[rel="canonical"]', "href");
   if (
-    canonical && new URL(canonical).pathname === new URL(seo.canonical).pathname &&
+    // The served address names the public host, whatever host shows the page.
+    served('link[rel="canonical"]', "href")?.endsWith(new URL(seo.canonical).pathname) &&
     // Only the served page knows if an agreement belongs in search results.
     (served('meta[name="robots"]', "content") === seo.robots || pathname.startsWith("/agreements/"))
   ) return;
