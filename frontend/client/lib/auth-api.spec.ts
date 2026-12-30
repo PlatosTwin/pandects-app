@@ -27,6 +27,12 @@ const CSRF = "csrf-cookie-token";
 const CASES: Case[] = [
   { name: "fetchMe", call: (a) => a.fetchMe(), url: "v1/auth/me", method: "GET" },
   {
+    name: "fetchPendingLegalDocuments",
+    call: (a) => a.fetchPendingLegalDocuments(),
+    url: "v1/auth/legal/pending",
+    method: "GET",
+  },
+  {
     name: "logoutSession",
     call: (a) => a.logoutSession(),
     url: "v1/auth/logout",

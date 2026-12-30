@@ -3848,6 +3848,30 @@
         }
       }
     },
+    "/v1/auth/legal/pending": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "getAuthLegalPending",
+        "summary": "List the legal documents the user still has to accept",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthPendingLegalDocumentsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        }
+      }
+    },
     "/v1/auth/zitadel/finalize": {
       "post": {
         "tags": [
@@ -8583,6 +8607,34 @@
         ],
         "additionalProperties": false
       },
+      "AuthPendingLegalDocument": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string",
+            "enum": [
+              "tos",
+              "privacy",
+              "license"
+            ]
+          },
+          "current_version": {
+            "type": "string",
+            "description": "Version to accept, as an ISO date."
+          },
+          "accepted_version": {
+            "type": "string",
+            "description": "Newest version the user accepted, or null.",
+            "nullable": true
+          }
+        },
+        "required": [
+          "accepted_version",
+          "current_version",
+          "document"
+        ],
+        "additionalProperties": false
+      },
       "AuthFlowResponse": {
         "type": "object",
         "properties": {
@@ -8612,6 +8664,13 @@
           "legal_documents_changed": {
             "type": "boolean",
             "description": "`status=legal_required` after a proven sign-in: true when the account accepted an earlier version of the legal documents. Absent in the sign-up answer."
+          },
+          "legal_pending_documents": {
+            "type": "array",
+            "description": "`status=legal_required` after a proven sign-in: the documents to accept, with the version that the user accepted before. Absent in the sign-up answer.",
+            "items": {
+              "$ref": "#/components/schemas/AuthPendingLegalDocument"
+            }
           },
           "session_token": {
             "type": "string",
@@ -8814,6 +8873,21 @@
             "type": "string"
           }
         },
+        "additionalProperties": false
+      },
+      "AuthPendingLegalDocumentsResponse": {
+        "type": "object",
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuthPendingLegalDocument"
+            }
+          }
+        },
+        "required": [
+          "documents"
+        ],
         "additionalProperties": false
       },
       "AuthLegalAcceptance": {

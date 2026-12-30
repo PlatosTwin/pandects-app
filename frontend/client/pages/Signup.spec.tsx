@@ -23,6 +23,7 @@ const api = vi.hoisted(() => ({
   requestPasswordReset: vi.fn(),
   signupWithPassword: vi.fn(),
   finalizeZitadelWebsiteAuth: vi.fn(),
+  fetchPendingLegalDocuments: vi.fn(),
   startZitadelGoogleWebsiteAuth: vi.fn(),
   loginWithPassword: vi.fn(),
 }));
@@ -280,6 +281,9 @@ it("shows a signed-in person the changed terms once and then resumes the MCP aut
   const next = "/v1/auth/oauth/authorize?client_id=test&state=request";
   const redirect = vi.spyOn(authNext, "navigateToNextPath").mockImplementation(() => {});
   api.fetchMe.mockResolvedValue({ user });
+  api.fetchPendingLegalDocuments.mockResolvedValue({
+    documents: [{ document: "privacy", current_version: "2026-12-29", accepted_version: "2026-03-11" }],
+  });
   api.finalizeZitadelWebsiteAuth.mockResolvedValue({ status: "authenticated", next_path: next, user });
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -290,8 +294,12 @@ it("shows a signed-in person the changed terms once and then resumes the MCP aut
       </AuthProvider>
     </QueryClientProvider>,
   );
-  const checkbox = await screen.findByRole("checkbox");
-  expect(screen.getByRole("heading", { name: "The legal documents changed" })).toBeTruthy();
+  const checkbox = await screen.findByRole("checkbox", { name: "I have read and agree to the updated Privacy Policy" });
+  expect(screen.getByRole("heading", { level: 1, name: "Privacy Policy update" })).toBeTruthy();
+  expect(screen.getByText(/You accepted the version dated March 11, 2026/)).toBeTruthy();
+  expect(screen.getByText("Saved items.")).toBeTruthy();
+  expect(screen.getByText(/The Terms of Service and License have not changed/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "See every edit to the Privacy Policy" })).toBeTruthy();
   expect(screen.getByText(email)).toBeTruthy();
   expect(screen.queryByText(/finish creating or reactivating/)).toBeNull();
   expect(screen.queryByLabelText("Password")).toBeNull();
@@ -305,11 +313,80 @@ it("shows a signed-in person the changed terms once and then resumes the MCP aut
 it("shows the sign-in form when the terms link opens without a session", async () => {
   api.loginWithPassword.mockResolvedValue({
     status: "legal_required", next_path: "/favorites", legal_documents_changed: true, user,
+    legal_pending_documents: [
+      { document: "tos", current_version: "2026-03-11", accepted_version: "2025-12-21" },
+      { document: "license", current_version: "2026-03-11", accepted_version: null },
+    ],
   });
   renderPage("/login?next=%2Ffavorites&terms=required");
   fillCredentials();
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
-  expect(await screen.findByRole("heading", { name: "The legal documents changed" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { level: 1, name: "Updates to our terms" })).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 2, name: "Terms of Service" })).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 2, name: "License" })).toBeTruthy();
+  expect(screen.getByText(/You have not accepted this document before/)).toBeTruthy();
+  expect(screen.getByText(/The Privacy Policy has not changed since you accepted it/)).toBeTruthy();
+  // The license had no earlier text to compare with.
+  expect(screen.getAllByRole("button", { name: /See every edit/ })).toHaveLength(1);
+});
+
+const renderTermsStep = () => render(
+  <QueryClientProvider client={new QueryClient()}>
+    <AuthProvider>
+      <MemoryRouter initialEntries={["/login?next=%2Ffavorites&terms=required"]}>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="/favorites" element={<p>Favorites page</p>} />
+        </Routes>
+      </MemoryRouter>
+    </AuthProvider>
+  </QueryClientProvider>,
+);
+
+it.each([true, false])("names all documents and claims nothing when their list cannot load (online: %s)", async (online) => {
+  onlineManager.setOnline(online);
+  api.fetchMe.mockResolvedValue({ user });
+  api.fetchPendingLegalDocuments.mockRejectedValue(new Error("down"));
+  renderTermsStep();
+  expect(await screen.findByRole("heading", { level: 1, name: "Updates to our terms" })).toBeTruthy();
+  expect(screen.getByRole("checkbox", {
+    name: "I have read and agree to the Terms of Service, Privacy Policy, and License",
+  })).toBeTruthy();
+  expect(screen.queryByText(/You accepted the version/)).toBeNull();
+  expect(screen.queryByText(/not changed since/)).toBeNull();
+  onlineManager.setOnline(true);
+});
+
+it.each(["callback", "verify"])("names the changed document and keeps the step after a failed try (%s)", async (page) => {
+  const legal = {
+    status: "legal_required", next_path: "/favorites", user, legal_documents_changed: true,
+    legal_pending_documents: [{ document: "privacy", current_version: "2026-12-29", accepted_version: "2026-03-11" }],
+  };
+  api.finalizeZitadelWebsiteAuth
+    .mockRejectedValueOnce(new Error("Please try again."))
+    .mockResolvedValueOnce({ status: "authenticated", next_path: "/favorites", user });
+  if (page === "callback") {
+    window.history.replaceState(null, "", "/auth/zitadel/callback?code=single&state=state");
+    api.completeZitadelWebsiteAuth.mockResolvedValue(legal);
+    renderPage("/auth/zitadel/callback");
+  } else {
+    api.completeEmailVerification.mockResolvedValue(legal);
+    renderPage("/verify-email?user_id=u1&code=single");
+  }
+  expect(await screen.findByRole("heading", { level: 1, name: "Privacy Policy update" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("checkbox", { name: "I have read and agree to the updated Privacy Policy" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  expect(await screen.findByText("Please try again.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  expect(await screen.findByText("My favorites")).toBeTruthy();
+});
+
+it("continues when the documents were accepted in another tab", async () => {
+  api.fetchMe.mockResolvedValue({ user });
+  api.fetchPendingLegalDocuments.mockResolvedValue({ documents: [] });
+  renderTermsStep();
+  expect(await screen.findByText("Favorites page")).toBeTruthy();
+  expect(api.finalizeZitadelWebsiteAuth).not.toHaveBeenCalled();
 });
 
 it("keeps the sign-up text of the terms prompt for a new account", async () => {
@@ -321,7 +398,8 @@ it("keeps the sign-up text of the terms prompt for a new account", async () => {
   fillCredentials();
   fireEvent.click(submit);
   expect(await screen.findByText(/finish creating or reactivating/)).toBeTruthy();
-  expect(screen.queryByText("The legal documents changed")).toBeNull();
+  expect(screen.getByRole("heading", { level: 1, name: "Create account" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /See every edit/ })).toBeNull();
 });
 
 it("does not redirect when a session check finishes after leaving the page", async () => {

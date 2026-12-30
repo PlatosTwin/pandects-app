@@ -204,7 +204,7 @@ function openTaxSearch() {
     },
     backLink: () => fireEvent.click(screen.getByRole("link", { name: "Back to tax search" })),
     /** The first answer after a load keeps the draft owner. A later change of account does not. */
-    signIn: (user: string) => {
+    signIn: (user: string | null) => {
       if (session.user !== undefined) owner += 1;
       act(() => {
         session.user = user;
@@ -257,6 +257,26 @@ it("keeps the selected clauses on the way back from a comparison, but not for a 
   fireEvent.click(await tab.row("A"));
   tab.signIn("third");
   expect(await tab.selection()).toEqual(["false", "false"]);
+});
+
+it.each([
+  ["on the comparison", ["first"], true],
+  ["after the way back", ["first"], true],
+  ["on the comparison, as a guest", [null], true],
+  ["on the comparison, before another account signs in", ["first", "second"], false],
+] as const)("keeps clauses that were selected before the session check answered: %s", async (when, users, kept) => {
+  session.user = undefined;
+  const tab = openTaxSearch();
+  await tab.selectAll();
+  await tab.compare();
+  if (when !== "after the way back") users.forEach(tab.signIn);
+  await tab.go(-1);
+  if (when === "after the way back") {
+    expect(await tab.selection()).toEqual(["false", "false"]);
+    users.forEach(tab.signIn);
+  }
+  if (kept) await waitFor(async () => expect(await tab.selection()).toEqual(["true", "true"]));
+  else expect(await tab.selection()).toEqual(["false", "false"]);
 });
 
 it("keeps the selected clauses for each way back from the same comparison", async () => {

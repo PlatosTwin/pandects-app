@@ -59,13 +59,29 @@ describe("tax compare handoff", () => {
   it("removes an edited clause from the search's selection, even when Back comes before the page updates", () => {
     const first = stashCompareClauses(clauses, undefined, { searchKey: "search", owner: "u1", selected: ["c1", "c2"] });
     showComparison(first);
-    saveCompareSelection(first, "u1", ["c1", "c2", "added later"]);
-    saveCompareSelection(first, "u2", ["another account"]);
+    saveCompareSelection(first, "u1", 0, ["c1", "c2", "added later"]);
+    saveCompareSelection(first, "u2", 0, ["another account"]);
     const edited = editComparison(first, clauses.slice(1), first);
     expect(comparisonOnReturn("search", undefined)).toBe(edited);
     expect(comparisonOnReturn("later visit", undefined)).toBeNull();
-    expect(loadCompareSelection(edited, "u1")).toEqual(["c2", "added later"]);
-    expect(loadCompareSelection(edited, "u2")).toBeNull();
+    expect(loadCompareSelection(edited, "u1", 0)).toEqual(["c2", "added later"]);
+    expect(loadCompareSelection(edited, "u2", 0)).toBeNull();
+  });
+
+  it("gives a selection from before the session check only to the account that the check confirms", async () => {
+    const store = await reload();
+    const trip = { searchKey: "search", owner: store.unconfirmedOwner(0), selected: ["c1"] };
+    const id = store.stashCompareClauses(clauses, undefined, trip);
+    // The draft key changes with the account.
+    expect(store.loadCompareSelection(id, "u2", 1)).toBeNull();
+    expect((await reload()).loadCompareSelection(id, "u2", 0)).toBeNull();
+    expect(store.loadCompareSelection(id, "u1", 0)).toEqual(["c1"]);
+
+    // Once it is back on the search, it belongs to that account for good.
+    store.saveCompareSelection(id, "u1", 0, ["c2"]);
+    const reloaded = await reload();
+    expect(reloaded.loadCompareSelection(id, "u1", 0)).toEqual(["c2"]);
+    expect(reloaded.loadCompareSelection(id, "u2", 0)).toBeNull();
   });
 
   it("never falls back to a newer selection for missing, evicted, or corrupt entries", () => {

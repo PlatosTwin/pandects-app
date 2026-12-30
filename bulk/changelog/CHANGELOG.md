@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-90 changes: 2 breaking, 45 notable, 43 minor.
+91 changes: 2 breaking, 45 notable, 44 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
 | API | 1 | 18 | 15 | 34 |
-| MCP | 1 | 17 | 15 | 33 |
+| MCP | 1 | 17 | 16 | 34 |
 | Docs | – | 1 | 7 | 8 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -242,7 +242,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (43)
+### Minor (44)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -363,6 +363,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** MCP results link to the agreement and section on pandects.org.
 
   The new pandects_url field opens the agreement on pandects.org. For a section or a tax clause, it opens the agreement at that section. The url field is still the SEC filing. The two section outline tools return one pandects_url per agreement. Append ?focusSectionUuid=&lt;section_uuid> to it to link to a section. In search_agreements and list_agreements, pandects_url is also a value for fields. If your client reports an unexpected field, reconnect so that it loads the current tool list.
+
+- **MCP:** MCP submit_feedback returns recorded_at with its time zone.
+
+  recorded_at now ends in Z, because the time is in UTC, like the times in the API. A summary, detail, or suggestions text with a character that cannot be stored, such as NUL, now gets an invalid-arguments error. Before, the call failed with an internal error.
 
 - **Docs:** Clarify when the API returns the release hash.
 

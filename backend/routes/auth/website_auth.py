@@ -322,15 +322,17 @@ class WebsiteAuthService:
         """Ask for the terms. ``proven_since`` is set when the caller proved who they
         are (password, provider callback, emailed code); /zitadel/finalize gives a session
         only then. The sign-up form proves nothing, so its answer also does not say
-        whether the account accepted earlier versions of the documents."""
+        which versions of the documents the account accepted."""
         payload: dict[str, object] = {
             "status": "legal_required",
             "next_path": next_path,
             "user": _user_payload(user),
         }
         if proven_since is not None:
+            pending = self.deps._pending_legal_documents(user_id=user.id)
             earlier_acceptance = self.deps.LegalAcceptance.query.filter_by(user_id=user.id).first()
             payload["legal_documents_changed"] = earlier_acceptance is not None
+            payload["legal_pending_documents"] = pending
         resp = no_store(make_response(jsonify(payload)))
         set_terms_prompt_cookie(
             resp,
@@ -609,15 +611,16 @@ class WebsiteAuthService:
             return
         try:
             user = identity_links.lock_user(deps, user)
-            if user.email_verified_at is not None:
+            if user.email_verified_at is not None or is_deleted_account_email(user.email):
                 deps.db.session.rollback()
                 return
             if self.send_email_verification_for_user(user=user):
                 deps.db.session.commit()
             else:
                 deps.db.session.rollback()
-        except (HTTPException, SQLAlchemyError):
+        except (HTTPException, SQLAlchemyError) as error:
             deps.db.session.rollback()
+            current_app.logger.warning("Email verification resend failed: %s", type(error).__name__)
         except Exception:
             deps.db.session.rollback()
             current_app.logger.exception("Email verification resend failed.")
@@ -749,6 +752,10 @@ class WebsiteAuthService:
     ) -> Response:
         deps = self.deps
         user = identity_links.lock_user(deps, user)
+        if is_deleted_account_email(user.email):
+            # The account was deleted while this request waited for the lock. The
+            # next attempt starts a new one.
+            abort(503, description="Your account was not created. Please try again.")
         if user.email_verified_at is None:
             subject = self._new_remote_user_for_signup(
                 user=user, password=password, first_name=first_name, last_name=last_name
@@ -1227,20 +1234,24 @@ class WebsiteAuthService:
         # can't sign in" state that's impossible to recover from on the
         # next attempt.
         try:
-            zitadel_subjects = self._collect_zitadel_subjects_for_user(user=user)
             now = deps._utc_now()
+            # This takes the lock, so it comes before the links are read and before any
+            # write. A write takes a weaker lock, and raising that one can deadlock with
+            # a sign-in.
+            self._sign_out_and_disconnect_apps(user=user, now=now)
+            zitadel_subjects = self._collect_zitadel_subjects_for_user(user=user)
             deps.AuthExternalSubject.query.filter_by(user_id=user.id).delete(
                 synchronize_session=False
             )
             user.email = f"deleted+{uuid.uuid4().hex}@deleted.invalid"
             user.email_verified_at = None
             user.password_hash = None
-            self._sign_out_and_disconnect_apps(user=user, now=now)
             deps.ApiKey.query.filter_by(user_id=user.id, revoked_at=None).update(
                 {"revoked_at": now}, synchronize_session=False
             )
             deps.db.session.commit()
         except SQLAlchemyError:
+            deps.db.session.rollback()
             abort(503, description="Auth backend is unavailable right now.")
 
         self._delete_zitadel_subjects_best_effort(zitadel_subjects)
