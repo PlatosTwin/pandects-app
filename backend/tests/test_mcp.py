@@ -2364,6 +2364,26 @@ class McpTests(McpFixtureCase):
         self.assertEqual(empty["counsel"], [])
         self.assertIn("one distinctive word", empty["interpretation"]["notes"][0])
 
+    def test_a_legal_form_alone_is_no_firm_name(self):
+        for query in ("LLP", "L.L.P.", "llc"):
+            with self.subTest(query=query):
+                body = self._call_tool("get_counsel_catalog", {"query": query}).get_json()["result"]["structuredContent"]
+                self.assertEqual(body["counsel"], [])
+                self.assertIn("is a legal form, not the name of a law firm", body["interpretation"]["notes"][0])
+
+    def test_a_search_names_a_firm_that_no_served_agreement_has(self):
+        def run(statement: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text(statement))
+
+        self.addCleanup(run, "DELETE FROM counsel WHERE counsel_id = 950")
+        run("INSERT INTO counsel (counsel_id, canonical_name, canonical_name_normalized) VALUES (950, 'Old Firm', 'old firm')")
+        scope = "agreements:search sections:search agreements:read"
+        for tool in ("search_agreements", "list_agreements", "search_sections", "search_tax_clauses"):
+            with self.subTest(tool=tool):
+                payload = self._call_tool(tool, {"target_counsel": ["Old Firm"]}, scope=scope).get_json()["result"]["structuredContent"]
+                self.assertIn('Unknown target_counsel value, so it matches nothing: "Old Firm"', " ".join(payload["interpretation"]["notes"]))
+
     def test_counsel_query_is_a_literal_substring(self):
         for query in ("%", "_"):
             with self.subTest(query=query):

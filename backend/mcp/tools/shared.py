@@ -1089,7 +1089,7 @@ def _firm_match_form(name: str) -> str:
 def _firm_name_matches(name: str, query: str) -> bool:
     wanted = _firm_match_form(query)
     if not wanted:
-        # A query of only symbols or "LLP" has no words left. Match it as typed.
+        # A query of only symbols has no words. Match it as typed.
         return query.strip().casefold() in name.casefold()
     form = _firm_match_form(name)
     if any(len(word) == 1 for word in wanted.split()):
@@ -1103,11 +1103,15 @@ _BROAD_NAME_QUERY = 100
 _MAX_QUOTED_QUERY_CHARS = 100
 
 
-def company_query_note(query: str, *, name_count: int, total_count: int) -> str:
-    """How the query matched, or why an empty answer does not prove that there is no such deal."""
+def _quoted_query(query: str) -> str:
     if len(query) > _MAX_QUOTED_QUERY_CHARS:
         query = f"{query[:_MAX_QUOTED_QUERY_CHARS]}…"
-    quoted = json.dumps(query, ensure_ascii=False)
+    return json.dumps(query, ensure_ascii=False)
+
+
+def company_query_note(query: str, *, name_count: int, total_count: int) -> str:
+    """How the query matched, or why an empty answer does not prove that there is no such deal."""
+    quoted = _quoted_query(query)
     if total_count:
         note = (
             f"query found {name_count} target or acquirer name(s) in which a word starts with {quoted}. Case, "
@@ -1156,9 +1160,13 @@ def _counsel_payload(
             )
     payload: dict[str, object] = {"counsel": payload_rows}
     if query and not payload_rows:
+        is_legal_form = _FIRM_ENDING_RE.fullmatch(f" {' '.join(name_words(query))}")
+        reason = (
+            f"{_quoted_query(query)} is a legal form, not the name of a law firm."
+            if is_legal_form else f"No law firm matches {_quoted_query(query)}."
+        )
         payload["interpretation"] = {
-            "notes": [f"No law firm matches {json.dumps(query, ensure_ascii=False)}. Search for one distinctive "
-                      "word of the name, such as Latham."]
+            "notes": [f"{reason} Search for one distinctive word of the name, such as Latham."]
         }
     return payload
 

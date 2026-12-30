@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-132 changes: 2 breaking, 57 notable, 73 minor.
+133 changes: 2 breaking, 57 notable, 74 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
 | API | 1 | 23 | 23 | 47 |
-| MCP | 1 | 24 | 35 | 60 |
+| MCP | 1 | 24 | 36 | 61 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -302,7 +302,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (73)
+### Minor (74)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -539,6 +539,10 @@ the MCP surface. Machine-readable version:
   A list_agreements cursor worked with other filters than those of its first page and then skipped agreements. The call is now refused and says what to do. A cursor from before this change is refused too: start again without it.
 
   When year_min is later than year_max, or filed_after is not earlier than filed_before, the MCP searches still return nothing, and a note now says why.
+
+- **MCP:** MCP answers name a law firm filter that matches no agreement.
+
+  A search filtered by a firm that the catalog does not list returned nothing without a reason if an old row of the firm still existed. The note about unknown filter values now covers it. For a query such as "LLP", get_counsel_catalog now says that a legal form is not the name of a law firm.
 
 - **Docs:** Clarify when the API returns the release hash.
 

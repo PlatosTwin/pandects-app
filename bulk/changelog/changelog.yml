@@ -1088,6 +1088,13 @@ unreleased:
 
     When year_min is later than year_max, or filed_after is not earlier than filed_before, the MCP
     searches still return nothing, and a note now says why.
+- type: mcp
+  severity: minor
+  summary: 'MCP answers name a law firm filter that matches no agreement.'
+  details: >
+    A search filtered by a firm that the catalog does not list returned nothing without a reason if an
+    old row of the firm still existed. The note about unknown filter values now covers it. For a query
+    such as "LLP", get_counsel_catalog now says that a legal form is not the name of a law firm.
 
 releases:
 - version: '2026-12-26'
