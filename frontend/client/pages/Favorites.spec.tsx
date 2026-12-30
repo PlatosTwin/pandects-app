@@ -2,7 +2,7 @@
 import { Activity, createElement } from "react";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { Favorite } from "@/lib/favorites-api";
@@ -346,6 +346,43 @@ describe("Favorites page", () => {
     expect(scrollBy).toHaveBeenCalledWith(expect.objectContaining({ top: -200 }));
     fireEvent.click(screen.getByLabelText("Open filters"));
     expect(screen.getByLabelText("Target filter")).toHaveProperty("value", "Acme");
+  });
+
+  it("keeps the type and row for the reader's Back link after browser Back and Forward", async () => {
+    api.listFavorites.mockResolvedValue([
+      fav({ id: "1", agreement_uuid: "a" }), fav({ id: "2", agreement_uuid: "a", item_type: "agreement" }),
+    ]);
+    vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+    function Step({ to }: { to: number }) {
+      const navigate = useNavigate();
+      return <button onClick={() => navigate(to)}>{to < 0 ? "Browser back" : "Browser forward"}</button>;
+    }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={["/favorites"]}>
+          <FavoritesProvider>
+            <Step to={-1} />
+            <Step to={1} />
+            <Routes>
+              <Route path="/favorites" element={<FavoritesPage />} />
+              <Route path="/agreements/:id" element={<ReaderBackLink origin={parseAgreementOrigin("/favorites")} compact={false} />} />
+            </Routes>
+          </FavoritesProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const onOneDeal = async () => {
+      await screen.findByText("1 of 2 shown");
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("link", { name: /^Open/ })));
+    };
+    await screen.findByText("2 of 2 shown");
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Deals (1)" }), { button: 0 });
+    fireEvent.click(await screen.findByRole("link", { name: /^Open/ }));
+    fireEvent.click(screen.getByText("Browser back"));
+    await onOneDeal();
+    fireEvent.click(screen.getByText("Browser forward"));
+    fireEvent.click(await screen.findByRole("link", { name: "Back to Favorites" }));
+    await onOneDeal();
   });
 
   it("retries projects and tags separately without losing the selection or claiming the lists are empty", async () => {
