@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-90 changes: 2 breaking, 45 notable, 43 minor.
+91 changes: 2 breaking, 45 notable, 44 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
-| API | 1 | 18 | 15 | 34 |
+| API | 1 | 18 | 16 | 35 |
 | MCP | 1 | 17 | 15 | 33 |
 | Docs | – | 1 | 7 | 8 |
 | Pipeline | – | 7 | 5 | 12 |
@@ -242,7 +242,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (43)
+### Minor (44)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -305,6 +305,10 @@ the MCP surface. Machine-readable version:
 - **API:** MCP monetary_values keeps a range such as $20–30 million together.
 
   A range whose two numbers share one scale is now one expression. Before, the list held only $20. A count of cash awards after an amount, as in "$1,000, 100 cash awards", no longer becomes part of the amount.
+
+- **API:** Phrase searches sorted by target, acquirer, or value are faster and time out less often.
+
+  This applies to GET /v1/sections and GET /v1/search/agreements with a phrase in text_query, and to the MCP tools that use the same searches. Agreement search is the only one of the two with a sort by value. A sort by target or acquirer can now return an exact total_count where it returned an approximate one before. A very common phrase can still take long or return 422.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 

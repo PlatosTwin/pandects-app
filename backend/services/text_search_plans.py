@@ -72,6 +72,12 @@ _TEXT_PLAN_SHORT_ATTEMPT_SECONDS = 2
 # common phrase -- the date-ordered plan gets one more, longer try. Kept well
 # under the full text budget: the request still holds a FULLTEXT slot.
 _TEXT_PLAN_COLD_RETRY_SECONDS = 8
+# No index can sort by target, acquirer, or value, so for those sorts the scan reads
+# and sorts every row before it returns one, which often takes 5 to 20 seconds. A
+# short first try is lost time there. FULLTEXT goes first under this limit, and the
+# scan keeps its full budget. The two together stay within the longest race of a
+# date sort (short try, full budget, and cold retry).
+_TEXT_PLAN_UNINDEXED_FULLTEXT_SECONDS = 10
 # What this budget really buys is latency, not safety: innodb_ft_result_cache_limit
 # already stops the phrases that threaten the server. Production measured 16.5s
 # average on search_sections at 15s -- the count spending the whole budget only to
@@ -90,6 +96,17 @@ _text_plan_cache: TtlStore[str, str] = TtlStore(
 _text_count_unaffordable: TtlStore[str, bool] = TtlStore(
     ttl_seconds=_TEXT_PLAN_CACHE_TTL_SECONDS, max_keys=_TEXT_PLAN_CACHE_MAX_KEYS
 )
+
+
+def text_plan_cache_key(count_cache_key: str, *, sort_by: str, sort_direction: str) -> str:
+    """The key that remembers which plan served this phrase in this sort order.
+
+    The count key leaves the sort out, because it does not change a total. It does
+    change the cost of the scan. By date the scan stops at the first full page. In
+    any other order it cannot stop, whatever the column or the direction.
+    """
+    order = sort_direction if sort_by == "year" else "unindexed"
+    return f"{count_cache_key}:plan:{order}"
 
 
 def _remembered_text_plan(cache_key: str | None) -> str | None:
@@ -286,30 +303,42 @@ def fetch_with_text_plan_race(
     offset: int,
     limit: int,
     filtered_terms: bool = False,
+    unindexed_sort: bool = False,
+    fulltext_count_key: str | None = None,
 ) -> tuple[list[object], Any]:
     """Serve a text page under whichever plan can actually run it.
 
     The alternate plan scans in sort order for phrases. For a term search
     within a clause family, it probes the text of filtered sections instead.
     Both plans select the same IDs in the same order.
+
+    ``unindexed_sort`` marks a phrase search whose scan cannot stop early. FULLTEXT
+    then goes first, unless the count under ``fulltext_count_key`` already failed: the
+    index needs long for so common a phrase, and it can run out of memory.
     """
     # Keep the window count under the count budget, even if it previously
     # won. The original page-only FULLTEXT query always gets its full budget.
     if filtered_terms:
         date_scan_query = date_scan_query.execution_options(max_statement_time=_TEXT_COUNT_BUDGET_SECONDS)
+    elif unindexed_sort:
+        fulltext_query = fulltext_query.execution_options(max_statement_time=_TEXT_PLAN_UNINDEXED_FULLTEXT_SECONDS)
+    # Each of these queries carries the limit that fits it, whichever goes first.
+    fixed_budgets = filtered_terms or unindexed_sort
     remembered = _remembered_text_plan(cache_key)
     ordered_plans: list[tuple[str, Any]] = [
         (TEXT_PLAN_DATE_SCAN, date_scan_query),
         (TEXT_PLAN_FULLTEXT, fulltext_query),
     ]
-    if remembered == TEXT_PLAN_FULLTEXT:
+    if remembered == TEXT_PLAN_FULLTEXT or (
+        remembered is None and unindexed_sort and not _count_known_unaffordable(fulltext_count_key)
+    ):
         ordered_plans.reverse()
     (first_plan, first_query), (second_plan, second_query) = ordered_plans
 
-    # A different sort or a deeper page can exhaust the previous winner.
+    # A deeper page can exhaust the previous winner.
     # Keep one full budget and one short budget across both attempts.
     first_attempt = first_query
-    if not filtered_terms and remembered is None:
+    if not fixed_budgets and remembered is None:
         first_attempt = first_query.execution_options(max_statement_time=_TEXT_PLAN_SHORT_ATTEMPT_SECONDS)
     try:
         rows = cast(list[object], first_attempt.offset(offset).limit(limit).all())
@@ -318,14 +347,14 @@ def fetch_with_text_plan_race(
             raise
         # The abort leaves the session unusable; the fallback needs a clean one.
         db.session.rollback()
-        first_cut_short = not filtered_terms and remembered is None and is_statement_timeout_error(exc)
+        first_cut_short = not fixed_budgets and remembered is None and is_statement_timeout_error(exc)
     else:
         if remembered is None:
             _remember_text_plan(cache_key, first_plan)
         return rows, first_query
 
     second_attempt = second_query
-    if not filtered_terms and remembered is not None:
+    if not fixed_budgets and remembered is not None:
         second_attempt = second_query.execution_options(max_statement_time=_TEXT_PLAN_SHORT_ATTEMPT_SECONDS)
     try:
         rows = cast(list[object], second_attempt.offset(offset).limit(limit).all())

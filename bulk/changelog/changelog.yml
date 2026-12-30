@@ -723,6 +723,15 @@ unreleased:
     A range whose two numbers share one scale is now one expression. Before, the list held
     only $20. A count of cash awards after an amount, as in "$1,000, 100 cash awards", no
     longer becomes part of the amount.
+- type: api
+  severity: minor
+  summary: 'Phrase searches sorted by target, acquirer, or value are faster and time out less often.'
+  details: >
+    This applies to GET /v1/sections and GET /v1/search/agreements with a phrase in
+    text_query, and to the MCP tools that use the same searches. Agreement search is the
+    only one of the two with a sort by value. A sort by target or acquirer can now return
+    an exact total_count where it returned an approximate one before. A very common phrase
+    can still take long or return 422.
 
 releases:
 - version: '2026-12-26'
