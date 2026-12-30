@@ -28,6 +28,7 @@ import {
 } from "@shared/search";
 import type { SearchFilters } from "@shared/sections";
 import {
+  activeKeyword,
   clearUnscopedSearches,
   describeSearch,
   filtersForModeSwitch,
@@ -36,11 +37,12 @@ import {
   saveRecentSearch,
   type RecentSearch,
 } from "./search-ui";
+import { useComparedSelection } from "./use-compared-selection";
 
 const EMPTY_TREE: ClauseTypeTree = {};
 /** Facet edits apply on their own after this pause (see the Search page notes). */
 const LIVE_APPLY_DELAY_MS = 350;
-/** Commits closer together than this replace the newest recent search instead of adding one. */
+/** Changes to one search that come closer together than this update its entry instead of adding one. */
 const RECENT_REFINE_WINDOW_MS = 20_000;
 
 /** Every draft field, cleared (hydrate merges, so absent keys must be listed). */
@@ -104,6 +106,7 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
   // Navigation and Clear all replace an unsent draft even when both searches have no keyword.
   const [draftRevision, resetDraft] = useReducer((revision: number) => revision + 1, 0);
   useResetDraftOnOwnerChange(() => {
+    taxSearch.actions.clearSelection();
     // A new owner can keep the visible search, but switching modes must
     // never bring back the previous owner's hidden fields.
     if (!KEYWORD_SEARCH_SUPPORT[mode] && filters.text_query) {
@@ -121,10 +124,10 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
   }, [owner]);
   const [saved, setSaved] = useState<{ history: typeof history; items: RecentSearch[] } | null>(null);
   const recentSearches = saved?.history === history ? saved.items : history?.items ?? [];
-  const recording = useRef({ history, lastRecordAt: 0 });
+  const recording = useRef({ history, lastRecordAt: 0, keyword: "" });
   useEffect(clearUnscopedSearches, []);
   useLayoutEffect(() => {
-    recording.current = { history, lastRecordAt: 0 };
+    recording.current = { history, lastRecordAt: 0, keyword: "" };
     // Invalidate callbacks from a hidden or replaced account immediately.
     return () => { recording.current.history = null; };
   }, [history]);
@@ -157,7 +160,11 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
     (
       targetMode: SearchMode,
       nextFilters: SearchQueryFilters,
-      options: { source?: "action" | "url"; sortBy?: SortField; sortDirection?: SortDirection } = {},
+      options: {
+        source?: "action" | "url";
+        sortBy?: SortField;
+        sortDirection?: SortDirection;
+      } = {},
     ) => {
       const nextSortBy = options.sortBy ?? currentSort;
       const nextDirection = options.sortDirection ?? sortDirection;
@@ -177,8 +184,11 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
           sortDirection: nextDirection,
         });
         const now = Date.now();
-        const refine = now - recording.current.lastRecordAt < RECENT_REFINE_WINDOW_MS;
-        recording.current.lastRecordAt = now;
+        const keyword = activeKeyword(nextFilters, targetMode);
+        // A different keyword is another search, however soon it follows.
+        const refine = keyword === recording.current.keyword &&
+          now - recording.current.lastRecordAt < RECENT_REFINE_WINDOW_MS;
+        recording.current = { history, lastRecordAt: now, keyword };
         const entry: RecentSearch = {
           search: params.toString(),
           label: describeSearch(targetMode, nextFilters, clauseTypeLabelById),
@@ -228,6 +238,7 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
     // runSearch is read at URL-change time only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams, hydrateFilters, setSortBy, setSortDirection, activateMode]);
+  useComparedSelection(taxSearch, mode === "tax", owner);
 
   // Write the draft back to the URL.
   useEffect(() => {
@@ -377,15 +388,18 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
     runSearch(mode, { ...filters, ...patch }, { source: "action" });
   };
 
-  const showPage = (patch: { page: number; page_size?: number }) => {
+  const showPage = (patch: { page: number; page_size?: number }, keepFocus = false) => {
     hydrateFilters(patch);
     runSearch(mode, { ...filters, ...patch });
     // The count stays in view in the sticky header even at the bottom of the list.
-    document.getElementById("search-results")?.scrollIntoView({ block: "start" });
+    const results = document.getElementById("search-results");
+    results?.scrollIntoView({ block: "start" });
+    // The pager turns inert while the page loads, which would drop focus to the document.
+    if (!keepFocus) results?.focus({ preventScroll: true });
   };
 
   // Carry the server's actual page size into the link so signing in keeps the same rows.
-  const goToPage = (page: number) => showPage({ page, page_size: active.pageSize });
+  const goToPage = (page: number, keepFocus?: boolean) => showPage({ page, page_size: active.pageSize }, keepFocus);
   const changePageSize = (pageSize: number) => showPage({ page: 1, page_size: pageSize });
 
   const sortResults = (field: SortField, direction: SortDirection = field === "value" ? "desc" : sortDirection) => {
@@ -401,7 +415,7 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
       : sortResults(field, field === "year" || field === "value" ? "desc" : "asc");
 
   return {
-    active, mode, sectionSearch, dealSearch, taxSearch, filters, currentSort, sortDirection, beyondGuestLimit, resultsStale,
+    owner, active, mode, sectionSearch, dealSearch, taxSearch, filters, currentSort, sortDirection, beyondGuestLimit, resultsStale,
     editingQuery, setEditingQuery, draftRevision, recentSearches, taxTree, clauseTree, clauseTypeLabelById,
     isLoadingTaxonomy, taxTaxonomy, runSearch, patchFilters, onToggleFilterValue, clearAll, onModeChange,
     onKeywordSubmit, goToPage, changePageSize, sortResults, toggleSortDirection, onTableSort,

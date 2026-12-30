@@ -117,8 +117,9 @@ describe("ExampleAgreement", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reverse Termination Fee" }));
     expect(marks()).toContain("$1,478,000,000");
     expect(marks()).not.toContain("$1,000,000,000");
+    // Deals counts agreements, as the link does. Sections would show a different number.
     expect(screen.getByRole("link", { name: /agreements with this topic/i }).getAttribute("href"))
-      .toBe("/search?standard_id=ma.termination.fee.reverse");
+      .toBe("/search?mode=transactions&standard_id=ma.termination.fee.reverse");
   });
 
   it("shows the same quote in the XML and on the SEC page", async () => {

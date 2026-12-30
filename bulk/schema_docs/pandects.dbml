@@ -114,22 +114,22 @@ Table agreements {
   acquirer_industry varchar(128) [note: 'NAICS industry code for the acquirer.']
   announce_date date [note: 'Date the deal was publicly announced.']
   close_date date [note: 'Date the deal closed, if it completed.']
-  deal_status deal_status [note: 'Deal outcome to date.']
+  deal_status deal_status [note: 'Deal outcome to date. NULL when it was not found.']
   attitude attitude [note: 'Deal attitude (friendly, hostile, or unsolicited).']
   deal_type deal_type [note: 'Transaction structure.']
   purpose purpose [note: 'Whether the acquisition is strategic or financial.']
   target_pe tinyint(1) [note: '1 if a named buyout-style private equity sponsor owns or controls the target. Venture-capital, hedge, distressed, and credit funds do not count, though some unclear cases remain at 1 (see the changelog).']
   acquirer_pe tinyint(1) [note: '1 if the stored acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name is 0.']
   metadata_sources mediumtext [note: 'JSON blob of per-field citations backing the extracted deal metadata (field, source URL, supporting quote). New citations also have `model`, the ID of the AI model that wrote them. Citations from before 2026-12-29 do not have this key, because the model was not recorded.']
-  metadata tinyint(1) [note: '1 once AI deal-metadata extraction has completed for this agreement.']
-  verified tinyint(1) [note: '1 if the agreement has passed validation.']
+  metadata tinyint(1) [note: '1 once AI deal-metadata extraction has completed for this agreement. NULL when it has not run.']
+  verified tinyint(1) [note: 'Always NULL. It is reserved for a review of the deal metadata by hand, and no such review is recorded. It says nothing about `status` or about whether an agreement is served.']
   seed tinyint(1) [note: 'Internal flag marking rows from the original seed corpus.']
-  status status [note: 'Validation status. verified means the document is a well-formed merger agreement; invalid means it was rejected during validation.']
-  paginated tinyint(1) [note: '1 once the source document has been split into pages by the pre-processing pipeline (the page-level tables are internal and not part of the public dump).']
+  status status [note: 'Result of the check that the filing is a merger agreement in scope. verified means it was accepted. invalid means it was rejected, and the site and the API never serve it. NULL means that no result was recorded. This is normal when `source` is dma: those agreements come from the original corpus and did not need the check, and they are served on the same terms as verified ones. When `source` is edgar, NULL means that the filing still waits for the check and has no XML yet.']
+  paginated tinyint(1) [note: '1 once the source document has been split into pages by the pre-processing pipeline (the page-level tables are internal and not part of the public dump). 0 when it could not be split into usable pages, so it has no XML. NULL when no result was recorded, as for some dma agreements that do have XML and for filings rejected before this step.']
   source source [note: 'Where the record originated: dma (original seed corpus) or edgar (ongoing SEC EDGAR discovery).']
   ingested_date datetime [default: `utc_timestamp()`, note: 'When the row was first ingested (UTC).']
   updated_date datetime [default: `utc_timestamp()`, note: 'When the row was last updated (UTC).']
-  gated tinyint(1) [note: '1 holds the agreement out of public app/API surfaces until it is verified. Gated, unverified agreements are excluded from API results.']
+  gated tinyint(1) [note: '1 while an EDGAR filing waits for the `status` check. The site and the API leave such filings out. Otherwise 0.']
   validation_priority double [note: 'Score used to order agreements in the internal validation queue.']
   metadata_uncited_fields longtext [note: 'JSON list of extracted metadata fields that lack a supporting citation.']
   target_counsel longtext [note: 'Raw text naming the target\'s counsel. Multiple firms can be separated by semicolons. For individual firms, join `agreement_counsel` to `counsel`.']
@@ -148,20 +148,20 @@ Table agreements {
     (validation_priority, agreement_uuid) [name: 'idx_agreements_validation_priority_uuid']
   }
 
-  Note: 'One row per merger agreement. Rows are discovered from SEC EDGAR filings (or the original DMA seed corpus) and enriched with AI-extracted deal metadata. This is the root table: nearly every other table references `agreement_uuid`.'
+  Note: 'One row per filing that was taken in as a merger agreement. Rows are discovered from SEC EDGAR filings (or the original DMA seed corpus) and enriched with AI-extracted deal metadata. This is the root table: nearly every other table references `agreement_uuid`. It also holds rejected filings and filings without verified XML. To select the agreements that the site and the API serve, join `agreement_index_summary` on `agreement_uuid`. `status` alone does not select them.'
 }
 
 Table xml {
   agreement_uuid char(36) [not null, note: 'Agreement this XML conversion belongs to (composite PK with `version`).']
   xml longtext [not null, note: 'Full agreement text as structured Pandects XML. The `standardId` attribute of a section holds the same JSON array as `sections.section_standard_id`, or `<placeholder>` when the section has no label.']
   version int(11) [not null, default: 0, note: 'Version number of the conversion for this agreement (composite PK with `agreement_uuid`).']
-  status status [note: 'Validation status of this XML version.']
+  status status [note: 'Validation status of this XML version. verified means it passed the checks. invalid means it failed them, or a reviewer retired it, for example as a duplicate. NULL means it has not been checked yet. The site and the API serve verified XML only.']
   status_source status_source [note: 'How the status was assigned: asset (automated pipeline validation) or manual (human review).']
   created_date datetime(3) [default: `utc_timestamp(3)`, note: 'When this version was produced (UTC).']
   latest tinyint(1) [not null, default: 0, note: '1 for the newest XML version of each agreement. Always 1 in the bulk dump, which leaves out superseded versions.']
-  gated tinyint(1) [note: '1 if this XML version is gated out of public serving.']
+  gated tinyint(1) [note: 'Internal flag. 1 when the XML waits for repair or review. NULL when the flag was not computed. Use `status` to tell whether the XML is served.']
   validation_priority tinyint(1) [note: 'Internal review-queue priority flag.']
-  status_reason_code varchar(64) [note: 'Machine-readable reason an XML version was marked invalid (e.g. section_article_mismatch, too_few_articles, llm_invalid).']
+  status_reason_code varchar(64) [note: 'Machine-readable reason an XML version was marked invalid (e.g. section_article_mismatch, too_few_articles, llm_invalid) or retired by a reviewer (e.g. superseded_version). NULL for other versions.']
   status_reason_detail text [note: 'Free-text detail accompanying `status_reason_code`.']
   ai_repair_attempted tinyint(1) [not null, default: 0, note: '1 if the AI-repair stage attempted to fix this XML version.']
 
@@ -189,7 +189,7 @@ Table sections {
   section_standard_id longtext [note: 'JSON array of the section-taxonomy `standard_id`s of this section, for example `["ma.mae.definition", "ma.rep.no_conflict"]`: the distinct `ma.*` concepts of its current labels, sorted by id. NULL when the section has no label.']
   section_standard_id_gold_label longtext [note: 'Always NULL. It held the labels of the retired taxonomy; use `section_standard_id`.']
   xml_version int(11) [default: 1, note: 'The `xml.version` this section was extracted from.']
-  embedding vector(1024) [note: '1024-dimension MariaDB VECTOR embedding of the section text, used for semantic search.']
+  embedding vector(1024) [note: 'Always NULL. The column is reserved for a 1024-dimension MariaDB VECTOR embedding of the section text. Pandects does not compute these embeddings, and search in the app, API, and MCP does not use them.']
   gold_label_model gold_label_model [note: 'Always NULL. It named the model behind `section_standard_id_gold_label`.']
 
   indexes {
@@ -206,7 +206,7 @@ Table sections {
     xml_version [name: 'idx_sections_xml_version']
   }
 
-  Note: 'One row per section of each agreement\'s XML, in document order. This is the main unit of retrieval in the app and API: sections carry the section text, taxonomy labels, and a vector embedding.'
+  Note: 'One row per section of each agreement\'s XML, in document order. This is the main unit of retrieval in the app and API: sections carry the section text and taxonomy labels.'
 }
 
 Table clauses {
@@ -276,7 +276,7 @@ Table taxonomy_nodes {
   also_listed_under longtext [note: 'JSON array of other browse-tree nodes where the node also belongs.']
   introduced_in varchar(16) [note: 'Taxonomy release that added the node.']
   deprecated_in varchar(16) [note: 'Taxonomy release that retired the node; NULL while it is in use.']
-  replaced_by longtext [note: 'JSON array of the ids that replace a retired node.']
+  replaced_by longtext [note: 'JSON array of the ids that replace a retired node; NULL while the node is in use.']
   release varchar(16) [not null, note: 'Taxonomy release that this row was written from.']
   synced_at datetime [not null, note: 'When the row was last written (UTC).']
 
@@ -436,7 +436,7 @@ Table latest_sections_search {
   purpose purpose [note: 'Copied from `agreements.purpose`.']
   target_pe tinyint(1) [note: 'Copied from `agreements.target_pe`.']
   acquirer_pe tinyint(1) [note: 'Copied from `agreements.acquirer_pe`.']
-  verified tinyint(1) [note: 'Copied from `agreements.verified`.']
+  verified tinyint(1) [note: 'Always NULL, like `agreements.verified`.']
   url varchar(512) [note: 'Copied from `agreements.url`.']
   section_standard_ids varchar(2048) [note: 'JSON array of section-taxonomy `standard_id`s; mirrors `sections.section_standard_id`.']
   article_title mediumtext [note: 'Copied from `sections.article_title`.']
@@ -554,7 +554,7 @@ Table summary_data {
   count_distinct_acquirer bigint(20) [not null, default: 0, note: 'Distinct acquirer names in this bucket.']
   count_distinct_target bigint(20) [not null, default: 0, note: 'Distinct target names in this bucket.']
   sum_transaction_value_total decimal(18,2) [not null, default: 0.00, note: 'Sum of reported values in USD. Several agreements can report the same deal value.']
-  count_verified bigint(20) [not null, default: 0, note: 'Number of verified agreements in this bucket.']
+  count_verified bigint(20) [not null, default: 0, note: 'Always 0. It counts `agreements.verified`, which is always NULL.']
 
   Note: 'Pre-aggregated corpus statistics: one row per observed combination of filing year, form type, exhibit type, party types, deal type, attitude, and purpose, with agreement/page/section counts and total deal value.'
 }
@@ -575,7 +575,7 @@ Table agreement_index_summary {
   year int(11) [note: 'Filing year.']
   target varchar(1024) [note: 'Target company name.']
   acquirer varchar(1024) [note: 'Acquirer company name.']
-  verified tinyint(1) [not null, note: '1 if the agreement is verified.']
+  verified tinyint(1) [not null, note: 'Always 0, because `agreements.verified` is always NULL. Every agreement in this table has verified XML.']
 
   indexes {
     acquirer [name: 'idx_agreement_index_acquirer']

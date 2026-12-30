@@ -18,8 +18,10 @@ const XML_ELEMENT_TREE = String.raw`<document uuid="agreement-uuid">
   <frontMatter>...</frontMatter>
   <tableOfContents>...</tableOfContents>
   <body>
-    <article title="..." uuid="..." order="1" standardId="...">
-      <section title="..." uuid="..." order="1" standardId="...">
+    <text>...</text>
+    <article title="..." uuid="..." order="1" standardId="..." pageUUID="...">
+      <text>...</text>
+      <section title="..." uuid="..." order="1" standardId="..." pageUUID="...">
         <text>...</text>
         <pageUUID>...</pageUUID>
         <definition term="..." standardID="...">
@@ -142,14 +144,23 @@ export default function XmlSchema() {
               <dd className={noteText}>
                 <p>
                   <code>article</code> nodes live under <code>body</code> and
-                  carry <code>title</code>, <code>uuid</code>, <code>order</code>,
-                  and <code>standardId</code> attributes.
+                  carry <code>title</code>, <code>uuid</code>, <code>order</code>,{" "}
+                  <code>standardId</code>, and <code>pageUUID</code> attributes.
+                  The <code>pageUUID</code> attribute names the page on which the
+                  heading starts.
                 </p>
                 <p>
                   <code>section</code> nodes follow the same attributes and may
                   appear directly under <code>body</code> if no article precedes
                   them. On a labeled section, <code>standardId</code> lists its
                   taxonomy IDs.
+                </p>
+                <p>
+                  Content nodes also appear outside sections. Text before the
+                  first heading sits directly under <code>body</code>. Text
+                  between an article heading and its first section sits
+                  directly under <code>article</code>, as does all the text of
+                  an article without sections.
                 </p>
               </dd>
             </div>

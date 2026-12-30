@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Filter, X } from "lucide-react";
 import { MetaLine, Parties } from "@/pages/search/ResultBits";
@@ -19,8 +19,9 @@ import type { TaxClauseSearchResult } from "@shared/tax-clauses";
 import {
   buildCompareHref,
   compareOriginSearch,
+  editComparison,
   loadCompareClauses,
-  stashCompareClauses,
+  showComparison,
   TAX_COMPARE_MAX,
   TAX_COMPARE_MIN,
 } from "@/lib/tax-compare-handoff";
@@ -36,6 +37,7 @@ export default function TaxClauseCompare() {
   const entryComparison: string | undefined = location.state?.taxComparison;
   const taxComparison = entryComparison ?? location.hash.slice(1);
   const clauses = useMemo(() => loadCompareClauses(taxComparison), [taxComparison]);
+  useEffect(() => showComparison(taxComparison), [taxComparison]);
   const [selectedPhrase, setSelectedPhrase] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [minN, setMinN] = useState<number>(3);
@@ -86,10 +88,8 @@ export default function TaxClauseCompare() {
   }, [filteredClauses]);
 
   const replaceClauses = (next: TaxClauseSearchResult[]) => {
-    navigate(buildCompareHref(backHref), {
-      replace: true,
-      state: { taxComparison: stashCompareClauses(next, entryComparison) },
-    });
+    const edited = editComparison(taxComparison, next, entryComparison);
+    navigate(buildCompareHref(backHref), { replace: true, state: { taxComparison: edited } });
   };
 
   const clearAll = () => {
@@ -122,7 +122,7 @@ export default function TaxClauseCompare() {
 
   const backLink = (
     <Button asChild variant="outline" size="sm">
-      <Link ref={backRef} to={backHref}>
+      <Link ref={backRef} to={backHref} state={{ fromComparison: taxComparison }}>
         <ArrowLeft className="mr-1.5 h-4 w-4" aria-hidden="true" />
         Back to tax search
       </Link>

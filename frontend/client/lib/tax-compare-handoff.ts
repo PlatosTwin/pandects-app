@@ -25,9 +25,20 @@ export const TAX_COMPARE_MAX = 50;
 const STORAGE_KEY = "pandects.taxCompare.v2";
 const MAX_COMPARISONS = 8;
 
+/** The tax search that opened a comparison, so that its selection can return. */
+interface CompareTrip {
+  /** History key of the search page. */
+  searchKey: string;
+  /** User id, or null for a guest. No other account gets the selection. */
+  owner: string | null;
+  /** Clauses that the user last left selected on that search. */
+  selected: string[];
+}
+
 interface Comparison {
   id: string;
   clauses: TaxClauseSearchResult[];
+  trip?: CompareTrip;
 }
 
 // Keep large clause bodies out of browser history. When storage is blocked or
@@ -50,14 +61,20 @@ function recentComparisons(): Comparison[] {
   }
 }
 
-export function stashCompareClauses(clauses: TaxClauseSearchResult[], replacing?: string): string {
+export function stashCompareClauses(
+  clauses: TaxClauseSearchResult[], replacing?: string, trip?: CompareTrip,
+): string {
   // Never reuse a key, even for edits. A failed write must not restore removed
   // clauses when the browser reloads the page.
   const id = crypto.randomUUID();
   const recent = recentComparisons().filter(item => item.id !== replacing);
-  if (clauses.length) recent.unshift({ id, clauses });
-  const next = recent.slice(0, MAX_COMPARISONS);
+  if (clauses.length) recent.unshift({ id, clauses, trip });
   removeSessionStorage("pandects.taxCompare.v1");
+  save(recent.slice(0, MAX_COMPARISONS));
+  return id;
+}
+
+function save(next: Comparison[]): void {
   // Large selections can exhaust the tab's quota. Save the newest entries
   // that fit and keep the rest available until the document reloads.
   inMemory = next;
@@ -71,10 +88,58 @@ export function stashCompareClauses(clauses: TaxClauseSearchResult[], replacing?
     }
     toSave.pop();
   } while (toSave.length);
-  return id;
+}
+
+/** Store a comparison with some clauses removed. They also leave the search's selection. */
+export function editComparison(shown: string, clauses: TaxClauseSearchResult[], replacing?: string): string {
+  const comparison = recentComparisons().find(item => item.id === shown);
+  const kept = new Set(clauses.map(clause => clause.id));
+  const removed = new Set(comparison?.clauses.map(clause => clause.id).filter(id => !kept.has(id)));
+  const trip = comparison?.trip && {
+    ...comparison.trip,
+    selected: comparison.trip.selected.filter(id => !removed.has(id)),
+  };
+  const edited = stashCompareClauses(clauses, replacing, trip);
+  // Back can come before the page shows the edit.
+  if (lastShown === shown) lastShown = edited;
+  return edited;
 }
 
 export function loadCompareClauses(id: string): TaxClauseSearchResult[] {
   if (!id) return [];
   return recentComparisons().find(item => item.id === id)?.clauses ?? [];
+}
+
+// The comparison that this tab showed last, like the reader's return point in
+// search-return.tsx. The compare page sets it on every visit.
+let lastShown: string | null = null;
+
+export function showComparison(id: string | null): void {
+  lastShown = id;
+}
+
+/**
+ * The comparison that the user returns from when a search page opens: by browser
+ * Back to the same history entry, or by the compare page's link.
+ */
+export function comparisonOnReturn(
+  /** History key, when the browser's Back or Forward opened the search. */
+  historyKey: string | null,
+  fromComparison: string | undefined,
+): string | null {
+  const shown = recentComparisons().find(item => item.id === lastShown);
+  if (!shown?.trip) return null;
+  return historyKey === shown.trip.searchKey || fromComparison === shown.id ? shown.id : null;
+}
+
+/** Clauses to select again, or null when the comparison is another account's. */
+export function loadCompareSelection(id: string, owner: string | null): string[] | null {
+  const trip = recentComparisons().find(item => item.id === id)?.trip;
+  return trip && trip.owner === owner ? trip.selected : null;
+}
+
+export function saveCompareSelection(id: string, owner: string | null, selected: string[]): void {
+  save(recentComparisons().map(item =>
+    item.id === id && item.trip?.owner === owner ? { ...item, trip: { ...item.trip, selected } } : item,
+  ));
 }
