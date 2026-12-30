@@ -1857,6 +1857,16 @@ describe("AgreementReader focus after a jump", () => {
     fireEvent.keyDown(await screen.findByRole("dialog", { name: "Save excerpt" }), { key: "Escape" });
     await waitFor(() => expect(document.activeElement).toBe(pin));
   });
+
+  it("names the section actions of a touch screen", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(hover: none)", addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    renderReader("/agreements/A");
+    await documentRendered();
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Section 1.1 Definitions" }));
+    expect(await screen.findByRole("dialog", { name: "Actions for Section 1.1 Definitions" })).toBeTruthy();
+  });
 });
 
 describe("AgreementReader match stepping", () => {
