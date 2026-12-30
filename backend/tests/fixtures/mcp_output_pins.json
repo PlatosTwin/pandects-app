@@ -542,9 +542,9 @@
   },
   "omitted_fields": {
    "acquirer_counsels": 0,
-   "acquirers": 1,
+   "acquirers": 2,
    "target_counsels": 1,
-   "targets": 2
+   "targets": 3
   },
   "purposes": [
    "financial",
@@ -1705,7 +1705,7 @@
     "prefix_name_match"
    ],
    "notes": [
-    "query found 2 target or acquirer name(s) in which a word starts with \"Target\". Case, accents, and punctuation do not matter. Check that each row names the company you mean."
+    "query found 3 target or acquirer name(s) in which a word starts with \"Target\". Case, accents, and punctuation do not matter. Check that each row names the company you mean."
    ],
    "taxonomy_filters": []
   },

@@ -80,7 +80,6 @@ from backend.mcp.tools.shared import (
     _ranked_taxonomy_matches,
     _taxonomy_coverage,
     company_query_note,
-    matching_company_names,
     replaced_taxonomy_id_note,
     unrecognized_standard_ids_note,
 )
@@ -109,6 +108,7 @@ from backend.services.agreements.filter_options import (
 from backend.services.agreements.metadata import to_float_or_none
 from backend.services.agreements.search import order_agreements
 from backend.services.agreements.sources import agreement_sources
+from backend.services.company_names import matching_company_names
 from backend.services.dumps import with_dump_version
 from backend.services.reference_labels import (
     industry_labels_for,
@@ -570,13 +570,15 @@ def _search_agreements(
     ):
         q = q.filter(predicate)
 
-    company_names: list[str] | None = None
+    company_names: set[str] | None = None
     if query:
         if is_filing_year_query(query):
             q = q.filter(year_expr == int(query))
         else:
-            company_names = matching_company_names(deps, query)
-            q = q.filter(or_(agreements.target.in_(company_names), agreements.acquirer.in_(company_names)))
+            targets = matching_company_names(deps, "targets", query)
+            acquirers = matching_company_names(deps, "acquirers", query)
+            company_names = {*targets, *acquirers}
+            q = q.filter(or_(agreements.target.in_(targets), agreements.acquirer.in_(acquirers)))
 
     section_uuid = cast(str | None, parsed_args["section_uuid"])
     standard_ids = [v for v in cast(list[str], parsed_args["standard_id"]) if v]

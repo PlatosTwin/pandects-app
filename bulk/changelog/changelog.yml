@@ -1033,6 +1033,10 @@ unreleased:
     missed. The query now also ignores accents, punctuation, and the difference between "and" and "&",
     "Company" and "Co.". Every earlier match stays. A note gives the number of matching names, and an
     empty answer says that it does not prove that there is no such deal and what to try next.
+
+    Spaces do not matter (ExxonMobil finds Exxon Mobil Corp.), and the usual company endings
+    count as one: Microsoft Corporation finds Microsoft Corp. GET /v1/filter-options/target and
+    /v1/filter-options/acquirer match the same way, with the names that start with the query first.
 - type: mcp
   severity: notable
   summary: 'search_sections centers a snippet on the words that the label rests on.'

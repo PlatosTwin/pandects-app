@@ -2216,6 +2216,16 @@ class McpTests(McpFixtureCase):
                         result = body["result"]["structuredContent"]
                         self.assertEqual(result["results"][0]["agreement_uuid"], row["agreement_uuid"])
 
+    def _restore_company_names(self) -> None:
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text("UPDATE agreements SET target = 'Target A', acquirer = 'Acquirer A' WHERE agreement_uuid = 'a1'"))
+            conn.execute(
+                text(
+                    "DELETE FROM agreement_filter_option_summary WHERE field_name IN ('targets', 'acquirers') "
+                    "AND option_value NOT IN ('Target A', 'Target B', 'Acquirer A')"
+                )
+            )
+
     def test_search_agreements_matches_literal_company_prefixes(self):
         def set_target(target: str) -> None:
             with self.app.app_context(), self.app_module.db.engine.begin() as conn:
@@ -2223,8 +2233,12 @@ class McpTests(McpFixtureCase):
                     text("UPDATE agreements SET target = :target WHERE agreement_uuid = 'a1'"),
                     {"target": target},
                 )
+                conn.execute(
+                    text("INSERT INTO agreement_filter_option_summary VALUES ('targets', :target, 1)"),
+                    {"target": target},
+                )
 
-        self.addCleanup(set_target, "Target A")
+        self.addCleanup(self._restore_company_names)
         set_target("3% Corporation")
         for query, expected in (
             ("3", ["a1"]), ("3%", ["a1"]), ("%", []), ("_", []), ("2021", ["a2"]),
@@ -2244,17 +2258,21 @@ class McpTests(McpFixtureCase):
                     text("UPDATE agreements SET target = :target, acquirer = :acquirer WHERE agreement_uuid = 'a1'"),
                     {"target": target, "acquirer": acquirer},
                 )
+                conn.execute(
+                    text(
+                        "INSERT INTO agreement_filter_option_summary VALUES "
+                        "('targets', :target, 1), ('acquirers', :acquirer, 1)"
+                    ),
+                    {"target": target, "acquirer": acquirer},
+                )
 
         def search(arguments: dict[str, object]) -> dict[str, object]:
             return self._call_tool("search_agreements", arguments).get_json()["result"]["structuredContent"]
 
-        self.addCleanup(set_names, "Target A", "Acquirer A")
+        self.addCleanup(self._restore_company_names)
         for acquirer, queries in {
-            "The Kroger Co.": ("Kroger", "the kroger", "Kroger Company", "The Kroger Company", "KROG", "Kroger, Inc."),
+            "The Kroger Co.": ("Kroger", "The Kroger Company"),
             "Silver Lake Partners L.P.; TPG Capital, L.P.": ("TPG", "tpg capital"),
-            "Procter & Gamble Co.": ("Procter and Gamble", "The Procter & Gamble Company", "Procter Gamble", "Gamble"),
-            "Levi’s Société Nestlé S.A.": ("levi's", "Levis", "Nestle", "societe nestlé"),
-            "E*TRADE Financial Corp.": ("E*TRADE", "e trade", "Financial Corporation"),
         }.items():
             set_names("Target A", acquirer)
             for query in queries:

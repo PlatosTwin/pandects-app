@@ -244,6 +244,8 @@ the MCP surface. Machine-readable version:
 
   query matched only the start of a target or acquirer name, so "Kroger" and "Boeing" returned nothing for The Kroger Co. and The Boeing Co., and a buyer that was second in a list of names was missed. The query now also ignores accents, punctuation, and the difference between "and" and "&", "Company" and "Co.". Every earlier match stays. A note gives the number of matching names, and an empty answer says that it does not prove that there is no such deal and what to try next.
 
+  Spaces do not matter (ExxonMobil finds Exxon Mobil Corp.), and the usual company endings count as one: Microsoft Corporation finds Microsoft Corp. GET /v1/filter-options/target and /v1/filter-options/acquirer match the same way, with the names that start with the query first.
+
 - **MCP:** search_sections centers a snippet on the words that the label rests on.
 
   With standard_id, include_snippet=true, and no text_query or snippet_focus_terms, each snippet was the start of its section, which often does not name the subject: no snippet of 50 for ma.mae.definition named a material adverse effect. The snippet now shows the quoted words that support the label, and matched_terms holds them. If a section does not have them, the snippet stays the start of the section, and a note says so. An explicit snippet_focus_terms or a text_query works as before.

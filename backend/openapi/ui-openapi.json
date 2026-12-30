@@ -3406,7 +3406,7 @@
           {
             "in": "query",
             "name": "query",
-            "description": "Case-insensitive prefix.",
+            "description": "The start of any word of the name. Names that start with it come first.",
             "schema": {
               "type": "string"
             },

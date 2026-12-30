@@ -3623,7 +3623,7 @@ export interface operations {
     getFilterOptionValues: {
         parameters: {
             query?: {
-                /** @description Case-insensitive prefix. */
+                /** @description The start of any word of the name. Names that start with it come first. */
                 query?: string;
                 /** @description Maximum values to return (clamped to 1-200; default 100). */
                 limit?: number;
