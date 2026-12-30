@@ -37,9 +37,62 @@ function indexFrom(payload: typeof expected.payload): ReaderIndex {
 }
 
 it("names each part of the filing that can hold a definition", () => {
-  const where = (region: string) => declLocation({ in: region } as Parameters<typeof declLocation>[0]);
+  const overlay = buildReaderOverlay(
+    indexFrom({ outline: [], terms: [], uses: {}, xrefs: [] }),
+    collectTextAnchors(parseXMLContent("<document><body></body></document>")),
+  );
+  const where = (region: string) => declLocation({ in: region } as Parameters<typeof declLocation>[0], overlay);
   expect(where("tableOfContents")).toBe("the table of contents");
   expect(where("Section 1.1")).toBe("Section 1.1");
+});
+
+it("labels sections and subsections with the number that the filing prints", () => {
+  const sub = (label: string, title: string, children?: ReaderOutlineNode[]): ReaderOutlineNode =>
+    ({ id: `s${label}`, kind: "sub", label, title, anchor: { s: "u", t: 0 }, children });
+  const section = (label: string, title: string, extra: Partial<ReaderOutlineNode> = {}): ReaderOutlineNode =>
+    ({ id: `s${label}`, kind: "section", label, title, anchor: { s: `u${label}` }, ...extra });
+  const outline = [
+    section("8.1", "SECTION 8.01. Termination.", { children: [
+      sub("8.1(b)", "(b) by either party", [sub("8.1(b)(i)", "")]),
+      sub("8.1.2", "8.01.2 Notice."),
+    ] }),
+    section("8.10", "Section 8.10 Expenses", { children: [sub("8.10(a)", "(a) Fees")] }),
+    section("9.1", "9.1 Notices", { children: [sub("9.1(a)", "(a) Form")] }),
+    section("9.2", "Section 9.02 Waiver", { inferred: true }),
+    section("5A.1", "5A.01 Tax Matters"),
+    section("VIII.2", "Section VIII.2 Effect"),
+  ];
+  const overlay = buildReaderOverlay(
+    indexFrom({ outline, terms: [], uses: {}, xrefs: [] }),
+    collectTextAnchors(parseXMLContent("<document><body></body></document>")),
+  );
+  const labels = Object.fromEntries([...overlay.outlineById].map(([id, node]) => [id, node.label]));
+  expect(labels).toEqual({
+    "s8.1": "8.01", "s8.1(b)": "8.01(b)", "s8.1(b)(i)": "8.01(b)(i)", "s8.1.2": "8.01.2",
+    "s8.10": "8.10", "s8.10(a)": "8.10(a)", "s9.1": "9.1", "s9.1(a)": "9.1(a)",
+    "s9.2": "9.2", "s5A.1": "5A.01", "sVIII.2": "VIII.2",
+  });
+  // The cached payload keeps its own labels.
+  expect(outline[0].label).toBe("8.1");
+  expect(overlay.outlineByUuid.get("u8.1")?.children?.[0].label).toBe("8.01(b)");
+  expect(declLocation({ in: "Section 8.1" } as Parameters<typeof declLocation>[0], overlay)).toBe("Section 8.01");
+  expect(declLocation({ redacted: true, label: "Section 8.1" } as Parameters<typeof declLocation>[0], overlay))
+    .toBe("Section 8.01");
+});
+
+it("names the printed number of two sections that share it", () => {
+  const twins = (first: string, second: string) => buildReaderOverlay(
+    indexFrom({
+      outline: [first, second].map((title, i) => (
+        { id: `t${i}`, kind: "section", label: "1.1", title, anchor: { s: `u${i}` } })),
+      terms: [], uses: {}, xrefs: [],
+    }),
+    collectTextAnchors(parseXMLContent("<document><body></body></document>")),
+  );
+  const where = (overlay: ReturnType<typeof twins>) =>
+    declLocation({ in: "Section 1.1" } as Parameters<typeof declLocation>[0], overlay);
+  expect(where(twins("1.01 Definitions", "1.01 Closing"))).toBe("Section 1.01");
+  expect(where(twins("1.01 Definitions", "1.1 Closing"))).toBe("Section 1.1");
 });
 
 describe("reader index anchor contract", () => {
@@ -152,6 +205,23 @@ describe("excerpt", () => {
     expect(excerpt("x".repeat(900), 400, 50).text).toBe(`…${"x".repeat(50)}`);
     // Nothing is cut when the text itself starts there.
     expect(excerpt(text, 290).text.startsWith("incorporated")).toBe(true);
+  });
+
+  it.each([
+    ["Before. The holders of Acme Holdings, Inc. (the “Equity Investors”) agree.", "The holders of Acme Holdings, Inc."],
+    ["Before. Oak Fund II, L.P. and Elm Bank, N.A. (the “Equity Investors”) agree.", "Oak Fund II, L.P."],
+    ["Before. Any U.S. taxpayer (the “Equity Investors”) may pay by 5:00 p.m. today.", "Any U.S. taxpayer"],
+    ["Before. The Act, 15 U.S.C. § 78dd-1 et seq. (the “Equity Investors”).", "The Act, 15 U.S.C."],
+    ["Before. A plan under Pub. L. 104-99 and Rev. Proc. 2018-12 (the “Equity Investors”).", "A plan under Pub."],
+  ])("does not start after an abbreviation: %s", (text, start) => {
+    expect(excerpt(text, text.indexOf("Equity Investors")).text.startsWith(start)).toBe(true);
+  });
+
+  it("marks a start inside a sentence", () => {
+    const list = "The Seller gives (i) the Shares; (ii) the notes (the “Notes”).";
+    expect(excerpt(list, list.indexOf("Notes”")).text).toBe("…(ii) the notes (the “Notes”).");
+    const far = `Before. ${"word ".repeat(80)}of Acme, Inc. (the “Buyer”).`;
+    expect(excerpt(far, far.indexOf("Buyer”")).text).toMatch(/^…word .*of Acme, Inc\. \(the “Buyer”\)\.$/);
   });
 });
 

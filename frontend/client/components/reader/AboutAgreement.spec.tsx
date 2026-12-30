@@ -34,8 +34,8 @@ async function show(path: string, served = "") {
           <Where />
           <Routes>
             <Route path="/agreements/year/:year" element={<AgreementYear />} />
-            <Route path="/failed/:id" element={<ServedAgreement html={SERVED} onRetry={retry} />} />
-            <Route path="*" element={<><ReaderSkeleton agreementUuid={id} /><AboutAgreement agreementUuid={id} /></>} />
+            <Route path="/failed/:id" element={<ServedAgreement html={SERVED} placeRef={{ current: null }} onRetry={retry} />} />
+            <Route path="*" element={<><ReaderSkeleton agreementUuid={id} placeRef={{ current: null }} /><AboutAgreement agreementUuid={id} /></>} />
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>,
