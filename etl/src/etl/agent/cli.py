@@ -268,7 +268,7 @@ def _refresh_search_rows(
         with engine.begin() as conn:
             return delete_wrong_agreement_rows(conn, schema)
 
-    if any(WRONG_AGREEMENT in reasons for reasons in drift.values()):
+    if drift:  # A misfiled label row alone is not in the drift, but it would fail the insert.
         lock.ensure_held()
         _ = run_with_lock_retry(delete_wrong_rows, log=runtime.context.log, what="delete misfiled search rows")
 

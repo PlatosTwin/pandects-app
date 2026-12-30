@@ -19,6 +19,7 @@ from etl.defs.resources import DBResource, PipelineConfig
 from etl.utils.latest_sections_search import (
     AGREEMENT_COLUMNS,
     _differs_expression,
+    delete_wrong_agreement_rows,
     find_search_row_drift,
     refresh_latest_sections_search,
 )
@@ -574,19 +575,47 @@ class LatestSectionsSearchRefreshTests(unittest.TestCase):
         assert self.conn is not None
         self._add_agreement("a1")
         self._add_agreement("a2")
-        _ = self.conn.execute(
-            text("UPDATE latest_sections_search SET agreement_uuid = 'a2' WHERE section_uuid = 'a1-s'")
-        )
+        self._add_agreement("a3")
+        for table in ("latest_sections_search", "latest_sections_search_standard_ids"):
+            _ = self.conn.execute(text(f"UPDATE {table} SET agreement_uuid = 'a2' WHERE section_uuid = 'a1-s'"))
         self.assertEqual(
             find_search_row_drift(self.conn, ""), {"a1": ["agreement_uuid"], "a2": ["extra_rows"]}
         )
         with (
             patch.object(cli, "SEARCH_REFRESH_BATCH", 1),
-            patch("etl.utils.section_text_search.refresh_section_text_search", return_value=0),
+            patch("etl.utils.section_text_search.refresh_section_text_search", return_value=0) as text_rows,
         ):
             code, result = self._run_refresh("--apply")
         self.assertEqual((code, result["search_agreements_left"]), (0, 0))
         self.assertEqual(find_search_row_drift(self.conn, ""), {})
+        self.assertEqual([call.args[2] for call in text_rows.call_args_list], [["a1"], []])
+        self._assert_every_row_names_its_agreement(["a1", "a2", "a3"])
+
+    def _assert_every_row_names_its_agreement(self, agreement_uuids: list[str]) -> None:
+        assert self.conn is not None
+        for table in ("latest_sections_search", "latest_sections_search_standard_ids"):
+            rows = self.conn.execute(text(f"SELECT section_uuid, agreement_uuid FROM {table} ORDER BY section_uuid"))
+            self.assertEqual([tuple(row) for row in rows], [(f"{u}-s", u) for u in agreement_uuids], table)
+
+    def test_deleting_misfiled_rows_leaves_the_right_rows(self) -> None:
+        assert self.conn is not None
+        self._add_agreement("a1")
+        self._add_agreement("a3")
+        self.assertEqual(delete_wrong_agreement_rows(self.conn, ""), 0)
+        self._assert_every_row_names_its_agreement(["a1", "a3"])
+
+    def test_refresh_command_repairs_a_label_row_filed_under_another_agreement(self) -> None:
+        # The search row is right, so only another changed column brings a1 into the run.
+        assert self.conn is not None
+        self._add_agreement("a1")
+        self._add_agreement("a2")
+        _ = self.conn.execute(
+            text("UPDATE latest_sections_search_standard_ids SET agreement_uuid = 'a2' WHERE section_uuid = 'a1-s'")
+        )
+        _ = self.conn.execute(text("UPDATE agreements SET announce_date = '2021-05-05' WHERE agreement_uuid = 'a1'"))
+        code, result = self._run_refresh("--apply")
+        self.assertEqual((code, result["search_agreements_left"]), (0, 0))
+        self._assert_every_row_names_its_agreement(["a1", "a2"])
 
     def test_refresh_command_stops_when_the_writer_lock_is_lost(self) -> None:
         assert self.conn is not None
@@ -594,7 +623,7 @@ class LatestSectionsSearchRefreshTests(unittest.TestCase):
             self._add_agreement(agreement_uuid)
         _ = self.conn.execute(text("UPDATE agreements SET announce_date = '2021-05-05'"))
         with patch.object(cli, "SEARCH_REFRESH_BATCH", 1):
-            code, result = self._run_refresh("--apply", lock_checks=1)
+            code, result = self._run_refresh("--apply", lock_checks=2)
         self.assertEqual(code, cli.EXIT_ABORTED)
         self.assertEqual(result["not_finished"], ["search_rows", "summary_data"])
         self.assertEqual(self._announce_dates(), ["2021-05-05", "2020-01-02"])
