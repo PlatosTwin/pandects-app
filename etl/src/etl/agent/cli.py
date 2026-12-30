@@ -29,6 +29,7 @@ from etl.agent.runtime import (
     Runtime,
     WriterBusyError,
     WriterLock,
+    WriterLockLost,
     build_runtime,
     run_with_lock_retry,
     writer_lock,
@@ -199,7 +200,20 @@ def _cmd_refresh(args: argparse.Namespace) -> int:
         with runtime.db.get_engine().begin() as conn:
             counts = apply_gating(conn, runtime.db.database)
         _emit("PROGRESS refresh 1/3 gating")
-        drift, left = _refresh_search_rows(runtime, lock)
+        try:
+            drift, left = _refresh_search_rows(runtime, lock)
+        except WriterLockLost as exc:
+            _ = finish(
+                {
+                    "command": "refresh",
+                    "dry_run": False,
+                    "aborted": str(exc),
+                    "not_finished": ["search_rows", "summary_data"],
+                },
+                result_path=args.result,
+                ok=False,
+            )
+            return EXIT_ABORTED
         _emit("PROGRESS refresh 2/3 search_rows")
         refresh_summary_data(None, runtime.db)
         _emit("PROGRESS refresh 3/3 summary_data")
@@ -227,7 +241,14 @@ def _refresh_search_rows(
     runtime: Runtime, lock: WriterLock
 ) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
     """Rebuild the search rows that differ. Returns what differed before and after."""
-    from etl.utils.latest_sections_search import find_search_row_drift, refresh_latest_sections_search
+    from etl.utils.latest_sections_search import (
+        MISSING_ROWS,
+        WRONG_AGREEMENT,
+        delete_wrong_agreement_rows,
+        find_search_row_drift,
+        refresh_latest_sections_search,
+    )
+    from etl.utils.section_text_search import refresh_section_text_search
 
     engine, schema = runtime.db.get_engine(), runtime.db.database
     with engine.connect() as conn:
@@ -235,15 +256,26 @@ def _refresh_search_rows(
     if not drift:
         return {}, {}
     uuids = list(drift)
+    # A section that had no search row can have no text row either.
+    need_text = {uuid for uuid, reasons in drift.items() if {MISSING_ROWS, WRONG_AGREEMENT} & set(reasons)}
 
-    def refresh(batch: list[str]) -> int:
+    def refresh(batch: list[str]) -> None:
         with engine.begin() as conn:
-            return refresh_latest_sections_search(conn, schema, batch)
+            _ = refresh_latest_sections_search(conn, schema, batch)
+            _ = refresh_section_text_search(conn, schema, [uuid for uuid in batch if uuid in need_text])
+
+    def delete_wrong_rows() -> int:
+        with engine.begin() as conn:
+            return delete_wrong_agreement_rows(conn, schema)
+
+    if any(WRONG_AGREEMENT in reasons for reasons in drift.values()):
+        lock.ensure_held()
+        _ = run_with_lock_retry(delete_wrong_rows, log=runtime.context.log, what="delete misfiled search rows")
 
     for start in range(0, len(uuids), SEARCH_REFRESH_BATCH):
         batch = uuids[start : start + SEARCH_REFRESH_BATCH]
         lock.ensure_held()
-        _ = run_with_lock_retry(lambda: refresh(batch), log=runtime.context.log, what="refresh search rows")
+        run_with_lock_retry(lambda: refresh(batch), log=runtime.context.log, what="refresh search rows")
         _emit(f"PROGRESS search_rows {start + len(batch)}/{len(uuids)}")
     with engine.connect() as conn:
         return drift, find_search_row_drift(conn, schema)

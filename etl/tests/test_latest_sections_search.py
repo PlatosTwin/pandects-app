@@ -1,4 +1,4 @@
-# pyright: reportAny=false
+# pyright: reportAny=false, reportPrivateUsage=false, reportExplicitAny=false
 import io
 import json
 import logging
@@ -14,9 +14,14 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Connection, Engine
 
 from etl.agent import cli
-from etl.agent.runtime import AgentContext, Runtime
+from etl.agent.runtime import AgentContext, Runtime, WriterLockLost
 from etl.defs.resources import DBResource, PipelineConfig
-from etl.utils.latest_sections_search import find_search_row_drift, refresh_latest_sections_search
+from etl.utils.latest_sections_search import (
+    AGREEMENT_COLUMNS,
+    _differs_expression,
+    find_search_row_drift,
+    refresh_latest_sections_search,
+)
 
 
 class LatestSectionsSearchRefreshTests(unittest.TestCase):
@@ -452,13 +457,18 @@ class LatestSectionsSearchRefreshTests(unittest.TestCase):
         )
         _ = refresh_latest_sections_search(self.conn, "", [agreement_uuid])
 
-    def _run_refresh(self, *argv: str) -> tuple[int, dict[str, Any]]:
+    def _run_refresh(self, *argv: str, lock_checks: int = 99) -> tuple[int, dict[str, Any]]:
         """`etl.agent refresh` on the test tables, without gating, summary data and the MariaDB lock."""
         assert self.conn is not None
+        checks = iter(range(lock_checks))
+
+        def ensure_held() -> None:
+            if next(checks, None) is None:
+                raise WriterLockLost("the lock is gone")
 
         @contextmanager
         def no_lock(*_args: object, **_kwargs: object) -> Generator[SimpleNamespace]:
-            yield SimpleNamespace(ensure_held=lambda: None)
+            yield SimpleNamespace(ensure_held=ensure_held)
 
         db = AgentFakeDB(self.conn, database="")
         runtime = Runtime(
@@ -500,6 +510,26 @@ class LatestSectionsSearchRefreshTests(unittest.TestCase):
             {"a1": ["transaction_price_cash", "target_counsel"], "a2": ["target"], "a3": ["section_title"]},
         )
 
+    def test_drift_sees_a_change_in_every_copied_column(self) -> None:
+        # Table columns, insert columns and compared columns must be the same set: a column
+        # missing from the shared list would be written as NULL and never compared.
+        assert self.conn is not None
+        self._add_agreement("a1")
+        table = [str(row[1]) for row in self.conn.execute(text("PRAGMA table_info(latest_sections_search)"))]
+        copied = [c for c in table if c not in {"section_uuid", "agreement_uuid"}]
+        from_sections = {"section_standard_ids", "article_title", "section_title"}
+        self.assertEqual({c for c in copied if c not in from_sections}, set(AGREEMENT_COLUMNS))
+        for column in copied:
+            with self.subTest(column=column):
+                _ = refresh_latest_sections_search(self.conn, "", ["a1"])
+                _ = self.conn.execute(text(f"UPDATE latest_sections_search SET {column} = 7777"))
+                self.assertEqual(find_search_row_drift(self.conn, ""), {"a1": [column]})
+
+    def test_mariadb_comparison_is_null_safe_and_compares_bytes(self) -> None:
+        self.assertEqual(
+            _differs_expression("mysql", "l.target", "a.target"), "NOT (BINARY l.target <=> BINARY a.target)"
+        )
+
     def test_drift_finds_missing_and_extra_rows(self) -> None:
         assert self.conn is not None
         self._add_agreement("a1")
@@ -526,8 +556,48 @@ class LatestSectionsSearchRefreshTests(unittest.TestCase):
 
         with patch.object(cli, "SEARCH_REFRESH_BATCH", 1):
             code, result = self._run_refresh("--apply")
-        self.assertEqual((code, result["search_agreements_differ"], result["search_agreements_left"]), (0, 2, 0))
         self.assertEqual(self._announce_dates(), ["2021-05-05", "2020-01-02", "2021-05-05"])
+        self.assertEqual((code, result["search_agreements_differ"], result["search_agreements_left"]), (0, 2, 0))
+
+    def test_refresh_command_adds_text_rows_for_sections_that_had_no_search_row(self) -> None:
+        assert self.conn is not None
+        self._add_agreement("a1")
+        self._add_agreement("a2")
+        _ = self.conn.execute(text("UPDATE agreements SET purpose = 'financial' WHERE agreement_uuid = 'a2'"))
+        _ = self.conn.execute(text("DELETE FROM latest_sections_search WHERE agreement_uuid = 'a1'"))
+        with patch("etl.utils.section_text_search.refresh_section_text_search", return_value=1) as text_rows:
+            code, result = self._run_refresh("--apply")
+        self.assertEqual((code, result["search_agreements_left"]), (0, 0))
+        self.assertEqual([call.args[2] for call in text_rows.call_args_list], [["a1"]])
+
+    def test_refresh_command_repairs_a_row_filed_under_another_agreement(self) -> None:
+        assert self.conn is not None
+        self._add_agreement("a1")
+        self._add_agreement("a2")
+        _ = self.conn.execute(
+            text("UPDATE latest_sections_search SET agreement_uuid = 'a2' WHERE section_uuid = 'a1-s'")
+        )
+        self.assertEqual(
+            find_search_row_drift(self.conn, ""), {"a1": ["agreement_uuid"], "a2": ["extra_rows"]}
+        )
+        with (
+            patch.object(cli, "SEARCH_REFRESH_BATCH", 1),
+            patch("etl.utils.section_text_search.refresh_section_text_search", return_value=0),
+        ):
+            code, result = self._run_refresh("--apply")
+        self.assertEqual((code, result["search_agreements_left"]), (0, 0))
+        self.assertEqual(find_search_row_drift(self.conn, ""), {})
+
+    def test_refresh_command_stops_when_the_writer_lock_is_lost(self) -> None:
+        assert self.conn is not None
+        for agreement_uuid in ("a1", "a2"):
+            self._add_agreement(agreement_uuid)
+        _ = self.conn.execute(text("UPDATE agreements SET announce_date = '2021-05-05'"))
+        with patch.object(cli, "SEARCH_REFRESH_BATCH", 1):
+            code, result = self._run_refresh("--apply", lock_checks=1)
+        self.assertEqual(code, cli.EXIT_ABORTED)
+        self.assertEqual(result["not_finished"], ["search_rows", "summary_data"])
+        self.assertEqual(self._announce_dates(), ["2021-05-05", "2020-01-02"])
 
     def test_refresh_command_fails_when_rows_still_differ(self) -> None:
         assert self.conn is not None

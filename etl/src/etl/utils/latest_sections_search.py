@@ -55,6 +55,7 @@ SECTION_COLUMNS: dict[str, str] = {
 }
 MISSING_ROWS = "missing_rows"
 EXTRA_ROWS = "extra_rows"
+WRONG_AGREEMENT = "agreement_uuid"
 
 
 def _search_columns() -> list[str]:
@@ -191,8 +192,9 @@ def find_search_row_drift(conn: Connection, schema: str) -> dict[str, list[str]]
     """Agreements whose search rows differ from what a refresh would write now.
 
     Maps each agreement uuid to the columns that differ, plus `missing_rows` when a
-    served section has no search row and `extra_rows` when a search row has no served
-    section. Read only. A correction written with plain SQL to `agreements` or
+    served section has no search row, `extra_rows` when a search row has no served
+    section, and `agreement_uuid` when the row of a section names another agreement.
+    Read only. A correction written with plain SQL to `agreements` or
     `sections` does not reach the search table, and this finds it.
 
     It does not compare `latest_sections_search_standard_ids`.
@@ -212,6 +214,7 @@ def find_search_row_drift(conn: Connection, schema: str) -> dict[str, list[str]]
             f"""
             SELECT
                 s.agreement_uuid AS agreement_uuid,
+                MAX(CASE WHEN l.agreement_uuid <> s.agreement_uuid THEN 1 ELSE 0 END) AS wrong_agreement,
                 {", ".join(f"MAX(CASE WHEN {sql} THEN 1 ELSE 0 END) AS d_{column}" for column, sql in differs.items())}
             {served_sections}
             JOIN {search_table} l
@@ -223,7 +226,8 @@ def find_search_row_drift(conn: Connection, schema: str) -> dict[str, list[str]]
         )
     ).mappings()
     for row in changed_rows:
-        drift[str(row["agreement_uuid"])] = [column for column in differs if row[f"d_{column}"]]
+        columns = [column for column in differs if row[f"d_{column}"]]
+        drift[str(row["agreement_uuid"])] = [WRONG_AGREEMENT, *columns] if row["wrong_agreement"] else columns
 
     missing = conn.execute(
         text(
@@ -258,6 +262,33 @@ def find_search_row_drift(conn: Connection, schema: str) -> dict[str, list[str]]
         drift.setdefault(str(agreement_uuid), []).append(EXTRA_ROWS)
 
     return dict(sorted(drift.items()))
+
+
+def delete_wrong_agreement_rows(conn: Connection, schema: str) -> int:
+    """Delete search and label rows that name another agreement than their section does.
+
+    A refresh deletes by agreement. Such a row would survive the refresh of the right
+    agreement, and the insert would then fail on the primary key.
+    """
+    sections_table = qualified_table(schema, "sections")
+    deleted = 0
+    for table_name in ("latest_sections_search_standard_ids", "latest_sections_search"):
+        table = qualified_table(schema, table_name)
+        result = conn.execute(
+            text(
+                f"""
+                DELETE FROM {table}
+                WHERE EXISTS (
+                    SELECT 1
+                    FROM {sections_table} s
+                    WHERE s.section_uuid = {table}.section_uuid
+                      AND s.agreement_uuid <> {table}.agreement_uuid
+                )
+                """
+            )
+        )
+        deleted = int(result.rowcount or 0)
+    return deleted
 
 
 def _differs_expression(dialect_name: str, left: str, right: str) -> str:
