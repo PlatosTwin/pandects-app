@@ -466,6 +466,43 @@ it("discards a Favorites draft that the star editor shows on Cancel, and retires
   expect(api.patchFavorite).toHaveBeenCalledExactlyOnceWith("f", { note: "Final note", base_note: existing.note });
 });
 
+const notFound = (name: string) => new ApiError({ message: `${name} not found.`, status: 404 });
+
+it("saves the rest of the tag changes after another session removed a chosen tag and a removed one", async () => {
+  const other: favoritesApi.FavoriteTag = { id: "o", name: "Other", color: "green" };
+  api.listTags.mockResolvedValueOnce([...existing.tags, review, other]).mockResolvedValueOnce([other]);
+  api.bulkUpdateFavoriteTags.mockRejectedValueOnce(notFound("Tag"));
+  show();
+  editStar();
+  fireEvent.click(await screen.findByLabelText("Remove tag Compare"));
+  fireEvent.click(screen.getByRole("button", { name: "Add tags" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+  fireEvent.click(screen.getByRole("button", { name: "Other" }));
+  fireEvent.click(screen.getByText("Save"));
+  await waitFor(() => expect(screen.queryByLabelText("Remove tag Review")).toBeNull());
+  fireEvent.click(screen.getByText("Save"));
+  await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Saved" })));
+  expect(api.bulkUpdateFavoriteTags.mock.calls).toEqual([[["f"], ["r", "o"], "add"], [["f"], ["o"], "add"]]);
+});
+
+it("goes back to the saved project after another session removed the chosen one", async () => {
+  const project = { id: "p", name: "Work", color: "blue", sort_order: 0, is_default: true, created_at: null } as const;
+  api.listFavoriteProjects.mockResolvedValueOnce([project, { ...project, id: "old", name: "Old" }]).mockResolvedValueOnce([project]);
+  api.patchFavorite.mockRejectedValueOnce(notFound("Project"));
+  show();
+  editStar();
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+  const choice = await screen.findByLabelText("Favorite project");
+  await waitFor(() => expect(choice).toHaveProperty("disabled", false));
+  fireEvent.keyDown(choice, { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("option", { name: "Old" }));
+  fireEvent.click(screen.getByText("Save"));
+  await waitFor(() => expect(choice.textContent).toBe("Work"));
+  fireEvent.click(screen.getByText("Save"));
+  await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Saved" })));
+  expect(api.patchFavorite).toHaveBeenCalledOnce();
+});
+
 it("does not send a note again from Favorites after the item was removed", async () => {
   showBothEditors();
   api.patchFavorite.mockRejectedValue(new ApiError({ message: "Favorite not found.", status: 404 }));
