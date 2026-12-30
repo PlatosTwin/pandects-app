@@ -7,9 +7,9 @@ The dataset is a clean, isolated artifact with two parts:
   orientation-insensitive pair id, both sides' agreement metadata frozen at
   adjudication time, the label, and adjudication provenance.
 - ``pdx.dedupe_eval_documents`` (local-only table): the full page text of every
-  agreement referenced by labels.json, collected once on 2026-08-05. 187 of the
-  418 texts belong to agreements that were later deleted as duplicates, so the
-  table cannot be rebuilt from ``pdx.pages``. If it is lost, load the saved copy
+  agreement referenced by labels.json, collected once on 2026-08-05. Many of
+  the 418 texts, including all 187 labeled duplicates, are no longer in
+  ``pdx.pages``, so the table cannot be rebuilt from it. If it is lost, load the saved copy
   (see "Duplicate-detection eval" in ``etl/README.md``). The committed manifest
   ``etl/data/dedupe_eval/corpus_manifest.json`` (uuid -> sha256) lets consumers
   detect a missing or drifted corpus and fail loudly.
