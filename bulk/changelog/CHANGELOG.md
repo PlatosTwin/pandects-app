@@ -11,11 +11,11 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-129 changes: 2 breaking, 56 notable, 71 minor.
+130 changes: 2 breaking, 56 notable, 72 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Schema | – | – | 1 | 1 |
+| Schema | – | – | 2 | 2 |
 | Data | – | 2 | – | 2 |
 | API | 1 | 22 | 23 | 46 |
 | MCP | 1 | 24 | 33 | 58 |
@@ -298,13 +298,19 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (71)
+### Minor (72)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
   section_taxonomy_labels has two new columns. model is the exact ID of the AI model that made the label. fixed_by is the model whose review changed or added it, and is NULL for the other labels. When a review changed the concept, fixed_by chose the current one and model still names the first reader. The labels themselves did not change.
 
   **Tables:** `section_taxonomy_labels`
+
+- **Schema:** A citation in metadata_sources can have no quote, and new ones say whether the quote was checked.
+
+  In agreements.metadata_sources, a citation can now have no excerpt. The link still supports the value. New citations have quote_check: exact when the quote was found word for word in the saved text of the agreement, or no saved copy when the source was not saved and the quote was not checked.
+
+  **Tables:** `agreements`
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
