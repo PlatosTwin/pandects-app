@@ -3,6 +3,7 @@ import { lazy, Suspense, useId, useMemo, useState } from "react";
 import { PageShell } from "@/components/PageShell";
 import { ChartDataTable } from "@/components/ChartDataTable";
 import { ChartPanel } from "@/components/ChartPanel";
+import { PublishedFiguresNote } from "@/components/PublishedFiguresNote";
 import { EmptyState, ErrorState } from "@/components/StateMessage";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -314,7 +315,7 @@ function LeaderboardsSkeleton() {
 
 export default function Leaderboards() {
   const { data: live, isLoading: pending, error, apiError, refetch } = useCounselLeaderboards();
-  const data = live ?? (pending ? forPublishedRelease(figures) : undefined);
+  const data = live ?? forPublishedRelease(figures);
   const loading = pending && !data;
 
   return (
@@ -332,17 +333,18 @@ export default function Leaderboards() {
       <div className="space-y-8">
         {loading ? <LeaderboardsSkeleton /> : null}
 
-        {!loading && error ? <ErrorState error={apiError ?? error} onRetry={() => void refetch()} /> : null}
+        {error && !data ? <ErrorState error={apiError ?? error} onRetry={() => void refetch()} /> : null}
+        {error && data && !live ? <PublishedFiguresNote /> : null}
 
-        {!loading && !error && data ? (
+        {data ? (
           <>
             <LeaderboardSection
-              title="Buy-Side Counsel"
+              title="Buy-side counsel"
               description="The top law firms that advised acquirers."
               side={data.buy_side}
             />
             <LeaderboardSection
-              title="Sell-Side Counsel"
+              title="Sell-side counsel"
               description="The top law firms that advised targets."
               side={data.sell_side}
             />

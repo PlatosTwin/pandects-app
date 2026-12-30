@@ -5,7 +5,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <div class="mx-auto max-w-[1008px]">
 <header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
 <div class="min-w-0">
-<h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground">Sources &amp; Methods</h1>
+<h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground">Sources &amp; methods</h1>
 </div>
 </header>
 <div class="lg:grid lg:grid-cols-[240px_minmax(0,720px)] lg:gap-12 print:block">
@@ -22,22 +22,22 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <a href="#gaps-and-callouts" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-3 border-transparent text-muted-foreground hover:border-border hover:text-foreground">Coverage and limitations</a>
 </li>
 <li>
-<a href="#data-pipeline-architecture" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-3 border-transparent text-muted-foreground hover:border-border hover:text-foreground">Pipeline Architecture</a>
+<a href="#data-pipeline-architecture" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-3 border-transparent text-muted-foreground hover:border-border hover:text-foreground">Pipeline architecture</a>
 </li>
 <li>
 <a href="#validations" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-3 border-transparent text-muted-foreground hover:border-border hover:text-foreground">Validations</a>
 </li>
 <li>
-<a href="#ml-models" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-3 border-transparent text-muted-foreground hover:border-border hover:text-foreground">ML Models</a>
+<a href="#ml-models" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-3 border-transparent text-muted-foreground hover:border-border hover:text-foreground">ML models</a>
 </li>
 <li>
-<a href="#exhibit-model" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-6 border-transparent text-muted-foreground hover:border-border hover:text-foreground">Exhibit Model</a>
+<a href="#exhibit-model" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-6 border-transparent text-muted-foreground hover:border-border hover:text-foreground">Exhibit model</a>
 </li>
 <li>
-<a href="#page-classifier-model" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-6 border-transparent text-muted-foreground hover:border-border hover:text-foreground">Page Classifier Model</a>
+<a href="#page-classifier-model" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-6 border-transparent text-muted-foreground hover:border-border hover:text-foreground">Page classifier model</a>
 </li>
 <li>
-<a href="#tagging-model" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-6 border-transparent text-muted-foreground hover:border-border hover:text-foreground">Tagging Model</a>
+<a href="#tagging-model" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-6 border-transparent text-muted-foreground hover:border-border hover:text-foreground">Tagging model</a>
 </li>
 </ul>
 </div>
@@ -78,7 +78,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </div>
 </dl>
 <p class="prose-copy">Changes in agreement counts and prices around 2021 can reflect the change in selection. For an exact breakdown, use <code>agreements.source</code> in the <a class="text-primary underline underline-offset-2" href="/bulk-data" data-discover="true">bulk data</a> to distinguish <code>dma</code> from <code>edgar</code>.</p>
-<p class="prose-copy">The <a class="text-primary underline underline-offset-2" href="/agreement-index" data-discover="true">Agreement Index</a> shows coverage by filing year and processing status. Record the release version you use. Later releases can add older filings, correct metadata, or change labels. See the <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="http://localhost:3001/docs/guides/changelog">dataset changelog<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<p class="prose-copy">The <a class="text-primary underline underline-offset-2" href="/agreement-index" data-discover="true">Agreement index</a> shows coverage by filing year and processing status. Record the release version you use. Later releases can add older filings, correct metadata, or change labels. See the <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="http://localhost:3001/docs/guides/changelog">dataset changelog<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
 <path d="M7 17 17 7">
@@ -120,7 +120,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <section id="data-pipeline-architecture" class="scroll-mt-32 space-y-4" aria-labelledby="data-pipeline-architecture-heading">
 <div class="flex items-center gap-3">
 <div class="min-w-0">
-<h2 id="data-pipeline-architecture-heading" class="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground">Pipeline Architecture</h2>
+<h2 id="data-pipeline-architecture-heading" class="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground">Pipeline architecture</h2>
 </div>
 </div>
 <p class="prose-copy">We use <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2 hover:underline" href="https://dagster.io/">Dagster<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
@@ -151,7 +151,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <div class="min-w-0 space-y-2 wrap-anywhere">
 <div class="flex flex-wrap items-center gap-2">
 <span class="font-mono text-sm font-semibold text-foreground">Ingestion</span>
-<a href="#exhibit-model" class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground hover:border-primary/40">Exhibit Model</a>
+<a href="#exhibit-model" class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground hover:border-primary/40">Exhibit model</a>
 </div>
 <p class="text-sm prose-copy">We score candidate exhibits and record their EDGAR links. We check eligibility and possible duplicates before processing the text.</p>
 </div>
@@ -165,7 +165,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <button type="button" aria-label="Why we split and classify pages" class="tooltip-help-trigger-compact">?</button>
 <span data-mock="tooltip-content">Page breaks give us natural boundaries for the tagging model. Page labels help keep headings in the table of contents or an attached form out of the body text.</span>
 </span>
-<a href="#page-classifier-model" class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground hover:border-primary/40">Page Classifier Model</a>
+<a href="#page-classifier-model" class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground hover:border-primary/40">Page classifier model</a>
 </div>
 <p class="text-sm prose-copy">We split the exhibit into pages, remove HTML markup, and classify each page as <span class="font-mono text-xs text-foreground">front_matter</span>, <span class="font-mono text-xs text-foreground">toc</span>, <span class="font-mono text-xs text-foreground">body</span>, <span class="font-mono text-xs text-foreground">sig</span>, or <span class="font-mono text-xs text-foreground">back_matter</span>.</p>
 <div class="rounded-lg bg-muted p-4">
@@ -182,7 +182,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </p>
 </div>
 <div>
-<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-2">After<span class="inline-flex items-center rounded-full border py-0.5 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 font-mono font-normal text-[10px] text-muted-foreground">Plain Text</span>
+<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-2">After<span class="inline-flex items-center rounded-full border py-0.5 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 font-mono font-normal text-[10px] text-muted-foreground">Plain text</span>
 </p>
 <p class="mt-2 text-sm text-foreground">ARTICLE 2<br/>
 <br/>THE ARRANGEMENT<br/>
@@ -198,13 +198,13 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <div class="min-w-0 space-y-3 wrap-anywhere">
 <div class="flex flex-wrap items-center gap-2">
 <span class="font-mono text-sm font-semibold text-foreground">Tagging</span>
-<a href="#tagging-model" class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground hover:border-primary/40">Tagging Model</a>
+<a href="#tagging-model" class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground hover:border-primary/40">Tagging model</a>
 </div>
 <p class="text-sm prose-copy">We apply the tagging model to <span class="font-mono text-xs text-foreground">body</span> pages, marking articles, sections, and page numbers.</p>
 <div class="rounded-lg bg-muted p-4">
 <div class="grid gap-4 md:grid-cols-2">
 <div>
-<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-2">Before<span class="inline-flex items-center rounded-full border py-0.5 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 font-mono font-normal text-[10px] text-muted-foreground">Plain Text</span>
+<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-2">Before<span class="inline-flex items-center rounded-full border py-0.5 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 font-mono font-normal text-[10px] text-muted-foreground">Plain text</span>
 </p>
 <p class="mt-2 text-sm prose-copy">ARTICLE 2<br/>
 <br/>THE ARRANGEMENT<br/>
@@ -212,7 +212,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <br/>The Company, the Parent and the Purchaser agree that the Arrangement will be implemented…</p>
 </div>
 <div>
-<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-2">After<span class="inline-flex items-center rounded-full border py-0.5 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 font-mono font-normal text-[10px] text-muted-foreground">Tagged Text</span>
+<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-2">After<span class="inline-flex items-center rounded-full border py-0.5 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 font-mono font-normal text-[10px] text-muted-foreground">Tagged text</span>
 </p>
 <p class="mt-2 text-xs font-mono text-foreground">
 <span class="rounded-sm bg-warning/10 px-1 text-[hsl(30_90%_30%)] dark:text-warning">&lt;article&gt;</span>ARTICLE 2<br/>
@@ -230,7 +230,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <li class="relative flex gap-3 sm:gap-4">
 <div class="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-sm font-medium text-primary">4</div>
 <div class="min-w-0 space-y-3 wrap-anywhere">
-<div class="font-mono text-sm font-semibold text-foreground">XML Generation</div>
+<div class="font-mono text-sm font-semibold text-foreground">XML generation</div>
 <p class="text-sm prose-copy">We build the agreement XML from the tagged body and keep other material, such as signatures and appendices, in separate elements. We check the document structure before extracting sections.</p>
 </div>
 </li>
@@ -238,7 +238,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <div class="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-sm font-medium text-primary">5</div>
 <div class="min-w-0 space-y-3 wrap-anywhere">
 <div class="flex flex-wrap items-center gap-2">
-<span class="font-mono text-sm font-semibold text-foreground">Review and Section Extraction</span>
+<span class="font-mono text-sm font-semibold text-foreground">Review and section extraction</span>
 </div>
 <p class="text-sm prose-copy">Failed checks trigger a review. We extract sections from the body of the latest verified XML and build the search and reader indexes.</p>
 </div>
@@ -289,7 +289,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <section id="ml-models" class="scroll-mt-32 space-y-4" aria-labelledby="ml-models-heading">
 <div class="flex items-center gap-3">
 <div class="min-w-0">
-<h2 id="ml-models-heading" class="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground">ML Models</h2>
+<h2 id="ml-models-heading" class="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground">ML models</h2>
 </div>
 </div>
 <p class="prose-copy">We evaluate exhibit selection, page classification, and tagging separately. Each score describes one step. Overall coverage also depends on which filings we screen and which documents we can process. The <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="https://github.com/PlatosTwin/pandects-app/tree/main/etl/src/etl/models/">model code<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
@@ -301,7 +301,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <span class="sr-only"> (opens in a new tab)</span>
 </a> is on GitHub.</p>
 <div id="exhibit-model" class="scroll-mt-32 pt-2 space-y-4">
-<h3 class="text-lg font-[550] tracking-tight text-foreground">Exhibit Model</h3>
+<h3 class="text-lg font-[550] tracking-tight text-foreground">Exhibit model</h3>
 <div class="prose-copy">We start with the <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data">SEC’s daily indexes<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
@@ -332,7 +332,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </div>
 </div>
 <div id="page-classifier-model" class="scroll-mt-32 pt-2 space-y-4">
-<h3 class="text-lg font-[550] tracking-tight text-foreground">Page Classifier Model</h3>
+<h3 class="text-lg font-[550] tracking-tight text-foreground">Page classifier model</h3>
 <div class="prose-copy">A conditional random field (CRF) predicts a sequence of page labels for each agreement. It uses page position, headings, signature lines, and other text features, together with judgments from the Jev model by <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="https://typesafe.ai/">TypeSafe<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
@@ -366,7 +366,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </div>
 </div>
 <div id="tagging-model" class="scroll-mt-32 pt-2 space-y-4">
-<h3 class="text-lg font-[550] tracking-tight text-foreground">Tagging Model</h3>
+<h3 class="text-lg font-[550] tracking-tight text-foreground">Tagging model</h3>
 <div class="prose-copy">We fine-tuned <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="https://huggingface.co/blog/modernbert">ModernBERT-base<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>

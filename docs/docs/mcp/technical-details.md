@@ -1,7 +1,7 @@
 ---
 id: technical-details
 title: Pandects MCP tools and technical reference
-sidebar_label: Technical Details
+sidebar_label: Technical details
 description: Choose a Pandects MCP tool, filter SEC filings, interpret counts, and troubleshoot OAuth or JSON-RPC errors.
 sidebar_position: 3
 ---
@@ -43,7 +43,7 @@ For a long list, pass `"fields": ["pandects_url", "url"]` to `search_agreements`
 | Page through a filtered set | `list_agreements` | Pass `next_cursor` back as `cursor`. Keep the same filters and sort order. |
 | Read one agreement | `get_agreement` | Supply `agreement_uuid` for metadata, including canonical counsel names by side. Add `include_sources: true` to also get the sources recorded for the deal details: a link, its date, and supporting text. The text can be shortened or paraphrased, so check it against the link before you quote it. `uncited_fields` lists the deal details that have a value but no source. Add `include_xml: true` to request the document. For a redacted document, pass the section ID from search as `focus_section_uuid`. This also works for text indexed under an article ID. |
 | Read several agreements | `get_agreements_batch` | Pass up to 25 IDs in `agreement_uuids` for the same metadata in one call. |
-| Find valid filter values | `list_filter_options` | Request just the groups you need, e.g. `{"fields":["target_industries"]}`. Use the returned codes in `target_industry`. |
+| Find valid filter values | `list_filter_options` | Request just the groups you need, e.g. `{"fields":["target_industries"]}`. Use the returned codes in `target_industry`. Without `fields`, the company and law firm lists are left out, and `omitted_fields` gives the size of each. If a filter value matches nothing, `interpretation.notes` in the search result names it. |
 | Resolve a firm or industry | `get_counsel_catalog`, `get_naics_catalog` | Look up canonical counsel names and industry codes before filtering. |
 
 `year`, `year_min`, and `year_max` refer to SEC filing years. To filter by deal value, pass an array of price buckets such as `["1B - 2B", "2B - 5B"]` to `transaction_price_total`.
@@ -87,10 +87,10 @@ To find sandbagging language, try `{"text_query":"sandbag*","text_match_mode":"a
 
 With `text_query`, page 100 is the last page you can request. For larger searches, split the results by filing date. For example, `"filed_after": "2024-01-01"` and `"filed_before": "2024-04-01"` cover January through March. The first date is inclusive and the second is exclusive. Without `text_query`, the largest `page` value is 10,000,000.
 
-- **Wording.** Choose `phrase`, `all_terms`, or `any_terms`. A trailing asterisk matches a word prefix, as in `sandbag*`. Set `include_snippet` to `true` for excerpts centered on a match. The `matched_terms` field preserves the source wording, even when a printed ligature matches two letters. For example, `sandbag*` can return `sandbagging`. Set `snippet_focus_terms` to center excerpts on other terms without changing which sections match. With explicit focus terms, `matched_terms` returns the requested terms found in the section, spelled as you supplied them.
+- **Wording.** `text_query` searches section bodies, not headings. Choose `phrase`, `all_terms`, or `any_terms`. A trailing asterisk matches a word prefix, as in `sandbag*`. Set `include_snippet` to `true` for excerpts centered on a match. The `matched_terms` field preserves the source wording, even when a printed ligature matches two letters. For example, `sandbag*` can return `sandbagging`. Set `snippet_focus_terms` to center excerpts on other terms without changing which sections match. With explicit focus terms, `matched_terms` returns the requested terms found in the section, spelled as you supplied them.
 - **Apostrophes.** Straight and curly apostrophes match as written. In `all_terms` and `any_terms`, each word needs an indexed part. Use `phrase` with another indexed word for short contractions such as `it's`.
-- **Concepts.** Use `suggest_clause_families` to map a description to candidate IDs and `get_clause_taxonomy` to inspect the hierarchy. Check `coverage` and each match’s `fit` before passing a `standard_id` array to a search. Taxonomy filters only find labeled records. Check `interpretation.unrecognized_standard_ids` if an old query stops working. An unrecognized ID stays in the filter. If none of the supplied IDs match, the search returns no rows.
-- **Context.** Browse headings with `list_agreement_sections` or `list_agreement_sections_batch`. Both lists use the same current XML as section retrieval and break ties by section UUID. A `standard_id` filter matches the labels on those sections, even if the search index is still updating. Fetch one complete section with `get_section` or several with `get_sections_batch`. Check `sections_truncated` for outlines and `xml_truncated` for section text.
+- **Concepts.** Use `suggest_clause_families` to map a description to candidate IDs and `get_clause_taxonomy` to inspect the hierarchy. Check `coverage` and each match’s `fit` before passing a `standard_id` array to a search. Taxonomy filters only find labeled records. Check `interpretation.unrecognized_standard_ids` if an old query stops working. An unrecognized ID stays in the filter. If none of the supplied IDs match, the search returns no rows. Only part of the agreements have labels, so an empty result does not prove that a clause is absent.
+- **Context.** Browse headings with `list_agreement_sections` or `list_agreement_sections_batch`. Both lists use the same current XML as section retrieval and break ties by section UUID. A `standard_id` filter matches the labels on those sections, even if the search index is still updating. With this filter, `interpretation` carries the label coverage note and any unrecognized IDs. Fetch one complete section with `get_section` or several with `get_sections_batch`. Check `sections_truncated` for outlines and `xml_truncated` for section text.
 - **Excerpts.** For known IDs use `get_section_snippet` or `get_section_snippets_batch`. During search, `include_snippet: true` already returns excerpts.
 - **Amounts.** `monetary_values` lists up to 20 distinct dollar expressions detected in the section. It preserves currency prefixes, scale markers, and leading decimals, including `C$5 million`, `US$5 million`, `Cdn.$1.25 million`, `$1.25mn`, and `$.50 million`. A range with one scale, such as `$20–30 million`, is one expression. In `$500,000, 100,000 cash-settled awards`, only `$500,000` is a dollar amount. The flag `monetary_values_truncated` tells you whether the cap omitted matches. Check each amount against the section, especially where a line break might look like a list separator.
 - **Batch requests.** Send up to 10 IDs for full sections or 20 for snippets or agreement outlines. Batch tools count repeated IDs once, in request order. UUIDs and 16-digit hexadecimal section IDs ignore letter case.
@@ -139,7 +139,7 @@ For **distinct agreements**, request `count_mode: "exact"` and read `total_agree
 
 ## Research prompts
 
-Use `prompts/list` to see the available arguments and `prompts/get` to load a research plan. Your client runs the searches.
+Use `prompts/list` to see the available arguments and `prompts/get` to load a research plan. A missing required argument returns error `-32602`. Your client runs the searches.
 
 - **Compare agreements** with `compare_agreements`. Supply two agreement UUIDs or party names. For a name, check the parties, filing date, and returned `url` before using the UUID. An SEC link can confirm a match. The tools have no URL filter.
 - **Survey clause wording** with `clause_family_survey`. To count agreements with any M&A label, pass every top-level `id` from `get_clause_taxonomy` in the `standard_id` array of `search_agreements`. Use its `total_count` as the denominator. Apply the same agreement filters to `search_sections` with the selected labels. Count each agreement once per variant across all pages. Skip percentages if the denominator is zero or the review is incomplete. A text search without labels can find unlabeled agreements, so use those hits only as examples.
@@ -163,9 +163,9 @@ For a verified release, Pandects reuses section totals and lists of industry cod
 | `sections` | Indexed sections available through `search_sections`. |
 | `pages` | Pages across eligible ingested filings, including those without verified current XML. Invalid filings and unverified gated agreements are excluded. |
 
-The page and agreement counts cover different populations. Dividing them would give a misleading average. The [Agreement Index](https://pandects.org/agreement-index) distinguishes searchable and ingested agreements. Use `get_agreement_trends` for aggregate analysis.
+The page and agreement counts cover different populations. Dividing them would give a misleading average. The [Agreement index](https://pandects.org/agreement-index) distinguishes searchable and ingested agreements. Use `get_agreement_trends` for aggregate analysis.
 
-`get_agreement_trends` groups industries by name. For example, NAICS codes 22 and 221 both appear as Utilities. Their agreement counts and reported values add together within each year and each target and acquirer pairing. If a code has no entry in the catalog, Pandects uses its two-digit sector. If the sector is also missing, the report keeps the original code.
+Without `sections`, `get_agreement_trends` returns `ownership`, and `omitted_sections` gives the number of rows in the other sections. The tool groups industries by name. For example, NAICS codes 22 and 221 both appear as Utilities. Their agreement counts and reported values add together within each year and each target and acquirer pairing. If a code has no entry in the catalog, Pandects uses its two-digit sector. If the sector is also missing, the report keeps the original code.
 
 ## Authentication
 

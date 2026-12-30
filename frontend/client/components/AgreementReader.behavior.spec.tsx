@@ -1519,7 +1519,7 @@ describe("AgreementReader cross-references", () => {
     await waitFor(() => expect(document.activeElement?.getAttribute("data-section-uuid")).toBe("s52"));
     const other = document.querySelector<HTMLElement>('[data-xref-index="0"]')!;
     await act(async () => other.focus());
-    fireEvent.click(screen.getByRole("button", { name: "Back to Table of Contents" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Table of contents" }));
     await waitFor(() => expect(seen.location?.hash).toBe(""));
     expect(document.activeElement === other).toBe(true);
   });
@@ -2263,7 +2263,7 @@ describe("AgreementReader reading tools", () => {
     renderReader("/agreements/A", "s52");
     await documentRendered();
     const panel = within(screen.getByRole("complementary", { name: "Contents" }));
-    const front = { name: "Go to section: Front Matter" };
+    const front = { name: "Go to section: Front matter" };
     expect(panel.getByRole("button", front)).toBeTruthy();
     fireEvent.keyDown(window, { key: "f", ctrlKey: true });
     const input = await screen.findByRole("searchbox", { name: "Find in agreement" });
@@ -2343,7 +2343,7 @@ describe("AgreementReader reading tools", () => {
     await toggleBodyOnly();
     fireEvent.click(screen.getByRole("button", { name: "Contents" }));
     const sheet = within(await screen.findByRole("dialog", { name: "Contents" }));
-    expect(sheet.queryByRole("button", { name: "Go to section: Front Matter" })).toBeNull();
+    expect(sheet.queryByRole("button", { name: "Go to section: Front matter" })).toBeNull();
     fireEvent.click(sheet.getByRole("button", { name: "Go to section: Section 5.3 Access" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Contents" })).toBeNull());
     expect(scrollTops().at(-1)).toBe(TOPS.s53 - LANDING_OFFSET);

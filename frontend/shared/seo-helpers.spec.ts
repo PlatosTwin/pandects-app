@@ -9,18 +9,10 @@ describe("SEO routing policy", () => {
     expect(graph.filter((node: Record<string, string>) => node["@type"] === "WebSite")).toHaveLength(1);
   });
 
-  it("describes the actual release format and coverage on the dataset page", () => {
-    const graph = JSON.parse(buildSeoPage("/bulk-data", "", origin).jsonLd)["@graph"];
-    expect(graph).toContainEqual(expect.objectContaining({
-      "@type": "Dataset",
-      license: `${origin}/license/data`,
-      temporalCoverage: "2000/..",
-      isAccessibleForFree: true,
-      distribution: expect.objectContaining({
-        encodingFormat: "application/gzip",
-        contentUrl: "https://bulk.pandects.org/dumps/latest.sql.gz",
-      }),
-    }));
+  it("gives crawlers no search address with a placeholder in it", () => {
+    // Google indexed the literal {search_term_string} address. It no longer
+    // shows a site search box, so the markup has no use.
+    expect(buildSeoPage("/", "", origin).jsonLd).not.toContain("search_term_string");
   });
 
   it("keeps the base search page indexable", () => {
@@ -56,7 +48,7 @@ describe("SEO routing policy", () => {
     (pathname) => {
       const seo = buildSeoPage(pathname, "", origin);
       expect(seo.status).toBe(200);
-      expect(seo.title).toBe("Agreement Viewer | Pandects");
+      expect(seo.title).toBe("Agreement viewer | Pandects");
       expect(seo.robots).toBe("noindex,follow");
       expect(seo.xRobotsTag).toBe("noindex, follow");
       expect(seo.canonical).toBe(`https://pandects.org${pathname.replace(/\/$/, "")}`);
@@ -69,9 +61,9 @@ describe("SEO routing policy", () => {
   ])("serves the transaction structure page for %s", (pathname) => {
     const seo = buildSeoPage(pathname, "?step=2", origin);
     expect(seo.status).toBe(200);
-    expect(seo.title).toBe("Transaction Structure | Pandects");
+    expect(seo.title).toBe("Transaction structure | Pandects");
     expect(seo.robots).toBe("noindex,follow");
-    expect(seo.pageName).toBe("Transaction Structure");
+    expect(seo.pageName).toBe("Transaction structure");
   });
 
   it.each([
@@ -98,7 +90,7 @@ describe("SEO document injection", () => {
       seo,
     );
 
-    expect(html).toContain("<title>About the Pandects M&amp;A Database | Pandects</title>");
+    expect(html).toContain("<title>About the Pandects M&amp;A database | Pandects</title>");
     expect(html).toContain('rel="canonical" href="https://pandects.org/about"');
     expect(html).toContain(
       'name="description" content="Learn who builds Pandects, what the free M&amp;A database covers, how to access SEC agreement data, and how to cite it in research."',

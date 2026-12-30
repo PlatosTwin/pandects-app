@@ -89,11 +89,11 @@ interface XMLRendererProps {
 const EMPTY_SET: ReadonlySet<string> = new Set<string>();
 
 const AGREEMENT_REGION_LABELS = new Map([
-  ["frontMatter", "Front Matter"],
-  ["tableOfContents", "Table of Contents"],
+  ["frontMatter", "Front matter"],
+  ["tableOfContents", "Table of contents"],
   ["body", "Body"],
-  ["sigPages", "Signature Pages"],
-  ["backMatter", "Back Matter"],
+  ["sigPages", "Signature pages"],
+  ["backMatter", "Back matter"],
 ]);
 
 // Props shared by every node in the tree. `meta` is recreated only when the

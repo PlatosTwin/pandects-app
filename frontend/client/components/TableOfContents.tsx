@@ -21,7 +21,7 @@ interface TableOfContentsProps {
   onAnchorClick?: (anchorId: string) => void;
   className?: string;
   scrollable?: boolean;
-  /** Render the "Table of Contents" heading (off when a panel supplies its own). */
+  /** Render the "Table of contents" heading (off when a panel supplies its own). */
   showTitle?: boolean;
   /**
    * When set, only these sections (and the articles that contain them) are
@@ -64,11 +64,11 @@ function collectExpandableIds(items: TOCItem[], into: Set<string>): Set<string> 
 }
 
 const REGION_ITEMS: Array<{ tagName: string; title: string }> = [
-  { tagName: "frontMatter", title: "Front Matter" },
-  { tagName: "tableOfContents", title: "Table of Contents" },
+  { tagName: "frontMatter", title: "Front matter" },
+  { tagName: "tableOfContents", title: "Table of contents" },
   { tagName: "body", title: "Body" },
-  { tagName: "sigPages", title: "Signature Pages" },
-  { tagName: "backMatter", title: "Back Matter" },
+  { tagName: "sigPages", title: "Signature pages" },
+  { tagName: "backMatter", title: "Back matter" },
 ];
 
 const outlineRow =
@@ -383,7 +383,7 @@ export function TableOfContents({
       <div className={showTitle ? "p-4" : "px-2 pb-4"}>
         {showTitle ? (
           <h2 className="mb-3 text-sm font-medium text-foreground">
-            Table of Contents
+            Table of contents
           </h2>
         ) : null}
         <nav className="reader-outline" aria-label="Agreement table of contents">

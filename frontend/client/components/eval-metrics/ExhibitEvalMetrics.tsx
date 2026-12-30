@@ -17,7 +17,7 @@ export function ExhibitEvalMetrics({ data }: ExhibitEvalMetricsProps) {
   const { summary, confusionMatrix } = data;
 
   return (
-    <EvalModelCard badge="Binary Classifier" title="Model Metrics">
+    <EvalModelCard badge="Binary classifier" title="Model metrics">
       <div className="grid gap-6 lg:grid-cols-2">
         <EvalSummaryGrid
           columnsClassName="sm:grid-cols-2 lg:grid-cols-5"

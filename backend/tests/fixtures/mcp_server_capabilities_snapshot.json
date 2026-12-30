@@ -2506,7 +2506,7 @@
               "string",
               "null"
             ],
-            "description": "Literal section-text query that ignores case and accents (maximum 256 characters and 24 terms). Append `*` only to the end of a word for prefix matching; at most four prefix terms are allowed and each prefix stem must contain at least three characters. Boolean punctuation is treated as a separator.",
+            "description": "Literal section-text query that ignores case and accents (maximum 256 characters and 24 terms). It searches the body of a section, not its heading. Append `*` only to the end of a word for prefix matching; at most four prefix terms are allowed and each prefix stem must contain at least three characters. Boolean punctuation is treated as a separator.",
             "example": "material adverse effect",
             "maxLength": 256,
             "examples": [
@@ -4368,6 +4368,27 @@
               "string",
               "null"
             ]
+          },
+          "interpretation": {
+            "additionalProperties": false,
+            "properties": {
+              "notes": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "unrecognized_standard_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "notes"
+            ],
+            "type": "object"
           }
         },
         "additionalProperties": true,
@@ -4468,7 +4489,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000,
-            "description": "Maximum sections returned per agreement (1-1000, default 200). Agreements run up to 530 sections, so 20 of them uncapped is several thousand rows in one response. `sections_truncated` and `matched_section_count` report when the cap bit; use list_agreement_sections to page through a single long agreement."
+            "description": "Maximum sections returned per agreement (1-1000, default 200). An agreement can have several hundred sections, so 20 of them uncapped is several thousand rows in one response. `sections_truncated` and `matched_section_count` report when the cap bit; use list_agreement_sections to page through a single long agreement."
           }
         },
         "additionalProperties": false,
@@ -4605,11 +4626,16 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "unrecognized_standard_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               }
             },
             "additionalProperties": false,
             "required": [
-              "unresolved_agreement_uuids",
               "notes"
             ]
           }
@@ -5975,7 +6001,8 @@
                 "target_pes",
                 "acquirer_pes"
               ]
-            }
+            },
+            "description": "Groups to return. Omit for every group except the long name lists (targets, acquirers, target_counsels, acquirer_counsels), which you request by name."
           }
         },
         "additionalProperties": false
@@ -6202,6 +6229,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "omitted_fields": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Name lists that a call without fields leaves out, with the number of values in each.",
+            "type": "object"
           }
         },
         "additionalProperties": false,
@@ -8158,7 +8192,7 @@
                 "naics_catalog"
               ]
             },
-            "description": "Subset of trend sections to return. Valid values: ownership, target_industries, pairings, naics_catalog. Defaults to [ownership, target_industries]. pairings (every industry-by-industry cell) and naics_catalog (the full NAICS hierarchy) are large; request them explicitly, or call get_naics_catalog for the catalog."
+            "description": "Trend sections to return: ownership (the default), target_industries, pairings (every industry-by-industry cell), and naics_catalog (the full NAICS hierarchy, as in get_naics_catalog). target_industries and pairings have over a thousand rows of 100 to 200 characters each. Narrow target_industries with year_min and year_max."
           },
           "year_min": {
             "type": [
@@ -8491,6 +8525,13 @@
             "required": [
               "naics"
             ]
+          },
+          "omitted_sections": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Sections that a call without sections leaves out, with the number of rows in each.",
+            "type": "object"
           }
         },
         "additionalProperties": false,
@@ -8644,7 +8685,7 @@
     {
       "name": "discover agreements by counsel",
       "steps": [
-        "list_filter_options",
+        "get_counsel_catalog",
         "search_agreements",
         "get_agreement"
       ]

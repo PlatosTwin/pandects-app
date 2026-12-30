@@ -230,7 +230,7 @@ export function useReaderHistory({
               readerBack: from
                 ? outlineNodeName(from)
                 // An entry of the printed table of contents has no text anchor.
-                : source.closest("[data-outline-id]") ? "Table of Contents" : undefined,
+                : source.closest("[data-outline-id]") ? "Table of contents" : undefined,
             } satisfies ReaderHistoryState,
           },
         );

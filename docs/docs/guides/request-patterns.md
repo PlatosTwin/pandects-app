@@ -1,7 +1,7 @@
 ---
 id: request-patterns
 title: Search and retrieve agreements with the REST API
-sidebar_label: Request Patterns
+sidebar_label: Request patterns
 description: Filter M&A agreements by year and clause type, retrieve sections or agreement XML by UUID, and match the dump hash to a release.
 sidebar_position: 2
 ---
@@ -57,13 +57,15 @@ curl -G "https://api.pandects.org/v1/sections" \
 
 Read `xml`, `metadata.url`, and `metadata.filing_date` on each result. Agreement search returns `url` and `filing_date` directly and rejects the `metadata` parameter.
 
+`text_query` searches the body of a section, not its heading. A section titled “Governing Law” matches only if its body has those words too. To find a clause by its subject, use `standard_id`, which returns labeled agreements only.
+
 Both endpoints ignore case and accents: “Société Générale” and “societe generale” find the same sections. Letters such as “ø” and “æ” are separate letters. Choose a `text_match_mode` for the words in `text_query`.
 
 - `phrase` (default) matches consecutive words in order. Use it if you need the exact phrase “ticking fee.”
 - `all_terms` requires every word in the same section, in any order.
 - `any_terms` requires at least one word. It accepts up to eight terms.
 
-In the last two modes, each word needs an indexed part of at least three characters. Common words such as “the” are excluded from the index. For a prefix, type at least three characters before the final `*`, as in `sandbag*`.
+In the last two modes, each word needs an indexed part of at least three characters. Common words such as “the” are excluded from the index. For a prefix, type at least three characters before the final `*`, as in `sandbag*`. A prefix that also matches a common word, such as `wit*` for “with,” needs another word in the query, and `any_terms` refuses it.
 
 An internal apostrophe is part of the spelling. For example, `borrower's` requires a straight apostrophe. Use `borrower’s` for the curly form. A contraction such as `it's` has no indexed part, so search for it in a phrase such as `it's due`.
 

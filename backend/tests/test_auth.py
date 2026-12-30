@@ -4609,7 +4609,16 @@ class AuthFlowTests(AuthDbTestCase):
         self.assertEqual(locked.status_code, 429)
         self.assertIn("Retry-After", locked.headers)
         body = locked.get_json()
-        self.assertEqual(body.get("error"), "rate_limited")
+        self.assertEqual(
+            body,
+            {
+                "error": "rate_limited",
+                "message": (
+                    "Too many failed sign-in attempts for this account. "
+                    "Please try again in 15 minutes."
+                ),
+            },
+        )
 
         # A different email is untouched.
         self._create_local_user(
