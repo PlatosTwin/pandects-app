@@ -91,13 +91,23 @@ it("leaves a control alone when no bar covers it or the page cannot help", () =>
   expect(window.scrollBy).not.toHaveBeenCalled();
 });
 
+it("leaves the page where it is when a toast covers a control in a pinned bar", () => {
+  const bar = bottomBar(HEIGHT - 80, 60);
+  const button = place("button", { top: HEIGHT - 70, height: 30, left: 700, width: 100 }, { pinned: true, parent: bar });
+  place("li", { top: HEIGHT - 90, height: 80, left: 600, width: 400 }, { pinned: true, style: "position: fixed" });
+  tabTo(button);
+  for (let frame = 0; frame < 5; frame += 1) runFrame();
+  expect(window.scrollY).toBe(1000);
+  expect(vi.mocked(window.scrollBy).mock.calls.length).toBeLessThanOrEqual(2);
+});
+
 it("does not move back and forth between two bars that leave too little room", () => {
   const button = control(1100, 500);
   topBar(0, 300);
   bottomBar(600, 300);
-  let direction = 0;
+  let direction: number | null = 0;
   const places = Array.from({ length: 6 }, () => {
-    direction = scrollClearOfBars(button, direction);
+    direction = scrollClearOfBars(button, direction ?? 0);
     return window.scrollY;
   });
   expect(new Set(places).size).toBe(1);

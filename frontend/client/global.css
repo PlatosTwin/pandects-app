@@ -58,6 +58,11 @@
   :is([aria-checked='true'][role='radio'], [aria-selected='true'][role='tab'], [aria-pressed='true']) {
     border: 2px solid Highlight;
   }
+  /* A switch cuts off an outline outside its button. */
+  :is([role='radio'], [role='tab']):focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: -4px;
+  }
 }
 
 /* Give the ink a little room on each line without moving the surrounding text. */

@@ -52,15 +52,22 @@ function distanceToClear(control: Element) {
 /**
  * Scroll the page until no bar covers `control`. The next bar can lie behind the
  * first. Pass the returned direction to the next call: the page then never moves
- * back and forth when the control does not fit between two bars.
+ * back and forth when the control does not fit between two bars. Returns null
+ * when the control does not move with the page, as in a sticky bar under a toast.
  */
-export function scrollClearOfBars(control: Element, direction = 0) {
+export function scrollClearOfBars(control: Element, direction = 0): number | null {
   for (let bars = 0; bars < 4; bars += 1) {
     const top = distanceToClear(control);
     if (Math.abs(top) < 1 || top * direction < 0) break;
     const from = window.scrollY;
+    const before = control.getBoundingClientRect().top;
     window.scrollBy({ top, behavior: "instant" });
-    if (window.scrollY === from) break;
+    const scrolled = window.scrollY - from;
+    if (!scrolled) break;
+    if (Math.abs(control.getBoundingClientRect().top - before) < 1) {
+      window.scrollBy({ top: -scrolled, behavior: "instant" });
+      return null;
+    }
     direction = Math.sign(top);
   }
   return direction;
@@ -85,9 +92,9 @@ export function keepFocusClearOfBars() {
     cancelAnimationFrame(frame);
     if (!tabbed || !(target instanceof Element)) return;
     const until = performance.now() + SETTLE_MS;
-    let direction = 0;
+    let direction: number | null = 0;
     const check = () => {
-      if (!tabbed || document.activeElement !== target) return;
+      if (!tabbed || document.activeElement !== target || direction === null) return;
       direction = scrollClearOfBars(target, direction);
       if (performance.now() < until) frame = requestAnimationFrame(check);
     };
