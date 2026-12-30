@@ -305,7 +305,11 @@ def _price_params(
 
 
 def _cited_fields(tx_metadata_obj: dict[str, Any]) -> tuple[dict[str, Any], str | None, set[str]]:
-    """Check metadata_sources; return it, its notes and the fields its citations cover."""
+    """Check metadata_sources; return it, its notes and the fields its citations cover.
+
+    A stored citation can have no `excerpt`: a text that was no quotation was removed, and the
+    link still supports the value. `require_excerpts` refuses such a citation in a new answer.
+    """
     sources_obj = tx_metadata_obj.get("metadata_sources")
     if not isinstance(sources_obj, dict):
         raise TypeError("metadata_sources must be an object.")
@@ -338,7 +342,7 @@ def _cited_fields(tx_metadata_obj: dict[str, Any]) -> tuple[dict[str, Any], str 
             _ = _parse_optional_date_like(published_at, field_name="metadata_sources.citations[].published_at")
         if locator is not None and not isinstance(locator, str):
             raise TypeError("metadata_sources.citations[].locator must be a string or null.")
-        if not isinstance(excerpt, str) or not excerpt.strip():
+        if "excerpt" in c and (not isinstance(excerpt, str) or not excerpt.strip()):
             raise TypeError("metadata_sources.citations[].excerpt must be a non-empty string.")
         # Absent on citations stored before the pipeline recorded models.
         if "model" in c and (not isinstance(c["model"], str) or not c["model"].strip()):

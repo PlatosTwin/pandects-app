@@ -273,8 +273,24 @@ def stamp_citation_model(tx_metadata_obj: dict[str, Any], model: str) -> None:
             _ = citation.setdefault("model", model)
 
 
+def require_excerpts(tx_metadata_obj: dict[str, Any]) -> None:
+    """Refuse a new answer that has a citation without an `excerpt`.
+
+    Only a stored citation can lack one, so call this on the new answer before it is merged.
+    The update-params builder checks the excerpts that are present, and rejects malformed sources.
+    """
+    sources = tx_metadata_obj.get("metadata_sources")
+    citations = sources.get("citations") if isinstance(sources, dict) else None
+    for index, citation in enumerate(citations if isinstance(citations, list) else []):
+        if isinstance(citation, dict) and "excerpt" not in citation:
+            raise TypeError(f"metadata_sources.citations[{index}].excerpt must be a non-empty string.")
+
+
 def _citation_key(citation: dict[str, Any]) -> tuple[object, ...]:
-    """What makes two citations the same source. `model` is not part of it."""
+    """What makes two citations the same source. `model` and `quote_check` are not part of it.
+
+    A stored citation without an excerpt differs from a new one with a quote, so both are kept.
+    """
     return tuple(
         citation.get(name) for name in ("field", "url", "source_type", "published_at", "locator", "excerpt")
     )
@@ -405,6 +421,7 @@ def merge_retry_web_search_response(
     agreement: dict[str, Any],
     tx_metadata_obj: dict[str, Any],
 ) -> dict[str, Any]:
+    require_excerpts(tx_metadata_obj)
     retry_context = build_web_search_retry_context(agreement)
     if retry_context is None:
         return tx_metadata_obj
