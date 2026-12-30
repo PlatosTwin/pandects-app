@@ -27,7 +27,7 @@ import { errorMessage } from "@/lib/api/client";
 
 type AuthState =
   | { kind: "form" }
-  | { kind: "legal"; email: string }
+  | { kind: "legal"; email: string; documentsChanged?: boolean }
   | { kind: "verify"; email: string };
 
 function GoogleMark() {
@@ -72,6 +72,13 @@ function AccessForm({ signup }: { signup: boolean }) {
     () => new URLSearchParams(location.search).get("email") ?? "",
     [location.search],
   );
+  // The OAuth authorize route sends a signed-in person here with `terms` when
+  // the account has not accepted the current legal documents. Going back to
+  // `next` first would only return here.
+  const termsRequired = useMemo(
+    () => new URLSearchParams(location.search).get("terms") === "required",
+    [location.search],
+  );
   const [state, setState] = useState<AuthState>({ kind: "form" });
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
@@ -108,7 +115,13 @@ function AccessForm({ signup }: { signup: boolean }) {
     };
   }, []);
 
-  const useExistingSession = status === "authenticated" && !submitting &&
+  const legal =
+    state.kind === "legal"
+      ? state
+      : termsRequired && status === "authenticated" && user && state.kind === "form"
+        ? { email: user.email, documentsChanged: true }
+        : null;
+  const useExistingSession = status === "authenticated" && !submitting && !termsRequired &&
     (state.kind === "form" || state.email === user?.email);
   useEffect(() => {
     if (recovery || !useExistingSession || !nextPathRequiresDocumentNavigation(nextPath)) {
@@ -146,6 +159,7 @@ function AccessForm({ signup }: { signup: boolean }) {
         setState({
           kind: "legal",
           email: result.user.email,
+          documentsChanged: result.legal_documents_changed,
         });
         return;
       }
@@ -181,7 +195,7 @@ function AccessForm({ signup }: { signup: boolean }) {
   };
 
   const submitLegal = async () => {
-    if (state.kind !== "legal" || !legalCheckedAtMs) return;
+    if (!legal || !legalCheckedAtMs) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -192,7 +206,7 @@ function AccessForm({ signup }: { signup: boolean }) {
       if (result.status === "verification_required") {
         setState({
           kind: "verify",
-          email: state.email,
+          email: legal.email,
         });
         return;
       }
@@ -228,6 +242,16 @@ function AccessForm({ signup }: { signup: boolean }) {
     }
   };
 
+  if (termsRequired && status === "loading" && state.kind === "form" && !submitting) {
+    return (
+      <PageShell title="Sign in" layout="form">
+        <p role="status" className="border-t border-border pt-6 text-sm text-muted-foreground">
+          Checking your session…
+        </p>
+      </PageShell>
+    );
+  }
+
   const mode = signup ? "signup" : "login";
   return (
     <PageShell
@@ -243,7 +267,7 @@ function AccessForm({ signup }: { signup: boolean }) {
         {error ? (
           <Alert variant="destructive">
             <AlertTitle as="h2">
-              {signup ? "Could not create account" : state.kind === "form" ? "Could not sign in" : "Could not finish sign-in"}
+              {signup ? "Could not create account" : state.kind === "form" && !legal ? "Could not sign in" : "Could not finish sign-in"}
             </AlertTitle>
             <AlertDescription>
               <div className="grid gap-3">
@@ -265,9 +289,10 @@ function AccessForm({ signup }: { signup: boolean }) {
             </AlertDescription>
           </Alert>
         ) : null}
-        {state.kind === "legal" ? (
+        {legal ? (
           <LegalAcceptancePrompt
-            email={state.email}
+            email={legal.email}
+            documentsChanged={legal.documentsChanged}
             checked={legalAccepted}
             disabled={submitting}
             onCheckedChange={(checked) => {

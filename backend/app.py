@@ -214,6 +214,7 @@ _record_account_login_failure = _rate_limit.record_account_login_failure
 _record_account_login_success = _rate_limit.record_account_login_success
 _account_login_key = _rate_limit.account_login_key
 _account_code_attempt = _rate_limit.account_code_attempt
+_count_verification_mail_request = _rate_limit.count_verification_mail_request
 
 _api_key_last_used_touch_state = _api_keys.api_key_last_used_touch_state
 _lookup_api_key = _api_keys.lookup_api_key
@@ -412,6 +413,7 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         _record_account_login_failure=_record_account_login_failure,
         _record_account_login_success=_record_account_login_success,
         _account_code_attempt=_account_code_attempt,
+        _count_verification_mail_request=_count_verification_mail_request,
         _auth_is_mocked=_auth_is_mocked,
         _auth_session_transport=_auth_session_transport,
         _authenticate_external_identity=_authenticate_external_identity_for_routes,

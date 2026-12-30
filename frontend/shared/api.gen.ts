@@ -690,7 +690,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set a new password with a reset code */
+        /** Set a new password with a reset code, sign out every browser and disconnect MCP apps */
         post: operations["postAuthPasswordResetConfirm"];
         delete?: never;
         options?: never;
@@ -2051,14 +2051,16 @@ export interface components {
         };
         AuthFlowResponse: {
             /**
-             * @description `authenticated` (session issued), `legal_required` (accept the terms via `/v1/auth/zitadel/finalize`), `verification_required` (check email), or `mcp_token` (`/v1/auth/zitadel/complete` in the MCP-token flow only).
+             * @description `authenticated` (session issued), `legal_required` (accept the terms via `/v1/auth/zitadel/finalize`), `verification_required` (check email), `password_required` (`/v1/auth/email/verify/confirm` only: send the same code again with a new `password`), or `mcp_token` (`/v1/auth/zitadel/complete` in the MCP-token flow only).
              * @enum {string}
              */
-            status: "authenticated" | "legal_required" | "verification_required" | "mcp_token";
+            status: "authenticated" | "legal_required" | "verification_required" | "password_required" | "mcp_token";
             /** @description Where the client goes next. */
             next_path: string;
-            /** @description Present for every status except `mcp_token`. */
+            /** @description Present for every status except `mcp_token` and `password_required`. */
             user?: components["schemas"]["AuthUser"];
+            /** @description `status=legal_required` after a proven sign-in: true when the account accepted an earlier version of the legal documents. Absent in the sign-up answer. */
+            legal_documents_changed?: boolean;
             /** @description Session token; only with `status=authenticated` under bearer session transport. */
             session_token?: string;
             /** @description MCP access token (`status=mcp_token`). */
@@ -2088,10 +2090,14 @@ export interface components {
             user_id: string;
             code: string;
             password: string;
+            /** @description Send true after a `sign_out_incomplete` error to repeat only the sign-out. The password does not change again. */
+            sign_out_only?: boolean;
         };
         AuthEmailVerifyConfirmBody: {
             user_id: string;
             code: string;
+            /** @description A new password for the account, 8 to 128 characters. Send it after a `password_required` answer. */
+            password?: string;
             next?: string;
         };
         AuthEmailVerifyResendBody: {
