@@ -14,19 +14,22 @@ on:
       - "backend/**"
       - "emails/**"
       # Paths outside backend/ that backend tests or the OpenAPI check read.
-      # docs/docs/mcp/** is for test_mcp_docs.py (added in PR 358), and
-      # marketplace/** is for test_marketplace_bundles.py.
+      # docs/docs/mcp/** is for test_mcp_docs.py (added in PR 358),
+      # marketplace/** is for test_marketplace_bundles.py, and
+      # docs/docs/guides/** is for test_docs_error_model.py.
+      # test_public_taxonomy_ids.py reads all of docs/docs, examples and
+      # marketplace.
       - "bulk/**"
       # db/fly.toml is for test_db_memory_budget.py, which redoes the
       # production database's memory sum from that file.
       - "db/fly.toml"
       - "db/section_text_search.sql"
-      - "docs/docs/guides/changelog.md"
-      - "docs/docs/mcp/**"
+      - "docs/docs/**"
       - "etl/src/etl/domain/reader_index/**"
       # Read by test_taxonomy_aliases.py.
       - "etl/taxonomy/ma/**"
       - "etl/taxonomy/tax/**"
+      - "examples/**"
       - "frontend/public/openapi.yaml"
       - "marketplace/**"
       - ".github/workflows/backend-quality.yml"
@@ -37,19 +40,22 @@ on:
     branches: [ main ]
     paths:
       # Paths outside backend/ that backend tests or the OpenAPI check read.
-      # docs/docs/mcp/** is for test_mcp_docs.py (added in PR 358), and
-      # marketplace/** is for test_marketplace_bundles.py.
+      # docs/docs/mcp/** is for test_mcp_docs.py (added in PR 358),
+      # marketplace/** is for test_marketplace_bundles.py, and
+      # docs/docs/guides/** is for test_docs_error_model.py.
+      # test_public_taxonomy_ids.py reads all of docs/docs, examples and
+      # marketplace.
       - "bulk/**"
       # db/fly.toml is for test_db_memory_budget.py, which redoes the
       # production database's memory sum from that file.
       - "db/fly.toml"
       - "db/section_text_search.sql"
-      - "docs/docs/guides/changelog.md"
-      - "docs/docs/mcp/**"
+      - "docs/docs/**"
       - "etl/src/etl/domain/reader_index/**"
       # Read by test_taxonomy_aliases.py.
       - "etl/taxonomy/ma/**"
       - "etl/taxonomy/tax/**"
+      - "examples/**"
       - "frontend/public/openapi.yaml"
       - "marketplace/**"
       - ".github/workflows/backend-quality.yml"
