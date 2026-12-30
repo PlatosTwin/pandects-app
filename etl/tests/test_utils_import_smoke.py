@@ -42,6 +42,7 @@ _TOOLS_MODULES = (
     "backfill_auto_verify_edgar",
     "eval_dedupe_similarity",
     "reader_gold",
+    "row_fixes",
     "section_text_search_backfill",
     "toc_validation_audit",
     "xml_builder_change_report",

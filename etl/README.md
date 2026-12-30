@@ -75,6 +75,15 @@ The ETL writes to the main MariaDB dataset. Schema changes are SQL files in `sql
 - `sections.section_standard_id` holds a JSON list of ids, not one id. To filter for one id, join `latest_sections_search_standard_ids` or test for a member of the list. `section_standard_id_gold_label` and `gold_label_model` are retired and always NULL.
 - In Python, parse these values with `parse_section_standard_ids` in `src/etl/domain/g_sections.py`. Do not write a new parser.
 
+## Changing data by hand
+
+Never make a backup table in the database. (The one exception is `legacy_taxonomy_bak_20261226_*`, which `taxonomy publish` made for the switch of 2026-12-26.) The old values go to one of two places:
+
+- **A fix of single rows:** write the fixes to a JSON Lines file and run `etl.tools.row_fixes`. It changes the rows and writes each old and new value to `agent_review_log` in one transaction. `undo --name NAME` puts the run back, once. Columns that a trigger sets, such as `updated_date`, are not logged. Both commands are dry runs without `--apply`. The module docstring gives the file format and the limits.
+- **A rewrite of a large part of a table:** first dump the rows to a file outside the database and outside every worktree. Put the date and the reason in the file name, and write down the day it can be deleted, at the latest after the next monthly push is verified. `mariadb-dump` rounds `FLOAT` columns to about six digits.
+
+No code may read a backup or a dump as data. When a later step needs to know who wrote a value, store that with the value, as citations store `model`.
+
 ## Scratch and one-off work
 
 Keep local one-off scripts, notebooks and data out of `src/etl/`. Put them in `etl/scratch/`. Git ignores everything there except its README, which gives the folder layout and how to run a script. The older ignored folders `etl/tmp/`, `etl/src/etl/tmp/` and `etl/backfills/` still exist. Never commit a file from these folders.
