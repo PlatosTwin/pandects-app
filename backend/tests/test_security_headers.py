@@ -20,6 +20,7 @@ class SecurityHeaderTests(AuthDbTestCase):
         self.assertEqual(res.headers.get("X-Frame-Options"), "DENY")
         self.assertEqual(res.headers.get("Referrer-Policy"), "strict-origin-when-cross-origin")
         self.assertEqual(res.headers.get("Content-Security-Policy"), _V1_CSP)
+        self.assertEqual(res.headers.get("X-Robots-Tag"), "noindex")
         vary = [part.strip() for part in (res.headers.get("Vary") or "").split(",")]
         self.assertEqual(vary.count("Origin"), 1)
         self.assertNotIn("Strict-Transport-Security", res.headers)
@@ -33,6 +34,7 @@ class SecurityHeaderTests(AuthDbTestCase):
         res = self.app.test_client().get("/healthz")
         self.assertEqual(res.status_code, 200)
         self.assertNotIn("Content-Security-Policy", res.headers)
+        self.assertNotIn("X-Robots-Tag", res.headers)
         self.assertEqual(res.headers.get("X-Content-Type-Options"), "nosniff")
         self.assertEqual(res.headers.get("X-Frame-Options"), "DENY")
 
