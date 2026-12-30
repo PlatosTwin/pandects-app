@@ -299,6 +299,9 @@ FORMER_NAMES = frozenset((_variant_key(name), cik) for name, cik in _REVIEWED_FO
 # filer's number points at: a subsidiary that had the name its parent has or takes.
 _OWN_ROW_PARTIES = frozenset(
     {
+        ("5509503d-84d2-533b-aaa1-b96073eebc98", "blade urban air mobility inc"),
+        ("91820ee1-1650-5781-98b3-36d6796bf79d", "singing machine co inc"),
+        ("9f21f483-938e-55c6-8f80-de1465e5f037", "acxiom corp"),
         ("26280762-ddea-52c6-af45-84d5c2a6ee18", "dominion energy inc"),
         ("28b5dff7-b7a3-5edf-95c6-57453f9e1c0a", "kustom entertainment inc"),
         ("a23bdbc9-052f-511a-a8a0-12ace4157432", "gresham worldwide inc"),

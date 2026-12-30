@@ -114,6 +114,7 @@ OTHER_SHELLS: tuple[str, ...] = (
     "Perception Capital Corp. IV",
     "Perceptive Capital Solutions Corp",
     "Petrocorp Inc.",
+    "Pivotal Investment Corp. II",
     "Pono Capital Corp.",
     "Pono Capital Three, Inc.",
     "Pono Capital Two, Inc.",
@@ -161,6 +162,8 @@ NOT_SHELLS: tuple[str, ...] = (
 OWN_NUMBER_DEALS: frozenset[str] = frozenset(
     {
         "c3957a8d-c35a-5186-9b19-3e1e7bd9ac2d",  # NioCorp, which GX II merged into
+        "bd93a822-95b1-5223-af06-c24ebd31f937",  # Pan Asia, dormant before the shell passed on
+        "5c93d2e1-5f6e-5837-a600-cff7df46c927",  # Flavors Holdings, the seller of Merisant
         # Reverse mergers in doubt: the old company stays apart, and no one takes its number.
         "f61a6e8c-cee7-5e59-a068-6ab718353ee8",  # Houston American Energy Corp.: Abundia Global Impact Group, L
         "5a2927d6-96e9-5ad3-bbdf-8769ae8f836f",  # Envirotech Vehicles, Inc.: Azio AI Corp.
@@ -178,11 +181,28 @@ EARLIER_NAMES: tuple[tuple[str, int], ...] = (
     ("United States Basketball League, Inc.", 764630),  # Shorepower, later Aeternum
     ("Coeptis Therapeutics, Inc.", 1759186),  # later Z Squared
     ("Linn Energy, LLC", 1326428),  # later Roan Resources
+    ("National Parking Systems, Inc.", 1178377),  # a valet business, before Pollex
+    ("New Motion, Inc.", 1022899),  # later Atrinsic, before Protagenic
+    ("Slinger Bag Inc.", 1674440),  # the business left before AiRWA
+    ("Pensare Acquisition Corp.", 1704760),  # a SPAC, later American Virtual Cloud
+    ("Boulder Specialty Brands, Inc.", 1331301),  # a SPAC, later Boulder Brands
+    ("Surna, Inc.", 1482541),  # the games company before the Safari merger
+    ("Information Analysis Inc.", 803578),  # later WaveDancer, then Firefly
+    ("WaveDancer, Inc.", 803578),  # later Firefly
+    ("Hertz Global Holdings, Inc.", 1364479),  # its number stayed with Herc
+    ("Have Gun Will Travel Entertainment, Inc.", 1598924),  # later Image Chain
+    ("USA Networks, Inc.", 891103),  # old IAC, whose number stayed with Match
+    ("USA Interactive", 891103),  # old IAC
+    ("IAC/InterActiveCorp", 891103),  # old IAC
+    ("Washington Mutual, Inc.", 933136),  # its number stayed with WMIH, later Mr. Cooper
+    ("WMIH Corp.", 933136),  # the shell that Nationstar took over
+    ("PXRE Group Ltd.", 1091748),  # Argonaut's business carried on, as Argo
 )
 
 # agreement uuid -> the side of the old public company. The other side is the
 # business that carried on as the public company.
 REVERSE_MERGERS: dict[str, Literal["target", "acquirer"]] = {
+    "87a00a9a-4969-5dbf-a15a-050f49bf0599": "acquirer",  # Trustfeed: Polomar
     "28837ca5-e11e-5233-b28a-35a64ed2e2b8": "acquirer",  # Magellan Petroleum: Tellurian
     "9a671165-29cb-5a23-ae4d-f759ad628ce6": "acquirer",  # Catalyst Biosciences: Gyre
     "25b35403-2daa-5c2b-abd5-f3adc6b13ecc": "acquirer",  # SafeStitch: TransEnterix
