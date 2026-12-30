@@ -142,6 +142,7 @@ describe("agreementTocRows", () => {
     "5.5 Proxy Statement; Schedule 13E-3\t37",
     "2.6 Offer Documents and Schedule 14D-9\t21",
     "9.8 Headings and Table of Contents\t43",
+    "14.7 Table of Contents and Headings\t56",
     "Section 8.10 Scope of Article VIII\t49",
     "Section 6.6 Effect of Breach of Section 6.7\t48",
     "SECTION 7.05. Section 754 Election\t54",
@@ -195,6 +196,24 @@ describe("agreementTocRows", () => {
   it("follows the numbers from one line to the next", () => {
     expect(lines(["ARTICLE I", "THE MERGER 1.1 The Merger", "2 Section 1.2 Closing 3"])).toEqual([
       "ARTICLE I", "THE MERGER", "1.1 The Merger|2", "Section 1.2 Closing|3",
+    ]);
+  });
+
+  it("joins a number with the title printed on the next line", () => {
+    expect(lines(["5.14", "Section 16 Matters", "50", "SECTION", "5.15 Correspondence", "51", "5.16", "Expenses.......... 52"])).toEqual([
+      "5.14 Section 16 Matters|50", "SECTION 5.15 Correspondence|51", "5.16 Expenses|52",
+    ]);
+  });
+
+  it("keeps the terms of an index apart from the section of the term above", () => {
+    expect(lines(["Affiliate", "Section 9.3", "Books", "Section 4.7"])).toEqual([
+      "Affiliate", "Section 9.3", "Books", "Section 4.7",
+    ]);
+  });
+
+  it("splits a list of schedules by section", () => {
+    expect(lines(["Section 2.9 Options Section 3.3(a) Consents Section 3.4 Capital"])).toEqual([
+      "Section 2.9 Options", "Section 3.3(a) Consents", "Section 3.4 Capital",
     ]);
   });
 

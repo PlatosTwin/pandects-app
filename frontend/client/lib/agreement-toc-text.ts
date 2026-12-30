@@ -20,12 +20,28 @@ const TOC_PAGE_GAP_RE = /(?:\t|[.\u00b7\u2022\u2024\u2025\u2026]\s*)$/u;
 const TOC_BARE_LABEL_RE = /^(?:Page\s+)?(?:ARTICLE|Section|Annex|Exhibit|Schedule|Appendix)$/i;
 // Not "Schedule": "Disclosure Schedule 34" is an entry and its page.
 const TOC_NUMBERED_LABEL_RE = /\b(?:ARTICLE|Section)$/i;
+const TOC_BARE_SECTION_RE = /^(?:(?:Section\s+)?\d+(?:\.\d+)+[.:)]?|Section\s+\d+[.:)]?)$/i;
+const TOC_LABEL_RE = /^(?:ARTICLE|Section|Annex|Exhibit|Schedule|Appendix|\d+(?:\.\d+)*[.:)]?)(?:\s|$)/i;
 const TOC_DOT_LEADER_RE = /[.\u00b7\u2022\u2024\u2025\u2026\s]+$/u;
+/** Dots whose page number is on the next line. */
+const TOC_LONG_LEADER_RE = /(?<=\S)\s*[.\u00b7\u2022\u2024\u2025\u2026](?:\s?[.\u00b7\u2022\u2024\u2025\u2026]){3,}$/u;
 export const TOC_SUBENTRY_START_RE =
   /^(?:Section|Annex|Exhibit|Schedule|Appendix|\d+(?:\.\d+)+)\b/i;
 
 export function normalizeXmlText(content: string) {
   return decodeXmlEntities(content.replace(NON_BREAKING_CHARS_RE, " "));
+}
+
+/** Some filings print "Section", "5.13" and "Correspondence" on lines of their own. */
+function continuesLabel(rows: NormalizedAgreementTocRow[], text: string): boolean {
+  const [before, label] = [rows.at(-2), rows.at(-1)];
+  if (label?.kind !== "entry" || label.pageNumber) return false;
+  if (/^(?:Section|ARTICLE)$/i.test(label.text)) return /^(?:\d+\b|[IVXLCDM]+\b)/.test(text);
+  if (!TOC_BARE_SECTION_RE.test(label.text) || !/^["\u201c'\u2018(]?[A-Z]/i.test(text)) return false;
+  // In an index of defined terms the number belongs to the term above it.
+  const isReference = before?.kind === "entry" && !before.pageNumber && !TOC_LABEL_RE.test(before.text);
+  if (isReference) return false;
+  return !TOC_LABEL_RE.test(text) || (label.text.includes(".") && /^Section\s+\d+(?![\d.])/i.test(text));
 }
 
 /** The rows of the printed table of contents, from the children of `<tableOfContents>`. */
@@ -66,17 +82,20 @@ export function agreementTocRows(children: XMLNode[] | undefined): NormalizedAgr
       }
 
       const entry = splitAgreementTocLine(columns);
-      if (!/[^\s.\u00b7\u2022\u2024\u2025\u2026]/u.test(entry.text)) {
-        // Only dots and a page number: the rest of the entry above.
+      if (!/[^\s.\u00b7\u2022\u2024\u2025\u2026-]/u.test(entry.text)) {
+        // Only dots and a page number: the rest of the entry above. "- ii -" is the page itself.
         const previousRow = rows.at(-1);
-        if (previousRow?.kind === "entry") previousRow.pageNumber ??= entry.pageNumber;
+        if (previousRow?.kind === "entry" && !entry.text.includes("-")) previousRow.pageNumber ??= entry.pageNumber;
         continue;
       }
-      push({
-        kind: "entry",
-        text: entry.text,
-        pageNumber: entry.pageNumber,
-      });
+      if (continuesLabel(rows, entry.text)) {
+        const labelRow = rows.at(-1)!;
+        labelRow.text += ` ${entry.text}`;
+        labelRow.pageNumber = entry.pageNumber;
+        source = undefined;
+        continue;
+      }
+      push({ kind: "entry", ...entry });
     }
   }
 
@@ -129,7 +148,7 @@ function splitAgreementTocLine(
 ): { text: string; pageNumber?: string } {
   const { title, gap, page } = line.match(TOC_TRAILING_PAGE_RE)?.groups ?? {};
   if (!page || endsInOwnNumber(title, gap, page)) {
-    return { text: line.replace(/\t/g, " ") };
+    return { text: line.replace(/\t/g, " ").replace(TOC_LONG_LEADER_RE, "") };
   }
 
   return {
