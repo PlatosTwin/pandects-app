@@ -10,6 +10,7 @@ import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import { useNoteDraft } from "@/components/favorites/use-note-draft";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import type { Favorite } from "@/lib/favorites-api";
+import { besideSavedRow } from "./helpers";
 import { updateFavoriteInLists } from "./update-favorite-in-lists";
 import { cn } from "@/lib/utils";
 
@@ -27,6 +28,7 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
   const client = useQueryClient();
   const { deleteFavorite } = useFavorites();
   const [confirming, setConfirming] = useState(false);
+  const beside = useRef<HTMLElement>(null);
   const note = useNoteDraft(userId, fav);
   // The first read can find a saved passage while the user is typing.
   // Keep both notes for review. Only an explicit save changes the favorite.
@@ -41,7 +43,10 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
     gcTime: 0,
     // Fail offline so the dialog can close instead of queuing a delete.
     networkMode: "always",
-    mutationFn: () => deleteFavorite("excerpt", fav.item_uuid, fav.id),
+    mutationFn: () => {
+      beside.current = besideSavedRow(fav.id);
+      return deleteFavorite("excerpt", fav.item_uuid, fav.id);
+    },
     onSuccess: () => {
       updateFavoriteInLists(client, userId, fav, null);
       setConfirming(false);
@@ -101,6 +106,7 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
               size="sm"
               variant="ghost"
               className={cn("px-2", !reader && "max-sm:h-10")}
+              id={note.openerId}
               onClick={() => note.edit(fav.note ?? "")}
             >
               {fav.note ? "Edit note" : "Add note"}
@@ -143,6 +149,7 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
           confirmLabel={remove.isPending ? "Removing…" : reader ? "Delete excerpt" : "Remove excerpt"}
           pending={remove.isPending}
           onConfirm={() => remove.mutate()}
+          returnFocus={() => beside.current}
         />
       )}
     </>

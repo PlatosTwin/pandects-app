@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Tag as TagIcon, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -48,6 +48,7 @@ export function TagEditor({
     null,
   );
   const [deleting, setDeleting] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     ensureTagsLoaded();
@@ -114,6 +115,7 @@ export function TagEditor({
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button
+            ref={trigger}
             type="button"
             variant="outline"
             size="sm"
@@ -223,6 +225,7 @@ export function TagEditor({
         confirmLabel="Delete tag"
         pending={deleting}
         onConfirm={() => void handleConfirmDeleteTag()}
+        returnFocus={() => trigger.current}
       />
     </div>
   );

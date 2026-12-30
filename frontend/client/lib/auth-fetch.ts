@@ -50,27 +50,11 @@ async function ensureCsrfToken(): Promise<string | null> {
   }
 }
 
-const refusedWriteListeners = new Set<() => void>();
-
-/** Calls `listener` after each write that the server answers with 401. Returns the unsubscribe function. */
-export function onRefusedWrite(listener: () => void): () => void {
-  refusedWriteListeners.add(listener);
-  return () => { refusedWriteListeners.delete(listener); };
-}
-
 /** Fetch with session and CSRF; use for all API calls that require auth or cookies. */
 export async function authFetch(
   input: RequestInfo | URL,
   init: RequestInit = {},
 ): Promise<Response> {
-  const response = await sendWithSession(input, init);
-  if (response.status === 401 && isUnsafeMethod(init.method)) {
-    refusedWriteListeners.forEach((notify) => notify());
-  }
-  return response;
-}
-
-async function sendWithSession(input: RequestInfo | URL, init: RequestInit): Promise<Response> {
   if (typeof window === "undefined") {
     // During prerender SSR the QueryClient is fresh per renderPage() call and
     // fetched data is discarded. We confirmed nothing reaches this path today

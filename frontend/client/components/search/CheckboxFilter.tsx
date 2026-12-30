@@ -15,6 +15,28 @@ import { errorMessage } from "@/lib/api/client";
 
 const NO_OPTIONS: string[] = [];
 
+/**
+ * Tells assistive technology which option Enter would select. cmdk reads the
+ * highlighted option before the page shows it, so its own
+ * `aria-activedescendant` is empty or one option behind until an arrow key.
+ */
+function exposeHighlightedOption(root: HTMLDivElement | null) {
+  if (!root) return;
+  const sync = () => {
+    const input = root.querySelector("[cmdk-input]");
+    const id = root.querySelector('[cmdk-item][aria-selected="true"]')?.id ?? null;
+    if (!input || input.getAttribute("aria-activedescendant") === id) return;
+    if (id === null) input.removeAttribute("aria-activedescendant");
+    else input.setAttribute("aria-activedescendant", id);
+  };
+  const observer = new MutationObserver(sync);
+  observer.observe(root, {
+    subtree: true, childList: true, attributeFilter: ["aria-selected", "aria-activedescendant"],
+  });
+  sync();
+  return () => observer.disconnect();
+}
+
 interface CheckboxFilterProps {
   label: string;
   options: string[];
@@ -158,6 +180,7 @@ export function CheckboxFilter({
           className="w-(--radix-popover-trigger-width) p-0"
         >
           <Command
+            ref={exposeHighlightedOption}
             label={`Search ${label}`}
             className="max-h-(--radix-popover-content-available-height)"
             shouldFilter={!hideSearch && !asyncSearch}

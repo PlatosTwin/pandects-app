@@ -1,5 +1,5 @@
 import { useDroppable } from "@dnd-kit/core";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ChevronDown, Folder, Pencil, Plus, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -16,7 +16,7 @@ import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog"
 import { TagSwatch } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { CatalogStatus } from "./CatalogStatus";
-import { changedLabel, isNameSubmitKey } from "./helpers";
+import { changedLabel, isNameSubmitKey, restoreFocus } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/api/client";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -93,6 +93,8 @@ export function ProjectSidebar({
     target: FavoriteProject;
   } | null>(null);
 
+  const allProjects = useRef<HTMLButtonElement>(null);
+
   const beginEdit = (project: FavoriteProject) => {
     setEditing(project);
     setDraftName(project.name);
@@ -100,6 +102,7 @@ export function ProjectSidebar({
   };
 
   const cancelEdit = () => {
+    if (editing) restoreFocus(() => document.getElementById(`edit-${editing.id}`));
     setEditing(null);
     setDraftName("");
     setDraftColor("blue");
@@ -201,6 +204,7 @@ export function ProjectSidebar({
           <div className="space-y-1.5">
             <button
               type="button"
+              ref={allProjects}
               onClick={() => onSelectProject(null)}
               aria-pressed={activeProjectId === null}
               className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
@@ -273,6 +277,7 @@ export function ProjectSidebar({
                         variant="ghost"
                         size="icon"
                         className="h-11 w-11 sm:h-8 sm:w-8"
+                        id={`edit-${project.id}`}
                         aria-label={`Edit project ${project.name}`}
                         title={`Edit project ${project.name}`}
                         onClick={() => beginEdit(project)}
@@ -346,6 +351,7 @@ export function ProjectSidebar({
         confirmLabel="Delete project"
         pending={busy}
         onConfirm={() => void handleConfirmDelete()}
+        returnFocus={() => allProjects.current}
       />
     </aside>
   );

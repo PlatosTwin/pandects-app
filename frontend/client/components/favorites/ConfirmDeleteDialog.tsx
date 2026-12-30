@@ -9,6 +9,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { restoreFocus } from "@/components/favorites/helpers";
 import { FocusableButton } from "@/components/ui/focusable-button";
 
 /**
@@ -22,6 +23,7 @@ export function ConfirmDeleteDialog({
   description,
   confirmLabel,
   onConfirm,
+  returnFocus,
   pending = false,
 }: {
   open: boolean;
@@ -30,11 +32,13 @@ export function ConfirmDeleteDialog({
   description: ReactNode;
   confirmLabel: string;
   onConfirm: () => void;
+  /** Gets focus when the control that opened the dialog was deleted too. */
+  returnFocus?: () => HTMLElement | null;
   pending?: boolean;
 }) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={() => { if (returnFocus) restoreFocus(returnFocus); }}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
@@ -63,6 +67,7 @@ export function ConfirmFavoriteRemoval({
   onOpenChange: (open: boolean) => void;
   pending: boolean;
   onConfirm: () => void;
+  returnFocus?: () => HTMLElement | null;
 }) {
   return (
     <ConfirmDeleteDialog

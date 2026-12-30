@@ -138,7 +138,7 @@ export function ExampleViewer({ index, onIndex }: { index: number; onIndex: (ind
               </li>
             ))}
           </ul>
-          <Link to={`/search?standard_id=${encodeURIComponent(topic.id)}`}>
+          <Link to={`/search?mode=transactions&standard_id=${encodeURIComponent(topic.id)}`}>
             {count ? `${formatNumber(count)} agreements with this topic` : "Agreements with this topic"}{" "}
             <ArrowRight aria-hidden="true" />
           </Link>

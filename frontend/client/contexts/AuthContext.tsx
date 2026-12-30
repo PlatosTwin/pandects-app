@@ -12,10 +12,9 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { DraftOwnerContext } from "@/hooks/use-draft-owner";
 import { toast } from "@/hooks/use-toast";
-import { isApiError } from "@/lib/api/client";
+import { isApiError, onRefusedChange } from "@/lib/api/client";
 import { writeLocalStorage } from "@/lib/storage";
 import type { AuthUser } from "@/lib/auth-types";
-import { onRefusedWrite } from "@/lib/auth-fetch";
 import { clearSessionToken, getSessionToken } from "@/lib/auth-session";
 import { fetchMe, logoutSession } from "@/lib/auth-api";
 import { authSessionTransport } from "@/lib/auth-transport";
@@ -32,6 +31,8 @@ interface AuthContextValue {
   user: AuthUser | null;
   session_token: string | null;
   wakePending: boolean;
+  /** The page that stays open with its unsaved text although the session ended. */
+  endedPath?: string;
   refresh: () => Promise<void>;
   retrySession: () => Promise<void>;
   logout: (reason?: "account-deleted") => void;
@@ -39,36 +40,28 @@ interface AuthContextValue {
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
 
-// The login page checks `next` itself. Importing lib/auth-next would put it in the entry bundle.
-const loginHref = () => {
-  const { pathname, search, hash } = window.location;
-  return `/login?next=${encodeURIComponent(pathname + search + hash)}`;
-};
-
 // Sign-in opens a new tab, so this page keeps everything typed into it. The new
 // tab's sign-in then wakes this one, which stays as it is for the same account.
-function showSessionEnded() {
-  return toast({
-    title: "Your session ended",
-    description: (
-      <>
-        Your last change was not saved. This page keeps what you typed.{" "}
-        <a
-          className="underline"
-          href={loginHref()}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={(event) => { event.currentTarget.href = loginHref(); }}
-        >
-          Sign in again (opens in a new tab)
-        </a>
-        , then try again.
-      </>
-    ),
-    variant: "destructive",
-    duration: Infinity,
-  }).dismiss;
-}
+// The login page checks `next`. Importing lib/auth-next would put it in the entry bundle.
+const showSessionEnded = () => toast({
+  title: "Your session ended",
+  description: (
+    <>
+      Your last change was not saved. This page keeps what you typed.{" "}
+      <a
+        className="underline"
+        href={`/login?next=${encodeURIComponent(location.href.slice(location.origin.length))}`}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Sign in again (opens in a new tab)
+      </a>
+      , then try again.
+    </>
+  ),
+  variant: "destructive",
+  duration: Infinity,
+}).dismiss;
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
@@ -103,14 +96,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     tabPhase.current = phase;
     setTabCheck(phase);
   }, []);
-  // Set from a refused write until the session works again. A confirmed 401
-  // then leaves the page and its unsaved text in place.
-  const keepPage = useRef(false);
-  const dismissEnded = useRef<(() => void) | null>(null);
+  // The page of a refused change, until its session check ends. A confirmed 401
+  // then keeps that page and its unsaved text. AppLayout ends this on another page.
+  const refusedOn = useRef<string | null>(null);
+  const [ended, setEnded] = useState<{ path: string } | null>(null);
+  useEffect(() => ended ? showSessionEnded() : undefined, [ended]);
   const releasePage = useCallback(() => {
-    keepPage.current = false;
-    dismissEnded.current?.();
-    dismissEnded.current = null;
+    refusedOn.current = null;
+    setEnded(null);
   }, []);
 
   const clearSession = useCallback(() => {
@@ -136,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const token = transport === "bearer" ? getSessionToken() : null;
       apply(() => {
         markTab(null);
+        releasePage();
         setSessionTokenState(token);
         setUser(null);
         setStatus("loading");
@@ -175,7 +169,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (afterLogin) throw error;
       }
     },
-    [clearSession, markTab, transport],
+    [clearSession, markTab, releasePage, transport],
   );
 
   const reload = useCallback(async () => {
@@ -220,20 +214,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       if (current !== request.current) return;
       if (!isApiError(error) || error.status !== 401) {
+        if (!ended) refusedOn.current = null;
         if (changedTab) {
           markTab("failed");
           if (!user) setStatus("unavailable");
         }
         return;
       }
-      if (keepPage.current && user && !changedTab) {
-        dismissEnded.current = showSessionEnded();
-        return;
-      }
+      if (refusedOn.current && user && !changedTab) return setEnded({ path: refusedOn.current });
       clearSession();
       if (user) resetAccessQueries();
     }
-  }, [clearSession, markTab, releasePage, reload, resetAccessQueries, status, user]);
+  }, [clearSession, ended, markTab, releasePage, reload, resetAccessQueries, status, user]);
 
   const retryTab = useCallback(() => {
     if (tabPhase.current === "failed") void recheck(true);
@@ -288,12 +280,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient, recheck, user]);
 
   useEffect(() => {
-    if (!user) return;
-    return onRefusedWrite(() => {
-      keepPage.current = true;
+    // A bearer token lives in one tab's memory, so a new tab cannot sign this one in.
+    if (!user || transport !== "cookie") return;
+    return onRefusedChange(() => {
+      refusedOn.current = window.location.pathname;
       void recheck();
     });
-  }, [recheck, user]);
+  }, [recheck, transport, user]);
 
   const logout = useCallback(async (reason?: "account-deleted") => {
     // Account deletion already revoked the session and cleared both cookies.
@@ -312,8 +305,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clearSession, transport, resetAccessQueries, notifyTabs]);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status, user, session_token, wakePending, refresh, retrySession: reload, logout }),
-    [status, user, session_token, wakePending, refresh, reload, logout],
+    () => ({ status, user, session_token, wakePending, endedPath: ended?.path, refresh, retrySession: reload, logout }),
+    [status, user, session_token, wakePending, ended, refresh, reload, logout],
   );
 
   // Keep drafts mounted but suspend their effects until we know the owner.

@@ -22,6 +22,25 @@ export function changedLabel(before: Label, after: Label): Partial<Label> {
   };
 }
 
+/**
+ * Focus a control after the focused one was removed. Focus that moved elsewhere stays there,
+ * and so does the page: the user can have scrolled on while a save ran.
+ */
+export function restoreFocus(find: () => HTMLElement | null | undefined) {
+  setTimeout(() => { if (document.activeElement === document.body) find()?.focus({ preventScroll: true }); });
+}
+
+/** Where focus goes when a favorite's row is removed: the next row, the previous one, or the page. */
+export function besideSavedRow(favoriteId: string): HTMLElement | null {
+  const rows = Array.from(document.querySelectorAll<HTMLElement>("[data-saved-row]"));
+  const isThis = (row: HTMLElement) => Boolean(row.dataset.savedRow?.startsWith(favoriteId));
+  const at = rows.findIndex(isThis);
+  if (at < 0) return null;
+  const row = rows.slice(at).find((next) => !isThis(next)) ?? rows[at - 1];
+  return row?.querySelector<HTMLElement>('[aria-label="Remove favorite"], [aria-label="Remove"]')
+    ?? document.querySelector("main");
+}
+
 const FILTERS: readonly string[] = ["all", "section", "excerpt", "agreement", "tax_clause"] satisfies Filter[];
 
 export function isNameSubmitKey(event: KeyboardEvent<HTMLInputElement>): boolean {

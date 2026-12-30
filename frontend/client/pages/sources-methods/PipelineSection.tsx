@@ -374,7 +374,7 @@ export function PipelineSection({
                 <Badge variant="chip">LLM</Badge>
               </div>
               <p className="text-sm prose-copy">
-                Claude agents read sections and assign labels with supporting
+                AI agents read sections and assign labels with supporting
                 quotations. A section can cover several topics, such as
                 governing law and forum selection. For tax labels, we also
                 identify the paragraph containing the quoted text.

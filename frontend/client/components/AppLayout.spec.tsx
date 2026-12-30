@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AppLayout } from "./AppLayout";
 
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({}) }));
 vi.mock("@/components/navigation/Navigation", () => ({ default: () => null }));
 vi.mock("@/components/Footer", () => ({ default: () => null }));
 vi.mock("@/lib/seo", () => ({ applySeoForLocation: vi.fn() }));

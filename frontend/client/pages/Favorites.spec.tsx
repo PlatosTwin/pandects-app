@@ -246,6 +246,64 @@ describe("Favorites page", () => {
     expect(write).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    { after: "saving a note", open: ["Edit note"], field: /^Note for/, press: "Save", target: "Edit note" },
+    { after: "canceling a note", open: ["Edit note"], field: /^Note for/, press: "Cancel", target: "Edit note" },
+    { after: "renaming a project", open: ["Edit project Work"], field: "Project name for Work", press: "Save", target: "Edit project Work" },
+    { after: "renaming a tag", open: ["Open tag manager", "Edit tag Review"], field: "Tag name for Review", press: "Save", target: "Edit tag Review" },
+    { after: "deleting a tag", open: ["Open tag manager", "Delete tag Review"], press: "Delete tag", target: /tag manager$/ },
+    { after: "deleting a tag in the editor", open: ["Add tags", "Delete tag Review"], press: "Delete tag", target: "Add tags" },
+    { after: "deleting a project", open: ["Delete project Work"], press: "Delete project", target: /^All projects/ },
+  ])("returns focus to a sensible control after $after", async ({ open, field, press, target }) => {
+    const project = { id: "p1", name: "Work", color: "blue", sort_order: 0, is_default: true, created_at: null } as const;
+    const tag = { id: "t", name: "Review", color: "blue", created_at: null } as const;
+    api.listFavorites.mockResolvedValue([fav({})]);
+    api.listFavoriteProjects.mockResolvedValueOnce([project, { ...project, id: "p2", name: "Other" }]);
+    api.listTags.mockResolvedValueOnce([tag]);
+    api.patchFavorite.mockReset().mockResolvedValue({ favorite: fav({ note: "Work" }) });
+    api.patchProject.mockResolvedValue(project);
+    api.patchTag.mockResolvedValue(tag);
+    api.deleteTag.mockReset().mockResolvedValue(undefined);
+    api.deleteProject.mockReset().mockResolvedValue({ deleted: true, reassigned_to_project_id: "p2", moved: 0 });
+    await renderPage();
+    for (const name of open) {
+      const button = await screen.findByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+    }
+    if (field) fireEvent.change(await screen.findByRole("textbox", { name: field }), { target: { value: "Changed" } });
+    const button = screen.getAllByRole("button", { name: press }).at(-1)!;
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: target })));
+  });
+
+  it("moves focus to a neighbor after removing a row, and to the page after the last one", async () => {
+    api.listFavorites.mockResolvedValue(["a", "b", "c"].map(id => fav({ id, item_uuid: id })));
+    api.deleteFavorite.mockReset().mockResolvedValue(undefined);
+    const main = document.createElement("main");
+    main.tabIndex = -1;
+    document.body.append(main);
+    await renderPage();
+    const remove = async (index: number) => {
+      const button = screen.getAllByRole("button", { name: "Remove favorite" })[index];
+      button.focus();
+      fireEvent.click(button);
+      const confirm = await screen.findByRole("button", { name: "Remove from favorites" });
+      confirm.focus();
+      fireEvent.click(confirm);
+    };
+    const [, second, third] = screen.getAllByRole("button", { name: "Remove favorite" });
+    await remove(0);
+    await waitFor(() => expect(document.activeElement).toBe(second));
+    await remove(1);
+    await waitFor(() => expect(document.activeElement).toBe(second));
+    expect(third.isConnected).toBe(false);
+    await remove(0);
+    await waitFor(() => expect(document.activeElement).toBe(main));
+    main.remove();
+  });
+
   it("returns to the same project, type, filters and row after opening an agreement", async () => {
     const a = { agreement_uuid: "a", year: 2021, acquirer: "Buyer", target: "Acme", transaction_price_total: null };
     vi.mocked(fetchAgreementMetadataBatch).mockResolvedValueOnce({ a });

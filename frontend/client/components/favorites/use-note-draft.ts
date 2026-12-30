@@ -1,14 +1,35 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useSyncExternalStore } from "react";
 import { useFavorites, type NoteDraft, type NoteDraftStore } from "@/contexts/FavoritesContext";
+import { isApiError } from "@/lib/api/client";
 import { patchFavorite, type Favorite } from "@/lib/favorites-api";
-import { noteConflict } from "./helpers";
+import { noteConflict, restoreFocus } from "./helpers";
 import { updateFavoriteInLists } from "./update-favorite-in-lists";
 
 export function updateNoteDraft(store: NoteDraftStore, id: string, next?: NoteDraft) {
   if (next) store.items.set(id, next);
   else store.items.delete(id);
   store.listeners.forEach(notify => notify());
+}
+
+/** A failed save can still have reached the server, unless the server refused it. */
+export function noteAfterFailure(pending: NoteDraft, error: unknown, note: string | null): NoteDraft {
+  const refused = isApiError(error) && error.status >= 400 && error.status < 500;
+  return { ...pending, sent: refused ? pending.sent : note, status: "failed" };
+}
+
+/** Save over the note that the draft started from, or over this tab's own earlier save whose answer was lost. */
+export async function patchNote(
+  id: string,
+  patch: Partial<Pick<Favorite, "note" | "project_id">>,
+  { base, sent }: NoteDraft,
+) {
+  try {
+    return await patchFavorite(id, { ...patch, base_note: base });
+  } catch (error) {
+    if (sent === undefined || noteConflict(error)?.note !== sent) throw error;
+    return patchFavorite(id, { ...patch, base_note: sent });
+  }
 }
 
 // A passage can have several editors (a pin, a bookmark and each clause group).
@@ -26,26 +47,33 @@ export function useNoteDraft(userId: string, fav: Favorite) {
   const current = () => noteDrafts.items.get(favoriteId);
   const draft = useSyncExternalStore(subscribe, current, () => undefined);
   const update = (next?: NoteDraft) => updateNoteDraft(noteDrafts, favoriteId, next);
+  const close = () => {
+    update();
+    restoreFocus(() => document.getElementById(editor));
+  };
   const save = useMutation({
     gcTime: 0,
     networkMode: "always",
-    mutationFn: ({ text, base }: NoteDraft) =>
-      patchFavorite(favoriteId, { note: text.trim() || null, base_note: base }),
+    mutationFn: (pending: NoteDraft) => patchNote(favoriteId, { note: pending.text.trim() || null }, pending),
     onSuccess: ({ favorite }, pending) => {
       updateFavoriteInLists(client, userId, fav, { note: favorite.note, updated_at: favorite.updated_at });
-      if (current() === pending) update();
+      if (current() === pending) close();
     },
     onError: (error, pending) => {
       const saved = noteConflict(error);
       if (saved) updateFavoriteInLists(client, userId, fav, { note: saved.note, updated_at: saved.updated_at });
       if (current() !== pending) return;
       // Keep the text. The next save replaces the note that the message shows.
-      update(saved ? { ...pending, base: saved.note, status: "conflict" } : { ...pending, status: "failed" });
+      update(saved
+        ? { ...pending, base: saved.note, sent: undefined, status: "conflict" }
+        : noteAfterFailure(pending, error, pending.text.trim() || null));
     },
   });
 
   return {
     draft,
+    /** The id of the button that opens this editor. It gets focus when the editor closes. */
+    openerId: editor,
     autoFocus: draft?.editor === editor,
     saving: draft?.status === "saving",
     edit: (text: string) => {
@@ -54,10 +82,11 @@ export function useNoteDraft(userId: string, fav: Favorite) {
         text,
         editor,
         base: open ? open.base : fav.note,
+        sent: open?.sent,
         status: open?.status === "conflict" ? "conflict" : "editing",
       });
     },
-    cancel: () => update(),
+    cancel: close,
     save: () => {
       if (!draft || current() !== draft || draft.status === "saving") return;
       const pending: NoteDraft = { ...draft, status: "saving" };
