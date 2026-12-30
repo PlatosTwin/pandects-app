@@ -99,7 +99,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
   };
   const keepNote = (passage: ExcerptDraft, text: string, status: NoteDraft["status"]) => {
     // A save without a known result keeps its id, also when it has no note.
-    const kept: NoteDraft | undefined = text.trim() || status !== "editing" ? { text, editor: "", itemUuid: passage.id, base: null, status } : undefined;
+    const kept: NoteDraft | undefined = text.trim() || status !== "editing" ? { text, editor: "", itemUuid: passage.id, base: null, sent: keptNote(passage)?.sent, status } : undefined;
     updateNoteDraft(noteDrafts, draftKey(passage), kept);
     return kept;
   };
@@ -155,6 +155,8 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
           return settle("failed");
         }
       }
+      const kept = keptNote(draft);
+      if (kept) kept.sent = note.trim() || null;
       const { created: _created, ...favorite } = await upsertFavorite({
         item_type: "excerpt",
         item_uuid: draft.id,
@@ -295,6 +297,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
             <ExcerptActions reader fav={savedDraft} userId={userId} quote={draft.quote}
               pending={{
                 note: note.trim() === savedDraft.note ? "" : note,
+                sent: keptNote(draft)?.sent,
                 onKept: () => updateNoteDraft(noteDrafts, draftKey(draft)),
               }}
               source={draft.sectionTitle ?? "Agreement text"} onDeleted={() => setDraft(null)} />

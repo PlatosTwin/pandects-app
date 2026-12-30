@@ -1326,6 +1326,25 @@ describe("AgreementReader notes on unsaved passages", () => {
     expect(mocks.upsertFavorite).toHaveBeenCalledOnce();
   });
 
+  it("shows a note once when its own first save arrived and only the answer was lost", async () => {
+    mocks.user = { id: "reader" };
+    mocks.upsertFavorite.mockImplementationOnce(async input => {
+      mocks.listFavorites.mockResolvedValue([{ ...input, id: "fav", agreement_uuid: "A" }]);
+      throw new Error("The answer was lost");
+    });
+    renderReader("/agreements/A");
+    await documentRendered();
+    await openSave();
+    type(" First ");
+    save();
+    await screen.findByText(/Could not save this excerpt/);
+    type("First, longer");
+    save();
+    await screen.findByRole("dialog", { name: "Saved excerpt" });
+    expect(screen.getByRole("textbox")).toHaveProperty("value", "First, longer");
+    expect(mocks.upsertFavorite).toHaveBeenCalledOnce();
+  });
+
   it("tries again with the same id after the dialog closed on a failed save", async () => {
     mocks.user = { id: "reader" };
     mocks.upsertFavorite.mockRejectedValueOnce(new Error("offline")).mockImplementation(savedExcerpt);
@@ -1485,7 +1504,9 @@ describe("AgreementReader notes on unsaved passages", () => {
     renderReader("/agreements/A");
     await screen.findByRole("button", { name: "Saved excerpts (1)" });
     await openSave();
-    await waitFor(() => expect(screen.getByRole("textbox")).toHaveProperty("value", "First\n\nFirst, and more"));
+    await waitFor(() => expect(screen.getByRole("textbox")).toHaveProperty("value", "First, and more"));
+    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    await waitFor(() => expect(mocks.patchFavorite).toHaveBeenCalledWith("fav", { note: "First, and more", base_note: "First" }));
   });
 
   it("knows a passage that another browser saved with other line breaks", async () => {
