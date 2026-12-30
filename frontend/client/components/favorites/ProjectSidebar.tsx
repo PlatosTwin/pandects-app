@@ -52,7 +52,7 @@ function ProjectDropButton({
     >
       <span className="flex min-w-0 items-center gap-2">
         <TagSwatch color={project.color} className="h-3 w-3 shrink-0" />
-        <span className="line-clamp-3 font-medium wrap-anywhere">{project.name}</span>
+        <span title={project.name} className="line-clamp-3 font-medium wrap-anywhere">{project.name}</span>
       </span>
       <Badge variant="muted" className="px-1.5 text-xs tabular-nums">
         {count}

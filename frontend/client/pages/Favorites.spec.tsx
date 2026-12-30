@@ -388,6 +388,8 @@ describe("Favorites page", () => {
     for (const name of ["All projects", "Work", "Personal"]) {
       const button = (await screen.findByText(name)).closest("button");
       expect(button?.textContent).toBe(`${name}1`);
+      // A long name is cut after three lines. The title shows the rest.
+      if (name !== "All projects") expect(screen.getByTitle(name)).toBeTruthy();
     }
   });
 
