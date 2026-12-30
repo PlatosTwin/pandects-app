@@ -106,6 +106,15 @@ describe("range resets", () => {
     expect(screen.getByText("to under")).toBeTruthy();
   });
 
+  it("finds an upper value limit by its typed amount", async () => {
+    renderRanges();
+    const limit = screen.getByRole("combobox", { name: "Total value to" });
+    fireEvent.keyDown(limit, { key: "ArrowDown" });
+    await screen.findByRole("option", { name: "under $10B" });
+    for (const key of "$10B") fireEvent.keyDown(document.activeElement!, { key });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("option", { name: "under $10B" })));
+  });
+
   it("can clear one-sided ranges after reopening filters from a link", async () => {
     const change = renderRanges({
       year: ["2000", "2001"],

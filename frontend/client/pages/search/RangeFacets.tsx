@@ -75,7 +75,8 @@ function RangeSelect({
       <SelectContent className="max-h-72">
         <SelectItem value={ANY}>{anyLabel}</SelectItem>
         {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
+          // Typing finds an option by its amount, not by the word before it.
+          <SelectItem key={option.value} value={option.value} textValue={option.label}>
             {under ? `under ${option.label}` : option.label}
           </SelectItem>
         ))}
