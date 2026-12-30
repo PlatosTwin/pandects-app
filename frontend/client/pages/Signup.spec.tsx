@@ -676,6 +676,18 @@ it("returns to the page or app request that a password reset started from", asyn
   expect(signInHref()).toBe("/login");
 });
 
+it("forgets where a password reset started from after a sign-in", async () => {
+  localStorage.setItem("pandects:reset-return", `${Date.now()} /favorites`);
+  api.loginWithPassword.mockResolvedValue({ status: "authenticated", next_path: "/favorites", user });
+  renderPage("/login?next=%2Ffavorites");
+  fillCredentials();
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  await waitFor(() => expect(refresh).toHaveBeenCalled());
+  cleanup();
+  renderPage("/reset-password/confirm?user_id=u1&code=once&org_id=test");
+  expect(screen.getByRole("link", { name: "Back to sign in" }).getAttribute("href")).toBe("/login");
+});
+
 it.each(["error", "load"])("replaces a failed CAPTCHA script after %s and ignores callbacks from a failed widget", async (event) => {
   api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: true, site_key: "test" });
   renderPage("/reset-password");
