@@ -195,7 +195,7 @@ class IdentityTests(unittest.TestCase):
         self.assertEqual(links[("b", "acquirer")], ("cik:7", "joined"))
         self.assertEqual((built.companies["cik:7"].cik, built.companies["cik:7"].name), (7, "Acme, Darmstadt"))
 
-    def test_a_join_holds_after_a_listed_name_files_under_its_own_number(self):
+    def test_a_listed_name_that_moves_to_a_number_is_reported_not_followed(self):
         rows = [
             _row("a", "Small Co. A", "Acme Inc.", "Acme Inc.", "7", "2012-01-01"),
             _row("b", "Small Co. B", "Acme LLC", "Acme LLC", "9", "2025-01-01"),
@@ -203,9 +203,9 @@ class IdentityTests(unittest.TestCase):
         with patch.object(company_entities, "_JOINED", [("cik:7", "name:acme llc")]):
             built = build_company_entities(rows)
         links = {(link.agreement_uuid, link.side): link for link in built.links}
-        self.assertEqual(links[("a", "acquirer")].identity_key, "cik:9")
-        # The link still says which number its own filing showed.
-        self.assertEqual((links[("a", "acquirer")].filer_cik, links[("a", "acquirer")].method), (7, "joined"))
+        self.assertEqual(links[("a", "acquirer")].identity_key, "cik:7")
+        self.assertEqual(links[("b", "acquirer")].identity_key, "cik:9")
+        self.assertIn("name:acme llc", built.unmatched_joins)
 
     def test_a_listed_record_join_leaves_the_other_records(self):
         rows = [_row("a", "Small Co. A", "Acme Ltd."), _row("b", "Small Co. B", "Acme Ltd.")]

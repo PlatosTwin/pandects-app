@@ -25,7 +25,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping, Set
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from typing import Literal
@@ -193,6 +193,8 @@ class CompanyEntities:
     links: list[PartyLink]
     # Party names with no usable key, as (agreement_uuid, side, name).
     skipped: list[tuple[str, Side, str]]
+    # Listed joins that match no row, to be read again.
+    unmatched_joins: list[str]
 
 
 @dataclass(frozen=True)
@@ -520,22 +522,14 @@ _JOINED = list(SAME_COMPANY)
 _JOINED_RECORDS = {(uuid, identity): kept for uuid, identity, kept in SAME_RECORDS}
 
 
-def _join_groups(
-    latest: Mapping[str, str], ciks_of_name: Mapping[str, set[int]], unsafe: Set[str]
-) -> tuple[dict[str, str], Callable[[str], str]]:
-    """Each listed identity's kept identity, and how a listed name is read today.
+def _join_groups(latest: Mapping[str, str]) -> dict[str, str]:
+    """Each listed identity's kept identity. `latest` has the last filing date of
+    every identity that has a record.
 
-    `latest` has the last filing date of every identity that has a record.
+    A group is exactly its listed pairs. A name that later files under its own
+    number is not followed there: that could unite two groups, or a stranger that
+    took the name. The load reports it, and someone reads it.
     """
-
-    def current(identity: str) -> str:
-        # A name that now files under one number is that number's company.
-        kind, _, key = identity.partition(":")
-        ciks = ciks_of_name.get(key, set())
-        if kind == "name" and key not in unsafe and len(ciks) == 1:
-            return f"cik:{next(iter(ciks))}"
-        return identity
-
     parent: dict[str, str] = {}
 
     def root(identity: str) -> str:
@@ -544,7 +538,7 @@ def _join_groups(
         return identity
 
     for first, second in _JOINED:
-        parent[root(current(first))] = root(current(second))
+        parent[root(first)] = root(second)
     members: defaultdict[str, list[str]] = defaultdict(list)
     for identity in list(parent):
         members[root(identity)].append(identity)
@@ -557,7 +551,7 @@ def _join_groups(
         # An SEC number first, then a name, then a lone record; the latest filer of those.
         best = max(present, key=lambda i: (i.startswith("cik:"), i.startswith("name:"), latest[i], i))
         kept.update(dict.fromkeys(group, best))
-    return kept, current
+    return kept
 
 
 def build_company_entities(rows: Iterable[Mapping[str, object]]) -> CompanyEntities:
@@ -611,15 +605,18 @@ def build_company_entities(rows: Iterable[Mapping[str, object]]) -> CompanyEntit
     latest: dict[str, str] = {}
     for party, identity, _, _ in read:
         latest[identity] = max(latest.get(identity, ""), party.filed)
-    joins, current = _join_groups(latest, ciks_of_name, unsafe)
-    moved = {(uuid, current(identity)): current(kept) for (uuid, identity), kept in _JOINED_RECORDS.items()}
+    joins = _join_groups(latest)
+    have = {(party.agreement_uuid, identity) for party, identity, _, _ in read}
+    # Listed entries that match no row: the deals changed since they were read.
+    unmatched = sorted({identity for pair in _JOINED for identity in pair if identity not in latest})
+    unmatched += sorted(f"{uuid} {identity}" for uuid, identity in _JOINED_RECORDS if (uuid, identity) not in have)
 
     links: list[PartyLink] = []
     # identity_key -> (filed date, company name) of every party linked to it.
     printed: defaultdict[str, list[tuple[str, str]]] = defaultdict(list)
     shared: set[str] = set()
     for party, identity, method, cik in read:
-        record = moved.get((party.agreement_uuid, identity), identity)
+        record = _JOINED_RECORDS.get((party.agreement_uuid, identity), identity)
         joined = joins.get(record, record)
         if joined != identity:
             # The number and filer name stay: they are what the filing shows.
@@ -650,4 +647,4 @@ def build_company_entities(rows: Iterable[Mapping[str, object]]) -> CompanyEntit
         )
         for identity, names in printed.items()
     }
-    return CompanyEntities(companies=companies, links=links, skipped=skipped)
+    return CompanyEntities(companies=companies, links=links, skipped=skipped, unmatched_joins=unmatched)

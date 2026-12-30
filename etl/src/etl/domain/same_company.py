@@ -10,8 +10,8 @@ Identities are written as the loader stores them ("cik:N", "name:...", or
 from __future__ import annotations
 
 # Two identities that are one company. The order does not matter: the loader keeps
-# a member with an SEC number where there is one, and a name stands for its number
-# once the name files under one.
+# a member with an SEC number where there is one. The load names any entry that no
+# longer matches a row (`unmatched_joins`).
 SAME_COMPANY: tuple[tuple[str, str], ...] = (
     ("name:discovery inc", "name:warner bros discovery inc"),  # renamed in 2022
     ("name:valeant pharmaceuticals intl", "cik:930184"),  # the old US Valeant
