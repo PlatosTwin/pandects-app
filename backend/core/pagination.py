@@ -3,6 +3,9 @@ from __future__ import annotations
 DEFAULT_PAGE_SIZE = 25
 AUTHENTICATED_MAX_PAGE_SIZE = 100
 ANONYMOUS_MAX_PAGE_SIZE = 10
+# The largest page number or row limit that a request can name. It is far past the
+# last row of the dataset. A much larger number does not fit in a database integer.
+MAX_PAGING_VALUE = 10_000_000
 
 
 def search_max_page_size(*, is_authenticated: bool) -> int:

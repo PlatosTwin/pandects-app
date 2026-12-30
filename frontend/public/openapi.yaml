@@ -498,6 +498,7 @@ paths:
         schema:
           type: integer
           default: 1
+          maximum: 10000000
           example: 1
         required: false
       - in: query
@@ -1549,6 +1550,7 @@ paths:
         schema:
           type: integer
           default: 1
+          maximum: 10000000
         required: false
       - in: query
         name: page_size
@@ -2033,6 +2035,7 @@ paths:
         schema:
           type: integer
           default: 1
+          maximum: 10000000
           example: 1
         required: false
       - in: query

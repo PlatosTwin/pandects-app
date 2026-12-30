@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-85 changes: 2 breaking, 44 notable, 39 minor.
+86 changes: 2 breaking, 44 notable, 40 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 1 | – | 1 |
-| API | 1 | 18 | 13 | 32 |
+| API | 1 | 18 | 14 | 33 |
 | MCP | 1 | 17 | 15 | 33 |
 | Docs | – | 1 | 5 | 6 |
 | Pipeline | – | 7 | 5 | 12 |
@@ -232,7 +232,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (39)
+### Minor (40)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -287,6 +287,10 @@ the MCP surface. Machine-readable version:
 - **API:** REST and MCP keyword searches no longer fail with 503 when they reach their time limit.
 
   MariaDB can report the limit in a different way when it ends the full-text part of a search. The API then answered "Database is unavailable". It now returns the page with the fallback total, tries the second search plan, or returns the documented 422.
+
+- **API:** The largest page value is 10,000,000.
+
+  Paged REST endpoints and MCP tools now refuse a larger page with their normal validation error. Before, a page too large for a database integer gave 503. The same maximum applies to limit in the MCP tool get_counsel_catalog. No search has that many pages.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 

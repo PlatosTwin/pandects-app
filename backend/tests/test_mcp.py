@@ -18,6 +18,7 @@ from sqlalchemy import text
 from werkzeug.exceptions import BadRequest
 from werkzeug.serving import BaseWSGIServer, make_server
 
+from backend.core.pagination import MAX_PAGING_VALUE
 from backend.tests.support.app_case import MainDbTestCase
 from backend.tests.support.assertions import assert_error
 
@@ -2537,6 +2538,27 @@ class McpTests(McpFixtureCase):
         absent_payload = absent.get_json()["result"]["structuredContent"]
         self.assertEqual(absent_payload["returned_count"], 0)
         self.assertEqual(absent_payload["extraction_status"], "not_extracted")
+
+    def test_a_page_or_limit_beyond_the_database_range_is_an_argument_error(self):
+        for tool, args, field, scope in (
+            ("search_sections", {}, "page", "sections:search"),
+            ("search_agreements", {}, "page", "agreements:search"),
+            ("search_tax_clauses", {}, "page", "agreements:read"),
+            ("list_agreement_sections", {"agreement_uuid": "a1"}, "page", "sections:search"),
+            ("get_agreement_tax_clauses", {"agreement_uuid": "a1"}, "page", "agreements:read"),
+            (
+                "get_section_tax_clauses",
+                {"section_uuid": "00000000-0000-0000-0000-000000000001"},
+                "page",
+                "agreements:read",
+            ),
+            ("get_counsel_catalog", {}, "limit", "sections:search"),
+        ):
+            for value in (MAX_PAGING_VALUE + 1, 2**63, 10**30):
+                with self.subTest(tool=tool, value=value):
+                    body = self._call_tool(tool, {**args, field: value}, scope=scope).get_json()
+                    self.assertEqual(body["error"]["code"], -32602)
+                    self.assertIn(field, body["error"]["message"])
 
     def test_tax_tools_report_an_unknown_record_as_not_found(self):
         section = {"section_uuid": "00000000-0000-0000-0000-0000000000ff"}

@@ -85,7 +85,7 @@ Read the transaction price from `results[].transaction_price_total`. Even if you
 
 To find sandbagging language, try `{"text_query":"sandbag*","text_match_mode":"all_terms","year_min":2020,"include_snippet":true}`. Leave out `standard_id` to include sections without taxonomy labels.
 
-With `text_query`, page 100 is the last page you can request. For larger searches, split the results by filing date. For example, `"filed_after": "2024-01-01"` and `"filed_before": "2024-04-01"` cover January through March. The first date is inclusive and the second is exclusive.
+With `text_query`, page 100 is the last page you can request. Without it, the largest `page` value is 10,000,000. For larger searches, split the results by filing date. For example, `"filed_after": "2024-01-01"` and `"filed_before": "2024-04-01"` cover January through March. The first date is inclusive and the second is exclusive.
 
 - **Wording.** Choose `phrase`, `all_terms`, or `any_terms`. A trailing asterisk matches a word prefix, as in `sandbag*`. Set `include_snippet` to `true` for excerpts centered on a match. The `matched_terms` field preserves the source wording, even when a printed ligature matches two letters. For example, `sandbag*` can return `sandbagging`. Set `snippet_focus_terms` to center excerpts on other terms without changing which sections match. With explicit focus terms, `matched_terms` returns the requested terms found in the section, spelled as you supplied them.
 - **Apostrophes.** Straight and curly apostrophes match as written. In `all_terms` and `any_terms`, each word needs an indexed part. Use `phrase` with another indexed word for short contractions such as `it's`.

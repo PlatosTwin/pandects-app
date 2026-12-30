@@ -636,6 +636,7 @@
             "schema": {
               "type": "integer",
               "default": 1,
+              "maximum": 10000000,
               "example": 1
             },
             "required": false
@@ -2031,7 +2032,8 @@
             "name": "page",
             "schema": {
               "type": "integer",
-              "default": 1
+              "default": 1,
+              "maximum": 10000000
             },
             "required": false
           },
@@ -2661,6 +2663,7 @@
             "schema": {
               "type": "integer",
               "default": 1,
+              "maximum": 10000000,
               "example": 1
             },
             "required": false
@@ -3034,6 +3037,7 @@
             "schema": {
               "type": "integer",
               "default": 1,
+              "maximum": 10000000,
               "example": 1
             },
             "required": false

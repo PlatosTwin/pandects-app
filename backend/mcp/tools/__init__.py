@@ -7,6 +7,7 @@ from typing import cast
 from marshmallow import ValidationError
 
 from backend.auth.mcp_runtime import McpPrincipal
+from backend.core.pagination import MAX_PAGING_VALUE
 from backend.mcp.metrics import get_mcp_metrics_registry
 from backend.mcp.tools.args_schemas import (
     McpAgreementArgsSchema,
@@ -773,6 +774,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
                     "limit": {
                         "type": "integer",
                         "description": "Maximum number of entries to return. Omit for no limit.",
+                        "maximum": MAX_PAGING_VALUE,
                     },
                 },
                 required=[],

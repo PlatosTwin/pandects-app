@@ -669,6 +669,13 @@ unreleased:
     MCP tools get_agreement_tax_clauses and get_section_tax_clauses return the not-found
     error, not extraction_status not_extracted. A served record without tax clauses still
     returns an empty list.
+- type: api
+  severity: minor
+  summary: 'The largest page value is 10,000,000.'
+  details: >
+    Paged REST endpoints and MCP tools now refuse a larger page with their normal validation
+    error. Before, a page too large for a database integer gave 503. The same maximum applies
+    to limit in the MCP tool get_counsel_catalog. No search has that many pages.
 
 releases:
 - version: '2026-12-26'

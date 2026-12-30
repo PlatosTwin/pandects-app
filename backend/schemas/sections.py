@@ -13,6 +13,7 @@ from backend.schemas.labels import (
     pe_flag_description,
     pe_flag_field,
 )
+from backend.core.pagination import MAX_PAGING_VALUE
 from backend.core.text_search import compile_boolean_text_query, validate_text_query_syntax
 
 
@@ -342,6 +343,7 @@ class SectionsArgsSchema(Schema):
     )
     page = fields.Int(
         load_default=1,
+        validate=validate.Range(max=MAX_PAGING_VALUE),
         metadata={"description": "1-based page number.", "example": 1},
     )
     page_size = fields.Int(

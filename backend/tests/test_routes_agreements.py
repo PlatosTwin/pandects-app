@@ -11,6 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.caching import clear_all_ttl_caches
+from backend.core.pagination import MAX_PAGING_VALUE
 from backend.schemas.public_api import AgreementResponseSchema
 
 from backend.tests.support.main_dataset import MainRoutesTestCase
@@ -1430,6 +1431,18 @@ class AgreementRoutesTests(MainRoutesTestCase):
                 reset_text_plan_cache()
 
         return active()
+
+    def test_a_page_beyond_the_database_range_is_a_validation_error(self):
+        paths = ("/v1/sections", "/v1/search/agreements", "/v1/tax-clauses", "/v1/agreements-index")
+        for path in paths:
+            with self.subTest(path=path):
+                last = self.client.get(f"{path}?page={MAX_PAGING_VALUE}&page_size=100")
+                self.assertEqual((last.status_code, last.get_json()["results"]), (200, []))
+                # Each route keeps its own form of the validation error.
+                invalid = self.client.get(f"{path}?page=abc").status_code
+                for page in (MAX_PAGING_VALUE + 1, 2**63, 10**30):
+                    response = self.client.get(f"{path}?page={page}")
+                    assert_error(self, response, invalid, "validation_error")
 
     def test_every_match_mode_ignores_accents_and_names_the_match(self):
         self._seed_text_search_rows()

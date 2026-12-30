@@ -1581,7 +1581,8 @@
           "page": {
             "type": "integer",
             "description": "1-based page number.",
-            "example": 1
+            "example": 1,
+            "maximum": 10000000
           },
           "page_size": {
             "type": "integer",
@@ -2556,7 +2557,8 @@
           "page": {
             "type": "integer",
             "description": "1-based page number.",
-            "example": 1
+            "example": 1,
+            "maximum": 10000000
           },
           "page_size": {
             "type": "integer",
@@ -3216,7 +3218,8 @@
             ]
           },
           "page": {
-            "type": "integer"
+            "type": "integer",
+            "maximum": 10000000
           },
           "page_size": {
             "type": "integer",
@@ -4224,7 +4227,8 @@
             "description": "When false, omit standard_id from each section entry to reduce response size. Default true."
           },
           "page": {
-            "type": "integer"
+            "type": "integer",
+            "maximum": 10000000
           },
           "page_size": {
             "type": "integer"
@@ -5471,7 +5475,8 @@
           },
           "page": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "maximum": 10000000
           },
           "page_size": {
             "type": "integer",
@@ -5715,7 +5720,8 @@
           },
           "page": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "maximum": 10000000
           },
           "page_size": {
             "type": "integer",
@@ -7914,7 +7920,8 @@
           },
           "limit": {
             "type": "integer",
-            "description": "Maximum number of entries to return. Omit for no limit."
+            "description": "Maximum number of entries to return. Omit for no limit.",
+            "maximum": 10000000
           }
         },
         "additionalProperties": false
