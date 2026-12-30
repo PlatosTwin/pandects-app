@@ -55,6 +55,7 @@ SHARED_NAME_KEYS = frozenset(
         "hostess brands inc",  # the old company sold its assets in 2013 and wound down
         "actavis inc",  # Watson bought Actavis and took its name
         "dynegy inc",  # an Illinois company, then a Delaware one
+        "fidelity bank",  # a Louisiana bank and a North Carolina bank
         "phone com inc",  # a 2000 software company and a later telephone company
         "six flags entertainment corp",  # the company formed with Cedar Fair took the name
     }
@@ -239,7 +240,6 @@ _REVIEWED_FORMER_NAMES: tuple[tuple[str, int], ...] = (
     ("AGBA Acquisition Ltd.", 1769624),
     ("Arthur J. Gallagher & Co.", 354190),
     ("Aspen-1 Acquisition Inc.", 1918080),
-    ("Ault Alliance, Inc.", 896493),
     ("Axonics Modulation Technologies, Inc.", 1603756),
     ("Bob Evans Farms, Inc.", 33769),
     ("Bunge Ltd.", 1144519),
@@ -264,7 +264,6 @@ _REVIEWED_FORMER_NAMES: tuple[tuple[str, int], ...] = (
     ("Inter-Tel (Delaware), Inc.", 350066),
     ("JDEV Acquisition Corp.", 2108121),
     ("The J. M. Smucker Co.", 91419),
-    ("Majesco Entertainment Co.", 1076682),
     ("Onconova Therapeutics, Inc.", 1130598),
     ("Parasol Investments Corp.", 1817760),
     ("Parc Investments, Inc.", 1828805),
@@ -272,7 +271,6 @@ _REVIEWED_FORMER_NAMES: tuple[tuple[str, int], ...] = (
     ("Pinnacor, Inc.", 1106917),
     ("R.R. Donnelley & Sons Co.", 29669),
     ("Retrophin, Inc.", 1438533),
-    ("SAVVIS Communications Corp.", 1058444),
     ("SCA Acquisition Holdings, LLC", 1743907),
     ("SMART Modular Technologies (WWH), Inc.", 1326973),
     ("Savvy Business Support, Inc.", 1492617),
@@ -294,6 +292,8 @@ _OWN_ROW_PARTIES = frozenset(
         ("26280762-ddea-52c6-af45-84d5c2a6ee18", "dominion energy inc"),
         ("28b5dff7-b7a3-5edf-95c6-57453f9e1c0a", "kustom entertainment inc"),
         ("a23bdbc9-052f-511a-a8a0-12ace4157432", "gresham worldwide inc"),
+        ("a3f48f73-8aae-5153-b576-1593d9342c67", "majesco entertainment co"),
+        ("f55f40c6-a99b-56cb-b121-e7653e10ec23", "ault alliance inc"),
     }
 )
 
