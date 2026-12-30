@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
+import { returnsFocus } from "./returns-focus";
 
 const Sheet = SheetPrimitive.Root;
 
@@ -51,13 +52,15 @@ interface SheetContentProps
   extends React.ComponentPropsWithoutRef<typeof SheetPrimitive.Content>,
     VariantProps<typeof sheetVariants> {}
 
+const ReturningContent = returnsFocus(SheetPrimitive.Content);
+
 const SheetContent = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Content>,
   SheetContentProps
 >(({ side = "right", className, children, ...props }, ref) => (
   <SheetPortal>
     <SheetOverlay />
-    <SheetPrimitive.Content
+    <ReturningContent
       ref={ref}
       className={cn(sheetVariants({ side }), className)}
       {...props}
@@ -67,7 +70,7 @@ const SheetContent = React.forwardRef<
         <X className="h-4 w-4" aria-hidden="true" />
         <span className="sr-only">Close</span>
       </SheetPrimitive.Close>
-    </SheetPrimitive.Content>
+    </ReturningContent>
   </SheetPortal>
 ));
 SheetContent.displayName = SheetPrimitive.Content.displayName;

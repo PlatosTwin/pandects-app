@@ -9,8 +9,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { restoreFocus } from "@/components/favorites/helpers";
 import { FocusableButton } from "@/components/ui/focusable-button";
+import { restoreFocus } from "@/lib/restore-focus";
 
 /**
  * Destructive-action confirmation used in place of window.confirm. Radix
