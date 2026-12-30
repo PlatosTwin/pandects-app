@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-93 changes: 2 breaking, 45 notable, 46 minor.
+94 changes: 2 breaking, 45 notable, 47 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | – | 2 |
-| API | 1 | 18 | 17 | 36 |
+| API | 1 | 18 | 18 | 37 |
 | MCP | 1 | 17 | 16 | 34 |
 | Docs | – | 1 | 7 | 8 |
 | Pipeline | – | 7 | 5 | 12 |
@@ -242,7 +242,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (46)
+### Minor (47)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -313,6 +313,10 @@ the MCP surface. Machine-readable version:
 - **API:** A clause type search with a deal filter returns its total much sooner, and a slow count no longer fails the page.
 
   GET /v1/sections with standard_id and another filter, such as year, could take most of a minute to count its results, and then answer 503. The count now starts from the labels or from the filter, whichever is smaller. The totals did not change. Every count in /v1/sections, /v1/search/agreements, and /v1/tax-clauses, and in the MCP tools search_sections and search_tax_clauses, now stops after 4 seconds. The page then returns a minimum, with total_count_is_approximate true and count_metadata.method filtered_lower_bound. This already applied to keyword searches. With count_mode=exact, a section search also uses a total that the server already holds after a count timed out.
+
+- **API:** Error messages name the unknown ID, and the API reference gives the range of neighbor_sections.
+
+  A read of an unknown agreement or section still answers 404 with the code not_found. Its message now says that no agreement or section has this ID, not that the URL is wrong. neighbor_sections accepts 0 to 5, and its error message now uses that name. The 422 for a keyword search that is too broad now suggests a filing date range.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 

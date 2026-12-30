@@ -43,6 +43,8 @@ class AgreementArgsSchema(Schema):
                 "Number of neighboring sections to include around `focus_section_uuid` when "
                 "response XML is redacted."
             ),
+            "minimum": 0,
+            "maximum": 5,
             "example": 1,
         },
     )

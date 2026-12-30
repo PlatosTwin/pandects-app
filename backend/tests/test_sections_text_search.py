@@ -823,6 +823,8 @@ class StatementTimeoutTests(unittest.TestCase):
             caught.exception.messages,
             {"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]},
         )
+        # A date range shortens the date-ordered scan, so it can make the search fit.
+        self.assertIn("filed_after and filed_before", TEXT_QUERY_TOO_EXPENSIVE_MESSAGE)
         # A phrase search races both plans, so a query that times out under each
         # one rolls back per aborted attempt before the error surfaces.
         deps.db.session.rollback.assert_called()

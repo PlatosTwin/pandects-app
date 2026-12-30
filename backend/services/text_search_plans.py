@@ -30,8 +30,8 @@ from backend.services.search_counts import known_exact_count
 SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE = "Section text search is not available on this server yet."
 TEXT_QUERY_TOO_EXPENSIVE_MESSAGE = (
     "text_query matched too many sections to rank within the time limit. "
-    "Use a longer or more distinctive phrase; extra words shrink the candidate set. "
-    "Metadata filters do not help here — the full-text scan runs before them."
+    "Use a longer or more distinctive phrase, or narrow the search to a filing date range "
+    "with filed_after and filed_before."
 )
 _STATEMENT_TIMEOUT_ERROR_CODE = 1969
 # HA_ERR_ABORTED_BY_USER. A FULLTEXT query runs to the end inside InnoDB before

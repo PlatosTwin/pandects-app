@@ -19,6 +19,7 @@ from flask import Flask
 from flask_smorest import Api
 from flask_sqlalchemy import SQLAlchemy
 
+from backend.core.errors import register_error_handlers
 from backend.routes.transaction_charts import (
     TransactionChartsDeps,
     register_transaction_charts_routes,
@@ -377,6 +378,7 @@ class ChartRouteTests(unittest.TestCase):
             is_authenticated=lambda: self.signed_in,
         )
         Api(app).register_blueprint(register_transaction_charts_routes(deps=deps))
+        register_error_handlers(app)
         self.client = app.test_client()
 
     def test_returns_the_chart_with_agreement_metadata(self) -> None:
@@ -488,7 +490,9 @@ class ChartRouteTests(unittest.TestCase):
             "/v1/agreements/not-a-uuid/transaction-chart",
         ):
             with self.subTest(path=path):
-                self.assertEqual(self.client.get(path).status_code, 404)
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 404)
+                self.assertIn("No agreement has this agreement_uuid.", response.get_data(as_text=True))
 
 
 if __name__ == "__main__":

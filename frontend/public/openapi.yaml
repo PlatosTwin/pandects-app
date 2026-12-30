@@ -985,6 +985,8 @@ paths:
         schema:
           type: integer
           default: 1
+          minimum: 0
+          maximum: 5
           example: 1
         required: false
       - in: query
@@ -1066,6 +1068,8 @@ paths:
         schema:
           type: integer
           default: 1
+          minimum: 0
+          maximum: 5
           example: 1
         required: false
       responses:

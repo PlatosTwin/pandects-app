@@ -751,6 +751,14 @@ unreleased:
     a minimum, with total_count_is_approximate true and count_metadata.method
     filtered_lower_bound. This already applied to keyword searches. With count_mode=exact, a
     section search also uses a total that the server already holds after a count timed out.
+- type: api
+  severity: minor
+  summary: 'Error messages name the unknown ID, and the API reference gives the range of neighbor_sections.'
+  details: >
+    A read of an unknown agreement or section still answers 404 with the code not_found. Its
+    message now says that no agreement or section has this ID, not that the URL is wrong.
+    neighbor_sections accepts 0 to 5, and its error message now uses that name. The 422 for a
+    keyword search that is too broad now suggests a filing date range.
 
 releases:
 - version: '2026-12-26'
