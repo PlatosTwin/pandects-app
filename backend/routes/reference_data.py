@@ -193,7 +193,7 @@ def register_reference_data_routes(
             operationId="getCounsel",
             summary="Retrieve canonical counsel names",
             description=(
-                "Returns canonical counsel IDs and names for counsel entities referenced across agreements."
+                "Returns canonical counsel IDs and names for the law firms named on at least one served agreement."
             ),
         )
         @counsel_blp.response(200, CounselResponseSchema)

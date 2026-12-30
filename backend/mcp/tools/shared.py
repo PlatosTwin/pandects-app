@@ -31,6 +31,7 @@ from backend.services.agreements_service import (
     target_industries_by_year,
 )
 from backend.services.company_names import name_words
+from backend.services.reference_data_service import served_counsel_id_list
 from backend.services.reference_labels import naics_label_by_code, resolve_naics_label
 from backend.services.sections_service import apply_section_visibility
 from backend.services.snippets import extract_text_from_xml, focused_snippet
@@ -1134,7 +1135,8 @@ def _counsel_payload(
     q = deps.db.session.query(
         deps.Counsel.counsel_id,
         deps.Counsel.canonical_name,
-    ).order_by(deps.Counsel.canonical_name.asc(), deps.Counsel.counsel_id.asc())
+    ).filter(deps.Counsel.counsel_id.in_(served_counsel_id_list(deps)))
+    q = q.order_by(deps.Counsel.canonical_name.asc(), deps.Counsel.counsel_id.asc())
     query = (query or "").strip()
     rows = cast(list[tuple[object, object]], q.all())
     payload_rows: list[dict[str, object]] = []

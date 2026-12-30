@@ -16,6 +16,7 @@ from typing import cast
 from backend.core.caching import ttl_cached
 from backend.core.deps import ReferenceDataDeps
 from backend.models.main_db import database_cache_scope
+from backend.services.agreements.listing import served_counsel_ids
 from backend.services.dumps import _single_slot
 
 COUNSEL_TTL_SECONDS = int(os.environ.get("COUNSEL_TTL_SECONDS", "21600"))
@@ -106,6 +107,12 @@ def naics_payload_cached(deps: ReferenceDataDeps) -> dict[str, object]:
 
 
 @ttl_cached(COUNSEL_TTL_SECONDS, key=_release_key, max_keys=2, require_dump=True)
+def served_counsel_id_list(deps: ReferenceDataDeps) -> tuple[int, ...]:
+    """The firms on a served agreement. The scan behind it reads every agreement."""
+    return tuple(sorted({counsel_id for (counsel_id,) in served_counsel_ids(deps).distinct().all()}))
+
+
+@ttl_cached(COUNSEL_TTL_SECONDS, key=_release_key, max_keys=2, require_dump=True)
 def counsel_payload_cached(deps: ReferenceDataDeps) -> dict[str, object]:
     db = deps.db
     counsel = deps.Counsel
@@ -115,6 +122,7 @@ def counsel_payload_cached(deps: ReferenceDataDeps) -> dict[str, object]:
             counsel.counsel_id,
             counsel.canonical_name,
         )
+        .filter(counsel.counsel_id.in_(served_counsel_id_list(deps)))
         .order_by(counsel.canonical_name.asc(), counsel.counsel_id.asc())
         .all(),
     )
