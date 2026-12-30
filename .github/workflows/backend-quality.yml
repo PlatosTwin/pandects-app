@@ -28,6 +28,8 @@ on:
       - "etl/taxonomy/ma/**"
       - "etl/taxonomy/tax/**"
       - "frontend/public/openapi.yaml"
+      # Read by test_legal_documents.py.
+      - "frontend/public/legal/**"
       - "marketplace/**"
       - ".github/workflows/backend-quality.yml"
   # Pushes to main that touch backend/** or emails/** run this workflow via
@@ -51,6 +53,8 @@ on:
       - "etl/taxonomy/ma/**"
       - "etl/taxonomy/tax/**"
       - "frontend/public/openapi.yaml"
+      # Read by test_legal_documents.py.
+      - "frontend/public/legal/**"
       - "marketplace/**"
       - ".github/workflows/backend-quality.yml"
   workflow_call:
