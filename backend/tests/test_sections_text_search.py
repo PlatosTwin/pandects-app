@@ -68,7 +68,7 @@ def _query_mock() -> MagicMock:
 
 def _chained_query() -> MagicMock:
     query = _query_mock()
-    for method in ("execution_options", "join", "filter", "order_by", "offset", "limit", "with_entities"):
+    for method in ("execution_options", "join", "filter", "order_by", "offset", "limit", "with_entities", "add_columns"):
         getattr(query, method).return_value = query
     query.all.return_value = []
     return query
@@ -113,6 +113,28 @@ def _fts_out_of_memory(statement: str = "SELECT 1") -> InternalError:
     in tests while a real overflow escaped as a 500.
     """
     return InternalError(statement, {}, Exception(128, "Table handler out of memory"))
+
+
+def _bounded(statement: str = "SELECT 1") -> str:
+    """The statement as the driver gets it when the query carries its own limit."""
+    bounded, _ = bounded_statement(
+        SimpleNamespace(dialect=SimpleNamespace(name="mysql")),
+        None,
+        statement,
+        (),
+        SimpleNamespace(execution_options={"max_statement_time": 4}),
+        False,
+    )
+    return bounded
+
+
+def _fts_interrupted(statement: str | None = None) -> InternalError:
+    """What the driver raises when the limit ends a query inside the FULLTEXT engine."""
+    return InternalError(
+        _bounded() if statement is None else statement,
+        {},
+        Exception(188, "Operation was interrupted by end user (probably kill command?)"),
+    )
 
 
 class CompileBooleanTextQueryTests(unittest.TestCase):
@@ -1264,3 +1286,95 @@ class PhraseCountQueryShapeTests(unittest.TestCase):
             candidate_calls,
             "the counted query must retain the FULLTEXT candidate predicate",
         )
+
+
+class FulltextInterruptedTests(unittest.TestCase):
+    """The time limit reaches the client as error 188 inside the FULLTEXT engine."""
+
+    def setUp(self) -> None:
+        reset_text_plan_cache()
+
+    def tearDown(self) -> None:
+        reset_text_plan_cache()
+
+    def test_188_is_the_time_limit_only_on_a_statement_with_its_own_limit(self) -> None:
+        self.assertTrue(is_statement_timeout_error(_fts_interrupted()))
+        self.assertTrue(is_text_plan_exhausted_error(_fts_interrupted()))
+        self.assertFalse(is_text_plan_exhausted_error(_fts_interrupted("SELECT 1")))
+        # A KILL outside the FULLTEXT engine is error 1317, with or without a limit.
+        self.assertFalse(
+            is_text_plan_exhausted_error(
+                OperationalError(_bounded(), {}, Exception(1317, "Query execution was interrupted"))
+            )
+        )
+
+    def test_a_driver_error_keeps_the_limit_in_its_statement(self) -> None:
+        engine = create_engine("sqlite://")
+        mysql_connection = SimpleNamespace(dialect=SimpleNamespace(name="mysql"))
+
+        @event.listens_for(engine, "before_cursor_execute", retval=True)
+        def _bound(conn: object, *args: Any) -> tuple[str, object]:
+            return bounded_statement(mysql_connection, *args)
+
+        # SQLite rejects SET STATEMENT, so SQLAlchemy wraps a real driver error.
+        with engine.connect() as connection, self.assertRaises(OperationalError) as caught:
+            _ = connection.execute(select(1).execution_options(max_statement_time=4))
+        self.assertTrue(is_statement_timeout_error(_fts_interrupted(caught.exception.statement)))
+
+    def test_188_falls_back_to_the_other_plan(self) -> None:
+        query = _chained_query()
+        query.all.side_effect = [_fts_interrupted(), []]
+        result = run_sections(
+            _service_deps(query),
+            ctx=cast(Any, _CTX),
+            parsed_args=_parsed_args(text_query="consideration effect"),
+        )
+        self.assertEqual(result["results"], [])
+        self.assertEqual(query.all.call_count, 2)
+
+    def test_188_in_every_plan_is_the_documented_422(self) -> None:
+        for mode in ("phrase", "all_terms"):
+            with self.subTest(mode=mode):
+                reset_text_plan_cache()
+                query = _chained_query()
+                query.all.side_effect = _fts_interrupted()
+                with self.assertRaises(ValidationError) as caught:
+                    _ = run_sections(
+                        _service_deps(query),
+                        ctx=cast(Any, _CTX),
+                        parsed_args=_parsed_args(
+                            text_query="consideration effect", text_match_mode=mode
+                        ),
+                    )
+                self.assertEqual(
+                    caught.exception.messages, {"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]}
+                )
+
+    def test_188_in_the_count_keeps_the_page_and_its_fallback_total(self) -> None:
+        for mode in ("auto", "exact"):
+            with self.subTest(mode=mode):
+                reset_text_plan_cache()
+                query = _chained_query()
+                query.all.return_value = [{}] * 6
+                deps = _service_deps(query)
+                deps._cached_exact_query_count.side_effect = _fts_interrupted()
+                with patch("backend.services.sections_service.estimated_query_row_count", return_value=None):
+                    response = run_sections(
+                        deps,
+                        ctx=_CTX,
+                        parsed_args=_parsed_args(
+                            text_query="consideration effect", page_size=5, count_mode=mode
+                        ),
+                    )
+                self.assertEqual(response["count_metadata"]["method"], "filtered_lower_bound")
+                self.assertTrue(response["has_next"])
+
+    def test_a_kill_without_an_own_limit_stays_a_database_error(self) -> None:
+        query = _chained_query()
+        query.all.side_effect = _fts_interrupted("SELECT 1")
+        with self.assertRaises(InternalError):
+            _ = run_sections(
+                _service_deps(query),
+                ctx=cast(Any, _CTX),
+                parsed_args=_parsed_args(text_query="consideration effect"),
+            )

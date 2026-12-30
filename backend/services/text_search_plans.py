@@ -16,6 +16,7 @@ from sqlalchemy.exc import DatabaseError, SQLAlchemyError
 from sqlalchemy.sql.elements import ColumnElement
 
 from backend.core.caching import TtlStore
+from backend.core.config import STATEMENT_TIMEOUT_OPTION
 from backend.core.text_search import (
     TEXT_SEARCH_MAX_STATEMENT_SECONDS,
     compile_boolean_text_query,
@@ -31,6 +32,13 @@ TEXT_QUERY_TOO_EXPENSIVE_MESSAGE = (
     "Metadata filters do not help here — the full-text scan runs before them."
 )
 _STATEMENT_TIMEOUT_ERROR_CODE = 1969
+# HA_ERR_ABORTED_BY_USER. A FULLTEXT query runs to the end inside InnoDB before
+# the first row. If the time limit ends it there, ft_init_ext reports this raw
+# engine code instead of 1969: "Operation was interrupted by end user". A real
+# KILL at the same point gives the same code, so it counts as the limit only on a
+# statement that carried its own. All other paths report the limit as 1969 and a
+# KILL as 1317 (MariaDB 11.8.2, THD::killed_errno), so 1317 stays an outage.
+_FTS_INTERRUPTED_ERROR_CODE = 188
 # HA_ERR_OUT_OF_MEM. InnoDB raises it when a FULLTEXT query's result cache
 # exceeds innodb_ft_result_cache_limit -- the bound that stops a dense phrase
 # from exhausting the server's memory. Verified against MariaDB 11.8.2:
@@ -121,7 +129,14 @@ def _error_code(exc: SQLAlchemyError) -> object | None:
 
 def is_statement_timeout_error(exc: SQLAlchemyError) -> bool:
     """True when MariaDB aborted the statement for exceeding max_statement_time."""
-    return _error_code(exc) == _STATEMENT_TIMEOUT_ERROR_CODE
+    code = _error_code(exc)
+    if code == _FTS_INTERRUPTED_ERROR_CODE:
+        # core/config.bounded_statement writes this prefix from the execution option.
+        statement = cast(object, getattr(exc, "statement", None))
+        return isinstance(statement, str) and statement.startswith(
+            f"SET STATEMENT {STATEMENT_TIMEOUT_OPTION}="
+        )
+    return code == _STATEMENT_TIMEOUT_ERROR_CODE
 
 
 def is_fts_result_cache_error(exc: SQLAlchemyError) -> bool:

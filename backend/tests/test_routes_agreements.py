@@ -1676,17 +1676,24 @@ class AgreementRoutesTests(MainRoutesTestCase):
             self._clear_text_search_rows()
 
     def test_search_agreements_text_query_too_expensive_is_a_422(self):
-        from sqlalchemy.exc import OperationalError
+        from sqlalchemy.exc import InternalError, OperationalError
 
-        timeout = OperationalError(
-            "SELECT 1", {}, Exception(1969, "Query execution was interrupted (max_statement_time exceeded)")
-        )
-        with patch(
-            "backend.services.agreements.search._search_agreements_by_text", side_effect=timeout
+        def interrupted(statement: str) -> InternalError:
+            return InternalError(statement, {}, Exception(188, "Operation was interrupted by end user"))
+
+        for error, status in (
+            (OperationalError("SELECT 1", {}, Exception(1969, "max_statement_time exceeded")), 422),
+            # The FULLTEXT engine reports the same limit as error 188.
+            (interrupted("SET STATEMENT max_statement_time=8 FOR SELECT 1"), 422),
+            (interrupted("SELECT 1"), 503),
         ):
-            res = self.app.test_client().get("/v1/search/agreements?text_query=material+adverse+effect")
-        self.assertEqual(res.status_code, 422)
-        self.assertIn("text_query", json.dumps(res.get_json()).lower())
+            with self.subTest(error=str(error)), patch(
+                "backend.services.agreements.search._search_agreements_by_text", side_effect=error
+            ):
+                res = self.app.test_client().get("/v1/search/agreements?text_query=material+adverse+effect")
+                self.assertEqual(res.status_code, status)
+                if status == 422:
+                    self.assertIn("text_query", json.dumps(res.get_json()).lower())
 
     def test_search_agreements_text_count_falls_back_to_lower_bound(self):
         self._seed_text_search_rows()

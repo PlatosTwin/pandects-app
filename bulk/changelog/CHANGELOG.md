@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-81 changes: 2 breaking, 41 notable, 38 minor.
+82 changes: 2 breaking, 41 notable, 39 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 1 | – | 1 |
-| API | 1 | 15 | 12 | 28 |
+| API | 1 | 15 | 13 | 29 |
 | MCP | 1 | 17 | 15 | 33 |
 | Docs | – | 1 | 5 | 6 |
 | Pipeline | – | 7 | 5 | 12 |
@@ -220,7 +220,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (38)
+### Minor (39)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -271,6 +271,10 @@ the MCP surface. Machine-readable version:
 - **API:** The API and MCP can return the sources of the deal details.
 
   Pass include_sources=true to GET /v1/agreements/{agreement_uuid} or to the MCP tool get_agreement. The response then has sources, with a link, publication date, location, and supporting text, and uncited_fields, the deal details that have a value but no source. The text can be shortened or paraphrased, or be a comment, so check it against the link before you quote it. The data comes from metadata_sources in the agreements table, which the database download already has. Each source names a response field: for example, purchase_price.cash in the table is transaction_price_cash in sources. The model key is null when the model was not recorded, as for all sources until now.
+
+- **API:** REST and MCP keyword searches no longer fail with 503 when they reach their time limit.
+
+  MariaDB can report the limit in a different way when it ends the full-text part of a search. The API then answered "Database is unavailable". It now returns the page with the fallback total, tries the second search plan, or returns the documented 422.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 

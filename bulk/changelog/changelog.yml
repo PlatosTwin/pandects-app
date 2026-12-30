@@ -632,6 +632,13 @@ unreleased:
     the other labels. When a review changed the concept, fixed_by chose the current one and
     model still names the first reader. The labels themselves did not change.
   tables: [section_taxonomy_labels]
+- type: api
+  severity: minor
+  summary: 'REST and MCP keyword searches no longer fail with 503 when they reach their time limit.'
+  details: >
+    MariaDB can report the limit in a different way when it ends the full-text part of a
+    search. The API then answered "Database is unavailable". It now returns the page with the
+    fallback total, tries the second search plan, or returns the documented 422.
 
 releases:
 - version: '2026-12-26'
