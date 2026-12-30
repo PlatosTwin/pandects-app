@@ -4,6 +4,7 @@ from typing import TypedDict, cast
 
 from marshmallow import Schema, fields, validate
 
+from backend.core.pagination import MAX_PAGING_VALUE
 from backend.schemas.labels import TaxStandardIdLabelsSchema
 from backend.schemas.sections import (
     AccessInfoSchema,
@@ -113,7 +114,7 @@ class TaxClausesArgsSchema(Schema):
         load_default="desc",
         validate=validate.OneOf(["asc", "desc"]),
     )
-    page = fields.Int(load_default=1)
+    page = fields.Int(load_default=1, validate=validate.Range(max=MAX_PAGING_VALUE))
     page_size = fields.Int(load_default=25)
 
 

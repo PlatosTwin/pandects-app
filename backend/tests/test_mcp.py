@@ -18,6 +18,7 @@ from sqlalchemy import text
 from werkzeug.exceptions import BadRequest
 from werkzeug.serving import BaseWSGIServer, make_server
 
+from backend.core.pagination import MAX_PAGING_VALUE
 from backend.tests.support.app_case import MainDbTestCase
 from backend.tests.support.assertions import assert_error
 
@@ -2538,6 +2539,43 @@ class McpTests(McpFixtureCase):
         self.assertEqual(absent_payload["returned_count"], 0)
         self.assertEqual(absent_payload["extraction_status"], "not_extracted")
 
+    def test_a_page_or_limit_beyond_the_database_range_is_an_argument_error(self):
+        for tool, args, field, scope in (
+            ("search_sections", {}, "page", "sections:search"),
+            ("search_agreements", {}, "page", "agreements:search"),
+            ("search_tax_clauses", {}, "page", "agreements:read"),
+            ("list_agreement_sections", {"agreement_uuid": "a1"}, "page", "sections:search"),
+            ("get_agreement_tax_clauses", {"agreement_uuid": "a1"}, "page", "agreements:read"),
+            (
+                "get_section_tax_clauses",
+                {"section_uuid": "00000000-0000-0000-0000-000000000001"},
+                "page",
+                "agreements:read",
+            ),
+            ("get_counsel_catalog", {}, "limit", "sections:search"),
+        ):
+            for value in (MAX_PAGING_VALUE + 1, 2**63, 10**30):
+                with self.subTest(tool=tool, value=value):
+                    body = self._call_tool(tool, {**args, field: value}, scope=scope).get_json()
+                    self.assertEqual(body["error"]["code"], -32602)
+                    self.assertIn(field, body["error"]["message"])
+
+    def test_tax_tools_report_an_unknown_record_as_not_found(self):
+        section = {"section_uuid": "00000000-0000-0000-0000-0000000000ff"}
+        errors = []
+        for tool, args in (
+            ("get_agreement", {"agreement_uuid": "missing"}),
+            ("get_agreement_tax_clauses", {"agreement_uuid": "missing"}),
+            ("get_agreement_tax_clauses", {"agreement_uuid": "missing", "tax_standard_id": ["tax_transfer"]}),
+            ("get_section", section),
+            ("get_section_tax_clauses", section),
+        ):
+            with self.subTest(tool=tool, args=args):
+                scope = "sections:search" if tool == "get_section" else "agreements:read"
+                errors.append(self._call_tool(tool, args, scope=scope).get_json()["error"])
+        self.assertEqual(errors, [errors[0]] * 5)
+        self.assertEqual(errors[0]["data"], {"category": "not_found", "status_code": 404})
+
     def test_tax_tools_count_only_clauses_from_the_served_version(self):
         def run(*statements: str) -> None:
             with self.app.app_context(), self.app_module.db.engine.begin() as conn:
@@ -2576,6 +2614,12 @@ class McpTests(McpFixtureCase):
             ):
                 with self.subTest(state=state, tool=tool):
                     res = self._call_tool(tool, {**args, "page_size": 1}, scope="agreements:read")
+                    if tool == "get_section_tax_clauses" or (
+                        tool == "get_agreement_tax_clauses" and state == "unverified"
+                    ):
+                        # get_section and get_agreement do not serve these records either.
+                        self.assertEqual(res.get_json()["error"]["data"]["category"], "not_found")
+                        continue
                     payload = res.get_json()["result"]["structuredContent"]
                     self.assertEqual(payload["total_count"], 0)
                     self.assertFalse(payload["has_next"])
@@ -3150,6 +3194,23 @@ class McpTests(McpFixtureCase):
             with self.subTest(source=text_value):
                 self.assertEqual(amounts(text_value), (expected, False))
 
+    def test_a_range_with_one_scale_is_one_amount(self):
+        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
+
+        for text_value, expected in (
+            ("A cap of $20–30 million in total", ["$20–30 million"]),
+            ("an aggregate value of $12—15 million (the “Plan”)", ["$12—15 million"]),
+            ("estimated $150-200 million in funds", ["$150-200 million"]),
+            ("Pay US$1.5–\n2.5 billion or $20-30M.", ["US$1.5–\n2.5 billion", "$20-30M"]),
+            ("Pay 20–30 million dollars.", ["20–30 million dollars"]),
+            # Without a scale, the first number is complete.
+            ("Par value $0.83-1/3 or $1-2/3 per share", ["$0.83", "$1"]),
+            # A second dollar sign can mark a subtraction.
+            ("($8 million-$5 million) x 2", ["$8 million", "$5 million"]),
+        ):
+            with self.subTest(source=text_value):
+                self.assertEqual(amounts(text_value), (expected, False))
+
     def test_cash_and_equity_lists_do_not_depend_on_exact_modifier_phrasing(self):
         from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
 
@@ -3165,7 +3226,7 @@ class McpTests(McpFixtureCase):
                     "preferred interests of an acquired entity", "acres of land",
                     "each of Class A and Class B shares", "each of the following securities",
                     "in-the-money options", "at‑the‑money options", "cash-settled awards",
-                    "paid-up shares", "cash settled restricted stock units", "“Class A” shares",
+                    "cash awards", "cash incentive units", "paid-up shares", "cash settled restricted stock units", "“Class A” shares",
                     "directly held shares", "within-the-money options", "within the money options",
                     "at the money options", "after-tax shares", "immediately at-the-money options",
                     '"Series A" shares', "‘Parent’ shares", "in the money options",
@@ -3180,7 +3241,8 @@ class McpTests(McpFixtureCase):
             for continuation in (
                 "as payment for shares", "in cash plus shares", "per 100 units", "for the shares",
                 "to be paid at closing", "payable to Buyer", "shall be deposited", "and warrants",
-                "in the aggregate", "paid in cash", "cash payment", "in the escrow account",
+                "in the aggregate", "paid in cash", "cash payment", "cash", "cash at closing", "cash (the “Fee”)",
+                "cash and shares", "paid hereunder", "in the escrow account",
                 "termination fee", "reverse break-up fee", "purchase price", "escrow deposit",
                 "aggregate principal amount", "principal amount of outstanding notes",
                 "within ten business days", "directly to Parent", "into an escrow account",

@@ -105,6 +105,7 @@ from backend.services.tax_clauses_service import (
     run_tax_clauses,
     tax_clause_count,
     tax_clause_rows,
+    tax_record_is_served,
 )
 from backend.models.main_db import (
     agreement_year_expr,
@@ -1435,6 +1436,8 @@ def _tax_clause_page(
     )
     _attach_pandects_urls(clauses)
     total = tax_clause_count(deps, **record, tax_standard_id=tax_standard_id)
+    if total == 0 and not tax_record_is_served(deps, **record):
+        abort(404)
     # Extraction describes the entire record, even for a filter that matches nothing.
     has_tax_clauses = total > 0
     if tax_standard_id and not has_tax_clauses:

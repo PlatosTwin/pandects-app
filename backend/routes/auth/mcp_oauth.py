@@ -39,8 +39,11 @@ from backend.auth.mcp_oauth_runtime import (
 )
 from backend.auth.mcp_runtime import mcp_resource_url
 from backend.auth.mcp_scopes import mcp_supported_scopes
+from backend.auth import identity_links
 from backend.core.errors import oauth_error
+from backend.core.runtime_utils import utc_now
 from backend.routes.auth.cookies import _clear_oauth_authorize_cookie
+from backend.routes.auth.website_auth import TERMS_PROVIDER_SESSION, no_store, set_terms_prompt_cookie
 from backend.routes.auth.zitadel_config import _build_pkce_challenge
 from backend.core.deps import AuthDeps
 
@@ -589,7 +592,11 @@ window.location.replace({json.dumps(login_url)});
         now = deps._utc_now()
         normalized_scope = _normalize_granted_scope(scope)
         try:
-            existing = _user_grant_for_client(user_id=user.id, client_id=client.client_id)
+            # A user has one row per client, so a consent after a disconnect
+            # reuses the revoked row.
+            existing = deps.AuthOAuthUserGrant.query.filter_by(
+                user_id=user.id, client_id=client.client_id
+            ).first()
             if existing is None:
                 grant = deps.AuthOAuthUserGrant(
                     user_id=user.id,
@@ -601,9 +608,13 @@ window.location.replace({json.dumps(login_url)});
                 stored_scope = normalized_scope
             else:
                 # Widen the existing grant to cover any additional scopes
-                # the user is approving in this round; never narrow.
-                merged = _oauth_scope_set(existing.scope) | _oauth_scope_set(normalized_scope)
-                stored_scope = " ".join(sorted(merged))
+                # the user is approving in this round; never narrow. A
+                # revoked grant starts again from this round's scopes.
+                stored_scope = (
+                    normalized_scope
+                    if existing.revoked_at is not None
+                    else _normalize_granted_scope(f"{existing.scope} {normalized_scope}")
+                )
                 existing.scope = stored_scope
                 existing.granted_at = now
                 existing.revoked_at = None
@@ -681,10 +692,22 @@ window.location.replace({json.dumps(login_url)});
 
         if not deps._user_has_current_legal_acceptances(user_id=user.id):
             next_path = _oauth_resume_authorize_path(pending_payload)
-            return redirect(
-                f"{deps._frontend_base_url()}/login?{urlencode({'next': next_path})}",
-                code=302,
+            # The login page sends a signed-in person straight to `next`. The
+            # `terms` parameter makes it show the terms prompt first, and the
+            # cookie lets that prompt finish for the account in this session.
+            params = urlencode({"next": next_path, "terms": "required"})
+            resp = make_response(
+                redirect(f"{deps._frontend_base_url()}/login?{params}", code=302)
             )
+            set_terms_prompt_cookie(
+                resp,
+                user_id=user.id,
+                next_path=next_path,
+                action="login",
+                provider_name=TERMS_PROVIDER_SESSION,
+                proven_since=utc_now(),
+            )
+            return no_store(resp)
         linked_subject = ensure_linked_zitadel_subject_for_user(user=user)
         if not linked_subject:
             linked_subject = linked_zitadel_subject_for_email(email=user.email)
@@ -770,6 +793,16 @@ window.location.replace({json.dumps(login_url)});
             token_payload["refresh_token"] = raw_refresh
         return token_payload
 
+    def _lock_token_user(user):
+        """Hold the user's row while a token is written.
+
+        A password reset takes the same lock and then ends every consent, so
+        check the consent after this. The first signing key is saved with a
+        commit, which would release the lock, so it comes first.
+        """
+        _ = _oauth_active_signing_key()
+        return identity_links.lock_user(deps, user)
+
     @auth_blp.post("/oauth/token")
     def oauth_token():
         deps._require_auth_db()
@@ -808,6 +841,14 @@ window.location.replace({json.dumps(login_url)});
             user = deps.db.session.get(deps.AuthUser, auth_code.user_id)
             if user is None or not is_verified_account(user):
                 return oauth_error(400, error="invalid_grant", description="Linked Pandects account is not verified.")
+            user = _lock_token_user(user)
+            if not _user_has_grant_for_scope(
+                user_id=user.id, client_id=client.client_id, requested_scope=auth_code.scope
+            ):
+                deps.db.session.rollback()
+                return oauth_error(
+                    400, error="invalid_grant", description="Pandects access was removed. Connect again."
+                )
             # Atomic claim: only succeeds if used_at IS NULL. Prevents two concurrent
             # token exchanges from minting parallel tokens for the same code.
             claim_result = deps.db.session.execute(
@@ -864,6 +905,14 @@ window.location.replace({json.dumps(login_url)});
             user = deps.db.session.get(deps.AuthUser, refresh_record.user_id)
             if user is None or not is_verified_account(user):
                 return oauth_error(400, error="invalid_grant", description="Linked Pandects account is not verified.")
+            user = _lock_token_user(user)
+            if not _user_has_grant_for_scope(
+                user_id=user.id, client_id=client.client_id, requested_scope=refresh_record.scope
+            ):
+                deps.db.session.rollback()
+                return oauth_error(
+                    400, error="invalid_grant", description="Pandects access was removed. Connect again."
+                )
             # Atomic rotation: only succeeds if used_at IS NULL. A concurrent rotation
             # losing this race is treated as reuse and revokes the family.
             rotate_result = deps.db.session.execute(

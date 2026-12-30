@@ -1,13 +1,15 @@
 import { CSS } from "@dnd-kit/utilities";
 import { useDraggable } from "@dnd-kit/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, GripVertical, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { NoteSaveError } from "@/components/favorites/NoteSaveError";
 import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import { useNoteDraft } from "@/components/favorites/use-note-draft";
 import { TagEditor } from "@/components/favorites/TagEditor";
@@ -16,6 +18,7 @@ import { updateFavoriteInLists } from "./update-favorite-in-lists";
 import { TagPill } from "@/components/favorites/TagPill";
 import { useTaxonomy } from "@/hooks/use-taxonomy";
 import { useToast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/api/client";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { indexClauseTypeLabels } from "@/lib/clause-type-index";
 import { cn } from "@/lib/utils";
@@ -36,6 +39,7 @@ import {
   favoriteHref,
   firstWords,
   stripXmlText,
+  besideSavedRow,
 } from "./helpers";
 import {
   TYPE_LABELS,
@@ -90,6 +94,7 @@ export function FavoriteRow({
   const { deleteFavorite } = useFavorites();
   const note = useNoteDraft(userId, fav);
   const [confirming, setConfirming] = useState(false);
+  const beside = useRef<HTMLElement>(null);
   const [rowBusy, setRowBusy] = useState(false);
   const [pendingTags, setPendingTags] = useState<TagEdit[]>([]);
   const busy = rowBusy || note.saving || pendingTags.length > 0;
@@ -99,12 +104,13 @@ export function FavoriteRow({
   const heading = favoriteHeading(fav, agreement);
 
   const handleRemove = useCallback(async () => {
+    beside.current = besideSavedRow(fav.id);
     setRowBusy(true);
     try {
       await deleteFavorite(fav.item_type, fav.item_uuid, fav.id);
       updateFavoriteInLists(client, userId, fav, null);
-    } catch {
-      toast({ title: "Couldn't remove favorite", variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Couldn't remove favorite", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setRowBusy(false);
     }
@@ -341,17 +347,15 @@ export function FavoriteRow({
                 rows={3}
                 placeholder="Add a note…"
               />
-              {note.draft.status === "failed" && (
-                <p role="alert" className="text-sm text-destructive">Couldn’t save the note. Try again.</p>
-              )}
+              <NoteSaveError draft={note.draft} />
               <div className="flex gap-2">
-                <Button
+                <FocusableButton
                   size="sm"
                   onClick={note.save}
-                  disabled={busy}
+                  inactive={busy}
                 >
                   {busy ? "Saving…" : "Save"}
-                </Button>
+                </FocusableButton>
                 <Button
                   variant="ghost"
                   size="sm"
@@ -365,6 +369,7 @@ export function FavoriteRow({
           ) : (
             <button
               type="button"
+              id={note.openerId}
               onClick={() => note.edit(fav.note ?? "")}
               aria-label="Edit note"
               className="block min-h-11 max-w-full whitespace-pre-wrap wrap-break-word text-left text-sm text-muted-foreground hover:text-foreground sm:min-h-0"
@@ -398,6 +403,7 @@ export function FavoriteRow({
               onOpenChange={open => { if (!busy) setConfirming(open); }}
               pending={busy}
               onConfirm={() => void handleRemove()}
+              returnFocus={() => beside.current}
             />
           )}
         </div>

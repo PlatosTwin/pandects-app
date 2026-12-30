@@ -14,6 +14,7 @@ import { Star } from "lucide-react";
 import { AccountShell } from "./account/AccountShell";
 import { ErrorState } from "@/components/StateMessage";
 import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -44,6 +45,7 @@ import {
   type SectionDetails,
 } from "@/components/favorites/types";
 import { useToast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/api/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import {
@@ -314,13 +316,14 @@ function AccountFavorites() {
         if (!mounted.current) return false;
       }
       return true;
-    } catch {
+    } catch (error) {
       if (mounted.current) {
+        const reason = errorMessage(error, "Please try again.");
         toast({
           title: failure,
           description: completed
-            ? `Updated ${completed} of ${ids.length} favorites. Retry the remaining selection.`
-            : undefined,
+            ? `${reason} Updated ${completed} of ${ids.length} favorites. Retry the remaining selection.`
+            : reason,
           variant: "destructive",
         });
       }
@@ -581,11 +584,11 @@ function AccountFavorites() {
                         ))}
                       </SelectContent>
                     </Select>
-                    <Button
+                    <FocusableButton
                       type="button"
                       size="sm"
                       className="h-11 sm:h-8"
-                      disabled={bulkPending || !bulkProjectId}
+                      inactive={bulkPending || !bulkProjectId}
                       onClick={() =>
                         void handleProjectAction(
                           "move",
@@ -595,7 +598,7 @@ function AccountFavorites() {
                       }
                     >
                       Move
-                    </Button>
+                    </FocusableButton>
                     <Select
                       disabled={bulkPending || projects.length === 0}
                       value={bulkCopyProjectId}
@@ -615,12 +618,12 @@ function AccountFavorites() {
                         ))}
                       </SelectContent>
                     </Select>
-                    <Button
+                    <FocusableButton
                       type="button"
                       size="sm"
                       variant="outline"
                       className="h-11 sm:h-8"
-                      disabled={bulkPending || !bulkCopyProjectId}
+                      inactive={bulkPending || !bulkCopyProjectId}
                       onClick={() =>
                         void handleProjectAction(
                           "copy",
@@ -630,7 +633,7 @@ function AccountFavorites() {
                       }
                     >
                       Copy
-                    </Button>
+                    </FocusableButton>
                     <BulkTagActions
                       disabled={bulkPending}
                       onSubmit={handleBulkUpdateTags}

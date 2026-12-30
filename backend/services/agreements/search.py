@@ -27,6 +27,7 @@ from backend.services.text_search_plans import (
     TEXT_QUERY_TOO_EXPENSIVE_MESSAGE,
     budgeted_exact_count,
     build_section_text_candidate_expression,
+    build_section_text_phrase_expression,
     fetch_with_text_plan_race,
     is_text_plan_exhausted_error,
 )
@@ -36,7 +37,7 @@ from backend.services.snippets import (
     text_match_patterns,
     text_match_snippet,
 )
-from backend.core.text_search import TEXT_SEARCH_MAX_STATEMENT_SECONDS, compile_phrase_text_pattern
+from backend.core.text_search import TEXT_SEARCH_MAX_STATEMENT_SECONDS
 from backend.models.main_db import (
     expand_taxonomy_standard_ids_cached,
     parse_section_standard_ids,
@@ -524,8 +525,8 @@ def _search_agreements_by_text(
     )
     phrase_predicate: Any = None
     if phrase_mode:
-        phrase_predicate = section_text_search.normalized_text.op("REGEXP")(
-            compile_phrase_text_pattern(text_query)
+        phrase_predicate = build_section_text_phrase_expression(
+            section_text_search.normalized_text, text_query=text_query
         )
     section_predicates = _section_level_predicates(deps, parsed_args=parsed_args)
     fulltext_text_predicates = [candidate_predicate] + (

@@ -1,4 +1,4 @@
-import { expandLigatures, sourceMatches } from "@/lib/normalized-matches";
+import { foldText, sourceMatches } from "@/lib/normalized-matches";
 import { escapeRegExp, splitTextMatches, type TextSegment } from "@/lib/text-utils";
 
 export interface PhraseFrequency {
@@ -54,7 +54,7 @@ const STOP_BOUNDARY = new Set([
 ]);
 
 export function tokenize(text: string): string[] {
-  return expandLigatures(text)
+  return foldText(text)
     .toLowerCase()
     .replace(/[^a-z0-9\s-]/g, " ")
     .split(/\s+/)

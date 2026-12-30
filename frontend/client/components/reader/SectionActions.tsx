@@ -159,7 +159,11 @@ export function SectionActions(props: SectionActionsProps) {
               <MoreHorizontal aria-hidden="true" />
             </Button>
           </PopoverTrigger>
-          <PopoverContent align="end" className="flex w-auto items-center gap-0.5 p-1">
+          <PopoverContent
+            align="end"
+            aria-label={`Actions for ${props.title}`}
+            className="flex w-auto items-center gap-0.5 p-1"
+          >
             <ActionButtons {...props} showStar={!showHeadingStar} showFlag onEditorOpenChange={setEditingInActions} />
           </PopoverContent>
         </Popover>

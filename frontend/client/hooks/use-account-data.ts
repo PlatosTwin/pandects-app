@@ -33,7 +33,7 @@ function useFirstLoadErrorToast(error: Error | null, hasData: boolean, title: st
     }
     if (!error || toasted.current || isAuthWakeupError(error)) return;
     toasted.current = true;
-    toast({ title, description: String(error) });
+    toast({ title, description: errorMessage(error, "Please try again.") });
   }, [error, hasData, title]);
 }
 
@@ -171,13 +171,13 @@ export function useAccountData({
   return {
     apiKeys: apiKeys ?? [],
     keysLoaded: apiKeys !== undefined,
-    keysError: apiKeysQuery.error ? errorMessage(apiKeysQuery.error, String(apiKeysQuery.error)) : null,
+    keysError: apiKeysQuery.error ? errorMessage(apiKeysQuery.error, "Please try again.") : null,
     usageByDay: usage?.by_day ?? [],
     usageTotal: usage?.total ?? 0,
     usageKeyFilter,
     loaded,
     loading: enabled && apiKeysQuery.isPending && apiKeysQuery.isFetching,
-    error: error ? errorMessage(error, String(error)) : null,
+    error: error ? errorMessage(error, "Please try again.") : null,
     wakePending,
     reload,
     invalidate,

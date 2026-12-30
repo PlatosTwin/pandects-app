@@ -7,8 +7,9 @@ from dataclasses import dataclass
 from base64 import b64encode
 from collections.abc import Mapping
 from functools import lru_cache
+from http.client import HTTPException as HttpClientError
 from typing import Any, cast
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -18,6 +19,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from backend.auth.access import is_verified_account
 from backend.auth.mcp_oauth_runtime import decode_access_token, mcp_oauth_issuer, public_pem_from_private_pem
 from backend.auth.session_runtime import AccessContext
+from backend.core.runtime_utils import http_error_body
 from backend.extensions import db
 from backend.models import AuthExternalSubject, AuthOAuthSigningKey, AuthUser
 from backend.auth.mcp_scopes import DEFAULT_MCP_SCOPES, mcp_supported_scopes
@@ -186,7 +188,7 @@ def _oidc_discovery_document() -> dict[str, object]:
     try:
         with urlopen(discovery_url, timeout=5) as response:
             payload = json.loads(response.read().decode("utf-8"))
-    except (OSError, URLError, ValueError) as exc:
+    except (OSError, HttpClientError, ValueError) as exc:
         raise RuntimeError("Failed to load OIDC discovery document.") from exc
     if not isinstance(payload, dict):
         raise RuntimeError("OIDC discovery document was not a JSON object.")
@@ -245,6 +247,20 @@ def _bearer_challenge(*, error: str | None = None, description: str | None = Non
     return f"Bearer {', '.join(attrs)}"
 
 
+def _invalid_or_expired_token_error() -> McpAuthError:
+    return _auth_error(
+        status_code=401,
+        message="Invalid bearer token.",
+        www_authenticate=_bearer_challenge(
+            error="invalid_token",
+            description="The bearer access token is invalid or expired.",
+        ),
+        reason="expired_token",
+        action="relogin",
+        client_message="Your access token is invalid or expired. Sign in again and retry.",
+    )
+
+
 def _authenticate_pandects_access_token(token: str) -> McpPrincipal | None:
     try:
         active_keys = AuthOAuthSigningKey.query.filter_by(active=True).all()
@@ -270,6 +286,10 @@ def _authenticate_pandects_access_token(token: str) -> McpPrincipal | None:
                 public_key_pem=public_pem_from_private_pem(key.private_pem),
                 audience=mcp_resource_url(),
             )
+        except jwt.ExpiredSignatureError as exc:
+            # PyJWT checks the signature before the dates, so Pandects issued
+            # this token. The external provider has nothing to say about it.
+            raise _invalid_or_expired_token_error() from exc
         except Exception:
             continue
         subject = payload.get("sub")
@@ -425,17 +445,7 @@ def _decode_access_token(token: str) -> dict[str, object]:
             leeway=60,
         )
     except InvalidTokenError as exc:
-        raise _auth_error(
-            status_code=401,
-            message="Invalid bearer token.",
-            www_authenticate=_bearer_challenge(
-                error="invalid_token",
-                description="The bearer access token is invalid or expired.",
-            ),
-            reason="expired_token",
-            action="relogin",
-            client_message="Your access token is invalid or expired. Sign in again and retry.",
-        ) from exc
+        raise _invalid_or_expired_token_error() from exc
     if not isinstance(payload_obj, dict):
         raise _auth_error(
             status_code=401,
@@ -481,7 +491,7 @@ def _introspect_access_token(token: str) -> dict[str, object]:
         with urlopen(req, timeout=15) as response:
             payload_obj = json.loads(response.read().decode("utf-8"))
     except HTTPError as exc:
-        raw = exc.read().decode("utf-8", errors="replace")
+        raw = http_error_body(exc)
         try:
             err_payload_obj = json.loads(raw)
         except ValueError:
@@ -500,24 +510,14 @@ def _introspect_access_token(token: str) -> dict[str, object]:
                     f"MCP token introspection failed: {err_description.strip()}"
                 ) from exc
         raise RuntimeError("MCP token introspection failed.") from exc
-    except (OSError, URLError, ValueError) as exc:
+    except (OSError, HttpClientError, ValueError) as exc:
         raise RuntimeError("MCP token introspection failed.") from exc
 
     if not isinstance(payload_obj, dict):
         raise RuntimeError("MCP token introspection returned invalid data.")
     active = payload_obj.get("active")
     if active is not True:
-        raise _auth_error(
-            status_code=401,
-            message="Invalid bearer token.",
-            www_authenticate=_bearer_challenge(
-                error="invalid_token",
-                description="The bearer access token is invalid or expired.",
-            ),
-            reason="expired_token",
-            action="relogin",
-            client_message="Your access token is invalid or expired. Sign in again and retry.",
-        )
+        raise _invalid_or_expired_token_error()
     # Defense-in-depth: the JWT decode path validates `aud` via PyJWT; the
     # introspection path only sees what the AS returns, so re-check the
     # audience against the configured allowlist before trusting the payload.

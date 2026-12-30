@@ -47,7 +47,7 @@ export function ReaderBackLink({
               asChild
               variant="ghost"
               size="icon"
-              className="-ml-2 h-10 w-10 text-muted-foreground hover:text-foreground"
+              className="-ml-2 h-10 w-10 max-[359px]:w-8 text-muted-foreground hover:text-foreground"
             >
               <Link to="/search" aria-label="Search">
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />

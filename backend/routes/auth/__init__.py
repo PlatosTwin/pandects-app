@@ -16,6 +16,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.exceptions import HTTPException
 
 from backend.auth import account, identity_links
+from backend.auth.access import current_access_context
 from backend.auth.account import AccountInputError
 from backend.auth.email_runtime import send_pandects_auth_email, verify_zitadel_signature
 from backend.auth.session_runtime import load_session_token as _load_session_token
@@ -29,11 +30,15 @@ from backend.routes.auth.cookies import (
     _load_zitadel_web_cookie,
     _set_zitadel_link_cookie,
     _set_zitadel_web_cookie,
+    started_now,
+    zitadel_web_started_at,
 )
 from backend.routes.auth.mcp_oauth import register_mcp_oauth_routes
 from backend.routes.auth.website_auth import (
+    TERMS_PROVIDER_SESSION,
     WebsiteAuthService,
     pending_identity_proven,
+    pending_proven_since,
     website_auth_error_response,
 )
 from backend.routes.auth.zitadel_api import ZitadelApiClient
@@ -51,6 +56,7 @@ from backend.routes.auth.zitadel_config import (
 )
 from backend.core.config import SUPPORT_CONTACT_EMAIL
 from backend.core.deps import AuthDeps
+from backend.core.runtime_utils import utc_isoformat
 
 
 # Re-export: tests clear the Zitadel API token cache through this module.
@@ -170,7 +176,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                             "id": link.id,
                             "issuer": link.issuer,
                             "subject": link.subject,
-                            "created_at": link.created_at.isoformat(),
+                            "created_at": utc_isoformat(link.created_at),
                         }
                         for link in links
                     ]
@@ -383,7 +389,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         return _zitadel_authorize_start(
             deps,
             redirect_uri=_website_zitadel_redirect_uri,
-            cookie_fields={"next": next_path, "provider": provider_name},
+            cookie_fields={"next": next_path, "provider": provider_name, **started_now()},
             set_cookie=_set_zitadel_web_cookie,
             trailing_params=trailing_params,
         )
@@ -416,6 +422,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             "next": next_path,
             "provider": "zitadel",
             "flow": "google_intent",
+            **started_now(),
         }
         callback_url = _website_zitadel_redirect_uri(deps)
         try:
@@ -472,6 +479,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         next_path = deps._safe_next_path(cookie_payload.get("next")) or "/account"
         provider_name = "zitadel"
         flow = cookie_payload.get("flow")
+        proof_started_at = zitadel_web_started_at(cookie_payload)
 
         try:
             if has_intent:
@@ -524,9 +532,11 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                     return resp
             resp = website_auth.complete_website_auth_for_identity(
                 external_identity=external_identity,
+                proof_started_at=proof_started_at,
                 next_path=next_path,
                 provider_name=provider_name,
                 notification_provider="google" if flow == "google_intent" else None,
+                email_proven=has_intent,
             )
         except HTTPException as exc:
             deps.db.session.rollback()
@@ -587,13 +597,24 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             user = deps.db.session.get(deps.AuthUser, user_id)
             if user is None:
                 abort(401, description="Pending account no longer exists.")
+            user = identity_links.lock_user(deps, user)
             if user.email_verified_at is not None and not pending_identity_proven(pending):
                 # The sign-up form starts this prompt without proof of who the
                 # caller is. That can lead to a verification email, never to
                 # a session or to terms recorded for the account.
                 abort(400, description="No pending auth flow to complete.")
+            if provider_name == TERMS_PROVIDER_SESSION:
+                # The prompt came from a signed-in page. Signing out ends it.
+                ctx = current_access_context()
+                if ctx.tier != "user" or ctx.user_id != user.id:
+                    abort(400, description="You are signed out. Please sign in again.")
+            if pending_identity_proven(pending):
+                website_auth.refuse_sign_in_older_than_reset(
+                    user=user, proven_since=pending_proven_since(pending)
+                )
             deps._ensure_current_legal_acceptances(user_id=user.id, checked_at=checked_at)
             if user.email_verified_at is None:
+                deps._count_verification_mail_request(user.email)
                 if not website_auth.send_email_verification_for_user(user=user):
                     abort(
                         400,
@@ -607,7 +628,6 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                 resp = website_auth.verification_required_response(user=user, next_path=next_path)
             else:
                 deps._record_signon_event(user_id=user.id, provider=provider_name, action=action)
-                deps.db.session.commit()
                 resp = website_auth.auth_success_response(user=user, next_path=next_path)
         except HTTPException:
             deps.db.session.rollback()
@@ -679,6 +699,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         if not deps._is_email_like(email):
             abort(400, description="Enter a valid email address.")
 
+        deps._count_verification_mail_request(email)
         return website_auth.password_signup(
             email=email,
             password=password,
@@ -698,6 +719,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             abort(400, description="Invalid email verification payload.")
         user_id = data.get("user_id")
         code = data.get("code")
+        password = data.get("password")
         next_path = (
             deps._safe_next_path(data.get("next") if isinstance(data.get("next"), str) else None)
             or "/account"
@@ -706,9 +728,14 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             abort(400, description="User ID is required.")
         if not isinstance(code, str) or not code.strip():
             abort(400, description="Verification code is required.")
+        if password is not None and (
+            not isinstance(password, str)
+            or not _PASSWORD_MIN_LENGTH <= len(password) <= _PASSWORD_MAX_LENGTH
+        ):
+            abort(400, description=_PASSWORD_LENGTH_MESSAGE)
 
         return website_auth.confirm_email_verification(
-            user_id=user_id.strip(), code=code.strip(), next_path=next_path
+            user_id=user_id.strip(), code=code.strip(), password=password, next_path=next_path
         )
 
     @auth_blp.route("/email/verify/resend", methods=["POST"])
@@ -730,6 +757,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         # Always respond with the same shape regardless of whether the account
         # exists or is already verified. Distinguishing those states would let an
         # unauthenticated caller enumerate registered emails.
+        deps._count_verification_mail_request(email)
         website_auth.resend_email_verification(email=email)
 
         resp = make_response(
@@ -844,32 +872,12 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         if not _PASSWORD_MIN_LENGTH <= len(password) <= _PASSWORD_MAX_LENGTH:
             abort(400, description=_PASSWORD_LENGTH_MESSAGE)
 
-        try:
-            # The service token is fetched outside the limiter, so a failure of
-            # the backend's own credentials never counts against the user id.
-            token = zitadel_api.access_token()
-            with deps._account_code_attempt(user_id.strip()):
-                zitadel_api.request_with_token(
-                    path=f"/v2/users/{user_id.strip()}/password",
-                    method="POST",
-                    token=token,
-                    json_body={
-                        "verificationCode": code.strip(),
-                        "newPassword": {
-                            "password": password,
-                            "changeRequired": False,
-                        },
-                    },
-                )
-        except HTTPException:
-            raise
-        except Exception:
-            current_app.logger.exception("Password reset confirmation failed.")
-            abort(503, description="Remote auth provider is unavailable right now.")
-
-        resp = deps._status_response("updated")
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
+        return website_auth.confirm_password_reset(
+            user_id=user_id.strip(),
+            code=code.strip(),
+            password=password,
+            sign_out_only=data.get("sign_out_only") is True,
+        )
 
     @auth_blp.route("/csrf", methods=["GET"])
     def auth_csrf():
@@ -1075,6 +1083,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                 )
             deps._revoke_session_token(token)
         deps._clear_auth_cookies(resp)
+        _clear_zitadel_pending_cookie(resp)
         return resp
 
     @auth_blp.route("/flag-inaccurate", methods=["POST"])

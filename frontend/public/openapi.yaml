@@ -436,9 +436,9 @@ paths:
         required: false
       - in: query
         name: text_query
-        description: Case-insensitive literal section-text query. A single trailing
-          `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized
-          as literal separators rather than interpreted as operators.
+        description: Literal section-text query that ignores case and accents. A single
+          trailing `*` on a word enables prefix matching. Boolean-looking punctuation
+          is tokenized as literal separators rather than interpreted as operators.
         schema:
           type: string
           default: null
@@ -498,6 +498,7 @@ paths:
         schema:
           type: integer
           default: 1
+          maximum: 10000000
           example: 1
         required: false
       - in: query
@@ -1549,6 +1550,7 @@ paths:
         schema:
           type: integer
           default: 1
+          maximum: 10000000
         required: false
       - in: query
         name: page_size
@@ -1968,9 +1970,9 @@ paths:
         required: false
       - in: query
         name: text_query
-        description: Case-insensitive literal section-text query. A single trailing
-          `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized
-          as literal separators rather than interpreted as operators.
+        description: Literal section-text query that ignores case and accents. A single
+          trailing `*` on a word enables prefix matching. Boolean-looking punctuation
+          is tokenized as literal separators rather than interpreted as operators.
         schema:
           type: string
           default: null
@@ -2033,6 +2035,7 @@ paths:
         schema:
           type: integer
           default: 1
+          maximum: 10000000
           example: 1
         required: false
       - in: query
@@ -2545,6 +2548,11 @@ components:
           type: boolean
         count_metadata:
           type: object
+          description: 'How total_count was computed: `mode` (exact/estimated), `method`,
+            `planning_reliability`, `exact_count_requested`. When the total is approximate,
+            `method` says what it is. `filtered_lower_bound` is a minimum. `fulltext_candidate_count`
+            is a maximum: it counts the sections that contain the indexed words of
+            a phrase in any order. `table_estimate` is a database estimate.'
           additionalProperties: {}
         interpretation:
           type: object
