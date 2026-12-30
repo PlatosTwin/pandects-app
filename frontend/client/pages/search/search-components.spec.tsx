@@ -99,6 +99,13 @@ describe("range resets", () => {
     expect(change).toHaveBeenLastCalledWith("transaction_price_total", TRANSACTION_PRICE_OPTIONS);
   });
 
+  it("says that the chosen upper value limit is not included", () => {
+    renderRanges({ transaction_price_total: ["1B - 2B", "2B - 5B"] });
+    expect(screen.getByRole("combobox", { name: "Total value from" }).textContent).toBe("$1B");
+    expect(screen.getByRole("combobox", { name: "Total value to" }).textContent).toBe("under $5B");
+    expect(screen.getByText("to under")).toBeTruthy();
+  });
+
   it("can clear one-sided ranges after reopening filters from a link", async () => {
     const change = renderRanges({
       year: ["2000", "2001"],

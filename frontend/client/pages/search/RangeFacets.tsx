@@ -53,23 +53,30 @@ function RangeSelect({
   options,
   onChange,
   anyLabel,
+  under = false,
 }: {
   label: string;
   value: string;
   options: ReadonlyArray<{ value: string; label: string }>;
   onChange: (value: string) => void;
   anyLabel: string;
+  /** The values are limits that the range stops short of. */
+  under?: boolean;
 }) {
+  const chosen = under ? options.find((option) => option.value === value) : undefined;
   return (
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger className="h-11 min-w-0 flex-1 rounded-none border-x-0 border-t-0 bg-transparent px-0 text-sm tabular-nums hover:border-primary lg:h-8" aria-label={label}>
-        <SelectValue />
+        <SelectValue>
+          {/* The word stands before the control on screen, where it does not crowd out the amount. */}
+          {chosen ? <><span className="sr-only">under </span>{chosen.label}</> : undefined}
+        </SelectValue>
       </SelectTrigger>
       <SelectContent className="max-h-72">
         <SelectItem value={ANY}>{anyLabel}</SelectItem>
         {options.map((option) => (
           <SelectItem key={option.value} value={option.value}>
-            {option.label}
+            {under ? `under ${option.label}` : option.label}
           </SelectItem>
         ))}
       </SelectContent>
@@ -150,9 +157,8 @@ const LOWER_OPTIONS = TRANSACTION_PRICE_OPTIONS.map((bucket) => ({
   value: bucket,
   label: money(bucket.split(" - ")[0].replace("+", "")),
 }));
-// A bucket stops just before its upper limit.
 const UPPER_OPTIONS = TRANSACTION_PRICE_OPTIONS.filter((bucket) => bucket.includes(" - ")).map(
-  (bucket) => ({ value: bucket, label: `under ${money(bucket.split(" - ")[1])}` }),
+  (bucket) => ({ value: bucket, label: money(bucket.split(" - ")[1]) }),
 );
 
 /**
@@ -216,14 +222,16 @@ export function ValueRangeFilter({
           anyLabel="Min"
           onChange={(value) => apply(value, to)}
         />
+        {/* A bucket stops just before its upper limit. */}
         <span className="text-sm text-muted-foreground" aria-hidden="true">
-          to
+          {to === ANY ? "to" : "to under"}
         </span>
         <RangeSelect
           label={`${COMPONENT_LABELS[component]} value to`}
           value={to}
           options={upperOptions}
           anyLabel="Max"
+          under
           onChange={(value) => apply(from, value)}
         />
       </div>
