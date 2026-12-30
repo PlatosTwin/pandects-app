@@ -40,6 +40,12 @@ describe("EntityName", () => {
     expect(screen.getByRole("paragraph").textContent).toBe("Cooley LLP; Unknown LLP; Jones Day");
   });
 
+  it("links each listed company and keeps the text as printed", () => {
+    show(<p><EntityName kind="company" name="Other Co; Acme Inc." /></p>);
+    expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Acme Inc."]);
+    expect(screen.getByRole("paragraph").textContent).toBe("Other Co; Acme Inc.");
+  });
+
   it("says what the link opens when it takes focus", async () => {
     show(<EntityName kind="firm" name="Cooley LLP" />);
     screen.getByRole("link").focus();

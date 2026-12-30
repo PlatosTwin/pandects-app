@@ -15,6 +15,12 @@ missed one:
   registered under two or more registrant numbers, or one in
   ``AMBIGUOUS_COMPANY_KEYS``.
 
+A target or acquirer field can list several parties, separated by ";". A company
+earns a page from the deals that name it alone on a side, so that the parallel
+funds of one buyer do not each get one. Its page then counts the listed deals
+too. "Pfizer Inc. /Feed Additive Products/" is a business that Pfizer sold, and
+it counts for Pfizer.
+
 A deal is one target, acquirer and announcement date, however many filings it has.
 """
 
@@ -87,6 +93,21 @@ def company_key(name: str) -> str:
     return " ".join(_LEGAL_FORM_WORDS.get(word, word) for word in text.split())
 
 
+# The business a company sold, printed after its name between slashes.
+_SOLD_BUSINESS_RE = re.compile(r"\s+/[^\s/].*/\s*$")
+
+
+def company_parties(printed: str) -> list[tuple[str, str]]:
+    """Each party of a target or acquirer field, as (company name, printed part)."""
+    parties: list[tuple[str, str]] = []
+    for part in printed.split(";"):
+        part = part.strip()
+        name = _SOLD_BUSINESS_RE.sub("", part).strip()
+        if name:
+            parties.append((name, part))
+    return parties
+
+
 def _slug(value: str) -> str:
     return re.sub(r"[\W_]+", "-", _ascii_fold(value)).strip("-")
 
@@ -145,6 +166,8 @@ class Entity:
     slug: str
     name: str
     printed_names: list[str]
+    # Every spelling the site may show, which is also what gets a link.
+    link_names: list[str]
     # The side or sides this entity had in each of its deals.
     roles: dict[str, set[Side]]
 
@@ -183,6 +206,9 @@ def build_entity_index(
     deal_of_agreement: dict[str, str] = {}
     deal_by_identity: dict[tuple[str, str, str], str] = {}
     company_printed: dict[str, Counter[str]] = {}
+    company_parts: dict[str, set[str]] = {}
+    # The deals that name the company alone on a side, which earn it a page.
+    company_alone: dict[str, set[str]] = {}
     company_roles: dict[str, dict[str, set[Side]]] = {}
     company_ciks: dict[str, set[str]] = {}
 
@@ -222,18 +248,20 @@ def build_entity_index(
 
         filer_key = company_key(_text(row.get("filing_company_name")))
         cik = _cik(row.get("filing_company_cik"))
-        parties_of_row: tuple[tuple[Side, str, str], ...] = (
-            ("target", target, target_key),
-            ("acquirer", acquirer, acquirer_key),
-        )
-        for side, name, key in parties_of_row:
-            # A semicolon lists several parties, which are not one company.
-            if not key or ";" in name:
-                continue
-            company_printed.setdefault(key, Counter())[name] += 1
-            company_roles.setdefault(key, {}).setdefault(deal_id, set()).add(side)
-            if cik and filer_key == key:
-                company_ciks.setdefault(key, set()).add(cik)
+        fields: tuple[tuple[Side, str], ...] = (("target", target), ("acquirer", acquirer))
+        for side, printed in fields:
+            parties = company_parties(printed)
+            for name, part in parties:
+                key = company_key(name)
+                if not key:
+                    continue
+                company_printed.setdefault(key, Counter())[name] += 1
+                company_parts.setdefault(key, set()).add(part)
+                company_roles.setdefault(key, {}).setdefault(deal_id, set()).add(side)
+                if len(parties) == 1:
+                    company_alone.setdefault(key, set()).add(deal_id)
+                if cik and filer_key == key:
+                    company_ciks.setdefault(key, set()).add(cik)
 
     firm_names: dict[int, tuple[str, str]] = {}
     firm_printed: dict[int, set[str]] = {}
@@ -261,7 +289,7 @@ def build_entity_index(
         roles = company_roles[key]
         if key in AMBIGUOUS_COMPANY_KEYS or len(company_ciks.get(key, ())) > 1:
             continue
-        if not _has_page(deals[deal_id].value for deal_id in roles):
+        if not _has_page(deals[deal_id].value for deal_id in company_alone.get(key, ())):
             continue
         slug = _unused_slug(_slug(key), companies)
         if not slug:
@@ -273,6 +301,7 @@ def build_entity_index(
             slug=slug,
             name=_display_name(printed),
             printed_names=sorted(printed),
+            link_names=sorted(set(printed) | company_parts[key]),
             roles=roles,
         )
         company_slug_by_key[key] = slug
@@ -295,6 +324,7 @@ def build_entity_index(
             slug=slug,
             name=name,
             printed_names=sorted(firm_printed[counsel_id]),
+            link_names=sorted(firm_printed[counsel_id]),
             roles=roles,
         )
         firm_by_id[counsel_id] = (name, slug)
@@ -323,7 +353,7 @@ def _name_links(entities: Iterable[Entity]) -> dict[str, str]:
     """Printed name -> slug, leaving out a name that two entities share."""
     slugs: dict[str, set[str]] = {}
     for entity in entities:
-        for name in entity.printed_names:
+        for name in entity.link_names:
             slugs.setdefault(name, set()).add(entity.slug)
     return {name: next(iter(found)) for name, found in sorted(slugs.items()) if len(found) == 1}
 
@@ -367,13 +397,13 @@ def load_entity_index(deps: AgreementsDeps) -> EntityIndex:
     return build_entity_index(agreement_rows, counsel_rows)
 
 
-def entity_names_payload(index: EntityIndex) -> dict[str, object]:
+def entity_names_payload(index: EntityIndex | None) -> dict[str, object]:
     return {
         "min_deals": MIN_DEALS,
         "min_deals_with_large": MIN_DEALS_WITH_LARGE,
         "large_deal_value": LARGE_DEAL_VALUE,
-        "companies": index.company_names,
-        "firms": index.firm_names,
+        "companies": index.company_names if index else {},
+        "firms": index.firm_names if index else {},
     }
 
 
@@ -445,10 +475,10 @@ def entity_profile_payload(
         for side in roles:
             opposite: Side = "acquirer" if side == "target" else "target"
             # A firm's parties are its clients; a company's are the other side.
-            name = deal.party(side if kind == "firm" else opposite)
-            key = company_key(name)
-            if key and not (kind == "company" and key == entity.key):
-                parties.add(key, name, deal)
+            for name, _part in company_parties(deal.party(side if kind == "firm" else opposite)):
+                key = company_key(name)
+                if key and not (kind == "company" and key == entity.key):
+                    parties.add(key, name, deal)
             if kind == "company":
                 for counsel_id in deal.counsel[side]:
                     own_counsel.add(str(counsel_id), index.firm_by_id[counsel_id][0], deal)

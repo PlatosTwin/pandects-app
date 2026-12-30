@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { EntityKind, EntityNamesResponse } from "@shared/entities";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -16,6 +16,19 @@ export function entitySlug(
   return slugs && Object.hasOwn(slugs, name) ? slugs[name] : null;
 }
 
+/** A company field can list several parties: "Acme Inc.; Anvil LLC". */
+const partiesOf = (kind: EntityKind, name: string) =>
+  kind === "company" ? name.split(/;\s*/).filter(Boolean) : [name];
+
+/** Whether any part of a printed name links to a profile. */
+export function hasEntityLink(
+  names: EntityNamesResponse | undefined,
+  kind: EntityKind,
+  name: string,
+): boolean {
+  return partiesOf(kind, name).some((part) => entitySlug(names, kind, part) !== null);
+}
+
 /** A link to a company's or law firm's profile, for a slug already known. */
 export function EntityLink({
   kind,
@@ -28,17 +41,29 @@ export function EntityLink({
   className?: string;
   children: ReactNode;
 }) {
+  const link = useRef<HTMLAnchorElement>(null);
+  const [cutOff, setCutOff] = useState(false);
   return (
-    <Tooltip>
+    <Tooltip
+      onOpenChange={(open) => {
+        // Where the name is clipped, the tooltip is the place to read it in full.
+        const box = open ? link.current?.closest(".truncate") : null;
+        setCutOff(Boolean(box && box.scrollWidth > box.clientWidth));
+      }}
+    >
       <TooltipTrigger asChild>
         <Link
+          ref={link}
           to={`/intel/${kind}/${slug}`}
           className={cn("entity-link", className)}
         >
           {children}
         </Link>
       </TooltipTrigger>
-      <TooltipContent>See {kind} intel</TooltipContent>
+      <TooltipContent>
+        {cutOff ? <span className="block font-medium">{children}</span> : null}
+        See {kind} intel
+      </TooltipContent>
     </Tooltip>
   );
 }
@@ -57,12 +82,26 @@ export function EntityName({
   className?: string;
 }) {
   const { data } = useEntityNames();
-  const slug = entitySlug(data, kind, name);
-  if (!slug || slug === except) return <>{name}</>;
+  const parts = partiesOf(kind, name);
+  const slugs = parts.map((part) => {
+    const slug = entitySlug(data, kind, part);
+    return slug === except ? null : slug;
+  });
+  if (!slugs.some(Boolean)) return <>{name}</>;
   return (
-    <EntityLink kind={kind} slug={slug} className={className}>
-      {name}
-    </EntityLink>
+    <>
+      {parts.map((part, index) => {
+        const slug = slugs[index];
+        return (
+          <Fragment key={`${part}-${index}`}>
+            {index > 0 && "; "}
+            {slug ? (
+              <EntityLink kind={kind} slug={slug} className={className}>{part}</EntityLink>
+            ) : part}
+          </Fragment>
+        );
+      })}
+    </>
   );
 }
 

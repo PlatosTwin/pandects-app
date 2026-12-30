@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import patch
 
+from flask import g
 from sqlalchemy import text
 
 from backend.core.caching import clear_all_ttl_caches
+from backend.routes import agreements as entity_routes
 from backend.services import entities
 from backend.tests.support.assertions import assert_error
 from backend.tests.support.main_dataset import MainRoutesTestCase
@@ -96,8 +99,7 @@ class EntityIndexTests(unittest.TestCase):
             for i in range(6)
         ]
         listed = [_agreement(f"d{i}", f"U{i}", "First Bancorp") for i in range(6)]
-        several = [_agreement(f"e{i}", f"W{i}", "Fund A, L.P.; Fund B, L.P.") for i in range(6)]
-        index = entities.build_entity_index(two_registrants + listed + several, [])
+        index = entities.build_entity_index(two_registrants + listed, [])
         self.assertEqual(index.companies, {})
 
     def test_one_registrant_written_two_ways_keeps_its_page(self):
@@ -147,6 +149,37 @@ class EntityIndexTests(unittest.TestCase):
         self.assertEqual(company["party_count"], 5)
 
 
+class PartyTests(unittest.TestCase):
+    def test_every_listed_party_and_a_sold_business_count(self):
+        rows = [
+            _agreement("a1", "Widget Co. /Feed Additive Products/", "Buyer Inc."),
+            _agreement("a2", "Acme Corp.", "Buyer Inc.; Merger Sub LLC"),
+            _agreement("a3", "Other Ltd.", "Widget Co.; Buyer Inc."),
+            _agreement("a4", "Fourth Inc.", "Buyer Inc."),
+            _agreement("a5", "Widget Co.", "Buyer Inc."),
+            _agreement("a6", "Sixth Inc.", "Buyer Inc."),
+            _agreement("a7", "Seventh Inc.", "Buyer Inc."),
+        ]
+        index = entities.build_entity_index(rows, [])
+        buyer = entities.entity_profile_payload(index, kind="company", slug="buyer-inc")
+        assert buyer is not None
+        self.assertEqual(buyer["deal_count"], 7)
+        self.assertEqual(buyer["printed_names"], ["Buyer Inc."])
+        self.assertIn("Widget Co.", [row["name"] for row in buyer["parties"]])
+        self.assertNotIn("Widget Co. /Feed Additive Products/", [row["name"] for row in buyer["parties"]])
+        self.assertEqual(
+            entities.company_parties("Widget Co. /Feed Additive Products/; Acme d/b/a Anvil"),
+            [
+                ("Widget Co.", "Widget Co. /Feed Additive Products/"),
+                ("Acme d/b/a Anvil", "Acme d/b/a Anvil"),
+            ],
+        )
+
+    def test_listed_parties_alone_do_not_earn_a_page(self):
+        rows = [_agreement(f"f{i}", f"T{i}", "Fund A, L.P.; Fund B, L.P.") for i in range(6)]
+        self.assertEqual(entities.build_entity_index(rows, []).companies, {})
+
+
 class EntityRouteTests(MainRoutesTestCase):
     def _seed_buyer(self) -> None:
         with self.app.app_context():
@@ -168,8 +201,35 @@ class EntityRouteTests(MainRoutesTestCase):
                     )
             clear_all_ttl_caches()
 
+    def _seed_hidden(self) -> None:
+        """Deals the site does not serve: gated, invalid, and without verified XML."""
+        rows = [
+            ("h-gated", 0, "verified", 1, "verified"),
+            ("h-invalid", 1, "invalid", 0, "verified"),
+            ("h-unvalidated", 1, "verified", 0, None),
+        ]
+        with self.app.app_context():
+            with self.app_module.db.engine.begin() as conn:
+                for uuid, verified, status, gated, xml_status in rows:
+                    conn.execute(
+                        text(
+                            "INSERT INTO agreements (agreement_uuid, filing_date, target, acquirer, verified, url, status, gated) "
+                            "VALUES (:uuid, '2021-01-01', :uuid, 'Serial Buyer Inc.', :verified, 'http://example.com', :status, :gated)"
+                        ),
+                        {"uuid": uuid, "verified": verified, "status": status, "gated": gated},
+                    )
+                    conn.execute(
+                        text(
+                            "INSERT INTO xml (agreement_uuid, xml, version, status, latest) "
+                            "VALUES (:uuid, '<document/>', 1, :status, 1)"
+                        ),
+                        {"uuid": uuid, "status": xml_status},
+                    )
+            clear_all_ttl_caches()
+
     def test_names_and_profile_cover_served_agreements_only(self):
         self._seed_buyer()
+        self._seed_hidden()
         client = self.app.test_client()
         names = client.get("/v1/entity-names")
         self.assertEqual(names.status_code, 200)
@@ -178,6 +238,43 @@ class EntityRouteTests(MainRoutesTestCase):
         profile = client.get("/v1/entities/company/serial-buyer-inc").get_json()
         self.assertEqual(profile["deal_count"], 5)
         self.assertEqual(profile["deals"][0]["roles"], ["acquirer"])
+
+    def test_one_build_per_release_and_none_without_one(self):
+        self._seed_buyer()
+        self.app.config["TTL_CACHE_IN_TESTS"] = True
+        self.addCleanup(self.app.config.pop, "TTL_CACHE_IN_TESTS")
+        self.addCleanup(clear_all_ttl_caches)
+        deps = self.app_module._build_route_deps()[1]
+        real = entities.load_entity_index
+        with patch.object(entities, "load_entity_index", side_effect=real) as load:
+            # A restore in progress: no verified release, so nothing is built.
+            with self.app.test_request_context():
+                self.assertIsNone(entity_routes.entity_index_cached(deps))
+            self.assertEqual(load.call_count, 0)
+            for _ in range(2):
+                with self.app.test_request_context():
+                    g.dump_version = {"hash": "release-a"}
+                    self.assertIsNotNone(entity_routes.entity_index_cached(deps))
+            self.assertEqual(load.call_count, 1)
+
+    def test_a_failed_build_is_not_repeated_at_once(self):
+        deps = self.app_module._build_route_deps()[1]
+        self.addCleanup(entity_routes._entity_build_state.clear)
+        with patch.object(entities, "load_entity_index", side_effect=RuntimeError("database gone")) as load:
+            with self.app.test_request_context():
+                with self.assertRaises(RuntimeError):
+                    entity_routes.entity_index_cached(deps)
+                self.assertIsNone(entity_routes.entity_index_cached(deps))
+            self.assertEqual(load.call_count, 1)
+
+    def test_without_an_index_names_are_empty_and_profiles_say_try_again(self):
+        client = self.app.test_client()
+        with patch.object(entity_routes, "entity_index_cached", return_value=None):
+            names = client.get("/v1/entity-names")
+            self.assertEqual(names.status_code, 200)
+            self.assertEqual(names.get_json()["companies"], {})
+            self.assertEqual(names.headers["Cache-Control"], "no-store")
+            self.assertEqual(client.get("/v1/entities/company/nobody").status_code, 503)
 
     def test_unknown_profiles_are_not_found(self):
         client = self.app.test_client()

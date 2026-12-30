@@ -100,7 +100,7 @@ describe("example text helpers", () => {
 });
 
 describe("ExampleAgreement", () => {
-  it("shows the opening section and its quote without a request", () => {
+  it("shows the opening section and its quote without requesting its text", () => {
     const fetch = respond();
     vi.stubGlobal("fetch", fetch);
     renderExample();

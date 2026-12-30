@@ -56,7 +56,7 @@ function Profile({ kind, slug }: { kind: EntityKind; slug: string }) {
       description={
         <span className="prose-copy">
           {kind === "company"
-            ? "Every deal in Pandects that names this company as target or acquirer."
+            ? "Every deal in Pandects that names this company, or a business it sold, as target or acquirer."
             : "Every deal in Pandects that lists this law firm as counsel to the target or the acquirer."}
         </span>
       }
@@ -107,7 +107,7 @@ function ProfileBody({ profile }: { profile: EntityProfile }) {
         <Figure
           label={labels.target}
           value={formatCount(profile.target_count)}
-          note={firm ? "Advised the company being acquired" : "This company was being acquired"}
+          note={firm ? "Advised the company being acquired" : "This company, or a business it sold, was being acquired"}
         />
         <Figure
           label={labels.acquirer}
@@ -117,12 +117,12 @@ function ProfileBody({ profile }: { profile: EntityProfile }) {
         <Figure
           label="Reported value"
           value={formatCompactCurrencyValue(value.total)}
-          note={`Total across the ${reported} with a value`}
+          note={value.reported_count ? `Total across the ${reported} with a value` : "No deal states a value"}
         />
         <Figure
           label="Median deal"
           value={formatCompactCurrencyValue(value.median)}
-          note={`Middle value of those ${formatCount(value.reported_count)}`}
+          note={value.reported_count ? `Middle value of those ${formatCount(value.reported_count)}` : "No deal states a value"}
         />
       </dl>
 

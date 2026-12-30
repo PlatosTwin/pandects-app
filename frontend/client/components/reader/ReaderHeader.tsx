@@ -3,7 +3,7 @@ import type { ReactNode, Ref } from "react";
 import { Info, ListTree, MoreHorizontal, Search } from "lucide-react";
 import type { Agreement } from "@shared/agreement";
 import { StarButton } from "@/components/StarButton";
-import { EntityName, entitySlug } from "@/components/entity/EntityName";
+import { EntityName, hasEntityLink } from "@/components/entity/EntityName";
 import { useEntityNames } from "@/hooks/use-entities";
 import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
 import { findColors, type FindTerm } from "@/components/reader/find-highlight";
@@ -124,8 +124,8 @@ export function ReaderHeader({
   const [detailsOpen, setDetailsOpen] = useState(false);
   // A native title would sit on top of a name's own tooltip.
   const { data: entityNames } = useEntityNames();
-  const titleLinked = entitySlug(entityNames, "company", title) !== null;
-  const acquirerLinked = entitySlug(entityNames, "company", acquirerName) !== null;
+  const titleLinked = hasEntityLink(entityNames, "company", title);
+  const acquirerLinked = hasEntityLink(entityNames, "company", acquirerName);
 
   // Pins sit beside Contents, which leaves the breadcrumb no room for the terms.
   const columns = showContentsPanel && hasPins;

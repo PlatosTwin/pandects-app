@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BadgeCheck, ChevronDown } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { EntityName, entitySlug } from "@/components/entity/EntityName";
+import { EntityName, hasEntityLink } from "@/components/entity/EntityName";
 import { useEntityNames } from "@/hooks/use-entities";
 import { sourceMatches } from "@/lib/normalized-matches";
 import type { SavedSpan } from "./saved-passages";
@@ -14,7 +14,7 @@ export function Parties({ target, acquirer }: { target?: string | null; acquirer
   const a = acquirer?.trim() || "Unknown acquirer";
   const { data: names } = useEntityNames();
   // A native title would sit on top of a name's own tooltip.
-  const linked = Boolean(entitySlug(names, "company", t) || entitySlug(names, "company", a));
+  const linked = hasEntityLink(names, "company", t) || hasEntityLink(names, "company", a);
   return (
     <span className="min-w-0 max-w-full wrap-anywhere" title={linked ? undefined : `${t}, Acquirer: ${a}`}>
       <span className="font-medium text-foreground">
