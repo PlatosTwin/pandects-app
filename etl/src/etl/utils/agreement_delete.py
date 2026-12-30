@@ -30,8 +30,9 @@ AGREEMENT_KEYED_DELETE_TABLES = (
     "pipeline_job_run_agreements",
 )
 # Keyed on agreement_uuid and deleted like the tables above, but only where they
-# exist: etl/sql/migrations/20261216_taxonomy_labels.sql may not have run yet.
+# exist: the migration that creates them may not have run yet.
 OPTIONAL_AGREEMENT_KEYED_DELETE_TABLES = (
+    "agreement_company",
     "section_taxonomy_labels",
     "taxonomy_labeled_agreements",
 )

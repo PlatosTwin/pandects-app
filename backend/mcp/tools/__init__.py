@@ -7,6 +7,7 @@ from typing import cast
 from marshmallow import ValidationError
 
 from backend.auth.mcp_runtime import McpPrincipal
+from backend.core.pagination import MAX_PAGING_VALUE
 from backend.mcp.metrics import get_mcp_metrics_registry
 from backend.mcp.tools.args_schemas import (
     McpAgreementArgsSchema,
@@ -168,7 +169,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         "text_query": {
             "maxLength": 256,
             "description": (
-                "Case-insensitive literal section-text query (maximum 256 characters and "
+                "Literal section-text query that ignores case and accents (maximum 256 characters and "
                 "24 terms). Append `*` only to the end of a word for prefix matching; "
                 "at most four prefix terms are allowed and each prefix stem must contain "
                 "at least three characters. Boolean punctuation is treated as a separator."
@@ -773,6 +774,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
                     "limit": {
                         "type": "integer",
                         "description": "Maximum number of entries to return. Omit for no limit.",
+                        "maximum": MAX_PAGING_VALUE,
                     },
                 },
                 required=[],

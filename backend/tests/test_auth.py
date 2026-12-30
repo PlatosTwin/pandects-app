@@ -11,6 +11,7 @@ from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from email.message import Message
+from http.client import RemoteDisconnected
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
 from unittest.mock import patch
@@ -27,11 +28,16 @@ from backend.models.auth import ApiKey, ApiUsageDaily, AuthExternalSubject, Auth
 import backend.app as backend_app
 from backend.auth import api_keys as api_keys_module
 from backend.auth import email_runtime as email_runtime_module
+from backend.core import runtime_utils
 from backend.services import notifications as notifications_module
 from backend.services.async_tasks import AsyncTaskRunner
 from backend.services import side_effects as side_effects_module
 import backend.routes.auth as auth_routes
-from backend.routes.auth.cookies import set_verification_return, verification_return
+from backend.routes.auth.cookies import (
+    set_signup_cookie,
+    set_verification_return,
+    verification_return,
+)
 from werkzeug.exceptions import Conflict, NotFound, Unauthorized
 
 # On top of the shared test env. The session transport stays unset, so it is
@@ -1702,6 +1708,8 @@ class AuthFlowTests(AuthDbTestCase):
         ):
             self.assertEqual(headers, {"Authorization": "Bearer test-zitadel-api-token"})
             self.assertIsNone(data)
+            if method == "GET" and "/v2/users/" in url:
+                return self._provider_user(email="new-password-user@example.com")
             if url == "https://pandects-test-zitadel.example.com/v2/users/zitadel-new-user/email/send":
                 self.assertEqual(method, "POST")
                 self.assertEqual(
@@ -2075,6 +2083,7 @@ class AuthFlowTests(AuthDbTestCase):
             )
             db.session.commit()
 
+        calls: list[tuple[str | None, str]] = []
 
         def _fake_oauth_fetch_json(
             url: str,
@@ -2086,24 +2095,14 @@ class AuthFlowTests(AuthDbTestCase):
         ):
             self.assertEqual(headers, {"Authorization": "Bearer test-zitadel-api-token"})
             self.assertIsNone(data)
-            self.assertEqual(
-                url,
-                "https://pandects-test-zitadel.example.com/v2/users/zitadel-pending-no-legal-user",
-            )
-            self.assertEqual(method, "GET")
-            return {
-                "user": {
-                    "human": {
-                        "email": {
-                            "email": "pending-no-legal@example.com",
-                            "isVerified": False,
-                        },
-                        "profile": {
-                            "displayName": "Pending No Legal",
-                        },
-                    }
-                }
-            }
+            calls.append((method, url.removeprefix("https://pandects-test-zitadel.example.com")))
+            if method == "DELETE":
+                return {}
+            if method == "GET":
+                return self._provider_user(email="pending-no-legal@example.com")
+            assert json_body is not None
+            self.assertEqual(self._dict_value(json_body, "password")["password"], "DifferentP4ss!")
+            return {"userId": "zitadel-new-pending-user"}
 
         _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
         res = client.post(
@@ -2119,6 +2118,14 @@ class AuthFlowTests(AuthDbTestCase):
         payload = res.get_json()
         self.assertEqual(payload["status"], "legal_required")
         self.assertEqual(payload["user"]["email"], "pending-no-legal@example.com")
+        self.assertEqual(
+            calls,
+            [
+                ("GET", "/v2/users/zitadel-pending-no-legal-user"),
+                ("DELETE", "/v2/users/zitadel-pending-no-legal-user"),
+                ("POST", "/v2/users/human"),
+            ],
+        )
 
     def test_password_signup_recreates_missing_remote_user_for_pending_account(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -2152,8 +2159,8 @@ class AuthFlowTests(AuthDbTestCase):
             self.assertEqual(headers, {"Authorization": "Bearer test-zitadel-api-token"})
             self.assertIsNone(data)
             if url == "https://pandects-test-zitadel.example.com/v2/users/zitadel-stale-pending-user":
-                self.assertEqual(method, "GET")
-                raise NotFound(description="Not found")
+                self.assertIn(method, ("GET", "DELETE"))
+                raise NotFound(description="User could not be found")
             if url == "https://pandects-test-zitadel.example.com/v2/users/human":
                 self.assertEqual(method, "POST")
                 self.assertIsInstance(json_body, dict)
@@ -2219,24 +2226,17 @@ class AuthFlowTests(AuthDbTestCase):
         ):
             self.assertEqual(headers, {"Authorization": "Bearer test-zitadel-api-token"})
             self.assertIsNone(data)
+            if method == "GET" and "/v2/users/" in url:
+                return self._provider_user(email="verify-again@example.com")
             if url == "https://pandects-test-zitadel.example.com/v2/users/zitadel-verify-again-user":
-                self.assertEqual(method, "GET")
-                return {
-                    "user": {
-                        "human": {
-                            "email": {
-                                "email": "verify-again@example.com",
-                                "isVerified": False,
-                            },
-                            "profile": {
-                                "displayName": "Verify Again",
-                            },
-                        }
-                    }
-                }
+                self.assertEqual(method, "DELETE")
+                return {}
+            if url == "https://pandects-test-zitadel.example.com/v2/users/human":
+                self.assertEqual(method, "POST")
+                return {"userId": "zitadel-verify-again-new-user"}
             self.assertEqual(
                 url,
-                "https://pandects-test-zitadel.example.com/v2/users/zitadel-verify-again-user/email/send",
+                "https://pandects-test-zitadel.example.com/v2/users/zitadel-verify-again-new-user/email/send",
             )
             self.assertEqual(method, "POST")
             self.assertEqual(
@@ -2282,6 +2282,8 @@ class AuthFlowTests(AuthDbTestCase):
         ):
             self.assertEqual(headers, {"Authorization": "Bearer test-zitadel-api-token"})
             self.assertIsNone(data)
+            if method == "GET" and "/v2/users/" in url:
+                return self._provider_user(email="deferred-verify@example.com")
             if url == "https://pandects-test-zitadel.example.com/v2/users/human":
                 self.assertEqual(method, "POST")
                 self.assertIsInstance(json_body, dict)
@@ -2597,6 +2599,27 @@ class AuthFlowTests(AuthDbTestCase):
             {"status": "verification_required", "user": {"email": "nobody-here@example.com"}},
         )
 
+    def _provider_user(self, *, email: str) -> dict[str, object]:
+        """ZITADEL's answer for a user whose email is not verified yet."""
+        return {
+            "user": {
+                "human": {
+                    "email": {"email": email, "isVerified": False},
+                    "profile": {"displayName": email},
+                }
+            }
+        }
+
+    def _browser_that_signed_up(self, subject: str):
+        """A client with the cookie that the sign-up answer sets for ``subject``."""
+        client = self.app.test_client()
+        with self.app.test_request_context():
+            response = self.app.response_class()
+            set_signup_cookie(response, subject=subject)
+        value = response.headers["Set-Cookie"].split(";", 1)[0].split("=", 1)[1]
+        client.set_cookie("pdcts_signup", value, path="/v1/auth/email/verify/confirm")
+        return client
+
     def _verify_confirm_fake_fetch(self, *, subject: str, email: str, verify_error: Exception | None = None):
         calls: list[tuple[str, str | None]] = []
 
@@ -2649,7 +2672,7 @@ class AuthFlowTests(AuthDbTestCase):
     def test_email_verify_confirm_authenticates_linked_user(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
-        client = self.app.test_client()
+        client = self._browser_that_signed_up("zitadel-verify-confirm-user")
         with self.app.app_context():
             user_id = self._create_local_user(
                 email="verify-confirm@example.com", verified=False, legal=True
@@ -2691,7 +2714,7 @@ class AuthFlowTests(AuthDbTestCase):
         # inline legal prompt and finish sign-in.
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
-        client = self.app.test_client()
+        client = self._browser_that_signed_up("zitadel-verify-no-legal-user")
         with self.app.app_context():
             user_id = self._create_local_user(
                 email="verify-no-legal@example.com", verified=False, legal=False
@@ -2737,7 +2760,7 @@ class AuthFlowTests(AuthDbTestCase):
     def test_email_verify_confirm_propagates_zitadel_rejection(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
-        client = self.app.test_client()
+        client = self._browser_that_signed_up("zitadel-bad-code-user")
         fake_fetch, calls = self._verify_confirm_fake_fetch(
             subject="zitadel-bad-code-user",
             email="bad-code@example.com",
@@ -3722,6 +3745,116 @@ class AuthFlowTests(AuthDbTestCase):
         self.assertEqual(next_query["client_id"], [client_id])
         self.assertEqual(next_query["state"], ["test-state"])
         self.assertEqual(next_query["code_challenge"], ["test-challenge"])
+
+    def _accept_an_older_version_of(self, *, email: str, document: str) -> None:
+        with self.app.app_context():
+            acceptance = LegalAcceptance.query.filter_by(
+                user_id=self._require_user(email).id, document=document
+            ).one()
+            acceptance.version = "2025-01-01"
+            acceptance.document_hash = "0" * 64
+            db.session.commit()
+
+    def test_oauth_authorize_shows_changed_terms_once_and_then_the_consent_page(self):
+        for transport in ("cookie", "bearer"):
+            with self.subTest(transport=transport):
+                os.environ["AUTH_SESSION_TRANSPORT"] = transport
+                email = f"terms-changed-{transport}@example.com"
+                user_id = self._create_local_user(email=email)
+                self._accept_an_older_version_of(email=email, document="privacy")
+                with self.app.app_context():
+                    db.session.add(
+                        self._auth_external_subject(
+                            user_id=user_id,
+                            issuer=os.environ["MCP_OIDC_ISSUER"],
+                            subject=f"zitadel-terms-{transport}",
+                        )
+                    )
+                    db.session.commit()
+                client = self.app.test_client()
+                headers: dict[str, str] = {}
+                if transport == "cookie":
+                    self._set_cookie_session(client, email=email)
+                    client.get("/v1/auth/csrf")
+                    headers["X-CSRF-Token"] = self._csrf_cookie_value(client)
+                else:
+                    headers["Authorization"] = f"Bearer {self._issue_bearer_session(email=email)}"
+                client_id = client.post(
+                    "/v1/auth/oauth/register",
+                    json={"client_name": "Codex MCP", "redirect_uris": ["https://codex.example.com/callback"]},
+                    headers=headers,
+                ).get_json()["client_id"]
+                query = {
+                    "client_id": client_id,
+                    "redirect_uri": "https://codex.example.com/callback",
+                    "response_type": "code",
+                    "scope": "agreements:read",
+                    "state": "terms-state",
+                    "code_challenge": "test-challenge",
+                    "code_challenge_method": "S256",
+                }
+
+                first = client.get("/v1/auth/oauth/authorize", query_string=query, headers=headers)
+
+                self.assertEqual(first.status_code, 302)
+                prompt = urlparse(first.headers["Location"])
+                self.assertEqual(prompt.path, "/login")
+                prompt_query = parse_qs(prompt.query)
+                # The login page sends a signed-in person back at once, unless
+                # the link says that the terms are the reason for the visit.
+                self.assertEqual(prompt_query.get("terms"), ["required"])
+                resume = prompt_query["next"][0]
+
+                accepted = client.post(
+                    "/v1/auth/zitadel/finalize",
+                    json={
+                        "legal": {
+                            "checked_at_ms": 1_715_000_000_000,
+                            "docs": ["tos", "privacy", "license"],
+                        }
+                    },
+                    headers=headers,
+                )
+
+                self.assertEqual(accepted.status_code, 200, accepted.get_json())
+                payload = accepted.get_json()
+                self.assertEqual(payload["status"], "authenticated")
+                self.assertEqual(payload["user"], {"id": user_id, "email": email})
+                self.assertEqual(payload["next_path"], resume)
+                if transport == "bearer":
+                    headers = {"Authorization": f"Bearer {payload['session_token']}"}
+                second = client.get(payload["next_path"], headers=headers)
+                self.assertEqual(second.status_code, 302)
+                consent = urlparse(second.headers["Location"])
+                self.assertEqual(consent.path, "/oauth/consent")
+                self.assertEqual(parse_qs(consent.query)["state"], ["terms-state"])
+
+    def test_terms_prompt_after_sign_in_says_when_the_documents_changed(self):
+        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
+        os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
+        for accepted_before in (True, False):
+            with self.subTest(accepted_before=accepted_before):
+                email = f"prompt-{accepted_before}@example.com".lower()
+                subject = f"zitadel-prompt-{accepted_before}"
+                user_id = self._create_local_user(email=email, verified=True, legal=accepted_before)
+                if accepted_before:
+                    self._accept_an_older_version_of(email=email, document="tos")
+                with self.app.app_context():
+                    db.session.add(
+                        self._auth_external_subject(
+                            user_id=user_id, issuer=os.environ["MCP_OIDC_ISSUER"], subject=subject
+                        )
+                    )
+                    db.session.commit()
+                fake_fetch, _calls = self._verify_confirm_fake_fetch(subject=subject, email=email)
+                with patch.object(backend_app, "_oauth_fetch_json", fake_fetch):
+                    res = self.app.test_client().post(
+                        "/v1/auth/email/verify/confirm", json={"user_id": subject, "code": "123456"}
+                    )
+                self.assertEqual(res.status_code, 200, res.get_json())
+                payload = res.get_json()
+                self.assertEqual(payload["status"], "legal_required")
+                self.assertIs(payload.get("legal_documents_changed"), accepted_before)
 
     def test_oauth_register_accepts_refresh_token_metadata_for_public_code_clients(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -4964,6 +5097,49 @@ class AuthFlowTests(AuthDbTestCase):
             str(observed["email_at_zitadel_call"]).endswith("@deleted.invalid")
         )
         self.assertEqual(observed["links_at_zitadel_call"], 0)
+
+    def test_api_key_name_that_postgresql_cannot_store_is_rejected(self):
+        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
+        self._create_local_user(email="keyname@example.com")
+        token = self._issue_bearer_session(email="keyname@example.com")
+        for name in ("a\x00b", "\ud800"):
+            with self.subTest(name=ascii(name)):
+                res = self.app.test_client().post(
+                    "/v1/auth/api-keys", json={"name": name}, headers={"Authorization": f"Bearer {token}"}
+                )
+                assert_error(self, res, 400, "bad_request")
+
+    def test_delete_account_succeeds_when_the_identity_provider_drops_the_call(self):
+        os.environ["AUTH_SESSION_TRANSPORT"] = "cookie"
+        os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
+        for number, failure in enumerate((TimeoutError("timed out"), RemoteDisconnected("closed"))):
+            with self.subTest(failure=type(failure).__name__):
+                email = f"delete-timeout-{number}@example.com"
+                client = self.app.test_client()
+                user_id = self._create_local_user(email=email)
+                with self.app.app_context():
+                    db.session.add(self._auth_external_subject(
+                        user_id=user_id,
+                        issuer="https://pandects-test-zitadel.example.com",
+                        subject=f"zitadel-timeout-{number}",
+                    ))
+                    db.session.commit()
+                client.get("/v1/auth/csrf")
+                self._set_cookie_session(client, email=email)
+                with (
+                    patch.object(runtime_utils, "urlopen", side_effect=failure) as provider,
+                    self.assertLogs(self.app.logger, "WARNING") as logs,
+                ):
+                    res = client.post(
+                        "/v1/auth/account/delete",
+                        json={"confirm": "Delete"},
+                        headers={"X-CSRF-Token": self._csrf_cookie_value(client)},
+                    )
+                provider.assert_called_once()
+                self.assertEqual(res.status_code, 200)
+                self.assertIn("zitadel_user_delete_refused", "".join(logs.output))
+                cleared = [c for c in res.headers.getlist("Set-Cookie") if "Max-Age=0" in c]
+                self.assertEqual(len(cleared), 2)
 
     def test_api_key_whitespace_is_ignored_for_last_used(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"

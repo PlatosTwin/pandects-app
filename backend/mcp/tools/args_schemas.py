@@ -5,6 +5,7 @@ from typing import Any, cast
 
 from marshmallow import EXCLUDE, Schema, fields as ma_fields, validate
 
+from backend.core.pagination import MAX_PAGING_VALUE
 from backend.mcp.tools.constants import (
     _FEEDBACK_CATEGORY_VALUES,
     _FEEDBACK_SEVERITY_VALUES,
@@ -146,14 +147,14 @@ _TAX_CLAUSE_STANDARD_ID_FIELD_KWARGS: dict[str, Any] = {
 class McpAgreementTaxClausesArgsSchema(Schema):
     agreement_uuid = ma_fields.Str(required=True)
     tax_standard_id = ma_fields.List(taxonomy_id_field(), **_TAX_CLAUSE_STANDARD_ID_FIELD_KWARGS)
-    page = ma_fields.Int(load_default=1, validate=validate.Range(min=1))
+    page = ma_fields.Int(load_default=1, validate=validate.Range(min=1, max=MAX_PAGING_VALUE))
     page_size = ma_fields.Int(load_default=25, validate=validate.Range(min=1, max=200))
 
 
 class McpSectionTaxClausesArgsSchema(Schema):
     section_uuid = ma_fields.Str(required=True)
     tax_standard_id = ma_fields.List(taxonomy_id_field(), **_TAX_CLAUSE_STANDARD_ID_FIELD_KWARGS)
-    page = ma_fields.Int(load_default=1, validate=validate.Range(min=1))
+    page = ma_fields.Int(load_default=1, validate=validate.Range(min=1, max=MAX_PAGING_VALUE))
     page_size = ma_fields.Int(load_default=25, validate=validate.Range(min=1, max=200))
 
 
@@ -161,7 +162,7 @@ class McpListAgreementSectionsArgsSchema(Schema):
     agreement_uuid = ma_fields.Str(required=True)
     standard_id = ma_fields.List(taxonomy_id_field(), load_default=[])
     include_standard_ids = ma_fields.Bool(load_default=True)
-    page = ma_fields.Int(load_default=1)
+    page = ma_fields.Int(load_default=1, validate=validate.Range(max=MAX_PAGING_VALUE))
     page_size = ma_fields.Int(load_default=25)
     sort_by = ma_fields.Str(
         load_default="document_order",
@@ -385,7 +386,12 @@ class McpCounselCatalogArgsSchema(Schema):
         unknown = EXCLUDE
 
     query = ma_fields.Str(allow_none=True, load_default=None)
-    limit = ma_fields.Int(strict=True, allow_none=True, load_default=None, validate=validate.Range(min=1))
+    limit = ma_fields.Int(
+        strict=True,
+        allow_none=True,
+        load_default=None,
+        validate=validate.Range(min=1, max=MAX_PAGING_VALUE),
+    )
 
 
 @lru_cache(maxsize=1)

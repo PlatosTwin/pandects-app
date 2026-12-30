@@ -58,10 +58,8 @@ def _base_env(*, auth_db_uri: str) -> dict[str, str]:
     }
 
 
-def _body(path: str, user_id: str) -> dict[str, str]:
-    if path == _RESET_PATH:
-        return {"user_id": user_id, "code": "ABC123", "password": "a-long-enough-password-1"}
-    return {"user_id": user_id, "code": "ABC123"}
+def _body(user_id: str) -> dict[str, str]:
+    return {"user_id": user_id, "code": "ABC123", "password": "a-long-enough-password-1"}
 
 
 def _raise(exc: Exception) -> Callable[[str], dict[str, object]]:
@@ -138,7 +136,7 @@ class ConfirmAccountLimitTests(unittest.TestCase):
         with patch.object(backend_app, "_oauth_fetch_json", _recording_provider):
             res = client.post(
                 path,
-                json=_body(path, user_id),
+                json=_body(user_id),
                 environ_base={"REMOTE_ADDR": ip or self._fresh_ip()},
             )
         return res.status_code, calls, res.get_json(silent=True), res.headers.get("Retry-After")
@@ -309,7 +307,7 @@ class ConfirmAccountLimitTests(unittest.TestCase):
 
         client = self.app.test_client()
         with patch("backend.auth.oauth_runtime._urlopen_read_bytes", _http_error):
-            res = client.post(path, json=_body(path, user_id), environ_base={"REMOTE_ADDR": self._fresh_ip()})
+            res = client.post(path, json=_body(user_id), environ_base={"REMOTE_ADDR": self._fresh_ip()})
         return res.status_code, len(urls), res.get_json(silent=True)
 
     def test_wrong_code_counts_through_real_transport(self) -> None:

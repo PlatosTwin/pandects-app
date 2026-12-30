@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { trackEvent } from "@/lib/analytics";
+import { useFocusAfterVisit } from "@/components/navigation/use-focus-after-visit";
 import { PROJECT_LINKS } from "@/components/navigation-links";
 import { AvatarInitial } from "@/components/NavLinkParts";
 
@@ -20,10 +21,11 @@ export default function AccountDropdown({
   onOpenChange,
 }: MenuProps & { email: string; logout: () => void }) {
   const location = useLocation();
+  const focusAfterVisit = useFocusAfterVisit();
   return (
     <DropdownMenu modal={false} open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
+      <DropdownMenuContent align="end" className="w-64" {...focusAfterVisit}>
         <DropdownMenuLabel className="flex items-center gap-3 font-normal">
           <AvatarInitial email={email} />
           <span className="min-w-0 truncate text-sm font-medium text-foreground">

@@ -9,11 +9,15 @@ const {
   CSV_EXPORT_MAX_PAGES,
   csvEscape,
   downloadBlob,
+  downloadCsvFile,
   exportAllPagesForCsv,
   fetchAllPagesForCsv,
   notifyCsvFailed,
   notifyCsvTruncated,
 } = await import("./csv-export");
+
+const localDate = await import("./local-date");
+const stamp = localDate.localDateStamp;
 
 const source = { tier: "anonymous", getResultId: String } as const;
 const publicSections = "https://api.pandects.org/v1/sections";
@@ -255,6 +259,32 @@ describe("downloadBlob", () => {
     expect(revokeObjectURL).not.toHaveBeenCalled();
     vi.runAllTimers();
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:1");
+  });
+});
+
+describe("downloadCsvFile", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it("marks the file as UTF-8 and names it with the viewer's own date", async () => {
+    // Late evening in New York is already the next day in UTC.
+    vi.useFakeTimers({ now: new Date("2026-12-29T03:30:00Z") });
+    vi.spyOn(localDate, "localDateStamp").mockImplementation(() => stamp(new Date(), "America/New_York"));
+    const link = { href: "", download: "", click: vi.fn(), remove: vi.fn() };
+    vi.stubGlobal("document", { createElement: () => link, body: { appendChild: vi.fn() } });
+    vi.stubGlobal("window", { setTimeout });
+    const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:1");
+
+    downloadCsvFile("ma_deals", ["Target", "Text"], ['"Acme","“Fee”"']);
+
+    const bytes = new Uint8Array(await (createObjectURL.mock.calls[0][0] as Blob).arrayBuffer());
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    // The decoder drops the mark, as a spreadsheet does.
+    expect(new TextDecoder().decode(bytes)).toBe('Target,Text\n"Acme","“Fee”"');
+    expect(link.download).toBe("ma_deals_2026-12-28.csv");
   });
 });
 

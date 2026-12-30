@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { NavigateFunction } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -13,6 +14,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/api/client";
 import { deleteAccount } from "@/lib/auth-api";
 
 type DeleteAccountCardProps = {
@@ -99,10 +101,11 @@ export function DeleteAccountDialog({
 
         <AlertDialogFooter>
           <AlertDialogCancel disabled={deletePending}>Cancel</AlertDialogCancel>
-          <Button
+          <FocusableButton
             type="button"
             variant="destructive"
-            disabled={deletePending || deleteConfirmText !== "Delete"}
+            disabled={deleteConfirmText !== "Delete"}
+            inactive={deletePending}
             onClick={async () => {
               setDeletePending(true);
               try {
@@ -112,14 +115,14 @@ export function DeleteAccountDialog({
                 logout();
                 navigate("/");
               } catch (err) {
-                toast({ title: "Delete failed", description: String(err) });
+                toast({ title: "Delete failed", description: errorMessage(err, "Please try again.") });
               } finally {
                 setDeletePending(false);
               }
             }}
           >
             Delete account
-          </Button>
+          </FocusableButton>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

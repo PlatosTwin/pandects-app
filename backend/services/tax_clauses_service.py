@@ -307,6 +307,24 @@ def _record_sections(
     return query
 
 
+def tax_record_is_served(
+    deps: AgreementsDeps, *, agreement_uuid: str | None = None, section_uuid: str | None = None
+) -> bool:
+    """Whether the public agreement and section routes serve this record.
+
+    An unknown, hidden, or unverified record has no clauses to return, like a served
+    record without any. Only this check tells them apart.
+    """
+    if agreement_uuid is not None:
+        agreements = deps.Agreements
+        query = served_agreements_query(deps, agreements.agreement_uuid).filter(
+            agreements.agreement_uuid == agreement_uuid
+        )
+    else:
+        query = _record_sections(deps, agreement_uuid=None, section_uuid=section_uuid)
+    return query.first() is not None
+
+
 def _record_clauses(
     deps: AgreementsDeps, *, agreement_uuid: str | None, section_uuid: str | None
 ) -> Any:
@@ -447,4 +465,5 @@ __all__ = [
     "run_tax_clauses",
     "tax_clause_count",
     "tax_clause_rows",
+    "tax_record_is_served",
 ]

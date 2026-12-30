@@ -216,19 +216,16 @@ export function OverviewMetricLabel({
               statusSummaryMetadataFieldCoverage={statusSummaryMetadataFieldCoverage}
             />
           }
-          tooltipProps={{
-            side: "top",
-            align: "start",
-            className:
-              "max-h-[min(28rem,calc(100vh-6rem))] max-w-[340px] overflow-y-auto text-xs",
-          }}
+          // This help scrolls. A tooltip never takes focus, so the keyboard could not
+          // reach the end of it.
+          forceMode="popover"
           popoverProps={{
+            "aria-label": "Metadata coverage details by field",
             side: "top",
             align: "start",
             className:
               "max-h-[min(28rem,calc(100vh-6rem))] w-[min(22rem,calc(100vw-2rem))] max-w-88 overflow-y-auto p-3 text-xs",
           }}
-          delayDuration={0}
         />
       </span>
     );
@@ -243,19 +240,16 @@ export function OverviewMetricLabel({
           content={
             <AwaitingValidationTooltip xmlAwaitingValidationPct={xmlAwaitingValidationPct} />
           }
-          tooltipProps={{
-            side: "top",
-            align: "start",
-            className:
-              "max-h-[min(28rem,calc(100vh-6rem))] max-w-[360px] overflow-y-auto text-xs",
-          }}
+          // This help scrolls. A tooltip never takes focus, so the keyboard could not
+          // reach the end of it.
+          forceMode="popover"
           popoverProps={{
+            "aria-label": "Awaiting validation details",
             side: "top",
             align: "start",
             className:
               "max-h-[min(28rem,calc(100vh-6rem))] w-[min(24rem,calc(100vw-2rem))] max-w-[24rem] overflow-y-auto p-3 text-xs",
           }}
-          delayDuration={0}
         />
       </span>
     );

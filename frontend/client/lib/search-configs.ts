@@ -11,6 +11,7 @@ import type { TransactionSearchResult } from "@shared/transactions";
 import { csvEscape } from "@/lib/csv-export";
 import { formatEnumValue } from "@/lib/format-utils";
 import { keys } from "@/lib/query-keys";
+import { sectionXmlToPlainText } from "@/lib/section-plain-text";
 import { buildSearchParams, buildTaxClauseParams } from "@/lib/url-params";
 import type { SearchEndpointConfig, SearchSnapshot } from "@/hooks/use-search";
 
@@ -117,7 +118,7 @@ export const SECTIONS_SEARCH_CONFIG: SearchEndpointConfig<SearchResult> = {
         csvEscape(result.acquirer),
         csvEscape(result.article_title),
         csvEscape(result.section_title),
-        csvEscape(result.xml),
+        csvEscape(sectionXmlToPlainText(result.xml)),
         result.section_uuid,
         result.agreement_uuid,
       ].join(","),
@@ -183,6 +184,9 @@ export const TAX_CLAUSES_SEARCH_CONFIG: SearchEndpointConfig<TaxClauseSearchResu
   },
 };
 
+/** The page shows a dash for an unknown value. A file leaves the cell empty. */
+const csvEnum = (value: string | null | undefined) => csvEscape(value && formatEnumValue(value));
+
 /** Deals (transactions) mode. No performed/results/CSV-click events by design. */
 export const DEALS_SEARCH_CONFIG: SearchEndpointConfig<TransactionSearchResult> = {
   mode: "transactions",
@@ -218,17 +222,19 @@ export const DEALS_SEARCH_CONFIG: SearchEndpointConfig<TransactionSearchResult> 
       "Acquirer Industry",
       "SEC Filing URL",
       "Agreement UUID",
+      "Target Industry Name",
+      "Acquirer Industry Name",
     ],
     toRow: (r) =>
       [
         r.year ?? "",
         csvEscape(r.target),
         csvEscape(r.acquirer),
-        csvEscape(formatEnumValue(r.deal_type)),
-        csvEscape(formatEnumValue(r.deal_status)),
-        csvEscape(formatEnumValue(r.attitude)),
-        csvEscape(formatEnumValue(r.purpose)),
-        csvEscape(formatEnumValue(r.transaction_consideration)),
+        csvEnum(r.deal_type),
+        csvEnum(r.deal_status),
+        csvEnum(r.attitude),
+        csvEnum(r.purpose),
+        csvEnum(r.transaction_consideration),
         r.transaction_price_total ?? "",
         csvEscape(r.filing_date),
         csvEscape(r.announce_date),
@@ -237,6 +243,8 @@ export const DEALS_SEARCH_CONFIG: SearchEndpointConfig<TransactionSearchResult> 
         csvEscape(r.acquirer_industry),
         csvEscape(r.url),
         r.agreement_uuid,
+        csvEscape(r.target_industry_label),
+        csvEscape(r.acquirer_industry_label),
       ].join(","),
   },
 };

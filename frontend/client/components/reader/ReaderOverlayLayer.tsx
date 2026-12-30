@@ -27,7 +27,7 @@ const REDACTED_TEXT = "[REDACTED]";
 // than closing when the pointer leaves.
 type Active = (
   | { kind: "term"; termId: number; element: HTMLElement }
-  | { kind: "xref"; index: number; element: HTMLElement }
+  | { kind: "xref"; xref: ReaderXref | undefined; element: HTMLElement }
 ) & { pinned?: boolean; keyboard?: boolean };
 
 // One tab stop per agreement. Keep the instruction out of the text nodes
@@ -49,8 +49,10 @@ interface ReaderOverlayLayerProps {
   onFollowXref: (xref: ReaderXref, source: HTMLElement) => void;
   /** Jump to an outline node by id (an entry of the printed table of contents). */
   onFollowOutline: (outlineId: string, source: HTMLElement) => void;
-  /** Jump to a `<text>` element by anchor key ("Go to definition"). */
-  onGoToAnchor: (key: string, revealUuid: string) => void;
+  /** Jump to a `<text>` element by anchor key ("Go to definition"), recording where it came from. */
+  onGoToAnchor: (key: string, revealUuid: string, source: HTMLElement) => void;
+  /** Leaves focus where a jump put it. True when there was one. */
+  claimFocus: (event: Event) => boolean;
 }
 
 export function outlineNodeName(node: ReaderOutlineNode): string {
@@ -71,6 +73,7 @@ export function ReaderOverlayLayer({
   onFollowXref,
   onFollowOutline,
   onGoToAnchor,
+  claimFocus,
 }: ReaderOverlayLayerProps) {
   const [active, setActive] = useState<Active | null>(null);
   const openTimer = useRef<number | null>(null);
@@ -101,6 +104,7 @@ export function ReaderOverlayLayer({
     event.preventDefault();
     const origin = keyboardOrigin.current;
     keyboardOrigin.current = null;
+    if (claimFocus(event)) return;
     if (origin?.isConnected && document.activeElement === document.body) origin.focus({ preventScroll: true });
   };
 
@@ -170,7 +174,7 @@ export function ReaderOverlayLayer({
       if (element.dataset.termId !== undefined) {
         return { kind: "term", termId: Number(element.dataset.termId), element };
       }
-      return { kind: "xref", index: Number(element.dataset.xrefIndex), element };
+      return { kind: "xref", xref: overlay.index.xrefs[Number(element.dataset.xrefIndex)], element };
     };
 
     // Hover previews are for fine pointers; on phones a card opens on tap,
@@ -230,9 +234,8 @@ export function ReaderOverlayLayer({
       if (!target) return;
       event.preventDefault();
       if (target.kind === "xref") {
-        const xref = overlay.index.xrefs[target.index];
         close();
-        if (xref) onFollowXref(xref, target.element);
+        if (target.xref) onFollowXref(target.xref, target.element);
         return;
       }
       clearTimers();
@@ -296,19 +299,17 @@ export function ReaderOverlayLayer({
         inSheet={isMobile}
         onGoToAnchor={(key, uuid) => {
           close();
-          onGoToAnchor(key, uuid);
+          onGoToAnchor(key, uuid, active.element);
         }}
       />
     ) : (
       <XrefCard
         overlay={overlay}
-        xref={overlay.index.xrefs[active.index]}
+        xref={active.xref}
         inSheet={isMobile}
         onFollow={() => {
-          const element = active.element;
-          const xref = overlay.index.xrefs[active.index];
           close();
-          if (xref) onFollowXref(xref, element);
+          if (active.xref) onFollowXref(active.xref, active.element);
         }}
       />
     )

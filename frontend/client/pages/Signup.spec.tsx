@@ -276,6 +276,54 @@ it("resumes an MCP authorization only after a successful session check", async (
   expect(api.completeEmailVerification).toHaveBeenCalledOnce();
 });
 
+it("shows a signed-in person the changed terms once and then resumes the MCP authorization", async () => {
+  const next = "/v1/auth/oauth/authorize?client_id=test&state=request";
+  const redirect = vi.spyOn(authNext, "navigateToNextPath").mockImplementation(() => {});
+  api.fetchMe.mockResolvedValue({ user });
+  api.finalizeZitadelWebsiteAuth.mockResolvedValue({ status: "authenticated", next_path: next, user });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AuthProvider>
+        <MemoryRouter initialEntries={[`/login?next=${encodeURIComponent(next)}&terms=required`]}>
+          <Routes><Route path="/login" element={<Login />} /></Routes>
+        </MemoryRouter>
+      </AuthProvider>
+    </QueryClientProvider>,
+  );
+  const checkbox = await screen.findByRole("checkbox");
+  expect(screen.getByRole("heading", { name: "The legal documents changed" })).toBeTruthy();
+  expect(screen.getByText(email)).toBeTruthy();
+  expect(screen.queryByText(/finish creating or reactivating/)).toBeNull();
+  expect(screen.queryByLabelText("Password")).toBeNull();
+  expect(redirect).not.toHaveBeenCalled();
+  fireEvent.click(checkbox);
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await waitFor(() => expect(redirect).toHaveBeenCalledExactlyOnceWith(expect.any(Function), next, { replace: true }));
+  expect(api.finalizeZitadelWebsiteAuth).toHaveBeenCalledOnce();
+});
+
+it("shows the sign-in form when the terms link opens without a session", async () => {
+  api.loginWithPassword.mockResolvedValue({
+    status: "legal_required", next_path: "/favorites", legal_documents_changed: true, user,
+  });
+  renderPage("/login?next=%2Ffavorites&terms=required");
+  fillCredentials();
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(await screen.findByRole("heading", { name: "The legal documents changed" })).toBeTruthy();
+});
+
+it("keeps the sign-up text of the terms prompt for a new account", async () => {
+  api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: false });
+  api.signupWithPassword.mockResolvedValue({ status: "legal_required", user });
+  renderPage("/signup");
+  const submit = screen.getByRole("button", { name: "Create account" }) as HTMLButtonElement;
+  await waitFor(() => expect(submit.disabled).toBe(false));
+  fillCredentials();
+  fireEvent.click(submit);
+  expect(await screen.findByText(/finish creating or reactivating/)).toBeTruthy();
+  expect(screen.queryByText("The legal documents changed")).toBeNull();
+});
+
 it("does not redirect when a session check finishes after leaving the page", async () => {
   const redirect = vi.spyOn(authNext, "navigateToNextPath").mockImplementation(() => {});
   let finish!: () => void;

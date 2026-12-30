@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from marshmallow import Schema, fields, validate
 
+from backend.schemas.errors import ErrorSchema
 from backend.schemas.favorites import (
     ITEM_TYPES,
     TAG_COLORS,
@@ -195,6 +196,12 @@ class FavoriteResponseSchema(Schema):
     favorite = fields.Nested(FavoriteSchema, required=True)
 
 
+class FavoriteNoteConflictSchema(ErrorSchema):
+    favorite = fields.Nested(
+        FavoriteSchema, required=True, metadata={"description": "The favorite as it is saved now."}
+    )
+
+
 class FavoritesBulkMoveResponseSchema(Schema):
     project_id = fields.Str(required=True)
     favorite_ids = fields.List(fields.Str(), required=True)
@@ -344,6 +351,7 @@ FAVORITES_OPERATIONS: tuple[UiOperation, ...] = (
         summary="Update a favorite's note or project",
         response=FavoriteResponseSchema,
         request_body=FavoriteUpdateSchema,
+        extra_responses={409: ("The saved note is not `base_note`", FavoriteNoteConflictSchema)},
     ),
     UiOperation(
         path="/v1/me/favorites/{favorite_id}",

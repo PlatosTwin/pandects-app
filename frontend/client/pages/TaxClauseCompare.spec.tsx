@@ -1,18 +1,33 @@
 // @vitest-environment jsdom
+import { useSyncExternalStore } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider, useLocation } from "react-router-dom";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider, useLocation, type Location } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { loadCompareClauses, stashCompareClauses } from "@/lib/tax-compare-handoff";
 import type { TaxClauseSearchResult } from "@shared/tax-clauses";
 import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
+import { DraftOwnerContext } from "@/hooks/use-draft-owner";
 import { parseAgreementOrigin } from "@/lib/agreement-links";
 import { createQueryClient } from "@/lib/query-client";
 import Search from "./Search";
 import TaxClauseCompare from "./TaxClauseCompare";
 
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
-vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ status: "anonymous" }) }));
+const session = vi.hoisted(() => ({
+  user: null as string | null | undefined,
+  listeners: new Set<() => void>(),
+}));
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => {
+  const user = useSyncExternalStore((listener) => {
+    session.listeners.add(listener);
+    return () => session.listeners.delete(listener);
+  }, () => session.user);
+  return {
+    status: user ? "authenticated" : user === null ? "anonymous" : "loading",
+    user: user ? { id: user } : null,
+  };
+} }));
 vi.mock("@/components/StarButton", () => ({ StarButton: () => null }));
 vi.mock("@/lib/auth-fetch", () => ({
   authFetch: async (input: string) => {
@@ -26,6 +41,7 @@ vi.mock("@/lib/auth-fetch", () => ({
 
 afterEach(() => {
   cleanup();
+  session.user = null;
   vi.unstubAllGlobals();
   window.sessionStorage.clear();
   Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
@@ -149,6 +165,174 @@ it("restores the clauses, agreement links and filters for each trip from tax sea
   await compare(2025);
   await act(() => router.navigate(-2));
   checkComparison(2026);
+});
+
+function openTaxSearch() {
+  vi.stubGlobal("scrollTo", vi.fn());
+  const address = "/search?year=2026&mode=tax";
+  const routes = [
+    { path: "/search", element: <Search /> },
+    { path: "/compare/tax", element: <TaxClauseCompare /> },
+  ];
+  let router = createMemoryRouter(routes, { initialEntries: [address] });
+  let owner = 0;
+  const app = () => (
+    <DraftOwnerContext.Provider value={owner}>
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </DraftOwnerContext.Provider>
+  );
+  let client = createQueryClient();
+  let view = render(app());
+  const row = (id: string) => screen.findByRole("checkbox", { name: `Select transfer clause from ${id}2026` });
+  const comparison = () => screen.findByRole("region", { name: "Clauses" });
+  return {
+    address, row, comparison,
+    navigate: (to: string) => act(() => router.navigate(to)),
+    go: (delta: number) => act(() => router.navigate(delta)),
+    location: () => router.state.location,
+    selection: async () => [await row("A"), await row("B")].map((box) => box.getAttribute("aria-checked")),
+    selectAll: async () => {
+      await row("A");
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select all tax clauses on this page" }));
+    },
+    compare: async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Compare (2)" }));
+      await comparison();
+    },
+    backLink: () => fireEvent.click(screen.getByRole("link", { name: "Back to tax search" })),
+    /** The first answer after a load keeps the draft owner. A later change of account does not. */
+    signIn: (user: string) => {
+      if (session.user !== undefined) owner += 1;
+      act(() => {
+        session.user = user;
+        session.listeners.forEach((listener) => listener());
+      });
+      view.rerender(app());
+    },
+    /** A reload keeps the history entries and the tab's storage. The identity check starts over. */
+    reload: (entries: Location[]) => {
+      view.unmount();
+      session.user = undefined;
+      owner = 0;
+      client = createQueryClient();
+      router = createMemoryRouter(routes, { initialEntries: entries, initialIndex: entries.length - 1 });
+      view = render(app());
+    },
+  };
+}
+
+it("keeps the selected clauses on the way back from a comparison, but not for a new visit or another account", async () => {
+  const tab = openTaxSearch();
+  await tab.selectAll();
+  await tab.compare();
+  await tab.go(-1);
+  await waitFor(async () => expect(await tab.selection()).toEqual(["true", "true"]));
+
+  // The page's own link does the same, and leaves out a clause removed there.
+  await tab.compare();
+  fireEvent.click(screen.getAllByRole("button", { name: "Remove from compare" })[0]);
+  tab.backLink();
+  await waitFor(async () => expect(await tab.selection()).toEqual(["false", "true"]));
+
+  // A new search drops it, and so does a later visit to the same address.
+  await tab.navigate("/search?year=2025&mode=tax");
+  await screen.findByRole("checkbox", { name: "Select transfer clause from A2025" });
+  await tab.navigate(tab.address);
+  expect(await tab.selection()).toEqual(["false", "false"]);
+
+  await tab.selectAll();
+  await tab.compare();
+  await tab.navigate(tab.address);
+  expect(await tab.selection()).toEqual(["false", "false"]);
+
+  await tab.selectAll();
+  await tab.compare();
+  tab.signIn("second");
+  await tab.go(-1);
+  expect(await tab.selection()).toEqual(["false", "false"]);
+
+  fireEvent.click(await tab.row("A"));
+  tab.signIn("third");
+  expect(await tab.selection()).toEqual(["false", "false"]);
+});
+
+it("keeps the selected clauses for each way back from the same comparison", async () => {
+  const tab = openTaxSearch();
+  await tab.selectAll();
+  await tab.compare();
+  await tab.go(-1);
+  await waitFor(async () => expect(await tab.selection()).toEqual(["true", "true"]));
+  await tab.go(1);
+  await tab.comparison();
+  await tab.go(-1);
+  await waitFor(async () => expect(await tab.selection()).toEqual(["true", "true"]));
+
+  await tab.go(1);
+  await tab.comparison();
+  tab.backLink();
+  await waitFor(async () => expect(await tab.selection()).toEqual(["true", "true"]));
+  await tab.go(-1);
+  await tab.comparison();
+  tab.backLink();
+  await waitFor(async () => expect(await tab.selection()).toEqual(["true", "true"]));
+});
+
+it("returns the selection that the user last left on the search, not an earlier one", async () => {
+  const tab = openTaxSearch();
+  await tab.selectAll();
+  await tab.compare();
+  await tab.go(-1);
+  await waitFor(async () => expect(await tab.selection()).toEqual(["true", "true"]));
+  fireEvent.click(await tab.row("A"));
+  await tab.go(1);
+  await tab.comparison();
+  await tab.go(-1);
+  await waitFor(async () => expect(await tab.selection()).toEqual(["false", "true"]));
+
+  fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+  await tab.go(1);
+  await tab.comparison();
+  await tab.go(-1);
+  expect(await tab.selection()).toEqual(["false", "false"]);
+  await tab.go(1);
+  await tab.comparison();
+  tab.backLink();
+  expect(await tab.selection()).toEqual(["false", "false"]);
+});
+
+it.each(["Back", "the page's link"])("keeps the selected clauses after a reload of the comparison, for the same account only, by %s", async (way) => {
+  session.user = "first";
+  const tab = openTaxSearch();
+  const search = tab.location();
+  await tab.selectAll();
+  await tab.compare();
+  const comparison = tab.location();
+  const leave = async () => {
+    await tab.comparison();
+    if (way === "Back") await tab.go(-1);
+    else tab.backLink();
+  };
+
+  tab.reload([search, comparison]);
+  await leave();
+  expect(await tab.selection()).toEqual(["false", "false"]);
+  tab.signIn("first");
+  await waitFor(async () => expect(await tab.selection()).toEqual(["true", "true"]));
+
+  tab.reload([search, comparison]);
+  await leave();
+  expect(await tab.selection()).toEqual(["false", "false"]);
+  tab.signIn("second");
+  expect(await tab.selection()).toEqual(["false", "false"]);
+
+  // What the second account selects stays with that account.
+  fireEvent.click(await tab.row("A"));
+  tab.reload([search, comparison]);
+  await leave();
+  tab.signIn("first");
+  await waitFor(async () => expect(await tab.selection()).toEqual(["true", "true"]));
 });
 
 it("returns from the reader to the same selection, even when another selection has the same search", async () => {

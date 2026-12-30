@@ -4,7 +4,12 @@ import type { TaxClauseSearchResult } from "@shared/tax-clauses";
 import {
   buildCompareHref,
   compareOriginSearch,
+  comparisonOnReturn,
+  editComparison,
   loadCompareClauses,
+  loadCompareSelection,
+  saveCompareSelection,
+  showComparison,
   stashCompareClauses,
 } from "./tax-compare-handoff";
 
@@ -49,6 +54,18 @@ describe("tax compare handoff", () => {
     stashCompareClauses([], edited);
     expect(loadCompareClauses(edited)).toEqual([]);
     expect(loadCompareClauses(second)).toEqual(clauses);
+  });
+
+  it("removes an edited clause from the search's selection, even when Back comes before the page updates", () => {
+    const first = stashCompareClauses(clauses, undefined, { searchKey: "search", owner: "u1", selected: ["c1", "c2"] });
+    showComparison(first);
+    saveCompareSelection(first, "u1", ["c1", "c2", "added later"]);
+    saveCompareSelection(first, "u2", ["another account"]);
+    const edited = editComparison(first, clauses.slice(1), first);
+    expect(comparisonOnReturn("search", undefined)).toBe(edited);
+    expect(comparisonOnReturn("later visit", undefined)).toBeNull();
+    expect(loadCompareSelection(edited, "u1")).toEqual(["c2", "added later"]);
+    expect(loadCompareSelection(edited, "u2")).toBeNull();
   });
 
   it("never falls back to a newer selection for missing, evicted, or corrupt entries", () => {

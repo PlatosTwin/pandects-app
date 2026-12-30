@@ -4,6 +4,7 @@ from typing import TypedDict, cast
 
 from marshmallow import Schema, fields, validate
 
+from backend.core.pagination import MAX_PAGING_VALUE
 from backend.schemas.labels import (
     IndustryLabelsSchema,
     StandardIdLabelsSchema,
@@ -173,7 +174,11 @@ class AgreementsBulkArgsSchema(Schema):
 
 
 class AgreementsIndexArgsSchema(Schema):
-    page = fields.Int(load_default=1, metadata={"description": "1-based page number.", "example": 1})
+    page = fields.Int(
+        load_default=1,
+        validate=validate.Range(max=MAX_PAGING_VALUE),
+        metadata={"description": "1-based page number.", "example": 1},
+    )
     page_size = fields.Int(
         load_default=25,
         metadata={"description": "Maximum number of agreements to return.", "example": 25},

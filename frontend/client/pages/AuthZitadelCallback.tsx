@@ -22,7 +22,7 @@ import { errorMessage } from "@/lib/api/client";
 type CallbackState =
   | { kind: "working" }
   | { kind: "error"; message: string }
-  | { kind: "legal"; email: string; nextPath: string };
+  | { kind: "legal"; email: string; documentsChanged?: boolean; nextPath: string };
 
 export default function AuthZitadelCallback() {
   const navigate = useNavigate();
@@ -95,6 +95,7 @@ export default function AuthZitadelCallback() {
           setState({
             kind: "legal",
             email: result.user.email,
+            documentsChanged: result.legal_documents_changed,
             nextPath: safeNextPath(result.next_path),
           });
           return;
@@ -175,6 +176,7 @@ export default function AuthZitadelCallback() {
       ) : (
         <LegalAcceptancePrompt
           email={state.email}
+          documentsChanged={state.documentsChanged}
           checked={legalAccepted}
           disabled={submittingLegal}
           onCheckedChange={(checked) => {

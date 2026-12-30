@@ -2,7 +2,7 @@ import type { SavedSpan } from "./saved-passages";
 import type { ReactNode } from "react";
 import type { TextMatchMode } from "@shared/search";
 import { escapeRegExp, splitTextMatches } from "@/lib/text-utils";
-import { expandLigatures, sourceMatches } from "@/lib/normalized-matches";
+import { foldText, sourceMatches } from "@/lib/normalized-matches";
 
 const TERM_RE = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*\*?/gu;
 
@@ -21,7 +21,7 @@ export function keywordHighlightPattern(
   query: string | null | undefined,
   mode: TextMatchMode = "phrase",
 ): RegExp | null {
-  const terms = (query ?? "").normalize("NFKC").match(TERM_RE) ?? [];
+  const terms = foldText((query ?? "").normalize("NFKC")).match(TERM_RE) ?? [];
   if (terms.length === 0) return null;
   const body =
     mode === "phrase"
@@ -32,7 +32,7 @@ export function keywordHighlightPattern(
 
 /** Pattern for literal spans the API reports (`matched_terms`). */
 export function literalTermsPattern(terms: readonly string[] | undefined): RegExp | null {
-  const cleaned = [...new Set((terms ?? []).map((term) => expandLigatures(term.trim())).filter(Boolean))];
+  const cleaned = [...new Set((terms ?? []).map((term) => foldText(term.trim())).filter(Boolean))];
   if (cleaned.length === 0) return null;
   return new RegExp(
     cleaned.sort((a, b) => b.length - a.length).map(escapeRegExp).join("|"),

@@ -9,6 +9,7 @@ import base64
 import hashlib
 import os
 import uuid
+from datetime import datetime
 from unittest.mock import patch
 from urllib.parse import urlencode
 
@@ -21,11 +22,13 @@ import backend.app as backend_app
 from backend.app import db
 from backend.auth.mcp_runtime import ExternalIdentity
 from backend.models.auth import AuthUser, LegalAcceptance
+from backend.routes.auth import cookies
 
 _AUTHORIZE = "https://idp.example.com/oauth/v2/authorize"
 _TOKEN = "https://idp.example.com/oauth/v2/token"
 _STATE = "fixed-state"
 _VERIFIER = "fixed-verifier"
+_STARTED_AT = "2026-01-02T03:04:05"
 _SECRET = "test-auth-secret"
 
 _ZITADEL_ENV = {
@@ -123,7 +126,8 @@ class _ZitadelCase(AuthDbTestCase):
 class AuthorizeStartPinTests(_ZitadelCase):
     def _start(self, path: str, *, token: str | None = None):
         headers = {"Authorization": f"Bearer {token}"} if token else {}
-        with self._fixed_tokens() as tokens:
+        clock = patch.object(cookies, "utc_now", return_value=datetime.fromisoformat(_STARTED_AT))
+        with self._fixed_tokens() as tokens, clock:
             res = self.client.get(path, headers=headers)
         self.assertEqual([c.args for c in tokens.call_args_list], [(32,), (64,)])
         self.assertEqual(res.status_code, 200, res.get_json())
@@ -186,6 +190,7 @@ class AuthorizeStartPinTests(_ZitadelCase):
                 "code_verifier": _VERIFIER,
                 "next": "/search",
                 "provider": "email",
+                "started_at": _STARTED_AT,
             },
         )
 
@@ -207,6 +212,7 @@ class AuthorizeStartPinTests(_ZitadelCase):
                 "code_verifier": _VERIFIER,
                 "next": "/account",
                 "provider": "google",
+                "started_at": _STARTED_AT,
             },
         )
 

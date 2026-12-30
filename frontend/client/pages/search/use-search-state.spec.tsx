@@ -4,6 +4,7 @@ import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react
 import { act, cleanup, fireEvent, render, renderHook, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
+import { SearchPagination } from "@/components/search/SearchPagination";
 import { authFetch } from "@/lib/auth-fetch";
 import { SearchActiveFilters, useActiveChips } from "./SearchActiveFilters";
 import { loadRecentSearches, saveRecentSearch } from "./search-ui";
@@ -129,6 +130,29 @@ it("does not put a signed-in query into guest history when a session check fails
   expect(loadRecentSearches(null)).toEqual([]);
 });
 
+it("keeps each keyword in recent searches but merges quick filter changes to one of them", async () => {
+  const result = renderSearch("/search");
+  const recent = () => result.current.recentSearches.map((item) => item.search);
+  act(() => result.current.onKeywordSubmit("earnout", "phrase"));
+  act(() => result.current.onKeywordSubmit("termination fee", "phrase"));
+  expect(recent()).toEqual(["q=termination+fee", "q=earnout"]);
+  act(() => result.current.patchFilters({ year: ["2024"] }));
+  await waitFor(() => expect(recent()).toEqual(["year=2024&q=termination+fee", "q=earnout"]));
+  act(() => result.current.patchFilters({ year: ["2023"] }));
+  await waitFor(() => expect(recent()).toEqual(["year=2023&q=termination+fee", "q=earnout"]));
+  act(() => result.current.onKeywordSubmit("termination fee", "all_terms"));
+  expect(recent()).toHaveLength(2);
+});
+
+it("keeps a keyword search when the user moves to Tax, which has no keywords", async () => {
+  const result = renderSearch("/search");
+  act(() => result.current.onKeywordSubmit("earnout", "phrase"));
+  act(() => result.current.onModeChange("tax"));
+  act(() => result.current.patchFilters({ year: ["2024"] }));
+  await waitFor(() => expect(result.current.recentSearches.map((item) => item.search))
+    .toEqual(["year=2024&mode=tax", "q=earnout"]));
+});
+
 it("runs a pending filter change without copying it to another account's history", async () => {
   session.owner = "first";
   const { result, rerender } = mountSearch("/search");
@@ -245,9 +269,10 @@ it.each([false, true])("resumes a paused search after reconnecting (prior result
   expect(authFetch).toHaveBeenCalledOnce();
 });
 
-it("scrolls the result list below the header on both page and page size changes", async () => {
+it("moves the view and focus to the result list on both page and page size changes", async () => {
   const results = document.createElement("section");
   results.id = "search-results";
+  results.tabIndex = -1;
   const scroll = vi.fn();
   results.scrollIntoView = scroll;
   document.body.append(results);
@@ -258,11 +283,85 @@ it("scrolls the result list below the header on both page and page size changes"
   expect(scroll).not.toHaveBeenCalled();
   act(() => result.current.goToPage(2));
   expect(scroll).toHaveBeenNthCalledWith(1, { block: "start" });
+  // The pager is inert while a page loads, so focus on it would be lost.
+  expect(document.activeElement).toBe(results);
   await waitFor(() => expect(result.current.active.currentPage).toBe(2));
   act(() => result.current.changePageSize(50));
   expect(scroll).toHaveBeenNthCalledWith(2, { block: "start" });
   await waitFor(() => expect(result.current.active.pageSize).toBe(50));
   expect(result.current.active.currentPage).toBe(1);
+});
+
+function Pager() {
+  const { active, goToPage, changePageSize } = useSearchState({}, false);
+  return (
+    <>
+      <input aria-label="Keyword" />
+      <section id="search-results" tabIndex={-1} aria-label="Results">
+        <SearchPagination
+          currentPage={active.currentPage}
+          totalPages={active.totalPages}
+          pageSize={active.pageSize}
+          totalCount={active.totalCount}
+          hasNext={active.hasNext}
+          hasPrev={active.hasPrev}
+          onPageChange={goToPage}
+          onPageSizeChange={changePageSize}
+          isLoading={active.isSearching}
+        />
+      </section>
+    </>
+  );
+}
+
+function renderPager() {
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+  onTestFinished(() => { Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"); });
+  return render(<Pager />, { wrapper: searchWrapper("/search?mode=transactions") });
+}
+
+it("leaves focus with the control that the user goes to after typing a page number", async () => {
+  const view = renderPager();
+  const jump = await view.findByLabelText("Jump to page number");
+  const results = view.getByRole("region", { name: "Results" });
+  const focusResults = vi.spyOn(results, "focus");
+  jump.focus();
+  fireEvent.change(jump, { target: { value: "3" } });
+  view.getByLabelText("Keyword").focus();
+  await waitFor(() => expect(view.getByRole("button", { name: "Page 3" }).getAttribute("aria-current")).toBe("page"));
+  expect(focusResults).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(view.getByLabelText("Keyword"));
+
+  jump.focus();
+  fireEvent.change(jump, { target: { value: "2" } });
+  fireEvent.keyDown(jump, { key: "Enter" });
+  expect(document.activeElement).toBe(results);
+});
+
+it("moves focus to the results when the page size menu closes on a slow search, but not after Escape", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  onTestFinished(() => { vi.unstubAllGlobals(); });
+  const view = renderPager();
+  const size = await view.findByRole("combobox", { name: "Results per page" });
+  size.focus();
+  fireEvent.keyDown(size, { key: "ArrowDown" });
+  fireEvent.keyDown(await view.findByRole("option", { name: "50" }), { key: "Escape" });
+  await waitFor(() => expect(document.activeElement).toBe(size));
+
+  let finish!: () => void;
+  const load = vi.mocked(authFetch).getMockImplementation()!;
+  vi.mocked(authFetch).mockImplementationOnce(async (...request) => {
+    await new Promise<void>((resolve) => { finish = resolve; });
+    return load(...request);
+  });
+  fireEvent.keyDown(size, { key: "ArrowDown" });
+  fireEvent.click(await view.findByRole("option", { name: "50" }));
+  await waitFor(() => expect(view.queryByRole("option")).toBeNull());
+  const results = view.getByRole("region", { name: "Results" });
+  await waitFor(() => expect(document.activeElement).toBe(results));
+  finish();
+  await waitFor(() => expect(size.textContent).toBe("50"));
+  expect(document.activeElement).toBe(results);
 });
 
 it("normalizes invalid page values before submitting a shared search", async () => {

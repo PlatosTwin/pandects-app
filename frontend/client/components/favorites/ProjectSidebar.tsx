@@ -1,9 +1,10 @@
 import { useDroppable } from "@dnd-kit/core";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ChevronDown, Folder, Pencil, Plus, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import {
   Collapsible,
   CollapsibleContent,
@@ -15,8 +16,9 @@ import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog"
 import { TagSwatch } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { CatalogStatus } from "./CatalogStatus";
-import { isNameSubmitKey } from "./helpers";
+import { changedLabel, isNameSubmitKey, restoreFocus } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/api/client";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { type FavoriteProject, type TagColor } from "@/lib/favorites-api";
 
@@ -79,7 +81,7 @@ export function ProjectSidebar({
   const { createProject, updateProject, removeProject } = useFavorites();
   const [newName, setNewName] = useState("");
   const [newColor, setNewColor] = useState<TagColor>("blue");
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<FavoriteProject | null>(null);
   const [draftName, setDraftName] = useState("");
   const [draftColor, setDraftColor] = useState<TagColor>("blue");
   const [busy, setBusy] = useState(false);
@@ -91,14 +93,17 @@ export function ProjectSidebar({
     target: FavoriteProject;
   } | null>(null);
 
+  const allProjects = useRef<HTMLButtonElement>(null);
+
   const beginEdit = (project: FavoriteProject) => {
-    setEditingId(project.id);
+    setEditing(project);
     setDraftName(project.name);
     setDraftColor(project.color);
   };
 
   const cancelEdit = () => {
-    setEditingId(null);
+    if (editing) restoreFocus(() => document.getElementById(`edit-${editing.id}`));
+    setEditing(null);
     setDraftName("");
     setDraftColor("blue");
   };
@@ -112,25 +117,24 @@ export function ProjectSidebar({
       onProjectCreated(project);
       setNewName("");
       setNewColor("blue");
-    } catch {
-      toast({ title: "Couldn't create project", variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Couldn't create project", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setBusy(false);
     }
   };
 
-  const handleSave = async (project: FavoriteProject) => {
+  const handleSave = async () => {
     const name = draftName.trim();
-    if (!name) return;
+    if (!name || !editing) return;
+    const patch = changedLabel(editing, { name, color: draftColor });
+    if (!Object.keys(patch).length) return cancelEdit();
     setBusy(true);
     try {
-      await updateProject(project.id, {
-        name,
-        color: draftColor,
-      });
+      await updateProject(editing.id, patch);
       cancelEdit();
-    } catch {
-      toast({ title: "Couldn't update project", variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Couldn't update project", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setBusy(false);
     }
@@ -161,8 +165,8 @@ export function ProjectSidebar({
         onSelectProject(result.reassigned_to_project_id);
       }
       setPendingDelete(null);
-    } catch {
-      toast({ title: "Couldn't delete project", variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Couldn't delete project", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setBusy(false);
     }
@@ -200,6 +204,7 @@ export function ProjectSidebar({
           <div className="space-y-1.5">
             <button
               type="button"
+              ref={allProjects}
               onClick={() => onSelectProject(null)}
               aria-pressed={activeProjectId === null}
               className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
@@ -215,7 +220,7 @@ export function ProjectSidebar({
             </button>
             {projects.map((project) => (
               <div key={project.id} className="rounded-md">
-                {editingId === project.id ? (
+                {editing?.id === project.id ? (
                   <div className="space-y-2 rounded-md border p-2">
                     <Input
                       aria-label={`Project name for ${project.name}`}
@@ -224,7 +229,7 @@ export function ProjectSidebar({
                       onKeyDown={(e) => {
                         if (isNameSubmitKey(e) && !busy) {
                           e.preventDefault();
-                          void handleSave(project);
+                          void handleSave();
                         }
                       }}
                       className="h-11 text-sm sm:h-8"
@@ -247,15 +252,15 @@ export function ProjectSidebar({
                       >
                         Cancel
                       </Button>
-                      <Button
+                      <FocusableButton
                         type="button"
                         size="sm"
                         className="h-11 px-3 text-xs sm:h-7 sm:px-2"
-                        onClick={() => void handleSave(project)}
-                        disabled={busy || !draftName.trim()}
+                        onClick={() => void handleSave()}
+                        inactive={busy || !draftName.trim()}
                       >
                         Save
-                      </Button>
+                      </FocusableButton>
                     </div>
                   </div>
                 ) : (
@@ -272,6 +277,7 @@ export function ProjectSidebar({
                         variant="ghost"
                         size="icon"
                         className="h-11 w-11 sm:h-8 sm:w-8"
+                        id={`edit-${project.id}`}
                         aria-label={`Edit project ${project.name}`}
                         title={`Edit project ${project.name}`}
                         onClick={() => beginEdit(project)}
@@ -318,16 +324,16 @@ export function ProjectSidebar({
             <div className="flex flex-wrap gap-1.5 sm:justify-between sm:gap-0">
               <ColorPicker value={newColor} onChange={setNewColor} />
             </div>
-            <Button
+            <FocusableButton
               type="button"
               size="sm"
               className="h-11 w-full gap-1.5 sm:h-8"
               onClick={() => void handleCreate()}
-              disabled={busy || !newName.trim()}
+              inactive={busy || !newName.trim()}
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               Create
-            </Button>
+            </FocusableButton>
           </div>
         </CollapsibleContent>
       </Collapsible>
@@ -345,6 +351,7 @@ export function ProjectSidebar({
         confirmLabel="Delete project"
         pending={busy}
         onConfirm={() => void handleConfirmDelete()}
+        returnFocus={() => allProjects.current}
       />
     </aside>
   );

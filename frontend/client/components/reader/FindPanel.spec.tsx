@@ -72,6 +72,49 @@ describe("find in agreement", () => {
     expect(marked("mark.search-hit")).toEqual(printed);
   });
 
+  it("finds and highlights a word with or without its accents", async () => {
+    window.scrollTo = vi.fn();
+    const xml = '<document><body><section uuid="s1" title="1.1 Agent">' +
+      "<text>Société Générale, Socie\u0301te\u0301 Générale, Societe Generale. Søciete</text>" +
+      "</section></body></document>";
+    const printed = ["Société Générale", "Socie\u0301te\u0301 Générale", "Societe Generale"];
+    for (const query of ["societe generale", "Société Générale"]) {
+      const { container, unmount } = render(<Harness xml={xml} searchPattern={keywordHighlightPattern(query)!} />);
+      const marked = (selector: string) => Array.from(container.querySelectorAll(selector), m => m.textContent);
+      expect(marked("mark.search-hit")).toEqual(printed);
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value: query } });
+      await screen.findByText("1 of 3");
+      expect(marked("mark[data-find-hit]")).toEqual(printed);
+      unmount();
+    }
+  });
+
+  it("matches typed quotes and dashes with printed ones, and printed with typed", async () => {
+    window.scrollTo = vi.fn();
+    const xml = '<document><body><section uuid="s1" title="1.1 Company’s Shares">' +
+      "<text>The Company’s “Shares” and the Company's \"Shares\".</text>" +
+      '<text>Sub‑Agent, pages 1–2; con\u00ADsent\u037E end</text>' +
+      '</section></body></document>';
+    const { container } = render(<Harness xml={xml} searchPattern={keywordHighlightPattern("company's")!} />);
+    const marked = (selector: string) => Array.from(container.querySelectorAll(selector), m => m.textContent);
+    expect(marked("mark.search-hit")).toEqual(["Company’s", "Company's"]);
+    const input = screen.getByRole("searchbox");
+    const find = async (value: string, count: number) => {
+      fireEvent.change(input, { target: { value } });
+      await waitFor(() => expect(screen.queryByText("1 of " + count)).toBeTruthy());
+      return marked("mark[data-find-hit]");
+    };
+    for (const query of ["the company's", "the company’s"]) {
+      expect(await find(query, 2)).toEqual(["The Company’s", "the Company's"]);
+    }
+    for (const query of ['"shares"', "“shares”"]) {
+      expect(await find(query, 2)).toEqual(["“Shares”", '"Shares"']);
+    }
+    for (const query of ["sub-agent", "sub‑agent"]) expect(await find(query, 1)).toEqual(["Sub‑Agent"]);
+    expect(await find("1-2", 1)).toEqual(["1–2"]);
+    expect(await find("consent; end", 1)).toEqual(["con\u00ADsent\u037E end"]);
+  });
+
   it("keeps the saved collapse state while Find holds every section open", async () => {
     render(<Harness />);
     const input = screen.getByRole("searchbox");

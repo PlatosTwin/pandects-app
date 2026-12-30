@@ -16,6 +16,7 @@ from sqlalchemy.exc import DatabaseError, SQLAlchemyError
 from sqlalchemy.sql.elements import ColumnElement
 
 from backend.core.caching import TtlStore
+from backend.core.config import STATEMENT_TIMEOUT_OPTION
 from backend.core.text_search import (
     TEXT_SEARCH_MAX_STATEMENT_SECONDS,
     compile_boolean_text_query,
@@ -31,6 +32,13 @@ TEXT_QUERY_TOO_EXPENSIVE_MESSAGE = (
     "Metadata filters do not help here — the full-text scan runs before them."
 )
 _STATEMENT_TIMEOUT_ERROR_CODE = 1969
+# HA_ERR_ABORTED_BY_USER. A FULLTEXT query runs to the end inside InnoDB before
+# the first row. If the time limit ends it there, ft_init_ext reports this raw
+# engine code instead of 1969: "Operation was interrupted by end user". A real
+# KILL at the same point gives the same code, so it counts as the limit only on a
+# statement that carried its own. All other paths report the limit as 1969 and a
+# KILL as 1317 (MariaDB 11.8.2, THD::killed_errno), so 1317 stays an outage.
+_FTS_INTERRUPTED_ERROR_CODE = 188
 # HA_ERR_OUT_OF_MEM. InnoDB raises it when a FULLTEXT query's result cache
 # exceeds innodb_ft_result_cache_limit -- the bound that stops a dense phrase
 # from exhausting the server's memory. Verified against MariaDB 11.8.2:
@@ -121,7 +129,14 @@ def _error_code(exc: SQLAlchemyError) -> object | None:
 
 def is_statement_timeout_error(exc: SQLAlchemyError) -> bool:
     """True when MariaDB aborted the statement for exceeding max_statement_time."""
-    return _error_code(exc) == _STATEMENT_TIMEOUT_ERROR_CODE
+    code = _error_code(exc)
+    if code == _FTS_INTERRUPTED_ERROR_CODE:
+        # core/config.bounded_statement writes this prefix from the execution option.
+        statement = cast(object, getattr(exc, "statement", None))
+        return isinstance(statement, str) and statement.startswith(
+            f"SET STATEMENT {STATEMENT_TIMEOUT_OPTION}="
+        )
+    return code == _STATEMENT_TIMEOUT_ERROR_CODE
 
 
 def is_fts_result_cache_error(exc: SQLAlchemyError) -> bool:
@@ -158,6 +173,16 @@ def _join_section_text_search(
     )
 
 
+def build_section_text_phrase_expression(
+    normalized_text_column: object, *, text_query: str
+) -> ColumnElement[bool]:
+    """The check that decides whether a section contains the phrase."""
+    return cast(
+        ColumnElement[bool],
+        cast(Any, normalized_text_column).op("REGEXP")(compile_phrase_text_pattern(text_query)),
+    )
+
+
 def build_section_text_match_expression(
     normalized_text_column: object,
     *,
@@ -170,12 +195,10 @@ def build_section_text_match_expression(
     )
     if match_mode != "phrase":
         return candidate_match
-    phrase_pattern = compile_phrase_text_pattern(text_query)
-    phrase_match = cast(
-        ColumnElement[bool],
-        cast(Any, normalized_text_column).op("REGEXP")(phrase_pattern),
+    return and_(
+        candidate_match,
+        build_section_text_phrase_expression(normalized_text_column, text_query=text_query),
     )
-    return and_(candidate_match, phrase_match)
 
 
 def build_section_text_candidate_expression(
@@ -230,13 +253,16 @@ def budgeted_exact_count(
     cached_exact_query_count: Any,
     query: Any,
     cache_key: str | None,
+    failure_key: str | None = None,
 ) -> int | None:
     """Exact COUNT(*) under the text-count time budget, or None when it cannot fit.
 
-    A count that blew the budget once is remembered per ``cache_key`` and not
-    retried on later pages of the same search.
+    A count that blew the budget once is remembered and not retried on later pages
+    of the same search. ``failure_key`` remembers that apart from ``cache_key``, for
+    a count that nobody asked for: its timeout must not refuse a requested count.
     """
-    if _count_known_unaffordable(cache_key):
+    failure_key = failure_key or cache_key
+    if _count_known_unaffordable(failure_key):
         return None
     try:
         budgeted = query.execution_options(
@@ -247,7 +273,7 @@ def budgeted_exact_count(
         if not is_text_plan_exhausted_error(exc):
             raise
         db.session.rollback()
-    _remember_count_unaffordable(cache_key)
+    _remember_count_unaffordable(failure_key)
     return None
 
 
