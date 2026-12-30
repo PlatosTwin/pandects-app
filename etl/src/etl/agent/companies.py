@@ -10,16 +10,24 @@ etl/sql/migrations/20261229_company_entities.sql), and it writes no other table.
 
 from __future__ import annotations
 
+import gzip
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
 
 from etl.agent.runtime import Runtime, writer_lock
-from etl.domain.company_entities import CompanyEntities, PartyLink, build_company_entities
+from etl.domain.company_entities import (
+    CompanyEntities,
+    PartyLink,
+    build_company_entities,
+    filing_ciks,
+    sec_names_by_cik,
+)
 from etl.utils.schema_guards import validate_schema_name
 
 TABLES = ("company", "agreement_company")
@@ -40,8 +48,8 @@ def missing_tables(conn: Connection, schema: str) -> list[str]:
     return [name for name in TABLES if name not in found]
 
 
-def read_entities(conn: Connection, schema: str) -> CompanyEntities:
-    rows = conn.execute(
+def read_entities(conn: Connection, schema: str, sec_names_path: Path | None = None) -> CompanyEntities:
+    result = conn.execute(
         text(
             f"""
             SELECT agreement_uuid, target, acquirer, filing_date,
@@ -51,7 +59,15 @@ def read_entities(conn: Connection, schema: str) -> CompanyEntities:
             """
         )
     ).mappings()
-    return build_company_entities([dict(row) for row in rows])
+    rows = [dict(row) for row in result]
+    sec_names: dict[int, set[str]] = {}
+    if sec_names_path is not None:
+        opener = gzip.open if sec_names_path.suffix == ".gz" else open
+        with opener(sec_names_path, "rt", encoding="latin-1") as lines:
+            sec_names = sec_names_by_cik(lines, filing_ciks(rows))
+        if not sec_names:
+            raise ValueError(f"no name of any filer found in {sec_names_path}: not SEC's cik-lookup-data.txt?")
+    return build_company_entities(rows, sec_names)
 
 
 @dataclass
@@ -221,6 +237,7 @@ def run_load(
     *,
     dry_run: bool,
     wait_lock_seconds: int = 0,
+    sec_names_path: Path | None = None,
     emit: Printer,
 ) -> dict[str, Any]:
     schema = validate_schema_name(runtime.db.database)
@@ -232,7 +249,7 @@ def run_load(
             raise RuntimeError(
                 f"missing tables {', '.join(missing)}: apply etl/sql/migrations/20261229_company_entities.sql"
             )
-        entities = read_entities(conn, schema)
+        entities = read_entities(conn, schema, sec_names_path)
         changes = None if missing else plan_changes(conn, schema, entities)
     result: dict[str, Any] = {"command": "companies load", "dry_run": dry_run, **_summary(entities)}
     if missing:
@@ -246,7 +263,7 @@ def run_load(
     with writer_lock(runtime.db, holder="companies_load", wait_seconds=wait_lock_seconds) as lock:
         with engine.begin() as conn:
             # Read and planned again under the lock: another step may have written since.
-            changes = plan_changes(conn, schema, read_entities(conn, schema))
+            changes = plan_changes(conn, schema, read_entities(conn, schema, sec_names_path))
             lock.ensure_held()
             apply_changes(conn, schema, changes)
     result["changes"] = changes.counts()

@@ -25,14 +25,14 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from typing import Literal
 
 Side = Literal["target", "acquirer"]
 SIDES: tuple[Side, Side] = ("target", "acquirer")
-Method = Literal["filer", "filer_variant", "name_of_filer", "name", "shared_name"]
+Method = Literal["filer", "filer_variant", "filer_former", "name_of_filer", "name", "shared_name"]
 
 # The identity_key column is this wide. A longer name is a list of parties that
 # was not split, so it is left out and reported.
@@ -53,6 +53,36 @@ SHARED_NAME_KEYS = frozenset(
         "sterling bancorp",  # Provident New York took the name in 2013
         "williams partners lp",  # Access Midstream took the name in 2015
         "hostess brands inc",  # the old company sold its assets in 2013 and wound down
+    }
+)
+
+# Sold once and still the same company, so "carried again after a sale" does not
+# make the name unsafe. Each was read deal by deal (2026-12-29).
+CONTINUING_NAME_KEYS = frozenset(
+    {
+        "alexion pharmaceuticals inc",
+        "alltel corp",
+        "aramark corp",
+        "banzai international inc",
+        "buckeye partners lp",
+        "calpine corp",
+        "chart industries inc",
+        "dell inc",
+        "desktop metal inc",
+        "first data corp",
+        "ihs markit ltd",
+        "piedmont natural gas co inc",
+        "proofpoint inc",
+        "ralcorp holdings inc",
+        "select medical corp",
+        "smithfield foods inc",
+        "southern union co",
+        "sprint corp",
+        "staples inc",
+        "t mobile usa inc",
+        "targa resources partners lp",
+        "valspar corp",
+        "west corp",
     }
 )
 
@@ -155,6 +185,8 @@ class _Party:
     cik: int | None
     method: Method | None
     filer_name: str | None
+    # The target itself: one party, and not a business that it sold.
+    whole_target: bool
     # Sold as a whole company in this deal, unless the deal did not close.
     sold: bool
     counterparties: frozenset[str]
@@ -183,7 +215,42 @@ def _confirmed_filer(
     return found if len({side for side, _ in found}) == 1 else {}
 
 
-def _parties(rows: Iterable[Mapping[str, object]]) -> tuple[list[_Party], list[tuple[str, Side, str]]]:
+def sec_names_by_cik(lines: Iterable[str], ciks: Collection[int]) -> dict[int, set[str]]:
+    """Every name SEC lists for each of `ciks`, as comparison keys.
+
+    `lines` is SEC's cik-lookup-data.txt ("NAME:0000123456:"), which keeps the
+    former names of a registrant. Other numbers are skipped.
+    """
+    names: defaultdict[int, set[str]] = defaultdict(set)
+    for line in lines:
+        fields = line.rstrip("\n").rsplit(":", 2)
+        if len(fields) != 3 or not fields[1].isdigit() or int(fields[1]) not in ciks:
+            continue
+        key = _variant_key(fields[0])
+        if key:
+            names[int(fields[1])].add(key)
+    return dict(names)
+
+
+def filing_ciks(rows: Iterable[Mapping[str, object]]) -> set[int]:
+    return {cik for row in rows if (cik := _cik(row.get("filing_company_cik")))}
+
+
+def _former_name_parties(
+    parties: list[tuple[Side, int, str]], known_names: Collection[str]
+) -> dict[tuple[Side, int], Method]:
+    """The parties of one filing whose name the filer once had, all on one side."""
+    found: dict[tuple[Side, int], Method] = {
+        (side, position): "filer_former"
+        for side, position, name in parties
+        if _variant_key(name) in known_names
+    }
+    return found if len({side for side, _ in found}) == 1 else {}
+
+
+def _parties(
+    rows: Iterable[Mapping[str, object]], sec_names: Mapping[int, Collection[str]]
+) -> tuple[list[_Party], list[tuple[str, Side, str]]]:
     parties: list[_Party] = []
     skipped: list[tuple[str, Side, str]] = []
     for row in rows:
@@ -195,13 +262,15 @@ def _parties(rows: Iterable[Mapping[str, object]]) -> tuple[list[_Party], list[t
         ]
         filer_name = str(row.get("filing_company_name") or "").strip()
         cik = _cik(row.get("filing_company_cik"))
-        confirmed = (
-            _confirmed_filer([(side, position, name) for side, position, name, _ in named], filer_name)
-            if cik
-            else {}
-        )
+        confirmed: dict[tuple[Side, int], Method] = {}
+        if cik:
+            names_of = [(side, position, name) for side, position, name, _ in named]
+            confirmed = _confirmed_filer(names_of, filer_name) or _former_name_parties(
+                names_of, sec_names.get(cik, ())
+            )
         closed = str(row.get("deal_status") or "complete") == "complete"
-        whole_company = closed and row.get("deal_type") != "asset_acquisition"
+        sale = closed and row.get("deal_type") != "asset_acquisition"
+        targets = sum(side == "target" for side, _, _, _ in named)
         for side, position, name, part in named:
             key = name_key(name)
             if not key or len(key) > MAX_KEY_LENGTH:
@@ -220,7 +289,8 @@ def _parties(rows: Iterable[Mapping[str, object]]) -> tuple[list[_Party], list[t
                     cik=cik if method else None,
                     method=method,
                     filer_name=filer_name[:1024] if method else None,
-                    sold=whole_company and side == "target" and part == name,
+                    whole_target=side == "target" and targets == 1 and part == name,
+                    sold=sale and side == "target" and targets == 1 and part == name,
                     counterparties=frozenset(name_key(other) for s, _, other, _ in named if s != side),
                 )
             )
@@ -274,9 +344,15 @@ def _names_on_both_sides(parties: list[_Party], ciks_of_name: Mapping[str, set[i
     return names
 
 
-def build_company_entities(rows: Iterable[Mapping[str, object]]) -> CompanyEntities:
-    """Rows carry agreement_uuid, target, acquirer, filing_date and the filer's name and CIK."""
-    parties, skipped = _parties(sorted(rows, key=lambda row: str(row["agreement_uuid"])))
+def build_company_entities(
+    rows: Iterable[Mapping[str, object]], sec_names: Mapping[int, Collection[str]] | None = None
+) -> CompanyEntities:
+    """Rows carry agreement_uuid, target, acquirer, filing_date and the filer's name and CIK.
+
+    `sec_names` (see `sec_names_by_cik`) also links a party that the filer of its
+    deal was once called.
+    """
+    parties, skipped = _parties(sorted(rows, key=lambda row: str(row["agreement_uuid"])), sec_names or {})
 
     ciks_of_name: defaultdict[str, set[int]] = defaultdict(set)
     for party in parties:
@@ -286,7 +362,7 @@ def build_company_entities(rows: Iterable[Mapping[str, object]]) -> CompanyEntit
     unsafe = (
         SHARED_NAME_KEYS
         | {key for key, ciks in ciks_of_name.items() if len(ciks) > 1}
-        | _names_reused_after_a_sale(parties)
+        | (_names_reused_after_a_sale(parties) - CONTINUING_NAME_KEYS)
         | _names_on_both_sides(parties, ciks_of_name)
     )
 
@@ -300,7 +376,7 @@ def build_company_entities(rows: Iterable[Mapping[str, object]]) -> CompanyEntit
         method = party.method
         if method is None:
             found = ciks_of_name.get(party.key, set())
-            if party.key in unsafe or (party.side == "target" and _BANK_NAME_RE.search(party.key)):
+            if party.key in unsafe or (party.whole_target and _BANK_NAME_RE.search(party.key)):
                 method = "shared_name"
             elif found:
                 method = "name_of_filer"

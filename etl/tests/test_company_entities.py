@@ -7,7 +7,12 @@ from unittest.mock import MagicMock, patch
 from sqlalchemy import create_engine, text
 
 from etl.agent.companies import apply_changes, plan_changes, run_load
-from etl.domain.company_entities import build_company_entities, name_key, split_parties
+from etl.domain.company_entities import (
+    build_company_entities,
+    name_key,
+    sec_names_by_cik,
+    split_parties,
+)
 
 
 def _row(
@@ -64,6 +69,17 @@ class IdentityTests(unittest.TestCase):
         links = _links([_row("a", "F.N.B. Corp.", "Big Inc.", "FNB CORP/FL/", "7")])
         self.assertEqual(links[("a", "target", 0)], ("cik:7", "filer_variant"))
 
+    def test_a_former_name_of_the_filer_is_the_filer(self):
+        sec = sec_names_by_cik(["OLD NAME CORP:0000000005:\n", "NEW NAME INC:0000000005:\n", "X:9:\n"], {5})
+        self.assertEqual(sec, {5: {"old name corp", "new name inc"}})
+        rows = [_row("a", "Old Name Corp.", "Big Inc.", "NEW NAME INC", "5")]
+        built = build_company_entities(rows, sec)
+        self.assertEqual(
+            {(link.side, link.identity_key, link.method) for link in built.links},
+            {("target", "cik:5", "filer_former"), ("acquirer", "name:big inc", "name")},
+        )
+        self.assertEqual(_links(rows)[("a", "target", 0)], ("name:old name corp", "name"))
+
     def test_a_name_on_both_sides_takes_no_number(self):
         links = _links([_row("a", "Acme Inc.", "Acme Inc.", "Acme Inc.", "7")])
         self.assertEqual({method for _, method in links.values()}, {"name"})
@@ -110,6 +126,15 @@ class IdentityTests(unittest.TestCase):
         self.assertEqual(_links(rows)[("b", "acquirer", 0)], ("cik:9", "filer"))
         rows[0]["deal_status"] = "cancelled"
         self.assertEqual(_links(rows)[("a", "target", 0)], ("cik:9", "name_of_filer"))
+
+    def test_a_sold_business_or_a_listed_seller_is_not_a_sale_of_the_company(self):
+        links = _links([
+            _row("a", "Acme Financial Inc. /Card Business/", "Buyer", filed="2003-01-01"),
+            _row("b", "Acme Financial Inc.; Anvil LLC", "Buyer Two", filed="2004-01-01"),
+            _row("c", "T3", "Acme Financial Inc.", "Acme Financial Inc.", "9", "2015-01-01"),
+        ])
+        self.assertEqual(links[("a", "target", 0)], ("cik:9", "name_of_filer"))
+        self.assertEqual(links[("b", "target", 0)], ("cik:9", "name_of_filer"))
 
     def test_the_same_deal_filed_again_is_not_reuse(self):
         links = _links([
