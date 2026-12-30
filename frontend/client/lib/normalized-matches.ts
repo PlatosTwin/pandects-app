@@ -37,6 +37,11 @@ export function typedText(text: string) {
   return PRINTED.reduce((typed, [key, printed]) => typed.replace(printed, key), foldText(text));
 }
 
+/** `text` to look inside, or to look for: any run of spaces or line breaks is one space. */
+export function searchText(text: string) {
+  return typedText(text).trim().replace(/\s+/g, " ").toLowerCase();
+}
+
 /** Let each hyphen in an escaped literal match any printed dash. */
 export function matchAnyDash(escaped: string) {
   return escaped.replaceAll("-", DASHES);

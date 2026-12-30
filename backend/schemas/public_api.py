@@ -731,6 +731,9 @@ class ReaderTermSchema(Schema):
     term = fields.Str(required=True)
     decls = fields.List(fields.Nested(ReaderTermDeclSchema), required=True)
     confidence = fields.Str(required=True, metadata={"description": "`high`, or `low` for common words like \"Law\"."})
+    use_count = fields.Int(
+        metadata={"description": "With `is_redacted`: how often the whole agreement uses the term, hidden text included."}
+    )
 
 
 class ReaderXrefSchema(Schema):

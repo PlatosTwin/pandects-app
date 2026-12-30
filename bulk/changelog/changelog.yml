@@ -748,6 +748,12 @@ unreleased:
     such as NUL, now gets an invalid-arguments error. Before, the call failed with an
     internal error.
 - type: api
+  severity: minor
+  summary: 'GET /v1/agreements/{agreement_uuid}/reader-index gives anonymous callers the use count of each term.'
+  details: >
+    When is_redacted is true, each term has a new field, use_count: how often the whole
+    agreement uses the term. The uses map still lists only the uses in visible text.
+- type: api
   severity: notable
   summary: 'A keyword prefix that also matches a common word finds all its sections.'
   details: >

@@ -3116,6 +3116,10 @@ components:
         confidence:
           type: string
           description: '`high`, or `low` for common words like "Law".'
+        use_count:
+          type: integer
+          description: 'With `is_redacted`: how often the whole agreement uses the
+            term, hidden text included.'
       required:
       - confidence
       - decls
