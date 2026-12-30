@@ -21,12 +21,18 @@ from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.exceptions import BadRequest, HTTPException
 from werkzeug.http import parse_list_header
 
-from backend.auth.mcp_runtime import McpAuthError, McpPrincipal, mcp_protocol_version
+from backend.auth.mcp_runtime import (
+    McpAuthError,
+    McpPrincipal,
+    insufficient_scope_challenge,
+    mcp_protocol_version,
+)
 from backend.core.errors import MCP_DATABASE_ERROR
 from backend.extensions import db
 from backend.mcp.metrics import get_mcp_metrics_registry
 from backend.mcp.routes.deps import McpDeps
-from backend.mcp.tools import McpOutputValidationError, McpToolResult, call_tool
+from backend.mcp.tools import McpOutputValidationError, McpToolResult, call_tool, tool_definitions
+from backend.mcp.tools.dispatch import McpMissingScopeError
 from backend.mcp.tools.shared import AgentVisibleBadRequest, _json_compatible_structure
 from backend.schemas.sections import MAX_TEXT_SEARCH_PAGE
 from backend.services.usage import record_mcp_tool_usage
@@ -174,7 +180,36 @@ def _apply_protocol_headers(response: Response) -> Response:
 _CONTENT_MIRROR_MAX_CHARS = 250_000
 
 
-def _tool_call_result(result: McpToolResult) -> dict[str, object]:
+# Advice for a result that is too large, by the argument that makes it smaller.
+_NARROWER_ARGUMENTS = (
+    ("page_size", "a smaller page_size"),
+    ("fields", "fewer fields"),
+    ("include_xml", "no include_xml"),
+    ("agreement_uuids", "fewer agreement_uuids"),
+    ("section_uuids", "fewer section_uuids"),
+    ("max_xml_chars", "a smaller max_xml_chars"),
+    ("sections", "fewer sections"),
+)
+_NARROWER_TOOLS = {
+    "get_section": "Use get_section_snippet for an excerpt.",
+    "list_filter_options": (
+        "Request fewer fields. For one company, use search_agreements(query=...), and for a law firm, "
+        "get_counsel_catalog(query=...)."
+    ),
+    "get_counsel_catalog": "Pass query with a part of the firm name.",
+}
+
+
+def _narrower_request(tool_name: str) -> str:
+    if tool_name in _NARROWER_TOOLS:
+        return f" {_NARROWER_TOOLS[tool_name]}"
+    schema = next((tool["inputSchema"] for tool in tool_definitions() if tool["name"] == tool_name), {})
+    arguments = cast(dict[str, dict[str, object]], schema).get("properties", {})
+    advice = [text for argument, text in _NARROWER_ARGUMENTS if argument in arguments]
+    return f" Narrow the request to get it inline: {' or '.join(advice)}." if advice else ""
+
+
+def _tool_call_result(result: McpToolResult, *, tool_name: str) -> dict[str, object]:
     # Clients disagree on which half of a tool result reaches the model. Claude Code
     # and Codex send the model the serialized structuredContent in place of content,
     # while content-only clients (the Anthropic API MCP connector among them) never
@@ -187,8 +222,7 @@ def _tool_call_result(result: McpToolResult) -> dict[str, object]:
     if len(mirror) > _CONTENT_MIRROR_MAX_CHARS:
         mirror = (
             f"Result is {len(mirror):,} characters, too large to repeat here; the full data "
-            "is in structuredContent. Narrow the request (smaller page_size, fields=[...], "
-            "or no include_xml) to get it inline."
+            f"is in structuredContent.{_narrower_request(tool_name)}"
         )
     return {
         "content": [
@@ -314,6 +348,22 @@ class ToolCallError:
 
 def _auth_error_response(exc: McpAuthError, *, request_id: object) -> Response:
     metrics_registry.record_auth_failure(status_code=exc.status_code)
+    if exc.status_code == 503:
+        # The token was not judged, so do not send the client to sign in again.
+        return _json_rpc_error(
+            request_id=request_id,
+            code=-32004,
+            message=exc.message,
+            data={
+                "category": "authentication",
+                "status_code": 503,
+                "retryable": True,
+                "reason": exc.reason,
+                "action": exc.action,
+                "client_message": exc.client_message,
+            },
+            status_code=503,
+        )
     return _json_rpc_error(
         request_id=request_id,
         code=-32001 if exc.status_code == 401 else -32003,
@@ -386,12 +436,24 @@ def _dispatch_tool_call(
             exc_info=exc,
         )
         _log("error", "authorization")
+        data: dict[str, object] = {"category": "authorization", "status_code": 403}
+        if not isinstance(exc, McpMissingScopeError):
+            return ToolCallError(
+                code=-32003,
+                message=AUTHORIZATION_ERROR_MESSAGE,
+                data=data,
+                status_code=403,
+                www_authenticate='Bearer realm="pandects-mcp"',
+            )
         return ToolCallError(
             code=-32003,
-            message=AUTHORIZATION_ERROR_MESSAGE,
-            data={"category": "authorization", "status_code": 403},
+            message=(
+                f"{AUTHORIZATION_ERROR_MESSAGE} It needs the permission {exc.scope}, which your sign-in does "
+                "not include. Sign in again and allow it."
+            ),
+            data={**data, "required_scope": exc.scope},
             status_code=403,
-            www_authenticate='Bearer realm="pandects-mcp"',
+            www_authenticate=insufficient_scope_challenge(principal, missing_scope=exc.scope),
         )
     except McpOutputValidationError as exc:
         logger.exception(
@@ -479,7 +541,7 @@ def _stream_tool_call_response(
             {
                 "jsonrpc": "2.0",
                 "id": request_id,
-                "result": _tool_call_result(outcome),
+                "result": _tool_call_result(outcome, tool_name=tool_name),
             }
         )
 

@@ -277,7 +277,7 @@ def register_mcp_routes(target_app: Flask, *, deps: McpDeps) -> Blueprint:
                 )
             return _json_rpc_result(
                 request_id=request_id,
-                result=_tool_call_result(outcome),
+                result=_tool_call_result(outcome, tool_name=tool_name),
             )
         return _json_rpc_error(
             request_id=request_id,

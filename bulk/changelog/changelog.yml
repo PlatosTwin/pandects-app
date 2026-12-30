@@ -895,6 +895,107 @@ unreleased:
     change. The text_query descriptions in REST and MCP now say so, and MCP search_sections
     adds a note to each text search. To find a clause by its subject, use
     suggest_clause_families and standard_id. Only part of the agreements have labels.
+- type: api
+  severity: notable
+  summary: 'The industry filters of REST and MCP searches also match the subsectors of a two-digit NAICS code.'
+  details: >
+    target_industry=62 now finds agreements coded 62, 621, 622, 623, or 624. Before, it found only
+    the few agreements that store the code 62 itself. The same holds for acquirer_industry and for
+    the industry filters on the website. Manufacturing (31, 32, 33), Retail Trade (44, 45), and
+    Transportation and Warehousing (48, 49) need all their codes for the whole sector. Longer codes
+    match as before. GET /v1/filter-options and the MCP tool list_filter_options now also list the
+    sector of each code in use.
+- type: api
+  severity: notable
+  summary: 'Text searches match straight and curly apostrophes to each other.'
+  details: >
+    A search for arm's length with a straight apostrophe now also finds text printed with a curly
+    one, and the other way around. In agreements filed in 2024, both forms find 332 sections. Before,
+    the straight form found 15 and the curly form 317. REST, MCP, and the website use the same rule in
+    every match mode. Excerpts, matched_terms, and focus terms treat straight and curly apostrophes
+    and double quotes alike too.
+- type: api
+  severity: minor
+  summary: 'Search excerpts show the place where the most search words stand close together.'
+  details: >
+    In all_terms and any_terms, an excerpt could show the first "fee" of a section for the search
+    ticking fee, although the words "ticking fee" came later. The excerpts of REST, MCP, and the
+    website now show the first place with the most words of the query. If the words are always far
+    apart, the excerpt shows the word that the section uses least.
+- type: mcp
+  severity: notable
+  summary: 'get_counsel_catalog finds a law firm by the usual forms of its name.'
+  details: >
+    The query now ignores punctuation, accents, the difference between "and" and "&", and an ending
+    such as LLP. "Paul Weiss", "Latham and Watkins", and "O'Melveny" returned nothing before. An empty
+    answer now has a note that suggests one distinctive word of the name. The law firm filters on the
+    website follow the same rule.
+- type: mcp
+  severity: minor
+  summary: 'retry_after_seconds in the MCP search limit is now long enough.'
+  details: >
+    The value was rounded down, so a client that waited exactly that long could be refused again.
+- type: mcp
+  severity: notable
+  summary: 'get_agreements_summary gives the number of agreements that have taxonomy labels.'
+  details: >
+    agreements_with_clause_labels and agreements_with_tax_clause_labels count the agreements that a
+    standard_id or tax_standard_id filter can return, over all years and deals. With standard_id,
+    search_agreements also returns labeled_agreement_count: the labeled agreements that match the
+    other filters. Divide total_count by it to say how often a clause appears.
+- type: api
+  severity: minor
+  summary: 'The taxonomy note in search answers gives the number of labeled agreements.'
+  details: >
+    interpretation.notes of GET /v1/sections, search_sections, and search_tax_clauses with a taxonomy
+    filter now says how many agreements have labels of that taxonomy, and that the total counts
+    sections or tax clauses.
+- type: mcp
+  severity: notable
+  summary: 'suggest_clause_families marks fewer matches as canonical.'
+  details: >
+    A match is canonical only if the concept is most of the label or a known name of the node. Before,
+    one shared word was enough: "damages" was a direct fit for the waiver of consequential damages, and
+    "vote" for the force-the-vote provision. Such matches are now a proxy. The concept_notes of
+    get_server_capabilities agree with the tool on specific performance and antitrust efforts.
+- type: mcp
+  severity: minor
+  summary: 'A refused MCP call names the missing permission.'
+  details: >
+    The error has data.required_scope, and the WWW-Authenticate header has error="insufficient_scope"
+    with the scopes to ask for. No permission changed.
+- type: mcp
+  severity: minor
+  summary: 'An outage of the sign-in service answers with a retryable error.'
+  details: >
+    The error is now -32004 with retryable true and no sign-in challenge. Before, it was -32003 with
+    reason invalid_token, so a client could send the user to sign in again. The call is still refused.
+- type: mcp
+  severity: minor
+  summary: 'MCP answers explain more of what they leave out.'
+  details: >
+    search_agreements, list_agreements, search_sections, and search_tax_clauses name an agreement_uuid
+    or section_uuid that no search can return. search_tax_clauses says when it leaves out clauses
+    inside representations and warranties. If the count of agreements times out, the note no longer
+    says that all counts are exact. If an answer is too large to repeat as text, the advice fits the
+    tool.
+- type: mcp
+  severity: minor
+  summary: 'The changelog section of get_server_capabilities sums up the latest release.'
+  details: >
+    latest_changes lists the breaking and notable changes of the latest release, 20 at most.
+- type: mcp
+  severity: minor
+  summary: 'get_counsel_catalog and get_server_capabilities refuse unknown arguments.'
+  details: >
+    Both ignored an argument with a wrong name before. get_server_capabilities also refuses a request
+    that names only unknown sections.
+- type: mcp
+  severity: minor
+  summary: 'search_agreements can sort by deal value.'
+  details: >
+    sort_by=value sorts as GET /v1/search/agreements does, with missing values last in either
+    direction, and adds transaction_price_total to each row.
 
 releases:
 - version: '2026-12-26'

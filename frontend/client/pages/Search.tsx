@@ -19,7 +19,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { useAuth } from "@/hooks/use-auth";
 import { useDraftOwner } from "@/hooks/use-draft-owner";
 import { useFilterOptions, useFilterOptionSearch } from "@/hooks/use-filter-options";
-import { describeSearchError } from "@/hooks/use-search";
+import { describeSearchError, isSearchTimeout } from "@/hooks/use-search";
 import { trackEvent } from "@/lib/analytics";
 import { isApiError } from "@/lib/api/client";
 import { buildLoginPathWithNext } from "@/lib/auth-next";
@@ -492,7 +492,7 @@ export default function Search() {
           error={error}
           errorTitle={isClientError ? "This search couldn't run" : undefined}
           errorBody={error ? (keywordProblem ?? describeSearchError(error)) : undefined}
-          onRetry={isClientError ? undefined : () => runSearch(mode, filters)}
+          onRetry={isClientError && !isSearchTimeout(error) ? undefined : () => runSearch(mode, filters)}
           onFirstPage={(active.committed?.filters.page ?? 1) > 1 ? () => goToPage(1) : undefined}
           signInHref={signInHref}
           totalCount={active.totalCount}

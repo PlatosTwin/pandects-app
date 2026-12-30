@@ -67,7 +67,7 @@ Both endpoints ignore case and accents: “Société Générale” and “societ
 
 In the last two modes, each word needs an indexed part of at least three characters. Common words such as “the” are excluded from the index. For a prefix, type at least three characters before the final `*`, as in `sandbag*`. A prefix that also matches a common word, such as `wit*` for “with,” needs another word in the query, and `any_terms` refuses it.
 
-An internal apostrophe is part of the spelling. For example, `borrower's` requires a straight apostrophe. Use `borrower’s` for the curly form. A contraction such as `it's` has no indexed part, so search for it in a phrase such as `it's due`.
+An apostrophe inside a word is part of the spelling: `borrower's` does not match “borrower.” Straight and curly apostrophes match each other, so `arm's length` also finds “arm’s length.” A contraction such as `it's` has no indexed part. Search for it in a phrase with a longer word, as in `it's successors`.
 
 For a company, use the exact name in `target` or `acquirer`. The [MCP tool](../mcp/technical-details.md#find-agreements) `search_agreements` also accepts a name prefix in `query`. On these REST endpoints, `query` or `sort_dir` returns HTTP 422. Use `sort_direction=asc` or `sort_direction=desc` to control the order.
 
@@ -93,6 +93,10 @@ An unknown ID matches nothing. Only some agreements have taxonomy labels, so an 
 curl -G "https://api.pandects.org/v1/sections" \
   --data-urlencode "text_query=choice of law" -d year=2023
 ```
+
+## Filter by industry
+
+`target_industry` and `acquirer_industry` take the NAICS codes from `/v1/naics`. A two-digit sector code also matches its subsectors. For example, `target_industry=62` finds Health Care and Social Assistance: codes 62, 621, 622, 623, and 624. NAICS splits three sectors over several codes. Send 31, 32, and 33 for all of Manufacturing, 44 and 45 for Retail Trade, and 48 and 49 for Transportation and Warehousing.
 
 ## Filter by private equity involvement
 

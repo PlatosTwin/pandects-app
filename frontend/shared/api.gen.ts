@@ -2140,9 +2140,9 @@ export interface components {
             target_counsels?: string[];
             /** @description Distinct acquirer counsel names. */
             acquirer_counsels?: string[];
-            /** @description Distinct target NAICS codes. */
+            /** @description Distinct target NAICS codes, with the two-digit sector of each. */
             target_industries?: string[];
-            /** @description Distinct acquirer NAICS codes. */
+            /** @description Distinct acquirer NAICS codes, with the two-digit sector of each. */
             acquirer_industries?: string[];
             /** @description NAICS label per code in `target_industries`/`acquirer_industries`; present when either list is returned. */
             industry_labels?: {
@@ -2700,7 +2700,9 @@ export interface operations {
                 acquirer_type?: string[];
                 target_counsel?: string[];
                 acquirer_counsel?: string[];
+                /** @description NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. */
                 target_industry?: string[];
+                /** @description NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. */
                 acquirer_industry?: string[];
                 deal_status?: string[];
                 attitude?: string[];
@@ -2716,7 +2718,7 @@ export interface operations {
                 agreement_uuid?: string | null;
                 /** @description Filter to one section UUID. */
                 section_uuid?: string | null;
-                /** @description Literal section-text query that ignores case and accents. It searches the body of a section, not the article or section heading, so a section with the words only in its heading does not match. To find a clause by its subject, filter by `standard_id`, which returns labeled agreements only. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators. */
+                /** @description Literal section-text query that ignores case, accents, and whether quotes and apostrophes are straight or curly. It searches the body of a section, not the article or section heading, so a section with the words only in its heading does not match. To find a clause by its subject, filter by `standard_id`, which returns labeled agreements only. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators. */
                 text_query?: string | null;
                 /** @description Text matching behavior. `phrase` preserves term order; `all_terms` requires every term; `any_terms` requires at least one term. */
                 text_match_mode?: "phrase" | "all_terms" | "any_terms";
@@ -2785,7 +2787,9 @@ export interface operations {
                 acquirer_type?: string[];
                 target_counsel?: string[];
                 acquirer_counsel?: string[];
+                /** @description NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. */
                 target_industry?: string[];
+                /** @description NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. */
                 acquirer_industry?: string[];
                 deal_status?: string[];
                 attitude?: string[];
@@ -2992,7 +2996,9 @@ export interface operations {
                 acquirer_type?: string[];
                 target_counsel?: string[];
                 acquirer_counsel?: string[];
+                /** @description NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. */
                 target_industry?: string[];
+                /** @description NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. */
                 acquirer_industry?: string[];
                 deal_status?: string[];
                 attitude?: string[];
@@ -3063,7 +3069,9 @@ export interface operations {
                 acquirer_type?: string[];
                 target_counsel?: string[];
                 acquirer_counsel?: string[];
+                /** @description NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. */
                 target_industry?: string[];
+                /** @description NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. */
                 acquirer_industry?: string[];
                 deal_status?: string[];
                 attitude?: string[];
@@ -3077,7 +3085,7 @@ export interface operations {
                 agreement_uuid?: string | null;
                 /** @description Filter to one section UUID. */
                 section_uuid?: string | null;
-                /** @description Literal section-text query that ignores case and accents. It searches the body of a section, not the article or section heading, so a section with the words only in its heading does not match. To find a clause by its subject, filter by `standard_id`, which returns labeled agreements only. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators. */
+                /** @description Literal section-text query that ignores case, accents, and whether quotes and apostrophes are straight or curly. It searches the body of a section, not the article or section heading, so a section with the words only in its heading does not match. To find a clause by its subject, filter by `standard_id`, which returns labeled agreements only. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators. */
                 text_query?: string | null;
                 /** @description Text matching behavior. `phrase` preserves term order; `all_terms` requires every term; `any_terms` requires at least one term. */
                 text_match_mode?: "phrase" | "all_terms" | "any_terms";

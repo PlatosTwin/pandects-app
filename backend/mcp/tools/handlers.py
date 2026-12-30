@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import time
 from datetime import datetime, timedelta, timezone
@@ -14,6 +15,7 @@ from backend.auth.mcp_runtime import McpPrincipal
 from backend.extensions import db
 from backend.services.filtering import (
     AGREEMENT_LIST_FILTER_FIELDS,
+    INDUSTRY_FILTER_FIELDS,
     agreement_filter_predicates,
     agreement_is_public_eligible_expr,
     escape_like_literal,
@@ -47,7 +49,7 @@ from backend.mcp.tools.constants import (
     _TRENDS_SECTIONS_ALL,
     _TRENDS_SECTIONS_DEFAULT,
 )
-from backend.mcp.tools.dispatch import McpToolResult, _require_scope, _validate_payload
+from backend.mcp.tools.dispatch import McpMissingScopeError, McpToolResult, _require_scope, _validate_payload
 from backend.mcp.tools.schema_utils import (
     _filter_option_metadata,
 )
@@ -103,13 +105,25 @@ from backend.services.agreements.filter_options import (
     live_filter_options,
     unknown_filter_values,
 )
+from backend.services.agreements.metadata import to_float_or_none
+from backend.services.agreements.search import order_agreements
 from backend.services.agreements.sources import agreement_sources
 from backend.services.dumps import with_dump_version
-from backend.services.reference_labels import industry_labels_from, naics_label_by_code
+from backend.services.reference_labels import (
+    industry_labels_for,
+    naics_label_by_code,
+    split_sector_codes,
+    with_sector_codes,
+)
 from backend.services.redaction import redact_agreement_xml
 from backend.services.sections_service import SectionIndexUnavailable, run_sections
 from backend.services.snippets import text_match_patterns, text_match_snippet
-from backend.services.taxonomy_service import TAXONOMY_COVERAGE_NOTE
+from backend.services.taxonomy_service import (
+    TAXONOMY_COVERAGE_NOTE,
+    labeled_agreement_uuids,
+    names_tax_representation,
+    taxonomy_total_note,
+)
 from backend.services.tax_clauses_service import (
     TaxClausesServiceDeps,
     record_has_clause_labels,
@@ -217,7 +231,7 @@ def _tax_search_interpretation(
     if not tax_standard_ids:
         return None
     interpretation = _tax_interpretation(unrecognized) or {"notes": []}
-    cast(list[str], interpretation["notes"]).append(TAXONOMY_COVERAGE_NOTE)
+    cast(list[str], interpretation["notes"]).append(taxonomy_total_note("tax_clauses"))
     return interpretation
 
 
@@ -232,8 +246,42 @@ def _standard_id_interpretation(deps: AgreementsDeps, standard_ids: list[str]) -
     }
 
 
-def _unknown_filter_value_notes(deps: AgreementsDeps, parsed_args: dict[str, object]) -> list[str]:
-    """Name each filter value that no agreement or firm has, and the tool that lists valid ones."""
+def _split_sector_notes(field: str, codes: list[str]) -> list[str]:
+    """Say that a code such as 33 is only a part of Manufacturing (31, 32, and 33)."""
+    notes: dict[str, str] = {}
+    for code in codes:
+        sector_codes = split_sector_codes(code)
+        missing = [other for other in sector_codes if other not in codes]
+        if missing:
+            notes[sector_codes[0]] = (
+                f"{field} {code} is one part of the NAICS sector {naics_label_by_code()[code]}, which has the "
+                f"codes {', '.join(sector_codes)}. Add {', '.join(missing)} for the whole sector."
+            )
+    return list(notes.values())
+
+
+def _unknown_id_notes(deps: AgreementsDeps, parsed_args: dict[str, object]) -> list[str]:
+    """Name an agreement or a section ID that no search can return."""
+    notes: list[str] = []
+    for field, record, source in (
+        ("agreement_uuid", "agreement", "search_agreements or list_agreements"),
+        ("section_uuid", "section", "search_sections or list_agreement_sections"),
+    ):
+        value = cast("str | None", parsed_args.get(field))
+        if value and not tax_record_is_served(deps, **{field: value}):
+            notes.append(
+                f"Unknown {field}, so it matches nothing: {json.dumps(value, ensure_ascii=False)}. "
+                f"No searchable {record} has this ID. Find it with {source}."
+            )
+    return notes
+
+
+def _filter_value_notes(deps: AgreementsDeps, parsed_args: dict[str, object]) -> list[str]:
+    """Name each filter value that finds less than the caller may expect.
+
+    That is a value or an ID that no record has, with the tool that lists valid ones,
+    or one code of an industry sector that has several.
+    """
     values_by_field = {
         field: list(dict.fromkeys(cast(list[str], parsed_args.get(field) or [])))
         for field in (*AGREEMENT_LIST_FILTER_FIELDS, *COUNSEL_FILTER_FIELDS)
@@ -256,6 +304,9 @@ def _unknown_filter_value_notes(deps: AgreementsDeps, parsed_args: dict[str, obj
         for field, values in values_by_field.items()
         if len(values) > MAX_CHECKED_FILTER_VALUES
     )
+    notes.extend(_unknown_id_notes(deps, parsed_args))
+    for field in INDUSTRY_FILTER_FIELDS:
+        notes.extend(_split_sector_notes(field, values_by_field[field]))
     return notes
 
 
@@ -405,10 +456,14 @@ def _list_agreements(
         "has_next": has_next,
         "next_cursor": next_cursor,
     }
-    unknown_value_notes = _unknown_filter_value_notes(deps, parsed_args_raw)
-    if standard_ids or unknown_value_notes:
+    value_notes = _filter_value_notes(deps, parsed_args_raw)
+    if standard_ids or value_notes:
         interpretation = _standard_id_interpretation(deps, standard_ids) if standard_ids else {"notes": []}
-        cast(list[str], interpretation["notes"]).extend(unknown_value_notes)
+        if standard_ids:
+            cast(list[str], interpretation["notes"]).append(
+                "To say how often a clause appears, use search_agreements. It counts the matches and the labeled agreements."
+            )
+        cast(list[str], interpretation["notes"]).extend(value_notes)
         response["interpretation"] = interpretation
     return McpToolResult(
         text=f"Returned {len(results)} agreement(s).",
@@ -458,7 +513,7 @@ def _check_search_rate_limit(principal: McpPrincipal, *, text_query: bool = Fals
             state["count"] = count
             if count <= per_minute:
                 continue
-            retry_after = max(1, int(window - (now - float(state["ts"]))))
+            retry_after = max(1, math.ceil(window - (now - float(state["ts"]))))
             _abort_invalid_argument(
                 f"Search rate limit reached ({per_minute} {label} per minute per account). "
                 f"Retry in {retry_after} seconds.",
@@ -491,9 +546,6 @@ def _search_agreements(
 
     agreements = deps.Agreements
     year_expr = agreement_year_expr()
-    # Match REST agreement search within a year, including ties on the same filing day.
-    sort_map = {"year": agreements.filing_date, "target": agreements.target, "acquirer": agreements.acquirer}
-    order = desc if sort_dir == "desc" else asc
 
     q = served_agreements_query(
         deps,
@@ -504,6 +556,7 @@ def _search_agreements(
         agreements.filing_date,
         agreements.url,
         agreements.verified,
+        agreements.transaction_price_total,
         _section_count_column(deps),
     )
 
@@ -515,12 +568,29 @@ def _search_agreements(
     ):
         q = q.filter(predicate)
 
+    if query:
+        if is_filing_year_query(query):
+            q = q.filter(year_expr == int(query))
+        else:
+            like = f"{escape_like_literal(query)}%"
+            filters = or_(
+                agreements.target.ilike(like, escape="!"),
+                agreements.acquirer.ilike(like, escape="!"),
+            )
+            q = q.filter(filters)
+
     section_uuid = cast(str | None, parsed_args["section_uuid"])
     standard_ids = [v for v in cast(list[str], parsed_args["standard_id"]) if v]
     standard_ids_expanded = False
     taxonomy_filters: list[dict[str, str]] = []
     unrecognized_standard_ids: list[str] = []
+    labeled_agreement_count = 0
     if standard_ids:
+        # The matching IDs and a cached set cost less than a second query over the labels.
+        labeled = labeled_agreement_uuids("clauses")
+        unlabeled_q = q.filter(section_exists_filter(deps, section_uuid.strip())) if section_uuid else q
+        matching = cast(list[tuple[str]], unlabeled_q.with_entities(agreements.agreement_uuid).all())
+        labeled_agreement_count = sum(agreement_uuid in labeled for (agreement_uuid,) in matching)
         _, unrecognized_standard_ids = _partition_known_standard_ids(deps, standard_ids)
         standard_ids_key = tuple(sorted(set(standard_ids)))
         expanded = list(expand_taxonomy_standard_ids_cached(standard_ids_key))
@@ -540,19 +610,8 @@ def _search_agreements(
     elif section_uuid:
         q = q.filter(section_exists_filter(deps, section_uuid.strip()))
 
-    if query:
-        if is_filing_year_query(query):
-            q = q.filter(year_expr == int(query))
-        else:
-            like = f"{escape_like_literal(query)}%"
-            filters = or_(
-                agreements.target.ilike(like, escape="!"),
-                agreements.acquirer.ilike(like, escape="!"),
-            )
-            q = q.filter(filters)
-
     total_count = to_int(cast(object, q.with_entities(func.count(agreements.agreement_uuid)).scalar()))
-    q = q.order_by(order(sort_map[sort_by]), order(agreements.agreement_uuid))
+    q = order_agreements(q, agreements=agreements, sort_by=sort_by, sort_direction=sort_dir)
     offset = (page - 1) * page_size
     items = cast(list[object], q.offset(offset).limit(page_size).all())
     meta = pagination_metadata(total_count=total_count, page=page, page_size=page_size)
@@ -573,6 +632,8 @@ def _search_agreements(
             "verified": bool(verified_value) if verified_value is not None else False,
             "section_count": _json_compatible_value(row_map.get("section_count")),
         }
+        if sort_by == "value" or "transaction_price_total" in requested_fields:
+            item["transaction_price_total"] = to_float_or_none(row_map.get("transaction_price_total"))
         page_items.append(item)
     _attach_pandects_urls(page_items)
     if _needs_counsel(requested_fields):
@@ -585,7 +646,7 @@ def _search_agreements(
         taxonomy_filters=taxonomy_filters,
         unrecognized_standard_ids=unrecognized_standard_ids,
     )
-    cast(list[str], interpretation["notes"]).extend(_unknown_filter_value_notes(deps, parsed_args))
+    cast(list[str], interpretation["notes"]).extend(_filter_value_notes(deps, parsed_args))
     response = {
         "results": results,
         "returned_count": len(results),
@@ -598,6 +659,8 @@ def _search_agreements(
         "interpretation": interpretation,
         **meta,
     }
+    if standard_ids:
+        response["labeled_agreement_count"] = labeled_agreement_count
     return McpToolResult(
         text=f"Found {len(results)} agreement(s) on page {page}.",
         structured_content=with_dump_version(response, parsed_args),
@@ -1336,7 +1399,7 @@ def _search_sections(
         if unrecognized_standard_ids:
             interpretation["unrecognized_standard_ids"] = unrecognized_standard_ids
             notes.append(unrecognized_standard_ids_note(unrecognized_standard_ids))
-    notes.extend(_unknown_filter_value_notes(agreements_deps, validated))
+    notes.extend(_filter_value_notes(agreements_deps, validated))
     if text_query:
         notes.append(
             "text_query searched section bodies, not headings, so a section with these words only in its "
@@ -1413,12 +1476,17 @@ def _search_tax_clauses(
         tax_standard_ids=tax_standard_ids,
         unrecognized=unrecognized_tax_standard_ids,
     )
-    unknown_value_notes = _unknown_filter_value_notes(
+    value_notes = _filter_value_notes(
         agreements_deps, cast(dict[str, object], cast(object, parsed_args))
     )
-    if unknown_value_notes:
+    if parsed_args["include_rep_warranty"] is None and not names_tax_representation(tax_standard_ids):
+        value_notes.append(
+            "Clauses inside representations and warranties are left out. "
+            "Set include_rep_warranty to true to include them."
+        )
+    if value_notes:
         interpretation = interpretation or {"notes": []}
-        cast(list[str], interpretation["notes"]).extend(unknown_value_notes)
+        cast(list[str], interpretation["notes"]).extend(value_notes)
     if interpretation is not None:
         response["interpretation"] = interpretation
     # clause_uuid identifies the row; `id` is a verbatim copy of it, so MCP results
@@ -1581,16 +1649,13 @@ def _list_filter_options(
             live_fields.append(field_name)
     payload_out.update(live_filter_options(deps, tuple(live_fields)))
 
-    industry_fields_present = {"target_industries", "acquirer_industries"} & set(selected_fields)
-    if industry_fields_present:
-        all_industry_codes: set[str] = set()
-        for _field_key in industry_fields_present:
-            all_industry_codes.update(cast(list[str], payload_out.get(_field_key, [])))
-        if all_industry_codes:
-            # Same rollup as REST /v1/filter-options: an unlisted code gets its sector's label.
-            payload_out["industry_labels"] = industry_labels_from(
-                sorted(all_industry_codes), naics_label_by_code()
-            )
+    industry_fields = [field for field in ("target_industries", "acquirer_industries") if field in payload_out]
+    # Same sector codes and labels as REST /v1/filter-options.
+    for field in industry_fields:
+        payload_out[field] = with_sector_codes(cast(list[str], payload_out[field]))
+    industry_codes = {code for field in industry_fields for code in cast(list[str], payload_out[field])}
+    if industry_codes:
+        payload_out["industry_labels"] = industry_labels_for(sorted(industry_codes))
 
     filter_metadata = _filter_option_metadata()
     response = {
@@ -1660,7 +1725,7 @@ def _get_counsel_catalog(
     )
     counsel_rows = cast(list[object], response.get("counsel", []))
     return McpToolResult(
-        text=f"Returned {len(counsel_rows)} counsel entr{'' if len(counsel_rows) == 1 else 'ies'}.",
+        text=f"Returned {len(counsel_rows)} counsel entr{'y' if len(counsel_rows) == 1 else 'ies'}.",
         structured_content=response,
     )
 
@@ -1745,7 +1810,7 @@ def _submit_feedback(
     # Any authenticated scope suffices (same policy as get_server_capabilities):
     # the channel must be open to every existing token or it collects nothing.
     if not principal.scopes:
-        raise PermissionError("Missing required scope: agreements:search")
+        raise McpMissingScopeError("agreements:search")
     parsed_args = _validate_payload(McpSubmitFeedbackArgsSchema(), payload)
     summary = cast(str, parsed_args["summary"]).strip()
     detail = cast(str, parsed_args["detail"]).strip()

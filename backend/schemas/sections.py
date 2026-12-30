@@ -93,6 +93,22 @@ def counsel_list_field() -> fields.List[str]:
     )
 
 
+def industry_list_field() -> fields.List[str]:
+    return fields.List(
+        fields.Str(),
+        load_default=[],
+        metadata={
+            "description": (
+                "NAICS codes from `GET /v1/naics`. A two-digit sector code also matches its "
+                "subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. "
+                "For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and "
+                "`45`; for Transportation and Warehousing, `48` and `49`."
+            ),
+            "example": ["511"],
+        },
+    )
+
+
 def pe_filter_list_field(side: PeSide) -> fields.List[str]:
     """Reject invalid PE flags before a search can silently drop a filter."""
     return fields.List(
@@ -234,8 +250,8 @@ class SectionsArgsSchema(Schema):
     acquirer_type = fields.List(fields.Str(), load_default=[])
     target_counsel = counsel_list_field()
     acquirer_counsel = counsel_list_field()
-    target_industry = fields.List(fields.Str(), load_default=[])
-    acquirer_industry = fields.List(fields.Str(), load_default=[])
+    target_industry = industry_list_field()
+    acquirer_industry = industry_list_field()
     deal_status = fields.List(fields.Str(), load_default=[])
     attitude = fields.List(fields.Str(), load_default=[])
     deal_type = fields.List(fields.Str(), load_default=[])
@@ -277,7 +293,8 @@ class SectionsArgsSchema(Schema):
         ),
         metadata={
             "description": (
-                "Literal section-text query that ignores case and accents. It searches the body of "
+                "Literal section-text query that ignores case, accents, and whether quotes and "
+                "apostrophes are straight or curly. It searches the body of "
                 "a section, not the article or section heading, so a section with the words only in "
                 "its heading does not match. To find a clause by its subject, filter by "
                 "`standard_id`, which returns labeled agreements only. A single trailing `*` "
