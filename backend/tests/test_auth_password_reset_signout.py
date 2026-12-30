@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from backend.tests.support import env as env  # noqa: F401  (installs the env guard)
+
 from base64 import urlsafe_b64encode
 from hashlib import sha256
 from typing import Any

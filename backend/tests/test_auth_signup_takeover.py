@@ -6,6 +6,8 @@ through HTTP, from several browsers, against a provider that keeps state.
 
 from __future__ import annotations
 
+from backend.tests.support import env as env  # noqa: F401  (installs the env guard)
+
 import re
 from typing import Any
 
