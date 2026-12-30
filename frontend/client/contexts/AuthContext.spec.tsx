@@ -3,11 +3,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { BrowserRouter, Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
 import { buildAgreementHref, parseAgreementOrigin } from "@/lib/agreement-links";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { AgreementReader } from "@/components/AgreementReader";
+import { AppLayout } from "@/components/AppLayout";
+import { AccountAccess } from "@/components/auth/AccountAccess";
 import { fetchAgreementMetadataBatch, fetchSectionDetailsBatch } from "@/components/favorites/api";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { Toaster } from "@/components/ui/toaster";
@@ -23,7 +25,7 @@ import Search from "@/pages/Search";
 import { FavoritesProvider } from "@/contexts/FavoritesContext";
 import { AuthProvider } from "./AuthContext";
 
-const api = vi.hoisted(() => ({ fetchMe: vi.fn(), logoutSession: vi.fn() }));
+const api = vi.hoisted(() => ({ fetchMe: vi.fn(), logoutSession: vi.fn(), prewarmAuthBackend: vi.fn() }));
 vi.mock("@/lib/auth-api", () => api);
 const mode = vi.hoisted(() => ({ transport: "cookie" }));
 vi.mock("@/lib/auth-transport", () => ({ authSessionTransport: () => mode.transport }));
@@ -404,6 +406,38 @@ it("keeps the page when a private read fails after the session message", async (
   }
   expect(screen.getByLabelText("Note")).toBe(note);
   expect(screen.getByText("Your session ended")).toBeTruthy();
+});
+
+it.each(["/", "/favorites"])("opens the sign-in form from a page kept after its session ended (%s)", async (start) => {
+  api.fetchMe.mockResolvedValueOnce({ user });
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "unauthorized", message: "Sign in." }, { status: 401 })));
+  vi.stubGlobal("scrollTo", vi.fn());
+  history.replaceState(null, "", start);
+  const page = <><input aria-label="Note" /><Link to="/login?next=%2F">Sign in</Link></>;
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AuthProvider>
+        <Toaster />
+        <BrowserRouter>
+          <Routes>
+            <Route element={<AppLayout />}>
+              <Route path="/" element={page} />
+              <Route path="/favorites" element={<ProtectedRoute>{page}</ProtectedRoute>} />
+              <Route path="/login" element={<AccountAccess signup={false} />} />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
+    </QueryClientProvider>,
+  );
+  await act(async () => {});
+  api.fetchMe.mockRejectedValue(new ApiError({ status: 401, message: "Expired" }));
+  await act(async () => { await expect(patchFavorite("f", { note: "x" })).rejects.toThrow(); });
+  expect(screen.getByText("Your session ended")).toBeTruthy();
+  await act(async () => { fireEvent.click(within(screen.getByRole("main")).getByRole("link", { name: "Sign in" })); });
+  expect(window.location.pathname + window.location.search).toBe("/login?next=%2F");
+  expect(await screen.findByLabelText(/password/i)).toBeTruthy();
+  expect(screen.queryByText("Your session ended")).toBeNull();
 });
 
 it("clears a kept page when another tab signs out", async () => {
