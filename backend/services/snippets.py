@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from bisect import bisect_right
-from collections.abc import Iterable
+from collections import Counter, deque
 from html import unescape
 
 from backend.core.text_search import parse_text_search_terms, searchable_form
@@ -44,14 +44,14 @@ def strip_xml_snippet(xml_value: object, *, max_chars: int = 220) -> str | None:
 def focused_snippet(
     text_content: str, *, focus_terms: list[str], max_chars: int
 ) -> tuple[str, list[str]]:
-    """Excerpt centered on the earliest focus term, plus the terms that were found.
+    """Excerpt centered on the focus terms, plus the terms that were found.
 
     Falls back to the leading excerpt when no focus term occurs in the text.
     """
-    patterns = (
-        (re.compile(re.escape(searchable_form(term.strip())), re.IGNORECASE), term)
-        for term in focus_terms if term.strip()
-    )
+    patterns: list[tuple[re.Pattern[str], str | None]] = [
+        (re.compile(re.escape(form), re.IGNORECASE), term)
+        for term in focus_terms if (form := searchable_form(term.strip()))
+    ]
     return _matched_excerpt(text_content, patterns, max_chars)
 
 
@@ -108,16 +108,49 @@ def _source_span(text: str, start: int, end: int) -> tuple[int, int]:
 def text_match_snippet(
     text_content: str, *, patterns: list[re.Pattern[str]], max_chars: int
 ) -> tuple[str, list[str]]:
-    """Excerpt centered on the earliest text-query match, plus the matched spans.
+    """Excerpt centered on the text-query matches, plus the matched spans.
 
     ``matched_terms`` holds the distinct spans as they appear in the text (for example
     ``"Termination Fee"``), so a client can highlight them without re-tokenizing.
     """
-    return _matched_excerpt(text_content, ((pattern, None) for pattern in patterns), max_chars)
+    return _matched_excerpt(text_content, [(pattern, None) for pattern in patterns], max_chars)
+
+
+def _closest_hits(text: str, patterns: list[re.Pattern[str]], reach: int) -> dict[int, tuple[int, int]]:
+    """One hit for each pattern in the first place where the most patterns occur together.
+
+    ``reach`` is the text that the excerpt shows from the first of these hits on. If no
+    place has every pattern, one with the rarest pattern wins: in "ticking fee", an
+    excerpt with only "fee" says little. The keys are the positions of the patterns.
+    """
+    hits = sorted(
+        (*found.span(), index) for index, pattern in enumerate(patterns) for found in pattern.finditer(text)
+    )
+    totals = Counter(index for _, _, index in hits)
+    place: deque[tuple[int, int, int]] = deque()
+    in_place: Counter[int] = Counter()
+    best: dict[int, tuple[int, int]] = {}
+    best_score = (0, 0)
+    for hit in hits:
+        place.append(hit)
+        in_place[hit[2]] += 1
+        # Start the place at a term that it does not hold again further on.
+        while len(place) > 1 and (hit[1] - place[0][0] > reach or in_place[place[0][2]] > 1):
+            first = place.popleft()[2]
+            in_place[first] -= 1
+            if not in_place[first]:
+                del in_place[first]
+        score = (len(in_place), -min(totals[index] for index in in_place))
+        if not best or score > best_score:
+            best_score = score
+            best = {index: (start, end) for start, end, index in reversed(place)}
+        if len(best) == len(patterns):
+            break
+    return best
 
 
 def _matched_excerpt(
-    text_content: str, patterns: Iterable[tuple[re.Pattern[str], str | None]], max_chars: int
+    text_content: str, patterns: list[tuple[re.Pattern[str], str | None]], max_chars: int
 ) -> tuple[str, list[str]]:
     cleaned_text = unicodedata.normalize("NFC", _WHITESPACE_RE.sub(" ", text_content).strip())
     if cleaned_text == "":
@@ -128,21 +161,26 @@ def _matched_excerpt(
     remap = len(indexed) != len(cleaned_text) or any(
         len(searchable_form(char)) != 1 for char in set(cleaned_text)
     )
-    best_index: int | None = None
+    found = [
+        (pattern, label, first.span()) for pattern, label in patterns if (first := pattern.search(indexed))
+    ]
+    # _snippet_window leaves a third of the excerpt and an ellipsis before the first hit.
+    reach = max_chars - max_chars // 3 - len("...")
+    closest = _closest_hits(indexed, [pattern for pattern, _, _ in found], reach) if found else {}
+    starts: list[int] = []
     matched_terms: list[str] = []
-    for pattern, label in patterns:
-        found = pattern.search(indexed)
-        if found is None:
-            continue
-        start, end = found.span()
+    for index, (_, label, first_span) in enumerate(found):
+        # Name the hit that the excerpt shows. Another spelling can come first elsewhere.
+        start, end = closest.get(index, first_span)
         if remap:
             start, end = _source_span(cleaned_text, start, end)
         # Focus terms echo the supplied labels. Text queries return the actual source spans.
         span = label if label is not None else cleaned_text[start:end]
         if label is not None or span not in matched_terms:
             matched_terms.append(span)
-        if best_index is None or start < best_index:
-            best_index = start
+        if index in closest:
+            starts.append(start)
+    best_index = min(starts, default=None)
     return _snippet_window(cleaned_text, best_index, max_chars), matched_terms
 
 

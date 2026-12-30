@@ -10,6 +10,7 @@ from backend.schemas.sections import (
     AccessInfoSchema,
     DumpVersionInfoSchema,
     counsel_list_field,
+    industry_list_field,
     pe_filter_list_field,
     price_bucket_list_field,
     taxonomy_id_field,
@@ -80,8 +81,8 @@ class TaxClausesArgsSchema(Schema):
     acquirer_type = fields.List(fields.Str(), load_default=[])
     target_counsel = counsel_list_field()
     acquirer_counsel = counsel_list_field()
-    target_industry = fields.List(fields.Str(), load_default=[])
-    acquirer_industry = fields.List(fields.Str(), load_default=[])
+    target_industry = industry_list_field()
+    acquirer_industry = industry_list_field()
     deal_status = fields.List(fields.Str(), load_default=[])
     attitude = fields.List(fields.Str(), load_default=[])
     deal_type = fields.List(fields.Str(), load_default=[])

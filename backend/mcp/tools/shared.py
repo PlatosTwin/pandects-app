@@ -22,9 +22,9 @@ from backend.mcp.tools.constants import _STRUCTURED_FILTER_ARRAY_FIELDS
 from backend.mcp.tools.taxonomy_aliases import NARROWER_ALIASES, TAXONOMY_ALIASES, UNLABELED_GROUP_IDS
 from backend.services.filtering import (
     agreement_is_public_eligible_expr,
-    escape_like_literal,
     is_filing_year_query,
 )
+from backend.core.text_search import searchable_form
 from backend.services.agreements_service import (
     industry_pairings,
     ownership_trends,
@@ -33,7 +33,12 @@ from backend.services.agreements_service import (
 from backend.services.reference_labels import naics_label_by_code, resolve_naics_label
 from backend.services.sections_service import apply_section_visibility
 from backend.services.snippets import extract_text_from_xml, focused_snippet
-from backend.services.taxonomy_service import TAXONOMY_FILTER_NOTES, build_taxonomy_tree
+from backend.services.taxonomy_service import (
+    TAXONOMY_COVERAGE_NOTE,
+    TAXONOMY_PROXY_NOTE,
+    build_taxonomy_tree,
+    labeled_agreement_uuids,
+)
 from backend.routes.deps import AgreementsDeps, ReferenceDataDeps
 from backend.models.main_db import agreement_latest_xml_join_condition
 from backend.core.runtime_utils import to_int
@@ -346,7 +351,11 @@ def _agreement_filter_interpretation(
             heuristics_used.append("prefix_name_match")
             notes.append("The free-text query uses prefix matching on target and acquirer names.")
     if taxonomy_filters:
-        notes.extend(TAXONOMY_FILTER_NOTES)
+        notes.append(TAXONOMY_PROXY_NOTE)
+        notes.append(
+            f"{TAXONOMY_COVERAGE_NOTE} To say how often a clause appears, divide total_count by "
+            "labeled_agreement_count, the labeled agreements that match the other filters."
+        )
     if unrecognized_standard_ids:
         notes.append(unrecognized_standard_ids_note(unrecognized_standard_ids))
     return _interpretation_payload(
@@ -529,12 +538,26 @@ def _score_taxonomy_entry(entry: _TaxonomyEntry, concept: str) -> tuple[float, l
     return round(best_score, 4), [term for _, term in scored_terms[:4]]
 
 
+# Words of a label that do not narrow its subject.
+_LABEL_FILLER = frozenset({"a", "an", "and", "for", "in", "of", "on", "the", "to", "with", "definition", "matter"})
+
+
+def _names_the_label(entry: _TaxonomyEntry, concept_form: str) -> bool:
+    """Whether the concept is most of the label: "vote" names little of "Force-the-Vote"."""
+    label_form = _match_form(entry.label)
+    if label_form == concept_form:
+        return True
+    subject = [word for word in label_form.split(" ") if word not in _LABEL_FILLER]
+    named = [word for word in subject if _contains_words(concept_form, word)]
+    return _contains_words(label_form, concept_form) and len(named) * 2 > len(subject)
+
+
 def _taxonomy_fit(score: float, *, matched_terms: list[str], entry: _TaxonomyEntry, concept: str) -> str:
     if _label_is_broader(entry, concept):
         return "proxy"
     concept_form = _match_form(concept)
     if concept_form and (
-        _contains_words(_match_form(entry.label), concept_form)
+        _names_the_label(entry, concept_form)
         or any(_match_form(alias) == concept_form for alias in _taxonomy_alias_terms(entry))
     ):
         return "canonical"
@@ -628,11 +651,15 @@ def _ranked_taxonomy_matches(
         if score > 0:
             fit = _taxonomy_fit(score, matched_terms=matched_terms, entry=entry, concept=concept)
             scored.append((score, fit, entry, matched_terms))
-    # A node with the concept's name comes first even when an alias of another node scores
-    # higher: "release" is in "press release", but it names the release of claims.
+    # A direct fit comes first, then a node with the concept in its label, even when an alias
+    # of another node scores higher: "release" is in "press release", but it names the
+    # release of claims.
+    concept_form = _match_form(concept)
     scored.sort(
         key=lambda item: (
-            item[1] != "canonical" and not _label_is_broader(item[2], concept),
+            item[1] != "canonical",
+            not _contains_words(_match_form(item[2].label), concept_form)
+            and not _label_is_broader(item[2], concept),
             -item[0],
             len(item[2].path),
             item[2].path,
@@ -1016,6 +1043,29 @@ def _attach_counsel(items: list[dict[str, object]], *, deps: AgreementsDeps) -> 
         item["acquirer_counsel"] = list(sides.get("acquirer", []))
 
 
+# Law firms end their name in one of these, and the catalog leaves most of them out.
+_FIRM_ENDING_RE = re.compile(r"(?: (?:llp|llc|lllp|lp|pllc|plc|pc|pa|ltd|inc|chartered))+$")
+
+
+def _firm_match_form(name: str) -> str:
+    """A law firm name as people type it: no accents, punctuation, "and", or ending such as LLP."""
+    plain = re.sub(r"['.]", "", searchable_form(name))
+    words = " ".join(word for word in re.findall(r"[^\W_]+", plain) if word != "and")
+    return _FIRM_ENDING_RE.sub("", words)
+
+
+def _firm_name_matches(name: str, query: str) -> bool:
+    wanted = _firm_match_form(query)
+    if not wanted:
+        # A query of only symbols or "LLP" has no words left. Match it as typed.
+        return query.strip().casefold() in name.casefold()
+    form = _firm_match_form(name)
+    if any(len(word) == 1 for word in wanted.split()):
+        # "S&C" is "s c", which also occurs across "Davis Cooper".
+        return f" {wanted}" in f" {form}"
+    return wanted in form
+
+
 def _counsel_payload(
     deps: ReferenceDataDeps,
     *,
@@ -1026,22 +1076,30 @@ def _counsel_payload(
         deps.Counsel.counsel_id,
         deps.Counsel.canonical_name,
     ).order_by(deps.Counsel.canonical_name.asc(), deps.Counsel.counsel_id.asc())
-    if query:
-        pattern = f"%{escape_like_literal(query)}%"
-        q = q.filter(deps.Counsel.canonical_name.ilike(pattern, escape="!"))
-    if limit is not None:
-        q = q.limit(limit)
+    query = (query or "").strip()
     rows = cast(list[tuple[object, object]], q.all())
     payload_rows: list[dict[str, object]] = []
     for counsel_id, canonical_name in rows:
-        if isinstance(counsel_id, int) and isinstance(canonical_name, str):
+        if limit is not None and len(payload_rows) >= limit:
+            break
+        if (
+            isinstance(counsel_id, int)
+            and isinstance(canonical_name, str)
+            and (not query or _firm_name_matches(canonical_name, query))
+        ):
             payload_rows.append(
                 {
                     "counsel_id": counsel_id,
                     "canonical_name": canonical_name,
                 }
             )
-    return {"counsel": payload_rows}
+    payload: dict[str, object] = {"counsel": payload_rows}
+    if query and not payload_rows:
+        payload["interpretation"] = {
+            "notes": [f"No law firm matches {json.dumps(query, ensure_ascii=False)}. Search for one distinctive "
+                      "word of the name, such as Latham."]
+        }
+    return payload
 
 
 def _section_count_scope(
@@ -1089,6 +1147,8 @@ def _agreements_summary_payload(deps: AgreementsDeps) -> dict[str, object]:
     ).scalar()
     return {
         "agreements": to_int(cast(object, retrievable)),
+        "agreements_with_clause_labels": len(labeled_agreement_uuids("clauses")),
+        "agreements_with_tax_clause_labels": len(labeled_agreement_uuids("tax_clauses")),
         "sections": sections,
         "pages": to_int(cast(object, pages)),
     }
