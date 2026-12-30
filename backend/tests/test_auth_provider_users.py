@@ -4,10 +4,17 @@ from __future__ import annotations
 
 from backend.tests.support import env as env  # noqa: F401  (installs the env guard)
 
-from werkzeug.exceptions import Forbidden, HTTPException, NotFound
+from unittest.mock import patch
+
+from sqlalchemy.exc import OperationalError
+from werkzeug.exceptions import Forbidden, HTTPException, NotFound, ServiceUnavailable
 
 from backend.core.errors import REMOTE_ERROR_ID_ATTR
+from backend.core.runtime_utils import utc_now
+from backend.extensions import db
+from backend.models.auth import AuthExternalSubject, AuthUser
 from backend.tests.support.auth_flow_case import EMAIL, AuthFlowTestCase, Browser
+from backend.tests.support.fake_zitadel import ISSUER
 
 _FIRST_PASSWORD = "first-password-1"
 _SECOND_PASSWORD = "second-password-2"
@@ -76,3 +83,154 @@ class ProviderUserTests(AuthFlowTestCase):
                     )
                 self.assertEqual(res.status_code, 200)
                 self.assertIn("zitadel_user_delete_refused", "\n".join(logs.output))
+
+    # -- a provider user whose email is verified ------------------------------------------
+
+    def _assert_kept_and_asks_for_a_password(self, kept_id: str) -> None:
+        """Two more sign-ups keep the provider user, and the owner still gets in."""
+        for password in (_FIRST_PASSWORD, _SECOND_PASSWORD):
+            browser = Browser(self)
+            mail = browser.sign_up_and_get_email(password)
+            self.assertEqual((mail.user_id, mail.to), (kept_id, EMAIL))
+            self.assertEqual(list(self.zitadel.users), [kept_id])
+            self.assert_password_required(browser.open_link(mail))
+        owner = Browser(self)
+        self.assertEqual(self.finish(owner, owner.open_link(mail, _CHOSEN_PASSWORD)), EMAIL)
+        self.assert_only_password(_CHOSEN_PASSWORD, fail=(_FIRST_PASSWORD, _SECOND_PASSWORD))
+
+    def test_signups_keep_a_verified_user_that_a_signup_linked(self) -> None:
+        kept = self.zitadel.add_user(email=EMAIL, password="unknown-password-9", verified=True)
+        with self.app.app_context():
+            db.session.add(AuthUser(email=EMAIL))
+            db.session.commit()
+        self._assert_kept_and_asks_for_a_password(kept.id)
+
+    def test_signups_keep_a_user_whose_code_was_accepted(self) -> None:
+        browser = Browser(self)
+        mail = browser.sign_up_and_get_email(_FIRST_PASSWORD)
+        self.zitadel.fail_next("GET", _USER_PATH, ServiceUnavailable(description="Down"))
+        self.assertEqual(browser.open_link(mail).status_code, 503)
+        self.assertTrue(self.zitadel.users[mail.user_id].email_verified)
+        self._assert_kept_and_asks_for_a_password(mail.user_id)
+
+    def test_signups_keep_a_google_user_whose_account_was_not_saved(self) -> None:
+        _ = Browser(self).sign_up_and_get_email(_FIRST_PASSWORD)
+        down = OperationalError("COMMIT", {}, Exception("the database is gone"))
+        with patch.object(db.session, "commit", side_effect=down):
+            self.assertEqual(Browser(self).sign_in_with_google().status_code, 503)
+        google_user = self.zitadel.user_for(EMAIL)
+        self.assertEqual(google_user.google_subs, {"google-sub"})
+        self._assert_kept_and_asks_for_a_password(google_user.id)
+
+    def test_a_user_with_another_verified_email_is_never_adopted(self) -> None:
+        for has_account in (False, True):
+            for step in ("signup", "resend", "google"):
+                if step != "google" and not has_account:
+                    continue
+                with self.subTest(has_account=has_account, step=step):
+                    self.start_over()
+                    self.zitadel.outbox.clear()
+                    other = self.zitadel.add_user(email=EMAIL, password=_FIRST_PASSWORD, verified=True)
+                    other.email = "other@example.com"
+                    if has_account:
+                        with self.app.app_context():
+                            db.session.add(AuthUser(email=EMAIL))
+                            db.session.commit()
+                    browser = Browser(self)
+                    if step == "signup":
+                        mail = browser.sign_up_and_get_email(_SECOND_PASSWORD)
+                        self.assertEqual(self.finish(browser, browser.open_link(mail)), EMAIL)
+                    elif step == "resend":
+                        res = browser.post("/v1/auth/email/verify/resend", {"email": EMAIL})
+                        self.assertEqual(res.status_code, 200)
+                    else:
+                        self.assertEqual(self.finish(browser, browser.sign_in_with_google()), EMAIL)
+                    self.assertEqual({mail.to for mail in self.zitadel.outbox} - {EMAIL}, set())
+                    # At most, the password opens the account of its own address.
+                    res = Browser(self).sign_in(_FIRST_PASSWORD).get_json()
+                    self.assertNotEqual(res.get("user", {}).get("email"), EMAIL)
+
+    def test_a_signup_never_touches_the_provider_user_of_another_account(self) -> None:
+        # The other account's provider user still has this email as its login name.
+        owner = self.zitadel.add_user(email=EMAIL, password=_FIRST_PASSWORD, verified=True)
+        owner.email = "other@example.com"
+        with self.app.app_context():
+            db.session.add(AuthUser(email=EMAIL))
+            user = AuthUser(email="other@example.com", email_verified_at=utc_now())
+            db.session.add(user)
+            db.session.flush()
+            db.session.add(AuthExternalSubject(user_id=user.id, issuer=ISSUER, subject=owner.id))
+            db.session.commit()
+
+        res = Browser(self).sign_up(_SECOND_PASSWORD)
+
+        self.assertEqual(res.status_code, 503)
+        self.assertEqual(
+            res.get_json()["message"],
+            "We could not finish setting up this account. Please try again later.",
+        )
+        self.assertIn(owner.id, self.zitadel.users)
+        self.assertEqual(self.zitadel.outbox, [])
+
+    def test_no_link_goes_to_an_address_that_the_provider_user_changed_to(self) -> None:
+        stranger = Browser(self)
+        mail = stranger.sign_up_and_get_email(_FIRST_PASSWORD)
+        self.zitadel.users[mail.user_id].email = "stranger@example.com"
+        self.zitadel.outbox.clear()
+
+        _ = stranger.post("/v1/auth/email/verify/resend", {"email": EMAIL})
+
+        self.assertEqual({mail.to for mail in self.zitadel.outbox} - {EMAIL}, set())
+
+    # -- a pending account without a provider user ------------------------------------------
+
+    def test_resend_works_again_after_a_step_that_left_no_provider_user(self) -> None:
+        for failure in ("refused password", "outage"):
+            for origin in ("signup", "link"):
+                with self.subTest(failure=failure, origin=origin):
+                    self.start_over()
+                    mail = Browser(self).sign_up_and_get_email(_FIRST_PASSWORD)
+                    browser = Browser(self)
+                    password = "no-digits-here"
+                    if failure == "outage":
+                        password = _SECOND_PASSWORD
+                        self.zitadel.fail_next(
+                            "POST", "/v2/users/human", ServiceUnavailable(description="Down")
+                        )
+                    if origin == "signup":
+                        self.assertGreaterEqual(browser.sign_up(password).status_code, 400)
+                    else:
+                        self.assertGreaterEqual(browser.open_link(mail, password).status_code, 400)
+                    self.assertEqual(self.zitadel.users, {})
+                    self.zitadel.outbox.clear()
+
+                    # Another browser: it has no cookie that lets it retry.
+                    owner = Browser(self)
+                    res = owner.post("/v1/auth/email/verify/resend", {"email": EMAIL})
+
+                    self.assertEqual(res.status_code, 200)
+                    self.assertEqual([sent.to for sent in self.zitadel.outbox], [EMAIL])
+                    resent = self.zitadel.outbox[0]
+                    self.assert_password_required(owner.open_link(resent))
+                    opened = owner.open_link(resent, _CHOSEN_PASSWORD)
+                    self.assertEqual(self.finish(owner, opened), EMAIL)
+                    self.assert_only_password(
+                        _CHOSEN_PASSWORD, fail=(_FIRST_PASSWORD, _SECOND_PASSWORD)
+                    )
+
+    def test_a_password_that_nobody_knows_always_passes_a_password_policy(self) -> None:
+        with self.app.app_context():
+            db.session.add(AuthUser(email=EMAIL, password_hash="old-local-hash"))
+            db.session.commit()
+        with patch(
+            "backend.routes.auth.website_auth.secrets.token_urlsafe", return_value="nodigitshere"
+        ):
+            for path in ("/v1/auth/email/verify/resend", "/v1/auth/password-reset/request"):
+                with self.subTest(path=path):
+                    self.zitadel.users.clear()
+                    self.zitadel.outbox.clear()
+                    with self.app.app_context():
+                        _ = AuthExternalSubject.query.delete()
+                        db.session.commit()
+                    self.assertEqual(Browser(self).post(path, {"email": EMAIL}).status_code, 200)
+                    self.assertEqual([mail.to for mail in self.zitadel.outbox], [EMAIL])

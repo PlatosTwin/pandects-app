@@ -17,7 +17,7 @@ import backend.app as backend_app
 from backend.extensions import db
 from backend.models.auth import AuthExternalSubject, AuthUser
 from backend.tests.support.auth_flow_case import EMAIL, VERIFY_PATH, AuthFlowTestCase, Browser
-from backend.tests.support.fake_zitadel import ISSUER, FakeUser
+from backend.tests.support.fake_zitadel import ISSUER, FakeUser, SentEmail
 
 _STRANGER_PASSWORD = "stranger-password-1"
 _VICTIM_PASSWORD = "victim-password-2"
@@ -404,10 +404,10 @@ class SignupTakeoverTests(AuthFlowTestCase):
         # Whoever holds the provider user could change its email at the provider.
         stranger = Browser(self)
         _ = stranger.sign_up_and_get_email(_STRANGER_PASSWORD)
-        self.zitadel.user_for(EMAIL).email = "stranger@example.com"
-        _ = stranger.post("/v1/auth/email/verify/resend", {"email": EMAIL})
-        mail = self.zitadel.last_email()
-        self.assertEqual(mail.to, "stranger@example.com")
+        remote = self.zitadel.user_for(EMAIL)
+        # The provider's own page sent this code, not the website.
+        remote.email, remote.email_code = "stranger@example.com", "code-from-the-provider"
+        mail = SentEmail("verify-email", remote.email, remote.id, remote.email_code)
 
         for password in (None, _STRANGER_PASSWORD):
             self.assert_no_session(stranger.open_link(mail, password))

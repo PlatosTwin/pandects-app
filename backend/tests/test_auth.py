@@ -1708,6 +1708,8 @@ class AuthFlowTests(AuthDbTestCase):
         ):
             self.assertEqual(headers, {"Authorization": "Bearer test-zitadel-api-token"})
             self.assertIsNone(data)
+            if method == "GET" and "/v2/users/" in url:
+                return self._provider_user(email="new-password-user@example.com")
             if url == "https://pandects-test-zitadel.example.com/v2/users/zitadel-new-user/email/send":
                 self.assertEqual(method, "POST")
                 self.assertEqual(
@@ -2096,6 +2098,8 @@ class AuthFlowTests(AuthDbTestCase):
             calls.append((method, url.removeprefix("https://pandects-test-zitadel.example.com")))
             if method == "DELETE":
                 return {}
+            if method == "GET":
+                return self._provider_user(email="pending-no-legal@example.com")
             assert json_body is not None
             self.assertEqual(self._dict_value(json_body, "password")["password"], "DifferentP4ss!")
             return {"userId": "zitadel-new-pending-user"}
@@ -2117,6 +2121,7 @@ class AuthFlowTests(AuthDbTestCase):
         self.assertEqual(
             calls,
             [
+                ("GET", "/v2/users/zitadel-pending-no-legal-user"),
                 ("DELETE", "/v2/users/zitadel-pending-no-legal-user"),
                 ("POST", "/v2/users/human"),
             ],
@@ -2154,7 +2159,7 @@ class AuthFlowTests(AuthDbTestCase):
             self.assertEqual(headers, {"Authorization": "Bearer test-zitadel-api-token"})
             self.assertIsNone(data)
             if url == "https://pandects-test-zitadel.example.com/v2/users/zitadel-stale-pending-user":
-                self.assertEqual(method, "DELETE")
+                self.assertIn(method, ("GET", "DELETE"))
                 raise NotFound(description="User could not be found")
             if url == "https://pandects-test-zitadel.example.com/v2/users/human":
                 self.assertEqual(method, "POST")
@@ -2221,6 +2226,8 @@ class AuthFlowTests(AuthDbTestCase):
         ):
             self.assertEqual(headers, {"Authorization": "Bearer test-zitadel-api-token"})
             self.assertIsNone(data)
+            if method == "GET" and "/v2/users/" in url:
+                return self._provider_user(email="verify-again@example.com")
             if url == "https://pandects-test-zitadel.example.com/v2/users/zitadel-verify-again-user":
                 self.assertEqual(method, "DELETE")
                 return {}
@@ -2275,6 +2282,8 @@ class AuthFlowTests(AuthDbTestCase):
         ):
             self.assertEqual(headers, {"Authorization": "Bearer test-zitadel-api-token"})
             self.assertIsNone(data)
+            if method == "GET" and "/v2/users/" in url:
+                return self._provider_user(email="deferred-verify@example.com")
             if url == "https://pandects-test-zitadel.example.com/v2/users/human":
                 self.assertEqual(method, "POST")
                 self.assertIsInstance(json_body, dict)
@@ -2589,6 +2598,17 @@ class AuthFlowTests(AuthDbTestCase):
             res.get_json(),
             {"status": "verification_required", "user": {"email": "nobody-here@example.com"}},
         )
+
+    def _provider_user(self, *, email: str) -> dict[str, object]:
+        """ZITADEL's answer for a user whose email is not verified yet."""
+        return {
+            "user": {
+                "human": {
+                    "email": {"email": email, "isVerified": False},
+                    "profile": {"displayName": email},
+                }
+            }
+        }
 
     def _browser_that_signed_up(self, subject: str):
         """A client with the cookie that the sign-up answer sets for ``subject``."""

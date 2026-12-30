@@ -53,7 +53,7 @@ class ZitadelEmailVerificationRequiredError(BadRequest):
 
 
 class ZitadelUserDeleteError(ServiceUnavailable):
-    """ZITADEL did not delete a user. The log has the reason; the person gets plain words."""
+    """A provider user is in the way and stays. The log has the reason; the person gets plain words."""
 
     description = "We could not finish setting up this account. Please try again later."
 
@@ -380,6 +380,24 @@ class ZitadelApiClient:
         except ZitadelUnverifiedEmailError:
             raise ZitadelEmailVerificationRequiredError()
 
+    def user_email(self, *, user_id: str) -> tuple[str | None, bool]:
+        """The user's address, normalized, and whether it is verified. ``(None, False)`` if missing."""
+        try:
+            payload = self.request(path=f"/v2/users/{user_id}", method="GET")
+        except HTTPException as exc:
+            if user_is_missing(exc):
+                return None, False
+            raise
+        user_payload = payload.get("user")
+        human = user_payload.get("human") if isinstance(user_payload, dict) else None
+        email_payload = human.get("email") if isinstance(human, dict) else None
+        if not isinstance(email_payload, dict):
+            abort(502, description="ZITADEL did not return the user email.")
+        email = email_payload.get("email")
+        if not isinstance(email, str) or not email.strip():
+            return None, False
+        return self._deps._normalize_email(email), email_payload.get("isVerified") is True
+
     def user_identity(self, *, user_id: str) -> ExternalIdentity:
         payload = self.request(
             path=f"/v2/users/{user_id}",
@@ -412,13 +430,6 @@ class ZitadelApiClient:
             family_name=family_name if isinstance(family_name, str) else None,
             picture=avatar_url if isinstance(avatar_url, str) else None,
         )
-
-    def user_email_is_verified(self, *, user_id: str) -> bool:
-        try:
-            _ = self.user_identity(user_id=user_id)
-        except ZitadelUnverifiedEmailError:
-            return False
-        return True
 
     def delete_user(self, *, user_id: str) -> None:
         """Delete a user with its password, sessions and linked identities. A missing user is fine."""
