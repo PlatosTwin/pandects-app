@@ -1,23 +1,42 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { FormEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { PageShell } from "@/components/PageShell";
 import { LegalAcceptancePrompt } from "@/components/auth/LegalAcceptancePrompt";
 import { NewPasswordForm } from "@/components/auth/NewPasswordForm";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/use-auth";
 import {
   completeEmailVerification,
   finalizeZitadelWebsiteAuth,
+  resendEmailVerification,
 } from "@/lib/auth-api";
 import { navigateToNextPath, nextPathRequiresDocumentNavigation, safeNextPath } from "@/lib/auth-next";
 import { useFinishSession } from "@/components/auth/SessionRecovery";
 import { errorMessage } from "@/lib/api/client";
 
+const linkClassName = "text-primary underline underline-offset-4 hover:text-primary/80";
+
 type VerifyState =
   | { kind: "loading" }
   | { kind: "password" }
+  // The link does not say which email it is for, so a new one needs the address.
+  | { kind: "new-email" }
+  | { kind: "email-sent"; email: string }
   | { kind: "legal"; email: string; documentsChanged?: boolean; nextPath: string }
   | { kind: "done" };
+
+function BackToSignIn() {
+  return (
+    <div className="text-sm text-muted-foreground">
+      <Link to="/login" className={linkClassName}>
+        Back to sign in
+      </Link>
+    </div>
+  );
+}
 
 export default function VerifyEmail() {
   const { status } = useAuth();
@@ -43,6 +62,7 @@ export default function VerifyEmail() {
   const [submitting, setSubmitting] = useState(false);
   const [legalAccepted, setLegalAccepted] = useState(false);
   const [legalCheckedAtMs, setLegalCheckedAtMs] = useState<number | null>(null);
+  const [email, setEmail] = useState("");
   const exchangeStartedRef = useRef(false);
 
   const exchangeCode = async (password?: string) => {
@@ -111,6 +131,20 @@ export default function VerifyEmail() {
     }
   };
 
+  const sendNewEmail = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSubmitting(true);
+    setError(null);
+    try {
+      const result = await resendEmailVerification({ email });
+      setState({ kind: "email-sent", email: result.user.email });
+    } catch (err) {
+      setError(errorMessage(err, String(err)));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   if (recovery) return recovery;
   if (useExistingSession) {
     if (nextPathRequiresDocumentNavigation(nextPath)) {
@@ -129,7 +163,11 @@ export default function VerifyEmail() {
         {error && (
           <Alert variant="destructive">
             <AlertTitle as="h2">
-              {state.kind === "legal" ? "Could not finish sign-in" : "Could not verify email"}
+              {state.kind === "legal"
+                ? "Could not finish sign-in"
+                : state.kind === "new-email"
+                  ? "Could not send the email"
+                  : "Could not verify email"}
             </AlertTitle>
             <AlertDescription>{error}</AlertDescription>
           </Alert>
@@ -161,6 +199,61 @@ export default function VerifyEmail() {
               submitting={submitting}
               submitLabel={submitting ? "Setting password…" : "Set password and continue"}
             />
+            <div className="grid gap-3 text-sm text-muted-foreground">
+              <p>
+                Has the link expired?{" "}
+                <button
+                  type="button"
+                  className={linkClassName}
+                  disabled={submitting}
+                  onClick={() => {
+                    setError(null);
+                    setState({ kind: "new-email" });
+                  }}
+                >
+                  Get a new email
+                </button>
+              </p>
+              <BackToSignIn />
+            </div>
+          </div>
+        ) : state.kind === "new-email" ? (
+          <div className="grid gap-6 border-t border-border pt-6">
+            <h2 className="text-base font-medium">Get a new email</h2>
+            <form className="grid gap-5" onSubmit={(event) => void sendNewEmail(event)}>
+              <div className="grid gap-2">
+                <Label htmlFor="verify-email" className="text-sm/5 font-medium text-foreground/90">
+                  Email
+                </Label>
+                <Input
+                  id="verify-email"
+                  type="email"
+                  autoComplete="email"
+                  autoFocus
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  required
+                  className="h-11 bg-card"
+                />
+              </div>
+              <div className="pt-1">
+                <Button type="submit" disabled={submitting} className="min-w-40 px-6">
+                  {submitting ? "Sending email…" : "Send email"}
+                </Button>
+              </div>
+            </form>
+            <BackToSignIn />
+          </div>
+        ) : state.kind === "email-sent" ? (
+          <div className="grid gap-6 border-t border-border pt-6">
+            <Alert>
+              <AlertTitle as="h2">Check your email</AlertTitle>
+              <AlertDescription>
+                If <span className="font-medium">{state.email}</span> still has to be verified, we
+                sent a new link. Earlier links may no longer work.
+              </AlertDescription>
+            </Alert>
+            <BackToSignIn />
           </div>
         ) : (
           <div className="border-t border-border pt-6">
@@ -173,11 +266,7 @@ export default function VerifyEmail() {
                   </AlertDescription>
                 </Alert>
               )}
-              <div className="text-sm text-muted-foreground">
-                <Link to="/login" className="text-primary underline underline-offset-4 hover:text-primary/80">
-                  Back to sign in
-                </Link>
-              </div>
+              <BackToSignIn />
             </div>
           </div>
         )}

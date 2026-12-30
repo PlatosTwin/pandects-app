@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   refresh: vi.fn(async () => undefined),
   completeEmailVerification: vi.fn(),
   finalizeZitadelWebsiteAuth: vi.fn(),
+  resendEmailVerification: vi.fn(),
 }));
 
 vi.mock("@/hooks/use-auth", () => ({
@@ -16,6 +17,7 @@ vi.mock("@/hooks/use-auth", () => ({
 vi.mock("@/lib/auth-api", () => ({
   completeEmailVerification: mocks.completeEmailVerification,
   finalizeZitadelWebsiteAuth: mocks.finalizeZitadelWebsiteAuth,
+  resendEmailVerification: mocks.resendEmailVerification,
 }));
 
 import VerifyEmail from "./VerifyEmail";
@@ -43,6 +45,7 @@ afterEach(() => {
   mocks.refresh.mockClear();
   mocks.completeEmailVerification.mockReset();
   mocks.finalizeZitadelWebsiteAuth.mockReset();
+  mocks.resendEmailVerification.mockReset();
 });
 
 describe("VerifyEmail", () => {
@@ -117,6 +120,41 @@ describe("VerifyEmail", () => {
       next: "/search",
       password: "a-new-password-1",
     });
+  });
+
+  it("leaves a way out of the password step when the link has expired", async () => {
+    mocks.completeEmailVerification
+      .mockResolvedValueOnce({ status: "password_required", next_path: "/account" })
+      .mockRejectedValueOnce(new Error("Code is expired"));
+    mocks.resendEmailVerification
+      .mockRejectedValueOnce(new Error("Too many attempts for this email."))
+      .mockResolvedValueOnce({
+        status: "verification_required",
+        user: { email: "a@example.com" },
+      });
+    await renderAt("/verify-email?user_id=u1&code=123");
+    expect(screen.getByRole("link", { name: "Back to sign in" }).getAttribute("href")).toBe("/login");
+    for (const label of ["New password", "Confirm password"]) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value: "a-new-password-1" } });
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Set password and continue" }));
+    expect(await screen.findByText("Code is expired")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Get a new email" }));
+    const email = screen.getByLabelText("Email");
+    expect(document.activeElement).toBe(email);
+    expect(screen.queryByText("Code is expired")).toBeNull();
+    expect(screen.queryByLabelText("New password")).toBeNull();
+    expect(screen.getByRole("link", { name: "Back to sign in" })).toBeTruthy();
+    fireEvent.change(email, { target: { value: "a@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send email" }));
+    expect(await screen.findByText("Could not send the email")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Send email" }));
+    expect(await screen.findByRole("heading", { name: "Check your email" })).toBeTruthy();
+    expect(mocks.resendEmailVerification).toHaveBeenLastCalledWith({ email: "a@example.com" });
+    expect(screen.queryByText("Could not send the email")).toBeNull();
+    expect(screen.getByRole("link", { name: "Back to sign in" })).toBeTruthy();
   });
 
   it("shows the server's message when the exchange fails", async () => {
