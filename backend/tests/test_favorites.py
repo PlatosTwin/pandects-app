@@ -910,6 +910,48 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
         )
         assert_error(self, res, 400, "validation_error")
 
+    def test_values_that_postgresql_cannot_store_are_rejected(self):
+        client = self._client_with_bearer()
+        project = client.post("/v1/me/favorite-projects", json={"name": "Deals"}).get_json()["project"]
+        project_path = f"/v1/me/favorite-projects/{project['id']}"
+        star = {"item_type": "agreement", "item_uuid": "a" * 36}
+        favorite = client.post("/v1/me/favorites", json=star).get_json()["favorite"]
+        favorite_path = f"/v1/me/favorites/{favorite['id']}"
+        rejected: list[tuple[str, str, dict[str, object]]] = [
+            ("PATCH", project_path, {"sort_order": 10**30}),
+            ("PATCH", project_path, {"sort_order": 2**31}),
+            ("PATCH", project_path, {"sort_order": -1}),
+            ("PATCH", project_path, {"name": "a\x00b"}),
+            ("POST", "/v1/me/favorite-projects", {"name": "a\x00b"}),
+            ("POST", "/v1/me/favorites", {**star, "item_uuid": "a" * 37}),
+            ("POST", "/v1/me/favorites", {**star, "item_uuid": "a\x00"}),
+            ("POST", "/v1/me/favorites", {**star, "note": "a\x00"}),
+            ("POST", "/v1/me/favorites", {**star, "project_id": "a\x00"}),
+            ("POST", "/v1/me/favorites", {**star, "context": {"tags": ["a\x00"]}}),
+            ("POST", "/v1/me/favorites", {**star, "context": {"size": float("nan")}}),
+            ("PATCH", favorite_path, {"note": "a\x00"}),
+            ("PATCH", favorite_path, {"note": "\ud800"}),
+            ("PATCH", favorite_path, {"project_id": "a\x00"}),
+            ("PUT", f"{favorite_path}/tags", {"tag_ids": ["a\x00"]}),
+            ("PUT", f"{favorite_path}/projects", {"project_ids": ["a\x00"]}),
+            ("POST", "/v1/me/favorites/bulk-move", {"favorite_ids": ["a\x00"], "project_id": project["id"]}),
+            ("POST", "/v1/me/tags", {"name": "a\x00b"}),
+        ]
+        for method, path, body in rejected:
+            with self.subTest(method=method, path=path, body=body):
+                res = client.open(path, method=method, json=body)
+                assert_error(self, res, 400, "validation_error")
+        for method, path in (
+            ("DELETE", "/v1/me/favorites/a%00"),
+            ("GET", "/v1/me/favorites?project_id=a%00"),
+            ("GET", "/v1/me/favorites/exists?item_type=agreement&item_uuids=a%00"),
+            ("DELETE", f"{project_path}?reassign_project_id=a%00"),
+        ):
+            with self.subTest(method=method, path=path):
+                assert_error(self, client.open(path, method=method), 400, "bad_request")
+        self.assertEqual(client.patch(project_path, json={"sort_order": 1_000_000}).status_code, 200)
+        self.assertEqual(client.post("/v1/me/favorite-projects", json={"name": "Next"}).status_code, 201)
+
 
 class SectionFavoriteTests(_BearerClientMixin, MainRoutesTestCase):
     def test_saved_section_tracks_reader_visibility_without_losing_the_note(self):

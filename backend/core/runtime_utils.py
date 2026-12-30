@@ -4,6 +4,7 @@ import base64
 import binascii
 import json
 import math
+import re
 from collections.abc import Callable, Iterable, Mapping
 from datetime import date, datetime, timezone
 from http.client import HTTPException as HttpClientError
@@ -29,6 +30,11 @@ class _HttpResponseReader(Protocol):
 
     def read(self, amt: int | None = None) -> bytes:
         ...
+
+
+# PostgreSQL text cannot hold a NUL character or half of a surrogate pair. The
+# driver raises an error that is not a database error, so check input first.
+STORABLE_TEXT_RE = re.compile(r"[^\x00\ud800-\udfff]*\Z")
 
 
 def utc_now() -> datetime:

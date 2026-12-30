@@ -13,6 +13,7 @@ from datetime import date
 from typing import Any, cast
 
 from backend.core.deps import AuthDeps
+from backend.core.runtime_utils import STORABLE_TEXT_RE
 
 # Server-side password policy. Zitadel enforces its own complexity rules;
 # these bounds are defense-in-depth: a floor for new credentials and a cap
@@ -81,6 +82,8 @@ def normalize_api_key_name(name: object) -> str | None:
         stripped = name.strip() or None
         if stripped is not None and len(stripped) > 120:
             raise AccountInputError("Key name is too long.")
+        if stripped is not None and STORABLE_TEXT_RE.match(stripped) is None:
+            raise AccountInputError("Key name has an invalid character.")
         return stripped
     return None
 

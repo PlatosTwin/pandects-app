@@ -74,6 +74,10 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
         user, ctx = deps._require_verified_user()
         if ctx.tier != "user":
             abort(403, description="Favorites require a signed-in user session.")
+        # The request schemas check the body. PostgreSQL cannot look up a NUL either.
+        url_values = [*(request.view_args or {}).values(), *request.args.values()]
+        if any("\x00" in str(value) for value in url_values):
+            abort(400, description="Invalid text.")
         return user
 
     def _run(operation: Callable[[], T], *, unavailable: str = _UNAVAILABLE_MESSAGE) -> T:

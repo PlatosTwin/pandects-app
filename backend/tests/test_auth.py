@@ -4967,6 +4967,17 @@ class AuthFlowTests(AuthDbTestCase):
         )
         self.assertEqual(observed["links_at_zitadel_call"], 0)
 
+    def test_api_key_name_that_postgresql_cannot_store_is_rejected(self):
+        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
+        self._create_local_user(email="keyname@example.com")
+        token = self._issue_bearer_session(email="keyname@example.com")
+        for name in ("a\x00b", "\ud800"):
+            with self.subTest(name=ascii(name)):
+                res = self.app.test_client().post(
+                    "/v1/auth/api-keys", json={"name": name}, headers={"Authorization": f"Bearer {token}"}
+                )
+                assert_error(self, res, 400, "bad_request")
+
     def test_delete_account_succeeds_when_the_identity_provider_drops_the_call(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "cookie"
         os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"

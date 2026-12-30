@@ -8982,7 +8982,9 @@
             ]
           },
           "sort_order": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
           }
         },
         "additionalProperties": false
@@ -9149,7 +9151,8 @@
             ]
           },
           "item_uuid": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 36
           },
           "project_id": {
             "type": "string",
