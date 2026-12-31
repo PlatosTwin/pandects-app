@@ -34,6 +34,7 @@ import { ReaderHeader } from "@/components/reader/ReaderHeader";
 import { ReaderDetails } from "@/components/reader/ReaderDetails";
 import { ReaderContentsPanel } from "@/components/reader/ReaderContentsPanel";
 import { ReaderFacts } from "@/components/reader/ReaderFacts";
+import { dealName } from "@/lib/agreement-page";
 import { servedPage } from "@/lib/served-page";
 import { ApiError } from "@/lib/api/client";
 import { AboutAgreement } from "@/components/reader/AboutAgreement";
@@ -292,12 +293,15 @@ export function AgreementReader({
   // ---- Section actions ------------------------------------------------------
   const target = agreement?.target ?? null;
   const acquirer = agreement?.acquirer ?? null;
+  const year = agreement?.filing_date?.slice(0, 4) ?? agreement?.year;
+  const referenceTitle = (dealName({ target, acquirer }) || "Agreement") + (year ? ` (${year})` : "");
   const renderSectionActions = useCallback(
     (section: { uuid: string; title: string }): ReactNode => (
       <SectionActions
         agreementUuid={agreementUuid}
         sectionUuid={section.uuid}
         title={section.title}
+        referenceTitle={referenceTitle}
         getText={() => (xml ? extractSectionPlainText(xml, section.uuid) : null) ?? section.title}
         starContext={{
           agreement_uuid: agreementUuid,
@@ -308,7 +312,7 @@ export function AgreementReader({
         isMobile={useActionMenu}
       />
     ),
-    [acquirer, agreementUuid, useActionMenu, target, xml],
+    [acquirer, agreementUuid, referenceTitle, useActionMenu, target, xml],
   );
 
   // ---- Panels ----------------------------------------------------------------

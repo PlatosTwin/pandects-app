@@ -29,7 +29,7 @@ function getSeoConfigForLocation(pathname, search = "", origin) {
   const normalizedPath = normalizePathname(pathname);
   const normalizedSearch = normalizeSearch(search);
   const route = getRouteDefinition(normalizedPath);
-  const ogImage = `${origin}/og.jpg`;
+  const ogImage = `${origin}/og.jpg?v=2`;
   const canonical = normalizedPath === "/" ? `${origin}/` : `${origin}${normalizedPath}`;
 
   if (!route) {
@@ -203,12 +203,12 @@ function buildSeoHeadTags(seo) {
     meta("property", "og:image:width", String(OG_IMAGE_WIDTH)),
     meta("property", "og:image:height", String(OG_IMAGE_HEIGHT)),
     meta("property", "og:image:type", OG_IMAGE_TYPE),
-    meta("property", "og:image:alt", "Pandects"),
+    meta("property", "og:image:alt", "Pandects, an open database of M&A agreements"),
     meta("name", "twitter:card", "summary_large_image"),
     meta("name", "twitter:title", seo.title),
     meta("name", "twitter:description", seo.description),
     meta("name", "twitter:image", seo.ogImage),
-    meta("name", "twitter:image:alt", "Pandects"),
+    meta("name", "twitter:image:alt", "Pandects, an open database of M&A agreements"),
     meta("name", "twitter:site", "@pandects"),
     meta("name", "twitter:creator", "@pandects"),
   ];

@@ -62,6 +62,7 @@ import {
 import { SearchActiveFilters, useActiveChips } from "./search/SearchActiveFilters";
 import { buildStarterQueries, SearchEmptyState } from "./search/SearchEmptyState";
 import { SearchQueryBar } from "./search/SearchQueryBar";
+import { ShareSearch } from "./search/ShareSearch";
 import { SearchResultsPanel } from "./search/SearchResultsPanel";
 import {
   countRailFilters,
@@ -503,15 +504,27 @@ export default function Search() {
           totalPages={active.totalPages}
           mobileFilters={mobileFilters}
           sortControls={
-            <ResultsToolbar
-              mode={mode}
-              sortBy={currentSort}
-              sortDirection={sortDirection}
-              onSortResults={sortResults}
-              onToggleSortDirection={toggleSortDirection}
-              density={density}
-              onDensityChange={onDensityChange}
-            />
+            <>
+              <ResultsToolbar
+                mode={mode}
+                sortBy={currentSort}
+                sortDirection={sortDirection}
+                onSortResults={sortResults}
+                onToggleSortDirection={toggleSortDirection}
+                density={density}
+                onDensityChange={onDensityChange}
+              />
+              {active.committed && (
+                <ShareSearch
+                  mode={mode}
+                  key={active.committed.nonce}
+                  disabled={resultsStale || active.isSearching || active.isPaused || !!error}
+                  committed={active.committed}
+                  clauseLabels={clauseTypeLabelById}
+                  industryLabels={filterOptions.industry_labels}
+                />
+              )}
+            </>
           }
           chips={!mobile && <SearchActiveFilters chips={chips} onRemove={patchFilters} onClearAll={clearAll} />}
           selectPage={pageSelection}

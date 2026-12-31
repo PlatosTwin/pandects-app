@@ -93,7 +93,7 @@ export function fillShell(shell: string, page: Document): string {
       description: page.description,
       canonical,
       robots,
-      ogImage: `${ORIGIN}/og.jpg`,
+      ogImage: `${ORIGIN}/og.jpg?v=2`,
       jsonLd: JSON.stringify(jsonLd),
     },
   );

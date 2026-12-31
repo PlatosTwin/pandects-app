@@ -3,6 +3,8 @@ import { Check, Link2, MoreHorizontal } from "lucide-react";
 import { CopyButton, useCopyToClipboard } from "@/components/ui/copy-button";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ShareButton } from "@/components/ShareButton";
+import { splitSectionHeading } from "@/lib/section-heading";
 import { StarButton } from "@/components/StarButton";
 import { FlagAsInaccurateButton } from "@/components/FlagAsInaccurateButton";
 import { useAuth } from "@/hooks/use-auth";
@@ -14,6 +16,7 @@ export interface SectionActionsProps {
   agreementUuid: string;
   sectionUuid: string;
   title: string;
+  referenceTitle?: string;
   /** Builds the section's plain text on click. */
   getText: () => string;
   starContext: Record<string, unknown>;
@@ -49,6 +52,20 @@ function CopyLinkButton({ value, label }: { value: () => string; label: string }
         {state === "copied" ? "Link copied" : state === "failed" ? "Copying failed" : ""}
       </span>
     </>
+  );
+}
+
+function SectionReference({ agreementUuid, sectionUuid, title, referenceTitle }: SectionActionsProps) {
+  if (!referenceTitle) return null;
+  const heading = splitSectionHeading(title);
+  return (
+    <ShareButton
+      kind="section"
+      path={buildSectionHref(agreementUuid, sectionUuid)}
+      title={referenceTitle}
+      detail={heading.number ? `${heading.number.replace("§", "§ ")} ${heading.title}` : title}
+      className="h-8 gap-1 px-1.5 text-xs"
+    />
   );
 }
 
@@ -105,8 +122,7 @@ function ActionButtons({
 }
 
 /**
- * Hover/focus cluster on a section heading: copy link, copy text, star,
- * report issue. Star and report mount only once the heading is hovered or
+ * Hover/focus cluster on a section heading. The popovers mount only once the heading is hovered or
  * the cluster takes focus, so a 500-section agreement doesn't mount 500
  * favorites lookups; a starred section keeps its filled star visible.
  */
@@ -138,6 +154,7 @@ export function SectionActions(props: SectionActionsProps) {
   if (isMobile) {
     return (
       <span ref={rootRef} data-section-actions="" className="flex shrink-0 items-center print:hidden">
+        <SectionReference {...props} />
         {showHeadingStar ? (
           <StarButton
             itemType="section"
@@ -185,6 +202,7 @@ export function SectionActions(props: SectionActionsProps) {
         )}
       >
         <ActionButtons {...props} showStar={armed && !showHeadingStar} showFlag={armed} onEditorOpenChange={setEditingInActions} />
+        {armed && <SectionReference {...props} />}
       </span>
       {showHeadingStar ? (
         <StarButton

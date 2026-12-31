@@ -13,7 +13,7 @@ import { FlagAsInaccurateButton } from "@/components/FlagAsInaccurateButton";
 import { StarButton } from "@/components/StarButton";
 import type { ResultsDensity } from "@/components/search/ResultsToolbar";
 import { useSavedExcerpts } from "@/hooks/use-saved-excerpts";
-import { withExcerpt } from "@/lib/agreement-links";
+import { buildSectionHref, withExcerpt } from "@/lib/agreement-links";
 import type { Favorite } from "@/lib/favorites-api";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { savedSpans } from "@/pages/search/saved-passages";
@@ -56,7 +56,7 @@ function sectionTitleOf(result: SearchResult): string {
   return result.section_title?.trim() || result.article_title?.trim() || "Untitled section";
 }
 
-function CopyMenu({ result, href, text }: { result: SearchResult; href: string; text: string }) {
+function CopyMenu({ result, text }: { result: SearchResult; text: string }) {
   const { copy } = useCopyToClipboard();
   const { toast } = useToast();
   const run = async (text: string, what: string) => {
@@ -64,7 +64,7 @@ function CopyMenu({ result, href, text }: { result: SearchResult; href: string; 
     toast(ok ? { title: `${what} copied` } : { title: "Copy failed", variant: "destructive" });
   };
   const absolute = () =>
-    typeof window === "undefined" ? href : new URL(href, window.location.origin).toString();
+    new URL(buildSectionHref(result.agreement_uuid, result.section_uuid), window.location.origin).href;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -208,7 +208,7 @@ function SectionRow({ item, saved, props }: SectionRowProps) {
               className="shrink-0"
             />
           }
-          extra={<CopyMenu result={result} href={href} text={redacted ? "" : text} />}
+          extra={<CopyMenu result={result} text={redacted ? "" : text} />}
           openHref={href}
           openLabel={`Open ${title} in ${result.target || "the agreement"}`}
           onOpen={onOpen}
