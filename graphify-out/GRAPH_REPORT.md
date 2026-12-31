@@ -1,7 +1,7 @@
 # Graph Report - pandects-app  (2026-12-31)
 
 ## Corpus Check
-- 1535 files · ~1,718,740 words
+- 1535 files · ~1,718,741 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 55 file(s) not represented in the graph (top: (none) 15, .toml 7, .woff2 7)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `b6ddf9e2`
+- Built from commit: `b1f0edbd`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -2356,13 +2356,13 @@ Nodes (7): Models, ClassifierInference, _PreparedInferenceBatch, ReviewModelInfe
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20)` connect `xrefs.py` to `public_api.py`, `XMLRenderer.tsx`, `Smart reader: live TOC, defined terms and cross-references`?**
-  _High betweenness centrality (0.166) - this node is a cross-community bridge._
+  _High betweenness centrality (0.165) - this node is a cross-community bridge._
 - **What connects `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)`, `RFC-8252` to the rest of the system?**
   _45 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `StagingAssetTests` be split into smaller, more focused modules?**
   _Cohesion score 0.04574309185959671 - nodes in this community are weakly interconnected._
 - **Why does `ReaderOutlineNode` connect `XMLRenderer.tsx` to `xrefs.py`, `use-reader-history.ts`?**
-  _High betweenness centrality (0.150) - this node is a cross-community bridge._
+  _High betweenness centrality (0.147) - this node is a cross-community bridge._
 - **Should `read_openai_file_text` be split into smaller, more focused modules?**
   _Cohesion score 0.06553911205073996 - nodes in this community are weakly interconnected._
 
