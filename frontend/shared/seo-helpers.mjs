@@ -2,7 +2,9 @@ import { DYNAMIC_ROUTES, ROUTE_DEFINITION_BY_PATH } from "./route-manifest.mjs";
 
 const DEFAULT_TITLE = "Pandects";
 const OG_IMAGE_WIDTH = 1536;
-const OG_IMAGE_HEIGHT = 806;
+const OG_IMAGE_HEIGHT = 864;
+const OG_IMAGE_PATH = "/og.jpg?v=3";
+const OG_IMAGE_ALT = "A panda holding papers beside the Pandects wordmark";
 const OG_IMAGE_TYPE = "image/jpeg";
 const SEO_BLOCK_REGEX = /<!-- SEO:BEGIN -->[\s\S]*?<!-- SEO:END -->/;
 const TITLE_TAG_REGEX = /<title>[\s\S]*?<\/title>/i;
@@ -29,7 +31,7 @@ function getSeoConfigForLocation(pathname, search = "", origin) {
   const normalizedPath = normalizePathname(pathname);
   const normalizedSearch = normalizeSearch(search);
   const route = getRouteDefinition(normalizedPath);
-  const ogImage = `${origin}/og.jpg?v=2`;
+  const ogImage = origin + OG_IMAGE_PATH;
   const canonical = normalizedPath === "/" ? `${origin}/` : `${origin}${normalizedPath}`;
 
   if (!route) {
@@ -203,12 +205,12 @@ function buildSeoHeadTags(seo) {
     meta("property", "og:image:width", String(OG_IMAGE_WIDTH)),
     meta("property", "og:image:height", String(OG_IMAGE_HEIGHT)),
     meta("property", "og:image:type", OG_IMAGE_TYPE),
-    meta("property", "og:image:alt", "Pandects, an open database of M&A agreements"),
+    meta("property", "og:image:alt", OG_IMAGE_ALT),
     meta("name", "twitter:card", "summary_large_image"),
     meta("name", "twitter:title", seo.title),
     meta("name", "twitter:description", seo.description),
     meta("name", "twitter:image", seo.ogImage),
-    meta("name", "twitter:image:alt", "Pandects, an open database of M&A agreements"),
+    meta("name", "twitter:image:alt", OG_IMAGE_ALT),
     meta("name", "twitter:site", "@pandects"),
     meta("name", "twitter:creator", "@pandects"),
   ];
@@ -253,6 +255,7 @@ function escapeJsonForHtmlScript(value) {
 export {
   DEFAULT_TITLE,
   OG_IMAGE_HEIGHT,
+  OG_IMAGE_PATH,
   OG_IMAGE_TYPE,
   OG_IMAGE_WIDTH,
   buildJsonLd,

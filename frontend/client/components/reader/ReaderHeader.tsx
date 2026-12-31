@@ -7,9 +7,7 @@ import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
 import { findColors, type FindTerm } from "@/components/reader/find-highlight";
 import type { AgreementTextSize, ReadingOptions, TermHighlightMode } from "@/components/reader/reader-preferences";
 import { Button } from "@/components/ui/button";
-import { ShareButton } from "@/components/ShareButton";
-import { agreementKind, dealName } from "@/lib/agreement-page";
-import { formatCompactCurrencyValue, formatDateValue } from "@/lib/format-utils";
+import { CopyLinkButton } from "@/components/CopyLinkButton";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -246,15 +244,9 @@ export function ReaderHeader({
             showTagSwatches={false}
           />
 
-          <ShareButton
-            kind="agreement"
-            path={buildAgreementHref({ agreementUuid })}
-            title={dealName(agreement) || title}
-            detail={[
-              agreementKind(agreement.deal_type),
-              agreement.filing_date && formatDateValue(agreement.filing_date),
-              agreement.transaction_price_total != null && formatCompactCurrencyValue(agreement.transaction_price_total),
-            ].filter(Boolean).join(" · ")}
+          <CopyLinkButton
+            label="Copy link"
+            path={() => buildAgreementHref({ agreementUuid })}
             className="size-10 p-0 max-[359px]:w-8 lg:w-auto lg:px-2"
           />
           <DropdownMenu modal={false}>
