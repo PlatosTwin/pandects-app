@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Link2, MoreHorizontal } from "lucide-react";
-import { CopyButton, useCopyToClipboard } from "@/components/ui/copy-button";
+import { MoreHorizontal } from "lucide-react";
+import { CopyButton } from "@/components/ui/copy-button";
+import { CopyLinkButton } from "@/components/CopyLinkButton";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ShareButton } from "@/components/ShareButton";
-import { splitSectionHeading } from "@/lib/section-heading";
 import { StarButton } from "@/components/StarButton";
 import { FlagAsInaccurateButton } from "@/components/FlagAsInaccurateButton";
 import { useAuth } from "@/hooks/use-auth";
@@ -16,57 +15,10 @@ export interface SectionActionsProps {
   agreementUuid: string;
   sectionUuid: string;
   title: string;
-  referenceTitle?: string;
   /** Builds the section's plain text on click. */
   getText: () => string;
   starContext: Record<string, unknown>;
   isMobile: boolean;
-}
-
-function sectionUrl(agreementUuid: string, sectionUuid: string) {
-  return `${window.location.origin}${buildSectionHref(agreementUuid, sectionUuid)}`;
-}
-
-/** CopyButton with a link glyph (CopyButton always draws the copy glyph). */
-function CopyLinkButton({ value, label }: { value: () => string; label: string }) {
-  const { state, copy } = useCopyToClipboard();
-  const name = state === "copied" ? "Link copied" : state === "failed" ? "Copy failed" : label;
-  return (
-    <>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="h-8 w-8 text-muted-foreground hover:text-foreground [&_svg]:h-3.5 [&_svg]:w-3.5"
-        aria-label={name}
-        title={name}
-        onClick={() => void copy(value())}
-      >
-        {state === "copied" ? (
-          <Check className="text-success" aria-hidden="true" />
-        ) : (
-          <Link2 aria-hidden="true" />
-        )}
-      </Button>
-      <span className="sr-only" role="status" aria-live="polite">
-        {state === "copied" ? "Link copied" : state === "failed" ? "Copying failed" : ""}
-      </span>
-    </>
-  );
-}
-
-function SectionReference({ agreementUuid, sectionUuid, title, referenceTitle }: SectionActionsProps) {
-  if (!referenceTitle) return null;
-  const heading = splitSectionHeading(title);
-  return (
-    <ShareButton
-      kind="section"
-      path={buildSectionHref(agreementUuid, sectionUuid)}
-      title={referenceTitle}
-      detail={heading.number ? `${heading.number.replace("§", "§ ")} ${heading.title}` : title}
-      className="h-8 gap-1 px-1.5 text-xs"
-    />
-  );
 }
 
 function ActionButtons({
@@ -86,7 +38,9 @@ function ActionButtons({
   return (
     <>
       <CopyLinkButton
-        value={() => sectionUrl(agreementUuid, sectionUuid)}
+        iconOnly
+        className="h-8 w-8 [&_svg]:h-3.5 [&_svg]:w-3.5"
+        path={() => buildSectionHref(agreementUuid, sectionUuid)}
         label={`Copy link to ${title}`}
       />
       <CopyButton
@@ -122,7 +76,8 @@ function ActionButtons({
 }
 
 /**
- * Hover/focus cluster on a section heading. The popovers mount only once the heading is hovered or
+ * Hover/focus cluster on a section heading: copy link, copy text, star,
+ * report issue. Star and report mount only once the heading is hovered or
  * the cluster takes focus, so a 500-section agreement doesn't mount 500
  * favorites lookups; a starred section keeps its filled star visible.
  */
@@ -154,7 +109,6 @@ export function SectionActions(props: SectionActionsProps) {
   if (isMobile) {
     return (
       <span ref={rootRef} data-section-actions="" className="flex shrink-0 items-center print:hidden">
-        <SectionReference {...props} />
         {showHeadingStar ? (
           <StarButton
             itemType="section"
@@ -202,7 +156,6 @@ export function SectionActions(props: SectionActionsProps) {
         )}
       >
         <ActionButtons {...props} showStar={armed && !showHeadingStar} showFlag={armed} onEditorOpenChange={setEditingInActions} />
-        {armed && <SectionReference {...props} />}
       </span>
       {showHeadingStar ? (
         <StarButton

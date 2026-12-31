@@ -110,7 +110,7 @@ export function shortParty(field: string | null | undefined): string {
   return names.length > 1 ? `${name} and others` : name;
 }
 
-export function agreementKind(dealType: string | null): string {
+function agreementKind(dealType: string | null): string {
   return AGREEMENT_KIND[dealType ?? ""] ?? "acquisition agreement";
 }
 
@@ -118,7 +118,7 @@ function yearOf({ filing_date }: Pick<AgreementLink, "filing_date">): string {
   return filing_date?.slice(0, 4) ?? "";
 }
 
-export function dealName(deal: Pick<Named, "target" | "acquirer">): string {
+function dealName(deal: Pick<Named, "target" | "acquirer">): string {
   return [shortParty(deal.target), shortParty(deal.acquirer)].filter(Boolean).join(" / ");
 }
 

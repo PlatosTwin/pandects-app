@@ -19,8 +19,7 @@ async function sharedParams(mode: SearchMode, filters: SearchQueryFilters) {
     filters: { ...createEmptySearchFilters(), ...filters },
     sortBy: mode === "transactions" ? "value" : "year",
     sortDirection: "asc",
-  }} clauseLabels={{}} industryLabels={{}} />);
-  fireEvent.click(screen.getByRole("button", { name: "Share search" }));
+  }} />);
   fireEvent.click(screen.getByRole("button", { name: "Copy search link" }));
   await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
   const url = new URL(writeText.mock.calls[0][0]);

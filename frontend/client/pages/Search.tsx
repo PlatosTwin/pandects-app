@@ -520,8 +520,6 @@ export default function Search() {
                   key={active.committed.nonce}
                   disabled={resultsStale || active.isSearching || active.isPaused || !!error}
                   committed={active.committed}
-                  clauseLabels={clauseTypeLabelById}
-                  industryLabels={filterOptions.industry_labels}
                 />
               )}
             </>

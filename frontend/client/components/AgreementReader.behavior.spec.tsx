@@ -2823,6 +2823,19 @@ describe("AgreementReader reading tools", () => {
     expect(scrollTops().at(-1)).toBe(TOPS.s53 - LANDING_OFFSET);
   });
 
+  it("copies clean agreement and section links without the originating search", async ({ onTestFinished }) => {
+    const writeText = vi.fn();
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    onTestFinished(() => { Reflect.deleteProperty(navigator, "clipboard"); });
+    renderReader("/agreements/A?from=%2Fsearch%3Fq%3Dprivate&focusSectionUuid=s1");
+    await documentRendered();
+    expect(screen.queryByRole("button", { name: "Cite section" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy link to Section 1.1 Definitions" }));
+    const url = window.location.origin + "/agreements/A";
+    await waitFor(() => expect(writeText.mock.calls).toEqual([[url], [url + "?focusSectionUuid=s1"]]));
+  });
+
   it("exposes section actions without hover on a touch tablet", async () => {
     vi.stubGlobal("innerWidth", 820);
     vi.stubGlobal("matchMedia", (query: string) => ({
@@ -2835,15 +2848,6 @@ describe("AgreementReader reading tools", () => {
     fireEvent.click(screen.getByRole("button", { name: "Actions for Section 1.1 Definitions" }));
     expect(await screen.findByRole("button", { name: "Copy text of Section 1.1 Definitions" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Copy link to Section 1.1 Definitions" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Actions for Section 1.1 Definitions" }));
-    const actions = screen.getByRole("button", { name: "Actions for Section 1.1 Definitions" }).parentElement!;
-    fireEvent.click(within(actions).getByRole("button", { name: "Cite section" }));
-    const menu = within(await screen.findByRole("dialog", { name: "Cite section" }));
-    expect(menu.getByText("Acme / Buyer (2020)")).toBeTruthy();
-    expect(menu.getByText("§ 1.1 Definitions")).toBeTruthy();
-    expect(menu.getByRole("button", { name: "Copy reference" })).toBeTruthy();
-    expect(menu.getByRole("link", { name: "Read § 1.1 on Pandects" }).getAttribute("href"))
-      .toBe(`${window.location.origin}/agreements/A?focusSectionUuid=s1`);
   });
 
   it("lets mobile readers jump from the body-only Contents sheet", async () => {

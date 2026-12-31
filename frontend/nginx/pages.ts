@@ -22,7 +22,7 @@ import {
   type AgreementYearData,
 } from "@/lib/agreement-page";
 import { INDEX_FOLLOW, NOINDEX_FOLLOW } from "@shared/route-manifest.mjs";
-import { buildJsonLd, injectSeoDocument } from "@shared/seo-helpers.mjs";
+import { buildJsonLd, injectSeoDocument, OG_IMAGE_PATH } from "@shared/seo-helpers.mjs";
 import dumps from "../scripts/published-dumps.json" with { type: "json" };
 
 export interface NginxRequest {
@@ -93,7 +93,7 @@ export function fillShell(shell: string, page: Document): string {
       description: page.description,
       canonical,
       robots,
-      ogImage: `${ORIGIN}/og.jpg?v=2`,
+      ogImage: ORIGIN + OG_IMAGE_PATH,
       jsonLd: JSON.stringify(jsonLd),
     },
   );
