@@ -7,7 +7,9 @@ import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
 import { findColors, type FindTerm } from "@/components/reader/find-highlight";
 import type { AgreementTextSize, ReadingOptions, TermHighlightMode } from "@/components/reader/reader-preferences";
 import { Button } from "@/components/ui/button";
-import { useCopyToClipboard } from "@/components/ui/copy-button";
+import { ShareButton } from "@/components/ShareButton";
+import { agreementKind, dealName } from "@/lib/agreement-page";
+import { formatCompactCurrencyValue, formatDateValue } from "@/lib/format-utils";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -21,7 +23,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ExternalLink } from "@/components/ui/external-link";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { useToast } from "@/hooks/use-toast";
 import { buildAgreementHref, type AgreementOrigin } from "@/lib/agreement-links";
 import { cn } from "@/lib/utils";
 
@@ -117,8 +118,6 @@ export function ReaderHeader({
   savedExcerpts,
   excerpts,
 }: ReaderHeaderProps) {
-  const { toast } = useToast();
-  const { copy } = useCopyToClipboard();
   const [detailsOpen, setDetailsOpen] = useState(false);
 
   // Pins sit beside Contents, which leaves the breadcrumb no room for the terms.
@@ -247,6 +246,17 @@ export function ReaderHeader({
             showTagSwatches={false}
           />
 
+          <ShareButton
+            kind="agreement"
+            path={buildAgreementHref({ agreementUuid })}
+            title={dealName(agreement) || title}
+            detail={[
+              agreementKind(agreement.deal_type),
+              agreement.filing_date && formatDateValue(agreement.filing_date),
+              agreement.transaction_price_total != null && formatCompactCurrencyValue(agreement.transaction_price_total),
+            ].filter(Boolean).join(" · ")}
+            className="size-10 p-0 max-[359px]:w-8 lg:w-auto lg:px-2"
+          />
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button
@@ -329,20 +339,6 @@ export function ReaderHeader({
                   <DropdownMenuSeparator />
                 </>
               ) : null}
-              <DropdownMenuItem
-                onSelect={() => {
-                  const href = `${window.location.origin}${buildAgreementHref({ agreementUuid })}`;
-                  void copy(href).then((ok) =>
-                    toast(
-                      ok
-                        ? { title: "Link copied" }
-                        : { title: "Couldn't copy the link", variant: "destructive" },
-                    ),
-                  );
-                }}
-              >
-                Copy link to agreement
-              </DropdownMenuItem>
               {agreement.url ? (
                 <DropdownMenuItem asChild>
                   <ExternalLink href={agreement.url} className="flex w-full">

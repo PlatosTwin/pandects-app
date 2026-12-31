@@ -118,7 +118,7 @@ function yearOf({ filing_date }: Pick<AgreementLink, "filing_date">): string {
   return filing_date?.slice(0, 4) ?? "";
 }
 
-function dealName(deal: Pick<Named, "target" | "acquirer">): string {
+export function dealName(deal: Pick<Named, "target" | "acquirer">): string {
   return [shortParty(deal.target), shortParty(deal.acquirer)].filter(Boolean).join(" / ");
 }
 

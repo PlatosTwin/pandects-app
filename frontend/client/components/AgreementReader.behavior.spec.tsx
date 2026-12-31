@@ -2835,6 +2835,15 @@ describe("AgreementReader reading tools", () => {
     fireEvent.click(screen.getByRole("button", { name: "Actions for Section 1.1 Definitions" }));
     expect(await screen.findByRole("button", { name: "Copy text of Section 1.1 Definitions" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Copy link to Section 1.1 Definitions" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Section 1.1 Definitions" }));
+    const actions = screen.getByRole("button", { name: "Actions for Section 1.1 Definitions" }).parentElement!;
+    fireEvent.click(within(actions).getByRole("button", { name: "Cite section" }));
+    const menu = within(await screen.findByRole("dialog", { name: "Cite section" }));
+    expect(menu.getByText("Acme / Buyer (2020)")).toBeTruthy();
+    expect(menu.getByText("§ 1.1 Definitions")).toBeTruthy();
+    expect(menu.getByRole("button", { name: "Copy reference" })).toBeTruthy();
+    expect(menu.getByRole("link", { name: "Read § 1.1 on Pandects" }).getAttribute("href"))
+      .toBe(`${window.location.origin}/agreements/A?focusSectionUuid=s1`);
   });
 
   it("lets mobile readers jump from the body-only Contents sheet", async () => {
