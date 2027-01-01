@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import os
 import re
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Protocol, cast
 
-from flask import Flask
+from flask import Flask, Response
 from flask_cors import CORS
 from sqlalchemy import event
 from sqlalchemy.engine import ExceptionContext
@@ -32,6 +33,18 @@ _ALWAYS_CORS_ORIGINS = (
     "https://www.pandects.org",
     "https://docs.pandects.org",
     "https://www.docs.pandects.org",
+)
+
+# The API explorer there sends an API key that the reader types, and no cookies. So
+# its pages get no access to the session of a signed-in visitor: an injected script
+# in the docs must not be able to read the CSRF token and act as that person.
+_CORS_ORIGINS_WITHOUT_COOKIES = frozenset(
+    {
+        "https://docs.pandects.org",
+        "https://www.docs.pandects.org",
+        "http://localhost:3001",
+        "http://127.0.0.1:3001",
+    }
 )
 
 _DEV_CORS_ORIGINS = (
@@ -67,6 +80,9 @@ _DB_MAX_STATEMENT_SECONDS = 55
 _DB_SOCKET_TIMEOUT_SECONDS = _DB_MAX_STATEMENT_SECONDS + 15
 _MYSQL_DIALECT_NAMES = frozenset({"mysql", "mariadb"})
 STATEMENT_TIMEOUT_OPTION = "max_statement_time"
+# The longest time for a statement with that option in this request, when it is less
+# than the option says (backend/core/fulltext_slots.py).
+statement_seconds_cap: ContextVar[float | None] = ContextVar("statement_seconds_cap", default=None)
 
 
 def _is_mysql_uri(database_uri: object) -> bool:
@@ -93,6 +109,9 @@ def bounded_statement(
     dialect_name = cast(str, getattr(getattr(conn, "dialect", None), "name", ""))
     if not isinstance(seconds, (int, float)) or dialect_name not in _MYSQL_DIALECT_NAMES:
         return statement, parameters
+    cap = statement_seconds_cap.get()
+    if cap is not None:
+        seconds = min(seconds, cap)
     return f"SET STATEMENT max_statement_time={seconds:g} FOR {statement}", parameters
 
 
@@ -389,7 +408,15 @@ def configure_extensions(target_app: Flask) -> None:
 _CORS_PREFLIGHT_MAX_AGE_SECONDS = 3600
 
 
+def _withhold_cookie_access(response: Response) -> Response:
+    if response.headers.get("Access-Control-Allow-Origin") in _CORS_ORIGINS_WITHOUT_COOKIES:
+        response.headers.pop("Access-Control-Allow-Credentials", None)
+    return response
+
+
 def configure_cors(target_app: Flask) -> None:
+    # These functions run last to first, so this one sees the headers that CORS adds.
+    _ = target_app.after_request(_withhold_cookie_access)
     _ = CORS(
         target_app,
         resources={r"/v1/*": {"origins": cors_origins()}},

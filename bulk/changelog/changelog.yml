@@ -1118,6 +1118,14 @@ unreleased:
     a Retry-After header. A list argument takes up to 500 values. focus_terms and
     snippet_focus_terms take up to 20 terms of 200 characters each, and the concept of
     suggest_clause_families takes up to 300 characters.
+- type: api
+  severity: minor
+  summary: 'Each caller runs one keyword search at a time, and slow searches have a shorter limit after several in a row.'
+  details: >
+    A second keyword search from the same account or address at the same time can get a 503 with
+    Retry-After. After several slow searches in five minutes, a search stops after about 5 seconds
+    with the usual advice to narrow it. The MCP search tools follow the same rules. A malformed
+    cursor now always gets a 400.
 
 releases:
 - version: '2026-12-26'

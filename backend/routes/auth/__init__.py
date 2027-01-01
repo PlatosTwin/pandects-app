@@ -59,7 +59,7 @@ from backend.routes.auth.zitadel_config import (
 )
 from backend.core.config import SUPPORT_CONTACT_EMAIL
 from backend.core.deps import AuthDeps
-from backend.core.runtime_utils import constant_time_equal, utc_isoformat
+from backend.core.runtime_utils import constant_time_equal, utc_isoformat, utc_now
 
 
 # Re-export: tests clear the Zitadel API token cache through this module.
@@ -149,6 +149,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         deps=deps,
         ensure_linked_zitadel_subject_for_user=website_auth.ensure_linked_zitadel_subject_for_user,
         linked_zitadel_subject_for_email=website_auth.linked_zitadel_subject_for_email,
+        refuse_if_signed_out_since=website_auth.refuse_sign_in_older_than_sign_out,
     )
 
     @auth_blp.route("/me", methods=["GET"])
@@ -203,6 +204,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
 
     @auth_blp.route("/external-subjects", methods=["POST"])
     def auth_link_external_subject():
+        request_started_at = utc_now()
         deps._require_auth_db()
         user, _ctx = deps._require_verified_user()
         if deps._auth_is_mocked():
@@ -226,6 +228,9 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             _abort_for_external_identity_error(exc)
 
         try:
+            website_auth.refuse_sign_in_older_than_sign_out(
+                user=user, proven_since=request_started_at
+            )
             status, link, code = _link_external_identity_for_user(
                 user=user,
                 provider_name=provider_name,
@@ -291,6 +296,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
 
     @auth_blp.route("/external-subjects/zitadel/complete", methods=["POST"])
     def auth_zitadel_link_complete():
+        request_started_at = utc_now()
         deps._require_auth_db()
         user, _ctx = deps._require_verified_user()
         if deps._auth_is_mocked():
@@ -345,6 +351,9 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             external_identity = deps._authenticate_external_identity(
                 access_token=access_token.strip(),
                 provider_name=provider_name,
+            )
+            website_auth.refuse_sign_in_older_than_sign_out(
+                user=user, proven_since=request_started_at
             )
             status, link, code = _link_external_identity_for_user(
                 user=user,
@@ -543,7 +552,11 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                     )
                 )
                 if flow == "mcp_token":
+                    session_checked_at = utc_now()
                     user, _ctx = deps._require_verified_user()
+                    website_auth.refuse_sign_in_older_than_sign_out(
+                        user=user, proven_since=session_checked_at
+                    )
                     _link_external_identity_for_user(
                         user=user,
                         provider_name=provider_name,
@@ -810,7 +823,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         if not isinstance(payload, dict):
             abort(400, description="Invalid ZITADEL notification payload.")
 
-        parsed = _parse_auth_notification(payload)
+        parsed = _parse_auth_notification(payload, site_url=deps._frontend_base_url())
         if parsed is None:
             resp = make_response(jsonify({"status": "ignored"}), 202)
             resp.headers["Cache-Control"] = "no-store"
@@ -854,7 +867,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
 
         deps._count_password_reset_request(email)
         try:
-            subject = website_auth.linked_zitadel_subject_for_email(email=email, allow_unverified=True)
+            subject = website_auth.password_reset_subject(email=email)
             if isinstance(subject, str) and subject.strip():
                 zitadel_api.json(
                     path=f"/v2/users/{subject}/password_reset",

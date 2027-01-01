@@ -53,9 +53,8 @@ def send_signup_notification_email(
     full_name: str | None = None,
 ) -> None:
     """Notify the maintainer of a sign-up."""
-    display_name = (
-        full_name.strip() if isinstance(full_name, str) and full_name.strip() else "Not provided"
-    )
+    # One line: a name with a line break could add lines that look like ours.
+    display_name = " ".join((full_name or "").split())[:200] or "Not provided"
     text = "\n".join(
         [
             "A new user just signed up on Pandects.",
@@ -143,6 +142,17 @@ def send_api_key_created_email(*, to_email: str) -> None:
     )
 
 
+def send_sign_in_method_added_email(*, to_email: str) -> None:
+    _send_security_notice(
+        to_email=to_email,
+        title="New sign-in method on your account",
+        message=(
+            "Another sign-in was just linked to your Pandects account. "
+            "It can now open your account. Resetting your password removes it."
+        ),
+    )
+
+
 def send_flag_notification_email(
     *,
     user_email: str,
@@ -202,6 +212,7 @@ __all__ = [
     "is_agreement_section_eligible",
     "send_account_exists_email",
     "send_api_key_created_email",
+    "send_sign_in_method_added_email",
     "send_flag_notification_email",
     "send_password_changed_email",
     "send_signup_notification_email",

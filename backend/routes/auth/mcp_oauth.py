@@ -88,6 +88,7 @@ def register_mcp_oauth_routes(
     deps: AuthDeps,
     ensure_linked_zitadel_subject_for_user: Callable[..., str | None],
     linked_zitadel_subject_for_email: Callable[..., str | None],
+    refuse_if_signed_out_since: Callable[..., None],
 ) -> None:
     """Attach the MCP OAuth routes and their private helpers to ``auth_blp``.
 
@@ -586,6 +587,7 @@ window.location.replace({json.dumps(login_url)});
         client_id and scope are validated server-side; the caller can't grant
         a scope the client didn't register for or that the server doesn't
         support."""
+        request_started_at = utc_now()
         deps._require_auth_db()
         user, _ctx = deps._require_verified_user()
         data = request.get_json(silent=True)
@@ -612,6 +614,7 @@ window.location.replace({json.dumps(login_url)});
         now = deps._utc_now()
         normalized_scope = _normalize_granted_scope(scope)
         try:
+            refuse_if_signed_out_since(user=user, proven_since=request_started_at)
             # A user has one row per client, so a consent after a disconnect
             # reuses the revoked row.
             existing = deps.AuthOAuthUserGrant.query.filter_by(

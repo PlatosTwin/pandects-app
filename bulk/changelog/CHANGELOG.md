@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-134 changes: 2 breaking, 60 notable, 72 minor.
+135 changes: 2 breaking, 60 notable, 73 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 2 | 2 |
 | Data | – | 3 | – | 3 |
-| API | 1 | 24 | 23 | 48 |
+| API | 1 | 24 | 24 | 49 |
 | MCP | 1 | 25 | 33 | 59 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
@@ -320,7 +320,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (72)
+### Minor (73)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -421,6 +421,10 @@ the MCP surface. Machine-readable version:
 - **API:** GET /v1/dumps and GET /v1/changelog answer 503 when the release files are unavailable.
 
   This happens only when the server has no earlier copy to serve. Before, /v1/dumps answered 500, and /v1/changelog answered 200 with an empty list, as if there were no releases.
+
+- **API:** Each caller runs one keyword search at a time, and slow searches have a shorter limit after several in a row.
+
+  A second keyword search from the same account or address at the same time can get a 503 with Retry-After. After several slow searches in five minutes, a search stops after about 5 seconds with the usual advice to narrow it. The MCP search tools follow the same rules. A malformed cursor now always gets a 400.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 

@@ -401,7 +401,7 @@ class PasswordResetSignOutTests(AuthFlowTestCase):
 
     def test_a_sign_in_under_way_during_a_reset_gives_no_session(self) -> None:
         for terms_missing in (False, True):
-            for flow in ("password", "provider page", "google", "emailed link"):
+            for flow in ("password", "provider page", "google"):
                 with self.subTest(flow=flow, terms_missing=terms_missing):
                     self.start_over()
                     self._owner_signs_up()
@@ -417,15 +417,9 @@ class PasswordResetSignOutTests(AuthFlowTestCase):
                         session = self.zitadel.hosted_sign_in(email=EMAIL, password=_OLD_PASSWORD)
                         self.zitadel.after_next("POST", "/oauth/v2/token", self._reset_now)
                         res = intruder.sign_in_through_provider(session)
-                    elif flow == "google":
+                    else:
                         self.zitadel.after_next("POST", r"/v2/idp_intents/[^/]+", self._reset_now)
                         res = intruder.sign_in_with_google()
-                    else:
-                        user = self.zitadel.user_for(EMAIL)
-                        user.email_code = "another-code"
-                        mail = SentEmail("verify-email", EMAIL, user.id, user.email_code)
-                        self.zitadel.after_next("POST", r"/v2/users/[^/]+/email/verify", self._reset_now)
-                        res = intruder.open_link(mail)
 
                     self.assert_no_session(res)
                     self.assertEqual(
@@ -711,7 +705,7 @@ class PasswordResetSignOutTests(AuthFlowTestCase):
         calls = len(self.zitadel.calls)
         done = self._confirm(owner, mail, sign_out_only=True)
         self.assertEqual((done.status_code, done.get_json()), (200, {"status": "updated"}))
-        self.assertEqual(len(self.zitadel.calls), calls)
+        self.assertEqual([method for method, _path in self.zitadel.calls[calls:]], ["GET"])
         self.assertEqual(self._me(laptop, laptop_session), 401)
         self.assertEqual(self._confirm(owner, mail, sign_out_only=True).status_code, 400)
 

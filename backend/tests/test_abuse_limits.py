@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+import json
 import threading
+from base64 import urlsafe_b64encode
+from collections.abc import Callable
+from datetime import datetime
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+from flask import g
 from sqlalchemy.exc import OperationalError
+from werkzeug.exceptions import BadRequest
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import backend.tests.test_mcp as mcp_fixture
@@ -14,11 +21,14 @@ from backend.tests.support.app_case import AuthDbTestCase
 from backend.tests.support.auth_flow_case import EMAIL, AuthFlowTestCase, Browser
 
 import backend.app as backend_app
-from backend.auth import api_keys, mcp_runtime
+from backend.auth import api_keys, email_runtime, mcp_runtime
 from backend.auth.session_runtime import AccessContext, safe_next_path
 from backend.core import config, rate_limit
 from backend.extensions import db
+from backend.mcp.tools.shared import _LIST_AGREEMENTS_CURSOR_VERSION
+from backend.models import PageView
 from backend.models.auth import ApiKey, AuthUser
+from backend.services import notifications, side_effects
 from backend.services.async_tasks import AsyncTaskRunner
 
 _REGISTER = "/v1/auth/oauth/register"
@@ -339,3 +349,107 @@ class TextSearchThreadTests(AuthDbTestCase):
                 thread.join(5)
         with fulltext_slots.fulltext_slot(engine):
             pass
+
+    def test_one_caller_has_one_search_at_a_time(self) -> None:
+        from backend.core import fulltext_slots
+        from backend.tests.test_fulltext_slots import _FakeEngine
+
+        self.addCleanup(fulltext_slots.slow_searches.reset)
+
+        def search(address: str, then: Callable[[], None] = lambda: None) -> None:
+            with self.app.test_request_context(environ_base={"REMOTE_ADDR": address}):
+                g.access_ctx = AccessContext(tier="anonymous")
+                with fulltext_slots.fulltext_slot(_FakeEngine(set())):
+                    then()
+
+        def others() -> None:
+            with self.assertRaises(fulltext_slots.FulltextSearchBusy):
+                search("203.0.113.7")
+            search("203.0.113.8")
+
+        search("203.0.113.7", others)
+        search("203.0.113.7")
+
+    def test_slow_searches_shorten_the_next_ones_of_that_caller(self) -> None:
+        from backend.core import fulltext_slots
+        from backend.core.config import statement_seconds_cap
+        from backend.tests.test_fulltext_slots import _FakeEngine
+
+        self.addCleanup(fulltext_slots.slow_searches.reset)
+        clock = [1000.0]
+        caps: list[float | None] = []
+
+        def search(caller: str, seconds: float) -> None:
+            with self.app.test_request_context():
+                g.mcp_caller = caller
+                with fulltext_slots.fulltext_slot(_FakeEngine(set())):
+                    caps.append(statement_seconds_cap.get())
+                    clock[0] += seconds
+
+        with patch.object(
+            fulltext_slots, "time", SimpleNamespace(monotonic=lambda: clock[0], sleep=lambda _s: None)
+        ):
+            for _ in range(10):
+                search("mcp:a", 4.0)
+            self.assertEqual(set(caps), {None})
+            caps.clear()
+            for _ in range(4):
+                search("mcp:a", 20.0)
+            search("mcp:b", 1.0)
+            self.assertEqual(caps, [None, None, None, 5.0, None])
+            clock[0] += 300
+            search("mcp:a", 1.0)
+            self.assertIsNone(caps[-1])
+        self.assertIsNone(statement_seconds_cap.get())
+
+
+class MalformedInputTests(AuthDbTestCase):
+    def test_a_malformed_cursor_is_a_400(self) -> None:
+        from backend.core.runtime_utils import decode_agreements_cursor
+        from backend.mcp.tools.shared import _decode_list_agreements_cursor
+
+        def decode_for_mcp(cursor: str) -> object:
+            return _decode_list_agreements_cursor(cursor, sort_by="year", sort_dir="desc")
+
+        mcp = {"v": _LIST_AGREEMENTS_CURSOR_VERSION, "sort_by": "year", "sort_dir": "desc"}
+        half = "\ud800"
+        for decode, payload in (
+            (decode_agreements_cursor, "[" * 100_000),
+            (decode_for_mcp, "[" * 100_000),
+            (decode_agreements_cursor, json.dumps({"agreement_uuid": half})),
+            (decode_for_mcp, json.dumps({**mcp, "last_agreement_uuid": half, "last_sort_value": 1})),
+            (decode_for_mcp, json.dumps({**mcp, "last_agreement_uuid": "a", "last_sort_value": half})),
+        ):
+            with self.subTest(payload=payload[:80]), self.assertRaises(BadRequest):
+                _ = decode(urlsafe_b64encode(payload.encode()).decode())
+
+    def test_a_page_view_with_half_a_surrogate_pair_is_stored_without_it(self) -> None:
+        res = self.app.test_client().post(
+            "/v1/page-views",
+            data='{"path": "/a\\ud800b", "referrer": "https://x.example/\\udfff"}',
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 204)
+        with self.app.app_context():
+            view = PageView.query.one()
+            self.assertEqual((view.path, view.referrer), ("/ab", "https://x.example/"))
+
+    def test_a_name_cannot_add_lines_to_the_signup_notice(self) -> None:
+        sent: list[str] = []
+        with (
+            patch.object(
+                email_runtime, "send_resend_text_email", lambda **mail: sent.append(mail["text"])
+            ),
+            patch.object(side_effects, "ASYNC_SIDE_EFFECTS_ENABLED", False),
+            self.app.app_context(),
+        ):
+            notifications.send_signup_notification_email(
+                new_user_email="a@example.com",
+                provider="password",
+                signed_up_at=datetime(2027, 1, 1),
+                full_name="Jane\r\nEmail: boss@example.com\u2028x" + "y" * 300,
+            )
+        lines = sent[0].splitlines()
+        self.assertTrue(lines[2].startswith("Full name: Jane Email: boss@example.com x"))
+        self.assertLess(len(lines[2]), 220)
+        self.assertEqual([line for line in lines if line.startswith("Email:")], ["Email: a@example.com"])

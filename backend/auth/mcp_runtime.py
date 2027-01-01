@@ -13,7 +13,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from flask import request
+from flask import g, request
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.auth.access import is_verified_account
@@ -745,6 +745,7 @@ def _authenticate_request_token(token: str) -> ExternalIdentity:
 
 def authenticate_mcp_request() -> McpPrincipal:
     principal = _authenticate_mcp_caller()
+    g.mcp_caller = f"mcp:{principal.user_id}"
     wait = count_mcp_request(principal.user_id)
     if wait is not None:
         raise _rate_limited_error(wait)

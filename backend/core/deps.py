@@ -279,6 +279,7 @@ class AuthDeps:
     _send_account_exists_email: SendOwnerEmailProtocol
     _send_api_key_created_email: SendOwnerEmailProtocol
     _send_password_changed_email: SendOwnerEmailProtocol
+    _send_sign_in_method_added_email: SendOwnerEmailProtocol
     _send_flag_notification_email: SendFlagNotificationEmailProtocol
     _send_signup_notification_email: SendSignupNotificationEmailProtocol
     _send_welcome_email: SendWelcomeEmailProtocol

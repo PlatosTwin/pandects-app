@@ -14,6 +14,7 @@ from email.message import Message
 from http.client import RemoteDisconnected
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
+from types import SimpleNamespace
 from unittest.mock import patch
 from typing import cast
 from sqlalchemy import text
@@ -22,6 +23,7 @@ from sqlalchemy.exc import OperationalError
 from backend.tests.support.app_case import AuthDbTestCase, MainDbTestCase
 from backend.tests.support.assertions import assert_error
 from backend.tests.support.fake_zitadel import state_of
+from backend.tests.support.linked_account import link_pending_account, user_lookup_answer
 from backend.app import create_test_app
 from backend.extensions import db
 from backend.auth.access import user_id_is_verified
@@ -2500,6 +2502,15 @@ class AuthFlowTests(AuthDbTestCase):
         ):
             self.assertEqual(headers, {"Authorization": "Bearer test-zitadel-api-token"})
             self.assertIsNone(data)
+            if method == "GET":
+                self.assertTrue(url.endswith("/v2/users/zitadel-unverified-reset-user"), url)
+                return {
+                    "user": {
+                        "human": {
+                            "email": {"email": "unverified-reset@example.com", "isVerified": False}
+                        }
+                    }
+                }
             if url == "https://pandects-test-zitadel.example.com/v2/users/zitadel-unverified-reset-user/password_reset":
                 self.assertEqual(method, "POST")
                 self.assertIsInstance(json_body, dict)
@@ -2851,7 +2862,7 @@ class AuthFlowTests(AuthDbTestCase):
 
         self.assertEqual(res.status_code, 409)
         self.assertEqual(res.get_json(), {"error": "conflict", "message": "Code is invalid."})
-        self.assertEqual(len(calls), 1)
+        self.assertEqual([method for _url, method in calls], ["GET", "POST"])
         with self.app.app_context():
             self.assertIsNone(AuthUser.query.filter_by(email="bad-code@example.com").first())
 
@@ -2968,7 +2979,8 @@ class AuthFlowTests(AuthDbTestCase):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
         client = self.app.test_client()
-
+        with self.app.app_context():
+            link_pending_account("zitadel-reset-user", issuer=os.environ["MCP_OIDC_ISSUER"])
 
         def _fake_oauth_fetch_json(
             url: str,
@@ -2980,6 +2992,8 @@ class AuthFlowTests(AuthDbTestCase):
         ):
             self.assertEqual(headers, {"Authorization": "Bearer test-zitadel-api-token"})
             self.assertIsNone(data)
+            if method == "GET" and (found := user_lookup_answer(url)) is not None:
+                return found
             self.assertEqual(url, "https://pandects-test-zitadel.example.com/v2/users/zitadel-reset-user/password")
             self.assertEqual(method, "POST")
             self.assertEqual(
@@ -3923,10 +3937,24 @@ class AuthFlowTests(AuthDbTestCase):
                         )
                     )
                     db.session.commit()
-                fake_fetch, _calls = self._verify_confirm_fake_fetch(subject=subject, email=email)
-                with patch.object(backend_app, "_oauth_fetch_json", fake_fetch):
-                    res = self.app.test_client().post(
-                        "/v1/auth/email/verify/confirm", json={"user_id": subject, "code": "123456"}
+                identity = SimpleNamespace(
+                    issuer=os.environ["MCP_OIDC_ISSUER"],
+                    subject=subject,
+                    claims={"email": email, "email_verified": True},
+                )
+                client = self.app.test_client()
+                start = client.get("/v1/auth/zitadel/start").get_json()["authorize_url"]
+                state = parse_qs(urlparse(start).query)["state"][0]
+                with (
+                    patch.object(
+                        backend_app, "_oauth_fetch_json", lambda *_a, **_k: {"access_token": "token"}
+                    ),
+                    patch.object(
+                        backend_app, "_authenticate_external_identity", lambda **_kwargs: identity
+                    ),
+                ):
+                    res = client.post(
+                        "/v1/auth/zitadel/complete", json={"code": "code", "state": state}
                     )
                 self.assertEqual(res.status_code, 200, res.get_json())
                 payload = res.get_json()
@@ -4979,8 +5007,19 @@ class AuthFlowTests(AuthDbTestCase):
             with self.subTest(origin=origin):
                 res = client.get("/v1/auth/csrf", headers={"Origin": origin})
                 self.assertEqual(res.status_code, 200)
-                self.assertEqual(res.headers.get("Access-Control-Allow-Credentials"), "true")
                 self.assertEqual(res.headers.get("Access-Control-Allow-Origin"), origin)
+                # The docs never get the session of a signed-in visitor.
+                self.assertNotIn("Access-Control-Allow-Credentials", res.headers)
+                preflight = client.options(
+                    "/v1/auth/api-keys",
+                    headers={
+                        "Origin": origin,
+                        "Access-Control-Request-Method": "POST",
+                        "Access-Control-Request-Headers": "x-api-key",
+                    },
+                )
+                self.assertEqual(preflight.headers.get("Access-Control-Allow-Origin"), origin)
+                self.assertNotIn("Access-Control-Allow-Credentials", preflight.headers)
 
     def test_cors_docs_origin_allowed_even_when_cors_origins_env_set(self):
         # Regression: when CORS_ORIGINS is set in production (e.g. to restrict
@@ -5676,11 +5715,13 @@ class AuthFlowTests(AuthDbTestCase):
         os.environ["FLY_APP_NAME"] = "pandects-test"
         os.environ["TURNSTILE_ENABLED"] = "0"
         client = self.app.test_client()
+        os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
         try:
-            res = client.post(
-                "/v1/auth/password-reset/request",
-                json={"email": "no-such-account@example.com"},
-            )
+            with patch.object(backend_app, "_oauth_fetch_json", lambda *_a, **_k: {"result": []}):
+                res = client.post(
+                    "/v1/auth/password-reset/request",
+                    json={"email": "no-such-account@example.com"},
+                )
         finally:
             os.environ.pop("FLY_APP_NAME", None)
             os.environ["TURNSTILE_ENABLED"] = "0"

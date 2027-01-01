@@ -32,8 +32,11 @@ _MAX_REFERRER_LENGTH = 512
 
 def _clean_display_string(value: str) -> str:
     """Drop control characters (NUL breaks the Postgres insert; the rest are
-    log/terminal-injection noise)."""
-    return "".join(ch for ch in value if ord(ch) >= 32).strip()
+    log/terminal-injection noise) and halves of surrogate pairs, which cannot be
+    encoded."""
+    return "".join(
+        ch for ch in value if ord(ch) >= 32 and not 0xD800 <= ord(ch) <= 0xDFFF
+    ).strip()
 
 
 def register_telemetry_routes() -> Blueprint:

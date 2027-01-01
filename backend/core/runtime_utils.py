@@ -266,13 +266,17 @@ def decode_agreements_cursor(cursor_raw: str | None) -> str | None:
     try:
         decoded_bytes = base64.urlsafe_b64decode(padded.encode("ascii"))
         decoded_obj = cast(object, json.loads(decoded_bytes.decode("utf-8")))
-    except (binascii.Error, ValueError, UnicodeDecodeError, json.JSONDecodeError):
+    except (binascii.Error, ValueError, UnicodeDecodeError, json.JSONDecodeError, RecursionError):
         abort(400, description="Invalid cursor.")
     if not isinstance(decoded_obj, dict):
         abort(400, description="Invalid cursor.")
     decoded_dict = cast(dict[str, object], decoded_obj)
     agreement_uuid = decoded_dict.get("agreement_uuid")
-    if not isinstance(agreement_uuid, str) or not agreement_uuid.strip():
+    if (
+        not isinstance(agreement_uuid, str)
+        or not agreement_uuid.strip()
+        or STORABLE_TEXT_RE.match(agreement_uuid) is None
+    ):
         abort(400, description="Invalid cursor.")
     return agreement_uuid
 

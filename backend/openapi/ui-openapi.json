@@ -8907,10 +8907,12 @@
           },
           "first_name": {
             "type": "string",
+            "maxLength": 200,
             "nullable": true
           },
           "last_name": {
             "type": "string",
+            "maxLength": 200,
             "nullable": true
           },
           "next": {

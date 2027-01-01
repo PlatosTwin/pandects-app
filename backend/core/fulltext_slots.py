@@ -16,6 +16,10 @@ Apart from that, each process lets only ``FULLTEXT_SEARCHES_PER_PROCESS`` of its
 threads search or wait for a slot. More searches answer busy at once, so that a
 burst of them leaves threads free for every other request.
 
+One caller must not keep the slot from everyone else. A caller (an account, or an
+address for signed-out people) has one text search at a time in each process, and
+``_SlowSearches`` shortens the searches of a caller who had many slow ones.
+
 ``fulltext_slot()`` takes one of ``FULLTEXT_SEARCH_SLOTS`` MariaDB named locks
 (``GET_LOCK``) on a dedicated connection and holds it through the last text query.
 A named lock belongs to its connection, so it is released when the block exits
@@ -36,13 +40,16 @@ import os
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Lock
 from typing import Any
 
-from flask import current_app, has_app_context
+from flask import current_app, g, has_app_context, has_request_context
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.exceptions import ServiceUnavailable
+
+from backend.core.config import statement_seconds_cap
+from backend.core.rate_limit import rate_limit_key
 
 # db/fly.toml sizes the production database's memory for this many FULLTEXT
 # queries at once; backend/tests/test_db_memory_budget.py checks the sum. It was
@@ -77,6 +84,77 @@ class FulltextSearchBusy(ServiceUnavailable):
         return [*super().get_headers(environ, scope), ("Retry-After", "5")]
 
 
+class _SlowSearches:
+    """The time that each caller's searches held the slot beyond ``QUICK_SECONDS``.
+
+    Past ``ALLOWED_SECONDS`` in ``WINDOW_SECONDS``, each statement of the caller's
+    searches stops after ``QUICK_SECONDS``. Common words then get the usual advice to
+    narrow the search, ordinary searches still work, and the slot comes free within
+    the time that other callers wait for it. People who share an address share the
+    time, so a limit on the searches themselves would stop a whole class.
+    """
+
+    QUICK_SECONDS = 5.0
+    ALLOWED_SECONDS = 45.0
+    WINDOW_SECONDS = 300.0
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._searching: set[str] = set()
+        # caller -> (start of the window, seconds)
+        self._used: dict[str, tuple[float, float]] = {}
+
+    def start(self, caller: str) -> bool:
+        with self._lock:
+            if caller in self._searching:
+                return False
+            self._searching.add(caller)
+            return True
+
+    def finish(self, caller: str) -> None:
+        with self._lock:
+            self._searching.discard(caller)
+
+    def is_slow_caller(self, caller: str) -> bool:
+        now = time.monotonic()
+        with self._lock:
+            since, seconds = self._used.get(caller, (now, 0.0))
+        return seconds >= self.ALLOWED_SECONDS and now - since < self.WINDOW_SECONDS
+
+    def record(self, caller: str, held_seconds: float) -> None:
+        slow = held_seconds - self.QUICK_SECONDS
+        if slow <= 0:
+            return
+        now = time.monotonic()
+        with self._lock:
+            # Each entry took more than QUICK_SECONDS in the one slot, so few are live.
+            self._used = {
+                key: entry for key, entry in self._used.items() if now - entry[0] < self.WINDOW_SECONDS
+            }
+            since, seconds = self._used.get(caller, (now, 0.0))
+            self._used[caller] = (since, seconds + slow)
+
+    def reset(self) -> None:
+        with self._lock:
+            self._searching.clear()
+            self._used.clear()
+
+
+slow_searches = _SlowSearches()
+
+
+def _current_caller() -> str | None:
+    """The account or the address of this request, or None outside a request."""
+    if not has_request_context():
+        return None
+    # MCP apps of many people share an address, so mcp_runtime names the account.
+    account = g.get("mcp_caller")
+    if isinstance(account, str):
+        return account
+    ctx = g.get("access_ctx")
+    return None if ctx is None else rate_limit_key(ctx)[0]
+
+
 def _slot_names(schema: str) -> list[str]:
     # Named locks are server-wide; the schema keeps two databases on one server apart.
     return [f"pandects:{schema}:fulltext:{index}" for index in range(FULLTEXT_SEARCH_SLOTS)]
@@ -99,13 +177,37 @@ def fulltext_slot(engine: Any) -> Iterator[None]:
     if engine.dialect.name not in {"mysql", "mariadb"}:
         yield
         return
-    if not _process_searches.acquire(blocking=False):
+    caller = _current_caller()
+    if caller is not None and not slow_searches.start(caller):
         raise FulltextSearchBusy()
     try:
-        with _server_slot(engine):
-            yield
+        if not _process_searches.acquire(blocking=False):
+            raise FulltextSearchBusy()
+        try:
+            with _server_slot(engine):
+                if caller is None:
+                    yield
+                else:
+                    with _counted_search(caller):
+                        yield
+        finally:
+            _process_searches.release()
     finally:
-        _process_searches.release()
+        if caller is not None:
+            slow_searches.finish(caller)
+
+
+@contextmanager
+def _counted_search(caller: str) -> Iterator[None]:
+    """Time a search that holds the slot, with short statements for a slow caller."""
+    cap = slow_searches.QUICK_SECONDS if slow_searches.is_slow_caller(caller) else None
+    token = statement_seconds_cap.set(cap)
+    started = time.monotonic()
+    try:
+        yield
+    finally:
+        statement_seconds_cap.reset(token)
+        slow_searches.record(caller, time.monotonic() - started)
 
 
 @contextmanager
@@ -139,4 +241,5 @@ __all__ = [
     "FULLTEXT_SEARCH_SLOTS",
     "FulltextSearchBusy",
     "fulltext_slot",
+    "slow_searches",
 ]

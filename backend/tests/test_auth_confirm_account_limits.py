@@ -27,12 +27,15 @@ from werkzeug.exceptions import (
     Unauthorized,
 )
 
+from backend.tests.support.linked_account import link_pending_account, user_lookup_answer
+
 if TYPE_CHECKING:
     from flask import Flask
 
 _ZITADEL_ISSUER = "https://pandects-test-zitadel.example.com"
 _USER_ID = "312345678901234567"
 _OTHER_USER_ID = "398765432109876543"
+_UNKNOWN_USER_ID = "412345678901234567"
 _RESET_PATH = "/v1/auth/password-reset/confirm"
 _VERIFY_PATH = "/v1/auth/email/verify/confirm"
 _BLOCKED_BODY = {
@@ -93,6 +96,8 @@ class ConfirmAccountLimitTests(unittest.TestCase):
             )
             with cls.app.app_context():
                 db.create_all(bind_key="auth")
+                for user_id in (_USER_ID, _OTHER_USER_ID):
+                    link_pending_account(user_id, issuer=_ZITADEL_ISSUER)
         cls.addClassCleanup(cls._dispose_engines)
 
     @classmethod
@@ -123,12 +128,19 @@ class ConfirmAccountLimitTests(unittest.TestCase):
         *,
         ip: str | None = None,
     ) -> tuple[int, list[str], dict[str, object] | None, str | None]:
-        """POST once; return (status, provider URLs called, JSON body, Retry-After)."""
+        """POST once; return (status, provider URLs called, JSON body, Retry-After).
+
+        Reads of a provider user get an answer and do not count as calls.
+        """
         import backend.app as backend_app
 
         calls: list[str] = []
 
-        def _recording_provider(url: str, **_kwargs: object) -> dict[str, object]:
+        def _recording_provider(
+            url: str, *, method: str | None = None, **_kwargs: object
+        ) -> dict[str, object]:
+            if method == "GET" and (found := user_lookup_answer(url)) is not None:
+                return found
             calls.append(url)
             return provider(url)
 
@@ -190,10 +202,21 @@ class ConfirmAccountLimitTests(unittest.TestCase):
         self._assert_blocked(_VERIFY_PATH, _USER_ID)
 
     def test_unknown_user_id_is_blocked_the_same_way(self) -> None:
-        # A block must not reveal whether the id exists, so "user not found"
-        # from the provider counts like a wrong code and ends in the same body.
-        self._fail_until_limit(_RESET_PATH, _OTHER_USER_ID, NotFound("User could not be found."), 404)
-        self._assert_blocked(_RESET_PATH, _OTHER_USER_ID)
+        # A block must not reveal whether the id exists, so an unknown one
+        # counts like a wrong code and ends in the same body.
+        from backend.core.rate_limit import ACCOUNT_LOGIN_FAILURE_LIMIT
+
+        self._fail_until_limit(_VERIFY_PATH, _UNKNOWN_USER_ID, NotFound("Not found."), 400)
+        self._assert_blocked(_VERIFY_PATH, _UNKNOWN_USER_ID)
+
+        # Pandects sends reset links only for linked users, so the provider is not asked.
+        unlinked = "512345678901234567"
+        for _ in range(ACCOUNT_LOGIN_FAILURE_LIMIT):
+            status, calls, _payload, _retry = self._post(
+                _RESET_PATH, unlinked, _raise(AssertionError("the provider was asked"))
+            )
+            self.assertEqual((status, calls), (400, []))
+        self._assert_blocked(_RESET_PATH, unlinked)
 
     def test_accepted_code_clears_the_count(self) -> None:
         from backend.core.rate_limit import ACCOUNT_LOGIN_FAILURE_LIMIT
@@ -209,7 +232,7 @@ class ConfirmAccountLimitTests(unittest.TestCase):
             _RESET_PATH: lambda _url: {"details": {}},
             _VERIFY_PATH: _verify_ok_then_provider_down,
         }
-        expected_status = {_RESET_PATH: 200, _VERIFY_PATH: 502}
+        expected_status = {_RESET_PATH: 200, _VERIFY_PATH: 503}
         for path in (_RESET_PATH, _VERIFY_PATH):
             with self.subTest(path=path):
                 for _ in range(ACCOUNT_LOGIN_FAILURE_LIMIT - 1):
@@ -301,6 +324,8 @@ class ConfirmAccountLimitTests(unittest.TestCase):
         urls: list[str] = []
 
         def _http_error(req: Request, **_kwargs: object) -> bytes:
+            if req.get_method() == "GET" and (found := user_lookup_answer(req.full_url)) is not None:
+                return json.dumps(found).encode("utf-8")
             urls.append(req.full_url)
             body = json.dumps({"code": 3, "message": message}).encode("utf-8")
             raise HTTPError(req.full_url, status, "error", Message(), io.BytesIO(body))

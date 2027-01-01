@@ -42,7 +42,7 @@ from backend.services.taxonomy_service import (
 )
 from backend.routes.deps import AgreementsDeps, ReferenceDataDeps
 from backend.models.main_db import agreement_latest_xml_join_condition
-from backend.core.runtime_utils import to_int
+from backend.core.runtime_utils import STORABLE_TEXT_RE, to_int
 
 
 class AgentVisibleBadRequest(BadRequest):
@@ -156,7 +156,7 @@ def _decode_list_agreements_cursor(
     try:
         decoded_bytes = base64.urlsafe_b64decode(padded.encode("ascii"))
         decoded_obj = cast(object, json.loads(decoded_bytes.decode("utf-8")))
-    except (binascii.Error, ValueError, UnicodeDecodeError, json.JSONDecodeError):
+    except (binascii.Error, ValueError, UnicodeDecodeError, json.JSONDecodeError, RecursionError):
         _abort_invalid_argument(
             "Invalid cursor: could not decode. Restart pagination by omitting cursor."
         )
@@ -173,6 +173,7 @@ def _decode_list_agreements_cursor(
         or not isinstance(cursor_sort_dir, str)
         or not isinstance(last_agreement_uuid, str)
         or not last_agreement_uuid
+        or STORABLE_TEXT_RE.match(last_agreement_uuid) is None
         or "last_sort_value" not in decoded_dict
     ):
         _abort_invalid_argument("Invalid cursor. Restart pagination by omitting cursor.")
@@ -182,7 +183,10 @@ def _decode_list_agreements_cursor(
             f"but this request specified sort_by={sort_by!r}/sort_dir={sort_dir!r}. "
             "Restart pagination without a cursor when changing sort settings."
         )
-    return decoded_dict.get("last_sort_value"), last_agreement_uuid
+    last_sort_value = decoded_dict.get("last_sort_value")
+    if isinstance(last_sort_value, str) and STORABLE_TEXT_RE.match(last_sort_value) is None:
+        _abort_invalid_argument("Invalid cursor. Restart pagination by omitting cursor.")
+    return last_sort_value, last_agreement_uuid
 
 
 def _keyset_pagination_filter(

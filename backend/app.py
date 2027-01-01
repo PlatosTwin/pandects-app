@@ -233,6 +233,7 @@ _send_welcome_email = _notifications.send_welcome_email
 _send_account_exists_email = _notifications.send_account_exists_email
 _send_api_key_created_email = _notifications.send_api_key_created_email
 _send_password_changed_email = _notifications.send_password_changed_email
+_send_sign_in_method_added_email = _notifications.send_sign_in_method_added_email
 _send_flag_notification_email = _notifications.send_flag_notification_email
 _is_agreement_section_eligible = _notifications.is_agreement_section_eligible
 
@@ -450,6 +451,7 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         _send_account_exists_email=_send_account_exists_email,
         _send_api_key_created_email=_send_api_key_created_email,
         _send_password_changed_email=_send_password_changed_email,
+        _send_sign_in_method_added_email=_send_sign_in_method_added_email,
         _set_auth_cookies=_set_auth_cookies,
         _set_csrf_cookie=_set_csrf_cookie,
         _status_response=_status_response,
