@@ -3,8 +3,8 @@
 alembic==1.20.1
 apispec==6.10.1
 blinker==1.9.0
-boto3==1.45.6
-botocore==1.45.6
+boto3==1.45.9
+botocore==1.45.9
 cffi==2.1.1
 click==8.5.1
 cryptography==51.0.1
@@ -26,7 +26,7 @@ pycparser==3.12
 PyJWT==2.15.1
 PyMySQL==1.2.4
 python-dateutil==4.0.0
-python-dotenv==1.2.4
+python-dotenv==1.2.5
 PyYAML==6.0.5
 s3transfer==0.19.5
 SQLAlchemy==2.1.10
