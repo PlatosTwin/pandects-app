@@ -6,7 +6,6 @@ from backend.tests.support import env as env  # noqa: F401  (installs the env gu
 
 import os
 import unittest
-from hashlib import sha1
 from unittest.mock import patch
 from urllib.error import URLError
 from urllib.request import Request
@@ -18,12 +17,11 @@ from backend.auth import leaked_passwords
 from backend.tests.support.auth_flow_case import EMAIL, AuthFlowTestCase, Browser
 
 _LEAKED = "password123"
+# The SHA-1 of it, as the service splits it: the part that is sent, and the rest.
+_HASH_START = "CBFDA"
+_HASH_REST = "C6008F9CAB4083784CBD1874F76618D2A97"
 _GOOD = "a-long-and-unusual-password-1"
 _MESSAGE = "This password was in a data leak at another site. Choose a different one."
-
-
-def _digest(password: str) -> str:
-    return sha1(password.encode(), usedforsecurity=False).hexdigest().upper()
 
 
 class _LeakList:
@@ -40,9 +38,8 @@ class _LeakList:
         if self.error is not None:
             raise self.error
         lines = ["0" * 35 + ":4"]
-        digest = _digest(_LEAKED)
-        if req.full_url.endswith(digest[:5]):
-            lines.append(f"{digest[5:]}:{self.count}")
+        if req.full_url.endswith(_HASH_START):
+            lines.append(f"{_HASH_REST}:{self.count}")
         return "\r\n".join(lines).encode()
 
 
@@ -60,9 +57,7 @@ class LeakedPasswordCheckTests(unittest.TestCase):
 
         self.assertEqual(refused.exception.description, _MESSAGE)
         (req,) = self.leaks.requests
-        self.assertEqual(
-            req.full_url, f"https://api.pwnedpasswords.com/range/{_digest(_LEAKED)[:5]}"
-        )
+        self.assertEqual(req.full_url, f"https://api.pwnedpasswords.com/range/{_HASH_START}")
         self.assertIsNone(req.data)
         self.assertEqual(req.get_header("Add-padding"), "true")
 
@@ -80,7 +75,7 @@ class LeakedPasswordCheckTests(unittest.TestCase):
         with self.assertLogs(self.app.logger, "WARNING") as logs:
             leaked_passwords.refuse_leaked_password(_LEAKED)
         self.assertIn("leaked_password_check_failed", logs.output[0])
-        self.assertNotIn(_digest(_LEAKED)[:5], logs.output[0])
+        self.assertNotIn(_HASH_START, logs.output[0])
 
     def test_when_the_check_runs(self) -> None:
         for setting, on_fly, runs in (
