@@ -25,7 +25,7 @@ def small_app() -> Flask:
     request_body.BODY_SECONDS = float(os.environ.get("TEST_BODY_SECONDS", "10"))
     app = Flask(__name__)
     _ = app.before_request(request_body.read_request_body)
-    _ = app.add_url_rule("/", "echo", lambda: request.get_data(), methods=["GET", "POST"])
+    _ = app.add_url_rule("/", "size", lambda: str(len(request.get_data())), methods=["GET", "POST"])
     return app
 
 
