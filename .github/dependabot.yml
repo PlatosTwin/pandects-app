@@ -75,6 +75,20 @@ updates:
       - dependency-name: "datasketch"
         update-types: ["version-update:semver-major"]
 
+  # The base images. The Node and Python lines set only a major version, so
+  # those get their fixes at each build.
+  - package-ecosystem: "docker"
+    directories: ["/frontend", "/docs"]
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    groups:
+      docker-minor-patch:
+        update-types: ["minor", "patch"]
+    ignore:
+      # Node moves together with .nvmrc and the engines in package.json.
+      - dependency-name: "node"
+
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
