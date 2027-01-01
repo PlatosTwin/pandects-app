@@ -21,6 +21,7 @@ from sqlalchemy.exc import OperationalError
 
 from backend.tests.support.app_case import AuthDbTestCase, MainDbTestCase
 from backend.tests.support.assertions import assert_error
+from backend.tests.support.fake_zitadel import state_of
 from backend.app import create_test_app
 from backend.extensions import db
 from backend.auth.access import user_id_is_verified
@@ -112,6 +113,8 @@ class FlagEligibilityTests(MainDbTestCase):
 
 
 class AuthFlowTests(AuthDbTestCase):
+    google_state: str = ""
+
     @classmethod
     @contextmanager
     def _test_env(cls) -> Generator[None]:
@@ -894,16 +897,16 @@ class AuthFlowTests(AuthDbTestCase):
             self.assertIsNone(data)
             if url == "https://pandects-test-zitadel.example.com/v2/idp_intents":
                 self.assertEqual(method, "POST")
+                assert json_body is not None
+                callback = f"http://localhost:8080/auth/zitadel/callback?state={state_of(json_body)}"
                 self.assertEqual(
                     json_body,
                     {
                         "idpId": "google-idp-123",
-                        "urls": {
-                            "successUrl": "http://localhost:8080/auth/zitadel/callback",
-                            "failureUrl": "http://localhost:8080/auth/zitadel/callback",
-                        },
+                        "urls": {"successUrl": callback, "failureUrl": callback},
                     },
                 )
+                self.google_state = state_of(json_body)
                 return {"authUrl": "https://accounts.google.com/o/oauth2/v2/auth?client_id=test"}
             if url == "https://pandects-test-zitadel.example.com/v2/users/zitadel-user-google-123":
                 self.assertEqual(method, "GET")
@@ -957,6 +960,7 @@ class AuthFlowTests(AuthDbTestCase):
             json={
                 "intent_id": "intent-123",
                 "intent_token": "intent-token-123",
+                "state": self.google_state,
                 "user_id": "zitadel-user-google-123",
             },
         )
@@ -1013,6 +1017,7 @@ class AuthFlowTests(AuthDbTestCase):
             self.assertIsNone(data)
             if url == "https://pandects-test-zitadel.example.com/v2/idp_intents":
                 self.assertEqual(method, "POST")
+                self.google_state = state_of(json_body)
                 return {"authUrl": "https://accounts.google.com/o/oauth2/v2/auth?client_id=test"}
             if url == "https://pandects-test-zitadel.example.com/v2/idp_intents/intent-123":
                 self.assertEqual(method, "POST")
@@ -1051,7 +1056,11 @@ class AuthFlowTests(AuthDbTestCase):
 
             res = client.post(
                 "/v1/auth/zitadel/complete",
-                json={"intent_id": "intent-123", "intent_token": "intent-token-123"},
+                json={
+                    "intent_id": "intent-123",
+                    "intent_token": "intent-token-123",
+                    "state": self.google_state,
+                },
             )
             self.assertEqual(res.status_code, 200)
             payload = res.get_json()
@@ -1100,6 +1109,7 @@ class AuthFlowTests(AuthDbTestCase):
             method: str | None = None,
         ):
             if url == "https://pandects-test-zitadel.example.com/v2/idp_intents":
+                self.google_state = state_of(json_body)
                 return {"authUrl": "https://accounts.google.com/o/oauth2/v2/auth?client_id=test"}
             if url == "https://pandects-test-zitadel.example.com/v2/idp_intents/intent-123":
                 retrieved_intent["value"] = True
@@ -1129,6 +1139,7 @@ class AuthFlowTests(AuthDbTestCase):
             json={
                 "intent_id": "intent-123",
                 "intent_token": "intent-token-123",
+                "state": self.google_state,
                 "user_id": "zitadel-user-linked-123",
             },
         )
@@ -1189,6 +1200,7 @@ class AuthFlowTests(AuthDbTestCase):
             self.assertEqual(headers, {"Authorization": "Bearer test-zitadel-api-token"})
             self.assertIsNone(data)
             if url == "https://pandects-test-zitadel.example.com/v2/idp_intents":
+                self.google_state = state_of(json_body)
                 return {"authUrl": "https://accounts.google.com/o/oauth2/v2/auth?client_id=test"}
             if url == "https://pandects-test-zitadel.example.com/v2/idp_intents/intent-123":
                 self.assertEqual(method, "POST")
@@ -1250,6 +1262,7 @@ class AuthFlowTests(AuthDbTestCase):
             json={
                 "intent_id": "intent-123",
                 "intent_token": "intent-token-123",
+                "state": self.google_state,
             },
         )
 
@@ -1336,6 +1349,7 @@ class AuthFlowTests(AuthDbTestCase):
                 if json_body is None:
                     self.fail("Expected IDP intent request JSON.")
                 self.assertEqual(json_body["idpId"], "google-idp-123")
+                self.google_state = state_of(json_body)
                 return {"authUrl": "https://accounts.google.com/o/oauth2/v2/auth?client_id=test"}
             self.fail(f"Unexpected ZITADEL request: {url}")
 

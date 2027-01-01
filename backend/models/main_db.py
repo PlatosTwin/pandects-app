@@ -947,7 +947,7 @@ def _expansion_key(standard_ids_key: tuple[str, ...]) -> tuple[object, ...]:
     return (*database_cache_scope(), standard_ids_key)
 
 
-@ttl_cached(TAXONOMY_TTL_SECONDS, key=_expansion_key, max_keys=512, require_dump=True)
+@ttl_cached(TAXONOMY_TTL_SECONDS, key=_expansion_key, max_keys=256, require_dump=True)
 def expand_taxonomy_standard_ids_cached(standard_ids_key: tuple[str, ...]) -> tuple[str, ...]:
     if not standard_ids_key:
         return ()
@@ -1036,7 +1036,7 @@ def expand_tax_clause_taxonomy_standard_ids(standard_ids: list[str]) -> list[str
     )
 
 
-@ttl_cached(TAXONOMY_TTL_SECONDS, key=_expansion_key, max_keys=512, require_dump=True)
+@ttl_cached(TAXONOMY_TTL_SECONDS, key=_expansion_key, max_keys=256, require_dump=True)
 def expand_tax_clause_taxonomy_standard_ids_cached(
     standard_ids_key: tuple[str, ...],
 ) -> tuple[str, ...]:

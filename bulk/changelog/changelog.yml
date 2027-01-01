@@ -1094,6 +1094,29 @@ unreleased:
     text of the agreement, or no saved copy when the source was not saved and the quote was not
     checked.
   tables: [agreements]
+- type: api
+  severity: notable
+  summary: 'GET /v1/agreements and the MCP list_agreements return at most 10 agreements per page with include_xml=true.'
+  details: >
+    A larger page_size is reduced to 10, and page_size in the response shows it. Code that
+    follows next_cursor while has_next is true still gets every agreement. Without include_xml
+    the limit is still 100.
+  migration: 'Follow next_cursor until has_next is false. Do not assume 100 results per page.'
+- type: api
+  severity: notable
+  summary: 'All API keys of one account now share one request limit.'
+  details: >
+    Each key used to have its own limit. The limits per minute are unchanged. Without a key,
+    addresses in the same IPv6 /64 network share one limit. An ID filter longer than 128
+    characters is now an error.
+- type: mcp
+  severity: notable
+  summary: 'MCP requests have a limit per account, and very large arguments are refused.'
+  details: >
+    An account can send about 300 requests per minute. Above that, the answer is HTTP 429 with
+    a Retry-After header. A list argument takes up to 500 values. focus_terms and
+    snippet_focus_terms take up to 20 terms of 200 characters each, and the concept of
+    suggest_clause_families takes up to 300 characters.
 
 releases:
 - version: '2026-12-26'

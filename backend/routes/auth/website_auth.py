@@ -1200,6 +1200,13 @@ class WebsiteAuthService:
                 # This takes the lock, so it comes before any write to the user. A write
                 # takes a weaker lock, and raising that one can deadlock with a sign-in.
                 self._sign_out_and_disconnect_apps(user=user, now=deps._utc_now())
+                # Whoever had the old password can have linked an identity of their own,
+                # which would still sign in. An identity with the account's verified
+                # email links again at its next sign-in.
+                deps.AuthExternalSubject.query.filter(
+                    deps.AuthExternalSubject.user_id == user.id,
+                    deps.AuthExternalSubject.subject != user_id,
+                ).delete(synchronize_session=False)
                 # An old local password would still sign in and move to the provider.
                 user.password_hash = None
                 deps._record_signon_event(

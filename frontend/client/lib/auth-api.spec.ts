@@ -196,11 +196,12 @@ const CASES: Case[] = [
       a.completeZitadelWebsiteAuth({
         intent_id: "i",
         intent_token: "t",
+        state: "s",
         user_id: "u",
       }),
     url: "v1/auth/zitadel/complete",
     method: "POST",
-    body: { intent_id: "i", intent_token: "t", user_id: "u" },
+    body: { intent_id: "i", intent_token: "t", state: "s", user_id: "u" },
   },
   {
     name: "finalizeZitadelWebsiteAuth",

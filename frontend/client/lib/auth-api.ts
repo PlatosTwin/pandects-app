@@ -127,7 +127,7 @@ type ZitadelCompleteBody = Schemas["AuthZitadelCompleteBody"];
 export type ZitadelCompletePayload =
   | Required<Pick<ZitadelCompleteBody, "code" | "state">>
   | (Required<Pick<ZitadelCompleteBody, "intent_id" | "intent_token">> &
-      Pick<ZitadelCompleteBody, "user_id">);
+      Pick<ZitadelCompleteBody, "state" | "user_id">);
 
 export async function completeZitadelWebsiteAuth(payload: ZitadelCompletePayload) {
   return apiPost<WebsiteAuthResult | McpTokenResult>("v1/auth/zitadel/complete", payload);

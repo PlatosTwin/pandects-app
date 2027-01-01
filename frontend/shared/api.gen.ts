@@ -2798,7 +2798,7 @@ export interface operations {
                 cursor?: string | null;
                 /** @description Maximum number of agreements to return. */
                 page_size?: number;
-                /** @description When true, include full agreement XML for each result. */
+                /** @description When true, include full agreement XML for each result, with at most 10 results per page. */
                 include_xml?: boolean;
                 /** @description Filing year. Repeat the query key for multiple values, such as `year=2022&year=2023`. */
                 year?: number[];

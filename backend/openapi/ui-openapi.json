@@ -729,7 +729,7 @@
           {
             "in": "query",
             "name": "include_xml",
-            "description": "When true, include full agreement XML for each result.",
+            "description": "When true, include full agreement XML for each result, with at most 10 results per page.",
             "schema": {
               "type": "boolean",
               "default": false
@@ -9797,6 +9797,7 @@
           },
           "note": {
             "type": "string",
+            "maxLength": 10000,
             "nullable": true
           },
           "context": {
@@ -9920,6 +9921,7 @@
         "properties": {
           "agreement_uuids": {
             "type": "array",
+            "maxItems": 5000,
             "items": {
               "type": "string"
             }
@@ -9983,6 +9985,7 @@
         "properties": {
           "section_uuids": {
             "type": "array",
+            "maxItems": 5000,
             "items": {
               "type": "string"
             }
@@ -10060,6 +10063,7 @@
         "properties": {
           "note": {
             "type": "string",
+            "maxLength": 10000,
             "nullable": true
           },
           "base_note": {
@@ -10131,6 +10135,7 @@
         "properties": {
           "favorite_ids": {
             "type": "array",
+            "maxItems": 5000,
             "items": {
               "type": "string"
             }
@@ -10173,12 +10178,14 @@
         "properties": {
           "favorite_ids": {
             "type": "array",
+            "maxItems": 5000,
             "items": {
               "type": "string"
             }
           },
           "project_ids": {
             "type": "array",
+            "maxItems": 20,
             "items": {
               "type": "string"
             }
@@ -10221,12 +10228,14 @@
         "properties": {
           "favorite_ids": {
             "type": "array",
+            "maxItems": 5000,
             "items": {
               "type": "string"
             }
           },
           "tag_ids": {
             "type": "array",
+            "maxItems": 20,
             "items": {
               "type": "string"
             }
@@ -10308,6 +10317,7 @@
         "properties": {
           "tag_ids": {
             "type": "array",
+            "maxItems": 5000,
             "items": {
               "type": "string"
             }
@@ -10323,6 +10333,7 @@
         "properties": {
           "project_ids": {
             "type": "array",
+            "maxItems": 5000,
             "items": {
               "type": "string"
             }

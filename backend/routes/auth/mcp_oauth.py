@@ -41,7 +41,7 @@ from backend.auth.mcp_runtime import mcp_resource_url
 from backend.auth.mcp_scopes import mcp_supported_scopes
 from backend.auth import identity_links
 from backend.core.errors import oauth_error
-from backend.core.runtime_utils import utc_now
+from backend.core.runtime_utils import constant_time_equal, utc_now
 from backend.routes.auth.cookies import _clear_oauth_authorize_cookie
 from backend.routes.auth.website_auth import TERMS_PROVIDER_SESSION, no_store, set_terms_prompt_cookie
 from backend.routes.auth.zitadel_config import _build_pkce_challenge
@@ -53,6 +53,10 @@ _OAUTH_LOOPBACK_REDIRECT_HOSTS = {"localhost", "127.0.0.1", "::1"}
 # in this long — keeps the table from accumulating abandoned/spammed entries.
 _DCR_UNUSED_GRACE_HOURS = 24
 _DCR_INACTIVE_DAYS = 90
+# Anyone can register a client, and its redirect URIs are stored and shown on
+# the consent screen. Real clients register a few short ones.
+_DCR_MAX_REDIRECT_URIS = 20
+_DCR_REDIRECT_URI_MAX_LENGTH = 2048
 # Matches the auth_oauth_clients.client_name column.
 _DCR_CLIENT_NAME_MAX_LENGTH = 255
 # Characters that would let a client disguise its name on the consent screen:
@@ -443,11 +447,23 @@ window.location.replace({json.dumps(login_url)});
         redirect_uris = data.get("redirect_uris")
         if not isinstance(redirect_uris, list) or not redirect_uris:
             return oauth_error(400, error="invalid_redirect_uri", description="redirect_uris must be a non-empty array.")
+        if len(redirect_uris) > _DCR_MAX_REDIRECT_URIS:
+            return oauth_error(
+                400,
+                error="invalid_redirect_uri",
+                description=f"redirect_uris must have at most {_DCR_MAX_REDIRECT_URIS} entries.",
+            )
         normalized_redirect_uris: list[str] = []
         for raw_uri in redirect_uris:
             if not isinstance(raw_uri, str) or not raw_uri.strip():
                 return oauth_error(400, error="invalid_redirect_uri", description="redirect_uris must contain only non-empty strings.")
             normalized = raw_uri.strip()
+            if len(normalized) > _DCR_REDIRECT_URI_MAX_LENGTH:
+                return oauth_error(
+                    400,
+                    error="invalid_redirect_uri",
+                    description=f"A redirect URI must be at most {_DCR_REDIRECT_URI_MAX_LENGTH} characters.",
+                )
             if not _valid_oauth_redirect_uri(normalized):
                 return oauth_error(400, error="invalid_redirect_uri", description="redirect_uris must be HTTPS URLs or HTTP loopback URLs without fragments.")
             if normalized in normalized_redirect_uris:
@@ -840,7 +856,7 @@ window.location.replace({json.dumps(login_url)});
             if auth_code.redirect_uri != redirect_uri:
                 return oauth_error(400, error="invalid_grant", description="OAuth redirect URI mismatch.")
             expected_challenge = _build_pkce_challenge(code_verifier)
-            if not secrets.compare_digest(expected_challenge, auth_code.code_challenge):
+            if not constant_time_equal(expected_challenge, auth_code.code_challenge):
                 return oauth_error(400, error="invalid_grant", description="OAuth PKCE verification failed.")
             user = deps.db.session.get(deps.AuthUser, auth_code.user_id)
             if user is None or not is_verified_account(user):

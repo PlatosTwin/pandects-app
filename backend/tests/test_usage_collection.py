@@ -176,7 +176,7 @@ class UsageCollectionTests(AuthDbTestCase):
     def test_mcp_tools_call_dispatch_persists_usage_row(self) -> None:
         """End-to-end wiring: an authenticated POST /mcp tools/call must leave
         a mcp_usage_hourly row via the g.mcp_principal stash, even when the
-        tool name is unknown."""
+        tool name is unknown. The row does not take the name that the caller made up."""
         user_id = self._create_user()
         principal = McpPrincipal(
             access_context=AccessContext(tier="mcp", user_id=user_id),
@@ -205,7 +205,7 @@ class UsageCollectionTests(AuthDbTestCase):
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0].user_id, user_id)
             self.assertEqual(rows[0].client_id, "client-e2e")
-            self.assertEqual(rows[0].tool_name, "definitely_not_a_tool")
+            self.assertEqual(rows[0].tool_name, "unknown_tool")
             self.assertEqual(rows[0].status, "unknown_tool")
             self.assertEqual(rows[0].count, 1)
 

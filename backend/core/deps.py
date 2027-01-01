@@ -250,6 +250,7 @@ class AuthDeps:
     _record_account_login_success: Callable[[str], None]
     _account_code_attempt: Callable[[str], AbstractContextManager[None]]
     _count_verification_mail_request: Callable[[str], None]
+    _count_password_reset_request: Callable[[str], None]
     _auth_is_mocked: Callable[[], bool]
     _auth_session_transport: Callable[[], str]
     _authenticate_external_identity: AuthenticateExternalIdentityProtocol

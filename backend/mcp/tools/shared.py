@@ -17,7 +17,7 @@ from werkzeug.exceptions import BadRequest
 
 from backend.auth.email_runtime import configured_frontend_base_url
 from backend.core.caching import current_dump_version_token, ttl_cached
-from backend.core.pagination import AUTHENTICATED_MAX_PAGE_SIZE, clamp_page_size
+from backend.core.pagination import AUTHENTICATED_MAX_PAGE_SIZE, XML_MAX_PAGE_SIZE, clamp_page_size
 from backend.mcp.tools.constants import _STRUCTURED_FILTER_ARRAY_FIELDS
 from backend.mcp.tools.taxonomy_aliases import NARROWER_ALIASES, TAXONOMY_ALIASES, UNLABELED_GROUP_IDS
 from backend.services.filtering import (
@@ -69,8 +69,10 @@ def _normalized_page(page: int) -> int:
     return page if page >= 1 else 1
 
 
-def _normalized_page_size(page_size: int) -> int:
-    return clamp_page_size(page_size, max_page_size=AUTHENTICATED_MAX_PAGE_SIZE)
+def _normalized_page_size(page_size: int, *, include_xml: bool = False) -> int:
+    return clamp_page_size(
+        page_size, max_page_size=XML_MAX_PAGE_SIZE if include_xml else AUTHENTICATED_MAX_PAGE_SIZE
+    )
 
 
 def _project_result_fields(

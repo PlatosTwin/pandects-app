@@ -12,6 +12,7 @@ from sqlalchemy import text
 from werkzeug.exceptions import BadRequest, Conflict
 
 from backend.tests.support import env as env  # noqa: F401  (installs the env guard)
+from backend.tests.support.fake_zitadel import state_of
 
 if TYPE_CHECKING:
     from flask import Flask
@@ -75,6 +76,7 @@ class _FakeZitadel:
         self.user_by_login_name: dict[str, str] = {}
         self.created_users: list[dict[str, object]] = []
         self.retrieve_calls = 0
+        self.state = ""
 
     def link(self, *, google_sub: str, zitadel_user_id: str, login_name: str) -> None:
         self.linked_user_by_google_sub[google_sub] = zitadel_user_id
@@ -95,6 +97,7 @@ class _FakeZitadel:
         path = url[len(_ISSUER) :]
         body = json_body or {}
         if (method, path) == ("POST", "/v2/idp_intents"):
+            self.state = state_of(body)
             return {"authUrl": "https://accounts.google.com/o/oauth2/v2/auth?client_id=test"}
         if (method, path) == ("POST", f"/v2/idp_intents/{_INTENT_ID}"):
             return self._retrieve_intent(body)
@@ -258,10 +261,14 @@ class GoogleIntentSubjectTests(unittest.TestCase):
             with db.engines["auth"].begin() as conn:
                 return cast(int, conn.execute(text("SELECT COUNT(*) FROM auth_sessions")).scalar())
 
-    def _complete(self, client: FlaskClient, *, user_id: str | None = None):
+    def _complete(self, client: FlaskClient, *, user_id: str | None = None, state: str | None = None):
         start = client.get("/v1/auth/zitadel/google/start?next=/account")
         self.assertEqual(start.status_code, 200)
-        body = {"intent_id": _INTENT_ID, "intent_token": _INTENT_TOKEN}
+        body = {
+            "intent_id": _INTENT_ID,
+            "intent_token": _INTENT_TOKEN,
+            "state": self.zitadel.state if state is None else state,
+        }
         if user_id is not None:
             body["user_id"] = user_id
         return client.post("/v1/auth/zitadel/complete", json=body)
@@ -283,6 +290,34 @@ class GoogleIntentSubjectTests(unittest.TestCase):
         self.assertEqual(self._session_count(), 0)
         self.assertEqual(self._signon_events(), [])
         self.assertEqual(self.zitadel.created_users, [])
+
+    # -- the state from the start of the sign-in --------------------------------
+
+    def test_an_intent_from_another_sign_in_is_refused(self):
+        """A link with someone else's intent must not sign this browser in to their account."""
+        _ = self._local_user(email="stranger@example.com", zitadel_user_id="zitadel-stranger")
+        self.zitadel.google_user = _google_user(sub="stranger-sub", email="stranger@example.com")
+        self.zitadel.link(
+            google_sub="stranger-sub", zitadel_user_id="zitadel-stranger", login_name="stranger@example.com"
+        )
+        for state in ("", "another-state", "\u00e9"):
+            with self.subTest(state=state):
+                client = self.app.test_client()
+                res = self._complete(client, state=state)
+                self.assertEqual(res.status_code, 400)
+                self.assertEqual(res.get_json()["message"], "Invalid authorization state.")
+                # The refusal ends the sign-in, so the state cannot be guessed again.
+                again = client.post(
+                    "/v1/auth/zitadel/complete",
+                    json={
+                        "intent_id": _INTENT_ID,
+                        "intent_token": _INTENT_TOKEN,
+                        "state": self.zitadel.state,
+                    },
+                )
+                self.assertEqual(again.status_code, 400)
+        self.assertEqual(self.zitadel.retrieve_calls, 0)
+        self.assertEqual(self._session_count(), 0)
 
     # -- a ``user_id`` in the request body ------------------------------------
 

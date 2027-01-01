@@ -19,6 +19,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from backend.auth.access import is_verified_account
 from backend.auth.mcp_oauth_runtime import decode_access_token, mcp_oauth_issuer, public_pem_from_private_pem
 from backend.auth.session_runtime import AccessContext
+from backend.core.rate_limit import count_mcp_request, external_token_wait, record_external_token_failure
 from backend.core.runtime_utils import http_error_body
 from backend.extensions import db
 from backend.models import AuthExternalSubject, AuthOAuthSigningKey, AuthUser
@@ -38,6 +39,7 @@ class McpAuthError(Exception):
         reason: str | None = None,
         action: str | None = None,
         client_message: str | None = None,
+        retry_after: int | None = None,
     ):
         super().__init__(message)
         self.status_code = status_code
@@ -46,6 +48,7 @@ class McpAuthError(Exception):
         self.reason = reason
         self.action = action
         self.client_message = client_message
+        self.retry_after = retry_after
 
 
 def _auth_error(
@@ -279,6 +282,18 @@ def _invalid_or_expired_token_error() -> McpAuthError:
     )
 
 
+def _rate_limited_error(retry_after: int) -> McpAuthError:
+    message = f"Too many requests. Retry in {retry_after} seconds."
+    return McpAuthError(
+        status_code=429,
+        message=message,
+        reason="rate_limited",
+        action="retry",
+        client_message=message,
+        retry_after=retry_after,
+    )
+
+
 def _authenticate_pandects_access_token(token: str) -> McpPrincipal | None:
     try:
         active_keys = AuthOAuthSigningKey.query.filter_by(active=True).all()
@@ -420,10 +435,14 @@ def _audience_set(payload: dict[str, object]) -> frozenset[str]:
     return frozenset()
 
 
+class _NotAJwtError(Exception):
+    """The token has no JWT header, so it has no signature to check."""
+
+
 def _signing_key_from_token(token: str) -> object:
     try:
         from jwt import PyJWKClient
-        from jwt.exceptions import PyJWKClientError
+        from jwt.exceptions import DecodeError, PyJWKClientError
     except ImportError as exc:
         raise RuntimeError("PyJWT dependency is required for MCP auth.") from exc
 
@@ -435,6 +454,8 @@ def _signing_key_from_token(token: str) -> object:
     client_obj = cast(Any, client)
     try:
         return client_obj.get_signing_key_from_jwt(token).key
+    except DecodeError as exc:
+        raise _NotAJwtError() from exc
     except PyJWKClientError as exc:
         raise RuntimeError("Unable to load JWT signing key.") from exc
 
@@ -600,14 +621,17 @@ class McpIdentityProvider:
 
 class OidcMcpIdentityProvider(McpIdentityProvider):
     def authenticate_access_token(self, token: str) -> ExternalIdentity:
-        payload = _decode_access_token(token)
+        try:
+            payload = _decode_access_token(token)
+        except _NotAJwtError as exc:
+            raise _invalid_or_expired_token_error() from exc
         return _normalize_external_identity(payload)
 
 
-class ZitadelMcpIdentityProvider(OidcMcpIdentityProvider):
+class ZitadelMcpIdentityProvider(McpIdentityProvider):
     def authenticate_access_token(self, token: str) -> ExternalIdentity:
         try:
-            return super().authenticate_access_token(token)
+            return _normalize_external_identity(_decode_access_token(token))
         except McpAuthError:
             raise
         except Exception:
@@ -707,7 +731,27 @@ def _linked_verified_user(*, issuer: str, subject: str) -> AuthUser:
 _AUTH_UNAVAILABLE_MESSAGE = "Authentication is temporarily unavailable."
 
 
+def _authenticate_request_token(token: str) -> ExternalIdentity:
+    """Check a token that Pandects did not issue, which can take a call to the provider."""
+    wait = external_token_wait()
+    if wait is not None:
+        raise _rate_limited_error(wait)
+    try:
+        return authenticate_external_identity(access_token=token)
+    except Exception:
+        record_external_token_failure()
+        raise
+
+
 def authenticate_mcp_request() -> McpPrincipal:
+    principal = _authenticate_mcp_caller()
+    wait = count_mcp_request(principal.user_id)
+    if wait is not None:
+        raise _rate_limited_error(wait)
+    return principal
+
+
+def _authenticate_mcp_caller() -> McpPrincipal:
     try:
         _ = mcp_authorization_server_url()
     except RuntimeError as exc:
@@ -754,7 +798,7 @@ def authenticate_mcp_request() -> McpPrincipal:
         pandects_principal = _authenticate_pandects_access_token(token)
         if pandects_principal is not None:
             return pandects_principal
-        external_identity = authenticate_external_identity(access_token=token)
+        external_identity = _authenticate_request_token(token)
         user = _linked_verified_user(
             issuer=external_identity.issuer,
             subject=external_identity.subject,

@@ -604,7 +604,8 @@ paths:
         required: false
       - in: query
         name: include_xml
-        description: When true, include full agreement XML for each result.
+        description: When true, include full agreement XML for each result, with at
+          most 10 results per page.
         schema:
           type: boolean
           default: false

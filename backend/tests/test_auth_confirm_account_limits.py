@@ -113,7 +113,7 @@ class ConfirmAccountLimitTests(unittest.TestCase):
 
     def _fresh_ip(self) -> str:
         self._ip_counter += 1
-        return f"2001:db8::{self._ip_counter:x}"
+        return f"2001:db8:0:{self._ip_counter:x}::1"
 
     def _post(
         self,

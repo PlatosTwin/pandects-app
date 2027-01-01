@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import secrets
 import time
 from collections.abc import Callable
 
 from flask import Flask, Response, abort, g, request
 
 from backend.core.rate_limit import answer_cors_preflight
+from backend.core.runtime_utils import constant_time_equal
 
 
 def capture_request_start() -> None:
@@ -30,7 +30,7 @@ def auth_rate_limit_guard(
             not isinstance(csrf_cookie, str)
             or not isinstance(csrf_header, str)
             or not csrf_cookie
-            or not secrets.compare_digest(csrf_cookie, csrf_header)
+            or not constant_time_equal(csrf_cookie, csrf_header)
         ):
             abort(403, description="Missing or invalid CSRF token.")
     check_rate_limit(ctx)

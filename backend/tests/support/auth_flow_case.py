@@ -78,7 +78,12 @@ class Browser:
         }
         assert self.client.get("/v1/auth/zitadel/google/start", environ_base=self._environ).status_code == 200
         return self.post(
-            "/v1/auth/zitadel/complete", {"intent_id": "intent-1", "intent_token": "intent-token-1"}
+            "/v1/auth/zitadel/complete",
+            {
+                "intent_id": "intent-1",
+                "intent_token": "intent-token-1",
+                "state": self._zitadel.google_state,
+            },
         )
 
 

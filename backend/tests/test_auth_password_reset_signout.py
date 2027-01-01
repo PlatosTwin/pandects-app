@@ -25,7 +25,7 @@ from backend.auth.api_keys import lookup_api_key
 from backend.core import rate_limit
 from backend.core.runtime_utils import utc_now
 from backend.extensions import db
-from backend.models.auth import AuthOAuthUserGrant, AuthSession, AuthUser, LegalAcceptance
+from backend.models.auth import AuthExternalSubject, AuthOAuthUserGrant, AuthSession, AuthUser, LegalAcceptance
 from backend.tests.support.auth_flow_case import EMAIL, AuthFlowTestCase, Browser
 from backend.tests.support.fake_zitadel import SentEmail
 
@@ -216,9 +216,41 @@ class PasswordResetSignOutTests(AuthFlowTestCase):
     # -- the lock after failed sign-ins ----------------------------------------------------------
 
     def _lock(self, email: str = EMAIL) -> None:
-        for _ in range(rate_limit.ACCOUNT_LOGIN_FAILURE_LIMIT):
+        for _ in range(rate_limit.ACCOUNT_LOGIN_FAILURE_LIMIT_ALL_CALLERS):
             self.assertEqual(Browser(self).sign_in("wrong-password-1", email).status_code, 401)
         self.assertEqual(Browser(self).sign_in(_OLD_PASSWORD, email).status_code, 429)
+
+    def test_one_stranger_cannot_lock_the_owner_out(self) -> None:
+        stranger = Browser(self)
+        for _ in range(rate_limit.ACCOUNT_LOGIN_FAILURE_LIMIT):
+            self.assertEqual(stranger.sign_in("wrong-password-1").status_code, 401)
+        self.assertEqual(stranger.sign_in("wrong-password-1").status_code, 429)
+        owner = Browser(self)
+        self.assertEqual(self.finish(owner, owner.sign_in(_OLD_PASSWORD)), EMAIL)
+
+    def test_reset_emails_have_a_limit_per_address_that_tells_nothing(self) -> None:
+        for email in (EMAIL, "nobody@example.com"):
+            with self.subTest(email=email):
+                codes = [
+                    Browser(self).post("/v1/auth/password-reset/request", {"email": email}).status_code
+                    for _ in range(rate_limit.PASSWORD_RESET_MAIL_LIMIT_PER_EMAIL + 1)
+                ]
+                self.assertEqual(codes, [200] * rate_limit.PASSWORD_RESET_MAIL_LIMIT_PER_EMAIL + [429])
+
+    def test_a_reset_removes_the_other_sign_in_links(self) -> None:
+        """A provider account that an intruder linked must not open the account after a reset."""
+        with self.app.app_context():
+            owner_link = AuthExternalSubject.query.one()
+            user_id, subject = owner_link.user_id, owner_link.subject
+            other = AuthExternalSubject()
+            other.user_id, other.issuer, other.subject = user_id, owner_link.issuer, "intruder"
+            db.session.add(other)
+            db.session.commit()
+        self._reset_now()
+        with self.app.app_context():
+            self.assertEqual([link.subject for link in AuthExternalSubject.query.all()], [subject])
+        owner = Browser(self)
+        self.assertEqual(self.finish(owner, owner.sign_in(_NEW_PASSWORD)), EMAIL)
 
     def test_a_reset_ends_the_lock_after_failed_sign_ins(self) -> None:
         self._lock()
@@ -235,7 +267,7 @@ class PasswordResetSignOutTests(AuthFlowTestCase):
         self.assertEqual(self.finish(owner, owner.sign_in(_NEW_PASSWORD)), EMAIL)
 
     def test_failures_from_before_a_reset_no_longer_count(self) -> None:
-        for _ in range(rate_limit.ACCOUNT_LOGIN_FAILURE_LIMIT - 1):
+        for _ in range(rate_limit.ACCOUNT_LOGIN_FAILURE_LIMIT_ALL_CALLERS - 1):
             _ = Browser(self).sign_in("wrong-password-1")
         self._reset_now()
         self.assertEqual(Browser(self).sign_in("wrong-password-1").status_code, 401)

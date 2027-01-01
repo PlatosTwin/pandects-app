@@ -12,6 +12,10 @@ Every API machine, worker and thread can start one, and the server keeps
 running a search after the browser gives up on it, so an in-process limit
 cannot bound them.
 
+Apart from that, each process lets only ``FULLTEXT_SEARCHES_PER_PROCESS`` of its
+threads search or wait for a slot. More searches answer busy at once, so that a
+burst of them leaves threads free for every other request.
+
 ``fulltext_slot()`` takes one of ``FULLTEXT_SEARCH_SLOTS`` MariaDB named locks
 (``GET_LOCK``) on a dedicated connection and holds it through the last text query.
 A named lock belongs to its connection, so it is released when the block exits
@@ -32,6 +36,7 @@ import os
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from threading import BoundedSemaphore
 from typing import Any
 
 from flask import current_app, has_app_context
@@ -53,13 +58,16 @@ FULLTEXT_SEARCH_SLOTS = max(
 # out of time), so this bounds the queue, not the search.
 FULLTEXT_SLOT_WAIT_SECONDS = max(0, int(os.environ.get("FULLTEXT_SLOT_WAIT_SECONDS", "8")))
 _SLOT_POLL_SECONDS = 0.25
+# backend/Dockerfile starts 4 threads in each process.
+FULLTEXT_SEARCHES_PER_PROCESS = 2
+_process_searches = BoundedSemaphore(FULLTEXT_SEARCHES_PER_PROCESS)
 FULLTEXT_BUSY_MESSAGE = (
     "Keyword search is busy right now. Please try again in a few seconds."
 )
 
 
 class FulltextSearchBusy(ServiceUnavailable):
-    """503: every FULLTEXT slot stayed taken for the whole wait."""
+    """503: every FULLTEXT slot stayed taken for the whole wait, or too many searches wait."""
 
     description = FULLTEXT_BUSY_MESSAGE
     # MCP passes the message through and tells the agent to retry.
@@ -91,6 +99,17 @@ def fulltext_slot(engine: Any) -> Iterator[None]:
     if engine.dialect.name not in {"mysql", "mariadb"}:
         yield
         return
+    if not _process_searches.acquire(blocking=False):
+        raise FulltextSearchBusy()
+    try:
+        with _server_slot(engine):
+            yield
+    finally:
+        _process_searches.release()
+
+
+@contextmanager
+def _server_slot(engine: Any) -> Iterator[None]:
     schema = current_app.config.get("MAIN_DB_SCHEMA") if has_app_context() else None
     names = _slot_names(schema.strip() if isinstance(schema, str) and schema.strip() else "default")
     with engine.connect() as conn:

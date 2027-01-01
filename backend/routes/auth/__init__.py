@@ -57,7 +57,7 @@ from backend.routes.auth.zitadel_config import (
 )
 from backend.core.config import SUPPORT_CONTACT_EMAIL
 from backend.core.deps import AuthDeps
-from backend.core.runtime_utils import utc_isoformat
+from backend.core.runtime_utils import constant_time_equal, utc_isoformat
 
 
 # Re-export: tests clear the Zitadel API token cache through this module.
@@ -312,7 +312,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         if (
             not isinstance(expected_state, str)
             or not expected_state.strip()
-            or not secrets.compare_digest(expected_state, state.strip())
+            or not constant_time_equal(expected_state, state.strip())
             or not isinstance(code_verifier, str)
             or not code_verifier.strip()
         ):
@@ -429,13 +429,18 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             abort(501, description="ZITADEL auth is unavailable in mocked auth mode.")
 
         next_path = deps._safe_next_path(request.args.get("next")) or "/account"
+        # ZITADEL keeps the query of this URL and adds the intent to it. Without
+        # the state, a link could sign a person in to someone else's account.
+        state = secrets.token_urlsafe(32)
         cookie_payload = {
+            "state": state,
             "next": next_path,
             "provider": "zitadel",
             "flow": "google_intent",
             **started_now(),
         }
         callback_url = _website_zitadel_redirect_uri(deps)
+        callback_url += f"{'&' if '?' in callback_url else '?'}{urlencode({'state': state})}"
         try:
             start_payload = zitadel_api.json(
                 path="/v2/idp_intents",
@@ -494,7 +499,13 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
 
         try:
             if has_intent:
-                if flow != "google_intent":
+                expected_state = cookie_payload.get("state")
+                if (
+                    flow != "google_intent"
+                    or not expected_state
+                    or not isinstance(state, str)
+                    or not constant_time_equal(expected_state, state.strip())
+                ):
                     resp = website_auth_error_response("Invalid authorization state.")
                     _clear_zitadel_web_cookie(resp)
                     return resp
@@ -512,7 +523,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                 if (
                     not isinstance(expected_state, str)
                     or not expected_state.strip()
-                    or not secrets.compare_digest(expected_state, cast(str, state).strip())
+                    or not constant_time_equal(expected_state, cast(str, state).strip())
                     or not isinstance(code_verifier, str)
                     or not code_verifier.strip()
                 ):
@@ -834,6 +845,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         if not deps._is_email_like(email):
             abort(400, description="Enter a valid email address.")
 
+        deps._count_password_reset_request(email)
         try:
             subject = website_auth.linked_zitadel_subject_for_email(email=email, allow_unverified=True)
             if isinstance(subject, str) and subject.strip():

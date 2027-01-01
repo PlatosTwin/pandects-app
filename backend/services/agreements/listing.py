@@ -9,6 +9,7 @@ from sqlalchemy import Column, Integer, MetaData, String, Table, asc, desc, or_
 from backend.core.deps import AccessContextProtocol, AgreementsDeps
 from backend.core.pagination import (
     AUTHENTICATED_MAX_PAGE_SIZE,
+    XML_MAX_PAGE_SIZE,
     clamp_page_size,
     search_max_page_size,
 )
@@ -95,7 +96,10 @@ def list_agreements(
     parsed_args: AgreementsBulkArgsPayload,
 ) -> dict[str, object]:
     include_xml = parsed_args["include_xml"]
-    page_size = clamp_page_size(parsed_args["page_size"], max_page_size=AUTHENTICATED_MAX_PAGE_SIZE)
+    page_size = clamp_page_size(
+        parsed_args["page_size"],
+        max_page_size=XML_MAX_PAGE_SIZE if include_xml else AUTHENTICATED_MAX_PAGE_SIZE,
+    )
     after_agreement_uuid = decode_agreements_cursor(parsed_args["cursor"])
 
     agreements = deps.Agreements

@@ -2,6 +2,11 @@
 
 Keys look like ``pdcts_<64 hex>``; only a werkzeug hash and the first 18
 characters (the lookup prefix) are stored.
+
+The hash is a fast one on purpose. A slow hash protects a password that people
+can guess, but a key is random (244 bits), so nobody can find one by trying.
+A lookup runs for every request with a key, before the rate limit knows who
+calls. With a slow hash, a few made-up keys a second used up the server's CPU.
 """
 
 from __future__ import annotations
@@ -23,10 +28,16 @@ from backend.models import ApiKey
 
 API_KEY_PREFIX = "pdcts_"
 _PREFIX_LENGTH = len(API_KEY_PREFIX) + 12
-# Every lookup runs at least this many hash checks so response time does not
-# reveal whether a prefix matched.
-API_KEY_MIN_HASH_CHECKS = 5
-DUMMY_API_KEY_HASH = generate_password_hash("pdcts_dummy_api_key")
+_KEY_MAX_LENGTH = 128
+_FAST_HASH_METHOD = "pbkdf2:sha256:1"
+
+
+def _hash_api_key(raw_key: str) -> str:
+    return generate_password_hash(raw_key, method=_FAST_HASH_METHOD)
+
+
+# Replaces the hash of a deleted key. No key matches it.
+DUMMY_API_KEY_HASH = _hash_api_key(f"deleted:{uuid.uuid4().hex}")
 
 API_KEY_LAST_USED_TOUCH_SECONDS = int(os.environ.get("API_KEY_LAST_USED_TOUCH_SECONDS", "300"))
 API_KEY_LAST_USED_MAX_KEYS = int(os.environ.get("API_KEY_LAST_USED_MAX_KEYS", "50000"))
@@ -88,29 +99,31 @@ def lookup_api_key(raw_key: str) -> ApiKey | None:
     if auth_is_mocked():
         return None
     raw_key = raw_key.strip()
-    if not raw_key.startswith(API_KEY_PREFIX):
+    if not raw_key.startswith(API_KEY_PREFIX) or len(raw_key) > _KEY_MAX_LENGTH:
         return None
     prefix = raw_key[:_PREFIX_LENGTH]
     candidates = cast(
         list[ApiKey],
         ApiKey.query.filter_by(prefix=prefix, revoked_at=None, deleted_at=None).limit(25).all(),
     )
-    checks = 0
     for candidate in candidates:
-        checks += 1
         key_hash = cast(object, candidate.key_hash)
         if isinstance(key_hash, str) and check_password_hash(key_hash, raw_key):
             candidate_id = cast(object, candidate.id)
             if candidate_id is not None:
-                if should_touch_api_key_last_used(str(candidate_id)):
+                # A key from before the fast hash moves to it at its first use.
+                slow_hash = not key_hash.startswith(f"{_FAST_HASH_METHOD}$")
+                touch = should_touch_api_key_last_used(str(candidate_id))
+                if slow_hash or touch:
                     try:
-                        candidate.last_used_at = utc_now()
+                        if slow_hash:
+                            candidate.key_hash = _hash_api_key(raw_key)
+                        if touch:
+                            candidate.last_used_at = utc_now()
                         db.session.commit()
                     except SQLAlchemyError:
                         db.session.rollback()
             return candidate
-    for _ in range(max(0, API_KEY_MIN_HASH_CHECKS - checks)):
-        _ = check_password_hash(DUMMY_API_KEY_HASH, raw_key)
     return None
 
 
@@ -120,7 +133,7 @@ def create_api_key(*, user_id: str, name: str | None) -> tuple[ApiKey, str]:
     key.user_id = user_id
     key.name = name.strip() if isinstance(name, str) and name.strip() else None
     key.prefix = token[:_PREFIX_LENGTH]
-    key.key_hash = generate_password_hash(token)
+    key.key_hash = _hash_api_key(token)
     db.session.add(key)
     db.session.commit()
     return key, token
@@ -150,7 +163,6 @@ def permanently_delete_api_key(*, user_id: str, key_id: str) -> bool:
 __all__ = [
     "API_KEY_LAST_USED_MAX_KEYS",
     "API_KEY_LAST_USED_TOUCH_SECONDS",
-    "API_KEY_MIN_HASH_CHECKS",
     "API_KEY_PREFIX",
     "DUMMY_API_KEY_HASH",
     "api_key_last_used_touch_state",

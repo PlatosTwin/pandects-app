@@ -19,7 +19,11 @@ from urllib.request import Request
 from flask import abort, current_app
 
 from backend.core.config import SUPPORT_CONTACT_EMAIL
-from backend.core.runtime_utils import http_error_body, urlopen_read_bytes as _urlopen_read_bytes
+from backend.core.runtime_utils import (
+    constant_time_equal,
+    http_error_body,
+    urlopen_read_bytes as _urlopen_read_bytes,
+)
 
 
 def is_deleted_account_email(email: object) -> bool:
@@ -170,7 +174,7 @@ def verify_zitadel_signature(*, raw_body: bytes, signature_header: str | None) -
         signed_payload,
         hashlib.sha256,
     ).hexdigest()
-    return hmac.compare_digest(computed, signature)
+    return constant_time_equal(computed, signature)
 
 
 # Well under gunicorn's 60 s worker timeout, so a hung render frees its thread
