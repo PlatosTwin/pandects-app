@@ -83,6 +83,10 @@ export async function grantOAuthConsent(payload: Schemas["AuthOAuthConsentBody"]
   return apiPost<Schemas["AuthOAuthConsentResponse"]>("v1/auth/oauth/consent", payload);
 }
 
+export async function signOutEverywhere() {
+  return apiPost<AuthStatusResponse>("v1/auth/logout/everywhere");
+}
+
 export async function deleteAccount(payload: Schemas["AuthDeleteAccount"]) {
   return apiPost<AuthStatusResponse>("v1/auth/account/delete", payload);
 }

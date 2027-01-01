@@ -785,7 +785,7 @@ it.each(["sign out", "delete account"])("refreshes the agreement and index after
   });
   if (action === "delete account") {
     signedIn = false;
-    act(() => { result.current.auth.logout("account-deleted"); });
+    act(() => { result.current.auth.logout("session-ended"); });
     expect(api.logoutSession).not.toHaveBeenCalled();
   } else {
     await act(async () => result.current.auth.logout());

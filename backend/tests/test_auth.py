@@ -297,6 +297,24 @@ class AuthFlowTests(AuthDbTestCase):
         res = client.get("/v1/auth/me")
         assert_error(self, res, 401, "unauthorized")
 
+    def test_sign_out_everywhere_needs_the_csrf_token_and_clears_the_cookies(self):
+        os.environ["AUTH_SESSION_TRANSPORT"] = "cookie"
+        client = self.app.test_client()
+        self.assertEqual(client.get("/v1/auth/csrf").status_code, 200)
+        self._create_local_user(email="a@example.com")
+        self._set_cookie_session(client, email="a@example.com")
+        csrf = self._csrf_cookie_value(client)
+
+        self.assertEqual(client.post("/v1/auth/logout/everywhere").status_code, 403)
+        self.assertEqual(client.get("/v1/auth/me").status_code, 200)
+        res = client.post("/v1/auth/logout/everywhere", headers={"X-CSRF-Token": csrf})
+
+        self.assertEqual(res.status_code, 200)
+        set_cookie = "\n".join(res.headers.getlist("Set-Cookie"))
+        for name in ("pdcts_session", "pdcts_csrf"):
+            self.assertIn(f"{name}=;", set_cookie)
+        assert_error(self, client.get("/v1/auth/me"), 401, "unauthorized")
+
     def test_session_lookup_failure_is_retryable_on_private_auth_routes(self):
         email = "session-retry@example.com"
         self._create_local_user(email=email)

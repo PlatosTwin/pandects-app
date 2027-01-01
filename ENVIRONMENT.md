@@ -144,6 +144,7 @@ See `backend/MCP.md` for how these fit together. Website sign-in through Zitadel
 | `ADMIN_NOTIFICATION_EMAIL` | Recipient of sign-up and issue-report emails. | an address in code | no | maintainer |
 | `TURNSTILE_ENABLED` | Cloudflare Turnstile check. `1` turns it on and `0` turns it off everywhere. When unset, it is off locally; on Fly it is on when both keys are set, and the guarded endpoints answer 503 when a key is missing. | off locally, required on Fly | no | maintainer |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Turnstile keys. | none | secret key: yes | maintainer |
+| `LEAKED_PASSWORD_CHECK_ENABLED` | Refuses a new password that Have I Been Pwned lists as leaked. Sends the first five characters of the password's SHA-1 hash to `api.pwnedpasswords.com`. `1` turns it on and `0` turns it off everywhere. | on on Fly, off elsewhere | no | maintainer |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Cloudflare R2 read access for the dump list and manifests. | none | yes | maintainer |
 
 ### Test switches

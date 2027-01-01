@@ -117,6 +117,7 @@ Registration functions (called in `backend.app._register_blueprints`):
 | `email_runtime.py` | Email normalization and Resend delivery |
 | `oauth_runtime.py` | Provider token exchange and JSON fetch |
 | `captcha_runtime.py` | Turnstile checks |
+| `leaked_passwords.py` | Check of a new password against Have I Been Pwned |
 | `legal_runtime.py` | Legal acceptance and sign-on event logging |
 | `mcp_runtime.py`, `mcp_oauth_runtime.py` | MCP bearer-token identity and the built-in OAuth server (see `backend/MCP.md`) |
 
@@ -136,6 +137,10 @@ Anyone can type any email into the sign-up form, so an unverified account may ho
 - Requests that can send a verification email are limited per email address and caller, with a higher cap per email address (`count_verification_mail_request` in `core/rate_limit.py`). The limits count a verified and an unknown email in the same way.
 
 A password reset also signs out every browser of the account and disconnects its MCP apps (sessions, consents, refresh tokens and unused codes). API keys keep working. MCP access tokens are not stored, so they last until they expire. Zitadel changes the password first; if the auth database then fails, the answer is `503 sign_out_incomplete`, and the same browser can repeat the sign-out alone. A `password_reset` sign-on event marks the time. A sign-in or a terms prompt whose proof is older than that gives no session. The event also ends the lock after failed sign-ins for that account: each worker keeps its own failures in memory and drops those from before the reset (`check_account_login_rate_limit` in `core/rate_limit.py`). The limits per IP address stay. A reset also deletes the account's other sign-in links (`auth_external_subjects`), so a provider account that an intruder linked no longer opens it. A provider account with the account's verified email links again at its next sign-in. The owner gets an email about the reset, and about each of the first five API keys made in a day. An account holds 25 active keys and makes at most 50 a day.
+
+"Sign out everywhere" in Settings (`/logout/everywhere`) ends the same sessions, consents, refresh tokens and codes, and changes nothing else. A `logout_everywhere` sign-on event marks the time, and refuses older sign-ins as a reset does, but it does not end the lock after failed sign-ins.
+
+A new password is checked against the leaked passwords that Have I Been Pwned lists: at sign-up, at a reset, and when a verification link sets a password (`auth/leaked_passwords.py`). The check runs before any code is used. Only the first five characters of the SHA-1 hash leave the server. When the list does not answer within 2 seconds, the password is accepted and the log has `leaked_password_check_failed`. Sign-in does not check, so nobody is locked out.
 
 Failed sign-ins count per caller and email, and with a higher cap per email, so one person cannot lock another out. Requests for a password reset email have limits of the same kind (`count_password_reset_request`). For every limit per IP address, an IPv6 /64 network counts as one caller (`caller_address`).
 

@@ -3572,6 +3572,31 @@
         }
       }
     },
+    "/v1/auth/logout/everywhere": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "postAuthLogoutEverywhere",
+        "summary": "Revoke every session and disconnect every MCP app",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthStatusResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "description": "API keys keep working."
+      }
+    },
     "/v1/auth/login/password": {
       "post": {
         "tags": [

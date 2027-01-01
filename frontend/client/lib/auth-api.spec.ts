@@ -115,6 +115,12 @@ const CASES: Case[] = [
     },
   },
   {
+    name: "signOutEverywhere",
+    call: (a) => a.signOutEverywhere(),
+    url: "v1/auth/logout/everywhere",
+    method: "POST",
+  },
+  {
     name: "deleteAccount",
     call: (a) => a.deleteAccount({ confirm: "Delete" }),
     url: "v1/auth/account/delete",

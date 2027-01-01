@@ -1,4 +1,4 @@
-"""A password reset signs out every browser and disconnects every MCP app."""
+"""A password reset and "sign out everywhere" end every session and disconnect every MCP app."""
 
 from __future__ import annotations
 
@@ -32,6 +32,7 @@ from backend.tests.support.fake_zitadel import SentEmail
 _OLD_PASSWORD = "old-password-1"
 _NEW_PASSWORD = "new-password-2"
 _CONFIRM_PATH = "/v1/auth/password-reset/confirm"
+_EVERYWHERE_PATH = "/v1/auth/logout/everywhere"
 _REDIRECT_URI = "https://app.example.com/callback"
 _CODE_VERIFIER = "v" * 64
 
@@ -179,6 +180,98 @@ class PasswordResetSignOutTests(AuthFlowTestCase):
         self.assertEqual(self._confirm(Browser(self), self._reset_email()).status_code, 200)
 
         self.assertEqual(self._me(other, session), 200)
+
+    # -- sign out everywhere ----------------------------------------------------------------
+
+    def _sign_out_everywhere(self, browser: Browser, session: dict[str, str]) -> Any:
+        return browser.client.post(_EVERYWHERE_PATH, headers=session)
+
+    def test_sign_out_everywhere_ends_every_session_and_mcp_app_of_this_account_only(self) -> None:
+        laptop, laptop_session = self._signed_in()
+        phone, phone_session = self._signed_in()
+        other = Browser(self)
+        self.assertEqual(other.sign_up(_OLD_PASSWORD, "other@example.com").status_code, 200)
+        self.assertEqual(other.accept_terms().status_code, 200)
+        opened = other.open_link(self.zitadel.outbox[-1])
+        other_session = {"Authorization": f"Bearer {opened.get_json()['session_token']}"}
+        client_id = self._register_app(laptop)
+        granted = self._consent(laptop, laptop_session, client_id, "agreements:read")
+        self.assertEqual(granted.status_code, 200, granted.get_json())
+        tokens = self._exchange(client_id, self._authorization_code(laptop, laptop_session, client_id))
+        unused_code = self._authorization_code(laptop, laptop_session, client_id)
+        made = laptop.client.post("/v1/auth/api-keys", json={"name": "k"}, headers=laptop_session)
+        api_key = made.get_json()["api_key_plaintext"]
+
+        # An API key is not a sign-in.
+        by_key = self._sign_out_everywhere(Browser(self), {"X-API-Key": api_key})
+        self.assertEqual(by_key.status_code, 401)
+        self.assertEqual(self._me(phone, phone_session), 200)
+
+        res = self._sign_out_everywhere(laptop, laptop_session)
+
+        self.assertEqual((res.status_code, res.get_json()), (200, {"status": "ok"}))
+        self.assertEqual(res.headers["Cache-Control"], "no-store")
+        self.assertEqual(self._me(laptop, laptop_session), 401)
+        self.assertEqual(self._me(phone, phone_session), 401)
+        self.assertEqual(self._me(other, other_session), 200)
+        for refused in (
+            self._token(
+                client_id,
+                grant_type="refresh_token",
+                refresh_token=tokens.get_json()["refresh_token"],
+            ),
+            self._exchange(client_id, unused_code),
+        ):
+            self.assertEqual(
+                (refused.status_code, refused.get_json()["error"]), (400, "invalid_grant")
+            )
+        with self.app.app_context():
+            self.assertIsNotNone(lookup_api_key(api_key))
+        self.assert_only_password(_OLD_PASSWORD, fail=())
+        self.assertEqual(self._sign_out_everywhere(laptop, laptop_session).status_code, 401)
+
+    def test_sign_out_everywhere_also_ends_a_sign_in_that_started_before_it(self) -> None:
+        laptop, laptop_session = self._signed_in()
+        intruder = Browser(self)
+        answers: list[Any] = []
+
+        def owner_signs_out() -> None:
+            # Without its own context, this request would take the intruder's caller.
+            with self.app.app_context():
+                answers.append(self._sign_out_everywhere(laptop, laptop_session))
+
+        self.zitadel.after_next("PATCH", r"/v2/sessions/[^/]+", owner_signs_out)
+
+        res = intruder.sign_in(_OLD_PASSWORD)
+
+        self.assertEqual([(a.status_code, a.get_json()) for a in answers], [(200, {"status": "ok"})])
+
+        self.assert_no_session(res)
+        self.assertEqual(
+            res.get_json()["message"], "You signed out everywhere. Please sign in again."
+        )
+        self.assert_only_password(_OLD_PASSWORD, fail=())
+
+    def test_sign_out_everywhere_does_not_end_the_lock_after_failed_sign_ins(self) -> None:
+        laptop, laptop_session = self._signed_in()
+        guesser = Browser(self)
+        while guesser.sign_in("wrong-password").status_code != 429:
+            pass
+
+        self.assertEqual(self._sign_out_everywhere(laptop, laptop_session).status_code, 200)
+
+        self.assertEqual(guesser.sign_in(_OLD_PASSWORD).status_code, 429)
+
+    def test_a_failed_sign_out_everywhere_says_so_and_keeps_the_session(self) -> None:
+        laptop, laptop_session = self._signed_in()
+        phone, phone_session = self._signed_in()
+        with patch.object(db.session, "commit", side_effect=_database_down()):
+            failed = self._sign_out_everywhere(laptop, laptop_session)
+
+        self.assertEqual(failed.status_code, 503)
+        self.assertNotIn("Set-Cookie", failed.headers)
+        self.assertEqual(self._me(laptop, laptop_session), 200)
+        self.assertEqual(self._me(phone, phone_session), 200)
 
     def test_a_wrong_code_signs_nobody_out(self) -> None:
         browser, session = self._signed_in()

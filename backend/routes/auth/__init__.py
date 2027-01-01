@@ -20,6 +20,7 @@ from backend.auth.access import current_access_context
 from backend.auth.api_keys import TooManyApiKeys, check_api_key_limits
 from backend.auth.account import AccountInputError
 from backend.auth.email_runtime import send_pandects_auth_email, verify_zitadel_signature
+from backend.auth.leaked_passwords import refuse_leaked_password
 from backend.auth.session_runtime import load_session_token as _load_session_token
 from backend.auth.mcp_runtime import McpAuthError, UnsupportedIdentityProviderError
 from backend.routes.auth.cookies import (
@@ -638,7 +639,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                 if ctx.tier != "user" or ctx.user_id != user.id:
                     abort(400, description="You are signed out. Please sign in again.")
             if pending_identity_proven(pending):
-                website_auth.refuse_sign_in_older_than_reset(
+                website_auth.refuse_sign_in_older_than_sign_out(
                     user=user, proven_since=pending_proven_since(pending)
                 )
             deps._ensure_current_legal_acceptances(user_id=user.id, checked_at=checked_at)
@@ -728,6 +729,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         if not deps._is_email_like(email):
             abort(400, description="Enter a valid email address.")
 
+        refuse_leaked_password(password)
         deps._count_verification_mail_request(email)
         return website_auth.password_signup(
             email=email,
@@ -762,6 +764,8 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             or not _PASSWORD_MIN_LENGTH <= len(password) <= _PASSWORD_MAX_LENGTH
         ):
             abort(400, description=_PASSWORD_LENGTH_MESSAGE)
+        if password is not None:
+            refuse_leaked_password(password)
 
         return website_auth.confirm_email_verification(
             user_id=user_id.strip(), code=code.strip(), password=password, next_path=next_path
@@ -901,12 +905,15 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             abort(400, description="New password is required.")
         if not _PASSWORD_MIN_LENGTH <= len(password) <= _PASSWORD_MAX_LENGTH:
             abort(400, description=_PASSWORD_LENGTH_MESSAGE)
+        sign_out_only = data.get("sign_out_only") is True
+        if not sign_out_only:
+            refuse_leaked_password(password)
 
         return website_auth.confirm_password_reset(
             user_id=user_id.strip(),
             code=code.strip(),
             password=password,
-            sign_out_only=data.get("sign_out_only") is True,
+            sign_out_only=sign_out_only,
         )
 
     @auth_blp.route("/csrf", methods=["GET"])
@@ -1094,6 +1101,20 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             }
         resp = make_response(jsonify(enabled_payload))
         resp.headers["Cache-Control"] = "no-store"
+        return resp
+
+    @auth_blp.route("/logout/everywhere", methods=["POST"])
+    def auth_logout_everywhere():
+        deps._require_auth_db()
+        user, _ctx = deps._require_verified_user()
+        if deps._auth_is_mocked():
+            abort(501, description="Signing out everywhere is unavailable in mock auth mode.")
+
+        website_auth.sign_out_everywhere(user=user)
+
+        resp = _no_store_status("ok")
+        deps._clear_auth_cookies(resp)
+        _clear_zitadel_pending_cookie(resp)
         return resp
 
     @auth_blp.route("/logout", methods=["POST"])

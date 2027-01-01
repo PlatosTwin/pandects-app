@@ -99,6 +99,7 @@ TERMS_PROVIDER_SESSION = "session"
 _PENDING_IDENTITY_PROVEN_FIELD = "identity_proven"
 _PENDING_PROVEN_AT_FIELD = "proven_at"
 _PASSWORD_RESET_ACTION = "password_reset"
+_SIGN_OUT_EVERYWHERE_ACTION = "logout_everywhere"
 # How many "You already have an account" emails one account can get in a period.
 # The sign-on events count them, so the limit holds across workers and machines.
 _ACCOUNT_EXISTS_EMAIL_ACTION = "account_exists_email"
@@ -463,7 +464,7 @@ class WebsiteAuthService:
         action, user, opened = identity_links.resolve_user_from_external_identity(
             deps, external_identity=external_identity, email_proven=email_proven
         )
-        self.refuse_sign_in_older_than_reset(user=user, proven_since=proof_started_at)
+        self.refuse_sign_in_older_than_sign_out(user=user, proven_since=proof_started_at)
         if email_verification and next_path == "/account":
             next_path = verification_return(user.id) or next_path
         claims = getattr(external_identity, "claims", None)
@@ -1277,6 +1278,19 @@ class WebsiteAuthService:
             {"used_at": now}, synchronize_session=False
         )
 
+    def sign_out_everywhere(self, *, user: Any) -> None:
+        deps = self.deps
+        try:
+            self._sign_out_and_disconnect_apps(user=user, now=deps._utc_now())
+            deps._record_signon_event(
+                user_id=user.id, provider="session", action=_SIGN_OUT_EVERYWHERE_ACTION
+            )
+            deps.db.session.commit()
+        except SQLAlchemyError:
+            # "Signed out" must be true: the cookie stays, so the person can try again.
+            deps.db.session.rollback()
+            abort(503, description="Auth backend is unavailable right now.")
+
     def _last_password_reset(self, *, email: str) -> datetime | None:
         user = self.deps.AuthUser
         last_reset = (
@@ -1287,25 +1301,30 @@ class WebsiteAuthService:
         )
         return None if last_reset is None else last_reset.occurred_at
 
-    def refuse_sign_in_older_than_reset(self, *, user: Any, proven_since: datetime | None) -> None:
-        """Lock the user, and stop if the password was reset after ``proven_since``
-        or the account was deleted.
+    def refuse_sign_in_older_than_sign_out(self, *, user: Any, proven_since: datetime | None) -> None:
+        """Lock the user, and stop if the password was reset or every browser was
+        signed out after ``proven_since``, or the account was deleted.
 
-        The caller creates the session in the same transaction. A reset that
-        comes later waits for the lock and then ends that session.
+        The caller creates the session in the same transaction. A reset or a
+        sign-out that comes later waits for the lock and then ends that session.
         """
         user = identity_links.lock_user(self.deps, user)
         if is_deleted_account_email(user.email):
             abort(401, description="This account no longer exists.")
-        last_reset = (
-            AuthSignonEvent.query.filter_by(user_id=user.id, action=_PASSWORD_RESET_ACTION)
+        last_sign_out = (
+            AuthSignonEvent.query.filter_by(user_id=user.id)
+            .filter(
+                AuthSignonEvent.action.in_((_PASSWORD_RESET_ACTION, _SIGN_OUT_EVERYWHERE_ACTION))
+            )
             .order_by(AuthSignonEvent.id.desc())
             .first()
         )
-        if last_reset is None or (
-            proven_since is not None and proven_since > last_reset.occurred_at
+        if last_sign_out is None or (
+            proven_since is not None and proven_since > last_sign_out.occurred_at
         ):
             return
+        if last_sign_out.action == _SIGN_OUT_EVERYWHERE_ACTION:
+            abort(400, description="You signed out everywhere. Please sign in again.")
         abort(400, description="Your password was reset. Please sign in again.")
 
     # -- account deletion -------------------------------------------------------
