@@ -424,6 +424,7 @@ class MalformedInputTests(AuthDbTestCase):
                 _ = decode(urlsafe_b64encode(payload.encode()).decode())
 
     def test_a_page_view_with_half_a_surrogate_pair_is_stored_without_it(self) -> None:
+        self.enterContext(patch.object(side_effects, "ASYNC_SIDE_EFFECTS_ENABLED", False))
         res = self.app.test_client().post(
             "/v1/page-views",
             data='{"path": "/a\\ud800b", "referrer": "https://x.example/\\udfff"}',
