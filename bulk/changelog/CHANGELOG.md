@@ -422,9 +422,9 @@ the MCP surface. Machine-readable version:
 
   This happens only when the server has no earlier copy to serve. Before, /v1/dumps answered 500, and /v1/changelog answered 200 with an empty list, as if there were no releases.
 
-- **API:** Each caller runs one keyword search at a time, and slow searches have a shorter limit after several in a row.
+- **API:** Each caller runs one slow kind of search at a time, and slow searches have a shorter limit after several in a row.
 
-  A second keyword search from the same account or address at the same time can get a 503 with Retry-After. After several slow searches in five minutes, a search stops after about 5 seconds with the usual advice to narrow it. The MCP search tools follow the same rules. A malformed cursor now always gets a 400.
+  A second keyword search from the same account or address at the same time waits a few seconds and can then get a 503 with Retry-After. After several slow searches in five minutes, a search stops after about 5 seconds with the usual advice to narrow it. A search for sections or tax clauses in the order of target or acquirer follows the same rules. Without keywords, a page that takes more than 20 seconds now gets a 422 that says how to get a faster one. Before, it got a 503 after 55 seconds. The MCP search tools follow the same rules. A malformed cursor now always gets a 400.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 

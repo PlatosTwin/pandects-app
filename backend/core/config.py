@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import re
+import time
 from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Protocol, cast
@@ -198,7 +199,8 @@ def _resilient_engine_options(existing: dict[str, object]) -> dict[str, object]:
 
 
 # A query that runs or waits longer than this fails, so that it gives its thread
-# back. The lock limit is longer than any one call to ZITADEL or Google (15 s).
+# back. The lock limit is longer than any one call to ZITADEL or Google (10 s with
+# its wait, backend/auth/provider_calls.py).
 AUTH_DB_SESSION_LIMITS = {
     "statement_timeout": "30s",
     "lock_timeout": "20s",
@@ -226,6 +228,31 @@ def limit_auth_db_session(dbapi_connection: Any, _record: object) -> None:
                 cursor.execute(f"SET {name} = '{value}'")
     finally:
         dbapi_connection.autocommit = autocommit
+
+
+class ConnectPause:
+    """Refuses new connections for a few seconds after one of them failed.
+
+    A connection to a machine that does not answer takes five seconds to fail, and
+    most requests look up a session or an API key. Without the pause, each of them
+    would wait, and the public pages would have no thread left.
+    """
+
+    SECONDS = 5.0
+
+    def __init__(self) -> None:
+        self._until = 0.0
+
+    def connect(self, dialect: Any, _record: object, cargs: Any, cparams: Any) -> Any:
+        """The do_connect listener."""
+        driver_error = dialect.loaded_dbapi.OperationalError
+        if time.monotonic() < self._until:
+            raise driver_error("The database did not answer a moment ago.")
+        try:
+            return dialect.connect(*cargs, **cparams)
+        except driver_error:
+            self._until = time.monotonic() + self.SECONDS
+            raise
 
 
 def _auth_bind_config(database_uri: str) -> dict[str, object]:
@@ -401,6 +428,7 @@ def configure_extensions(target_app: Flask) -> None:
         event.listen(auth_engine, "handle_error", _drop_error_detail)
         if auth_engine.dialect.name == "postgresql":
             event.listen(auth_engine, "connect", limit_auth_db_session)
+            event.listen(auth_engine, "do_connect", ConnectPause().connect)
 
 
 # How long a browser may reuse a preflight answer. A browser can hold the old

@@ -47,6 +47,7 @@ from backend.auth.mcp_oauth_runtime import access_token_claims  # noqa: E402
 from backend.auth.mcp_runtime import McpPrincipal, _claim_client_id  # noqa: E402
 from backend.auth.session_runtime import AccessContext, issue_session_token  # noqa: E402
 import backend.services.usage_rollups as usage_rollups  # noqa: E402
+from backend.services import side_effects  # noqa: E402
 from backend.services.usage import (  # noqa: E402
     LATENCY_BUCKET_BOUNDS_MS,
     HourlyRollupAggregate,
@@ -66,6 +67,8 @@ class UsageCollectionTests(AuthDbTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.enterContext(patch.dict(os.environ, _USAGE_ENV))
+        # Page views are written at once, not by the background thread.
+        self.enterContext(patch.object(side_effects, "ASYNC_SIDE_EFFECTS_ENABLED", False))
 
     def _create_user(self, *, verified: bool = True) -> str:
         with self.app.app_context():
@@ -229,7 +232,7 @@ class UsageCollectionTests(AuthDbTestCase):
             rows = WebUsageHourly.query.all()
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0].user_id, user_id)
-            self.assertEqual(rows[0].route, "/v1/route-that-does-not-exist")
+            self.assertEqual(rows[0].route, "(unmatched)")
             self.assertEqual(rows[0].status_class, 4)
 
     def test_web_session_usage_recorded_for_user_tier(self) -> None:

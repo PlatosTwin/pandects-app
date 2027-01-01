@@ -39,6 +39,7 @@ from backend.services.text_search_plans import (
     is_fts_result_cache_error,
     is_text_plan_exhausted_error,
     build_section_text_match_expression,
+    PAGE_TOO_SLOW_MESSAGE,
     is_statement_timeout_error,
     reset_text_plan_cache,
     text_plan_cache_key,
@@ -935,10 +936,17 @@ class StatementTimeoutTests(unittest.TestCase):
         # one rolls back per aborted attempt before the error surfaces.
         deps.db.session.rollback.assert_called()
 
-    def test_other_operational_errors_and_non_text_timeouts_propagate(self) -> None:
+    def test_a_page_without_text_that_times_out_says_how_to_get_one(self) -> None:
+        query = _chained_query()
+        query.all.side_effect = _statement_timeout()
+        with self.assertRaises(ValidationError) as caught:
+            _ = run_sections(_service_deps(query), ctx=_CTX, parsed_args=_parsed_args(year=[2020]))
+        self.assertEqual(caught.exception.messages, {"page": [PAGE_TOO_SLOW_MESSAGE]})
+
+    def test_other_operational_errors_propagate(self) -> None:
         for parsed_args, error in (
             (_parsed_args(text_query="material"), OperationalError("SELECT 1", {}, Exception(2013, "gone"))),
-            (_parsed_args(year=[2020]), _statement_timeout()),
+            (_parsed_args(year=[2020]), OperationalError("SELECT 1", {}, Exception(2013, "gone"))),
         ):
             with self.subTest(text_query=parsed_args["text_query"]):
                 query = _chained_query()

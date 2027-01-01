@@ -19,7 +19,7 @@ The backend image copies this folder and runs `npm ci` in it at build time, so a
 | `welcome` | `emails/welcome.tsx` | `NAME`, `YEAR` |
 
 - Each template file has a default export. The id is the file name without `.tsx`.
-- All props are strings.
+- All props are strings. A prop that holds a link has a name that ends in `_URL`: the backend renders a template once with a marker in place of each link, and then puts the links in. Use such a prop only as it is, as a whole `href` or as text.
 - Changing a template id or a prop name needs the same change in `backend/auth/email_runtime.py` and in `scripts/check-render.ts`.
 - The contact address in `components/action-email.tsx` is the same as `SUPPORT_CONTACT_EMAIL` in `backend/core/config.py`. Change both together.
 - `components/` holds the layout that the templates share. It is outside `emails/` so the preview server does not list it as a template.

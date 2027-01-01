@@ -11,7 +11,7 @@ from sqlalchemy.orm import aliased
 from werkzeug.exceptions import ServiceUnavailable
 
 from backend.core.caching import ttl_cached
-from backend.core.fulltext_slots import fulltext_slot
+from backend.core.fulltext_slots import fulltext_slot, sort_slot
 from backend.core.pagination import clamp_page_size, search_max_page_size
 from backend.services.filtering import (
     apply_agreement_filters,
@@ -29,6 +29,8 @@ from backend.services.search_counts import (
 )
 from backend.services.dumps import current_dump_version_token
 from backend.services.text_search_plans import (
+    PAGE_TOO_SLOW_MESSAGE,
+    is_statement_timeout_error,
     SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE,
     apply_section_text_join,
     budgeted_exact_count,
@@ -49,6 +51,7 @@ from backend.models.main_db import (
     year_from_filing_date_value,
 )
 from backend.services.taxonomy_service import TAXONOMY_PROXY_NOTE, taxonomy_total_note
+from backend.core.text_search import TEXT_SEARCH_MAX_STATEMENT_SECONDS
 from backend.core.runtime_utils import (
     dedupe_preserve_order,
     pagination_metadata,
@@ -657,9 +660,8 @@ def _select_section_page(
             limit=page_size + 1,
         )
     else:
-        page_rows = cast(
-            list[object], queries.page_query.offset(offset).limit(page_size + 1).all()
-        )
+        page_query = queries.page_query.execution_options(max_statement_time=TEXT_SEARCH_MAX_STATEMENT_SECONDS)
+        page_rows = cast(list[object], page_query.offset(offset).limit(page_size + 1).all())
     has_next = len(page_rows) > page_size
     item_rows = page_rows[:page_size]
     matched_total = row_mapping_as_dict(item_rows[0]).get("matched_total") if item_rows else None
@@ -708,14 +710,23 @@ def run_sections(
     )
 
     text_active = bool((parsed_args["text_query"] or "").strip())
+    if text_active:
+        slot = fulltext_slot(deps.db.engine)
+    elif parsed_args["sort_by"] != "year":
+        slot = sort_slot(deps.db.engine)
+    else:
+        slot = nullcontext()
     # Release the shared slot before loading XML, which does not run MATCH.
     try:
-        with fulltext_slot(deps.db.engine) if text_active else nullcontext():
+        with slot:
             queries = _section_id_query(deps, parsed_args=parsed_args)
             selected = _select_section_page(
                 deps, queries=queries, parsed_args=parsed_args, page=page, page_size=page_size
             )
     except DatabaseError as exc:
+        if not text_active and is_statement_timeout_error(exc):
+            deps.db.session.rollback()
+            raise ValidationError({"page": [PAGE_TOO_SLOW_MESSAGE]}) from exc
         if not (text_active and is_text_plan_exhausted_error(exc)):
             raise
         deps.db.session.rollback()

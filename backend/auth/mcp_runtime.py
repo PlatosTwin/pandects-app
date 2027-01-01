@@ -18,6 +18,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from backend.auth.access import is_verified_account
 from backend.auth.mcp_oauth_runtime import decode_access_token, mcp_oauth_issuer, public_pem_from_private_pem
+from backend.auth.provider_calls import PROVIDER_TIMEOUT_SECONDS, ProviderBusy, provider_call
 from backend.auth.session_runtime import AccessContext
 from backend.core.rate_limit import count_mcp_request, external_token_wait, record_external_token_failure
 from backend.core.runtime_utils import http_error_body
@@ -527,7 +528,7 @@ def _introspect_access_token(token: str) -> dict[str, object]:
         method="POST",
     )
     try:
-        with urlopen(req, timeout=15) as response:
+        with provider_call(), urlopen(req, timeout=PROVIDER_TIMEOUT_SECONDS) as response:
             payload_obj = json.loads(response.read().decode("utf-8"))
     except HTTPError as exc:
         raw = http_error_body(exc)
@@ -549,7 +550,7 @@ def _introspect_access_token(token: str) -> dict[str, object]:
                     f"MCP token introspection failed: {err_description.strip()}"
                 ) from exc
         raise RuntimeError("MCP token introspection failed.") from exc
-    except (OSError, HttpClientError, ValueError) as exc:
+    except (OSError, HttpClientError, ValueError, ProviderBusy) as exc:
         raise RuntimeError("MCP token introspection failed.") from exc
 
     if not isinstance(payload_obj, dict):

@@ -53,10 +53,13 @@ _OAUTH_LOOPBACK_REDIRECT_HOSTS = {"localhost", "127.0.0.1", "::1"}
 # in this long — keeps the table from accumulating abandoned/spammed entries.
 _DCR_UNUSED_GRACE_HOURS = 24
 _DCR_INACTIVE_DAYS = 90
+# Past this many clients that were never used, the sweep keeps them for an hour only.
+_DCR_MAX_UNUSED_CLIENTS = 2_000
 # Anyone can register a client, and its redirect URIs are stored and shown on
 # the consent screen. Real clients register a few short ones.
 _DCR_MAX_REDIRECT_URIS = 20
 _DCR_REDIRECT_URI_MAX_LENGTH = 2048
+_DCR_REDIRECT_URIS_MAX_TOTAL_LENGTH = 8192
 # Matches the auth_oauth_clients.client_name column.
 _DCR_CLIENT_NAME_MAX_LENGTH = 255
 # Characters that would let a client disguise its name on the consent screen:
@@ -181,7 +184,8 @@ def register_mcp_oauth_routes(
         return grant_type in normalized
 
     def _valid_oauth_redirect_uri(redirect_uri: str) -> bool:
-        if "\\" in redirect_uri:
+        # A URI has ASCII characters only; the table would store others as 12 each.
+        if "\\" in redirect_uri or not redirect_uri.isascii():
             return False
         try:
             parsed = urlparse(redirect_uri)
@@ -278,9 +282,13 @@ def register_mcp_oauth_routes(
         table doesn't grow without bound from spammed registrations. Failures
         are swallowed — sweep is a hygiene measure, not a correctness barrier."""
         now = deps._utc_now()
-        unused_cutoff = now - timedelta(hours=_DCR_UNUSED_GRACE_HOURS)
         inactive_cutoff = now - timedelta(days=_DCR_INACTIVE_DAYS)
         try:
+            unused = deps.AuthOAuthClient.query.filter(
+                deps.AuthOAuthClient.last_used_at.is_(None)
+            ).count()
+            grace_hours = 1 if unused > _DCR_MAX_UNUSED_CLIENTS else _DCR_UNUSED_GRACE_HOURS
+            unused_cutoff = now - timedelta(hours=grace_hours)
             stale_clients = deps.AuthOAuthClient.query.filter(
                 or_(
                     and_(
@@ -470,6 +478,12 @@ window.location.replace({json.dumps(login_url)});
             if normalized in normalized_redirect_uris:
                 continue
             normalized_redirect_uris.append(normalized)
+        if sum(map(len, normalized_redirect_uris)) > _DCR_REDIRECT_URIS_MAX_TOTAL_LENGTH:
+            return oauth_error(
+                400,
+                error="invalid_redirect_uri",
+                description=f"redirect_uris must have at most {_DCR_REDIRECT_URIS_MAX_TOTAL_LENGTH} characters in total.",
+            )
         raw_client_name = data.get("client_name")
         client_name: str | None = None
         if raw_client_name is not None:

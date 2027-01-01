@@ -16,8 +16,13 @@ Apart from that, each process lets only ``FULLTEXT_SEARCHES_PER_PROCESS`` of its
 threads search or wait for a slot. More searches answer busy at once, so that a
 burst of them leaves threads free for every other request.
 
+``sort_slot()`` does the same for the other slow search: no index can serve an order
+by target or acquirer over all sections, so MariaDB sorts every match on its one CPU.
+It takes its own named lock and shares every limit inside the process.
+
 One caller must not keep the slot from everyone else. A caller (an account, or an
-address for signed-out people) has one text search at a time in each process, and
+address for signed-out people) has one such search at a time in each process, a
+second one waits a few seconds for it, and
 ``_SlowSearches`` shortens the searches of a caller who had many slow ones.
 
 ``fulltext_slot()`` takes one of ``FULLTEXT_SEARCH_SLOTS`` MariaDB named locks
@@ -39,7 +44,7 @@ from __future__ import annotations
 import os
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from threading import BoundedSemaphore, Lock
 from typing import Any
 
@@ -68,8 +73,16 @@ _SLOT_POLL_SECONDS = 0.25
 # backend/Dockerfile starts 4 threads in each process.
 FULLTEXT_SEARCHES_PER_PROCESS = 2
 _process_searches = BoundedSemaphore(FULLTEXT_SEARCHES_PER_PROCESS)
+# A reader who changes a search while the last one runs, or two people who share an
+# address, wait this long for their turn. One thread at a time waits.
+CALLER_TURN_SECONDS = 3.0
+_turn_waits = BoundedSemaphore(1)
 FULLTEXT_BUSY_MESSAGE = (
     "Keyword search is busy right now. Please try again in a few seconds."
+)
+SORT_BUSY_MESSAGE = (
+    "Sorting by target or acquirer is busy right now. Please try again in a few "
+    "seconds, or sort by year."
 )
 
 
@@ -110,6 +123,22 @@ class _SlowSearches:
                 return False
             self._searching.add(caller)
             return True
+
+    def start_soon(self, caller: str) -> bool:
+        """``start``, after a short wait for the caller's other search if need be."""
+        if self.start(caller):
+            return True
+        if not _turn_waits.acquire(blocking=False):
+            return False
+        try:
+            deadline = time.monotonic() + CALLER_TURN_SECONDS
+            while time.monotonic() < deadline:
+                time.sleep(_SLOT_POLL_SECONDS)
+                if self.start(caller):
+                    return True
+            return False
+        finally:
+            _turn_waits.release()
 
     def finish(self, caller: str) -> None:
         with self._lock:
@@ -155,9 +184,9 @@ def _current_caller() -> str | None:
     return None if ctx is None else rate_limit_key(ctx)[0]
 
 
-def _slot_names(schema: str) -> list[str]:
+def _slot_names(schema: str, kind: str, slots: int) -> list[str]:
     # Named locks are server-wide; the schema keeps two databases on one server apart.
-    return [f"pandects:{schema}:fulltext:{index}" for index in range(FULLTEXT_SEARCH_SLOTS)]
+    return [f"pandects:{schema}:{kind}:{index}" for index in range(slots)]
 
 
 def _try_any_slot(conn: Any, names: list[str]) -> str | None:
@@ -171,20 +200,29 @@ def _try_any_slot(conn: Any, names: list[str]) -> str | None:
     return acquired if isinstance(acquired, str) else None
 
 
-@contextmanager
-def fulltext_slot(engine: Any) -> Iterator[None]:
+def fulltext_slot(engine: Any) -> AbstractContextManager[None]:
     """Hold one server-wide FULLTEXT slot for the duration of the block."""
+    return _search_slot(engine, "fulltext", FULLTEXT_SEARCH_SLOTS, FULLTEXT_BUSY_MESSAGE)
+
+
+def sort_slot(engine: Any) -> AbstractContextManager[None]:
+    """Hold the one server-wide slot for an order that no index can serve."""
+    return _search_slot(engine, "sort", 1, SORT_BUSY_MESSAGE)
+
+
+@contextmanager
+def _search_slot(engine: Any, kind: str, slots: int, busy_message: str) -> Iterator[None]:
     if engine.dialect.name not in {"mysql", "mariadb"}:
         yield
         return
     caller = _current_caller()
-    if caller is not None and not slow_searches.start(caller):
-        raise FulltextSearchBusy()
+    if caller is not None and not slow_searches.start_soon(caller):
+        raise FulltextSearchBusy(busy_message)
     try:
         if not _process_searches.acquire(blocking=False):
-            raise FulltextSearchBusy()
+            raise FulltextSearchBusy(busy_message)
         try:
-            with _server_slot(engine):
+            with _server_slot(engine, kind, slots, busy_message):
                 if caller is None:
                     yield
                 else:
@@ -211,9 +249,10 @@ def _counted_search(caller: str) -> Iterator[None]:
 
 
 @contextmanager
-def _server_slot(engine: Any) -> Iterator[None]:
+def _server_slot(engine: Any, kind: str, slots: int, busy_message: str) -> Iterator[None]:
     schema = current_app.config.get("MAIN_DB_SCHEMA") if has_app_context() else None
-    names = _slot_names(schema.strip() if isinstance(schema, str) and schema.strip() else "default")
+    schema = schema.strip() if isinstance(schema, str) and schema.strip() else "default"
+    names = _slot_names(schema, kind, slots)
     with engine.connect() as conn:
         # Poll every slot rather than block on one: a blocking GET_LOCK on a single
         # name would sit out its whole wait while another slot was already free.
@@ -223,7 +262,7 @@ def _server_slot(engine: Any) -> Iterator[None]:
             time.sleep(_SLOT_POLL_SECONDS)
             acquired = _try_any_slot(conn, names)
         if acquired is None:
-            raise FulltextSearchBusy()
+            raise FulltextSearchBusy(busy_message)
         try:
             yield
         finally:
@@ -241,5 +280,6 @@ __all__ = [
     "FULLTEXT_SEARCH_SLOTS",
     "FulltextSearchBusy",
     "fulltext_slot",
+    "sort_slot",
     "slow_searches",
 ]
