@@ -9,6 +9,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { ApiError } from "@/lib/api/client";
 import * as authNext from "@/lib/auth-next";
 import { prewarmAuthBackend } from "@/lib/auth-wake";
+import { LEGAL_HISTORY } from "@/lib/legal-history";
 import AuthZitadelCallback from "./AuthZitadelCallback";
 import Login from "./Login";
 import ResetPassword from "./ResetPassword";
@@ -42,6 +43,7 @@ vi.mock("@/lib/auth-wake", () => ({
 const email = "visitor@example.com";
 const password = "test-password";
 const user = { id: "u1", email };
+const privacyVersion = LEGAL_HISTORY.privacy.versions.at(-1)!.version;
 const refresh = vi.fn(async () => undefined);
 
 function ReturnLocation() {
@@ -306,7 +308,7 @@ it("shows a signed-in person the changed terms once and then resumes the MCP aut
   const redirect = vi.spyOn(authNext, "navigateToNextPath").mockImplementation(() => {});
   api.fetchMe.mockResolvedValue({ user });
   api.fetchPendingLegalDocuments.mockResolvedValue({
-    documents: [{ document: "privacy", current_version: "2026-12-29", accepted_version: "2026-03-11" }],
+    documents: [{ document: "privacy", current_version: privacyVersion, accepted_version: "2026-03-11" }],
   });
   api.finalizeZitadelWebsiteAuth.mockResolvedValue({ status: "authenticated", next_path: next, user });
   render(
@@ -384,7 +386,7 @@ it.each([true, false])("names all documents and claims nothing when their list c
 it.each(["callback", "verify"])("names the changed document and keeps the step after a failed try (%s)", async (page) => {
   const legal = {
     status: "legal_required", next_path: "/favorites", user, legal_documents_changed: true,
-    legal_pending_documents: [{ document: "privacy", current_version: "2026-12-29", accepted_version: "2026-03-11" }],
+    legal_pending_documents: [{ document: "privacy", current_version: privacyVersion, accepted_version: "2026-03-11" }],
   };
   api.finalizeZitadelWebsiteAuth
     .mockRejectedValueOnce(new Error("Please try again."))
@@ -760,7 +762,7 @@ it("offers Google signup independently of CAPTCHA and rejects off-site return UR
 const changedTerms = {
   status: "legal_required", next_path: "/favorites", legal_documents_changed: true, user,
   legal_pending_documents: ["tos", "privacy", "license"].map((document) => ({
-    document, current_version: "2026-12-29", accepted_version: "2025-12-21",
+    document, current_version: privacyVersion, accepted_version: "2025-12-21",
   })),
 };
 const oauthNext = "/v1/auth/oauth/authorize?client_id=test&state=request";
