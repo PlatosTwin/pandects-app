@@ -29,7 +29,8 @@ Rules:
 - ``wait_for_refresh`` is for a function that reads another server and can return
   ``None``. One caller at a time runs it. The others wait that many seconds at
   most, then go on with the last good value (only with ``retry_none_after``) or
-  ``None``, so a server that hangs cannot take every thread.
+  ``None``, so a server that hangs cannot take every thread. While a process has no
+  value at all yet, they wait up to ``FIRST_VALUE_WAIT_SECONDS`` for the first one.
 
 ``TtlStore`` is the same expiry rule for callers that build their own key and
 compute the value themselves (search counts, text-plan choices). It stays
@@ -53,6 +54,7 @@ R = TypeVar("R")
 K = TypeVar("K", bound=Hashable)
 V = TypeVar("V")
 
+FIRST_VALUE_WAIT_SECONDS = 6.0
 TESTING_OPT_IN_CONFIG_KEY = "TTL_CACHE_IN_TESTS"
 
 
@@ -147,7 +149,8 @@ class TtlCachedFunction(Generic[P, R]):
         if self.wait_for_refresh is None:
             return self._refresh(cache_key, now, *args, **kwargs)
         if refresh is not None:
-            _ = refresh.wait(self.wait_for_refresh)
+            first = entry is None and self.retry_none_after is not None
+            _ = refresh.wait(FIRST_VALUE_WAIT_SECONDS if first else self.wait_for_refresh)
             return self._value_after_wait(cache_key)
         try:
             return self._refresh(cache_key, now, *args, **kwargs)

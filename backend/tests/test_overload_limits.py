@@ -2,20 +2,22 @@
 
 from __future__ import annotations
 
+import socket
 import time
 import unittest
 from datetime import timedelta
-from threading import Event, Thread
+from threading import Barrier, Event, Thread
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+import jwt
 from botocore.exceptions import ReadTimeoutError
 from flask import Response, g
 from marshmallow import ValidationError
 
 from backend.tests.support import env as env  # noqa: F401  (installs the env guard)
-from backend.auth import oauth_runtime, provider_calls
+from backend.auth import mcp_runtime, oauth_runtime, provider_calls
 from backend.auth.session_runtime import AccessContext
 from backend.core import fulltext_slots
 from backend.core.caching import clear_all_ttl_caches, ttl_cached
@@ -120,7 +122,8 @@ class SilentServerTests(AuthDbTestCase):
         first = Thread(target=read)
         first.start()
         self.assertTrue(asked.wait(5))
-        self.assertIsNone(read())
+        with patch("backend.core.caching.FIRST_VALUE_WAIT_SECONDS", 0.05):
+            self.assertIsNone(read())
         answer.set()
         first.join(5)
         self.assertEqual((read(), len(calls)), ("new", 1))
@@ -217,6 +220,25 @@ class SilentServerTests(AuthDbTestCase):
             clock.return_value = 105.0
             dialect.connect.side_effect = None
             self.assertIs(pause.connect(dialect, None, (), {}), dialect.connect.return_value)
+
+
+class SigningKeyTests(unittest.TestCase):
+    def test_a_failed_download_of_the_keys_is_not_repeated_at_once(self) -> None:
+        with socket.socket() as silent:
+            silent.bind(("127.0.0.1", 0))
+            silent.listen(5)
+            url = f"http://127.0.0.1:{silent.getsockname()[1]}/keys"
+            token = jwt.encode({"sub": "x"}, "k" * 32, algorithm="HS256", headers={"kid": "k"})
+            with (
+                patch.object(mcp_runtime, "mcp_jwks_url", return_value=url),
+                patch.object(mcp_runtime, "_mcp_jwk_client", None),
+                patch.object(mcp_runtime, "_KEY_SET_TIMEOUT_SECONDS", 0.2),
+            ):
+                started = time.monotonic()
+                for _ in range(10):
+                    with self.assertRaises(RuntimeError):
+                        _ = mcp_runtime.signing_key_from_token(token)
+                self.assertLess(time.monotonic() - started, 1.0)
 
 
 class PageViewTests(AuthDbTestCase):
@@ -325,24 +347,29 @@ class SortLimitTests(AuthDbTestCase):
             _ = run_tax_clauses(deps, ctx=_CTX, parsed_args=args)
         self.assertEqual(len(deps.db.engine.conns), 1)
 
-    def test_a_second_search_of_a_caller_waits_for_the_first(self) -> None:
-        running, finish, done = Event(), Event(), Event()
+    def test_one_more_search_waits_for_its_place(self) -> None:
+        running, finish, done = Barrier(3), Event(), Event()
 
         def search(body: Any) -> None:
+            # Parallel searches of one caller. Each engine has its own locks, so only
+            # the limit in the process counts.
             with self.app.test_request_context():
                 g.mcp_caller = "mcp:a"
                 with fulltext_slots.fulltext_slot(_FakeEngine(set())):
                     body()
 
-        def first() -> None:
-            running.set()
+        def long_search() -> None:
+            _ = running.wait(5)
             _ = finish.wait(5)
 
-        threads = [Thread(target=search, args=(first,)), Thread(target=search, args=(done.set,))]
-        threads[0].start()
-        self.assertTrue(running.wait(5))
-        threads[1].start()
+        threads = [Thread(target=search, args=(body,)) for body in (long_search, long_search, done.set)]
+        for thread in threads[:2]:
+            thread.start()
+        _ = running.wait(5)
+        threads[2].start()
         self.assertFalse(done.wait(0.1))
+        with self.assertRaises(fulltext_slots.FulltextSearchBusy):
+            search(lambda: self.fail("ran a fourth search"))
         finish.set()
         self.assertTrue(done.wait(5))
         for thread in threads:

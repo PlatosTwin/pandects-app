@@ -3,7 +3,9 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 from dataclasses import dataclass
+from datetime import timezone
 from base64 import b64encode
 from collections.abc import Mapping
 from functools import lru_cache
@@ -20,6 +22,7 @@ from backend.auth.access import is_verified_account
 from backend.auth.mcp_oauth_runtime import decode_access_token, mcp_oauth_issuer, public_pem_from_private_pem
 from backend.auth.provider_calls import PROVIDER_TIMEOUT_SECONDS, ProviderBusy, provider_call
 from backend.auth.session_runtime import AccessContext
+from backend.auth.sign_outs import last_sign_out
 from backend.core.rate_limit import count_mcp_request, external_token_wait, record_external_token_failure
 from backend.core.runtime_utils import http_error_body
 from backend.extensions import db
@@ -436,28 +439,52 @@ def _audience_set(payload: dict[str, object]) -> frozenset[str]:
     return frozenset()
 
 
-class _NotAJwtError(Exception):
+# PyJWT lets one thread at a time look up a key, so a download must not take long, and
+# the threads behind a failed one must not each try it again.
+_KEY_SET_TIMEOUT_SECONDS = 4
+_KEY_SET_PAUSE_SECONDS = 5.0
+
+
+class NotAJwtError(Exception):
     """The token has no JWT header, so it has no signature to check."""
 
 
-def _signing_key_from_token(token: str) -> object:
+def signing_key_from_token(token: str) -> object:
     try:
         from jwt import PyJWKClient
-        from jwt.exceptions import DecodeError, PyJWKClientError
+        from jwt.exceptions import DecodeError, PyJWKClientConnectionError, PyJWKClientError
     except ImportError as exc:
         raise RuntimeError("PyJWT dependency is required for MCP auth.") from exc
+
+    class JwkClient(PyJWKClient):
+        failed_at: float | None = None
+
+        def fetch_data(self) -> Any:
+            if (
+                self.failed_at is not None
+                and time.monotonic() - self.failed_at < _KEY_SET_PAUSE_SECONDS
+            ):
+                raise PyJWKClientConnectionError("The last download failed a moment ago.")
+            try:
+                with provider_call():
+                    data = super().fetch_data()
+            except Exception:
+                self.failed_at = time.monotonic()
+                raise
+            self.failed_at = None
+            return data
 
     global _mcp_jwk_client
     client = _mcp_jwk_client
     if client is None:
-        client = PyJWKClient(mcp_jwks_url())
+        client = JwkClient(mcp_jwks_url(), timeout=_KEY_SET_TIMEOUT_SECONDS)
         _mcp_jwk_client = client
     client_obj = cast(Any, client)
     try:
         return client_obj.get_signing_key_from_jwt(token).key
     except DecodeError as exc:
-        raise _NotAJwtError() from exc
-    except PyJWKClientError as exc:
+        raise NotAJwtError() from exc
+    except (PyJWKClientError, ProviderBusy) as exc:
         raise RuntimeError("Unable to load JWT signing key.") from exc
 
 
@@ -468,7 +495,7 @@ def _decode_access_token(token: str) -> dict[str, object]:
     except ImportError as exc:
         raise RuntimeError("PyJWT dependency is required for MCP auth.") from exc
 
-    signing_key = cast(Any, _signing_key_from_token(token))
+    signing_key = cast(Any, signing_key_from_token(token))
     audiences = mcp_oidc_audiences()
     audience: str | list[str]
     audience_values = list(audiences)
@@ -624,7 +651,7 @@ class OidcMcpIdentityProvider(McpIdentityProvider):
     def authenticate_access_token(self, token: str) -> ExternalIdentity:
         try:
             payload = _decode_access_token(token)
-        except _NotAJwtError as exc:
+        except NotAJwtError as exc:
             raise _invalid_or_expired_token_error() from exc
         return _normalize_external_identity(payload)
 
@@ -729,6 +756,21 @@ def _linked_verified_user(*, issuer: str, subject: str) -> AuthUser:
     return cast(AuthUser, user)
 
 
+def _refuse_token_older_than_sign_out(*, user: AuthUser, claims: Mapping[str, object]) -> None:
+    """Pandects cannot end a token of another issuer, so it compares the times."""
+    issued_at = claims.get("iat")
+    if not isinstance(issued_at, (int, float)):
+        return
+    try:
+        last = last_sign_out(user_id=user.id)
+    except SQLAlchemyError as exc:
+        db.session.rollback()
+        raise RuntimeError("Auth backend is unavailable right now.") from exc
+    # ``iat`` has whole seconds.
+    if last is not None and issued_at < int(last.occurred_at.replace(tzinfo=timezone.utc).timestamp()):
+        raise _invalid_or_expired_token_error()
+
+
 _AUTH_UNAVAILABLE_MESSAGE = "Authentication is temporarily unavailable."
 
 
@@ -805,6 +847,7 @@ def _authenticate_mcp_caller() -> McpPrincipal:
             issuer=external_identity.issuer,
             subject=external_identity.subject,
         )
+        _refuse_token_older_than_sign_out(user=user, claims=external_identity.claims)
     except McpAuthError:
         raise
     except RuntimeError as exc:
@@ -840,6 +883,8 @@ __all__ = [
     "mcp_identity_provider_name",
     "register_mcp_identity_provider",
     "resolve_mcp_identity_provider_name",
+    "signing_key_from_token",
+    "NotAJwtError",
     "_normalize_external_identity",
     "authenticate_mcp_request",
     "insufficient_scope_challenge",

@@ -13,17 +13,17 @@ running a search after the browser gives up on it, so an in-process limit
 cannot bound them.
 
 Apart from that, each process lets only ``FULLTEXT_SEARCHES_PER_PROCESS`` of its
-threads search or wait for a slot. More searches answer busy at once, so that a
-burst of them leaves threads free for every other request.
+threads search or wait for a slot, and one more wait for their place. More searches
+answer busy at once, so that a burst of them leaves a thread for every other request.
 
 ``sort_slot()`` does the same for the other slow search: no index can serve an order
 by target or acquirer over all sections, so MariaDB sorts every match on its one CPU.
 It takes its own named lock and shares every limit inside the process.
 
-One caller must not keep the slot from everyone else. A caller (an account, or an
-address for signed-out people) has one such search at a time in each process, a
-second one waits a few seconds for it, and
-``_SlowSearches`` shortens the searches of a caller who had many slow ones.
+One caller must not keep the slot from everyone else. ``_SlowSearches`` adds up the
+slow searches of each caller (an account, or an address for signed-out people). After
+several of them, the caller has one search at a time in each process, with a shorter
+time limit.
 
 ``fulltext_slot()`` takes one of ``FULLTEXT_SEARCH_SLOTS`` MariaDB named locks
 (``GET_LOCK``) on a dedicated connection and holds it through the last text query.
@@ -73,9 +73,7 @@ _SLOT_POLL_SECONDS = 0.25
 # backend/Dockerfile starts 4 threads in each process.
 FULLTEXT_SEARCHES_PER_PROCESS = 2
 _process_searches = BoundedSemaphore(FULLTEXT_SEARCHES_PER_PROCESS)
-# A reader who changes a search while the last one runs, or two people who share an
-# address, wait this long for their turn. One thread at a time waits.
-CALLER_TURN_SECONDS = 3.0
+# The one thread that waits for a place.
 _turn_waits = BoundedSemaphore(1)
 FULLTEXT_BUSY_MESSAGE = (
     "Keyword search is busy right now. Please try again in a few seconds."
@@ -100,11 +98,11 @@ class FulltextSearchBusy(ServiceUnavailable):
 class _SlowSearches:
     """The time that each caller's searches held the slot beyond ``QUICK_SECONDS``.
 
-    Past ``ALLOWED_SECONDS`` in ``WINDOW_SECONDS``, each statement of the caller's
-    searches stops after ``QUICK_SECONDS``. Common words then get the usual advice to
-    narrow the search, ordinary searches still work, and the slot comes free within
-    the time that other callers wait for it. People who share an address share the
-    time, so a limit on the searches themselves would stop a whole class.
+    Past ``ALLOWED_SECONDS`` in ``WINDOW_SECONDS``, the caller has one search at a time
+    and each of its statements stops after ``QUICK_SECONDS``. Common words then get the
+    usual advice to narrow the search, ordinary searches still work, and the slot comes
+    free within the time that other callers wait for it. People who share an address
+    share the time, so a limit for every caller would stop a whole class.
     """
 
     QUICK_SECONDS = 5.0
@@ -123,22 +121,6 @@ class _SlowSearches:
                 return False
             self._searching.add(caller)
             return True
-
-    def start_soon(self, caller: str) -> bool:
-        """``start``, after a short wait for the caller's other search if need be."""
-        if self.start(caller):
-            return True
-        if not _turn_waits.acquire(blocking=False):
-            return False
-        try:
-            deadline = time.monotonic() + CALLER_TURN_SECONDS
-            while time.monotonic() < deadline:
-                time.sleep(_SLOT_POLL_SECONDS)
-                if self.start(caller):
-                    return True
-            return False
-        finally:
-            _turn_waits.release()
 
     def finish(self, caller: str) -> None:
         with self._lock:
@@ -215,14 +197,16 @@ def _search_slot(engine: Any, kind: str, slots: int, busy_message: str) -> Itera
     if engine.dialect.name not in {"mysql", "mariadb"}:
         yield
         return
+    deadline = time.monotonic() + FULLTEXT_SLOT_WAIT_SECONDS
     caller = _current_caller()
-    if caller is not None and not slow_searches.start_soon(caller):
+    slow_caller = caller if caller is not None and slow_searches.is_slow_caller(caller) else None
+    if slow_caller is not None and not slow_searches.start(slow_caller):
         raise FulltextSearchBusy(busy_message)
     try:
-        if not _process_searches.acquire(blocking=False):
+        if not _take_place(deadline):
             raise FulltextSearchBusy(busy_message)
         try:
-            with _server_slot(engine, kind, slots, busy_message):
+            with _server_slot(engine, kind, slots, busy_message, deadline):
                 if caller is None:
                     yield
                 else:
@@ -231,8 +215,20 @@ def _search_slot(engine: Any, kind: str, slots: int, busy_message: str) -> Itera
         finally:
             _process_searches.release()
     finally:
-        if caller is not None:
-            slow_searches.finish(caller)
+        if slow_caller is not None:
+            slow_searches.finish(slow_caller)
+
+
+def _take_place(deadline: float) -> bool:
+    """One of the process's places for a search. One thread at a time waits for it."""
+    if _process_searches.acquire(blocking=False):
+        return True
+    if not _turn_waits.acquire(blocking=False):
+        return False
+    try:
+        return _process_searches.acquire(timeout=max(0.0, deadline - time.monotonic()))
+    finally:
+        _turn_waits.release()
 
 
 @contextmanager
@@ -249,14 +245,15 @@ def _counted_search(caller: str) -> Iterator[None]:
 
 
 @contextmanager
-def _server_slot(engine: Any, kind: str, slots: int, busy_message: str) -> Iterator[None]:
+def _server_slot(
+    engine: Any, kind: str, slots: int, busy_message: str, deadline: float
+) -> Iterator[None]:
     schema = current_app.config.get("MAIN_DB_SCHEMA") if has_app_context() else None
     schema = schema.strip() if isinstance(schema, str) and schema.strip() else "default"
     names = _slot_names(schema, kind, slots)
     with engine.connect() as conn:
         # Poll every slot rather than block on one: a blocking GET_LOCK on a single
         # name would sit out its whole wait while another slot was already free.
-        deadline = time.monotonic() + FULLTEXT_SLOT_WAIT_SECONDS
         acquired = _try_any_slot(conn, names)
         while acquired is None and time.monotonic() < deadline:
             time.sleep(_SLOT_POLL_SECONDS)

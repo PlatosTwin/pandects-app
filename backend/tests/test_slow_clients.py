@@ -38,10 +38,11 @@ class BodyReadLimitTests(unittest.TestCase):
         return self.client.post("/", data=b"x", environ_base={"REMOTE_ADDR": address}).status_code
 
     def test_reads_are_limited_for_each_caller_and_in_total(self) -> None:
-        request_body._reads["198.51.100.1"] = 2
+        # These reads started long ago, so nobody waits for them.
+        request_body._reads[:] = [("198.51.100.1", 0.0)] * 2
         self.assertEqual(self._post("198.51.100.1"), 503)
         self.assertEqual(self._post("198.51.100.2"), 200)
-        request_body._reads["198.51.100.3"] = 1
+        request_body._reads.append(("198.51.100.3", 0.0))
         self.assertEqual(self._post("198.51.100.2"), 503)
         self.assertEqual(self.client.get("/").status_code, 200)
 
@@ -52,7 +53,22 @@ class BodyReadLimitTests(unittest.TestCase):
             self.client.application.config["MAX_CONTENT_LENGTH"] = 0
             for _ in range(3):
                 self.assertEqual(self._post("198.51.100.1"), 413)
-        self.assertEqual(request_body._reads, {})
+        self.assertEqual(request_body._reads, [])
+
+    def test_a_request_waits_for_the_quick_reads_before_it(self) -> None:
+        reads = [request_body._start_read("198.51.100.1") for _ in range(2)]
+        assert reads[0] is not None
+        timer = threading.Timer(0.1, request_body._end_read, (reads[0],))
+        timer.start()
+        self.addCleanup(timer.join)
+        self.assertEqual(self._post("198.51.100.1"), 200)
+
+    def test_nobody_waits_long_for_a_read_that_turns_out_slow(self) -> None:
+        for _ in range(2):
+            self.assertIsNotNone(request_body._start_read("198.51.100.1"))
+        started = time.monotonic()
+        self.assertEqual([self._post("198.51.100.1") for _ in range(5)], [503] * 5)
+        self.assertLess(time.monotonic() - started, 0.9)
 
 
 class RealServerTests(unittest.TestCase):
@@ -86,6 +102,10 @@ class RealServerTests(unittest.TestCase):
         return socket.create_connection(("127.0.0.1", self.port), timeout=10)
 
     def test_the_server_answers_while_clients_send_slowly(self) -> None:
+        with self._connect() as first:
+            # The port opens before the server can answer. That start must not count below.
+            first.sendall(b"GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+            self.assertIn(b" 200 ", first.recv(1000))
         with ExitStack() as stack:
             slow = [stack.enter_context(self._connect()) for _ in range(12)]
             for sock in slow:

@@ -163,8 +163,8 @@ def lock_user(deps: AuthDeps, user: Any, *, exclusive: bool = False) -> Any:
 
     On PostgreSQL a request that waits longer than ``_LOCK_WAIT_SECONDS`` gets
     a database error, which the routes answer with a 503. A password reset and
-    an account deletion (``exclusive``) wait as long as it takes: a sign-in in
-    flight must not be able to stop them.
+    an account deletion (``exclusive``) wait longer, up to the limit for the whole
+    connection in ``core/config.py``: a sign-in in flight should not stop them.
     """
     connection = deps.db.session.connection(bind_arguments={"mapper": deps.AuthUser})
     limited = not exclusive and connection.dialect.name == "postgresql"

@@ -13,7 +13,8 @@ the body only.
 from __future__ import annotations
 
 import socket
-from threading import Event, Lock, Timer
+import time
+from threading import Condition, Event, Timer
 from typing import cast
 
 from flask import request
@@ -27,30 +28,41 @@ RESPONSE_SECONDS = 120.0
 # Of 4 threads, so one caller leaves 2 free and all callers together leave 1.
 READS_PER_CALLER = 2
 READS_PER_PROCESS = 3
+# Most bodies arrive within milliseconds of the headers. So while a read is younger than
+# this, another request waits for its place. An older one is slow, and waiting for it
+# would hold a thread for each request of a slow client.
+QUICK_READ_SECONDS = 0.5
 
-_lock = Lock()
-_reads: dict[str, int] = {}
+_changed = Condition()
+# The caller and the start of each read that is under way.
+_reads: list[tuple[str, float]] = []
 
 
 class TooManyBodyReads(ServiceUnavailable):
     description = "The server is busy. Please try again in a few seconds."
 
 
-def _start_read(caller: str) -> bool:
-    with _lock:
-        if sum(_reads.values()) >= READS_PER_PROCESS or _reads.get(caller, 0) >= READS_PER_CALLER:
-            return False
-        _reads[caller] = _reads.get(caller, 0) + 1
-        return True
+def _start_read(caller: str) -> tuple[str, float] | None:
+    with _changed:
+        while True:
+            now = time.monotonic()
+            starts = [started for other, started in _reads if other == caller]
+            if len(starts) < READS_PER_CALLER:
+                starts = [started for _other, started in _reads]
+                if len(starts) < READS_PER_PROCESS:
+                    read = (caller, now)
+                    _reads.append(read)
+                    return read
+            seconds = max(starts) + QUICK_READ_SECONDS - now
+            if seconds <= 0:
+                return None
+            _ = _changed.wait(seconds)
 
 
-def _end_read(caller: str) -> None:
-    with _lock:
-        left = _reads[caller] - 1
-        if left:
-            _reads[caller] = left
-        else:
-            del _reads[caller]
+def _end_read(read: tuple[str, float]) -> None:
+    with _changed:
+        _reads.remove(read)
+        _changed.notify_all()
 
 
 def _stop_receiving(sock: socket.socket | None) -> None:
@@ -70,8 +82,8 @@ def read_request_body() -> None:
         sock.settimeout(RESPONSE_SECONDS)
     if not request.content_length and "Transfer-Encoding" not in request.headers:
         return
-    caller = caller_address()
-    if not _start_read(caller):
+    read = _start_read(caller_address())
+    if read is None:
         _stop_receiving(sock)
         raise TooManyBodyReads(retry_after=1)
     late = Event()
@@ -91,6 +103,6 @@ def read_request_body() -> None:
             raise
     finally:
         timer.cancel()
-        _end_read(caller)
+        _end_read(read)
     if late.is_set():
         raise RequestTimeout("The request body took too long to arrive.")

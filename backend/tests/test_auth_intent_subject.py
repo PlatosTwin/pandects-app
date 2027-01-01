@@ -306,16 +306,6 @@ class GoogleIntentSubjectTests(unittest.TestCase):
                 res = self._complete(client, state=state)
                 self.assertEqual(res.status_code, 400)
                 self.assertEqual(res.get_json()["message"], "Invalid authorization state.")
-                # The refusal ends the sign-in, so the state cannot be guessed again.
-                again = client.post(
-                    "/v1/auth/zitadel/complete",
-                    json={
-                        "intent_id": _INTENT_ID,
-                        "intent_token": _INTENT_TOKEN,
-                        "state": self.zitadel.state,
-                    },
-                )
-                self.assertEqual(again.status_code, 400)
         self.assertEqual(self.zitadel.retrieve_calls, 0)
         self.assertEqual(self._session_count(), 0)
 

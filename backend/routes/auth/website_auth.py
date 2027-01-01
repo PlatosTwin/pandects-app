@@ -24,6 +24,12 @@ from werkzeug.security import check_password_hash
 from backend.auth import identity_links
 from backend.auth.email_runtime import is_deleted_account_email
 from backend.auth.mcp_runtime import ExternalIdentity, mcp_oidc_issuer
+from backend.auth.provider_calls import ProviderBusy
+from backend.auth.sign_outs import (
+    PASSWORD_RESET_ACTION,
+    SIGN_OUT_EVERYWHERE_ACTION,
+    last_sign_out,
+)
 from backend.routes.auth.cookies import (
     _set_zitadel_pending_cookie,
     clear_code_accepted_cookie,
@@ -97,8 +103,6 @@ TERMS_PROVIDER_SESSION = "session"
 # the terms prompt.
 _PENDING_IDENTITY_PROVEN_FIELD = "identity_proven"
 _PENDING_PROVEN_AT_FIELD = "proven_at"
-_PASSWORD_RESET_ACTION = "password_reset"
-_SIGN_OUT_EVERYWHERE_ACTION = "logout_everywhere"
 # How many "You already have an account" emails one account can get in a period.
 # The sign-on events count them, so the limit holds across workers and machines.
 _ACCOUNT_EXISTS_EMAIL_ACTION = "account_exists_email"
@@ -239,7 +243,8 @@ class WebsiteAuthService:
         verified email is ``email`` is kept and returned, unless this request
         proved who owns the email (``email_proven``) and wants a clean start.
         Any other is replaced: whoever made it may know its password. The
-        provider user of another local account is never touched.
+        provider user of another local account is never touched, and the one of
+        an open account only when the request proved who owns the email.
         """
         try:
             return create(), True
@@ -261,6 +266,13 @@ class WebsiteAuthService:
             raise AccountSetupError()
         if not email_proven and self.zitadel_api.user_email(user_id=holder) == (email, True):
             return holder, False
+        if owner is not None and owner.email_verified_at is not None and not email_proven:
+            # Its email at the provider was changed or is not verified there. It may
+            # still be the owner's only way in, and anyone can ask for a reset.
+            current_app.logger.error(
+                "zitadel_user_of_open_account_has_another_email zitadel_subject=%s", holder
+            )
+            raise AccountSetupError()
         self.zitadel_api.delete_user(user_id=holder)
         return create(), True
 
@@ -329,14 +341,18 @@ class WebsiteAuthService:
         # Two requests at the same time must not both make one.
         user = identity_links.lock_user(deps, user)
         verified = user.email_verified_at is not None
-        subject, _created = self._create_remote_user(
-            email=user.email,
-            create=lambda: self.zitadel_api.create_human_user(
+        try:
+            subject, _created = self._create_remote_user(
                 email=user.email,
-                password=_unknown_password(),
-                email_is_verified=verified,
-            ).subject,
-        )
+                create=lambda: self.zitadel_api.create_human_user(
+                    email=user.email,
+                    password=_unknown_password(),
+                    email_is_verified=verified,
+                ).subject,
+            )
+        except AccountSetupError:
+            # Logged for us. An error here would tell a stranger about the account.
+            return None
         # A link only names the provider user. It says nothing about who owns the
         # email, so it must not verify a pending account. Anyone can ask for a
         # reset, so the other links stay until the emailed code comes back.
@@ -1274,7 +1290,10 @@ class WebsiteAuthService:
             self._set_remote_password_with_code(user_id=user_id, code=code, password=password)
 
         try:
+            notice_email = None
             if user is not None:
+                # Read now: after the commit, a read would need the database again.
+                notice_email = user.email
                 # This takes the lock, so it comes before any write to the user. A write
                 # takes a weaker lock, and raising that one can deadlock with a sign-in.
                 self._sign_out_and_disconnect_apps(user=user, now=deps._utc_now())
@@ -1289,7 +1308,7 @@ class WebsiteAuthService:
                     # An old local password would still sign in and move to the provider.
                     user.password_hash = None
                 deps._record_signon_event(
-                    user_id=user.id, provider="zitadel", action=_PASSWORD_RESET_ACTION
+                    user_id=user.id, provider="zitadel", action=PASSWORD_RESET_ACTION
                 )
                 deps.db.session.commit()
         except SQLAlchemyError:
@@ -1308,8 +1327,8 @@ class WebsiteAuthService:
             set_code_accepted_cookie(resp, subject=user_id)
             return resp
 
-        if user is not None:
-            deps._send_password_changed_email(to_email=user.email)
+        if notice_email is not None:
+            deps._send_password_changed_email(to_email=notice_email)
         resp = no_store(deps._status_response("updated"))
         clear_code_accepted_cookie(resp)
         return resp
@@ -1324,6 +1343,7 @@ class WebsiteAuthService:
             abort(400, description="This reset link is no longer valid. Request a new one.")
 
     def _set_remote_password_with_code(self, *, user_id: str, code: str, password: str) -> None:
+        token = None
         try:
             # The service token is fetched outside the limiter, so a failure of
             # the backend's own credentials never counts against the user id.
@@ -1338,8 +1358,20 @@ class WebsiteAuthService:
                         "newPassword": {"password": password, "changeRequired": False},
                     },
                 )
-        except HTTPException:
-            raise
+        except ProviderBusy:
+            raise  # The provider did not get the code.
+        except HTTPException as exc:
+            if exc.code is None or exc.code < 500 or token is None:
+                raise
+            # The password can be the new one already, and the code is then used. No
+            # browser is signed out, because nothing proved that the code was right.
+            abort(
+                503,
+                description=(
+                    "We could not confirm the change. Your password may already be the new one. "
+                    "Request a new password reset email and use it to finish the reset."
+                ),
+            )
         except Exception:
             current_app.logger.exception("Password reset confirmation failed.")
             abort(503, description="Remote auth provider is unavailable right now.")
@@ -1370,7 +1402,7 @@ class WebsiteAuthService:
         try:
             self._sign_out_and_disconnect_apps(user=user, now=deps._utc_now())
             deps._record_signon_event(
-                user_id=user.id, provider="session", action=_SIGN_OUT_EVERYWHERE_ACTION
+                user_id=user.id, provider="session", action=SIGN_OUT_EVERYWHERE_ACTION
             )
             deps.db.session.commit()
         except SQLAlchemyError:
@@ -1382,7 +1414,7 @@ class WebsiteAuthService:
         user = self.deps.AuthUser
         last_reset = (
             AuthSignonEvent.query.join(user, user.id == AuthSignonEvent.user_id)
-            .filter(user.email == email, AuthSignonEvent.action == _PASSWORD_RESET_ACTION)
+            .filter(user.email == email, AuthSignonEvent.action == PASSWORD_RESET_ACTION)
             .order_by(AuthSignonEvent.id.desc())
             .first()
         )
@@ -1398,19 +1430,10 @@ class WebsiteAuthService:
         user = identity_links.lock_user(self.deps, user)
         if is_deleted_account_email(user.email):
             abort(401, description="This account no longer exists.")
-        last_sign_out = (
-            AuthSignonEvent.query.filter_by(user_id=user.id)
-            .filter(
-                AuthSignonEvent.action.in_((_PASSWORD_RESET_ACTION, _SIGN_OUT_EVERYWHERE_ACTION))
-            )
-            .order_by(AuthSignonEvent.id.desc())
-            .first()
-        )
-        if last_sign_out is None or (
-            proven_since is not None and proven_since > last_sign_out.occurred_at
-        ):
+        last = last_sign_out(user_id=user.id)
+        if last is None or (proven_since is not None and proven_since > last.occurred_at):
             return
-        if last_sign_out.action == _SIGN_OUT_EVERYWHERE_ACTION:
+        if last.action == SIGN_OUT_EVERYWHERE_ACTION:
             abort(400, description="You signed out everywhere. Please sign in again.")
         abort(400, description="Your password was reset. Please sign in again.")
 

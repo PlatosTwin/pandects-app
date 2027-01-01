@@ -481,6 +481,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
 
     @auth_blp.route("/zitadel/complete", methods=["POST"])
     def auth_zitadel_complete():
+        request_started_at = utc_now()
         deps._require_auth_db()
         if deps._auth_is_mocked():
             abort(501, description="ZITADEL auth is unavailable in mocked auth mode.")
@@ -519,9 +520,8 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                     or not isinstance(state, str)
                     or not constant_time_equal(expected_state, state.strip())
                 ):
-                    resp = website_auth_error_response("Invalid authorization state.")
-                    _clear_zitadel_web_cookie(resp)
-                    return resp
+                    # The cookie stays: it can belong to a sign-in in another tab.
+                    return website_auth_error_response("Invalid authorization state.")
                 retrieved = zitadel_api.json(
                     path=f"/v2/idp_intents/{cast(str, intent_id).strip()}",
                     json_body={"idpIntentToken": cast(str, intent_token).strip()},
@@ -540,9 +540,8 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                     or not isinstance(code_verifier, str)
                     or not code_verifier.strip()
                 ):
-                    resp = website_auth_error_response("Invalid authorization state.")
-                    _clear_zitadel_web_cookie(resp)
-                    return resp
+                    # The cookie stays: it can belong to a sign-in in another tab.
+                    return website_auth_error_response("Invalid authorization state.")
 
                 external_identity, access_token, token_payload = (
                     website_auth.identity_from_authorization_code(
@@ -552,10 +551,9 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                     )
                 )
                 if flow == "mcp_token":
-                    session_checked_at = utc_now()
                     user, _ctx = deps._require_verified_user()
                     website_auth.refuse_sign_in_older_than_sign_out(
-                        user=user, proven_since=session_checked_at
+                        user=user, proven_since=request_started_at
                     )
                     _link_external_identity_for_user(
                         user=user,

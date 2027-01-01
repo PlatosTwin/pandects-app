@@ -262,11 +262,11 @@ class McpLimitTests(mcp_fixture.McpFixtureCase):
         with (
             patch.object(mcp_runtime, "mcp_jwks_url", return_value="https://issuer.example.com/keys"),
             patch.object(mcp_runtime, "_mcp_jwk_client", None),
-            self.assertRaises(mcp_runtime._NotAJwtError),
+            self.assertRaises(mcp_runtime.NotAJwtError),
         ):
-            _ = mcp_runtime._signing_key_from_token("opaque")
+            _ = mcp_runtime.signing_key_from_token("opaque")
         with (
-            patch.object(mcp_runtime, "_decode_access_token", side_effect=mcp_runtime._NotAJwtError()),
+            patch.object(mcp_runtime, "_decode_access_token", side_effect=mcp_runtime.NotAJwtError()),
             self.app.test_request_context("/mcp"),
             self.assertRaises(mcp_runtime.McpAuthError) as caught,
         ):
@@ -339,7 +339,10 @@ class TextSearchThreadTests(AuthDbTestCase):
         _ = started.wait(5)
         engine = _FakeEngine(set())
         try:
-            with self.assertRaises(fulltext_slots.FulltextSearchBusy):
+            with (
+                patch.object(fulltext_slots, "FULLTEXT_SLOT_WAIT_SECONDS", 0),
+                self.assertRaises(fulltext_slots.FulltextSearchBusy),
+            ):
                 with fulltext_slots.fulltext_slot(engine):
                     self.fail("ran a third search")
             self.assertEqual(engine.conns, [])
@@ -350,7 +353,7 @@ class TextSearchThreadTests(AuthDbTestCase):
         with fulltext_slots.fulltext_slot(engine):
             pass
 
-    def test_one_caller_has_one_search_at_a_time(self) -> None:
+    def test_a_caller_with_slow_searches_has_one_at_a_time(self) -> None:
         from backend.core import fulltext_slots
         from backend.tests.test_fulltext_slots import _FakeEngine
 
@@ -367,6 +370,9 @@ class TextSearchThreadTests(AuthDbTestCase):
                 search("203.0.113.7")
             search("203.0.113.8")
 
+        search("203.0.113.7", lambda: search("203.0.113.7"))
+        for address in ("203.0.113.7", "203.0.113.8"):
+            fulltext_slots.slow_searches.record(f"anon:{address}", 60.0)
         search("203.0.113.7", others)
         search("203.0.113.7")
 

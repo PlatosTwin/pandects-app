@@ -15,13 +15,15 @@ import time
 from threading import Thread
 from typing import Any
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlparse
 
 from werkzeug.exceptions import ServiceUnavailable
 
 from backend.tests.support import env as env  # noqa: F401  (installs the env guard)
 import backend.app as backend_app
 import backend.routes.auth as auth_routes
-from backend.auth import identity_links
+from backend.auth import identity_links, mcp_runtime
+from backend.auth.mcp_runtime import ExternalIdentity
 from backend.extensions import db
 from backend.models.auth import AuthExternalSubject, AuthOAuthUserGrant, AuthUser
 from backend.tests.support.auth_flow_case import EMAIL, AuthFlowTestCase, Browser
@@ -263,6 +265,86 @@ class SignInMethodTests(AuthFlowTestCase):
         self.assertEqual(res.status_code, 400, res.get_json())
         self.assertEqual(res.get_json()["message"], "Your password was reset. Please sign in again.")
         self.assertEqual(self._subjects(), {owner.id})
+
+    def test_an_mcp_token_link_under_way_during_a_reset_is_refused(self) -> None:
+        browser, headers, owner = self._verified(EMAIL, _OWNER_PASSWORD)
+        _ = self.zitadel.add_user(email=_INTRUDER, password=_INTRUDER_PASSWORD, verified=True)
+        provider_session = self.zitadel.hosted_sign_in(
+            email=_INTRUDER, password=_INTRUDER_PASSWORD
+        )
+        code = self.zitadel.hosted_authorization_code(provider_session)
+        start = browser.client.get("/v1/auth/mcp-token/start", headers=headers).get_json()
+        state = parse_qs(urlparse(start["authorize_url"]).query)["state"][0]
+        self.zitadel.after_next("POST", "/oauth/v2/token", self._reset_in_another_request)
+        res = browser.client.post(
+            "/v1/auth/zitadel/complete", json={"code": code, "state": state}, headers=headers
+        )
+        self.assertEqual(res.status_code, 400, res.get_json())
+        self.assertEqual(self._subjects(), {owner.id})
+
+    def test_a_token_of_the_provider_ends_with_sign_out_everywhere(self) -> None:
+        browser, headers, owner = self._verified(EMAIL, _OWNER_PASSWORD)
+
+        def mcp_status(issued_at: float) -> int:
+            identity = ExternalIdentity(
+                issuer=ISSUER,
+                subject=owner.id,
+                scopes=frozenset({"agreements:read"}),
+                audiences=frozenset(),
+                claims={"iat": int(issued_at)},
+            )
+            with patch.object(mcp_runtime, "authenticate_external_identity", return_value=identity):
+                return Browser(self).client.post(
+                    "/mcp",
+                    json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+                    headers={"Authorization": "Bearer token", "Accept": "application/json"},
+                ).status_code
+
+        self.assertEqual(mcp_status(time.time() - 60), 200)
+        res = browser.client.post("/v1/auth/logout/everywhere", headers=headers)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(mcp_status(time.time() - 60), 401)
+        self.assertEqual(mcp_status(time.time() + 1), 200)
+
+    # -- resets ---------------------------------------------------------------------------
+
+    def test_asking_for_a_reset_never_deletes_the_owners_sign_in(self) -> None:
+        _browser, _headers, owner = self._verified(EMAIL, _OWNER_PASSWORD)
+        owner.email = "changed@example.org"
+        self.assertEqual(self._reset_request(), [])
+        self.assertIn(owner.id, self.zitadel.users)
+        self.assertEqual(Browser(self).sign_in(_OWNER_PASSWORD).status_code, 200)
+
+    def test_a_reset_with_a_lost_answer_says_that_the_password_may_be_new(self) -> None:
+        _browser, _headers, owner = self._verified(EMAIL, _OWNER_PASSWORD)
+        mail = self._reset_request()[0]
+
+        def lose_the_answer() -> None:
+            raise ServiceUnavailable()
+
+        self.zitadel.after_next("POST", f"/v2/users/{owner.id}/password", lose_the_answer)
+        res = self._reset(mail)
+        self.assertEqual(res.status_code, 503)
+        self.assertIn("may already be the new one", res.get_json()["message"])
+        self.assertEqual(self._reset(self._reset_request()[0]).status_code, 200)
+
+    def test_a_second_google_tab_does_not_lose_its_sign_in(self) -> None:
+        browser = Browser(self)
+        self.zitadel.google_profile = {
+            "sub": "g", "email": EMAIL, "email_verified": True, "name": "V"
+        }
+        states = []
+        for _ in range(2):
+            _ = browser.client.get("/v1/auth/zitadel/google/start")
+            states.append(self.zitadel.google_state)
+        answers = [
+            browser.post(
+                "/v1/auth/zitadel/complete",
+                {"intent_id": "i", "intent_token": "t", "state": state},
+            ).status_code
+            for state in states
+        ]
+        self.assertEqual(answers, [400, 200])
 
     def test_an_mcp_consent_under_way_during_a_reset_is_refused(self) -> None:
         browser, headers, _owner = self._verified(EMAIL, _OWNER_PASSWORD)
