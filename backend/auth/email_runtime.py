@@ -378,6 +378,20 @@ def send_account_exists_email(*, to_email: str) -> None:
     )
 
 
+def send_security_notice_email(*, to_email: str, title: str, message: str) -> None:
+    """Tell the owner of an account about a change that an intruder would make."""
+    html, text = render_react_email_template(
+        template_name="security-notice",
+        props={
+            "TITLE": title,
+            "MESSAGE": message,
+            "RESET_URL": f"{frontend_base_url()}/reset-password",
+            "YEAR": str(time.gmtime().tm_year),
+        },
+    )
+    send_resend_html_email(to_email=to_email, subject=title, html=html, text=text)
+
+
 _WELCOME_DELAY_MINUTES = 7
 _MAX_GREETING_NAME_LENGTH = 40
 

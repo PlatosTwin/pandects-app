@@ -172,7 +172,7 @@ the MCP surface. Machine-readable version:
 
 - **API:** All API keys of one account now share one request limit.
 
-  Each key used to have its own limit. The limits per minute are unchanged. Without a key, addresses in the same IPv6 /64 network share one limit. An ID filter longer than 128 characters is now an error.
+  Each key used to have its own limit. The limits per minute are unchanged. An account can hold 25 active keys and make 50 a day. Without a key, addresses in the same IPv6 /64 network share one limit. An ID filter longer than 128 characters is now an error.
 
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 

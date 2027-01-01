@@ -17,6 +17,7 @@ from werkzeug.exceptions import HTTPException
 
 from backend.auth import account, identity_links
 from backend.auth.access import current_access_context
+from backend.auth.api_keys import TooManyApiKeys, check_api_key_limits
 from backend.auth.account import AccountInputError
 from backend.auth.email_runtime import send_pandects_auth_email, verify_zitadel_signature
 from backend.auth.session_runtime import load_session_token as _load_session_token
@@ -64,6 +65,8 @@ from backend.core.runtime_utils import constant_time_equal, utc_isoformat
 _ZITADEL_API_TOKEN_CACHE = _TOKEN_CACHE
 
 # Password policy lives in backend.auth.account; local aliases keep call sites short.
+# Nobody needs an email for each of many keys, and an intruder's first one sends one.
+_API_KEY_NOTICES_PER_DAY = 5
 _PASSWORD_MIN_LENGTH = account.PASSWORD_MIN_LENGTH
 _PASSWORD_MAX_LENGTH = account.PASSWORD_MAX_LENGTH
 _PASSWORD_LENGTH_MESSAGE = account.PASSWORD_LENGTH_MESSAGE
@@ -980,9 +983,15 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             key, plaintext = deps._mock_auth.create_api_key(user_id=user.id, name=name)
             return _no_store_json(account.created_api_key_payload(key, plaintext))
         try:
+            made_today = check_api_key_limits(user.id)
             key, plaintext = deps._create_api_key(user_id=user.id, name=name)
+            owner_email = user.email
+        except TooManyApiKeys as exc:
+            abort(409, description=str(exc))
         except SQLAlchemyError:
             abort(503, description="Auth backend is unavailable right now.")
+        if made_today < _API_KEY_NOTICES_PER_DAY:
+            deps._send_api_key_created_email(to_email=owner_email)
         return _no_store_json(account.created_api_key_payload(key, plaintext))
 
     @auth_blp.route("/api-keys/<string:key_id>", methods=["DELETE"])
@@ -1108,7 +1117,11 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                 deps._record_signon_event(
                     user_id=user_id, provider="session", action="logout"
                 )
-            deps._revoke_session_token(token)
+            try:
+                deps._revoke_session_token(token)
+            except SQLAlchemyError:
+                # "Signed out" must be true: the cookie stays, so the person can try again.
+                abort(503, description="Auth backend is unavailable right now.")
         deps._clear_auth_cookies(resp)
         _clear_zitadel_pending_cookie(resp)
         return resp

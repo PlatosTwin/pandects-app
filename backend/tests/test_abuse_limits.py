@@ -4,19 +4,22 @@ from __future__ import annotations
 
 import threading
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
+from sqlalchemy.exc import OperationalError
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import backend.tests.test_mcp as mcp_fixture
 from backend.tests.support.app_case import AuthDbTestCase
+from backend.tests.support.auth_flow_case import EMAIL, AuthFlowTestCase, Browser
 
 import backend.app as backend_app
 from backend.auth import api_keys, mcp_runtime
 from backend.auth.session_runtime import AccessContext, safe_next_path
-from backend.core import rate_limit
+from backend.core import config, rate_limit
 from backend.extensions import db
 from backend.models.auth import ApiKey, AuthUser
+from backend.services.async_tasks import AsyncTaskRunner
 
 _REGISTER = "/v1/auth/oauth/register"
 
@@ -124,6 +127,75 @@ class ApiKeyHashTests(AuthDbTestCase):
         self.assertTrue(self._stored_hash().startswith("pbkdf2:sha256:1$"))
         self.assertTrue(check_password_hash(self._stored_hash(), plaintext))
         self.assertTrue(self._resolves(plaintext))
+
+
+class ApiKeyNumberTests(AuthFlowTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        browser = Browser(self)
+        res = browser.open_link(browser.sign_up_and_get_email("first-password-1"))
+        self.assertEqual(self.finish(browser, res), EMAIL)
+        token = Browser(self).sign_in("first-password-1").get_json()["session_token"]
+        self.session = {"Authorization": f"Bearer {token}"}
+
+    def _make_key(self) -> Any:
+        return self.client.post("/v1/auth/api-keys", json={"name": "key"}, headers=self.session)
+
+    def test_the_owner_hears_about_the_first_new_keys_of_a_day(self) -> None:
+        for _ in range(6):
+            self.assertEqual(self._make_key().status_code, 200)
+        self.assertEqual(self.security_notices, [(EMAIL, "New API key on your account")] * 5)
+
+    def test_an_account_has_a_limited_number_of_keys(self) -> None:
+        with patch.object(api_keys, "MAX_ACTIVE_API_KEYS", 1):
+            self.assertEqual(self._make_key().status_code, 200)
+            res = self._make_key()
+            self.assertEqual(res.status_code, 409)
+            self.assertIn("at most 1 API keys", res.get_json()["message"])
+            (key,) = self.client.get("/v1/auth/api-keys", headers=self.session).get_json()["keys"]
+            _ = self.client.delete(f"/v1/auth/api-keys/{key['id']}/permanent", headers=self.session)
+            self.assertEqual(self._make_key().status_code, 200)
+        # A deleted key still counts for the day.
+        with patch.object(api_keys, "MAX_NEW_API_KEYS_PER_DAY", 2):
+            self.assertEqual(self._make_key().status_code, 409)
+
+
+class OtherHardeningTests(AuthFlowTestCase):
+    def test_sign_out_says_when_the_session_did_not_end(self) -> None:
+        down = OperationalError("UPDATE", {}, Exception("down"))
+        for failure, status in ((down, 503), (None, 200)):
+            with patch("backend.auth.session_runtime.db.session.commit", side_effect=failure):
+                res = self.client.post(
+                    "/v1/auth/logout", headers={"Authorization": "Bearer some-session"}
+                )
+            self.assertEqual(res.status_code, status)
+
+    def test_local_pages_have_no_access_in_production(self) -> None:
+        local = "http://localhost:5173"
+        with patch.dict("os.environ", {"CORS_ORIGINS": ""}):
+            self.assertIn(local, config.cors_origins())
+            with patch.dict("os.environ", {"FLY_APP_NAME": "api"}):
+                self.assertNotIn(local, config.cors_origins())
+                self.assertIn("https://pandects.org", config.cors_origins())
+        with patch.dict("os.environ", {"FLY_APP_NAME": "api", "CORS_ORIGINS": local}):
+            self.assertIn(local, config.cors_origins())
+
+    def test_the_auth_database_session_has_time_limits(self) -> None:
+        connection = MagicMock(autocommit=False)
+        config.limit_auth_db_session(connection, None)
+        cursor = connection.cursor.return_value.__enter__.return_value
+        statements = [call.args[0] for call in cursor.execute.call_args_list]
+        self.assertIn("SET statement_timeout = '30s'", statements)
+        self.assertEqual(len(statements), 3)
+        self.assertFalse(connection.autocommit)
+
+    def test_queued_emails_go_out_before_the_process_ends(self) -> None:
+        runner, sent = AsyncTaskRunner(app=self.app), []
+        for number in range(3):
+            self.assertTrue(runner.enqueue(lambda number=number: sent.append(number)))
+        runner.finish()
+        self.assertEqual(sent, [0, 1, 2])
+        self.assertFalse(runner.enqueue(lambda: None))
 
 
 class McpLimitTests(mcp_fixture.McpFixtureCase):

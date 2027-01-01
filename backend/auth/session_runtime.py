@@ -584,4 +584,4 @@ def revoke_session_token(token: str) -> None:
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
-        return
+        raise

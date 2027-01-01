@@ -3,6 +3,10 @@
 
 app = 'pandects-app'
 primary_region = 'iad'
+# nginx finishes its open requests on SIGQUIT, and drops them on Fly's default,
+# SIGINT. These keys must stay above the first [table].
+kill_signal = 'SIGQUIT'
+kill_timeout = '10s'
 
 [build]
   [build.args]

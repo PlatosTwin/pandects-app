@@ -1,5 +1,5 @@
 """Emails that the backend sends by itself: sign-up notices, existing-account notices,
-welcomes and issue reports.
+security notices, welcomes and issue reports.
 
 Sign-up notices and issue reports go to ``admin_notification_email()``. All but
 the issue reports are best effort. For issue reports the email is the only copy,
@@ -110,6 +110,39 @@ def send_account_exists_email(*, to_email: str) -> None:
     _run_in_background(_send)
 
 
+def _send_security_notice(*, to_email: str, title: str, message: str) -> None:
+    """The change is already made, so a failure is logged and never raised."""
+
+    def _send() -> None:
+        try:
+            email_runtime.send_security_notice_email(
+                to_email=to_email, title=title, message=message
+            )
+        except Exception:
+            current_app.logger.exception("Security notice email failed.")
+
+    _run_in_background(_send)
+
+
+def send_password_changed_email(*, to_email: str) -> None:
+    _send_security_notice(
+        to_email=to_email,
+        title="Your password was changed",
+        message=(
+            "The password of your Pandects account was just changed. "
+            "This signed out every browser and disconnected every AI app."
+        ),
+    )
+
+
+def send_api_key_created_email(*, to_email: str) -> None:
+    _send_security_notice(
+        to_email=to_email,
+        title="New API key on your account",
+        message="A new API key was just created on your Pandects account.",
+    )
+
+
 def send_flag_notification_email(
     *,
     user_email: str,
@@ -168,7 +201,9 @@ __all__ = [
     "admin_notification_email",
     "is_agreement_section_eligible",
     "send_account_exists_email",
+    "send_api_key_created_email",
     "send_flag_notification_email",
+    "send_password_changed_email",
     "send_signup_notification_email",
     "send_welcome_email",
 ]

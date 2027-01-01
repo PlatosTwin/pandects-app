@@ -1229,6 +1229,8 @@ class WebsiteAuthService:
             set_code_accepted_cookie(resp, subject=user_id)
             return resp
 
+        if user is not None:
+            deps._send_password_changed_email(to_email=user.email)
         resp = no_store(deps._status_response("updated"))
         clear_code_accepted_cookie(resp)
         return resp

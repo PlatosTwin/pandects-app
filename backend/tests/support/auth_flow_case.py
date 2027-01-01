@@ -90,6 +90,7 @@ class Browser:
 class AuthFlowTestCase(AuthDbTestCase):
     zitadel: FakeZitadel
     account_exists_emails: list[str]
+    security_notices: list[tuple[str, str]]
 
     @classmethod
     @contextmanager
@@ -103,6 +104,8 @@ class AuthFlowTestCase(AuthDbTestCase):
         self.zitadel = FakeZitadel()
         # The addresses that got the "You already have an account" email.
         self.account_exists_emails: list[str] = []
+        # The address and title of each security notice.
+        self.security_notices: list[tuple[str, str]] = []
         for target, name, value in (
             (backend_app, "_oauth_fetch_json", self.zitadel.fetch),
             (backend_app, "_authenticate_external_identity", self.zitadel.authenticate_external_identity),
@@ -114,6 +117,11 @@ class AuthFlowTestCase(AuthDbTestCase):
                 email_runtime,
                 "send_account_exists_email",
                 lambda *, to_email: self.account_exists_emails.append(to_email),
+            ),
+            (
+                email_runtime,
+                "send_security_notice_email",
+                lambda *, to_email, title, message: self.security_notices.append((to_email, title)),
             ),
             (side_effects, "ASYNC_SIDE_EFFECTS_ENABLED", False),
         ):

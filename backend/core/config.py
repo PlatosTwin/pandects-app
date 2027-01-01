@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import Protocol, cast
+from typing import Any, Protocol, cast
 
 from flask import Flask
 from flask_cors import CORS
@@ -47,7 +47,6 @@ _DEV_CORS_ORIGINS = (
     "http://127.0.0.1:3000",
 )
 
-_DEFAULT_CORS_ORIGINS = _ALWAYS_CORS_ORIGINS + _DEV_CORS_ORIGINS
 
 # Named in user-facing auth messages and used as the welcome email's reply-to.
 SUPPORT_CONTACT_EMAIL = "nmbogdan@alumni.stanford.edu"
@@ -101,10 +100,17 @@ def app_config_map(app: Flask) -> dict[str, object]:
     return cast(dict[str, object], app.config)
 
 
+def _on_fly() -> bool:
+    # session_runtime.is_running_on_fly does the same, but that module imports this one.
+    return bool(os.environ.get("FLY_APP_NAME") or os.environ.get("FLY_REGION"))
+
+
 def cors_origins() -> list[str]:
     raw = os.environ.get("CORS_ORIGINS", "").strip()
+    # In production, a page on someone's own computer gets no access by default.
+    local_origins = () if _on_fly() else _DEV_CORS_ORIGINS
     if not raw:
-        return list(_DEFAULT_CORS_ORIGINS)
+        return [*_ALWAYS_CORS_ORIGINS, *local_origins]
     extra = [o.strip().rstrip("/") for o in raw.split(",") if o.strip()]
     if "*" in extra:
         raise RuntimeError(
@@ -113,7 +119,7 @@ def cors_origins() -> list[str]:
         )
     # Merge env var origins with always-allowed production origins so that
     # setting CORS_ORIGINS in production never silently drops the docs site.
-    combined = list(dict.fromkeys([*_ALWAYS_CORS_ORIGINS, *(extra or _DEV_CORS_ORIGINS)]))
+    combined = list(dict.fromkeys([*_ALWAYS_CORS_ORIGINS, *(extra or local_origins)]))
     return combined
 
 
@@ -172,9 +178,42 @@ def _resilient_engine_options(existing: dict[str, object]) -> dict[str, object]:
     return options
 
 
+# A query that runs or waits longer than this fails, so that it gives its thread
+# back. The lock limit is longer than any one call to ZITADEL or Google (15 s).
+AUTH_DB_SESSION_LIMITS = {
+    "statement_timeout": "30s",
+    "lock_timeout": "20s",
+    # A machine that Fly suspends in the middle of a request would keep its locks.
+    "idle_in_transaction_session_timeout": "120s",
+}
+# Without these, a thread waits for many minutes when the database machine disappears.
+_AUTH_DB_CONNECT_ARGS = {
+    "keepalives": 1,
+    "keepalives_idle": 30,
+    "keepalives_interval": 10,
+    "keepalives_count": 3,
+    "tcp_user_timeout": 45_000,
+}
+
+
+def limit_auth_db_session(dbapi_connection: Any, _record: object) -> None:
+    """Connect listener. The migrations use their own engine and have no limits."""
+    autocommit = dbapi_connection.autocommit
+    # In a transaction, the pool's rollback would undo the settings.
+    dbapi_connection.autocommit = True
+    try:
+        with dbapi_connection.cursor() as cursor:
+            for name, value in AUTH_DB_SESSION_LIMITS.items():
+                cursor.execute(f"SET {name} = '{value}'")
+    finally:
+        dbapi_connection.autocommit = autocommit
+
+
 def _auth_bind_config(database_uri: str) -> dict[str, object]:
     bind_config = _resilient_engine_options({})
     bind_config["url"] = database_uri
+    if database_uri.startswith(_PSYCOPG2_URI_PREFIX):
+        bind_config["connect_args"] = dict(_AUTH_DB_CONNECT_ARGS)
     return bind_config
 
 
@@ -219,16 +258,12 @@ def _expose_swagger_ui() -> bool:
     # enumerates every authenticated endpoint with parameter schemas — useful
     # recon. Keep it on by default for local dev, opt-in on Fly.
     #
-    # Fly detection is inlined (rather than importing is_running_on_fly from
-    # backend.auth.session_runtime) because session_runtime already imports
-    # from this module — pulling it back the other way creates a cycle.
     raw = os.environ.get("EXPOSE_SWAGGER_UI", "").strip()
     if raw == "1":
         return True
     if raw == "0":
         return False
-    on_fly = bool(os.environ.get("FLY_APP_NAME") or os.environ.get("FLY_REGION"))
-    return not on_fly
+    return not _on_fly()
 
 
 def configure_openapi(target_app: Flask) -> None:
@@ -343,7 +378,10 @@ def configure_extensions(target_app: Flask) -> None:
     _ = cast(_FlaskExtension, cast(object, db)).init_app(target_app)
     with target_app.app_context():
         event.listen(db.engine, "before_cursor_execute", bounded_statement, retval=True)
-        event.listen(db.engines["auth"], "handle_error", _drop_error_detail)
+        auth_engine = db.engines["auth"]
+        event.listen(auth_engine, "handle_error", _drop_error_detail)
+        if auth_engine.dialect.name == "postgresql":
+            event.listen(auth_engine, "connect", limit_auth_db_session)
 
 
 # How long a browser may reuse a preflight answer. A browser can hold the old

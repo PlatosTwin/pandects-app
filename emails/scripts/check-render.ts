@@ -10,6 +10,13 @@ const CASES: Record<string, Record<string, string>> = {
     RESET_URL: 'https://example.test/reset-password',
     YEAR: '2001',
   },
+  'security-notice': {
+    // The text part writes headings in capitals.
+    TITLE: 'CHECKTITLE',
+    MESSAGE: 'Checkmessage',
+    RESET_URL: 'https://example.test/reset-password',
+    YEAR: '2001',
+  },
   'verify-email': { VERIFY_URL: 'https://example.test/verify?token=check', YEAR: '2001' },
   'reset-password': { RESET_URL: 'https://example.test/reset?token=check', YEAR: '2001' },
   welcome: { NAME: 'Checkname', YEAR: '2001' },

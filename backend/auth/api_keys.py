@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import time
 import uuid
+from datetime import timedelta
 from threading import Lock
 from typing import cast
 
@@ -30,6 +31,8 @@ API_KEY_PREFIX = "pdcts_"
 _PREFIX_LENGTH = len(API_KEY_PREFIX) + 12
 _KEY_MAX_LENGTH = 128
 _FAST_HASH_METHOD = "pbkdf2:sha256:1"
+MAX_ACTIVE_API_KEYS = 25
+MAX_NEW_API_KEYS_PER_DAY = 50
 
 
 def _hash_api_key(raw_key: str) -> str:
@@ -127,6 +130,24 @@ def lookup_api_key(raw_key: str) -> ApiKey | None:
     return None
 
 
+class TooManyApiKeys(Exception):
+    """The account has as many keys as it can hold, or made too many in a day."""
+
+
+def check_api_key_limits(user_id: str) -> int:
+    """How many keys the account made in the last 24 hours. Raises ``TooManyApiKeys`` at a limit."""
+    keys = ApiKey.query.filter_by(user_id=user_id)
+    if keys.filter(ApiKey.revoked_at.is_(None)).count() >= MAX_ACTIVE_API_KEYS:
+        raise TooManyApiKeys(
+            f"An account can have at most {MAX_ACTIVE_API_KEYS} API keys. Delete one first."
+        )
+    # A deleted key keeps its row, so this also limits how many rows an account adds.
+    made_today = keys.filter(ApiKey.created_at > utc_now() - timedelta(days=1)).count()
+    if made_today >= MAX_NEW_API_KEYS_PER_DAY:
+        raise TooManyApiKeys("You made too many API keys today. Try again tomorrow.")
+    return made_today
+
+
 def create_api_key(*, user_id: str, name: str | None) -> tuple[ApiKey, str]:
     token = f"{API_KEY_PREFIX}{uuid.uuid4().hex}{uuid.uuid4().hex}"
     key = ApiKey()
@@ -164,6 +185,8 @@ __all__ = [
     "API_KEY_LAST_USED_MAX_KEYS",
     "API_KEY_LAST_USED_TOUCH_SECONDS",
     "API_KEY_PREFIX",
+    "TooManyApiKeys",
+    "check_api_key_limits",
     "DUMMY_API_KEY_HASH",
     "api_key_last_used_touch_state",
     "create_api_key",

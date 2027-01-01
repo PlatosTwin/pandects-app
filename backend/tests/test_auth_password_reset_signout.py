@@ -144,6 +144,7 @@ class PasswordResetSignOutTests(AuthFlowTestCase):
 
         self.assertEqual(res.status_code, 200, res.get_json())
         self.assertEqual(res.get_json(), {"status": "updated"})
+        self.assertEqual(self.security_notices[-1], (EMAIL, "Your password was changed"))
         self.assertEqual(self._me(laptop, laptop_session), 401)
         self.assertEqual(self._me(phone, phone_session), 401)
         refreshed = self._token(
