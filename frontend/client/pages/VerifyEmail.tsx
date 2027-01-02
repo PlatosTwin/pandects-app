@@ -23,9 +23,8 @@ import {
 } from "@/lib/auth-next";
 import { useEmailedLink } from "@/hooks/use-emailed-link";
 import { useFinishSession } from "@/components/auth/SessionRecovery";
+import { textLinkClass } from "@/components/ui/text-link";
 import { errorMessage, isApiError } from "@/lib/api/client";
-
-const linkClassName = "text-primary underline underline-offset-4 hover:text-primary/80";
 
 type VerifyState =
   | { kind: "loading" }
@@ -42,7 +41,7 @@ const focusOnMount = (node: HTMLElement | null) => node?.focus();
 function BackToSignIn({ nextPath }: { nextPath: string }) {
   return (
     <div className="text-sm text-muted-foreground">
-      <Link to={buildLoginPathWithNext(nextPath)} className={linkClassName}>
+      <Link to={buildLoginPathWithNext(nextPath)} className={textLinkClass}>
         Back to sign in
       </Link>
     </div>
@@ -165,7 +164,7 @@ export default function VerifyEmail() {
       Has the link expired?{" "}
       <button
         type="button"
-        className={linkClassName}
+        className={textLinkClass}
         autoFocus={state.kind === "done" && state.formClosed}
         disabled={submitting}
         onClick={() => {

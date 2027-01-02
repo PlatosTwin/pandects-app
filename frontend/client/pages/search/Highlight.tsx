@@ -3,8 +3,7 @@ import type { ReactNode } from "react";
 import type { TextMatchMode } from "@shared/search";
 import { escapeRegExp, splitTextMatches } from "@/lib/text-utils";
 import { sourceMatches, typedText } from "@/lib/normalized-matches";
-
-const TERM_RE = /[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*\*?/gu;
+import { TERM_RE } from "./keyword-query";
 
 function termPattern(term: string): string {
   return term.endsWith("*")

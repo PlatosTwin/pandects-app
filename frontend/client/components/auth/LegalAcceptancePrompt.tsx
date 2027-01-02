@@ -6,6 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { StepTitle } from "@/components/auth/StepTitle";
 import { LegalDiffButton } from "@/components/legal/LegalDiffButton";
+import { textLinkClass } from "@/components/ui/text-link";
 import {
   formatLegalDate,
   joinTitles,
@@ -18,13 +19,11 @@ import {
   type PendingLegalDocument,
 } from "@/lib/legal-history";
 
-const linkClassName = "text-primary underline underline-offset-4 hover:text-primary/80";
-
 function DocumentLinks({ documents }: { documents: LegalDocumentKey[] }) {
   return documents.map((key, index) => (
     <span key={key}>
       {index === 0 ? "" : index < documents.length - 1 ? ", " : documents.length > 2 ? ", and " : " and "}
-      <ReferenceLink to={LEGAL_HISTORY[key].path} hideIcon className={linkClassName}>
+      <ReferenceLink to={LEGAL_HISTORY[key].path} hideIcon className={textLinkClass}>
         {LEGAL_HISTORY[key].title}
       </ReferenceLink>
     </span>
@@ -37,7 +36,7 @@ function DocumentActions({ change }: { change: LegalChange }) {
   return (
     <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3 text-sm">
       <LegalDiffButton change={change} variant="outline" />
-      <ReferenceLink to={change.path} className={linkClassName}>
+      <ReferenceLink to={change.path} className={textLinkClass}>
         Read the full {SHORT_NAMES[change.document]}
       </ReferenceLink>
     </div>

@@ -5,14 +5,13 @@ import { NewPasswordForm } from "@/components/auth/NewPasswordForm";
 import { StepTitle } from "@/components/auth/StepTitle";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { FocusableButton } from "@/components/ui/focusable-button";
+import { textLinkClass } from "@/components/ui/text-link";
 import { useAuth } from "@/hooks/use-auth";
 import { useEmailedLink } from "@/hooks/use-emailed-link";
 import { confirmPasswordReset } from "@/lib/auth-api";
 import { buildLoginPathWithNext } from "@/lib/auth-next";
 import { errorMessage, isApiError } from "@/lib/api/client";
 import { forgetResetReturn, resetReturn } from "@/lib/reset-return";
-
-const linkClassName = "text-primary underline underline-offset-4 hover:text-primary/80";
 
 type ResetState =
   | { kind: "form" }
@@ -86,7 +85,7 @@ export default function ResetPasswordConfirm() {
                 </p>
                 <p>
                   API keys still work. Review them on your{" "}
-                  <Link to="/account" className={linkClassName}>
+                  <Link to="/account" className={textLinkClass}>
                     account page
                   </Link>
                   .
@@ -128,7 +127,7 @@ export default function ResetPasswordConfirm() {
           ) : null}
 
           <div className="text-sm text-muted-foreground">
-            <Link to={buildLoginPathWithNext(nextPath)} className={linkClassName}>
+            <Link to={buildLoginPathWithNext(nextPath)} className={textLinkClass}>
               Back to sign in
             </Link>
           </div>

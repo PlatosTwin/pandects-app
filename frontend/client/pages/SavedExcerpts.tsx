@@ -13,6 +13,7 @@ import { NestedCheckboxFilter } from "@/components/search/NestedCheckboxFilter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { textLinkClass } from "@/components/ui/text-link";
 import { useAuth } from "@/hooks/use-auth";
 import { useSavedExcerpts } from "@/hooks/use-saved-excerpts";
 import type { Favorite } from "@/lib/favorites-api";
@@ -48,7 +49,7 @@ function ExcerptList({ userId }: { userId: string }) {
       ) : (
         <p className="text-sm leading-relaxed text-muted-foreground">
           To save your first excerpt,{" "}
-          <Link to="/search" className="text-primary underline underline-offset-4">find an agreement</Link>,
+          <Link to="/search" className={textLinkClass}>find an agreement</Link>,
           select text in the reader, and choose <strong>Save</strong>.
         </p>
       )}

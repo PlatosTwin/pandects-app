@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { prefersReducedMotion } from "@/lib/scroll";
 
 type Point = { x: number; y: number };
 type Rect = { left: number; right: number; top: number; bottom: number };
@@ -24,10 +25,6 @@ type Shard = {
 };
 
 type EndStyle = "shatter" | "fade";
-
-function prefersReducedMotion(): boolean {
-  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));

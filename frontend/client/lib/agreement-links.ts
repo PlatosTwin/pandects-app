@@ -10,6 +10,8 @@
  * `javascript:`) is ignored.
  */
 
+import { hasUnsafePathChar } from "@/lib/safe-path";
+
 export type AgreementOriginKind =
   | "search"
   | "favorites"
@@ -75,17 +77,6 @@ export function buildSectionHref(agreementUuid: string, sectionUuid: string): st
 
 /** Base used to resolve `from` when there is no window (prerender, tests). */
 const FALLBACK_ORIGIN = "https://pandects.invalid";
-/**
- * Control characters (U+0000-U+001F, U+007F) and backslashes. Browsers strip tab/CR/LF from URLs and
- * treat `\` as `/`, so `/\t/evil.test` would navigate off-site.
- */
-function hasUnsafePathChar(value: string): boolean {
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index);
-    if (code <= 0x1f || code === 0x7f || code === 0x5c) return true;
-  }
-  return false;
-}
 
 function currentOrigin(): string {
   if (typeof window !== "undefined" && window.location?.origin && window.location.origin !== "null") {

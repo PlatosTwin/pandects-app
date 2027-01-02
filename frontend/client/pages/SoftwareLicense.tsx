@@ -1,4 +1,3 @@
-import { Link } from "react-router-dom";
 import { LegalMarkdownPage } from "@/components/LegalMarkdownPage";
 import markdown from "../../../LICENSE.md?raw";
 
@@ -15,25 +14,12 @@ export default function SoftwareLicense() {
       title="GPLv3 Software License"
       markdown={markdown}
       transformHtml={normalizeGplHtml}
-      relatedLinks={
-        <>
-          <Link className="text-primary hover:underline" to="/license">
-            License overview
-          </Link>
-          {", "}
-          <Link className="text-primary hover:underline" to="/license/data">
-            ODbL data license
-          </Link>
-          {", "}
-          <Link className="text-primary hover:underline" to="/terms">
-            Terms of Service
-          </Link>{", "}
-          and{" "}
-          <Link className="text-primary hover:underline" to="/privacy-policy">
-            Privacy Policy
-          </Link>
-        </>
-      }
+      relatedLinks={[
+        { to: "/license", label: "License overview" },
+        { to: "/license/data", label: "ODbL data license" },
+        { to: "/terms", label: "Terms of Service" },
+        { to: "/privacy-policy", label: "Privacy Policy" },
+      ]}
     />
   );
 }

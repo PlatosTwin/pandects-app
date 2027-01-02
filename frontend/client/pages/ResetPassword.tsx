@@ -6,6 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { textLinkClass } from "@/components/ui/text-link";
 import { useAuth } from "@/hooks/use-auth";
 import { requestPasswordReset } from "@/lib/auth-api";
 import { navigateToNextPath, nextPathRequiresDocumentNavigation, safeNextPath } from "@/lib/auth-next";
@@ -113,7 +114,7 @@ export default function ResetPassword() {
             Remembered it?{" "}
             <Link
               to={`/login?next=${encodeURIComponent(nextPath)}`}
-              className="text-primary underline underline-offset-4 hover:text-primary/80"
+              className={textLinkClass}
             >
               Back to sign in
             </Link>

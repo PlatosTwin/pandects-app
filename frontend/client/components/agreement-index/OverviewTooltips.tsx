@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ExternalLink } from "@/components/ui/external-link";
 import { HelpTooltip } from "@/components/ui/help-tooltip";
 import type { MetadataFieldCoverageRow } from "@shared/insights";
 import type { StageSummaryRow } from "@/lib/agreement-index-overview";
@@ -14,6 +15,8 @@ const STAGE_TOOLTIP_COPY = {
   "3_xml":
     "Agreements that have been compiled into XML and are awaiting verification (via AI or manually, if that fails) before their sections are stored.",
 } as const;
+
+const exampleLinkClassName = "text-foreground underline underline-offset-2";
 
 /** Larger tap target below `sm`, the standard compact size above it. */
 const HELP_TRIGGER_CLASS =
@@ -121,41 +124,33 @@ function AwaitingValidationTooltip({
       </p>
       <p className="text-xs leading-relaxed prose-copy">
         For instance,{" "}
-        <a
+        <ExternalLink
           href="https://www.sec.gov/Archives/edgar/data/862861/000095017023013095/jan-ex10_95.htm"
-          target="_blank"
-          rel="noreferrer"
-          className="text-foreground underline underline-offset-2"
+          className={exampleLinkClassName}
         >
           this agreement
-        </a>{" "}
+        </ExternalLink>{" "}
         progresses straight from 4.10 to 4.12.{" "}
-        <a
+        <ExternalLink
           href="https://www.sec.gov/Archives/edgar/data/1863181/000114036123012443/ny20008306x2_ex2-1.htm"
-          target="_blank"
-          rel="noreferrer"
-          className="text-foreground underline underline-offset-2"
+          className={exampleLinkClassName}
         >
           This one
-        </a>{" "}
+        </ExternalLink>{" "}
         has two sections labeled 12.1.{" "}
-        <a
+        <ExternalLink
           href="https://www.sec.gov/Archives/edgar/data/1078799/000107997321000583/ex2x1.htm"
-          target="_blank"
-          rel="noreferrer"
-          className="text-foreground underline underline-offset-2"
+          className={exampleLinkClassName}
         >
           This one
-        </a>{" "}
+        </ExternalLink>{" "}
         skips straight from 4.12 to 4.14. And{" "}
-        <a
+        <ExternalLink
           href="https://www.sec.gov/Archives/edgar/data/1820143/000119312521053301/d102219dex21.htm"
-          target="_blank"
-          rel="noreferrer"
-          className="text-foreground underline underline-offset-2"
+          className={exampleLinkClassName}
         >
           this one
-        </a>{" "}
+        </ExternalLink>{" "}
         skips straight from 8.07 to 8.09.
       </p>
       <p className="text-xs leading-relaxed prose-copy">

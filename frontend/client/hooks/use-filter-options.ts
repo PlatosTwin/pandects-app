@@ -105,8 +105,7 @@ export function useFilterOptions(
     queryKey: keys.filterOptions.list(requestedFields),
     queryFn: ({ signal }) => fetchFilterOptions(requestedFields, signal),
     enabled: enabled && needsServer && !IS_SERVER_RENDER,
-    // Filter options change rarely (taxonomy/static-ish). Keep them fresh for
-    // 30 minutes; the previous implementation cached forever in sessionStorage.
+    // Filter options change rarely, so keep them fresh for 30 minutes.
     staleTime: 30 * 60 * 1000,
     gcTime: 60 * 60 * 1000,
   });

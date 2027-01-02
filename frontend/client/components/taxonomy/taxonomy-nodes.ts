@@ -123,11 +123,6 @@ export function taxonomyLevelName(
   return TAXONOMY_LEVEL_NAMES[kind][isTaxonomyType(node) ? 3 : node.level];
 }
 
-// Unlike formatCount in format-utils, keeps up to 3 decimals and takes no null.
-export function formatNodeCount(count: number): string {
-  return new Intl.NumberFormat("en-US").format(count);
-}
-
 export function countNoun(kind: TaxonomyKind, count: number): string {
   if (kind === "tax") return count === 1 ? "clause" : "clauses";
   return count === 1 ? "section" : "sections";

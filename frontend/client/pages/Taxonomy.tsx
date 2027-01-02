@@ -8,9 +8,9 @@ import { EmptyState, ErrorState } from "@/components/StateMessage";
 import { TaxonomyExportButtons } from "@/components/taxonomy/TaxonomyExportButtons";
 import { TaxonomyNodePanel } from "@/components/taxonomy/TaxonomyNodePanel";
 import { wrapTaxonomyId } from "@/components/taxonomy/wrap-id";
+import { formatNumber } from "@/lib/format-utils";
 import {
   countNoun,
-  formatNodeCount,
   taxonomySearchHref,
 } from "@/components/taxonomy/taxonomy-nodes";
 import { Accordion, AccordionContent, AccordionItem } from "@/components/ui/accordion";
@@ -235,9 +235,9 @@ export default function Taxonomy() {
     counts ? (
       <span
         className={cn("shrink-0 text-right text-xs tabular-nums md:w-14 md:text-[13px]", id === selectedId ? "font-medium text-primary" : "text-muted-foreground")}
-        aria-label={`${formatNodeCount(counts[id] ?? 0)} ${countNoun(currentTab, counts[id] ?? 0)}`}
+        aria-label={`${formatNumber(counts[id] ?? 0)} ${countNoun(currentTab, counts[id] ?? 0)}`}
       >
-        {formatNodeCount(counts[id] ?? 0)}
+        {formatNumber(counts[id] ?? 0)}
       </span>
     ) : null;
 
@@ -353,7 +353,7 @@ export default function Taxonomy() {
             {!isMobile || idMatches(id) ? <span className="w-full wrap-anywhere text-balance font-mono">{renderId(id)}</span> : null}
             {counts ? (
               <span className="tabular-nums">
-                {formatNodeCount(counts[id] ?? 0)} {countNoun(currentTab, counts[id] ?? 0)}
+                {formatNumber(counts[id] ?? 0)} {countNoun(currentTab, counts[id] ?? 0)}
               </span>
             ) : null}
           </span>

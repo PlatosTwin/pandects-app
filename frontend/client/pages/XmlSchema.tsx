@@ -1,6 +1,7 @@
 import { DocsTableOfContents } from "@/components/DocsTableOfContents";
 import { PageShell } from "@/components/PageShell";
 import { SectionHeader } from "@/components/SectionHeader";
+import { CodeBlock } from "@/components/ui/code-block";
 
 const contents = [
   { id: "overview", label: "Overview" },
@@ -86,16 +87,7 @@ export default function XmlSchema() {
           <p id="xml-schema-definition-desc" className="mt-4 prose-copy">
             The tree below mirrors the current generator behavior.
           </p>
-          <div
-            role="region"
-            aria-label="XML element tree"
-            tabIndex={0}
-            className="mt-4 overflow-x-auto rounded-lg bg-muted p-4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:p-5"
-          >
-            <pre className="w-max font-mono text-[13px] leading-relaxed text-foreground">
-              <code>{XML_ELEMENT_TREE}</code>
-            </pre>
-          </div>
+          <CodeBlock className="mt-4" code={XML_ELEMENT_TREE} copyLabel="Copy XML element tree" />
         </section>
 
         <section

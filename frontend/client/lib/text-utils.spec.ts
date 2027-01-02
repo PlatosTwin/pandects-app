@@ -6,7 +6,7 @@ import {
   formatFilterOption,
   pluralize,
   pluralizeLabel,
-  splitFindSegments,
+  splitTextMatches,
   truncateText,
 } from "./text-utils";
 
@@ -87,9 +87,11 @@ describe("escapeRegExp", () => {
   });
 });
 
-describe("splitFindSegments", () => {
+describe("splitTextMatches", () => {
+  const split = (text: string, regex: RegExp) => splitTextMatches(text, text.matchAll(regex));
+
   it("alternates plain and matching segments", () => {
-    expect(splitFindSegments("a tax b TAX", /tax/gi)).toEqual([
+    expect(split("a tax b TAX", /tax/gi)).toEqual([
       { text: "a ", hit: false },
       { text: "tax", hit: true },
       { text: " b ", hit: false },
@@ -98,26 +100,17 @@ describe("splitFindSegments", () => {
   });
 
   it("skips zero-length matches", () => {
-    expect(splitFindSegments("baab", /a*/g)).toEqual([
+    expect(split("baab", /a*/g)).toEqual([
       { text: "b", hit: false },
       { text: "aa", hit: true },
       { text: "b", hit: false },
     ]);
-    expect(splitFindSegments("abc", /x|/g)).toEqual([{ text: "abc", hit: false }]);
+    expect(split("abc", /x|/g)).toEqual([{ text: "abc", hit: false }]);
   });
 
-  it("returns one plain segment without a regex, a hit or text", () => {
-    expect(splitFindSegments("abc", null)).toEqual([{ text: "abc", hit: false }]);
-    expect(splitFindSegments("abc", /z/g)).toEqual([{ text: "abc", hit: false }]);
-    expect(splitFindSegments("", /a/g)).toEqual([{ text: "", hit: false }]);
-  });
-
-  it("starts from the beginning even if the regex was used before", () => {
-    const regex = /a/g;
-    regex.lastIndex = 2;
-    expect(splitFindSegments("aa", regex)).toEqual([
-      { text: "a", hit: true },
-      { text: "a", hit: true },
-    ]);
+  it("returns one plain segment without a hit or text", () => {
+    expect(splitTextMatches("abc", [])).toEqual([{ text: "abc", hit: false }]);
+    expect(split("abc", /z/g)).toEqual([{ text: "abc", hit: false }]);
+    expect(split("", /a/g)).toEqual([{ text: "", hit: false }]);
   });
 });

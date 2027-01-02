@@ -287,6 +287,8 @@ on them, and on any bordered, rounded `bg-card` surface with no shadow.
   XML schema, legal pages) uses `ReferenceLink`, which opens a new tab so the
   user keeps their results. `lib/reference-links.spec.ts` enforces this.
   Other sites use `ExternalLink`.
+- **Text links** in prose use `textLinkClass` (`components/ui/text-link.ts`):
+  navy, always underlined.
 - **Scroll lock.** Radix menus, selects, dialogs and sheets lock page scroll.
   For menus and selects, the `html body[data-scroll-locked]` rule in
   `global.css` keeps the scrollbar and body box unchanged, so nothing shifts

@@ -38,7 +38,7 @@ interface ProtectedRouteProps {
  *   opens `/account` and names the page to return to in the location state.
  * - otherwise: renders children.
  *
- * Pages no longer need their own `<Navigate>` guard.
+ * Pages do not need their own `<Navigate>` guard.
  */
 export function ProtectedRoute({ children }: ProtectedRouteProps) {
   const { status, user, retrySession } = useAuth();

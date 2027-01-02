@@ -22,18 +22,6 @@ function parseDateValue(value: string): Date | null {
 }
 
 /**
- * Formats a date string to a localized date-time string
- * @param value - Date string or null
- * @returns Formatted date string or "—" if invalid/null
- */
-export function formatDate(value: string | null): string {
-  if (!value) return "—";
-  const dt = parseDateValue(value);
-  if (!dt) return value;
-  return Number.isNaN(dt.getTime()) ? value : dt.toLocaleString();
-}
-
-/**
  * Formats a date string to a short date format (e.g., "Jan 15, 2024")
  * @param value - Date string or null
  * @param timeZone - Zone to render in; defaults to the viewer's. Tests pass it
@@ -52,6 +40,29 @@ export function formatDateValue(
     year: "numeric",
     month: "short",
     day: "2-digit",
+  }).format(dt);
+}
+
+/**
+ * Formats a date string with the time of day (e.g., "Jan 15, 2024, 2:05 PM")
+ * @param value - Date string or null
+ * @param timeZone - Zone to render in; defaults to the viewer's
+ * @returns Formatted string or "—" if invalid/null
+ */
+export function formatDateTimeValue(
+  value?: string | null,
+  timeZone?: string,
+): string {
+  if (!value) return "—";
+  const dt = parseDateValue(value);
+  if (!dt) return "—";
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "short",
+    day: "2-digit",
+    hour: "numeric",
+    minute: "2-digit",
   }).format(dt);
 }
 

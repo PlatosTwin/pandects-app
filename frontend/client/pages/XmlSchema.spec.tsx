@@ -12,6 +12,7 @@ it("shows the page attribute and the text outside sections", () => {
   const tree = screen.getByRole("region", { name: "XML element tree" }).textContent ?? "";
   const xml = new DOMParser().parseFromString(tree, "application/xml");
   expect(xml.querySelector("parsererror")).toBeNull();
+  expect(screen.getByRole("button", { name: "Copy XML element tree" })).toBeTruthy();
   for (const name of ["article", "section"]) {
     expect(xml.querySelector(name)?.getAttributeNames(), name)
       .toEqual(["title", "uuid", "order", "standardId", "pageUUID"]);

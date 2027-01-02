@@ -63,8 +63,8 @@ export default function About() {
       ? formatDateValue(summary.latest_filing_date)
       : null;
   const coverageValue = latestFilingDate
-    ? `Jan. 1, 2000 – ${latestFilingDate}`
-    : "Since Jan. 1, 2000";
+    ? `Jan 01, 2000 – ${latestFilingDate}`
+    : "Since Jan 01, 2000";
 
   const facts = [
     ["Coverage", coverageValue],
@@ -105,9 +105,9 @@ export default function About() {
               return (
                 <div
                   key={key}
-                  className="flex items-center justify-between gap-3 py-3"
+                  className="flex flex-wrap items-center justify-between gap-3 py-3"
                 >
-                  <dt className="font-medium tracking-tight">
+                  <dt className="min-w-0 font-medium tracking-tight">
                     {label}
                     <span className="block text-sm font-normal text-muted-foreground">
                       {detail}

@@ -2,9 +2,9 @@
 
 exports[`TrendsAnalyses markup > renders the same markup in the default and the value metric modes > agreement count metrics 1`] = `
 "<div class="app-frame flex-1 py-6 sm:py-9 lg:py-11">
-<header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
-<div class="min-w-0">
-<h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground">Trends &amp; analyses</h1>
+<header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-6">
+<div class="min-w-0 sm:flex-1 sm:basis-48">
+<h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground wrap-anywhere">Trends &amp; analyses</h1>
 <div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">
 <span class="prose-copy">Compare public and private targets, buyer types, and industry pairings in SEC-filed M&amp;A agreements. Each agreement counts separately. When several cover one deal, its reported value can appear more than once.</span>
 </div>
@@ -600,9 +600,9 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 
 exports[`TrendsAnalyses markup > renders the same markup in the default and the value metric modes > value metrics 1`] = `
 "<div class="app-frame flex-1 py-6 sm:py-9 lg:py-11">
-<header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
-<div class="min-w-0">
-<h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground">Trends &amp; analyses</h1>
+<header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-6">
+<div class="min-w-0 sm:flex-1 sm:basis-48">
+<h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground wrap-anywhere">Trends &amp; analyses</h1>
 <div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">
 <span class="prose-copy">Compare public and private targets, buyer types, and industry pairings in SEC-filed M&amp;A agreements. Each agreement counts separately. When several cover one deal, its reported value can appear more than once.</span>
 </div>

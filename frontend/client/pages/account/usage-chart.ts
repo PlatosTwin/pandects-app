@@ -19,20 +19,20 @@ export const USAGE_RANGE_LABELS: Record<UsagePeriod, string> = {
   all: "all time",
 };
 
-const usageDayTickFormatter = new Intl.DateTimeFormat(undefined, {
+const usageDayTickFormatter = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
   timeZone: "UTC",
 });
 
-const usageDayTickWithYearFormatter = new Intl.DateTimeFormat(undefined, {
+const usageDayTickWithYearFormatter = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
   year: "2-digit",
   timeZone: "UTC",
 });
 
-const usageDayTooltipFormatter = new Intl.DateTimeFormat(undefined, {
+const usageDayTooltipFormatter = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
   year: "numeric",

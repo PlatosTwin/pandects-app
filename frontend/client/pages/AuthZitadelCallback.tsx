@@ -6,6 +6,7 @@ import { LegalAcceptancePrompt } from "@/components/auth/LegalAcceptancePrompt";
 import { StepTitle } from "@/components/auth/StepTitle";
 import { legalUpdateTitle, type PendingLegalDocument } from "@/lib/legal-history";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { textLinkClass } from "@/components/ui/text-link";
 import {
   completeZitadelWebsiteAuth,
   finalizeZitadelWebsiteAuth,
@@ -203,7 +204,7 @@ export default function AuthZitadelCallback() {
             <Link
               to={buildLoginPathWithNext(state.nextPath)}
               replace
-              className="text-primary underline underline-offset-4"
+              className={textLinkClass}
             >
               Back to sign in
             </Link>

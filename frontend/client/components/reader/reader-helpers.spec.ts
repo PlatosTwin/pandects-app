@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitFindSegments } from "@/lib/text-utils";
+import { splitTextMatches } from "@/lib/text-utils";
 import { buildFindRegex } from "./find-highlight";
 import { extractSectionPlainText, sectionShortLabel } from "./section-text";
 import { buildReaderMatchesQuery } from "./use-reader-data";
@@ -34,10 +34,12 @@ describe("buildSectionTypeOptions", () => {
 });
 import { parseAgreementOrigin } from "@/lib/agreement-links";
 
-describe("buildFindRegex / splitFindSegments", () => {
+describe("buildFindRegex", () => {
+  const split = (text: string, query: string) =>
+    splitTextMatches(text, text.matchAll(buildFindRegex(query)!));
+
   it("matches case-insensitively and escapes regex syntax", () => {
-    const regex = buildFindRegex("Section 1.2(a)");
-    expect(splitFindSegments("see section 1.2(a) and SECTION 1.2(A).", regex)).toEqual([
+    expect(split("see section 1.2(a) and SECTION 1.2(A).", "Section 1.2(a)")).toEqual([
       { text: "see ", hit: false },
       { text: "section 1.2(a)", hit: true },
       { text: " and ", hit: false },
@@ -47,16 +49,14 @@ describe("buildFindRegex / splitFindSegments", () => {
   });
 
   it("lets a space in the query match any whitespace run", () => {
-    const regex = buildFindRegex("material  adverse");
-    expect(splitFindSegments("a Material\n Adverse Effect", regex).filter((s) => s.hit)).toEqual([
+    expect(split("a Material\n Adverse Effect", "material  adverse").filter((s) => s.hit)).toEqual([
       { text: "Material\n Adverse", hit: true },
     ]);
   });
 
-  it("returns the text untouched for a blank query or no hit", () => {
+  it("finds nothing for a blank query or no hit", () => {
     expect(buildFindRegex("   ")).toBeNull();
-    expect(splitFindSegments("abc", null)).toEqual([{ text: "abc", hit: false }]);
-    expect(splitFindSegments("abc", buildFindRegex("zzz"))).toEqual([{ text: "abc", hit: false }]);
+    expect(split("abc", "zzz")).toEqual([{ text: "abc", hit: false }]);
   });
 });
 
