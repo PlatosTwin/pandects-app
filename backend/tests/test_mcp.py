@@ -2303,7 +2303,7 @@ class McpTests(McpFixtureCase):
         self.assertIn("the start of any word", unknown[0])
 
     def test_a_query_that_matches_many_names_says_so(self):
-        from backend.mcp.tools.shared import company_query_note
+        from backend.mcp.tools.payloads import company_query_note
 
         self.assertNotIn("longer query", company_query_note("Kroger", name_count=100, total_count=120))
         self.assertIn("longer query", company_query_note("S", name_count=101, total_count=120))
@@ -3180,7 +3180,7 @@ class McpTests(McpFixtureCase):
         self.assertEqual(paired_filter["not_applied_to"], ["industries.pairings"])
 
     def test_industry_label_and_year_range_helpers(self):
-        from backend.mcp.tools.shared import _decorate_industry_labels, _year_in_range
+        from backend.mcp.tools.payloads import _decorate_industry_labels, _year_in_range
 
         payload: dict[str, object] = {"target_industry": "334", "acquirer_industry": "999"}
         _decorate_industry_labels(payload, label_by_code={"334": "Computer Manufacturing"})
@@ -3310,7 +3310,7 @@ class McpTests(McpFixtureCase):
         self.assertEqual(snippet_payload["matched_terms"], ["disproportionate effects"])
 
     def test_monetary_extraction_does_not_absorb_surrounding_prose(self):
-        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation
+        from backend.mcp.tools.monetary import _extract_monetary_values_with_truncation
 
         def _extract_monetary_values(text: str) -> list[str]:
             values, _ = _extract_monetary_values_with_truncation(text)
@@ -3345,7 +3345,7 @@ class McpTests(McpFixtureCase):
         self.assertEqual(_extract_monetary_values("5 million dollars"), ["5 million dollars"])
 
     def test_monetary_extraction_keeps_currencies_and_scales_before_deduplication(self):
-        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation
+        from backend.mcp.tools.monetary import _extract_monetary_values_with_truncation
 
         values, truncated = _extract_monetary_values_with_truncation(
             "C$5 million or US$5 million, plus C$5 million and a $1.25mn fee. "
@@ -3363,7 +3363,7 @@ class McpTests(McpFixtureCase):
         )
 
     def test_monetary_extraction_preserves_decimals_without_a_leading_zero(self):
-        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation
+        from backend.mcp.tools.monetary import _extract_monetary_values_with_truncation
 
         values, truncated = _extract_monetary_values_with_truncation(
             "Par value $.01 per share. US $.50 million dollars plus .25 million dollars. "
@@ -3373,7 +3373,7 @@ class McpTests(McpFixtureCase):
         self.assertFalse(truncated)
 
     def test_monetary_extraction_keeps_grouped_amounts_across_line_breaks(self):
-        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation
+        from backend.mcp.tools.monetary import _extract_monetary_values_with_truncation
         from backend.services.snippets import extract_text_from_xml
 
         source = extract_text_from_xml(
@@ -3399,7 +3399,7 @@ class McpTests(McpFixtureCase):
         )
 
     def test_monetary_extraction_separates_grouped_quantities_and_dates(self):
-        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
+        from backend.mcp.tools.monetary import _extract_monetary_values_with_truncation as amounts
 
         for quantity in (
             "100,000 shares", "250,000,000 warrants", "125,000.50 units", "120 days",
@@ -3418,7 +3418,7 @@ class McpTests(McpFixtureCase):
         self.assertEqual(amounts("Pay $1250 and $2, 345,678.90."), (["$1250", "$2, 345,678.90"], False))
 
     def test_money_groups_end_before_a_percentage_or_an_independent_quantity(self):
-        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
+        from backend.mcp.tools.monetary import _extract_monetary_values_with_truncation as amounts
 
         for other in (
             "100%", "100.00 %", "100 percent", "100 per cent", "100 percentage points",
@@ -3433,7 +3433,7 @@ class McpTests(McpFixtureCase):
                 self.assertEqual(amounts(f"{cash} in cash and shares."), ([cash], False))
 
     def test_money_groups_before_adverbs_and_separate_dollar_amounts(self):
-        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
+        from backend.mcp.tools.monetary import _extract_monetary_values_with_truncation as amounts
 
         for text_value, expected in (
             ("In excess of $1, 500,000 individually or in the aggregate", ["$1, 500,000"]),
@@ -3477,7 +3477,7 @@ class McpTests(McpFixtureCase):
                 self.assertEqual(amounts(text_value), (expected, False))
 
     def test_a_range_with_one_scale_is_one_amount(self):
-        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
+        from backend.mcp.tools.monetary import _extract_monetary_values_with_truncation as amounts
 
         for text_value, expected in (
             ("A cap of $20–30 million in total", ["$20–30 million"]),
@@ -3494,7 +3494,7 @@ class McpTests(McpFixtureCase):
                 self.assertEqual(amounts(text_value), (expected, False))
 
     def test_cash_and_equity_lists_do_not_depend_on_exact_modifier_phrasing(self):
-        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
+        from backend.mcp.tools.monetary import _extract_monetary_values_with_truncation as amounts
 
         for cash in ("$50", "$1,000", "CAD $250,000", "$2, 000,000"):
             for quantity in ("100", "125,000", "150 million"):
@@ -4080,7 +4080,7 @@ class McpTests(McpFixtureCase):
         Company/Seller, and both copies score identically, so `label` alone gives a
         caller no way to pick the intended side.
         """
-        from backend.mcp.tools.shared import _TaxonomyEntry, _qualified_labels_by_standard_id
+        from backend.mcp.tools.taxonomy_match import _TaxonomyEntry, _qualified_labels_by_standard_id
 
         buyer = _TaxonomyEntry(
             standard_id="7d38121617c8fc25",
@@ -4126,7 +4126,7 @@ class McpTests(McpFixtureCase):
         that chain, which is both useless and still ambiguous, so the id has to take
         over. qualified_label is advertised as unique; that has to hold here too.
         """
-        from backend.mcp.tools.shared import _TaxonomyEntry, _qualified_labels_by_standard_id
+        from backend.mcp.tools.taxonomy_match import _TaxonomyEntry, _qualified_labels_by_standard_id
 
         label = "Other / Unclassified"
         chain = [
@@ -4142,7 +4142,7 @@ class McpTests(McpFixtureCase):
 
     def test_qualified_labels_are_unique_across_a_mixed_taxonomy(self):
         """The uniqueness guarantee must hold over the whole entry set, not per group."""
-        from backend.mcp.tools.shared import _TaxonomyEntry, _qualified_labels_by_standard_id
+        from backend.mcp.tools.taxonomy_match import _TaxonomyEntry, _qualified_labels_by_standard_id
 
         entries = [
             _TaxonomyEntry("a1", "Notices", ("Buyer", "General", "Notices")),
@@ -5004,7 +5004,7 @@ class McpTests(McpFixtureCase):
         self.assertEqual(summary_payload["pages"], 5)
 
     def test_public_lookups_reuse_only_verified_release_results(self):
-        from backend.mcp.tools.shared import _visible_section_count
+        from backend.mcp.tools.payloads import _visible_section_count
         from backend.services.agreements.filter_options import _category_options
 
         self.enterContext(patch.dict(self.app.config, TTL_CACHE_IN_TESTS=True))
@@ -5116,7 +5116,7 @@ class McpTests(McpFixtureCase):
 
     def test_monetary_values_report_truncation(self):
         """A capped list that looks complete is the same defect as a silent drop."""
-        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation
+        from backend.mcp.tools.monetary import _extract_monetary_values_with_truncation
 
         short_values, short_truncated = _extract_monetary_values_with_truncation(
             "a fee of $1,000,000 and another of $2,000,000"

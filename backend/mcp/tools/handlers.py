@@ -52,33 +52,39 @@ from backend.mcp.tools.schema_utils import (
     _filter_option_metadata,
 )
 from backend.mcp.tools.shared import (
-    _BROADER_LABEL_NOTE,
     _abort_invalid_argument,
     _agreement_filter_interpretation,
-    _agreement_trends_payload,
-    _agreements_summary_payload,
     _count_metadata_payload,
-    _attach_counsel,
     _attach_pandects_urls,
-    _counsel_payload,
-    _decode_list_agreements_cursor,
-    _decorate_industry_labels,
-    _encode_list_agreements_cursor,
-    _extract_monetary_values_with_truncation,
     _json_compatible_value,
-    _keyset_order_by,
-    _keyset_pagination_filter,
     _normalized_page,
     _normalized_page_size,
     _pandects_url,
     _project_result_fields,
-    _ranked_taxonomy_matches,
-    _taxonomy_coverage,
-    company_query_note,
-    cursor_filters_digest,
     empty_range_notes,
     replaced_taxonomy_id_note,
     unrecognized_standard_ids_note,
+)
+from backend.mcp.tools.cursor import (
+    _decode_list_agreements_cursor,
+    _encode_list_agreements_cursor,
+    _keyset_order_by,
+    _keyset_pagination_filter,
+    cursor_filters_digest,
+)
+from backend.mcp.tools.taxonomy_match import (
+    _BROADER_LABEL_NOTE,
+    _ranked_taxonomy_matches,
+    _taxonomy_coverage,
+)
+from backend.mcp.tools.monetary import _extract_monetary_values_with_truncation
+from backend.mcp.tools.payloads import (
+    _agreement_trends_payload,
+    _agreements_summary_payload,
+    _attach_counsel,
+    _counsel_payload,
+    _decorate_industry_labels,
+    company_query_note,
 )
 from backend.core.deps import AgreementsDeps, ReferenceDataDeps, SectionsServiceDeps
 from backend.models import McpFeedback

@@ -25,7 +25,7 @@ from backend.auth import api_keys, email_runtime, mcp_runtime
 from backend.auth.session_runtime import AccessContext, safe_next_path
 from backend.core import config, rate_limit
 from backend.extensions import db
-from backend.mcp.tools.shared import _LIST_AGREEMENTS_CURSOR_VERSION
+from backend.mcp.tools.cursor import _LIST_AGREEMENTS_CURSOR_VERSION
 from backend.models import PageView
 from backend.models.auth import ApiKey, AuthUser
 from backend.services import notifications, side_effects
@@ -412,7 +412,7 @@ class TextSearchThreadTests(AuthDbTestCase):
 class MalformedInputTests(AuthDbTestCase):
     def test_a_malformed_cursor_is_a_400(self) -> None:
         from backend.core.runtime_utils import decode_agreements_cursor
-        from backend.mcp.tools.shared import _decode_list_agreements_cursor
+        from backend.mcp.tools.cursor import _decode_list_agreements_cursor
 
         def decode_for_mcp(cursor: str) -> object:
             return _decode_list_agreements_cursor(cursor, sort_by="year", sort_dir="desc", filters="f")
