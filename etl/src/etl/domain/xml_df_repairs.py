@@ -194,16 +194,40 @@ def _apply_tag_repair_to_body_rows(
     return out, total_stats
 
 
+def _ordered_body_rows(df: pd.DataFrame) -> pd.DataFrame:
+    """The body pages in reading order."""
+    body_rows = cast(pd.DataFrame, df[df.apply(_source_page_type, axis=1) == "body"])
+    if "page_order" in body_rows.columns:
+        body_rows = body_rows.sort_values(["page_order", "page_uuid"], kind="stable")
+    return body_rows
+
+
+def _apply_replacements(
+    df: pd.DataFrame, replacements_by_idx: dict[object, dict[tuple[int, int], str]]
+) -> None:
+    """Replace the (start, end) spans of each row's tagged_output, in place. Spans of one row do not overlap."""
+    for idx, replacements in replacements_by_idx.items():
+        tagged_output = df.at[idx, "tagged_output"]
+        if not isinstance(tagged_output, str):
+            continue
+        pieces: list[str] = []
+        last = 0
+        for (start, end), replacement in sorted(replacements.items()):
+            pieces.append(tagged_output[last:start])
+            pieces.append(replacement)
+            last = end
+        pieces.append(tagged_output[last:])
+        df.at[idx, "tagged_output"] = "".join(pieces)
+
+
 def _apply_cross_row_article_heading_repairs(
     df: pd.DataFrame,
 ) -> tuple[pd.DataFrame, XMLTagRepairStats]:
     out = df.copy()
     stats = XMLTagRepairStats()
-    body_rows = cast(pd.DataFrame, out[out.apply(_source_page_type, axis=1) == "body"])
+    body_rows = _ordered_body_rows(out)
     if body_rows.empty:
         return out, stats
-    if "page_order" in body_rows.columns:
-        body_rows = body_rows.sort_values(["page_order", "page_uuid"], kind="stable")
 
     section_positions: list[tuple[object, int, int, str]] = []
     for idx, row in body_rows.iterrows():
@@ -226,19 +250,7 @@ def _apply_cross_row_article_heading_repairs(
         replacements_by_idx.setdefault(idx, {})[(start, end)] = f"<article>{title}</article>"
         stats.applied["promote_cross_row_whole_number_sections_to_articles"] += 1
 
-    for idx, replacements in replacements_by_idx.items():
-        tagged_output = out.at[idx, "tagged_output"]
-        if not isinstance(tagged_output, str):
-            continue
-        pieces: list[str] = []
-        last = 0
-        for (start, end), replacement in sorted(replacements.items()):
-            pieces.append(tagged_output[last:start])
-            pieces.append(replacement)
-            last = end
-        pieces.append(tagged_output[last:])
-        out.at[idx, "tagged_output"] = "".join(pieces)
-
+    _apply_replacements(out, replacements_by_idx)
     return out, stats
 
 
@@ -259,11 +271,9 @@ def _apply_article_sequence_heading_repairs(
 ) -> tuple[pd.DataFrame, XMLTagRepairStats]:
     out = df.copy()
     stats = XMLTagRepairStats()
-    body_rows = cast(pd.DataFrame, out[out.apply(_source_page_type, axis=1) == "body"])
+    body_rows = _ordered_body_rows(out)
     if body_rows.empty:
         return out, stats
-    if "page_order" in body_rows.columns:
-        body_rows = body_rows.sort_values(["page_order", "page_uuid"], kind="stable")
 
     heading_positions: list[tuple[object, int, int, str, str, int | None]] = []
     for idx, row in body_rows.iterrows():
@@ -316,19 +326,7 @@ def _apply_article_sequence_heading_repairs(
         replacements_by_idx.setdefault(idx, {})[(start, end)] = f"<article>{title}</article>"
         stats.applied["promote_sequence_whole_number_sections_to_articles"] += 1
 
-    for idx, replacements in replacements_by_idx.items():
-        tagged_output = out.at[idx, "tagged_output"]
-        if not isinstance(tagged_output, str):
-            continue
-        pieces: list[str] = []
-        last = 0
-        for (start, end), replacement in sorted(replacements.items()):
-            pieces.append(tagged_output[last:start])
-            pieces.append(replacement)
-            last = end
-        pieces.append(tagged_output[last:])
-        out.at[idx, "tagged_output"] = "".join(pieces)
-
+    _apply_replacements(out, replacements_by_idx)
     return out, stats
 
 
@@ -364,11 +362,9 @@ def _apply_split_section_number_digit_repairs(
 ) -> tuple[pd.DataFrame, XMLTagRepairStats]:
     out = df.copy()
     stats = XMLTagRepairStats()
-    body_rows = cast(pd.DataFrame, out[out.apply(_source_page_type, axis=1) == "body"])
+    body_rows = _ordered_body_rows(out)
     if body_rows.empty:
         return out, stats
-    if "page_order" in body_rows.columns:
-        body_rows = body_rows.sort_values(["page_order", "page_uuid"], kind="stable")
 
     section_positions: list[tuple[object, int, int, str, int | None, int | None]] = []
     current_article_num: int | None = None
@@ -443,19 +439,7 @@ def _apply_split_section_number_digit_repairs(
             stats.applied["join_split_section_number_digits"] += 1
             break
 
-    for idx, replacements in replacements_by_idx.items():
-        tagged_output = out.at[idx, "tagged_output"]
-        if not isinstance(tagged_output, str):
-            continue
-        pieces: list[str] = []
-        last = 0
-        for (start, end), replacement in sorted(replacements.items()):
-            pieces.append(tagged_output[last:start])
-            pieces.append(replacement)
-            last = end
-        pieces.append(tagged_output[last:])
-        out.at[idx, "tagged_output"] = "".join(pieces)
-
+    _apply_replacements(out, replacements_by_idx)
     return out, stats
 
 
@@ -472,11 +456,9 @@ def _apply_split_article_title_repairs(
 ) -> tuple[pd.DataFrame, XMLTagRepairStats]:
     out = df.copy()
     stats = XMLTagRepairStats()
-    body_rows = cast(pd.DataFrame, out[out.apply(_source_page_type, axis=1) == "body"])
+    body_rows = _ordered_body_rows(out)
     if body_rows.empty:
         return out, stats
-    if "page_order" in body_rows.columns:
-        body_rows = body_rows.sort_values(["page_order", "page_uuid"], kind="stable")
 
     heading_positions: list[tuple[object, int, int, str, str]] = []
     for idx, row in body_rows.iterrows():
@@ -522,19 +504,7 @@ def _apply_split_article_title_repairs(
         replacements_by_idx.setdefault(next_idx, {})[(next_start, next_end)] = ""
         stats.applied["merge_split_article_title_tags"] += 1
 
-    for idx, replacements in replacements_by_idx.items():
-        tagged_output = out.at[idx, "tagged_output"]
-        if not isinstance(tagged_output, str):
-            continue
-        pieces: list[str] = []
-        last = 0
-        for (start, end), replacement in sorted(replacements.items()):
-            pieces.append(tagged_output[last:start])
-            pieces.append(replacement)
-            last = end
-        pieces.append(tagged_output[last:])
-        out.at[idx, "tagged_output"] = "".join(pieces)
-
+    _apply_replacements(out, replacements_by_idx)
     return out, stats
 
 
