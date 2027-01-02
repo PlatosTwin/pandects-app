@@ -168,6 +168,11 @@ def ensure_current_legal_acceptances(*, user_id: str, checked_at: datetime) -> N
         abort(503, description="Auth backend is unavailable right now.")
 
 
+def forget_legal_acceptances(*, user_id: str) -> None:
+    """Drop what was accepted for an account by someone who did not prove the email."""
+    _ = LegalAcceptance.query.filter_by(user_id=user_id).delete(synchronize_session=False)
+
+
 def record_signon_event(*, user_id: str, provider: str, action: str) -> None:
     if auth_is_mocked():
         return
@@ -181,7 +186,7 @@ def record_signon_event(*, user_id: str, provider: str, action: str) -> None:
     event.user_agent = user_agent
     db.session.add(event)
     if action == "register":
-        _record_signup_attribution(user_id=user_id)
+        record_signup_attribution(user_id=user_id)
 
 
 # First-touch acquisition cookie set by the SPA on a visitor's first landing.
@@ -200,7 +205,7 @@ _ATTRIBUTION_FIELDS: dict[str, tuple[str, int]] = {
 }
 
 
-def _record_signup_attribution(*, user_id: str) -> None:
+def record_signup_attribution(*, user_id: str) -> None:
     """Persist the pdcts_attr cookie (if any) as the user's signup channel.
 
     Adds to the caller's pending transaction; never raises so a malformed or

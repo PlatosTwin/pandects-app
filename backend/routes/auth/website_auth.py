@@ -24,6 +24,7 @@ from werkzeug.security import check_password_hash
 
 from backend.auth import account, identity_links
 from backend.auth.email_runtime import is_deleted_account_email
+from backend.auth.legal_runtime import record_signup_attribution
 from backend.auth.mcp_runtime import ExternalIdentity, mcp_oidc_issuer
 from backend.auth.provider_calls import ProviderBusy, hold_answer
 from backend.auth.sign_outs import (
@@ -518,16 +519,24 @@ class WebsiteAuthService:
         notification_provider: str | None = None,
         email_verification: bool = False,
         email_proven: bool = False,
+        signed_up_here: bool = False,
     ) -> Response:
         """Sign the person in, or ask for the terms.
 
         ``proof_started_at`` is a time before the password, the code or the
         provider's answer was checked. A password reset after it wins.
+        ``signed_up_here`` says that this browser sent the sign-up that the proof
+        finishes, so its acceptance of the terms counts.
         """
         deps = self.deps
         action, user, opened, added_method = identity_links.resolve_user_from_external_identity(
-            deps, external_identity=external_identity, email_proven=email_proven
+            deps,
+            external_identity=external_identity,
+            email_proven=email_proven,
+            signed_up_here=signed_up_here,
         )
+        # A sign-up with a password makes the account before its email is proven.
+        event_action = "register" if opened else action
         self.refuse_sign_in_older_than_sign_out(user=user, proven_since=proof_started_at)
         if email_verification and next_path == "/account":
             next_path = verification_return(user.id) or next_path
@@ -553,12 +562,12 @@ class WebsiteAuthService:
             return self.pending_website_auth_response(
                 user=user,
                 next_path=next_path,
-                action=action,
+                action=event_action,
                 provider_name=provider_name,
                 proven_since=proof_started_at,
             )
 
-        deps._record_signon_event(user_id=user.id, provider=provider_name, action=action)
+        deps._record_signon_event(user_id=user.id, provider=provider_name, action=event_action)
         resp = self.auth_success_response(user=user, next_path=next_path)
         _send_emails()
         return resp
@@ -663,6 +672,7 @@ class WebsiteAuthService:
                 provider_name="zitadel",
                 email_verification=True,
                 email_proven=True,
+                signed_up_here=signup_cookie_matches(user_id),
             )
             clear_verification_return(resp)
             clear_signup_cookie(resp)
@@ -995,6 +1005,8 @@ class WebsiteAuthService:
         deps.db.session.add(user)
         deps.db.session.flush()
         self._set_zitadel_link_subject(user=user, subject=subject)
+        # The emailed link can be opened in a browser without this one's cookie.
+        record_signup_attribution(user_id=user.id)
         deps.db.session.commit()
         self._send_signup_notification(
             user=user,

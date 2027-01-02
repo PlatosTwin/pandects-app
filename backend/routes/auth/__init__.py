@@ -21,6 +21,7 @@ from backend.auth.api_keys import TooManyApiKeys, check_api_key_limits
 from backend.auth.account import AccountInputError
 from backend.auth.email_runtime import send_pandects_auth_email, verify_zitadel_signature
 from backend.auth.leaked_passwords import refuse_leaked_password
+from backend.auth.legal_runtime import forget_legal_acceptances
 from backend.auth.session_runtime import load_session_token as _load_session_token
 from backend.auth.mcp_runtime import McpAuthError, UnsupportedIdentityProviderError
 from backend.routes.auth.cookies import (
@@ -652,6 +653,9 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                 website_auth.refuse_sign_in_older_than_sign_out(
                     user=user, proven_since=pending_proven_since(pending)
                 )
+            if user.email_verified_at is None:
+                # An earlier sign-up for this email can have been someone else's.
+                forget_legal_acceptances(user_id=user.id)
             deps._ensure_current_legal_acceptances(user_id=user.id, checked_at=checked_at)
             if user.email_verified_at is None:
                 deps._count_verification_mail_request(user.email)

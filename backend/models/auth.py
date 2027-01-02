@@ -307,8 +307,9 @@ class AuthSignupAttribution(db.Model):
     """Acquisition channel captured once at account creation.
 
     Values come from the ``pdcts_attr`` first-touch cookie the SPA sets on a
-    visitor's first landing (referrer / UTM / landing path), read when a
-    register signon event is recorded.
+    visitor's first landing (referrer / UTM / landing path). The row is written
+    when a sign-up with a password starts, or else with the register sign-on event.
+    An account whose email was never verified can have one.
     """
 
     __bind_key__ = "auth"
