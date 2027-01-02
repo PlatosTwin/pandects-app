@@ -4,7 +4,7 @@ import { ErrorState } from "@/components/StateMessage";
 import { eyebrowClassName } from "@/components/ui/eyebrow";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { ChartContainer, ChartTooltip } from "@/components/ui/chart";
 import type { UsagePeriod } from "@/lib/auth-types";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
@@ -70,34 +70,19 @@ export function UsageCard({
             <span className={eyebrowClassName}>
               Range
             </span>
-            <ToggleGroup
-              type="single"
-              value={usagePeriod}
-              onValueChange={(value) => {
-                if (value !== "1w" && value !== "1m" && value !== "1y" && value !== "all") {
-                  return;
-                }
-                if (value === usagePeriod) return;
-                setUsagePeriod(value);
-              }}
-              variant="outline"
+            <SegmentedControl<UsagePeriod>
               size="sm"
               aria-label="Usage time range"
-              className="flex-wrap justify-start"
-            >
-              <ToggleGroupItem value="1w" disabled={accountDataBootstrapping}>
-                1W
-              </ToggleGroupItem>
-              <ToggleGroupItem value="1m" disabled={accountDataBootstrapping}>
-                1M
-              </ToggleGroupItem>
-              <ToggleGroupItem value="1y" disabled={accountDataBootstrapping}>
-                1Y
-              </ToggleGroupItem>
-              <ToggleGroupItem value="all" disabled={accountDataBootstrapping}>
-                All
-              </ToggleGroupItem>
-            </ToggleGroup>
+              value={usagePeriod}
+              onValueChange={setUsagePeriod}
+              options={[
+                { value: "1w", label: "1W", disabled: accountDataBootstrapping },
+                { value: "1m", label: "1M", disabled: accountDataBootstrapping },
+                { value: "1y", label: "1Y", disabled: accountDataBootstrapping },
+                { value: "all", label: "All", disabled: accountDataBootstrapping },
+              ]}
+              className="self-start"
+            />
           </div>
 
           <div className="flex flex-col gap-1">
