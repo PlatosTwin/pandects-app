@@ -74,14 +74,15 @@ it("offers another try for a keyword search that ran out of time, but not for a 
   const fetch = vi.mocked(authFetch);
   const original = fetch.getMockImplementation()!;
   let message = "text_query matched too many sections to rank within the time limit. Use a longer or more distinctive "
-    + "phrase, or narrow the search to a filing date range with filed_after and filed_before.";
+    + "phrase, or search one month at a time with filed_after, filed_before and sort_by=year. To find the words in any "
+    + "order, use text_match_mode=all_terms.";
   fetch.mockImplementation(async (input, init) => /taxonomy|filter-options/.test(String(input))
     ? original(input, init)
     : Response.json({ error: "validation_error", message }, { status: 422 }));
   try {
     showSearch("/search?q=the+company", false);
     const retry = await screen.findByRole("button", { name: "Try again", hidden: true });
-    expect(document.body.textContent).toMatch(/longer or less common phrase, or choose fewer years/);
+    expect(document.body.textContent).toMatch(/longer or less common phrase, or switch to All words/);
     expect(document.body.textContent).not.toMatch(/text_query|filed_after/);
     message = "Bad filter.";
     fireEvent.click(retry);

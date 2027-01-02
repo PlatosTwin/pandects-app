@@ -39,8 +39,10 @@ from backend.services.text_search_plans import (
     build_section_text_candidate_expression,
     build_section_text_phrase_expression,
     fetch_with_text_plan_race,
+    has_date_filter,
     page_too_slow_message,
     is_text_plan_exhausted_error,
+    remembered_text_failure,
     text_plan_cache_key,
     text_query_too_expensive_message,
     word_frequency,
@@ -848,20 +850,28 @@ def _select_section_page(
 
     countable = True
     if queries.alternate_query is not None:
-        page_rows, served_by = fetch_with_text_plan_race(
-            deps.db,
-            fulltext_query=queries.page_query,
-            date_scan_query=queries.alternate_query,
-            filtered_terms=queries.filtered_terms,
-            frequency=None if queries.filtered_terms else frequency,
-            short_scan=parsed_args["text_match_mode"] != "phrase",
-            # The filtered term plan reads every match for its total in any order.
-            cache_key=text_plan_cache_key(
-                count_cache_key, sort_by=parsed_args["sort_by"], sort_direction=parsed_args["sort_direction"]
-            ) if not queries.filtered_terms else count_cache_key,
+        # The filtered term plan reads every match for its total in any order.
+        plan_cache_key = text_plan_cache_key(
+            count_cache_key, sort_by=parsed_args["sort_by"], sort_direction=parsed_args["sort_direction"]
+        ) if not queries.filtered_terms else count_cache_key
+        with remembered_text_failure(
+            plan_cache_key,
             offset=offset,
             limit=page_size + 1,
-        )
+            message=text_query_too_expensive_message(parsed_args["text_match_mode"], for_sections=True),
+        ):
+            page_rows, served_by = fetch_with_text_plan_race(
+                deps.db,
+                fulltext_query=queries.page_query,
+                date_scan_query=queries.alternate_query,
+                filtered_terms=queries.filtered_terms,
+                frequency=None if queries.filtered_terms else frequency,
+                short_scan=parsed_args["text_match_mode"] != "phrase",
+                bounded_scan=queries.phrase_mode and parsed_args["sort_by"] == "year" and has_date_filter(parsed_args),
+                cache_key=plan_cache_key,
+                offset=offset,
+                limit=page_size + 1,
+            )
         if served_by is queries.alternate_query and parsed_args["count_mode"] == "auto":
             countable = frequency() == FEW_CANDIDATES
     elif queries.agreement_first:
@@ -951,7 +961,8 @@ def run_sections(
         if not (text_active and is_text_plan_exhausted_error(exc)):
             raise
         deps.db.session.rollback()
-        raise ValidationError({"text_query": [text_query_too_expensive_message(parsed_args["text_match_mode"])]}) from exc
+        message = text_query_too_expensive_message(parsed_args["text_match_mode"], for_sections=True)
+        raise ValidationError({"text_query": [message]}) from exc
 
     section_uuids = [
         section_id

@@ -1256,6 +1256,18 @@ unreleased:
     agreements across all pages. With tax_standard_id it also has labeled_agreement_count, the
     agreements with tax clause labels that match all the other filters. Divide the first by the
     second to say how often a tax clause appears. Before, a client had to read every page.
+- type: api
+  severity: minor
+  summary: 'More phrase searches for common words with a year or filing date filter return results.'
+  details: >
+    This applies to GET /v1/sections, GET /v1/search/agreements and the MCP tool
+    search_sections with text_match_mode=phrase, sorted by year. A phrase such as "fiduciary out",
+    whose words are common, failed with a 422 even for one filing month. With a year or
+    filing date filter, the search now reads the sections of those dates for longer. This is
+    enough for a month, and for sections often for a year. A search that still fails gives
+    advice that works: search one month at a time, or, for sections, find the words in any
+    order with text_match_mode=all_terms. The same failed
+    search gets the same 422 at once for a minute. The results and their order are unchanged.
 
 releases:
 - version: '2026-12-26'

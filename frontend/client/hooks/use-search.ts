@@ -121,9 +121,12 @@ export function describeSearchError(error: unknown): string {
   if (isSearchTimeout(error)) {
     // The API's advice for a slow page already fits the request.
     if (server?.includes("took too long")) return server;
-    // The advice for a keyword search names API parameters. It suggests a phrase only for a search by words.
-    return server?.includes("text_match_mode")
-      ? "These words match too many sections to search in time. Use less common words, or switch to Exact phrase."
+    // The advice for a keyword search names API parameters. It suggests the other way to match words.
+    if (server?.includes("text_match_mode=phrase")) {
+      return "These words match too many sections to search in time. Use less common words, or switch to Exact phrase.";
+    }
+    return server?.includes("text_match_mode=all_terms")
+      ? "This phrase matches too many sections to search in time. Use a longer or less common phrase, or switch to All words."
       : "This phrase matches too many sections to search in time. Use a longer or less common phrase, or choose fewer years.";
   }
   if (status === 400 || status === 422) {

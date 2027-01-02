@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-149 changes: 2 breaking, 63 notable, 84 minor.
+150 changes: 2 breaking, 63 notable, 85 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 2 | 2 |
 | Data | – | 3 | – | 3 |
-| API | 1 | 27 | 26 | 54 |
+| API | 1 | 27 | 27 | 55 |
 | MCP | 1 | 25 | 41 | 67 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 6 | 13 |
@@ -340,7 +340,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (84)
+### Minor (85)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -453,6 +453,10 @@ the MCP surface. Machine-readable version:
 - **API:** GET /v1/tax-clauses returns total_agreement_count with count_mode=exact.
 
   It is the number of different agreements across all pages, as in GET /v1/sections. The field is missing if that count takes too long.
+
+- **API:** More phrase searches for common words with a year or filing date filter return results.
+
+  This applies to GET /v1/sections, GET /v1/search/agreements and the MCP tool search_sections with text_match_mode=phrase, sorted by year. A phrase such as "fiduciary out", whose words are common, failed with a 422 even for one filing month. With a year or filing date filter, the search now reads the sections of those dates for longer. This is enough for a month, and for sections often for a year. A search that still fails gives advice that works: search one month at a time, or, for sections, find the words in any order with text_match_mode=all_terms. The same failed search gets the same 422 at once for a minute. The results and their order are unchanged.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 
