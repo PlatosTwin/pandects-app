@@ -16,6 +16,7 @@ import { PageShell } from "@/components/PageShell";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ErrorState } from "@/components/StateMessage";
+import { CodeBlock } from "@/components/ui/code-block";
 import { CopyButton, useCopyToClipboard } from "@/components/ui/copy-button";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { ExternalLink } from "@/components/ui/external-link";
@@ -165,8 +166,8 @@ interface UsageCommand {
   copyTarget: string;
 }
 
-/** One shell command in the Usage section: caption, command line, copy button. */
-function CommandRow({
+/** One shell command in the Usage section: a heading over a code block. */
+function UsageCommandBlock({
   command,
   onCopied,
 }: {
@@ -174,24 +175,16 @@ function CommandRow({
   onCopied: (ok: boolean) => void;
 }) {
   return (
-    <li className="flex items-center gap-2 py-4">
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-foreground">{command.caption}</p>
-        {/* Wraps at every width, so the whole command is always on screen. */}
-        <pre className="mt-1 whitespace-pre-wrap font-mono text-[13px] leading-relaxed text-muted-foreground wrap-anywhere">
-          {command.ready ? (
-            <span aria-hidden="true" className="select-none text-muted-foreground">
-              ${" "}
-            </span>
-          ) : null}
-          <code>{command.code}</code>
-        </pre>
-      </div>
-      <CopyButton
-        value={command.code}
-        label={command.copyLabel}
-        disabled={!command.ready}
+    <li>
+      <h3 className="text-base font-semibold">{command.caption}</h3>
+      {/* Wraps at every width, so the whole command is always on screen. */}
+      <CodeBlock
+        className="mt-3"
+        code={command.code}
+        copyLabel={command.copyLabel}
+        copyDisabled={!command.ready}
         onCopied={onCopied}
+        wrap
       />
     </li>
   );
@@ -536,9 +529,9 @@ export default function BulkData() {
               <ExternalLink href={`${docsUrl}/docs/guides/bulk-data-schema#download-verify-and-import`}>import guide</ExternalLink>
               {" "}to skip triggers in older downloads that refer to the original database.
             </p>
-            <ul className="mt-4 divide-y divide-border border-y border-border">
+            <ul className="mt-5 space-y-5">
               {usageCommands.map((command) => (
-                <CommandRow
+                <UsageCommandBlock
                   key={command.id}
                   command={command}
                   onCopied={trackCopy(command.copyTarget)}

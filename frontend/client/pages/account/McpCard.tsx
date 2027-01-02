@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { CodeBlock } from "@/components/ui/code-block";
 import { ExternalLink } from "@/components/ui/external-link";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -10,7 +12,7 @@ const CLAUDE_MCP_COMMAND = `claude mcp add --transport http pandects ${PUBLIC_MC
 type McpClientCardProps = {
   id: string;
   title: string;
-  description: string;
+  description: ReactNode;
   command: string;
 };
 
@@ -66,13 +68,24 @@ export function McpCard() {
           <McpClientCard
             id="codex"
             title="Codex"
-            description={`Run \`${CODEX_MCP_COMMAND}\` first, then run \`${CODEX_MCP_LOGIN_COMMAND}\` to start the browser auth flow.`}
+            description={
+              <>
+                Run <code>{CODEX_MCP_COMMAND}</code> first, then run{" "}
+                <code>{CODEX_MCP_LOGIN_COMMAND}</code> to start the browser auth flow.
+              </>
+            }
             command={`${CODEX_MCP_COMMAND}\n${CODEX_MCP_LOGIN_COMMAND}`}
           />
           <McpClientCard
             id="claude"
             title="Claude Code"
-            description="Add the remote HTTP server, then run `/mcp`, authenticate the `pandects` server there, and finish the Pandects sign-in flow in the browser."
+            description={
+              <>
+                Add the remote HTTP server, then run <code>/mcp</code>, authenticate
+                the <code>pandects</code> server there, and finish the Pandects
+                sign-in flow in the browser.
+              </>
+            }
             command={CLAUDE_MCP_COMMAND}
           />
         </div>
