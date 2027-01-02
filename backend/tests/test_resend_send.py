@@ -116,6 +116,28 @@ class ResendSendTests(unittest.TestCase):
             ("Pandects <noreply@example.com>", ["to@example.com"], "You already have an account", "<p>h</p>", "t"),
         )
 
+    def test_the_security_notice_has_its_text_and_link(self) -> None:
+        recorder = _Recorder()
+        env = {**_RESEND_ENV, "PUBLIC_FRONTEND_BASE_URL": "https://site.example.com/"}
+        with (
+            patch.dict(os.environ, env),
+            patch.object(email_runtime, "_urlopen_read_bytes", recorder),
+            patch.object(
+                email_runtime, "render_react_email_template", return_value=("<p>h</p>", "t")
+            ) as render,
+        ):
+            email_runtime.send_security_notice_email(
+                to_email="to@example.com", title="Title", message="Message"
+            )
+        self.assertEqual(render.call_args.kwargs["template_name"], "security-notice")
+        props = render.call_args.kwargs["props"]
+        self.assertEqual(props.keys(), {"TITLE", "MESSAGE", "RESET_URL", "YEAR"})
+        self.assertEqual(props["RESET_URL"], "https://site.example.com/reset-password")
+        ((req, _timeout),) = recorder.requests
+        assert isinstance(req.data, bytes)
+        sent = json.loads(req.data)
+        self.assertEqual((sent["to"], sent["subject"]), (["to@example.com"], "Title"))
+
     def test_optional_fields_are_left_out_when_blank(self) -> None:
         recorder = _Recorder()
         self._send(recorder, _RESEND_ENV, subject="S", html="<p>x</p>", text=" ", reply_to=" ")

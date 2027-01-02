@@ -8,32 +8,70 @@ it performs no security-relevant state change and keeping it header-free
 lets the client fall back to ``navigator.sendBeacon`` on page unload.
 
 Stored values are display strings the analytics dashboard will render, so
-control characters are stripped and the referrer must be an http(s) URL —
+only printable ASCII is kept and the referrer must be an http(s) URL —
 but any dashboard rendering ``path``/``referrer`` must still HTML-escape.
+
+Anyone can call this, and nothing deletes the rows. ``_DailyLimit`` bounds what one
+process stores in a day, so that a flood cannot fill the accounts database.
 """
 
 from __future__ import annotations
 
 import logging
+import time
+from threading import Lock
 
 from flask import Blueprint, Response, g, make_response, request
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.auth.session_runtime import auth_is_mocked
+from backend.core.runtime_utils import utc_now
 from backend.extensions import db
 from backend.models import PageView
+from backend.services.side_effects import page_view_runner
 from backend.services.usage import request_country
 
 logger = logging.getLogger(__name__)
 
 _MAX_PATH_LENGTH = 512
 _MAX_REFERRER_LENGTH = 512
+# Many times the traffic of the site.
+MAX_PAGE_VIEWS_PER_DAY = 5_000
 
 
 def _clean_display_string(value: str) -> str:
-    """Drop control characters (NUL breaks the Postgres insert; the rest are
-    log/terminal-injection noise)."""
-    return "".join(ch for ch in value if ord(ch) >= 32).strip()
+    """Keep printable ASCII. A browser sends nothing else in an address, and a NUL or
+    half of a surrogate pair would break the insert."""
+    return "".join(ch for ch in value if 32 <= ord(ch) < 127).strip()
+
+
+class _DailyLimit:
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._day = 0
+        self._count = 0
+
+    def take(self) -> bool:
+        day = int(time.time() // 86_400)
+        with self._lock:
+            if day != self._day:
+                self._day, self._count = day, 0
+            self._count += 1
+            if self._count == MAX_PAGE_VIEWS_PER_DAY + 1:
+                logger.warning("page_view_daily_limit_reached")
+            return self._count <= MAX_PAGE_VIEWS_PER_DAY
+
+
+daily_page_views = _DailyLimit()
+
+
+def _store_page_view(values: dict[str, object]) -> None:
+    try:
+        db.session.add(PageView(**values))
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.warning("page_view_insert_failed", exc_info=True)
 
 
 def register_telemetry_routes() -> Blueprint:
@@ -62,17 +100,21 @@ def register_telemetry_routes() -> Blueprint:
                 referrer = cleaned
         ctx = getattr(g, "access_ctx", None)
         user_id = getattr(ctx, "user_id", None)
-        view = PageView()
-        view.path = path
-        view.user_id = user_id if isinstance(user_id, str) and user_id else None
-        view.referrer = referrer
-        view.country = request_country()
-        try:
-            db.session.add(view)
-            db.session.commit()
-        except SQLAlchemyError:
-            db.session.rollback()
-            logger.warning("page_view_insert_failed", exc_info=True)
+        if not daily_page_views.take():
+            return no_content
+        values: dict[str, object] = {
+            "occurred_at": utc_now(),
+            "path": path,
+            "user_id": user_id if isinstance(user_id, str) and user_id else None,
+            "referrer": referrer,
+            "country": request_country(),
+        }
+        # Every visitor sends these, so none of them may wait for the database.
+        runner = page_view_runner()
+        if runner is None:
+            _store_page_view(values)
+        else:
+            _ = runner.enqueue(lambda: _store_page_view(values))
         return no_content
 
     return blp

@@ -9,6 +9,8 @@ from unittest.mock import patch
 
 from backend.tests.support import env as env  # noqa: F401  (installs the env guard)
 
+from backend.tests.support.linked_account import link_pending_account, user_lookup_answer
+
 if TYPE_CHECKING:
     from flask import Flask
 
@@ -88,7 +90,8 @@ class ZitadelIdValidationTests(_AuthAppTestCase):
     def _recording_fetch(self, calls: list[tuple[str, str | None]]):
         def _fake_oauth_fetch_json(url: str, *, method: str | None = None, **_kwargs: object) -> dict[str, object]:
             calls.append((url, method))
-            return {"details": {}}
+            found = user_lookup_answer(url) if method == "GET" else None
+            return found or {"details": {}}
 
         return _fake_oauth_fetch_json
 
@@ -130,6 +133,8 @@ class ZitadelIdValidationTests(_AuthAppTestCase):
         client = self.app.test_client()
         for good_id in ("164849326542455555", "3f2b8c1e-6d4a-4f0e-9b7a-2c5d8e1f0a9b", "zitadel-reset-user"):
             with self.subTest(user_id=good_id):
+                with self.app.app_context():
+                    link_pending_account(good_id, issuer=_ZITADEL_ISSUER)
                 calls: list[tuple[str, str | None]] = []
                 with patch.object(backend_app, "_oauth_fetch_json", self._recording_fetch(calls)):
                     res = client.post(
@@ -137,7 +142,13 @@ class ZitadelIdValidationTests(_AuthAppTestCase):
                         json={"user_id": f" {good_id} ", "code": "reset-code-123", "password": "N3wPassw0rd!"},
                     )
                 self.assertEqual(res.status_code, 200)
-                self.assertEqual(calls, [(f"{_ZITADEL_ISSUER}/v2/users/{good_id}/password", "POST")])
+                self.assertEqual(
+                    calls,
+                    [
+                        (f"{_ZITADEL_ISSUER}/v2/users/{good_id}", "GET"),
+                        (f"{_ZITADEL_ISSUER}/v2/users/{good_id}/password", "POST"),
+                    ],
+                )
 
     def test_zitadel_complete_rejects_path_characters_in_intent_id(self) -> None:
         import backend.app as backend_app

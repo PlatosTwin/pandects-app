@@ -29,7 +29,7 @@ The backend loads `backend/.env` when it starts.
 | `EXPOSE_SWAGGER_UI` | `1` or `0` forces Swagger UI on or off. | on locally, off on Fly | no | public |
 | `PUBLIC_API_BASE_URL` | Base URL of this API, used in links and as the MCP base URL fallback. | none | no | public |
 | `PUBLIC_FRONTEND_BASE_URL` | Base URL of the web app, used in redirects, emails and the links in MCP results. | none | no | public |
-| `CORS_ORIGINS` | Comma-separated extra CORS origins. `*` is rejected. The production origins stay allowed. | built-in list | no | public |
+| `CORS_ORIGINS` | Comma-separated extra CORS origins. `*` is rejected. The production origins stay allowed. Local origins are allowed by default, except on Fly. | built-in list | no | public |
 | `MAX_CONTENT_LENGTH_BYTES` | Largest request body. | `1048576` (1 MiB) | no | public |
 | `FLASK_DEBUG` | `1`, `true` or `yes` runs `python -m backend.app` in debug mode. | off | no | public |
 | `AUTH_MODE` | `mock` uses the mock auth store, only when the app runs in debug mode. | unset | no | public |
@@ -144,6 +144,7 @@ See `backend/MCP.md` for how these fit together. Website sign-in through Zitadel
 | `ADMIN_NOTIFICATION_EMAIL` | Recipient of sign-up and issue-report emails. | an address in code | no | maintainer |
 | `TURNSTILE_ENABLED` | Cloudflare Turnstile check. `1` turns it on and `0` turns it off everywhere. When unset, it is off locally; on Fly it is on when both keys are set, and the guarded endpoints answer 503 when a key is missing. | off locally, required on Fly | no | maintainer |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Turnstile keys. | none | secret key: yes | maintainer |
+| `LEAKED_PASSWORD_CHECK_ENABLED` | Refuses a new password that Have I Been Pwned lists as leaked. Sends the first five characters of the password's SHA-1 hash to `api.pwnedpasswords.com`. `1` turns it on and `0` turns it off everywhere. | on on Fly, off elsewhere | no | maintainer |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Cloudflare R2 read access for the dump list and manifests. | none | yes | maintainer |
 
 ### Test switches

@@ -37,6 +37,9 @@ def safe_next_path(value: str | None) -> str | None:
         return None
     if any(ord(ch) < 32 for ch in value):
         return None
+    # urlsplit finds no host in "///host", but a browser goes to that host.
+    if value.startswith("//"):
+        return None
     parsed = urlsplit(value)
     if parsed.scheme or parsed.netloc:
         return None
@@ -581,4 +584,4 @@ def revoke_session_token(token: str) -> None:
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
-        return
+        raise

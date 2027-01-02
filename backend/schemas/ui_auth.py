@@ -384,6 +384,15 @@ AUTH_OPERATIONS: tuple[UiOperation, ...] = (
         response=AuthStatusResponseSchema,
     ),
     UiOperation(
+        path="/v1/auth/logout/everywhere",
+        method="post",
+        operation_id="postAuthLogoutEverywhere",
+        tag=_TAG,
+        summary="Revoke every session and disconnect every MCP app",
+        response=AuthStatusResponseSchema,
+        description="API keys keep working.",
+    ),
+    UiOperation(
         path="/v1/auth/login/password",
         method="post",
         operation_id="postAuthPasswordLogin",

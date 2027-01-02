@@ -26,11 +26,13 @@ let down = false;
 let loading = false;
 const requests = [];
 
+const dockerfile = fs.readFileSync(path.join(root, "Dockerfile"), "utf8");
+const image = dockerfile.match(/^FROM (nginx:\S+)$/m)[1];
 const docker = (...args) => execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
 // The address of this computer, as the container sees it.
 const address = process.platform === "linux"
   ? docker("network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}")
-  : docker("run", "--rm", "--entrypoint", "getent", "nginx", "ahostsv4", "host.docker.internal").split(/\s/)[0];
+  : docker("run", "--rm", "--entrypoint", "getent", image, "ahostsv4", "host.docker.internal").split(/\s/)[0];
 
 // A chain as long as the live API's. nginx checks it, and refuses a chain
 // that is longer than the config allows.
@@ -70,7 +72,7 @@ const api = https.createServer(tls, (request, response) => {
 });
 await new Promise((resolve) => api.listen(0, "0.0.0.0", resolve));
 
-const setup = fs.readFileSync(path.join(root, "Dockerfile"), "utf8").match(/^RUN (sed .*nginx\.conf)$/m)[1];
+const setup = dockerfile.match(/^RUN (sed .*nginx\.conf)$/m)[1];
 const mounts = {
   "dist/spa": "/usr/share/nginx/html",
   "nginx.conf": "/etc/nginx/conf.d/default.conf",
@@ -85,7 +87,7 @@ const container = docker(
   "-v", `${path.join(certs, "0.crt")}:/etc/ssl/certs/ca-certificates.crt:ro`,
   "-v", `${path.join(certs, "data")}:/srv/agreement-pages:ro`,
   "-e", `PAGES_API_ORIGIN=https://${address}:${api.address().port}`,
-  "--entrypoint", "sh", "nginx", "-c", `${setup} && exec /docker-entrypoint.sh nginx -g 'daemon off;'`,
+  "--entrypoint", "sh", image, "-c", `${setup} && exec /docker-entrypoint.sh nginx -g 'daemon off;'`,
 );
 try {
   const origin = `http://${docker("port", container, "80").split("\n")[0]}`;

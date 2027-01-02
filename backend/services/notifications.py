@@ -1,5 +1,5 @@
 """Emails that the backend sends by itself: sign-up notices, existing-account notices,
-welcomes and issue reports.
+security notices, welcomes and issue reports.
 
 Sign-up notices and issue reports go to ``admin_notification_email()``. All but
 the issue reports are best effort. For issue reports the email is the only copy,
@@ -53,9 +53,8 @@ def send_signup_notification_email(
     full_name: str | None = None,
 ) -> None:
     """Notify the maintainer of a sign-up."""
-    display_name = (
-        full_name.strip() if isinstance(full_name, str) and full_name.strip() else "Not provided"
-    )
+    # One line: a name with a line break could add lines that look like ours.
+    display_name = " ".join((full_name or "").split())[:200] or "Not provided"
     text = "\n".join(
         [
             "A new user just signed up on Pandects.",
@@ -108,6 +107,50 @@ def send_account_exists_email(*, to_email: str) -> None:
             current_app.logger.exception("Existing-account email failed.")
 
     _run_in_background(_send)
+
+
+def _send_security_notice(*, to_email: str, title: str, message: str) -> None:
+    """The change is already made, so a failure is logged and never raised."""
+
+    def _send() -> None:
+        try:
+            email_runtime.send_security_notice_email(
+                to_email=to_email, title=title, message=message
+            )
+        except Exception:
+            current_app.logger.exception("Security notice email failed.")
+
+    _run_in_background(_send)
+
+
+def send_password_changed_email(*, to_email: str) -> None:
+    _send_security_notice(
+        to_email=to_email,
+        title="Your password was changed",
+        message=(
+            "The password of your Pandects account was just changed. "
+            "This signed out every browser and disconnected every AI app."
+        ),
+    )
+
+
+def send_api_key_created_email(*, to_email: str) -> None:
+    _send_security_notice(
+        to_email=to_email,
+        title="New API key on your account",
+        message="A new API key was just created on your Pandects account.",
+    )
+
+
+def send_sign_in_method_added_email(*, to_email: str) -> None:
+    _send_security_notice(
+        to_email=to_email,
+        title="New sign-in method on your account",
+        message=(
+            "Another sign-in was just linked to your Pandects account. "
+            "It can now open your account. Resetting your password removes it."
+        ),
+    )
 
 
 def send_flag_notification_email(
@@ -168,7 +211,10 @@ __all__ = [
     "admin_notification_email",
     "is_agreement_section_eligible",
     "send_account_exists_email",
+    "send_api_key_created_email",
+    "send_sign_in_method_added_email",
     "send_flag_notification_email",
+    "send_password_changed_email",
     "send_signup_notification_email",
     "send_welcome_email",
 ]

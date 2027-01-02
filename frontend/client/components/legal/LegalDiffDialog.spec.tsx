@@ -26,9 +26,9 @@ it("marks added and removed words in text, not only in color", async () => {
     new Response(readFileSync(`public${url.split("?")[0]}`, "utf8"))));
   open();
   const dialog = await screen.findByRole("dialog", { name: "Privacy Policy: every edit" });
-  expect(await within(dialog).findByRole("heading", { name: "2. Scope" })).toBeTruthy();
-  expect(dialog.querySelector("[role=region] ins")!.textContent).toBe(" Added: December 29");
-  expect(dialog.querySelector("[role=region] del")!.textContent).toBe(" Removed: March 11");
+  expect(await within(dialog).findByRole("heading", { name: "D. Service providers used on or for the Service" })).toBeTruthy();
+  expect(dialog.querySelector("[role=region] ins")!.textContent).toBe(" Added: January 1, 2027");
+  expect(dialog.querySelector("[role=region] del")!.textContent).toBe(" Removed: December 29, 2026");
   fireEvent.keyDown(dialog, { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await waitFor(() => expect(document.activeElement?.textContent).toBe("See every edit to the Privacy Policy"));

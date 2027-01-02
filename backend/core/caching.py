@@ -26,6 +26,11 @@ Rules:
   failure, keeps serving the last good value (or ``None``), and suppresses
   retries for that many seconds instead of re-blocking every call on the
   upstream timeout.
+- ``wait_for_refresh`` is for a function that reads another server and can return
+  ``None``. One caller at a time runs it. The others wait that many seconds at
+  most, then go on with the last good value (only with ``retry_none_after``) or
+  ``None``, so a server that hangs cannot take every thread. While a process has no
+  value at all yet, they wait up to ``FIRST_VALUE_WAIT_SECONDS`` for the first one.
 
 ``TtlStore`` is the same expiry rule for callers that build their own key and
 compute the value themselves (search counts, text-plan choices). It stays
@@ -38,7 +43,7 @@ import time
 from collections.abc import Callable, Hashable
 from dataclasses import dataclass
 from functools import update_wrapper
-from threading import Lock
+from threading import Event, Lock
 from typing import Any, Generic, ParamSpec, TypeVar, cast
 from weakref import WeakSet
 
@@ -49,6 +54,7 @@ R = TypeVar("R")
 K = TypeVar("K", bound=Hashable)
 V = TypeVar("V")
 
+FIRST_VALUE_WAIT_SECONDS = 6.0
 TESTING_OPT_IN_CONFIG_KEY = "TTL_CACHE_IN_TESTS"
 
 
@@ -109,6 +115,7 @@ class TtlCachedFunction(Generic[P, R]):
         max_keys: int | None,
         retry_none_after: float | None,
         require_dump: bool,
+        wait_for_refresh: float | None,
     ) -> None:
         self.__wrapped__: Callable[P, R] = func
         self.ttl_seconds: float = float(ttl_seconds)
@@ -118,6 +125,8 @@ class TtlCachedFunction(Generic[P, R]):
         self._key: Callable[..., Hashable] = (
             cast(Callable[..., Hashable], key) if key is not None else _default_key
         )
+        self.wait_for_refresh = wait_for_refresh
+        self._refreshing: dict[Hashable, Event] = {}
         self._entries: dict[Hashable, _Entry[R]] = {}
         self._lock: Lock = Lock()
         _ = update_wrapper(self, func)
@@ -132,15 +141,36 @@ class TtlCachedFunction(Generic[P, R]):
         now = time.time()
         with self._lock:
             entry = self._entries.get(cache_key)
-            if entry is not None:
-                if entry.failed_at is not None:
-                    if self.retry_none_after is not None and (
-                        now - entry.failed_at < self.retry_none_after
-                    ):
-                        return entry.value
-                elif now - entry.stored_at < self.ttl_seconds:
-                    return entry.value
+            if entry is not None and self._is_usable(entry, now):
+                return entry.value
+            refresh = self._refreshing.get(cache_key)
+            if self.wait_for_refresh is not None and refresh is None:
+                self._refreshing[cache_key] = Event()
+        if self.wait_for_refresh is None:
+            return self._refresh(cache_key, now, *args, **kwargs)
+        if refresh is not None:
+            first = entry is None and self.retry_none_after is not None
+            _ = refresh.wait(FIRST_VALUE_WAIT_SECONDS if first else self.wait_for_refresh)
+            return self._value_after_wait(cache_key)
+        try:
+            return self._refresh(cache_key, now, *args, **kwargs)
+        finally:
+            with self._lock:
+                self._refreshing.pop(cache_key).set()
 
+    def _is_usable(self, entry: _Entry[R], now: float) -> bool:
+        if entry.failed_at is None:
+            return now - entry.stored_at < self.ttl_seconds
+        return self.retry_none_after is not None and now - entry.failed_at < self.retry_none_after
+
+    def _value_after_wait(self, cache_key: Hashable) -> R:
+        with self._lock:
+            entry = self._entries.get(cache_key)
+        if entry is not None and (self.retry_none_after is not None or self._is_usable(entry, time.time())):
+            return entry.value
+        return cast(R, None)
+
+    def _refresh(self, cache_key: Hashable, now: float, /, *args: P.args, **kwargs: P.kwargs) -> R:
         value = self.__wrapped__(*args, **kwargs)
 
         with self._lock:
@@ -148,7 +178,10 @@ class TtlCachedFunction(Generic[P, R]):
                 previous = self._entries.get(cache_key)
                 stale = previous.value if previous is not None else cast(R, None)
                 stored_at = previous.stored_at if previous is not None else 0.0
-                self._entries[cache_key] = _Entry(stale, stored_at, failed_at=now)
+                self._entries[cache_key] = _Entry(
+                    # The call can outlast retry_none_after, so count from its end.
+                    stale, stored_at, failed_at=time.time()
+                )
                 return stale
             self._prune_locked(now)
             self._entries[cache_key] = _Entry(value, now)
@@ -245,14 +278,15 @@ def ttl_cached(
     max_keys: int | None = None,
     retry_none_after: float | None = None,
     require_dump: bool = False,
+    wait_for_refresh: float | None = None,
 ) -> Callable[[Callable[P, R]], TtlCachedFunction[P, R]]:
     """Memoize a function's result per ``key(*args, **kwargs)`` for ``seconds``.
 
     ``key`` defaults to the positional and keyword arguments themselves (which
     must then be hashable); a zero-argument function has a single slot.
     ``max_keys`` bounds a keyed cache: expired entries go first, then the
-    oldest. See the module docstring for ``retry_none_after`` and the testing
-    bypass. With ``require_dump``, requests without a verified release use
+    oldest. See the module docstring for ``retry_none_after``, ``wait_for_refresh``
+    and the testing bypass. With ``require_dump``, requests without a verified release use
     only the request's local cache.
     """
 
@@ -264,6 +298,7 @@ def ttl_cached(
             max_keys=max_keys,
             retry_none_after=retry_none_after,
             require_dump=require_dump,
+            wait_for_refresh=wait_for_refresh,
         )
 
     return decorator

@@ -17,7 +17,7 @@ from backend.core.caching import ttl_cached
 from backend.core.deps import ReferenceDataDeps
 from backend.models.main_db import database_cache_scope
 from backend.services.agreements.listing import served_counsel_ids
-from backend.services.dumps import _single_slot
+from backend.services.dumps import STORAGE_WAIT_SECONDS, _single_slot
 
 COUNSEL_TTL_SECONDS = int(os.environ.get("COUNSEL_TTL_SECONDS", "21600"))
 NAICS_TTL_SECONDS = int(os.environ.get("NAICS_TTL_SECONDS", "21600"))
@@ -146,6 +146,7 @@ def counsel_payload_cached(deps: ReferenceDataDeps) -> dict[str, object]:
     CHANGELOG_CACHE_TTL_SECONDS,
     key=_single_slot,
     retry_none_after=CHANGELOG_FAIL_TTL_SECONDS,
+    wait_for_refresh=STORAGE_WAIT_SECONDS,
 )
 def changelog_payload_cached(deps: ReferenceDataDeps) -> dict[str, object] | None:
     """The published changelog JSON, or None when R2 is unavailable.
