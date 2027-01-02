@@ -78,13 +78,10 @@ function renderPage(
     isLoading: false,
   },
   path = "/taxonomy",
+  counts: Record<string, number> | null = { "l1-corp": 1500, "l2-cap": 1500, "l3-auth": 1234 },
 ) {
   useTaxonomyMock.mockReturnValue({ error: null, rawError: null, retry: vi.fn(), ...state });
-  useTaxonomyCountsMock.mockReturnValue({
-    counts: { "l1-corp": 1500, "l2-cap": 1500, "l3-auth": 1234 },
-    isLoading: false,
-    error: null,
-  });
+  useTaxonomyCountsMock.mockReturnValue({ counts, isLoading: counts === null, error: null });
   return render(taxonomyPage(path, 0));
 }
 
@@ -115,6 +112,12 @@ describe("Taxonomy page", () => {
     const sideLinks = () => screen.queryAllByRole("link", { name: /^Find .* in search$/, hidden: true }).map((link) => link.getAttribute("aria-label"));
     await waitFor(() => expect(sideLinks()).toEqual(["Find D&O in search"]), { timeout: 4000 });
     expect(formatTaxonomyTreeText(buildTaxonomyEntries({ "Other Covenants": covenants }))).toContain("Tax Matters [ma.nav.covenants.tax] (0 types)");
+  });
+
+  it("holds a place in the Sections column while the counts load", async () => {
+    const { container } = renderPage(undefined, "/taxonomy", null);
+    expect(await screen.findByText("Sections")).toBeTruthy();
+    await waitFor(() => expect(container.querySelectorAll(".animate-pulse")).toHaveLength(3));
   });
 
   it("forgets a local filter when another account takes over", () => {
