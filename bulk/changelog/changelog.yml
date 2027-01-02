@@ -1253,9 +1253,9 @@ unreleased:
   summary: 'MCP get_section_snippet can return a whole definition from a long section.'
   details: >
     get_section_snippet and get_section_snippets_batch now take max_chars up to 8000 (it was 1200).
-    For a batch, max_chars times the number of section_uuids is at most 60000. An excerpt starts at
-    most 400 characters before the term. get_sections_batch cuts long XML as before, and its answer
-    now says how many sections it cut.
+    For a batch, max_chars times the number of section_uuids is at most 60000. An excerpt usually
+    starts at most 400 characters before the term, and earlier when the section ends soon after it.
+    get_sections_batch cuts long XML as before, and its answer now says how many sections it cut.
 - type: mcp
   severity: minor
   summary: 'MCP searches say that price and counsel filters leave out agreements without a recorded value.'
