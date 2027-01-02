@@ -23,9 +23,9 @@ function defineRoute(route) {
 const ROUTE_MANIFEST = [
   defineRoute({
     pathname: "/",
-    title: "Free merger agreement database from SEC filings | Pandects",
+    title: "Free and open database of public M&A agreements | Pandects",
     description:
-      "A free M&A database of agreements filed with the SEC since 2000. Search deal terms and clauses on the site, by MCP, or by REST API, or download the database.",
+      "A free and open database of M&A agreements filed with the SEC since 2000. Search deal terms and clauses on the site, by MCP, or by REST API, or download the database.",
     pageType: "WebSite",
     pageName: "Pandects",
     sitemap: true,

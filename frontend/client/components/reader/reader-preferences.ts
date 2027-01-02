@@ -29,6 +29,19 @@ export function writeTermHighlightMode(mode: TermHighlightMode): void {
   writeLocalStorage(TERM_HIGHLIGHT_KEY, mode);
 }
 
+export type AgreementTextSize = "small" | "medium" | "large";
+
+const TEXT_SIZE_KEY = "pandects.reader.textSize";
+
+export function readTextSize(): AgreementTextSize {
+  const stored = readLocalStorage(TEXT_SIZE_KEY);
+  return stored === "small" || stored === "large" ? stored : "medium";
+}
+
+export function writeTextSize(size: AgreementTextSize): void {
+  writeLocalStorage(TEXT_SIZE_KEY, size);
+}
+
 export interface ReadingOptions {
   parentheticals: "normal" | "fade" | "accent";
   largePeriods: boolean;

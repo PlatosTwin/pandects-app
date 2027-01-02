@@ -384,6 +384,15 @@ AUTH_OPERATIONS: tuple[UiOperation, ...] = (
         response=AuthStatusResponseSchema,
     ),
     UiOperation(
+        path="/v1/auth/logout/everywhere",
+        method="post",
+        operation_id="postAuthLogoutEverywhere",
+        tag=_TAG,
+        summary="Revoke every session and disconnect every MCP app",
+        response=AuthStatusResponseSchema,
+        description="API keys keep working.",
+    ),
+    UiOperation(
         path="/v1/auth/login/password",
         method="post",
         operation_id="postAuthPasswordLogin",
@@ -401,7 +410,10 @@ AUTH_OPERATIONS: tuple[UiOperation, ...] = (
         summary="Create an account with email and password",
         response=AuthFlowResponseSchema,
         request_body=AuthPasswordSignupSchema,
-        description="Returns `verification_required` or `legal_required`.",
+        description=(
+            "Returns `legal_required` for a new and for an existing email. The user id in the "
+            "answer is a placeholder."
+        ),
     ),
     UiOperation(
         path="/v1/auth/password-reset/request",

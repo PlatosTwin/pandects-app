@@ -30,6 +30,7 @@ jobs:
 
   deploy:
     needs: quality
+    environment: production
     runs-on: ubuntu-latest
     permissions:
       contents: read

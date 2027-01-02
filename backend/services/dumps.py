@@ -21,7 +21,9 @@ from typing import Any, Protocol, TypedDict, cast
 
 from boto3.session import Session
 from botocore.config import Config as BotoConfig
-from flask import Response, g
+from botocore.exceptions import ConnectionError as R2ConnectionError
+from botocore.exceptions import HTTPClientError
+from flask import Response, g, request
 
 from backend.core.caching import current_dump_version_token, ttl_cached
 from backend.core.deps import ReferenceDataDeps
@@ -41,6 +43,8 @@ _DUMPS_MANIFEST_CACHE_MAX_KEYS = 256
 # How long a failed listing answers for later requests, so an outage does not make
 # each of them wait for the R2 timeouts.
 DUMPS_FAIL_TTL_SECONDS = 60
+# How long a request waits while another one reads R2 or the bulk host.
+STORAGE_WAIT_SECONDS = 2
 # The restore script drains this cache before changing the database.
 DUMP_VERSION_CACHE_TTL_SECONDS = min(30, int(os.environ.get("DUMP_VERSION_CACHE_TTL_SECONDS", "30")))
 # How long to back off after a failed fetch. Without this, an outage of the
@@ -127,9 +131,9 @@ def build_r2_client() -> S3Client | None:
         # Botocore defaults are 60s connect/read; a slow R2 would pin request
         # workers on the routes that read it (/v1/dumps, /v1/changelog).
         config=BotoConfig(
-            connect_timeout=10,
-            read_timeout=30,
-            retries={"max_attempts": 3, "mode": "standard"},
+            connect_timeout=3,
+            read_timeout=8,
+            retries={"total_max_attempts": 2, "mode": "standard"},
         ),
     )
     return cast(S3Client, raw_client)
@@ -161,7 +165,12 @@ def _read_dump_manifest(client: object, bucket: str, key: str) -> dict[str, obje
     return cast(dict[str, object], parsed_data) if isinstance(parsed_data, dict) else {}
 
 
-@ttl_cached(DUMPS_CACHE_TTL_SECONDS, key=_single_slot, retry_none_after=DUMPS_FAIL_TTL_SECONDS)
+@ttl_cached(
+    DUMPS_CACHE_TTL_SECONDS,
+    key=_single_slot,
+    retry_none_after=DUMPS_FAIL_TTL_SECONDS,
+    wait_for_refresh=STORAGE_WAIT_SECONDS,
+)
 def dump_list_cached(deps: ReferenceDataDeps) -> list[dict[str, object]] | None:
     """Newest-first dump entries built from the R2 `dumps/` listing.
 
@@ -239,6 +248,10 @@ def dump_list_cached(deps: ReferenceDataDeps) -> list[dict[str, object]] | None:
                     )
                 else:
                     data = _read_dump_manifest(s3_client, deps.R2_BUCKET_NAME, manifest_key)
+            except (R2ConnectionError, HTTPClientError):
+                # R2 stopped answering. Do not wait for it once for every dump.
+                logger.warning("dump_manifest_read_failed key=%s", manifest_key, exc_info=True)
+                return None
             except Exception:
                 # The exception text can carry R2 endpoint and key details; keep it in the logs.
                 logger.exception("dump_manifest_read_failed key=%s", manifest_key)
@@ -274,7 +287,7 @@ def dump_list_cached(deps: ReferenceDataDeps) -> list[dict[str, object]] | None:
 
 def _read_version(url: str) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "pandects-api/1.0"})
-    with urllib.request.urlopen(req, timeout=5) as resp:
+    with urllib.request.urlopen(req, timeout=3) as resp:
         return cast(bytes, resp.read())
 
 
@@ -296,7 +309,10 @@ def _read_serving_version() -> bytes:
 
 # Do not retain stale results on fetch failure. A restore may have started
 # during the outage, so even the last known good hash is unsafe.
-@ttl_cached(min(DUMP_VERSION_CACHE_TTL_SECONDS, DUMP_VERSION_FAILURE_TTL_SECONDS))
+@ttl_cached(
+    min(DUMP_VERSION_CACHE_TTL_SECONDS, DUMP_VERSION_FAILURE_TTL_SECONDS),
+    wait_for_refresh=STORAGE_WAIT_SECONDS,
+)
 def fetch_latest_dump_version() -> DumpVersionInfo | None:
     """Return the verified serving version, or omit it during restore or outage."""
     try:
@@ -326,8 +342,13 @@ def fetch_latest_dump_version() -> DumpVersionInfo | None:
 
 
 def populate_dump_version() -> None:
-    """before_request hook: stash the dump version on ``g``."""
-    g.dump_version = fetch_latest_dump_version()
+    """before_request hook: stash the dump version on ``g`` for the requests that use it.
+
+    /healthz must not wait for the bulk host: Fly stops sending requests to a machine
+    whose health check is late.
+    """
+    if request.path.startswith("/v1/") or request.path == "/mcp":
+        g.dump_version = fetch_latest_dump_version()
 
 
 def with_dump_version(payload: dict[str, object], args: Mapping[str, object]) -> dict[str, object]:
@@ -359,6 +380,7 @@ __all__ = [
     "R2_BUCKET_NAME",
     "R2_ENDPOINT",
     "S3Client",
+    "STORAGE_WAIT_SECONDS",
     "attach_dump_version_header",
     "build_r2_client",
     "current_dump_version_token",

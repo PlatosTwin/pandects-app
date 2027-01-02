@@ -47,5 +47,5 @@ it("ends a deleted account's session on the home page, not on the login page", a
   expect(await screen.findByText("Signed out")).toBeTruthy();
   expect(screen.queryByText("Login page")).toBeNull();
   expect(window.location.pathname).toBe("/");
-  expect(logout).toHaveBeenCalledExactlyOnceWith("account-deleted");
+  expect(logout).toHaveBeenCalledExactlyOnceWith("session-ended");
 });

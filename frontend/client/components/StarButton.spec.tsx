@@ -236,6 +236,17 @@ it("discards the previous user's editor when the account changes", async () => {
   expect(api.patchFavorite).not.toHaveBeenCalled();
 });
 
+it("keeps the focus on the star when the user becomes known, and then works for that user", async () => {
+  mocks.userId = "";
+  const recheck = pauseStar();
+  const star = screen.getByRole("button", { name: /^Add to favorites/ });
+  mocks.userId = "u1";
+  await recheck();
+  expect(await screen.findByRole("button", { name: /^Edit favorite/ })).toBe(star);
+  editStar();
+  expect(await screen.findByLabelText("Favorite note")).toHaveProperty("value", existing.note);
+});
+
 it("lets an interrupted open or click start again after a session check", async () => {
   let finish!: (rows: favoritesApi.Favorite[]) => void;
   api.listFavorites.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));

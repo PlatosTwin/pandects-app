@@ -174,8 +174,8 @@ def _apply_protocol_headers(response: Response) -> Response:
 
 
 # Above this many characters the JSON mirror is dropped. Full-text XML pages
-# (list_agreements with include_xml, uncapped get_sections_batch) run to tens of MB,
-# and a second copy in content would raise peak memory on the 1 GB serving VM by a
+# (list_agreements with include_xml, uncapped get_sections_batch) run to several MB,
+# and a second copy in content would raise peak memory on the 512 MB serving VM by a
 # third or more. Results that large are unusable in a model context anyway.
 _CONTENT_MIRROR_MAX_CHARS = 250_000
 
@@ -348,22 +348,28 @@ class ToolCallError:
 
 def _auth_error_response(exc: McpAuthError, *, request_id: object) -> Response:
     metrics_registry.record_auth_failure(status_code=exc.status_code)
-    if exc.status_code == 503:
+    if exc.status_code in (429, 503):
         # The token was not judged, so do not send the client to sign in again.
-        return _json_rpc_error(
+        data: dict[str, object] = {
+            "category": "rate_limited" if exc.status_code == 429 else "authentication",
+            "status_code": exc.status_code,
+            "retryable": True,
+            "reason": exc.reason,
+            "action": exc.action,
+            "client_message": exc.client_message,
+        }
+        if exc.retry_after is not None:
+            data["retry_after_seconds"] = exc.retry_after
+        response = _json_rpc_error(
             request_id=request_id,
             code=-32004,
             message=exc.message,
-            data={
-                "category": "authentication",
-                "status_code": 503,
-                "retryable": True,
-                "reason": exc.reason,
-                "action": exc.action,
-                "client_message": exc.client_message,
-            },
-            status_code=503,
+            data=data,
+            status_code=exc.status_code,
         )
+        if exc.retry_after is not None:
+            response.headers["Retry-After"] = str(exc.retry_after)
+        return response
     return _json_rpc_error(
         request_id=request_id,
         code=-32001 if exc.status_code == 401 else -32003,
@@ -396,9 +402,9 @@ def _dispatch_tool_call(
     started_at = time.perf_counter()
     scope_count = len(principal.scopes)
 
-    def _log(outcome: str, error_category: str | None = None) -> None:
+    def _log(outcome: str, error_category: str | None = None, *, logged_name: str = tool_name) -> None:
         _log_mcp_tool_event(
-            tool_name=tool_name,
+            tool_name=logged_name,
             outcome=outcome,
             latency_ms=max(0, int((time.perf_counter() - started_at) * 1000)),
             request_id=request_id,
@@ -415,8 +421,11 @@ def _dispatch_tool_call(
         _log("error", "database")
         return ToolCallError(**MCP_DATABASE_ERROR, status_code=503)
     except KeyError:
-        _log("error", "unknown_tool")
-        return ToolCallError(code=-32601, message=f"Unknown tool: {tool_name}")
+        # Every account can read the metrics, and they keep each name, so they must not
+        # take a name that the caller made up.
+        known = any(tool["name"] == tool_name for tool in tool_definitions())
+        _log("error", "unknown_tool", logged_name=tool_name if known else "unknown_tool")
+        return ToolCallError(code=-32601, message=f"Unknown tool: {tool_name[:128]}")
     except ValidationError as exc:
         _log("error", "validation")
         return ToolCallError(

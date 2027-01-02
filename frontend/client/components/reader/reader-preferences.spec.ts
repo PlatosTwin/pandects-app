@@ -4,9 +4,11 @@ import {
   readContentsOpen,
   readReadingOptions,
   readTermHighlightMode,
+  readTextSize,
   writeContentsOpen,
   writeReadingOptions,
   writeTermHighlightMode,
+  writeTextSize,
 } from "./reader-preferences";
 
 afterEach(() => {
@@ -42,6 +44,15 @@ describe("reader preferences", () => {
     expect(readTermHighlightMode()).toBe("distinctive");
   });
 
+  it("remembers the text size, and reads an unknown one as the default", () => {
+    expect(readTextSize()).toBe("medium");
+    writeTextSize("large");
+    expect(window.localStorage.getItem("pandects.reader.textSize")).toBe("large");
+    expect(readTextSize()).toBe("large");
+    window.localStorage.setItem("pandects.reader.textSize", "huge");
+    expect(readTextSize()).toBe("medium");
+  });
+
   it("leaves the original text styling on by default and remembers both reading tools", () => {
     expect(readReadingOptions()).toEqual({ parentheticals: "normal", largePeriods: false });
     writeReadingOptions({ parentheticals: "fade", largePeriods: true });
@@ -64,6 +75,8 @@ describe("reader preferences", () => {
     expect(readTermHighlightMode()).toBe("distinctive");
     expect(readReadingOptions()).toEqual({ parentheticals: "normal", largePeriods: false });
     expect(() => writeReadingOptions({ parentheticals: "fade", largePeriods: true })).not.toThrow();
+    expect(readTextSize()).toBe("medium");
+    expect(() => writeTextSize("small")).not.toThrow();
     expect(() => writeContentsOpen(false)).not.toThrow();
     expect(() => writeTermHighlightMode("off")).not.toThrow();
   });

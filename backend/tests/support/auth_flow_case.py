@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
@@ -77,12 +78,19 @@ class Browser:
         }
         assert self.client.get("/v1/auth/zitadel/google/start", environ_base=self._environ).status_code == 200
         return self.post(
-            "/v1/auth/zitadel/complete", {"intent_id": "intent-1", "intent_token": "intent-token-1"}
+            "/v1/auth/zitadel/complete",
+            {
+                "intent_id": "intent-1",
+                "intent_token": "intent-token-1",
+                "state": self._zitadel.google_state,
+            },
         )
 
 
 class AuthFlowTestCase(AuthDbTestCase):
     zitadel: FakeZitadel
+    account_exists_emails: list[str]
+    security_notices: list[tuple[str, str]]
 
     @classmethod
     @contextmanager
@@ -94,12 +102,27 @@ class AuthFlowTestCase(AuthDbTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.zitadel = FakeZitadel()
+        # The addresses that got the "You already have an account" email.
+        self.account_exists_emails: list[str] = []
+        # The address and title of each security notice.
+        self.security_notices: list[tuple[str, str]] = []
         for target, name, value in (
             (backend_app, "_oauth_fetch_json", self.zitadel.fetch),
             (backend_app, "_authenticate_external_identity", self.zitadel.authenticate_external_identity),
-            (backend_app, "_auth_enumeration_delay", lambda: None),
+            # The app holds the delay function itself, so make the delay zero.
+            (backend_app, "random", SimpleNamespace(uniform=lambda _low, _high: 0.0)),
             (email_runtime, "send_resend_text_email", lambda **_kwargs: None),
             (email_runtime, "send_welcome_email", lambda **_kwargs: None),
+            (
+                email_runtime,
+                "send_account_exists_email",
+                lambda *, to_email: self.account_exists_emails.append(to_email),
+            ),
+            (
+                email_runtime,
+                "send_security_notice_email",
+                lambda *, to_email, title, message: self.security_notices.append((to_email, title)),
+            ),
             (side_effects, "ASYNC_SIDE_EFFECTS_ENABLED", False),
         ):
             _ = self.enterContext(patch.object(target, name, value))
@@ -109,6 +132,8 @@ class AuthFlowTestCase(AuthDbTestCase):
         reset_runtime_state()
         wipe_auth_tables(self.app)
         self.zitadel.users.clear()
+        self.zitadel.outbox.clear()
+        self.account_exists_emails.clear()
 
     # -- assertions ---------------------------------------------------------------
 
@@ -128,6 +153,11 @@ class AuthFlowTestCase(AuthDbTestCase):
     def assert_no_session(self, res: Any) -> None:
         self.assertGreaterEqual(res.status_code, 400, res.get_json())
         self.assertNotIn("session_token", res.get_json())
+
+    def assert_only_told_to_check_email(self, res: Any) -> None:
+        self.assertEqual(res.status_code, 200, res.get_json())
+        self.assertEqual(res.get_json().keys(), {"status", "next_path", "user"})
+        self.assertEqual(res.get_json()["status"], "verification_required")
 
     def assert_password_required(self, res: Any) -> None:
         self.assertEqual(res.status_code, 200, res.get_json())

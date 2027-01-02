@@ -662,18 +662,20 @@ unreleased:
   tables: [sections]
 - type: data
   severity: notable
-  summary: 'Deal details checked against their sources: 1,424 values changed in 1,234 agreements, and better sources in 3,998 more.'
+  summary: 'Deal details checked against their sources: 1,505 values changed in 1,284 agreements, and better sources in more than 4,000 others.'
   details: >
     We compared dates, prices and party details with the sources stored beside them and
     reviewed the cases that did not agree or that had only the agreement or an old quote as a source.
-    We changed, filled or cleared 791 announcement dates, 84 closing dates, 500 price values (155 of
-    them were empty), 21 deal statuses, one target name, and 27 values for purpose, industry,
-    private equity ownership, public status or type of consideration.
+    We changed, filled or cleared 796 announcement dates, 88 closing dates, 503 price values (156 of
+    them were empty), 22 deal statuses, one target name, 70 industry codes, and 25 values for
+    purpose, private equity ownership, public status or type of consideration. Fifty-five of the
+    industry codes were not in the 2017 industry list that the dataset uses, for example 283, 459
+    and 513. No industry code is outside that list now.
 
     We looked up the 58 deals announced from 2023 to 2025 that were marked as pending. Seven had
     closed and four had ended without closing. The other 47 stay pending, because we found no
-    source that shows a final end. Eight pending deals announced in 2026 had also closed. We did not
-    check the status of the other 317.
+    source that shows a final end. Nine pending deals announced in 2026 had also closed. We did not
+    check the status of the other 316.
 
     A changed announcement date is the earliest day on which we found that a party disclosed the
     signed agreement. When that disclosure was an SEC filing, it is the filing date, and a later
@@ -702,6 +704,25 @@ unreleased:
     sources that were about another deal or an earlier event, quotes that were not in the document,
     and links that were not usable addresses. Each new source in metadata_sources names the AI model
     that judged it.
+  tables: [agreements]
+- type: data
+  severity: notable
+  summary: 'Comments stored as source quotes are removed: 28,782 citations now have no quote, and 2,627 have a shorter one.'
+  details: >
+    In agreements.metadata_sources, the excerpt of a citation is shown as a quotation from the source.
+    Many excerpts were comments that an AI model wrote about the source, for example "no indication
+    that the buyer is a private equity fund". We removed the text of the excerpts that read like
+    such comments, in 8,561 agreements together with the shortened ones. These citations have no
+    excerpt key now. Their link and all other keys stay, and no deal detail value changed. Most of
+    them support private equity ownership, attitude, purpose, industry or public status.
+
+    Many of these excerpts held a quotation followed by a comment. When a saved copy of the source
+    contains a long enough part of the quotation word for word, we kept that part and removed the
+    rest. In the other cases we removed the whole text, including any quotation in it. We chose the
+    excerpts with a rule and tested it on random samples: about 1 in 15 of the other excerpts still
+    reads like a comment or holds one, and some excerpts that were only a quotation were removed.
+    An excerpt can still be shortened or paraphrased: check it against the link before you quote it.
+    In the API and the MCP tools, quote is null for a citation without an excerpt.
   tables: [agreements]
 - type: api
   severity: minor
@@ -1073,6 +1094,41 @@ unreleased:
     text of the agreement, or no saved copy when the source was not saved and the quote was not
     checked.
   tables: [agreements]
+- type: api
+  severity: notable
+  summary: 'GET /v1/agreements and the MCP list_agreements return at most 10 agreements per page with include_xml=true.'
+  details: >
+    A larger page_size is reduced to 10, and page_size in the response shows it. Code that
+    follows next_cursor while has_next is true still gets every agreement. Without include_xml
+    the limit is still 100.
+  migration: 'Follow next_cursor until has_next is false. Do not assume 100 results per page.'
+- type: api
+  severity: notable
+  summary: 'All API keys of one account now share one request limit.'
+  details: >
+    Each key used to have its own limit. The limits per minute are unchanged. An account can hold
+    25 active keys and make 50 a day. Without a key,
+    addresses in the same IPv6 /64 network share one limit. An ID filter longer than 128
+    characters is now an error.
+- type: mcp
+  severity: notable
+  summary: 'MCP requests have a limit per account, and very large arguments are refused.'
+  details: >
+    An account can send about 300 requests per minute. Above that, the answer is HTTP 429 with
+    a Retry-After header. A list argument takes up to 500 values. focus_terms and
+    snippet_focus_terms take up to 20 terms of 200 characters each, and the concept of
+    suggest_clause_families takes up to 300 characters.
+- type: api
+  severity: minor
+  summary: 'After several slow searches, a caller runs one at a time, with a shorter time limit.'
+  details: >
+    After several slow searches in five minutes, the same account or address can run one keyword
+    search at a time. Another one at the same time gets a 503 with Retry-After, and a search stops
+    after about 5 seconds with the usual advice to narrow it. A search for sections or tax
+    clauses in the order of target or acquirer follows the same rules. Without keywords, a page
+    that takes more than 20 seconds now gets a 422 that says how to get a faster one. Before, it
+    got a 503 after 55 seconds. The MCP search tools follow the same rules. A malformed cursor now
+    always gets a 400.
 
 releases:
 - version: '2026-12-26'

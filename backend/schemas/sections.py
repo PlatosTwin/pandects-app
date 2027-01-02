@@ -53,9 +53,14 @@ SEARCH_PAGE_SIZE_TEXT = (
 )
 
 
+_MAX_FILTER_ID_LENGTH = 128
+
+
 def validate_filter_id(value: str) -> None:
     if not value.strip():
         raise ValidationError("Provide a nonblank ID or omit this filter.")
+    if len(value) > _MAX_FILTER_ID_LENGTH:
+        raise ValidationError(f"An ID has at most {_MAX_FILTER_ID_LENGTH} characters.")
 
 
 def taxonomy_id_field() -> fields.Str:

@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { buildSeoPage, injectSeoDocument } from "./seo-helpers.mjs";
+import { buildSeoHeadTags, buildSeoPage, injectSeoDocument } from "./seo-helpers.mjs";
 
 describe("SEO routing policy", () => {
   const origin = "https://pandects.org";
+
+  it.each(["/", "/search", "/agreements/any-id"])("uses the wide link preview on %s", (path) => {
+    const tags = buildSeoHeadTags(buildSeoPage(path, "", origin));
+    const meta = Object.fromEntries(tags.map(({ key, value }) => [key, value]));
+    expect(meta["og:image"]).toBe(origin + "/og.jpg?v=3");
+    expect(meta["twitter:image"]).toBe(meta["og:image"]);
+    expect(meta["og:image:width"]).toBe("1536");
+    expect(meta["og:image:height"]).toBe("864");
+  });
 
   it("identifies one website on the home page", () => {
     const graph = JSON.parse(buildSeoPage("/", "", origin).jsonLd)["@graph"];

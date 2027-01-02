@@ -71,6 +71,46 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
         )
         return test_app.test_client()
 
+    def test_an_account_can_save_only_so_much(self):
+        client = self._client_with_bearer()
+
+        def star(index: int, **extra: object):
+            return client.post(
+                "/v1/me/favorites", json={"item_type": "section", "item_uuid": f"s-{index}", **extra}
+            )
+
+        with patch.object(favorites_service, "MAX_FAVORITES", 2):
+            self.assertEqual([star(index).status_code for index in range(3)], [201, 201, 409])
+            # An item that is already saved can still change.
+            self.assertEqual(star(1, note="new note").status_code, 200)
+        self.assertEqual(star(3).status_code, 201)
+        with patch.object(favorites_service, "MAX_TAGS", 1):
+            codes = [client.post("/v1/me/tags", json={"name": name}).status_code for name in ("a", "b", "a")]
+        self.assertEqual(codes, [201, 409, 200])
+        with patch.object(favorites_service, "MAX_PROJECTS", 2):  # One is the default project.
+            codes = [client.post("/v1/me/favorite-projects", json={"name": name}).status_code for name in ("a", "b")]
+        self.assertEqual(codes, [201, 409])
+
+    def test_notes_and_excerpts_have_size_limits(self):
+        client = self._client_with_bearer()
+        body: dict[str, object] = {"item_type": "section", "item_uuid": "s-1"}
+        res = client.post("/v1/me/favorites", json={**body, "note": "x" * 10_001})
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(res.get_json()["message"], "Note must be at most 10,000 characters.")
+        res = client.post("/v1/me/favorites", json={**body, "context": {"a": "x" * 50_001}})
+        self.assertEqual(res.status_code, 400)
+
+        with patch.object(favorites_service, "MAX_SAVED_CHARACTERS", 100):
+            res = client.post("/v1/me/favorites", json={**body, "note": "x" * 90})
+            self.assertEqual(res.status_code, 201)
+            path = f"/v1/me/favorites/{res.get_json()['favorite']['id']}"
+            self.assertEqual(client.patch(path, json={"note": "x" * 120}).status_code, 409)
+            again = client.post("/v1/me/favorites", json={"item_type": "section", "item_uuid": "s-2", "note": "x" * 20})
+            self.assertEqual(again.status_code, 409)
+            saved = client.get("/v1/me/favorites").get_json()["favorites"]
+            self.assertEqual([fav["note"] for fav in saved], ["x" * 90])
+            self.assertEqual(client.patch(path, json={"note": "short"}).status_code, 200)
+
     def test_unauthenticated_listing_returns_401(self):
         client = self.app.test_client()
         res = client.get("/v1/me/favorites")

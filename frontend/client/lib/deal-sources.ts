@@ -6,7 +6,8 @@ export type DealSource = Pick<StoredSource, "field" | "url" | "published_at" | "
   part?: string;
 };
 
-/** The sources for these fields, in the order of the fields, without the repeats that fields share. */
+/** The sources for these fields, in the order of the fields, without the repeats that fields share.
+ *  A link without a quote is left out when another source quotes the same page. */
 export function sourcesFor(sources: readonly DealSource[] | undefined, fields: readonly string[]): DealSource[] {
   const found = new Map<string, DealSource>();
   for (const field of fields) {
@@ -15,7 +16,9 @@ export function sourcesFor(sources: readonly DealSource[] | undefined, fields: r
       if (source.field === field && !found.has(key) && publisher(source.url)) found.set(key, source);
     }
   }
-  return [...found.values()];
+  const all = [...found.values()];
+  const quoted = new Set(all.filter((source) => source.quote).map((source) => source.url));
+  return all.filter((source) => source.quote || !quoted.has(source.url));
 }
 
 /** Who published a source, or null when a stored link is malformed. */

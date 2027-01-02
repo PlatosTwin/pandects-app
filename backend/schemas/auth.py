@@ -20,8 +20,8 @@ class AuthPasswordLoginSchema(Schema):
 class AuthPasswordSignupSchema(Schema):
     email = fields.Email(required=True)
     password = fields.Str(required=True)
-    first_name = fields.Str(required=False, allow_none=True)
-    last_name = fields.Str(required=False, allow_none=True)
+    first_name = fields.Str(required=False, allow_none=True, validate=validate.Length(max=200))
+    last_name = fields.Str(required=False, allow_none=True, validate=validate.Length(max=200))
     next = fields.Str(required=False, allow_none=True)
     captcha_token = fields.Str(required=False, allow_none=True)
 
