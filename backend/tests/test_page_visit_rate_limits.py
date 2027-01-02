@@ -1,4 +1,4 @@
-"""What people behind one internet address can open in a minute, signed out, and how long to wait."""
+"""What a visitor, a member, and an API key can open in a minute, and how long to wait."""
 
 import unittest
 from collections.abc import Callable
@@ -30,7 +30,18 @@ _AGREEMENT_PAGE = (
     ("GET", f"{_AGREEMENT}/reader-index"),
     ("GET", "/v1/taxonomy"),
 )
+# What the page also reads for a member: the saved passages, and the stars of the
+# agreement and of the sections on the screen.
+_SAVED_IN_AGREEMENT = (
+    ("GET", f"/v1/me/favorites?item_type=excerpt&agreement_uuid={_AGREEMENT[-36:]}"),
+    ("GET", "/v1/me/favorites/exists?item_type=agreement"),
+    ("GET", "/v1/me/favorites/exists?item_type=section"),
+    ("GET", "/v1/me/favorites/exists?item_type=section"),
+)
+_STAR_PRESS = (("GET", "/v1/me/favorites?item_type=section"), ("POST", "/v1/me/favorites?view=minimal"))
 _ANONYMOUS = AccessContext(tier="anonymous")
+_MEMBER = AccessContext(tier="user", user_id="u")
+_API_KEY = AccessContext(tier="api_key", api_key_id="k")
 
 
 class PageVisitRateLimitTests(AuthDbTestCase):
@@ -75,14 +86,38 @@ class PageVisitRateLimitTests(AuthDbTestCase):
         for method, path in (("POST", "/v1/auth/login/password"), ("POST", "/v1/auth/me")):
             self.assertFalse(self.allowed(method, path), path)
 
-    def test_accounts_and_api_keys_keep_one_limit_for_all_these_reads(self) -> None:
-        for ctx, limit in (
-            (AccessContext(tier="user", user_id="u"), 120),
-            (AccessContext(tier="api_key", api_key_id="k"), 300),
-        ):
-            with self.subTest(tier=ctx.tier):
-                self.assertEqual(self.allowed_of(limit, "GET", _AGREEMENT, ctx), limit)
-                self.assertFalse(self.allowed("GET", "/v1/auth/me", ctx))
+    def test_a_member_can_open_as_many_agreements_as_a_visitor_and_still_save(self) -> None:
+        for agreement in range(60):
+            for method, path in _AGREEMENT_PAGE + _SAVED_IN_AGREEMENT:
+                self.assertTrue(self.allowed(method, path, _MEMBER), f"{agreement + 1}: {path}")
+            if agreement % 4 == 0:
+                for method, path in _STAR_PRESS:
+                    self.assertTrue(self.allowed(method, path, _MEMBER), f"star {agreement + 1}: {path}")
+        # Reads can reach their limits. Changes still work.
+        for path in ("/v1/agreements", "/v1/me/favorites"):
+            _ = self.allowed_of(301, "GET", path, _MEMBER)
+            self.assertFalse(self.allowed("GET", path, _MEMBER))
+        self.assertFalse(self.allowed("POST", "/v1/me/favorites/section-details", _MEMBER))
+        self.assertTrue(self.allowed("GET", "/v1/auth/me", _MEMBER))
+        self.assertEqual(self.allowed_of(130, "PATCH", "/v1/me/favorites/f", _MEMBER), 105)
+
+    def test_an_account_or_key_gets_at_least_what_a_visitor_gets(self) -> None:
+        paths = [path for _method, path in _FRONT_PAGE + _AGREEMENT_PAGE]
+        paths += ["/v1/agreements", "/v1/sections", "/v1/filter-options", "/v1/agreement-pages"]
+        for path in dict.fromkeys(paths):
+            reset_rate_limit_state()
+            visitor, member, api_key = (
+                self.allowed_of(1300, "GET", path, ctx) for ctx in (_ANONYMOUS, _MEMBER, _API_KEY)
+            )
+            with self.subTest(path=path):
+                self.assertGreaterEqual(member, visitor)
+                self.assertGreaterEqual(api_key, visitor)
+        for ctx, limit in ((_MEMBER, 120), (_API_KEY, 300)):
+            reset_rate_limit_state()
+            for path in (_AGREEMENT, f"{_AGREEMENT}/sections", f"{_AGREEMENT}/reader-index"):
+                with self.subTest(tier=ctx.tier, path=path):
+                    self.assertEqual(self.allowed_of(limit + 10, "GET", path, ctx), limit)
+            self.assertTrue(self.allowed("GET", "/v1/auth/me", ctx))
 
     def test_a_page_view_counts_only_against_its_own_limit(self) -> None:
         def endpoint_check(_ctx: AccessContext) -> None:
@@ -105,7 +140,7 @@ class PageVisitRateLimitTests(AuthDbTestCase):
             return None
 
         def sign_in_check() -> None:
-            check_account_login_rate_limit("reader@example.com")
+            check_account_login_rate_limit("reader@example.com", lambda: None)
 
         checks: dict[str, tuple[Callable[[], None], int]] = {
             "caller": (lambda: backend_app._check_rate_limit(_ANONYMOUS), 60),

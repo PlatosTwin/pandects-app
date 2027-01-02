@@ -1,4 +1,5 @@
 import { useDroppable } from "@dnd-kit/core";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { ChevronDown, Folder, Pencil, Plus, Trash2 } from "lucide-react";
 
@@ -16,10 +17,11 @@ import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog"
 import { TagSwatch } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { CatalogStatus } from "./CatalogStatus";
+import { refreshSavedIfGone } from "./refresh-saved";
 import { restoreFocus } from "@/lib/restore-focus";
 import { changedLabel, isNameSubmitKey, MAX_PROJECT_NAME_LENGTH } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
-import { errorMessage } from "@/lib/api/client";
+import { errorMessage, isApiError } from "@/lib/api/client";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { type FavoriteProject, type TagColor } from "@/lib/favorites-api";
 
@@ -79,7 +81,8 @@ export function ProjectSidebar({
   onProjectDeleted: (projectId: string, reassignProjectId: string) => void;
 }) {
   const { toast } = useToast();
-  const { createProject, updateProject, removeProject } = useFavorites();
+  const client = useQueryClient();
+  const { createProject, updateProject, removeProject, projectCatalog } = useFavorites();
   const [newName, setNewName] = useState("");
   const [newColor, setNewColor] = useState<TagColor>("blue");
   const [editing, setEditing] = useState<FavoriteProject | null>(null);
@@ -89,10 +92,12 @@ export function ProjectSidebar({
   const stacked = useMediaQuery("(max-width: 1023px)");
   const [expanded, setOpen] = useState<boolean>();
   const open = expanded ?? !stacked;
-  const [pendingDelete, setPendingDelete] = useState<{
-    project: FavoriteProject;
-    target: FavoriteProject;
-  } | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  // Another device can remove either project while the dialog is open. The dialog
+  // names the destination that is left, or closes.
+  const deletingProject = projects.find(({ id }) => id === deleting);
+  const destination = projects.find(({ id }) => id !== deleting);
+  const pendingDelete = deletingProject && destination ? { project: deletingProject, target: destination } : null;
 
   const allProjects = useRef<HTMLButtonElement>(null);
 
@@ -119,6 +124,8 @@ export function ProjectSidebar({
       setNewName("");
       setNewColor("blue");
     } catch (error) {
+      // The project can exist although its answer was lost. Show it before a second try.
+      if (isApiError(error) && error.isNetworkError) void projectCatalog.refetch();
       toast({ title: "Couldn't create project", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setBusy(false);
@@ -135,6 +142,7 @@ export function ProjectSidebar({
       await updateProject(editing.id, patch);
       cancelEdit();
     } catch (error) {
+      refreshSavedIfGone(client, error);
       toast({ title: "Couldn't update project", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setBusy(false);
@@ -142,8 +150,7 @@ export function ProjectSidebar({
   };
 
   const requestDelete = (project: FavoriteProject) => {
-    const target = projects.find((candidate) => candidate.id !== project.id);
-    if (!target) {
+    if (projects.length < 2) {
       toast({
         title: "Create another project first",
         description:
@@ -152,7 +159,7 @@ export function ProjectSidebar({
       });
       return;
     }
-    setPendingDelete({ project, target });
+    setDeleting(project.id);
   };
 
   const handleConfirmDelete = async () => {
@@ -165,8 +172,9 @@ export function ProjectSidebar({
       if (activeProjectId === project.id) {
         onSelectProject(result.reassigned_to_project_id);
       }
-      setPendingDelete(null);
+      setDeleting(null);
     } catch (error) {
+      refreshSavedIfGone(client, error);
       toast({ title: "Couldn't delete project", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setBusy(false);
@@ -343,7 +351,7 @@ export function ProjectSidebar({
       <ConfirmDeleteDialog
         open={pendingDelete !== null}
         onOpenChange={(nextOpen) => {
-          if (!nextOpen && !busy) setPendingDelete(null);
+          if (!nextOpen && !busy) setDeleting(null);
         }}
         title="Delete project?"
         description={

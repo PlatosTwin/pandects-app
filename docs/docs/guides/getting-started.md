@@ -35,21 +35,18 @@ curl -H "X-API-Key: $PANDECTS_API_KEY" \
   "https://api.pandects.org/v1/sections?page_size=25"
 ```
 
-Check `access.tier` in this response. It should be `api_key`. Anonymous requests for a single agreement receive redacted XML, except for the [example agreement](https://pandects.org/#example) on the home page. [Listing agreements](../pandects/list-agreements.api.mdx) with `include_xml=true` requires authentication.
+Check `access.tier` in this response. It should be `api_key`. Anonymous requests for a single agreement receive redacted XML, except for the [example agreement](https://pandects.org/#example) on the home page. [Listing agreements](../pandects/list-agreements.api.mdx) with `include_xml=true` requires authentication and returns at most 10 agreements per page.
 
 ### Request limits
 
-The API limits the number of requests per minute. Without a key, the limit is for your IP address.
+The API limits the number of requests per minute. Without a key, the limit is for your IP address. For IPv6, addresses in the same /64 network share it. All API keys of one account share one limit.
 
 | Requests per minute | Without a key | Signed in | With an API key |
 | --- | --- | --- | --- |
 | Search: `/v1/sections`, `/v1/search/agreements`, and `/v1/tax-clauses` together | 300 | 600 | 1,200 |
-| All other endpoints together | 60, except those below | 120 | 300 |
-
-Without a key, these endpoints have their own limits:
-
-- `/v1/agreements/<id>`, its `/sections`, and its `/reader-index`: 60 each
-- `/v1/changelog`, `/v1/dumps`, and the `/v1/taxonomy` endpoints: 300 together
+| `/v1/agreements/<id>`, its `/sections`, and its `/reader-index`: each | 60 | 120 | 300 |
+| `/v1/changelog`, `/v1/dumps`, and the `/v1/taxonomy` endpoints together | 300 | 300 | 300 |
+| All other endpoints together | 60 | 120 | 300 |
 
 Above a limit, the API answers `429`. The `Retry-After` header gives the number of whole seconds to wait. The limits can change, and each server process counts its own requests, so you can sometimes send more. Do not rely on a fixed number: when you get a `429`, wait and try again.
 

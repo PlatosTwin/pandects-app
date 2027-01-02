@@ -56,6 +56,7 @@ let failKeys: boolean;
 let failCreate: boolean;
 let failUsage: boolean;
 let failDelete: boolean;
+let failSignOut: boolean;
 let keysBody: typeof KEYS;
 let queryClient: QueryClient;
 
@@ -82,6 +83,10 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
   if (url.endsWith("/v1/auth/account/delete") && failDelete) {
     status = 503;
     body = { error: "unavailable", message: "Account deletion is down" };
+  }
+  if (url.endsWith("/v1/auth/logout/everywhere") && failSignOut) {
+    status = 503;
+    body = { error: "unavailable", message: "Sign-out is down" };
   }
   return new Response(JSON.stringify(body), {
     status,
@@ -143,6 +148,7 @@ beforeEach(() => {
   failCreate = false;
   failUsage = false;
   failDelete = false;
+  failSignOut = false;
   keysBody = KEYS;
   queryClient = new QueryClient();
   vi.stubGlobal("fetch", fetchMock);
@@ -261,6 +267,23 @@ describe("Account page", () => {
     await flush();
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(screen.queryByText("old CI")).toBeNull();
+  });
+
+  it("lists a new key whose answer was lost", async () => {
+    keysBody = { keys: [] };
+    await renderAccount(signedIn());
+    fireEvent.click(screen.getByRole("button", { name: "New key" }));
+    await flush();
+    vi.stubGlobal("fetch", async (...request: Parameters<typeof fetchMock>) => {
+      const response = await fetchMock(...request);
+      if (request[1]?.method !== "POST") return response;
+      keysBody = KEYS;
+      throw new TypeError("Failed to fetch");
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create key" }));
+    expect((await screen.findAllByText("laptop")).length).toBeGreaterThan(0);
+    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Failed to create API key" }));
+    expect(screen.getByRole("dialog", { name: "New API key" })).toBeTruthy();
   });
 
   it("keeps the create dialog open and shows a toast when creation fails", async () => {
@@ -382,6 +405,26 @@ describe("Account page", () => {
     localStorage.clear();
   });
 
+  it("signs out everywhere, and keeps the session when that fails", async () => {
+    await renderAccount(signedIn());
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+    expect(screen.getByText(/signs out every browser, including this one, and disconnects your MCP apps/)).toBeTruthy();
+    expect(screen.getByText(/API keys still work/)).toBeTruthy();
+    failSignOut = true;
+    fireEvent.click(screen.getByRole("button", { name: "Sign out everywhere" }));
+    await flush();
+    expect(mocks.toast).toHaveBeenLastCalledWith({
+      title: "Could not sign out", description: "Sign-out is down.", variant: "destructive",
+    });
+    expect(mocks.logout).not.toHaveBeenCalled();
+
+    failSignOut = false;
+    fireEvent.click(screen.getByRole("button", { name: "Sign out everywhere" }));
+    await flush();
+    expect(calls.slice(-1)).toEqual(["POST /v1/auth/logout/everywhere"]);
+    expect(mocks.logout).toHaveBeenCalledExactlyOnceWith("session-ended");
+  });
+
   it("deletes the account only after the user types Delete, then signs out and goes home", async () => {
     await renderAccount(signedIn());
     fireEvent.click(screen.getByRole("link", { name: "Settings" }));
@@ -403,7 +446,7 @@ describe("Account page", () => {
     await flush();
     expect(calls.slice(2)).toEqual(['POST /v1/auth/account/delete {"confirm":"Delete"}']);
     expect(mocks.logout).toHaveBeenCalledTimes(1);
-    expect(mocks.logout).toHaveBeenCalledWith("account-deleted");
+    expect(mocks.logout).toHaveBeenCalledWith("session-ended");
     expect(screen.getByText("home page")).toBeTruthy();
   });
 

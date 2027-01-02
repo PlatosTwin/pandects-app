@@ -9,6 +9,7 @@ function defineRoute(route) {
   const robots = route.robots ?? INDEX_FOLLOW;
 
   return {
+    pageName: route.title.replace(" | Pandects", ""),
     pageDescription: route.description,
     ...route,
     renderStrategy,
@@ -22,9 +23,9 @@ function defineRoute(route) {
 const ROUTE_MANIFEST = [
   defineRoute({
     pathname: "/",
-    title: "Free merger agreement database from SEC filings | Pandects",
+    title: "Free and open database of public M&A agreements | Pandects",
     description:
-      "A free M&A database of agreements filed with the SEC since 2000. Search deal terms and clauses on the site, by MCP, or by REST API, or download the database.",
+      "A free and open database of M&A agreements filed with the SEC since 2000. Search deal terms and clauses on the site, by MCP, or by REST API, or download the database.",
     pageType: "WebSite",
     pageName: "Pandects",
     sitemap: true,
@@ -40,7 +41,6 @@ const ROUTE_MANIFEST = [
     description:
       "Search and filter merger agreement clauses across deals, years, and parties in the Pandects database.",
     pageType: "WebPage",
-    pageName: "Search merger agreements",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "search.html",
@@ -54,7 +54,6 @@ const ROUTE_MANIFEST = [
     description:
       "Compare tax clauses side-by-side across merger agreements in the Pandects database.",
     pageType: "WebPage",
-    pageName: "Compare tax clauses",
     pageDescription:
       "Compare selected tax clauses across merger agreements to spot drafting differences.",
     robots: NOINDEX_FOLLOW,
@@ -80,7 +79,6 @@ const ROUTE_MANIFEST = [
     description:
       "Check how many SEC-filed merger and acquisition agreements Pandects covers by year, which have searchable text, and how many sections are indexed.",
     pageType: "CollectionPage",
-    pageName: "SEC M&A agreement coverage by filing year",
     sitemap: true,
     releaseData: true,
     renderStrategy: "prerender",
@@ -94,7 +92,6 @@ const ROUTE_MANIFEST = [
     description:
       "See how Pandects selects SEC EDGAR exhibits, extracts merger agreement text, and classifies clauses. Check coverage limits before interpreting results.",
     pageType: "TechArticle",
-    pageName: "How Pandects builds its M&A database",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "sources-methods.html",
@@ -107,7 +104,6 @@ const ROUTE_MANIFEST = [
     description:
       "Read the XML structure of SEC-filed M&A agreements in Pandects, including the elements that identify articles and sections.",
     pageType: "TechArticle",
-    pageName: "Merger agreement XML schema",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "xml-schema.html",
@@ -120,7 +116,6 @@ const ROUTE_MANIFEST = [
     description:
       "Browse clause families and standard IDs for merger agreements. Check label coverage and use the taxonomy to filter section searches in the API.",
     pageType: "CollectionPage",
-    pageName: "M&A agreement clause taxonomy",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "taxonomy.html",
@@ -133,7 +128,6 @@ const ROUTE_MANIFEST = [
     description:
       "Compare law firms advising buyers and targets in SEC-filed M&A agreements. Rank counsel by number of agreements or total transaction value by filing year.",
     pageType: "CollectionPage",
-    pageName: "M&A law firm rankings by agreement count and value",
     sitemap: true,
     releaseData: true,
     renderStrategy: "prerender",
@@ -147,7 +141,6 @@ const ROUTE_MANIFEST = [
     description:
       "Explore SEC-filed M&A agreements by filing year. Compare public and private targets, buyer types, and the industries of acquirers and targets.",
     pageType: "CollectionPage",
-    pageName: "M&A trends by buyer, target, and industry",
     sitemap: true,
     releaseData: true,
     renderStrategy: "prerender",
@@ -161,7 +154,6 @@ const ROUTE_MANIFEST = [
     description:
       "Learn who builds Pandects, what the free M&A database covers, how to access SEC agreement data, and how to cite it in research.",
     pageType: "AboutPage",
-    pageName: "About the Pandects M&A database",
     sitemap: true,
     releaseData: true,
     renderStrategy: "prerender",
@@ -175,7 +167,6 @@ const ROUTE_MANIFEST = [
     description: "Share feedback, report issues, or suggest improvements for the Pandects platform.",
     robots: NOINDEX_FOLLOW,
     pageType: "WebPage",
-    pageName: "Feedback",
     renderStrategy: "prerender",
     prerenderFilename: "feedback.html",
     changefreq: "monthly",
@@ -188,7 +179,6 @@ const ROUTE_MANIFEST = [
       "Support Pandects to help maintain and expand open access to M&A agreement research data.",
     robots: NOINDEX_FOLLOW,
     pageType: "WebPage",
-    pageName: "Support",
     renderStrategy: "prerender",
     prerenderFilename: "support.html",
     changefreq: "monthly",
@@ -200,7 +190,6 @@ const ROUTE_MANIFEST = [
     description: "Sign in to your Pandects account.",
     robots: NOINDEX,
     pageType: "WebPage",
-    pageName: "Sign in",
   }),
   defineRoute({
     pathname: "/signup",
@@ -208,7 +197,6 @@ const ROUTE_MANIFEST = [
     description: "Create a Pandects account.",
     robots: NOINDEX,
     pageType: "WebPage",
-    pageName: "Create account",
   }),
   defineRoute({
     pathname: "/oauth/consent",
@@ -216,7 +204,6 @@ const ROUTE_MANIFEST = [
     description: "Review the access an external application is requesting from your Pandects account.",
     robots: NOINDEX,
     pageType: "WebPage",
-    pageName: "Authorize access",
   }),
   defineRoute({
     pathname: "/reset-password",
@@ -224,7 +211,6 @@ const ROUTE_MANIFEST = [
     description: "Request a password reset for your Pandects account.",
     robots: NOINDEX,
     pageType: "WebPage",
-    pageName: "Reset password",
   }),
   defineRoute({
     pathname: "/reset-password/confirm",
@@ -232,7 +218,6 @@ const ROUTE_MANIFEST = [
     description: "Choose a new password for your Pandects account.",
     robots: NOINDEX,
     pageType: "WebPage",
-    pageName: "Choose a new password",
   }),
   defineRoute({
     pathname: "/verify-email",
@@ -240,14 +225,12 @@ const ROUTE_MANIFEST = [
     description: "Verify your email address for your Pandects account.",
     robots: NOINDEX,
     pageType: "WebPage",
-    pageName: "Verify email",
   }),
   defineRoute({
     pathname: "/privacy-policy",
     title: "Privacy policy | Pandects",
     description: "Read Pandects' Privacy Policy.",
     pageType: "WebPage",
-    pageName: "Privacy policy",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "privacy-policy.html",
@@ -259,7 +242,6 @@ const ROUTE_MANIFEST = [
     title: "Terms of service | Pandects",
     description: "Read the Pandects Terms of Service.",
     pageType: "WebPage",
-    pageName: "Terms of service",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "terms.html",
@@ -271,7 +253,6 @@ const ROUTE_MANIFEST = [
     title: "License | Pandects",
     description: "Pandects licensing overview for software and data.",
     pageType: "WebPage",
-    pageName: "License",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "license.html",
@@ -283,7 +264,6 @@ const ROUTE_MANIFEST = [
     title: "GPLv3 software license | Pandects",
     description: "Read the full GNU GPLv3 text that applies to Pandects software.",
     pageType: "WebPage",
-    pageName: "GPLv3 software license",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "license-software.html",
@@ -295,7 +275,6 @@ const ROUTE_MANIFEST = [
     title: "ODbL data license | Pandects",
     description: "Read the full ODbL 1.0 text that applies to Pandects-owned database materials.",
     pageType: "WebPage",
-    pageName: "ODbL data license",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "license-data.html",
@@ -308,7 +287,6 @@ const ROUTE_MANIFEST = [
     description: "Manage your Pandects account, access, and saved settings.",
     robots: NOINDEX,
     pageType: "WebPage",
-    pageName: "Account",
   }),
   defineRoute({
     pathname: "/account/settings",
@@ -316,7 +294,6 @@ const ROUTE_MANIFEST = [
     description: "Manage your Pandects profile and reading preferences.",
     robots: NOINDEX,
     pageType: "WebPage",
-    pageName: "Settings",
   }),
   defineRoute({
     pathname: "/account/excerpts",
@@ -324,7 +301,6 @@ const ROUTE_MANIFEST = [
     description: "Review passages and notes saved from agreements.",
     robots: NOINDEX,
     pageType: "WebPage",
-    pageName: "Saved excerpts",
   }),
   defineRoute({
     pathname: "/favorites",
@@ -332,7 +308,6 @@ const ROUTE_MANIFEST = [
     description: "Sections, deals, and tax clauses you've starred on Pandects.",
     robots: NOINDEX,
     pageType: "WebPage",
-    pageName: "Favorites",
   }),
   defineRoute({
     pathname: "/auth/zitadel/callback",
@@ -340,7 +315,6 @@ const ROUTE_MANIFEST = [
     description: "Completing your Pandects sign-in flow.",
     robots: NOINDEX,
     pageType: "WebPage",
-    pageName: "Signing in",
   }),
 ];
 
@@ -354,8 +328,14 @@ const DYNAMIC_ROUTES = [
     description:
       "Read a merger agreement with section navigation, metadata, and in-document search in Pandects.",
     pageType: "WebPage",
-    pageName: "Agreement viewer",
     robots: NOINDEX_FOLLOW,
+  }),
+  defineRoute({
+    pathname: "/agreements/year/:year",
+    pattern: /^\/agreements\/year\/\d{4}$/,
+    title: "Agreements by year | Pandects",
+    description: "M&A agreements filed with the SEC in one year.",
+    pageType: "CollectionPage",
   }),
   defineRoute({
     pathname: "/agreements/:agreementUuid/transaction-structure",
@@ -366,7 +346,6 @@ const DYNAMIC_ROUTES = [
     description:
       "The structure chart of a merger agreement: entities, ownership, steps, and consideration.",
     pageType: "WebPage",
-    pageName: "Transaction structure",
     robots: NOINDEX_FOLLOW,
   }),
 ];

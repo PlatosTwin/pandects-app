@@ -83,6 +83,10 @@ export async function grantOAuthConsent(payload: Schemas["AuthOAuthConsentBody"]
   return apiPost<Schemas["AuthOAuthConsentResponse"]>("v1/auth/oauth/consent", payload);
 }
 
+export async function signOutEverywhere() {
+  return apiPost<AuthStatusResponse>("v1/auth/logout/everywhere");
+}
+
 export async function deleteAccount(payload: Schemas["AuthDeleteAccount"]) {
   return apiPost<AuthStatusResponse>("v1/auth/account/delete", payload);
 }
@@ -127,7 +131,7 @@ type ZitadelCompleteBody = Schemas["AuthZitadelCompleteBody"];
 export type ZitadelCompletePayload =
   | Required<Pick<ZitadelCompleteBody, "code" | "state">>
   | (Required<Pick<ZitadelCompleteBody, "intent_id" | "intent_token">> &
-      Pick<ZitadelCompleteBody, "user_id">);
+      Pick<ZitadelCompleteBody, "state" | "user_id">);
 
 export async function completeZitadelWebsiteAuth(payload: ZitadelCompletePayload) {
   return apiPost<WebsiteAuthResult | McpTokenResult>("v1/auth/zitadel/complete", payload);

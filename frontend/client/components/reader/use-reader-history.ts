@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type MouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type MouseEvent, type RefObject } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { outlineNodeName } from "@/components/reader/ReaderOverlayLayer";
 import { excerptIdFromHash } from "@/lib/agreement-links";
@@ -6,6 +6,7 @@ import type { ReaderOutlineNode, ReaderOverlay, ReaderXref } from "@/lib/reader-
 import type { JumpFocus } from "./jump-focus";
 import { sayMissingSection } from "./missing-section";
 import { isReaderPlace, type ReaderPlace, type SavedPosition } from "./reader-place";
+import type { ServedPlace } from "./served-place";
 import type { JumpOptions } from "./use-reader-jump";
 
 /** Text settles for this long before its position is saved. */
@@ -106,6 +107,16 @@ function saveOnEntry(key: string, position: SavedPosition) {
   }
 }
 
+function outlineIdOf(hash: string): string {
+  const id = hash.slice(1);
+  try {
+    return decodeURIComponent(id);
+  } catch {
+    // A malformed escape: try the raw hash.
+    return id;
+  }
+}
+
 interface UseReaderHistoryOptions {
   overlay: ReaderOverlay | null;
   docReady: boolean;
@@ -118,6 +129,7 @@ interface UseReaderHistoryOptions {
   currentPosition: (source?: Element) => SavedPosition | null;
   /** Focus is still where the last jump put it. */
   holdsFocus: () => boolean;
+  servedPlaceRef: RefObject<ServedPlace | null>;
 }
 
 /**
@@ -134,6 +146,7 @@ export function useReaderHistory({
   restorePosition,
   currentPosition,
   holdsFocus,
+  servedPlaceRef,
 }: UseReaderHistoryOptions) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -197,7 +210,8 @@ export function useReaderHistory({
     const onKeyDown = (event: KeyboardEvent) => { if (mayLeave(event)) flushInput(); };
     // A jump scrolls before its own entry gets here.
     // An ignored position is still on the entry, where a reload would find it.
-    if (unsaved.current || ignoredPosition) onScroll();
+    // The place from the served page is on no entry yet.
+    if (unsaved.current || ignoredPosition || servedPlaceRef.current?.byPerson) onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("click", flushInput, true);
     // The pointer may be on its way to the browser's own buttons.
@@ -214,7 +228,7 @@ export function useReaderHistory({
       window.removeEventListener("pagehide", flush);
       document.removeEventListener("visibilitychange", flush);
     };
-  }, [currentPosition, docReady, ignoredPosition, location.key]);
+  }, [currentPosition, docReady, ignoredPosition, location.key, servedPlaceRef]);
 
   // A jump from the text is a history entry: Back returns to the word that
   // started it (the entry left behind keeps its position), and the new entry's
@@ -277,6 +291,8 @@ export function useReaderHistory({
     sayMissingSection();
   }, [navigationType]);
 
+  const keptServedPlace = useRef(false);
+
   // Back/Forward, reloads and deep links. Entries this reader pushed are handled
   // where they're pushed; a POP restores the position the entry was left at,
   // or resolves its `#s4.3(b)` hash through the outline. A hash also wins
@@ -288,9 +304,19 @@ export function useReaderHistory({
       if (handled.current) handled.current.stale = true;
       return;
     }
+    // The person has scrolled the served page, and useKeepPlace holds that place.
+    const scrolled = servedPlaceRef.current?.byPerson;
+    servedPlaceRef.current = null;
+    if (scrolled) {
+      handled.current = { key: location.key, stale: false };
+      restoredPositionRef.current = true;
+      keptServedPlace.current = true;
+      return;
+    }
     const again = handled.current?.key === location.key;
     if (again && !handled.current?.stale) return;
     restoredPositionRef.current = false;
+    keptServedPlace.current = false;
     // After a sign-in or sign-out the same entry gets a new copy of the text.
     const saved = again && lastPosition.current?.key === location.key
       ? lastPosition.current.position
@@ -309,14 +335,8 @@ export function useReaderHistory({
       restorePosition(savedY, saved?.readerPlace, restoreFocus ? "move" : "keep");
       return;
     }
-    const hash = outlineHash.slice(1);
-    if (!hash) return;
-    let id = hash;
-    try {
-      id = decodeURIComponent(hash);
-    } catch {
-      // A malformed escape: try the raw hash.
-    }
+    const id = outlineIdOf(outlineHash);
+    if (!id) return;
     restoredPositionRef.current = jumpToOutline(id, { instant: isFirst, focus: isFirst ? "idle" : "move" });
     if (!restoredPositionRef.current && namesOutline) reportMissing();
   }, [
@@ -331,6 +351,7 @@ export function useReaderHistory({
     navigationType,
     overlay,
     reportMissing,
+    servedPlaceRef,
   ]);
 
   // The hash has its own report, and a restored entry reported its section before.
@@ -340,8 +361,17 @@ export function useReaderHistory({
     const focus = focusSectionUuid ?? "";
     if (!docReady || !focusMissing || checkedFocus.current === focus) return;
     checkedFocus.current = focus;
-    if (!namesOutline && !restoredPositionRef.current) reportMissing();
+    if (namesOutline) return;
+    if (keptServedPlace.current) sayMissingSection();
+    else if (!restoredPositionRef.current) reportMissing();
   }, [docReady, focusMissing, focusSectionUuid, namesOutline, reportMissing]);
+
+  // The reader stays where the person scrolled in the served page, but a link to a missing section still says so.
+  useEffect(() => {
+    if (!docReady || !overlay || !namesOutline || !keptServedPlace.current) return;
+    keptServedPlace.current = false;
+    if (!overlay.outlineById.has(outlineIdOf(outlineHash))) sayMissingSection();
+  }, [docReady, namesOutline, outlineHash, overlay]);
 
   const goBack = useCallback((event: MouseEvent<HTMLButtonElement>) => {
     usedBackButton.current = document.activeElement === event.currentTarget;

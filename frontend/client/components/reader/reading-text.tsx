@@ -1,4 +1,5 @@
 import { cloneElement, isValidElement, type ReactNode } from "react";
+import { endsSentence } from "@/lib/sentences";
 import type { ReadingOptions } from "./reader-preferences";
 import "./reading-text.css";
 
@@ -38,24 +39,11 @@ function markParentheticals(text: string, styles: Uint8Array) {
   }
 }
 
-const abbreviations = new Set([
-  "mr", "mrs", "ms", "dr", "prof", "jr", "sr", "esq", "st", "vs", "etc", "al", "incl", "approx",
-  "inc", "co", "corp", "ltd", "llc", "lp", "no", "nos", "sec", "secs", "art", "para", "exh", "pp",
-  "reg", "regs", "rev", "treas", "dept", "div", "del", "ch", "cir", "fed", "supp",
-  "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
-]);
-
 function markPeriods(text: string, styles: Uint8Array) {
   // A sentence may end inside quotes or parentheses. Requiring a boundary
   // after them also leaves decimal points and section numbers alone.
   for (const { index } of text.matchAll(/\.(?=[”"'’)\]}»]*(?:\s|$))/g)) {
-    const before = text.slice(Math.max(0, index - 40), index);
-    if (!before || /[\s.]$/.test(before)) continue;
-    // Initials also cover the last dot of abbreviations like U.S. and e.g.
-    const word = before.match(/\b[a-z]+$/i)?.[0];
-    if (word && (word.length === 1 || abbreviations.has(word.toLowerCase()))) continue;
-    if (/(?:^|\n)\s*(?:section\s+)?\d+(?:\.\d+)*$/i.test(before)) continue;
-    styles[index] |= PERIOD;
+    if (endsSentence(text, index)) styles[index] |= PERIOD;
   }
 }
 

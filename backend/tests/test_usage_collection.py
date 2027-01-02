@@ -47,6 +47,7 @@ from backend.auth.mcp_oauth_runtime import access_token_claims  # noqa: E402
 from backend.auth.mcp_runtime import McpPrincipal, _claim_client_id  # noqa: E402
 from backend.auth.session_runtime import AccessContext, issue_session_token  # noqa: E402
 import backend.services.usage_rollups as usage_rollups  # noqa: E402
+from backend.services import side_effects  # noqa: E402
 from backend.services.usage import (  # noqa: E402
     LATENCY_BUCKET_BOUNDS_MS,
     HourlyRollupAggregate,
@@ -66,6 +67,8 @@ class UsageCollectionTests(AuthDbTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.enterContext(patch.dict(os.environ, _USAGE_ENV))
+        # Page views are written at once, not by the background thread.
+        self.enterContext(patch.object(side_effects, "ASYNC_SIDE_EFFECTS_ENABLED", False))
 
     def _create_user(self, *, verified: bool = True) -> str:
         with self.app.app_context():
@@ -176,7 +179,7 @@ class UsageCollectionTests(AuthDbTestCase):
     def test_mcp_tools_call_dispatch_persists_usage_row(self) -> None:
         """End-to-end wiring: an authenticated POST /mcp tools/call must leave
         a mcp_usage_hourly row via the g.mcp_principal stash, even when the
-        tool name is unknown."""
+        tool name is unknown. The row does not take the name that the caller made up."""
         user_id = self._create_user()
         principal = McpPrincipal(
             access_context=AccessContext(tier="mcp", user_id=user_id),
@@ -205,7 +208,7 @@ class UsageCollectionTests(AuthDbTestCase):
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0].user_id, user_id)
             self.assertEqual(rows[0].client_id, "client-e2e")
-            self.assertEqual(rows[0].tool_name, "definitely_not_a_tool")
+            self.assertEqual(rows[0].tool_name, "unknown_tool")
             self.assertEqual(rows[0].status, "unknown_tool")
             self.assertEqual(rows[0].count, 1)
 
@@ -229,7 +232,7 @@ class UsageCollectionTests(AuthDbTestCase):
             rows = WebUsageHourly.query.all()
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0].user_id, user_id)
-            self.assertEqual(rows[0].route, "/v1/route-that-does-not-exist")
+            self.assertEqual(rows[0].route, "(unmatched)")
             self.assertEqual(rows[0].status_class, 4)
 
     def test_web_session_usage_recorded_for_user_tier(self) -> None:

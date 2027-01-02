@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { PageShell } from "@/components/PageShell";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -142,6 +142,12 @@ export default function OAuthConsent() {
     </>
   );
 
+  const onPage = useRef(false);
+  useLayoutEffect(() => {
+    onPage.current = true;
+    return () => { onPage.current = false; };
+  }, []);
+
   const handleAllow = async () => {
     if (!paramsValid) return;
     setSubmitting(true);
@@ -152,6 +158,9 @@ export default function OAuthConsent() {
         redirect_uri: redirectUri,
         scope,
       });
+      // A person who left the page must stay where they are. A session check
+      // hides the page without closing it, so the button must work again.
+      if (!onPage.current) return setSubmitting(false);
       // The new grant means the gate passes and the backend 302s the browser
       // to the client's redirect_uri with the auth code.
       window.location.href = authorizeHref(false);

@@ -5,6 +5,18 @@ import path from 'node:path';
 // The template ids and prop names that backend/auth/email_runtime.py sends.
 // Every template file must appear here, so a new template gets a render check.
 const CASES: Record<string, Record<string, string>> = {
+  'account-exists': {
+    LOGIN_URL: 'https://example.test/login',
+    RESET_URL: 'https://example.test/reset-password',
+    YEAR: '2001',
+  },
+  'security-notice': {
+    // The text part writes headings in capitals.
+    TITLE: 'CHECKTITLE',
+    MESSAGE: 'Checkmessage',
+    RESET_URL: 'https://example.test/reset-password',
+    YEAR: '2001',
+  },
   'verify-email': { VERIFY_URL: 'https://example.test/verify?token=check', YEAR: '2001' },
   'reset-password': { RESET_URL: 'https://example.test/reset?token=check', YEAR: '2001' },
   welcome: { NAME: 'Checkname', YEAR: '2001' },

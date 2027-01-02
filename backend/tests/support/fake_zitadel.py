@@ -42,6 +42,13 @@ FAKE_ZITADEL_ENV = {
 }
 
 
+def state_of(intent_body: object) -> str:
+    """The state that the app put in the address a Google sign-in comes back to."""
+    urls = cast(dict[str, dict[str, str]], intent_body)["urls"]
+    assert urls["successUrl"] == urls["failureUrl"]
+    return parse_qs(urlparse(urls["successUrl"]).query)["state"][0]
+
+
 @dataclass
 class FakeUser:
     id: str
@@ -72,6 +79,7 @@ class FakeZitadel:
     def __init__(self) -> None:
         self.users: dict[str, FakeUser] = {}
         self.outbox: list[SentEmail] = []
+        self.google_state = ""
         self.calls: list[tuple[str, str]] = []
         self.google_profile: dict[str, object] | None = None
         self._api_sessions: dict[str, tuple[str, bool]] = {}
@@ -214,6 +222,7 @@ class FakeZitadel:
         if match := re.fullmatch(r"/v2/sessions/([^/]+)", path):
             return self._session(method, match[1], body)
         if (method, path) == ("POST", "/v2/idp_intents"):
+            self.google_state = state_of(body)
             return {"authUrl": "https://accounts.google.com/o/oauth2/v2/auth?client_id=test"}
         if method == "POST" and re.fullmatch(r"/v2/idp_intents/[^/]+", path):
             return self._retrieve_google_intent()

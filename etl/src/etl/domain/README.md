@@ -21,6 +21,7 @@ This folder holds the logic of each pipeline stage, apart from Dagster. The asse
 | `i_tx_metadata_schema.py` | domain: `i_tx_metadata`, `i_tx_metadata_offline`, `i_tx_metadata_update_params` | yes | Transaction metadata field lists, JSON response schemas, prompt text and the shared enum validator |
 | `i_tx_metadata_offline.py` | defs: `i_tx_metadata_asset` | yes | Offline transaction metadata and counsel: request bodies, response parsing, update params |
 | `i_tx_metadata_update_params.py` | defs: `i_tx_metadata_asset` | yes | Sanitize a web-search metadata response and build its database update params |
+| `citation_quotes.py` | agent: `review/deal_details` | yes | Compare the quote of a deal-detail citation with the saved text of its source |
 | `counsel.py` | defs: `i_tx_metadata_asset` | yes | Split, clean and name law-firm counsel |
 | `reader_index/` | defs: `l_reader_index_asset`; tools: `reader_gold` | yes | Reader index: outline, defined terms and cross-references for one agreement XML (a package; modules below) |
 | `gating.py` | agent: `cli` | yes | Old import path of `apply_gating`, which now lives in `etl/utils/gating_sql.py` |

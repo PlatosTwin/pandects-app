@@ -12,6 +12,15 @@ primary_region = 'iad'
   min_machines_running = 0
   processes = ['app']
 
+  # A deploy keeps the old machines until the new one answers. Checks go straight
+  # to the machine, so they don't keep it running.
+  [[http_service.checks]]
+    grace_period = '10s'
+    interval = '30s'
+    method = 'GET'
+    path = '/robots.txt'
+    timeout = '5s'
+
 [[vm]]
   memory = '512mb'
   cpu_kind = 'shared'

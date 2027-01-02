@@ -16,6 +16,7 @@ from backend.tests.support import env as env  # noqa: F401  (installs the env gu
 if TYPE_CHECKING:
     from flask import Flask
     from flask.testing import FlaskClient
+    from werkzeug.test import TestResponse
 
 _ISSUER = "https://pandects-test-zitadel.example.com"
 _LEGAL = {"legal": {"checked_at_ms": 1700000000000, "docs": ["tos", "privacy", "license"]}}
@@ -78,6 +79,8 @@ class _FakeZitadel:
         body = json_body or {}
         if (method, path) == ("DELETE", f"/v2/users/{self.user_id}"):
             return {}
+        if (method, path) == ("POST", "/v2/users"):
+            return {"result": [{"userId": self.user_id}]}
         if (method, path) == ("POST", "/v2/users/human"):
             self.user_id = f"{self.user_id}-new"
             return {"userId": self.user_id}
@@ -140,6 +143,7 @@ class PendingFinalizeTests(unittest.TestCase):
         import backend.app as backend_app
         import backend.routes.auth as auth_routes
         from backend.extensions import db
+        from backend.services import notifications
 
         _ = self.enterContext(patch.dict(os.environ, self.env))
         with self.app.app_context():
@@ -158,6 +162,14 @@ class PendingFinalizeTests(unittest.TestCase):
         auth_routes._ZITADEL_API_TOKEN_CACHE.clear()
         self.zitadel = _FakeZitadel()
         _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", self.zitadel.fetch))
+        self.account_exists_emails: list[str] = []
+        _ = self.enterContext(
+            patch.object(
+                notifications,
+                "_run_in_background",
+                lambda _send: self.account_exists_emails.append(_EMAIL),
+            )
+        )
 
     # -- fixtures -----------------------------------------------------------
 
@@ -201,8 +213,14 @@ class PendingFinalizeTests(unittest.TestCase):
 
     def _assert_no_session_and_no_terms_recorded(self) -> None:
         self.assertEqual(self._count("auth_sessions"), 0)
-        self.assertEqual(self._count("auth_signon_events"), 0)
+        self.assertEqual(self._count("auth_signon_events"), len(self.account_exists_emails))
         self.assertEqual(self._count("legal_acceptances"), 0)
+
+    def _assert_only_told_to_check_email(self, finalize: TestResponse) -> None:
+        self.assertEqual(finalize.status_code, 200)
+        payload = finalize.get_json()
+        self.assertEqual(payload.keys(), {"status", "next_path", "user"})
+        self.assertEqual(payload["status"], "verification_required")
 
     def _signup(self, client: FlaskClient):
         return client.post(
@@ -212,7 +230,7 @@ class PendingFinalizeTests(unittest.TestCase):
 
     # -- the sign-up form does not prove who the caller is -------------------------
 
-    def test_signup_with_the_email_of_a_verified_account_starts_no_terms_prompt(self):
+    def test_signup_with_the_email_of_a_verified_account_ends_in_an_email_to_its_owner(self):
         user_id = self._member_without_current_terms(verified=True)
         client = self.app.test_client()
 
@@ -220,15 +238,14 @@ class PendingFinalizeTests(unittest.TestCase):
 
         self.assertEqual(signup.status_code, 200)
         payload = signup.get_json()
-        self.assertEqual(payload["status"], "verification_required")
+        self.assertEqual(payload["status"], "legal_required")
         self.assertEqual(payload["user"]["email"], _EMAIL)
         self.assertNotEqual(payload["user"]["id"], user_id)
-        self.assertIsNone(client.get_cookie("pdcts_zitadel_pending", path="/v1/auth/zitadel/finalize"))
 
         finalize = client.post("/v1/auth/zitadel/finalize", json=_LEGAL)
 
-        self.assertEqual(finalize.status_code, 400)
-        self.assertNotIn("session_token", finalize.get_json())
+        self._assert_only_told_to_check_email(finalize)
+        self.assertEqual(self.account_exists_emails, [_EMAIL])
         self._assert_no_session_and_no_terms_recorded()
         self.assertEqual(self.zitadel.sent_verification_emails, 0)
 
@@ -245,13 +262,8 @@ class PendingFinalizeTests(unittest.TestCase):
 
         finalize = client.post("/v1/auth/zitadel/finalize", json=_LEGAL)
 
-        self.assertEqual(finalize.status_code, 400)
-        payload = finalize.get_json()
-        # The same answer as without a prompt.
-        without_prompt = self.app.test_client().post("/v1/auth/zitadel/finalize", json=_LEGAL)
-        self.assertEqual(payload["error"], "terms_prompt_expired")
-        self.assertEqual(without_prompt.get_json(), payload)
-        self.assertNotIn("session_token", payload)
+        self._assert_only_told_to_check_email(finalize)
+        self.assertEqual(self.account_exists_emails, [_EMAIL])
         self._assert_no_session_and_no_terms_recorded()
 
     def test_signup_prompt_for_an_unverified_account_still_sends_the_verification_email(self):

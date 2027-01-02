@@ -18,7 +18,7 @@ from werkzeug.exceptions import BadRequest
 
 from backend.auth.email_runtime import configured_frontend_base_url
 from backend.core.caching import current_dump_version_token, ttl_cached
-from backend.core.pagination import AUTHENTICATED_MAX_PAGE_SIZE, clamp_page_size
+from backend.core.pagination import AUTHENTICATED_MAX_PAGE_SIZE, XML_MAX_PAGE_SIZE, clamp_page_size
 from backend.mcp.tools.constants import _STRUCTURED_FILTER_ARRAY_FIELDS
 from backend.mcp.tools.taxonomy_aliases import NARROWER_ALIASES, TAXONOMY_ALIASES, UNLABELED_GROUP_IDS
 from backend.services.filtering import (
@@ -43,7 +43,7 @@ from backend.services.taxonomy_service import (
 )
 from backend.routes.deps import AgreementsDeps, ReferenceDataDeps
 from backend.models.main_db import agreement_latest_xml_join_condition
-from backend.core.runtime_utils import to_int
+from backend.core.runtime_utils import STORABLE_TEXT_RE, to_int
 
 
 class AgentVisibleBadRequest(BadRequest):
@@ -70,8 +70,10 @@ def _normalized_page(page: int) -> int:
     return page if page >= 1 else 1
 
 
-def _normalized_page_size(page_size: int) -> int:
-    return clamp_page_size(page_size, max_page_size=AUTHENTICATED_MAX_PAGE_SIZE)
+def _normalized_page_size(page_size: int, *, include_xml: bool = False) -> int:
+    return clamp_page_size(
+        page_size, max_page_size=XML_MAX_PAGE_SIZE if include_xml else AUTHENTICATED_MAX_PAGE_SIZE
+    )
 
 
 def _project_result_fields(
@@ -168,7 +170,7 @@ def _decode_list_agreements_cursor(
     try:
         decoded_bytes = base64.urlsafe_b64decode(padded.encode("ascii"))
         decoded_obj = cast(object, json.loads(decoded_bytes.decode("utf-8")))
-    except (binascii.Error, ValueError, UnicodeDecodeError, json.JSONDecodeError):
+    except (binascii.Error, ValueError, UnicodeDecodeError, json.JSONDecodeError, RecursionError):
         _abort_invalid_argument(
             "Invalid cursor: could not decode. Restart pagination by omitting cursor."
         )
@@ -185,6 +187,7 @@ def _decode_list_agreements_cursor(
         or not isinstance(cursor_sort_dir, str)
         or not isinstance(last_agreement_uuid, str)
         or not last_agreement_uuid
+        or STORABLE_TEXT_RE.match(last_agreement_uuid) is None
         or "last_sort_value" not in decoded_dict
     ):
         _abort_invalid_argument("Invalid cursor. Restart pagination by omitting cursor.")
@@ -199,7 +202,10 @@ def _decode_list_agreements_cursor(
             "Cursor was issued for other filters, so this page would skip agreements. "
             "Repeat the filters of the first page, or omit cursor to start again."
         )
-    return decoded_dict.get("last_sort_value"), last_agreement_uuid
+    last_sort_value = decoded_dict.get("last_sort_value")
+    if isinstance(last_sort_value, str) and STORABLE_TEXT_RE.match(last_sort_value) is None:
+        _abort_invalid_argument("Invalid cursor. Restart pagination by omitting cursor.")
+    return last_sort_value, last_agreement_uuid
 
 
 def empty_range_notes(parsed_args: dict[str, object]) -> list[str]:

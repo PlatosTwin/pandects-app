@@ -12,6 +12,8 @@ from unittest.mock import patch
 
 from werkzeug.exceptions import BadGateway
 
+from backend.tests.support.linked_account import link_pending_account
+
 if TYPE_CHECKING:
     from flask import Flask
 
@@ -58,6 +60,7 @@ class ConfirmEndpointRateLimitTests(unittest.TestCase):
             )
             with cls.app.app_context():
                 db.create_all(bind_key="auth")
+                link_pending_account(_USER_ID, issuer=_ZITADEL_ISSUER)
         cls.addClassCleanup(cls._dispose_engines)
 
     @classmethod

@@ -11,7 +11,9 @@ import time
 import unicodedata
 import uuid
 from datetime import datetime, timedelta, timezone
+from html import escape
 from pathlib import Path
+from threading import Lock
 from http.client import HTTPException
 from urllib.error import HTTPError
 from urllib.request import Request
@@ -19,7 +21,11 @@ from urllib.request import Request
 from flask import abort, current_app
 
 from backend.core.config import SUPPORT_CONTACT_EMAIL
-from backend.core.runtime_utils import http_error_body, urlopen_read_bytes as _urlopen_read_bytes
+from backend.core.runtime_utils import (
+    constant_time_equal,
+    http_error_body,
+    urlopen_read_bytes as _urlopen_read_bytes,
+)
 
 
 def is_deleted_account_email(email: object) -> bool:
@@ -170,12 +176,18 @@ def verify_zitadel_signature(*, raw_body: bytes, signature_header: str | None) -
         signed_payload,
         hashlib.sha256,
     ).hexdigest()
-    return hmac.compare_digest(computed, signature)
+    return constant_time_equal(computed, signature)
 
 
 # Well under gunicorn's 60 s worker timeout, so a hung render frees its thread
 # with a 503 before the worker is killed.
 EMAIL_RENDER_TIMEOUT_SECONDS = 20
+# One render takes about 100 MB and several seconds of the machine's only CPU.
+_EMAIL_RENDER_WAIT_SECONDS = 10
+_render_turn = Lock()
+# The latest renders, without the links, by template and other values.
+_RENDERED_EMAILS_KEPT = 32
+_rendered_emails: dict[tuple[str, tuple[tuple[str, str], ...]], tuple[str, str]] = {}
 
 
 def _emails_workspace_dir() -> Path:
@@ -185,7 +197,36 @@ def _emails_workspace_dir() -> Path:
 def render_react_email_template(
     *, template_name: str, props: dict[str, str]
 ) -> tuple[str, str]:
-    """Return the template's (html, plain text)."""
+    """Return the template's (html, plain text).
+
+    The link differs in every message and the other values rarely do. So the process
+    keeps each render with a marker in place of each link, and starts Node only once.
+    """
+    links = {name: value for name, value in props.items() if name.endswith("_URL")}
+    markers = {name: f"https://email-link.invalid/{name}" for name in links}
+    key = (template_name, tuple(sorted((k, v) for k, v in props.items() if k not in links)))
+    rendered = _rendered_emails.get(key)
+    if rendered is None:
+        if not _render_turn.acquire(timeout=_EMAIL_RENDER_WAIT_SECONDS):
+            abort(503, description="Email rendering is busy right now.")
+        try:
+            rendered = _rendered_emails.get(key)
+            if rendered is None:
+                rendered = _run_email_render(template_name, {**props, **markers})
+                while len(_rendered_emails) >= _RENDERED_EMAILS_KEPT:
+                    del _rendered_emails[next(iter(_rendered_emails))]
+                _rendered_emails[key] = rendered
+        finally:
+            _render_turn.release()
+    html, text = rendered
+    for name, link in links.items():
+        # React writes the same five characters as entities.
+        html = html.replace(markers[name], escape(link, quote=True))
+        text = text.replace(markers[name], link)
+    return html, text
+
+
+def _run_email_render(template_name: str, props: dict[str, str]) -> tuple[str, str]:
     emails_dir = _emails_workspace_dir()
     tsx_bin = emails_dir / "node_modules" / ".bin" / "tsx"
     script_path = emails_dir / "scripts" / "render-template.ts"
@@ -356,6 +397,36 @@ def send_pandects_auth_email(
     if isinstance(code, str) and code.strip():
         text = f"{text}\n\nVerification code: {code.strip()}"
     send_resend_html_email(to_email=to_email, subject=subject, html=html, text=text)
+
+
+def send_account_exists_email(*, to_email: str) -> None:
+    """Tell the owner of a verified account that a sign-up used its address."""
+    site = frontend_base_url()
+    html, text = render_react_email_template(
+        template_name="account-exists",
+        props={
+            "LOGIN_URL": f"{site}/login",
+            "RESET_URL": f"{site}/reset-password",
+            "YEAR": str(time.gmtime().tm_year),
+        },
+    )
+    send_resend_html_email(
+        to_email=to_email, subject="You already have an account", html=html, text=text
+    )
+
+
+def send_security_notice_email(*, to_email: str, title: str, message: str) -> None:
+    """Tell the owner of an account about a change that an intruder would make."""
+    html, text = render_react_email_template(
+        template_name="security-notice",
+        props={
+            "TITLE": title,
+            "MESSAGE": message,
+            "RESET_URL": f"{frontend_base_url()}/reset-password",
+            "YEAR": str(time.gmtime().tm_year),
+        },
+    )
+    send_resend_html_email(to_email=to_email, subject=title, html=html, text=text)
 
 
 _WELCOME_DELAY_MINUTES = 7

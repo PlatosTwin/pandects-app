@@ -373,7 +373,7 @@ def _list_agreements(
         cast(str | None, parsed_args["cursor"]), sort_by=sort_by, sort_dir=sort_dir, filters=filters
     )
 
-    page_size = _normalized_page_size(parsed_args["page_size"])
+    page_size = _normalized_page_size(parsed_args["page_size"], include_xml=include_xml)
     agreements = deps.Agreements
     year_expr = agreement_year_expr().label("year")
     q = served_agreements_query(deps, *agreement_metadata_columns(deps), _section_count_column(deps))

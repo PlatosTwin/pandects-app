@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Link2, MoreHorizontal } from "lucide-react";
-import { CopyButton, useCopyToClipboard } from "@/components/ui/copy-button";
+import { MoreHorizontal } from "lucide-react";
+import { CopyButton } from "@/components/ui/copy-button";
+import { CopyLinkButton } from "@/components/CopyLinkButton";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { StarButton } from "@/components/StarButton";
@@ -20,38 +21,6 @@ export interface SectionActionsProps {
   isMobile: boolean;
 }
 
-function sectionUrl(agreementUuid: string, sectionUuid: string) {
-  return `${window.location.origin}${buildSectionHref(agreementUuid, sectionUuid)}`;
-}
-
-/** CopyButton with a link glyph (CopyButton always draws the copy glyph). */
-function CopyLinkButton({ value, label }: { value: () => string; label: string }) {
-  const { state, copy } = useCopyToClipboard();
-  const name = state === "copied" ? "Link copied" : state === "failed" ? "Copy failed" : label;
-  return (
-    <>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="h-8 w-8 text-muted-foreground hover:text-foreground [&_svg]:h-3.5 [&_svg]:w-3.5"
-        aria-label={name}
-        title={name}
-        onClick={() => void copy(value())}
-      >
-        {state === "copied" ? (
-          <Check className="text-success" aria-hidden="true" />
-        ) : (
-          <Link2 aria-hidden="true" />
-        )}
-      </Button>
-      <span className="sr-only" role="status" aria-live="polite">
-        {state === "copied" ? "Link copied" : state === "failed" ? "Copying failed" : ""}
-      </span>
-    </>
-  );
-}
-
 function ActionButtons({
   agreementUuid,
   sectionUuid,
@@ -69,7 +38,9 @@ function ActionButtons({
   return (
     <>
       <CopyLinkButton
-        value={() => sectionUrl(agreementUuid, sectionUuid)}
+        iconOnly
+        className="h-8 w-8 [&_svg]:h-3.5 [&_svg]:w-3.5"
+        path={() => buildSectionHref(agreementUuid, sectionUuid)}
         label={`Copy link to ${title}`}
       />
       <CopyButton
