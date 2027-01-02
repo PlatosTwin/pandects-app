@@ -36,7 +36,7 @@ _CASES: dict[str, AgreementState] = {
     "waiting:xml_verify": _state(**_XML),
     "waiting:post_repair_verify": _state(**_XML, latest_xml_ai_repair_attempted=True),
     "retired_xml": _state(
-        **_XML, latest_xml_status="invalid", latest_xml_reason_code="superseded_version", latest_xml_status_source="manual"
+        **_XML, latest_xml_status="invalid", latest_xml_reason_code="superseded_version", xml_is_retired=True
     ),
     "gate:invalid_xml": _state(**_XML, latest_xml_status="invalid", latest_xml_reason_code="section_non_sequential"),
     "waiting:sections": _state(**_XML, latest_xml_status="verified"),
@@ -54,6 +54,10 @@ class PositionTests(unittest.TestCase):
     def test_stale_tags_send_a_verified_agreement_back_to_xml_build(self) -> None:
         state = _state(**_XML, latest_xml_status="verified", latest_section_count=90, has_stale_body_tags=True)
         self.assertEqual(position_of(state), "waiting:xml_build")
+
+    def test_stale_tags_do_not_send_a_retired_xml_back_to_xml_build(self) -> None:
+        state = dataclasses.replace(_CASES["retired_xml"], has_stale_body_tags=True)
+        self.assertEqual(position_of(state), "retired_xml")
 
     def test_a_page_gate_on_a_fully_tagged_agreement_holds_nothing(self) -> None:
         # The gate matters only while body pages are untagged.

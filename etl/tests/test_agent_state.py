@@ -41,6 +41,7 @@ class FetchStatesTests(unittest.TestCase):
                             "has_latest_xml": 0,
                             "latest_xml_version": None,
                             "latest_xml_status": None,
+                            "latest_xml_is_retired": 1,
                             "latest_xml_reason_code": None,
                             "latest_xml_ai_repair_attempted": None,
                             "latest_section_count": 0,
@@ -48,8 +49,6 @@ class FetchStatesTests(unittest.TestCase):
                         }
                     ]
                 )
-            if "status = 'invalid'" in sql:
-                return FakeResult([{"agreement_uuid": "A-1", "status_source": "manual"}])
             if "review_flagged_pages" in sql:
                 return FakeResult([{"agreement_uuid": "A-1", "review_flagged_pages": 40, "pages_without_gold_label": 40}])
             return FakeResult(
@@ -68,8 +67,8 @@ class FetchStatesTests(unittest.TestCase):
         self.assertEqual(states["a-1"].page_count, 40)
         self.assertFalse(states["a-2"].in_pipeline)
         self.assertFalse(states["a-3"].exists)
-        self.assertEqual(states["a-1"].latest_xml_status_source, "manual")
-        self.assertEqual(len(conn.executed), 4)
+        self.assertTrue(states["a-1"].xml_is_retired)
+        self.assertEqual(len(conn.executed), 3)
         self.assertTrue(all(params == {"auuids": ("a-1", "a-2", "a-3")} for _, params in conn.executed))
         # Read-only: nothing but SELECTs.
         self.assertTrue(all(sql.lstrip().upper().startswith(("SELECT", "WITH")) for sql in conn.executed_sql))
@@ -80,7 +79,7 @@ class FetchAllStatesTests(unittest.TestCase):
         def respond(sql: str, params: object) -> FakeResult:
             self.assertEqual(params, {})
             self.assertNotIn(":auuids", sql)
-            if "state_components" in sql or "review_flagged_pages" in sql or "status = 'invalid'" in sql:
+            if "state_components" in sql or "review_flagged_pages" in sql:
                 return FakeResult()
             return FakeResult([{"agreement_uuid": "a-9", "status": None, "source": "dma", "paginated": None}])
 
@@ -93,7 +92,7 @@ class FetchAllStatesTests(unittest.TestCase):
     def test_a_large_scope_reads_the_corpus_once_and_filters(self) -> None:
         def respond(sql: str, params: object) -> FakeResult:
             self.assertEqual(params, {})
-            if "state_components" in sql or "review_flagged_pages" in sql or "status = 'invalid'" in sql:
+            if "state_components" in sql or "review_flagged_pages" in sql:
                 return FakeResult()
             return FakeResult([{"agreement_uuid": u, "status": None, "source": "edgar", "paginated": 1} for u in ("u-1", "other")])
 
@@ -101,7 +100,7 @@ class FetchAllStatesTests(unittest.TestCase):
         wanted = [f"u-{n}" for n in range(WHOLE_CORPUS_READ_FROM + 1)]
         states = fetch_states(conn, "pdx", wanted)  # pyright: ignore[reportArgumentType]
 
-        self.assertEqual(len(conn.executed), 4)
+        self.assertEqual(len(conn.executed), 3)
         self.assertEqual(len(states), len(wanted))
         self.assertTrue(states["u-1"].exists)
         self.assertFalse(states["u-2"].exists)
@@ -137,6 +136,8 @@ class ReasonTests(unittest.TestCase):
         self.assertIn("2 of 6 body pages are untagged", xml_build_reason(_state(page_count=9, body_page_count=6, tagged_body_page_count=4)))
         self.assertIn("needs a repair", xml_build_reason(_state(**tagged, latest_xml_status="invalid", latest_xml_reason_code="section_non_sequential")))
         self.assertIn("waits for xml_verify", xml_build_reason(_state(**tagged)))
+        retired = _state(**tagged, latest_xml_status="invalid", xml_is_retired=True, has_stale_body_tags=True)
+        self.assertIn("it is retired", xml_build_reason(retired))
         self.assertIn("run xml_build", xml_verify_reason(_state()))
         self.assertIn("already has status 'invalid'", xml_verify_reason(_state(has_latest_xml=True, latest_xml_status="invalid")))
         self.assertIn("post-repair", xml_verify_reason(_state(has_latest_xml=True, latest_xml_ai_repair_attempted=True)))

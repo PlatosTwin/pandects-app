@@ -1865,6 +1865,7 @@ def apply_source_text_bypasses_for_agreements(
     """
     Mark latest XML verified when a high-confidence source-text verdict covers
     the current hard-rule failure exactly enough to bypass normal validation.
+    An XML that a person set invalid keeps its status.
     """
     target_agreement_uuids = sorted(set(agreement_uuids))
     if not target_agreement_uuids:
@@ -1882,6 +1883,7 @@ def apply_source_text_bypasses_for_agreements(
                 FROM {xml_table}
                 WHERE latest = 1
                   AND status = 'invalid'
+                  AND NOT (status_source <=> 'manual')
                   AND agreement_uuid IN :auuids
                 """
             ).bindparams(bindparam("auuids", expanding=True)),
@@ -1970,6 +1972,7 @@ def apply_source_text_bypasses_for_agreements(
           AND version = :version
           AND latest = 1
           AND status = 'invalid'
+          AND NOT (status_source <=> 'manual')
         """
     )
     delete_reasons = text(
