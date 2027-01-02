@@ -1,6 +1,6 @@
 # MCP Server
 
-The backend serves an MCP server at `POST /mcp` (JSON-RPC). Every tool is read-only except `submit_feedback`, which stores feedback rows in the auth database. The server also adds each call to the hourly usage counts there. `GET /mcp` answers with a one-event SSE stream that tells the client to retry, and `DELETE /mcp` answers 204. The server is an OAuth protected resource. Every request must send `Authorization: Bearer <access-token>`. Browser sessions and `X-API-Key` do not work on `/mcp`.
+The backend serves an MCP server at `POST /mcp` (JSON-RPC). Every tool is read-only except `submit_feedback`, which stores feedback rows in the auth database. The server also adds each call to the hourly usage counts there. `GET /mcp` answers 405 because the server offers no server-initiated stream, and `DELETE /mcp` answers 204. The server is an OAuth protected resource. Every request must send `Authorization: Bearer <access-token>`. Browser sessions and `X-API-Key` do not work on `/mcp`.
 
 Code:
 

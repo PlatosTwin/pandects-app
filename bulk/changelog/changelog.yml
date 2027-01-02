@@ -1170,6 +1170,13 @@ unreleased:
 
     "anti-assignment", "registration rights", "cap on indemnity", "rights agreement", and "cash on
     hand" now rank the right clause family first.
+- type: mcp
+  severity: minor
+  summary: 'GET /mcp answers 405 instead of an event stream that closed at once.'
+  details: >
+    The server sends no messages on its own. The old stream ended after one empty event, so an idle
+    client reconnected every second. It now gets 405 with "Allow: POST, DELETE" and stops asking. A
+    request without a token still gets 401. Tool calls are unchanged.
 
 releases:
 - version: '2026-12-26'

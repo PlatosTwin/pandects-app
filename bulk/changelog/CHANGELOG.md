@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-140 changes: 2 breaking, 61 notable, 77 minor.
+141 changes: 2 breaking, 61 notable, 78 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 2 | 2 |
 | Data | – | 3 | – | 3 |
 | API | 1 | 25 | 24 | 50 |
-| MCP | 1 | 25 | 37 | 63 |
+| MCP | 1 | 25 | 38 | 64 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -324,7 +324,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (77)
+### Minor (78)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -581,6 +581,10 @@ the MCP surface. Machine-readable version:
   list_agreement_sections, get_agreement_tax_clauses, get_section_tax_clauses, and get_section_snippet returned an ID as the caller typed it. They now return it in lowercase, as it is stored.
 
   "anti-assignment", "registration rights", "cap on indemnity", "rights agreement", and "cash on hand" now rank the right clause family first.
+
+- **MCP:** GET /mcp answers 405 instead of an event stream that closed at once.
+
+  The server sends no messages on its own. The old stream ended after one empty event, so an idle client reconnected every second. It now gets 405 with "Allow: POST, DELETE" and stops asking. A request without a token still gets 401. Tool calls are unchanged.
 
 - **Docs:** Clarify when the API returns the release hash.
 

@@ -193,7 +193,7 @@ Send JSON-RPC requests to `POST https://api.pandects.org/mcp`. Initialize the co
 
 The text blocks include a summary and a JSON copy of the data. If the JSON exceeds 250,000 characters, a notice replaces the copy. If your client only shows text, request a smaller page, select fewer fields, or omit the XML.
 
-The server honors the quality weights in `Accept` for JSON and server-sent events (SSE). When the weights match, the first supported type wins. A wildcard alone selects JSON. Authenticated `GET /mcp` returns an SSE retry probe. Authenticated `DELETE /mcp` returns `204`.
+The server honors the quality weights in `Accept` for JSON and server-sent events (SSE). When the weights match, the first supported type wins. A wildcard alone selects JSON. The server sends no messages on its own, so authenticated `GET /mcp` returns `405`. Authenticated `DELETE /mcp` returns `204`.
 
 The `initialize` response reports the same protocol version in its body and `MCP-Protocol-Version` header. For an unrecognized version the server offers its configured version, which defaults to `2025-06-18`. Send the negotiated version in the same header on later requests. The server echoes supported versions in its responses.
 

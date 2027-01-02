@@ -1074,7 +1074,7 @@ class McpTests(McpFixtureCase):
         self.assertEqual(payload["error"]["data"]["reason"], "missing_token")
         self.assertEqual(payload["error"]["data"]["action"], "login")
 
-    def test_mcp_sse_probe_returns_stream_for_authenticated_clients(self):
+    def test_mcp_get_is_method_not_allowed_for_authenticated_clients(self):
         client = self.app.test_client()
         res = client.get(
             "/mcp",
@@ -1083,13 +1083,10 @@ class McpTests(McpFixtureCase):
                 "Accept": "text/event-stream",
             },
         )
-        self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.headers["Cache-Control"], "no-store")
-        self.assertIn("text/event-stream", res.headers["Content-Type"])
-        body = res.get_data(as_text=True)
-        self.assertIn("id: ", body)
-        self.assertIn("retry: 1000", body)
-        self.assertIn("data:", body)
+        self.assertEqual(res.status_code, 405)
+        self.assertEqual(res.headers["Allow"], "POST, DELETE")
+        self.assertIn("MCP-Protocol-Version", res.headers)
+        self.assertNotIn("text/event-stream", res.headers["Content-Type"])
 
     def test_initialize_and_tools_list(self):
         client = self.app.test_client()
