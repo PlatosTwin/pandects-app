@@ -55,6 +55,8 @@ type TrendsStackedShareAreaChartProps = {
   data: TrendsStackedRow[];
   describedBy: string;
   series: TrendsChartSeries[];
+  /** What each share is a part of, as in "25.0% of year". */
+  shareOf?: string;
   tableId: string;
   valueFormatter: (value: number) => string;
 };
@@ -163,6 +165,7 @@ export function TrendsStackedShareAreaChart({
   data,
   describedBy,
   series,
+  shareOf = "year",
   tableId,
   valueFormatter,
 }: TrendsStackedShareAreaChartProps) {
@@ -280,7 +283,7 @@ export function TrendsStackedShareAreaChart({
                         {valueFormatter(rawValue)}
                       </span>
                       <span className="shrink-0 text-right text-xs tabular-nums text-muted-foreground">
-                        {formatPercent(Number(value))}<span className="max-sm:sr-only"> of year</span>
+                        {formatPercent(Number(value))}<span className="max-sm:sr-only"> of {shareOf}</span>
                       </span>
                     </div>
                   );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSeoHeadTags, buildSeoPage, injectSeoDocument } from "./seo-helpers.mjs";
+import { buildSeoHeadTags, buildSeoPage, injectSeoDocument, injectShellSeo } from "./seo-helpers.mjs";
 
 describe("SEO routing policy", () => {
   const origin = "https://pandects.org";
@@ -11,6 +11,16 @@ describe("SEO routing policy", () => {
     expect(meta["twitter:image"]).toBe(meta["og:image"]);
     expect(meta["og:image:width"]).toBe("1536");
     expect(meta["og:image:height"]).toBe("864");
+  });
+
+  it("gives the app shell a link preview that names no address", () => {
+    const html = injectShellSeo('<!-- SEO:BEGIN --><meta name="robots" content="noindex,follow" /><!-- SEO:END -->', origin);
+    expect(html).toContain('<meta property="og:title" content="Pandects" />');
+    expect(html).toContain(`<meta property="og:image" content="${origin}/og.jpg?v=3" />`);
+    expect(html).toContain('<meta name="twitter:card" content="summary_large_image" />');
+    expect(html).toContain('<meta name="robots" content="noindex,follow" />');
+    expect(html.match(/name="description"/g)).toHaveLength(1);
+    expect(html).not.toMatch(/canonical|og:url/);
   });
 
   it("identifies one website on the home page", () => {

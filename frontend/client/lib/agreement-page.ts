@@ -95,6 +95,12 @@ export function parseParties(field: string): { names: string[]; business: string
   return { names, business: business?.[1].trim() ?? null };
 }
 
+/** A party field with every name: "A; B (Stone Business)". */
+export function partyText(field: string | null | undefined): string {
+  const { names, business } = parseParties(field ?? "");
+  return [names.join("; "), business && `(${business})`].filter(Boolean).join(" ");
+}
+
 const LEGAL_FORM =
   /,?\s+(?:Inc|Incorporated|Corp|Corporation|Co|Company|Ltd|Limited|LLC|L\.L\.C|LP|L\.P|LLP|PLC|N\.?V|S\.?A|A\.?G|B\.?V|GmbH|SE|A\/S)\.?$/i;
 
@@ -170,8 +176,8 @@ export function aboutHtml(page: AgreementPageData): string {
   const year = yearOf(page);
   const industry = (code: string | null, label: string | null | undefined) => label || code;
   const facts: Array<[string, string | null | undefined | false | 0]> = [
-    ["Target", page.target],
-    ["Acquirer", page.acquirer],
+    ["Target", partyText(page.target)],
+    ["Acquirer", partyText(page.acquirer)],
     ["Target counsel", page.counsel.target.join("; ")],
     ["Acquirer counsel", page.counsel.acquirer.join("; ")],
     ["Announced", page.announce_date && formatDay(page.announce_date)],
@@ -195,7 +201,7 @@ ${year && html`<p><a href="/agreements/year/${year}">Agreements filed in ${year}
 
 /** The whole page before the reader loads. */
 export function agreementHtml(page: AgreementPageData): string {
-  const parties = [page.target, page.acquirer].filter(Boolean);
+  const parties = [page.target, page.acquirer].map(partyText).filter(Boolean);
   const facts = [
     page.transaction_price_total && formatMoney(page.transaction_price_total),
     page.deal_type && formatEnum(page.deal_type),

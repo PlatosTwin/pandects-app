@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-152 changes: 2 breaking, 64 notable, 86 minor.
+154 changes: 2 breaking, 64 notable, 88 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 2 | 2 |
 | Data | – | 3 | – | 3 |
-| API | 1 | 28 | 25 | 54 |
+| API | 1 | 28 | 27 | 56 |
 | MCP | 1 | 25 | 43 | 69 |
 | Docs | – | 1 | 10 | 11 |
 | Pipeline | – | 7 | 6 | 13 |
@@ -346,7 +346,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (86)
+### Minor (88)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -452,9 +452,17 @@ the MCP surface. Machine-readable version:
 
   After several slow searches in five minutes, the same account or address can run one keyword search at a time. Another one at the same time gets a 503 with Retry-After, and a search stops after about 5 seconds with the usual advice to narrow it. A search for sections or tax clauses in the order of target or acquirer follows the same rules. Without keywords, a page that takes more than 20 seconds now gets a 422 that says how to get a faster one. Before, it got a 503 after 55 seconds. The MCP search tools follow the same rules. A malformed cursor now always gets a 400.
 
+- **API:** GET /v1/changelog can be cached by clients for five minutes.
+
+  The answer now carries a Cache-Control header, as the other reference data does. The body is unchanged.
+
 - **API:** The API reference explains the price ranges, and errors for misspelled parameters are clearer.
 
   Each transaction_price_* filter now says that its ranges are in US dollars and include only their lower bound. The full tool records of MCP get_server_capabilities say the same. The 422 for a name such as textQuery no longer tells you to remove brackets that the request does not have.
+
+- **API:** The API stays available when some clients send a request or read an answer very slowly.
+
+  A client has 60 seconds to receive an answer, where it had 120. When several clients are slow at the same time, the server can close the oldest of these connections, or answer 503 with Retry-After if the request body has not fully arrived.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 

@@ -1251,11 +1251,11 @@ unreleased:
     The message of the 422 for a slow search now gives only advice that applies to the request.
 - type: api
   severity: minor
-  summary: 'The API stays available when some clients send a request or read an answer very slowly.'
+  summary: 'GET /v1/changelog can be cached by clients for five minutes.'
   details: >
-    A client has 60 seconds to receive an answer, where it had 120. When several clients are
-    slow at the same time, the server can close the oldest of these connections, or answer 503
-    with Retry-After if the request body has not fully arrived.
+    The answer now carries a Cache-Control header, as the other reference data does. The body
+    is unchanged.
+- type: api
   severity: notable
   summary: 'GET /v1/tax-clauses returns transaction_price_total as a number.'
   details: >
@@ -1286,6 +1286,13 @@ unreleased:
     interpretation.notes when such a filter is set, so interpretation can now be present where it was
     not. The results are unchanged. The clause_family_survey prompt now takes its denominator from
     labeled_agreement_count, which needs one call fewer.
+- type: api
+  severity: minor
+  summary: 'The API stays available when some clients send a request or read an answer very slowly.'
+  details: >
+    A client has 60 seconds to receive an answer, where it had 120. When several clients are
+    slow at the same time, the server can close the oldest of these connections, or answer 503
+    with Retry-After if the request body has not fully arrived.
 
 releases:
 - version: '2026-12-26'

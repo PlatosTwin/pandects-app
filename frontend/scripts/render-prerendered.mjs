@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { buildSeoPage, injectSeoDocument } from "../shared/seo-helpers.mjs";
+import { buildSeoPage, injectSeoDocument, injectShellSeo } from "../shared/seo-helpers.mjs";
 import { PRERENDER_ROUTES } from "../shared/route-manifest.mjs";
 import { withDataset } from "./dataset-markup.mjs";
 import { PUBLIC_ORIGIN } from "./public-origin.mjs";
@@ -14,7 +14,8 @@ const { renderAgreementShell, renderPage } = await import(pathToFileURL(prerende
 
 const spaDir = path.resolve(__dirname, "../dist/spa");
 const indexHtmlPath = path.join(spaDir, "index.html");
-const indexHtml = fs.readFileSync(indexHtmlPath, "utf-8");
+const indexHtml = injectShellSeo(fs.readFileSync(indexHtmlPath, "utf-8"), PUBLIC_ORIGIN);
+fs.writeFileSync(indexHtmlPath, indexHtml, "utf-8");
 const manifest = JSON.parse(fs.readFileSync(path.join(spaDir, ".vite/manifest.json"), "utf8"));
 
 // Include route styles in the first paint, including styles shared by the

@@ -5,7 +5,9 @@ import { parse } from "yaml";
 import index from "../client/data/agreement-index.json" with { type: "json" };
 import trends from "../client/data/ownership.json" with { type: "json" };
 import leaders from "../client/data/leaderboards.json" with { type: "json" };
+import taxonomy from "../client/data/taxonomy.json" with { type: "json" };
 import { PRERENDER_ROUTES, SITEMAP_ROUTES } from "../shared/route-manifest.mjs";
+import { OG_IMAGE_PATH } from "../shared/seo-helpers.mjs";
 import { PUBLIC_ORIGIN } from "./public-origin.mjs";
 
 const spaDir = path.resolve("dist/spa");
@@ -26,7 +28,15 @@ assert(shellHtml.includes("<!-- SEO:BEGIN -->") && shellHtml.includes("<!-- SEO:
   "dist/spa/index.html is missing SEO block markers.");
 assert(shellHtml.includes('name="robots" content="noindex,follow"') && !shellHtml.includes('rel="canonical"'),
   "The runtime shell should be noindex without a shared canonical URL.");
+assert(countMatches(shellHtml, /<meta name="description" /g) === 1 && shellHtml.includes('property="og:title"')
+  && shellHtml.includes(`property="og:image" content="${PUBLIC_ORIGIN}${OG_IMAGE_PATH}"`)
+  && shellHtml.includes('name="twitter:card"') && !shellHtml.includes('property="og:url"'),
+  "The runtime shell needs a site-wide link preview that names no address.");
 assert(shellHtml.includes(surfaces), "The runtime shell is missing first-paint surface styles.");
+// API calls send cookies, and a connection opened without them is not reused.
+assert(countMatches(shellHtml, /<link rel="preconnect" href="https:\/\/api\.pandects\.org"/g) === 1
+  && shellHtml.includes('<link rel="preconnect" href="https://api.pandects.org" crossorigin="use-credentials">'),
+  "The API preconnect must use credentials.");
 // The initial Latin face must be available in one blocking stylesheet, with
 // no follow-up font request or dependency on successful client hydration.
 const brand = shellHtml.match(/<link rel="stylesheet"[^>]*href="(\/assets\/css\/brand-[\w-]+\.css)"/)?.[1];
@@ -121,6 +131,12 @@ for (const route of PRERENDER_ROUTES) {
         const manifest = `https://bulk.pandects.org/${release.dump_key}.manifest.json`;
         assert(main.includes(`href="${manifest}"`), `Missing ${release.version} manifest on the homepage.`);
       }
+    }
+    if (route.pathname === "/taxonomy") {
+      assert(taxonomy.sha256 === dumps[0].sha256,
+        "Stale data for /taxonomy. Run npm run capture:insights against the new release.");
+      assert(["Conditions to Closing", "No Material Adverse Effect Condition"].every(label => main.includes(`>${label}<`)),
+        "Missing clause types on Taxonomy.");
     }
     if (route.pathname === "/about") {
       const { processed_agreements, sections, pages } = index.summary;

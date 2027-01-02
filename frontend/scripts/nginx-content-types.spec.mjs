@@ -13,6 +13,7 @@ const nginxConf = fs.readFileSync(path.join(frontendRoot, "nginx.conf"), "utf8")
 const STOCK_TYPES = {
   ico: "image/x-icon",
   jpg: "image/jpeg",
+  png: "image/png",
   svg: "image/svg+xml",
   txt: "text/plain",
   woff2: "font/woff2",

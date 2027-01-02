@@ -67,3 +67,4 @@ export declare function buildSeoHeadTags(
 ): SeoHeadTag[];
 export declare function buildSeoHtmlBlock(seo: SeoHtmlFields): string;
 export declare function injectSeoDocument(indexHtml: string, seo: SeoHtmlFields): string;
+export declare function injectShellSeo(indexHtml: string, origin: string): string;

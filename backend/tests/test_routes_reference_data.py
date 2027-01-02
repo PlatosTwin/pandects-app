@@ -594,6 +594,7 @@ class ReferenceDataRoutesTests(MainRoutesTestCase):
             "/v1/filter-options": "public, max-age=21600",
             "/v1/agreements-summary": "public, max-age=60",
             "/v1/agreements-deal-types-summary": "public, max-age=60",
+            "/v1/changelog": "public, max-age=300",
         }
         version = {"hash": "a" * 64, "dump_ts": "release-a"}
         for marker in (version, None):
@@ -604,6 +605,12 @@ class ReferenceDataRoutesTests(MainRoutesTestCase):
                         self.assertEqual(res.status_code, 200)
                         self.assertEqual(res.headers.get("Cache-Control"), cache_control if marker else "no-store")
                         self.assertEqual(res.mimetype, "application/json")
+
+    def test_unavailable_changelog_is_not_cached(self):
+        with patch("backend.services.reference_data_service.changelog_response", return_value=None):
+            res = self.app.test_client().get("/v1/changelog")
+        self.assertEqual(res.status_code, 503)
+        self.assertNotIn("Cache-Control", res.headers)
 
 
 if __name__ == "__main__":

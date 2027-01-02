@@ -2,13 +2,15 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { ResponsiveContainer } from "recharts";
 import { afterEach, expect, it, vi } from "vitest";
+import { CHART_NEUTRAL_SERIES_COLOR, CHART_SERIES_PALETTE } from "@/lib/chart-palette";
 import Leaderboards from "./Leaderboards";
 
+const build = vi.hoisted(() => ({ years: [2026] }));
 vi.mock("@/hooks/use-insights", () => ({
   useCounselLeaderboards: () => {
     const firms = (counts: number[], values: number[]) => counts.map((count, i) => {
       const totals = { deal_count: count, total_transaction_value: values[i] };
-      return { counsel: `Firm ${i + 1}`, ...totals, years: [{ year: 2026, ...totals }] };
+      return { counsel: `Firm ${i + 1}`, ...totals, years: build.years.map((year) => ({ year, ...totals })) };
     });
     // The first firm gets 40 of 239 credits, including firms in the Other band.
     const ranked = firms([40, 17, ...Array(13).fill(14)], [60, 30, ...Array(13).fill(10)]);
@@ -25,6 +27,7 @@ vi.mock("@/hooks/use-insights", () => ({
 }));
 
 afterEach(() => {
+  build.years = [2026];
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -72,7 +75,7 @@ it.each([
   fireEvent.click(panel.getByRole("radio", { name: "Chart" }));
   fireEvent.focus(await panel.findByRole("application"));
   expect(await panel.findByText("Filing year 2026")).toBeTruthy();
-  expect(panel.getByText(share)).toBeTruthy();
+  expect(panel.getByText((_, element) => element?.tagName === "SPAN" && element.textContent === share)).toBeTruthy();
   const basis = panel.getByText(new RegExp(`top ${count} firms by all-time ${label}`));
   expect(basis.closest(".sr-only")).toBeNull();
   expect(panel.getByRole("group", { name: /stacked area chart/ }).getAttribute("aria-describedby")?.split(" ")).toContain(basis.id);
@@ -82,4 +85,17 @@ it.each([
   expect(annual.getByRole("columnheader", { name: "Firm 1" })).toBeTruthy();
   expect(annual.getByRole("cell", { name: new RegExp(share.split(" ")[0]) })).toBeTruthy();
   expect(Boolean(annual.queryByRole("columnheader", { name: /Other/ }))).toBe(count === 15);
+});
+
+it("gives each tooltip row its firm's colour and marks the change of source", async () => {
+  build.years = [2019, 2020, 2021, 2022];
+  render(<ResponsiveContainer width={960} height={380}><Leaderboards /></ResponsiveContainer>);
+  const panel = within(screen.getByRole("region", { name: "Buy-side counsel" }));
+  fireEvent.click(panel.getByRole("radio", { name: "Chart" }));
+  fireEvent.focus(await panel.findByRole("application"));
+  const tooltip = (await panel.findByText("Filing year 2019")).parentElement!;
+  const swatches = [...tooltip.querySelectorAll<HTMLElement>('span[aria-hidden="true"]')]
+    .map((swatch) => swatch.style.backgroundColor);
+  expect(swatches).toEqual([...CHART_SERIES_PALETTE.slice(0, 7), CHART_NEUTRAL_SERIES_COLOR]);
+  expect(panel.getByText("DMA Corpus through 2020 → EDGAR from 2021")).toBeTruthy();
 });

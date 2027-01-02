@@ -180,7 +180,6 @@ elements that need pill styling on a `button` or `a`.
 | Variant | Look | Use for |
 |---------|------|---------|
 | `default` | Solid primary | Primary emphasis (taxonomy level chips override its bg) |
-| `vermilion` | Primary dataset count and selected data markers |
 | `secondary` | Soft secondary fill | Generic counts/labels ("3 sections") |
 | `destructive` | Solid destructive | Error states |
 | `outline` | Bordered, foreground text | Years, deal metadata on cards/tables |
@@ -194,9 +193,8 @@ Interactive pills stay real `button`/`a` elements and compose
 `cn(badgeVariants({ variant }), ...)` — see the verified/clause-type triggers
 in `search/SearchResultsTable.tsx` and the anchor chips in `sources-methods/PipelineSection.tsx`.
 
-Deliberately **not** badges: the footer beta notice, the SEC-filing link pill, filter remove-pills, chart-legend pills
-(`Leaderboards`, `TrendsAnalyses`), segmented controls, step-number circles,
-and status dots.
+Deliberately **not** badges: the footer beta notice, the SEC-filing link pill, filter remove-pills, segmented controls,
+step-number circles, and status dots.
 
 ## Page frame
 

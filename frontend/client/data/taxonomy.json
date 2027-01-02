@@ -1,0 +1,1195 @@
+{
+  "sha256": "c6bb780060dce0ce4c6564ced53f1672fcd27480626c6b7276db1d1051f5088e",
+  "taxonomy": {
+    "Conditions to Closing": {
+      "children": {
+        "Conditions for One Party": {
+          "children": {
+            "Accuracy of Representations (Bring-Down)": {
+              "id": "ma.condition.reps_bringdown"
+            },
+            "Dissenting Shares Condition": {
+              "id": "ma.condition.dissenting_shares"
+            },
+            "Financing Condition": {
+              "id": "ma.condition.financing"
+            },
+            "No Material Adverse Effect Condition": {
+              "id": "ma.condition.no_mae"
+            },
+            "No Pending Litigation Condition": {
+              "id": "ma.condition.no_litigation"
+            },
+            "Other Closing Condition": {
+              "id": "ma.condition.other"
+            },
+            "Performance of Covenants": {
+              "id": "ma.condition.covenant_performance"
+            },
+            "Third-Party Consents Condition": {
+              "id": "ma.condition.third_party_consents"
+            }
+          },
+          "id": "ma.nav.conditions.party"
+        },
+        "Mutual Conditions": {
+          "children": {
+            "Frustration of Closing Conditions": {
+              "id": "ma.condition.frustration"
+            },
+            "No Legal Restraint Condition": {
+              "id": "ma.condition.no_legal_restraint"
+            },
+            "Registration Statement and Listing Condition": {
+              "id": "ma.condition.registration_listing"
+            },
+            "Regulatory Approval Condition": {
+              "id": "ma.condition.regulatory_approval"
+            },
+            "Stockholder Approval Condition": {
+              "id": "ma.condition.stockholder_approval"
+            }
+          },
+          "id": "ma.nav.conditions.mutual"
+        }
+      },
+      "id": "ma.nav.conditions"
+    },
+    "Conduct of Business and Access": {
+      "children": {
+        "Information, Confidentiality and Publicity": {
+          "children": {
+            "Access to Information": {
+              "id": "ma.access.information"
+            },
+            "Confidentiality": {
+              "id": "ma.access.confidentiality"
+            },
+            "Delivery of Financial Statements": {
+              "id": "ma.access.financial_statements"
+            },
+            "Disclosure Schedule Updates": {
+              "id": "ma.access.schedule_updates"
+            },
+            "No Contact with Customers, Suppliers or Employees": {
+              "id": "ma.access.no_contact"
+            },
+            "Notice of Certain Events": {
+              "id": "ma.access.notification"
+            },
+            "Public Announcements": {
+              "id": "ma.access.public_announcements"
+            }
+          },
+          "id": "ma.nav.conduct.access"
+        },
+        "Interim Operations": {
+          "children": {
+            "Emergency and Pandemic Exception": {
+              "id": "ma.conduct.emergency_exception"
+            },
+            "Integration Planning; Systems Conversion": {
+              "id": "ma.conduct.integration_planning"
+            },
+            "Negative Covenants; Forbearances": {
+              "id": "ma.conduct.negative_covenants"
+            },
+            "No Control of the Other Party's Business": {
+              "id": "ma.conduct.no_control"
+            },
+            "Ordinary Course Covenant": {
+              "id": "ma.conduct.ordinary_course"
+            },
+            "Restriction on Accounting Changes": {
+              "id": "ma.conduct.restriction.accounting"
+            },
+            "Restriction on Acquisitions and Dispositions": {
+              "id": "ma.conduct.restriction.acquisitions_dispositions"
+            },
+            "Restriction on Capital Expenditures": {
+              "id": "ma.conduct.restriction.capex"
+            },
+            "Restriction on Charter and Structural Changes": {
+              "id": "ma.conduct.restriction.organizational_documents"
+            },
+            "Restriction on Compensation and Benefits": {
+              "id": "ma.conduct.restriction.compensation"
+            },
+            "Restriction on Dividends and Repurchases": {
+              "id": "ma.conduct.restriction.dividends"
+            },
+            "Restriction on Indebtedness and Liens": {
+              "id": "ma.conduct.restriction.indebtedness"
+            },
+            "Restriction on Issuing Equity": {
+              "id": "ma.conduct.restriction.equity_issuance"
+            },
+            "Restriction on Material Contracts": {
+              "id": "ma.conduct.restriction.contracts"
+            },
+            "Restriction on Settling Claims": {
+              "id": "ma.conduct.restriction.litigation_settlement"
+            }
+          },
+          "id": "ma.nav.conduct.interim"
+        }
+      },
+      "id": "ma.nav.conduct"
+    },
+    "Consideration and Payment Mechanics": {
+      "children": {
+        "Equity Awards and Other Securities": {
+          "children": {
+            "Employee Stock Purchase Plan": {
+              "id": "ma.equity.espp"
+            },
+            "Treatment of Equity Awards": {
+              "id": "ma.equity.awards"
+            },
+            "Warrants, Convertible Notes and Preferred Stock": {
+              "id": "ma.equity.warrants_convertibles"
+            }
+          },
+          "id": "ma.nav.consideration.equity_awards"
+        },
+        "Exchange and Payment Procedures": {
+          "children": {
+            "Allocation Schedule; Payment Spreadsheet": {
+              "id": "ma.exchange.payment_schedule"
+            },
+            "Dissenting Shares; Appraisal Rights": {
+              "id": "ma.exchange.dissenting_shares"
+            },
+            "Exchange Procedures; Paying Agent; Fractional Shares": {
+              "id": "ma.exchange.procedures"
+            }
+          },
+          "id": "ma.nav.consideration.exchange"
+        },
+        "Price and Form of Consideration": {
+          "children": {
+            "Adjustments to Prevent Dilution": {
+              "id": "ma.consideration.anti_dilution"
+            },
+            "Buyer Stock as Consideration; Reservation, Lock-Up and Registration": {
+              "id": "ma.consideration.buyer_securities"
+            },
+            "Cash or Stock Election; Proration": {
+              "id": "ma.consideration.election_proration"
+            },
+            "Contingent Value Rights": {
+              "id": "ma.consideration.cvr"
+            },
+            "Deposit": {
+              "id": "ma.consideration.deposit"
+            },
+            "Earnout": {
+              "id": "ma.consideration.earnout"
+            },
+            "Exchange Ratio": {
+              "id": "ma.consideration.exchange_ratio"
+            },
+            "Merger Consideration; Conversion of Shares": {
+              "id": "ma.consideration.merger_consideration"
+            },
+            "Purchase Price": {
+              "id": "ma.consideration.purchase_price"
+            },
+            "Rollover Equity": {
+              "id": "ma.consideration.rollover"
+            },
+            "Seller Note; Deferred Purchase Price": {
+              "id": "ma.consideration.seller_note"
+            }
+          },
+          "id": "ma.nav.consideration.price"
+        },
+        "Purchase Price Adjustment": {
+          "children": {
+            "Adjustment Escrow": {
+              "id": "ma.price_adjustment.escrow"
+            },
+            "Closing Statement; Review and Objection": {
+              "id": "ma.price_adjustment.closing_statement"
+            },
+            "Independent Accountant Dispute Resolution": {
+              "id": "ma.price_adjustment.dispute_resolution"
+            },
+            "Purchase Price Adjustment": {
+              "id": "ma.price_adjustment.mechanism"
+            }
+          },
+          "id": "ma.nav.consideration.adjustment"
+        }
+      },
+      "id": "ma.nav.consideration"
+    },
+    "Deal Protection and Stockholder Approval": {
+      "children": {
+        "Board Recommendation and Fiduciary Out": {
+          "children": {
+            "Board Recommendation; No Adverse Change": {
+              "id": "ma.recommendation.board_recommendation"
+            },
+            "Fiduciary Out for a Superior Proposal": {
+              "id": "ma.recommendation.change_superior_proposal"
+            },
+            "Fiduciary Out for an Intervening Event": {
+              "id": "ma.recommendation.change_intervening_event"
+            },
+            "General Fiduciary Out": {
+              "id": "ma.recommendation.change_general_fiduciary"
+            },
+            "Match Right": {
+              "id": "ma.recommendation.match_right"
+            },
+            "Permitted Disclosure; Stop, Look and Listen": {
+              "id": "ma.recommendation.permitted_disclosure"
+            }
+          },
+          "id": "ma.nav.deal_protection.recommendation"
+        },
+        "No-Shop and Go-Shop": {
+          "children": {
+            "Exception for Unsolicited Proposals": {
+              "id": "ma.noshop.unsolicited_proposal_exception"
+            },
+            "Go-Shop Period": {
+              "id": "ma.noshop.go_shop"
+            },
+            "No-Shop; Non-Solicitation": {
+              "id": "ma.noshop.non_solicitation"
+            },
+            "Notice of Competing Proposals": {
+              "id": "ma.noshop.notice_of_proposals"
+            },
+            "Standstill Waivers": {
+              "id": "ma.noshop.standstill_waiver"
+            }
+          },
+          "id": "ma.nav.deal_protection.no_shop"
+        },
+        "Stockholder Approval Process": {
+          "children": {
+            "Force-the-Vote": {
+              "id": "ma.approval.force_the_vote"
+            },
+            "Proxy Statement; Registration Statement": {
+              "id": "ma.approval.proxy_statement"
+            },
+            "Stockholder Meeting": {
+              "id": "ma.approval.stockholder_meeting"
+            },
+            "Stockholder Written Consent; Information Statement": {
+              "id": "ma.approval.written_consent"
+            },
+            "Voting and Support Agreements": {
+              "id": "ma.approval.voting_agreements"
+            }
+          },
+          "id": "ma.nav.deal_protection.stockholder_approval"
+        },
+        "Takeover Statutes and Rights Plans": {
+          "children": {
+            "Rights Plan": {
+              "id": "ma.takeover.rights_plan"
+            },
+            "Takeover Statutes": {
+              "id": "ma.takeover.statutes"
+            }
+          },
+          "id": "ma.nav.deal_protection.takeover_defenses"
+        }
+      },
+      "id": "ma.nav.deal_protection"
+    },
+    "Deal Structure and Closing": {
+      "children": {
+        "Asset Deal Scope": {
+          "children": {
+            "Assumed Liabilities": {
+              "id": "ma.asset.assumed_liabilities"
+            },
+            "Bulk Sales Laws": {
+              "id": "ma.asset.bulk_sales"
+            },
+            "Excluded Assets": {
+              "id": "ma.asset.excluded_assets"
+            },
+            "Excluded Liabilities": {
+              "id": "ma.asset.excluded_liabilities"
+            },
+            "Non-Assignable Assets and Contracts": {
+              "id": "ma.asset.nonassignable_assets"
+            },
+            "Purchased Assets": {
+              "id": "ma.asset.purchased_assets"
+            },
+            "Risk of Loss; Casualty and Condemnation": {
+              "id": "ma.asset.risk_of_loss"
+            },
+            "Title, Survey and Defect Procedures": {
+              "id": "ma.asset.title_and_survey"
+            }
+          },
+          "id": "ma.nav.structure.asset_deal"
+        },
+        "Closing": {
+          "children": {
+            "Closing Deliverables": {
+              "id": "ma.closing.deliverables"
+            },
+            "Closing Payments; Flow of Funds": {
+              "id": "ma.closing.payments"
+            },
+            "Closing; Time and Place": {
+              "id": "ma.closing.time_and_place"
+            }
+          },
+          "id": "ma.nav.structure.closing"
+        },
+        "SPAC Transactions": {
+          "children": {
+            "Extension of the SPAC Deadline": {
+              "id": "ma.spac.extension"
+            },
+            "Minimum Cash Condition": {
+              "id": "ma.spac.minimum_cash"
+            },
+            "PIPE Investment; Subscription Agreements": {
+              "id": "ma.spac.pipe"
+            },
+            "SPAC Domestication": {
+              "id": "ma.spac.domestication"
+            },
+            "SPAC Public Filings; Keeping SEC Reports Current": {
+              "id": "ma.spac.public_filings"
+            },
+            "SPAC Stockholder Redemptions": {
+              "id": "ma.spac.redemption"
+            },
+            "Sponsor Support Agreement": {
+              "id": "ma.spac.sponsor_support"
+            },
+            "Trust Account; Waiver of Claims Against the Trust": {
+              "id": "ma.spac.trust_account"
+            }
+          },
+          "id": "ma.nav.structure.spac"
+        },
+        "Tender Offer": {
+          "children": {
+            "Back-End Merger Without a Stockholder Vote": {
+              "id": "ma.tender.back_end_merger"
+            },
+            "Company Actions; Schedule 14D-9; Board Designees; Rule 14d-10": {
+              "id": "ma.tender.company_actions"
+            },
+            "Offer Conditions; Minimum Condition": {
+              "id": "ma.tender.offer_conditions"
+            },
+            "The Offer": {
+              "id": "ma.tender.offer"
+            },
+            "Top-Up Option": {
+              "id": "ma.tender.top_up_option"
+            }
+          },
+          "id": "ma.nav.structure.tender_offer"
+        },
+        "The Transaction": {
+          "children": {
+            "Alternative Structure; Change of Method": {
+              "id": "ma.structure.alternative_structure"
+            },
+            "Effective Time; Effects of the Merger; Surviving Entity": {
+              "id": "ma.structure.effective_time"
+            },
+            "Purchase and Sale of Shares or Interests": {
+              "id": "ma.structure.purchase_and_sale"
+            },
+            "The Merger; Constituent Entities": {
+              "id": "ma.structure.merger"
+            }
+          },
+          "id": "ma.nav.structure.transaction"
+        }
+      },
+      "id": "ma.nav.structure"
+    },
+    "Definitions and Interpretation": {
+      "children": {
+        "Defined Terms": {
+          "children": {
+            "Defined Terms (General)": {
+              "id": "ma.definitions.general"
+            }
+          },
+          "id": "ma.nav.definitions.defined_terms"
+        },
+        "Interpretation": {
+          "children": {
+            "Disclosure Schedules": {
+              "id": "ma.interpretation.disclosure_schedules"
+            },
+            "Preamble and Recitals": {
+              "id": "ma.recitals"
+            },
+            "Rules of Construction": {
+              "id": "ma.interpretation.rules"
+            }
+          },
+          "id": "ma.nav.definitions.interpretation"
+        },
+        "Key Defined Terms": {
+          "children": {
+            "\"Acquisition Proposal\" Definition": {
+              "id": "ma.def.acquisition_proposal"
+            },
+            "\"Burdensome Condition\" Definition": {
+              "id": "ma.def.burdensome_condition"
+            },
+            "\"Fraud\" Definition": {
+              "id": "ma.def.fraud"
+            },
+            "\"Fundamental Representations\" Definition": {
+              "id": "ma.def.fundamental_reps"
+            },
+            "\"Indebtedness\" Definition": {
+              "id": "ma.def.indebtedness"
+            },
+            "\"Intervening Event\" Definition": {
+              "id": "ma.def.intervening_event"
+            },
+            "\"Knowledge\" Definition": {
+              "id": "ma.def.knowledge"
+            },
+            "\"Losses\" Definition": {
+              "id": "ma.def.losses"
+            },
+            "\"Marketing Period\" Definition": {
+              "id": "ma.def.marketing_period"
+            },
+            "\"Ordinary Course of Business\" Definition": {
+              "id": "ma.def.ordinary_course"
+            },
+            "\"Permitted Liens\" Definition": {
+              "id": "ma.def.permitted_liens"
+            },
+            "\"Superior Proposal\" Definition": {
+              "id": "ma.def.superior_proposal"
+            },
+            "\"Transaction Expenses\" Definition": {
+              "id": "ma.def.transaction_expenses"
+            },
+            "\"Willful Breach\" Definition": {
+              "id": "ma.def.willful_breach"
+            },
+            "\"Working Capital\" Definitions": {
+              "id": "ma.def.working_capital"
+            },
+            "MAE Carve-Out": {
+              "id": "ma.mae.carveout"
+            },
+            "MAE Disproportionate Effect Exception": {
+              "id": "ma.mae.disproportionate_effect"
+            },
+            "Material Adverse Effect Definition": {
+              "id": "ma.mae.definition"
+            }
+          },
+          "id": "ma.nav.definitions.key_terms"
+        }
+      },
+      "id": "ma.nav.definitions"
+    },
+    "Dispute Resolution and Remedies": {
+      "children": {
+        "Governing Law and Forum": {
+          "children": {
+            "Arbitration; Dispute Resolution Procedures": {
+              "id": "ma.arbitration"
+            },
+            "Forum Selection; Submission to Jurisdiction": {
+              "id": "ma.forum_selection"
+            },
+            "Governing Law": {
+              "id": "ma.governing_law"
+            },
+            "Waiver of Jury Trial": {
+              "id": "ma.jury_waiver"
+            }
+          },
+          "id": "ma.nav.remedies.law_forum"
+        },
+        "Remedies and Enforcement": {
+          "children": {
+            "Attorneys' Fees": {
+              "id": "ma.attorneys_fees"
+            },
+            "Non-Recourse": {
+              "id": "ma.non_recourse"
+            },
+            "Specific Performance; Remedies Cumulative": {
+              "id": "ma.specific_performance"
+            },
+            "Waiver of Consequential and Punitive Damages": {
+              "id": "ma.damages_waiver"
+            }
+          },
+          "id": "ma.nav.remedies.enforcement"
+        }
+      },
+      "id": "ma.nav.remedies"
+    },
+    "Efforts and Regulatory Approvals": {
+      "children": {
+        "Antitrust": {
+          "children": {
+            "Allocation of Regulatory Filing Fees": {
+              "id": "ma.regulatory.filing_fee_allocation"
+            },
+            "Antitrust Filings and Cooperation": {
+              "id": "ma.regulatory.antitrust_filings"
+            },
+            "Antitrust Remedies; Divestitures": {
+              "id": "ma.regulatory.remedies"
+            },
+            "Control of Regulatory Strategy": {
+              "id": "ma.regulatory.strategy_control"
+            },
+            "Duty to Litigate Regulatory Challenges": {
+              "id": "ma.regulatory.litigation"
+            },
+            "No Acquisitions That Delay Clearance": {
+              "id": "ma.regulatory.no_interfering_acquisitions"
+            }
+          },
+          "id": "ma.nav.regulatory.antitrust"
+        },
+        "Efforts to Close": {
+          "children": {
+            "Efforts to Consummate": {
+              "id": "ma.efforts.general"
+            },
+            "Third-Party Consents": {
+              "id": "ma.efforts.third_party_consents"
+            }
+          },
+          "id": "ma.nav.regulatory.efforts"
+        },
+        "Other Regulatory Approvals": {
+          "children": {
+            "Bankruptcy Court Approval; Sale Order; Bidding Procedures": {
+              "id": "ma.bankruptcy.court_approval"
+            },
+            "CFIUS and Foreign Investment Review": {
+              "id": "ma.regulatory.cfius"
+            },
+            "Industry Regulatory Approvals": {
+              "id": "ma.regulatory.industry_approvals"
+            }
+          },
+          "id": "ma.nav.regulatory.other_approvals"
+        }
+      },
+      "id": "ma.nav.regulatory"
+    },
+    "Employees and Benefits": {
+      "children": {
+        "Continuing Employees": {
+          "children": {
+            "Continuing Employees; Compensation, Benefits and Plan Transition": {
+              "id": "ma.employee.comp_benefits_continuation"
+            },
+            "New Equity Incentive Plan": {
+              "id": "ma.employee.new_equity_plan"
+            },
+            "No Employee Third-Party Rights": {
+              "id": "ma.employee.no_third_party_rights"
+            }
+          },
+          "id": "ma.nav.employees.continuing"
+        },
+        "Transaction-Related Employee Matters": {
+          "children": {
+            "Employee Transfers and Offers of Employment": {
+              "id": "ma.employee.transfer"
+            },
+            "Section 280G Stockholder Vote": {
+              "id": "ma.employee.section_280g"
+            },
+            "Severance, Retention and Bonuses": {
+              "id": "ma.employee.retention_severance"
+            },
+            "WARN Act": {
+              "id": "ma.employee.warn"
+            }
+          },
+          "id": "ma.nav.employees.transaction"
+        }
+      },
+      "id": "ma.nav.employees"
+    },
+    "Financing": {
+      "children": {
+        "Financing Arrangements": {
+          "children": {
+            "Debt Financing; Commitment Letters": {
+              "id": "ma.financing.debt_commitment"
+            },
+            "Equity Financing; Equity Commitment Letters": {
+              "id": "ma.financing.equity_commitment"
+            },
+            "Financing Structure": {
+              "id": "ma.financing.structure"
+            },
+            "Limited Guarantee; Parent Guarantee": {
+              "id": "ma.financing.limited_guarantee"
+            }
+          },
+          "id": "ma.nav.financing.arrangements"
+        },
+        "Financing Covenants": {
+          "children": {
+            "Buyer Financing Covenant": {
+              "id": "ma.financing.buyer_covenant"
+            },
+            "Financing Cooperation": {
+              "id": "ma.financing.cooperation"
+            },
+            "Financing Cooperation Costs and Indemnity": {
+              "id": "ma.financing.cooperation_costs"
+            },
+            "Payoff Letters; Treatment of Existing Debt": {
+              "id": "ma.financing.payoff_letters"
+            }
+          },
+          "id": "ma.nav.financing.covenants"
+        },
+        "Financing Source Protections": {
+          "children": {
+            "Financing Source Protections": {
+              "id": "ma.financing.source_protections"
+            }
+          },
+          "id": "ma.nav.financing.sources"
+        }
+      },
+      "id": "ma.nav.financing"
+    },
+    "General Provisions": {
+      "children": {
+        "Costs and Parties": {
+          "children": {
+            "Fees and Expenses": {
+              "id": "ma.expenses"
+            },
+            "Legal Representation; Privilege": {
+              "id": "ma.legal_representation"
+            },
+            "Obligations of Merger Sub; Parent Undertaking": {
+              "id": "ma.merger_sub_obligations"
+            }
+          },
+          "id": "ma.nav.general.costs"
+        },
+        "Other": {
+          "children": {
+            "Article or Section Lead-In": {
+              "id": "ma.other.lead_in"
+            },
+            "Other / Unclassified": {
+              "id": "ma.other.unclassified"
+            },
+            "Other General Provision": {
+              "id": "ma.misc.other"
+            },
+            "Reserved; Intentionally Omitted": {
+              "id": "ma.other.reserved"
+            }
+          },
+          "id": "ma.nav.general.other"
+        },
+        "The Agreement": {
+          "children": {
+            "Amendment; Waiver; Extension": {
+              "id": "ma.amendment"
+            },
+            "Assignment; Successors and Assigns": {
+              "id": "ma.assignment"
+            },
+            "Entire Agreement": {
+              "id": "ma.entire_agreement"
+            },
+            "No Third-Party Beneficiaries": {
+              "id": "ma.third_party_beneficiaries"
+            },
+            "Notices": {
+              "id": "ma.notices"
+            },
+            "Severability; Counterparts": {
+              "id": "ma.severability"
+            }
+          },
+          "id": "ma.nav.general.agreement"
+        }
+      },
+      "id": "ma.nav.general"
+    },
+    "Other Covenants": {
+      "children": {
+        "Directors, Officers and Governance": {
+          "children": {
+            "D&O Indemnification": {
+              "id": "ma.dando.indemnification"
+            },
+            "D&O Tail Insurance": {
+              "id": "ma.dando.tail_insurance"
+            },
+            "Governance of the Combined Company": {
+              "id": "ma.governance.post_closing"
+            },
+            "Resignations of Directors and Officers": {
+              "id": "ma.governance.resignations"
+            },
+            "Section 16 Matters": {
+              "id": "ma.governance.section_16"
+            }
+          },
+          "id": "ma.nav.covenants.governance"
+        },
+        "Post-Closing and Separation": {
+          "children": {
+            "Environmental Remediation and Transfer Statutes": {
+              "id": "ma.environmental.remediation"
+            },
+            "Further Assurances": {
+              "id": "ma.further_assurances"
+            },
+            "Non-Competition": {
+              "id": "ma.restrictive.non_compete"
+            },
+            "Non-Solicitation of Employees and Customers": {
+              "id": "ma.restrictive.non_solicit"
+            },
+            "Other Covenant": {
+              "id": "ma.covenant.other"
+            },
+            "Post-Closing Access to Records; Litigation Support": {
+              "id": "ma.records_access"
+            },
+            "Post-Closing Access to Seller Insurance": {
+              "id": "ma.separation.insurance_access"
+            },
+            "Post-Closing Confidentiality of the Sellers": {
+              "id": "ma.restrictive.confidentiality"
+            },
+            "Release of Claims": {
+              "id": "ma.release"
+            },
+            "Release of Seller Guarantees and Credit Support": {
+              "id": "ma.credit_support_release"
+            },
+            "Shared Contracts and Shared Assets": {
+              "id": "ma.separation.shared_contracts"
+            },
+            "Termination of Affiliate Agreements; Intercompany Accounts": {
+              "id": "ma.intercompany_termination"
+            },
+            "Transition Services": {
+              "id": "ma.transition_services"
+            },
+            "Use of Seller Names and Marks": {
+              "id": "ma.use_of_name"
+            },
+            "Wrong Pockets; Misdirected Payments": {
+              "id": "ma.wrong_pockets"
+            }
+          },
+          "id": "ma.nav.covenants.post_closing"
+        },
+        "Securities, Listing and Deal Litigation": {
+          "children": {
+            "Coordination of Dividends": {
+              "id": "ma.dividend_coordination"
+            },
+            "No Trading in the SPAC's or Buyer's Securities": {
+              "id": "ma.no_trading"
+            },
+            "Rule 145 Affiliates; Affiliate Letters": {
+              "id": "ma.rule_145_affiliates"
+            },
+            "Stock Exchange Listing; Delisting": {
+              "id": "ma.listing.stock_exchange"
+            },
+            "Transaction Litigation": {
+              "id": "ma.transaction_litigation"
+            }
+          },
+          "id": "ma.nav.covenants.securities_litigation"
+        },
+        "Tax Matters": {
+          "children": {},
+          "id": "ma.nav.covenants.tax"
+        }
+      },
+      "id": "ma.nav.covenants"
+    },
+    "Representations and Warranties": {
+      "children": {
+        "Assets, IP and Environmental": {
+          "children": {
+            "Data Privacy; Cybersecurity; IT Systems": {
+              "id": "ma.rep.privacy_cybersecurity"
+            },
+            "Environmental Matters": {
+              "id": "ma.rep.environmental"
+            },
+            "Intellectual Property": {
+              "id": "ma.rep.intellectual_property"
+            },
+            "Real Property; Leases": {
+              "id": "ma.rep.real_property"
+            },
+            "Title to Assets; Sufficiency of Assets": {
+              "id": "ma.rep.title_sufficiency_assets"
+            }
+          },
+          "id": "ma.nav.reps.assets"
+        },
+        "Buyer-Specific": {
+          "children": {
+            "Financing; Sufficiency of Funds": {
+              "id": "ma.rep.financing"
+            },
+            "Investment Intent; Securities Law Status": {
+              "id": "ma.rep.investment_intent"
+            },
+            "Merger Sub; No Prior Activities": {
+              "id": "ma.rep.merger_sub"
+            },
+            "No Arrangements with Target Management or Stockholders": {
+              "id": "ma.rep.no_side_arrangements"
+            },
+            "Ownership of Target Stock": {
+              "id": "ma.rep.ownership_of_target_stock"
+            },
+            "Solvency": {
+              "id": "ma.rep.solvency"
+            },
+            "Valid Issuance of Buyer Shares": {
+              "id": "ma.rep.valid_issuance"
+            }
+          },
+          "id": "ma.nav.reps.buyer"
+        },
+        "Commercial": {
+          "children": {
+            "Affiliate and Related-Party Transactions": {
+              "id": "ma.rep.affiliate_transactions"
+            },
+            "Customers and Suppliers": {
+              "id": "ma.rep.customers_suppliers"
+            },
+            "Government Contracts": {
+              "id": "ma.rep.government_contracts"
+            },
+            "Insurance": {
+              "id": "ma.rep.insurance"
+            },
+            "Material Contracts": {
+              "id": "ma.rep.material_contracts"
+            },
+            "Product Liability; Product Warranty": {
+              "id": "ma.rep.product_liability_warranty"
+            }
+          },
+          "id": "ma.nav.reps.commercial"
+        },
+        "Disclaimers": {
+          "children": {
+            "No Other Representations": {
+              "id": "ma.rep.no_other_reps"
+            },
+            "Non-Reliance; Independent Investigation": {
+              "id": "ma.rep.non_reliance"
+            }
+          },
+          "id": "ma.nav.reps.disclaimers"
+        },
+        "Employees": {
+          "children": {
+            "Employee Benefit Plans; ERISA": {
+              "id": "ma.rep.employee_benefits"
+            },
+            "Labor and Employment": {
+              "id": "ma.rep.labor_employment"
+            }
+          },
+          "id": "ma.nav.reps.employees"
+        },
+        "Financial": {
+          "children": {
+            "Absence of Certain Changes": {
+              "id": "ma.rep.absence_of_changes"
+            },
+            "Accounts Receivable; Inventory": {
+              "id": "ma.rep.receivables_inventory"
+            },
+            "Books and Records; Bank Accounts": {
+              "id": "ma.rep.books_records"
+            },
+            "Financial Statements": {
+              "id": "ma.rep.financial_statements"
+            },
+            "Indebtedness, Guaranties and Credit Support": {
+              "id": "ma.rep.indebtedness"
+            },
+            "Internal Controls; Disclosure Controls": {
+              "id": "ma.rep.internal_controls"
+            },
+            "No Undisclosed Liabilities": {
+              "id": "ma.rep.undisclosed_liabilities"
+            },
+            "SEC Reports": {
+              "id": "ma.rep.sec_reports"
+            },
+            "Stock Exchange Listing": {
+              "id": "ma.rep.stock_exchange_listing"
+            }
+          },
+          "id": "ma.nav.reps.financial"
+        },
+        "Fundamental": {
+          "children": {
+            "Authority; Board Approval; Enforceability": {
+              "id": "ma.rep.authority"
+            },
+            "Capitalization": {
+              "id": "ma.rep.capitalization"
+            },
+            "No Conflict; Required Consents and Filings": {
+              "id": "ma.rep.no_conflict"
+            },
+            "Organization; Good Standing; Qualification": {
+              "id": "ma.rep.organization"
+            },
+            "Required Stockholder Vote": {
+              "id": "ma.rep.required_vote"
+            },
+            "Subsidiaries; Equity Investments": {
+              "id": "ma.rep.subsidiaries"
+            },
+            "Title to the Shares Being Sold": {
+              "id": "ma.rep.title_to_shares"
+            }
+          },
+          "id": "ma.nav.reps.fundamental"
+        },
+        "Industry-Specific": {
+          "children": {
+            "Banking and Financial Institution Matters": {
+              "id": "ma.rep.banking"
+            },
+            "Communications and Broadcast Regulatory Matters": {
+              "id": "ma.rep.communications"
+            },
+            "Energy and Natural Resources Matters": {
+              "id": "ma.rep.energy_natural_resources"
+            },
+            "Healthcare and Life Sciences Regulatory Matters": {
+              "id": "ma.rep.healthcare_regulatory"
+            },
+            "Insurance Business Matters": {
+              "id": "ma.rep.insurance_business"
+            },
+            "Other Representation": {
+              "id": "ma.rep.other"
+            }
+          },
+          "id": "ma.nav.reps.industry"
+        },
+        "Legal and Compliance": {
+          "children": {
+            "Anti-Corruption; Sanctions; Trade Controls": {
+              "id": "ma.rep.anti_corruption_sanctions"
+            },
+            "Compliance with Laws; Permits": {
+              "id": "ma.rep.compliance_permits"
+            },
+            "Foreign Person and National Security Status": {
+              "id": "ma.rep.foreign_person_status"
+            },
+            "Investment Company Act Status; Emerging Growth Company (JOBS Act)": {
+              "id": "ma.rep.investment_company"
+            },
+            "Litigation; Orders": {
+              "id": "ma.rep.litigation"
+            }
+          },
+          "id": "ma.nav.reps.legal"
+        },
+        "Transaction-Specific": {
+          "children": {
+            "Brokers and Finders": {
+              "id": "ma.rep.brokers"
+            },
+            "Full Disclosure": {
+              "id": "ma.rep.full_disclosure"
+            },
+            "Information Supplied; Disclosure Documents": {
+              "id": "ma.rep.information_supplied"
+            },
+            "Opinion of Financial Advisor": {
+              "id": "ma.rep.fairness_opinion"
+            }
+          },
+          "id": "ma.nav.reps.transaction"
+        }
+      },
+      "id": "ma.nav.reps"
+    },
+    "Survival and Indemnification": {
+      "children": {
+        "Claims and Sources of Recovery": {
+          "children": {
+            "Indemnification Claims Procedure; Third-Party Claims": {
+              "id": "ma.indemn.claims_procedure"
+            },
+            "Indemnity Escrow; Holdback": {
+              "id": "ma.indemn.escrow"
+            },
+            "Order and Source of Recovery": {
+              "id": "ma.indemn.order_of_recovery"
+            },
+            "Right of Setoff": {
+              "id": "ma.indemn.setoff"
+            },
+            "Sellers' Representative": {
+              "id": "ma.seller_representative"
+            }
+          },
+          "id": "ma.nav.indemnification.procedure"
+        },
+        "Limits on Recovery": {
+          "children": {
+            "Basket; Deductible; De Minimis": {
+              "id": "ma.indemn.basket"
+            },
+            "Exclusive Remedy": {
+              "id": "ma.indemn.exclusive_remedy"
+            },
+            "Indemnification Cap": {
+              "id": "ma.indemn.cap"
+            },
+            "Insurance and Other Recovery Offsets": {
+              "id": "ma.indemn.recovery_offsets"
+            },
+            "Materiality Scrape": {
+              "id": "ma.indemn.materiality_scrape"
+            },
+            "Mitigation of Losses": {
+              "id": "ma.indemn.mitigation"
+            },
+            "Sandbagging": {
+              "id": "ma.indemn.sandbagging"
+            }
+          },
+          "id": "ma.nav.indemnification.limits"
+        },
+        "R&W Insurance": {
+          "children": {
+            "R&W Insurance Policy": {
+              "id": "ma.indemn.rwi"
+            }
+          },
+          "id": "ma.nav.indemnification.insurance"
+        },
+        "Survival and Scope": {
+          "children": {
+            "Indemnification Obligation": {
+              "id": "ma.indemn.obligation"
+            },
+            "Specific Indemnities": {
+              "id": "ma.indemn.specific"
+            },
+            "Survival of Representations and Covenants": {
+              "id": "ma.indemn.survival"
+            }
+          },
+          "id": "ma.nav.indemnification.scope"
+        }
+      },
+      "id": "ma.nav.indemnification"
+    },
+    "Termination": {
+      "children": {
+        "Effect of Termination": {
+          "children": {
+            "Effect of Termination; Notice of Termination": {
+              "id": "ma.termination.effect"
+            },
+            "Liability After Termination for Willful Breach or Fraud": {
+              "id": "ma.termination.willful_breach_liability"
+            }
+          },
+          "id": "ma.nav.termination.effect"
+        },
+        "Termination Fees and Expenses": {
+          "children": {
+            "Collection Costs and Interest on Unpaid Fees": {
+              "id": "ma.termination.collection_costs"
+            },
+            "Expense Reimbursement on Termination": {
+              "id": "ma.termination.expense_reimbursement"
+            },
+            "Reverse Termination Fee": {
+              "id": "ma.termination.fee.reverse"
+            },
+            "Target Termination Fee": {
+              "id": "ma.termination.fee.target"
+            },
+            "Termination Fee as Exclusive Remedy; Liability Cap": {
+              "id": "ma.termination.fee.exclusive_remedy"
+            }
+          },
+          "id": "ma.nav.termination.fees"
+        },
+        "Termination Rights": {
+          "children": {
+            "Other Termination Right": {
+              "id": "ma.termination.right.other"
+            },
+            "Outside Date": {
+              "id": "ma.termination.outside_date"
+            },
+            "Termination by Mutual Consent": {
+              "id": "ma.termination.right.mutual_consent"
+            },
+            "Termination for Breach": {
+              "id": "ma.termination.right.breach"
+            },
+            "Termination for Failure of the Stockholder Vote": {
+              "id": "ma.termination.right.vote_failure"
+            },
+            "Termination for a Change of Recommendation": {
+              "id": "ma.termination.right.recommendation_change"
+            },
+            "Termination for a Final Legal Restraint": {
+              "id": "ma.termination.right.legal_restraint"
+            },
+            "Termination for the Buyer's Failure to Close": {
+              "id": "ma.termination.right.failure_to_close"
+            },
+            "Termination to Accept a Superior Proposal": {
+              "id": "ma.termination.right.superior_proposal"
+            }
+          },
+          "id": "ma.nav.termination.rights"
+        }
+      },
+      "id": "ma.nav.termination"
+    }
+  }
+}

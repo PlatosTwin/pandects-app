@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { load } = require("js-yaml");
 
 // agreements_search has its own tag entry with a description, which causes
 // docusaurus-plugin-openapi-docs to generate a tag page. That page uses
@@ -30,4 +31,30 @@ for (const file of fs.readdirSync(apiDir).filter((name) => name.endsWith(".tag.m
   const original = fs.readFileSync(page, "utf8");
   if (original.includes(noindex)) continue;
   fs.writeFileSync(page, original.replace(/^---\n[\s\S]*?\n---\n/, (frontMatter) => `${frontMatter}\n${noindex}\n`));
+}
+
+// The front matter's description becomes the page's meta description and link
+// preview. The generator copies the whole API description there, Markdown and
+// all, so keep its first sentences as plain text.
+const DESCRIPTION_LENGTH = 160;
+
+function summarize(markdown) {
+  const text = markdown.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\s+/g, " ").trim();
+  const [first, ...rest] = text.split(/(?<=\.) (?=[A-Z`])/).map((sentence) => sentence.replaceAll("`", ""));
+  let summary = first;
+  for (const sentence of rest) {
+    if (`${summary} ${sentence}`.length > DESCRIPTION_LENGTH) break;
+    summary = `${summary} ${sentence}`;
+  }
+  if (summary.length <= DESCRIPTION_LENGTH) return summary;
+  const cut = summary.slice(0, DESCRIPTION_LENGTH);
+  return `${cut.slice(0, cut.lastIndexOf(" ")).replace(/[,;:]$/, "")}…`;
+}
+
+for (const file of fs.readdirSync(apiDir).filter((name) => name.endsWith(".api.mdx"))) {
+  const page = path.join(apiDir, file);
+  const original = fs.readFileSync(page, "utf8");
+  // Functions, because "$" in a replacement string has a meaning.
+  fs.writeFileSync(page, original.replace(/^description: .*$/m, (line) =>
+    `description: ${JSON.stringify(summarize(load(line).description))}`));
 }

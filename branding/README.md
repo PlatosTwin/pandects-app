@@ -17,7 +17,8 @@
   `docs/src/css/custom.css`. The frontend defines its colors separately.
 - `logo/`: the master logo files. No code reads them. The files in use are
   copies: `docs/static/img/pandects-logo*.png`, `frontend/assets/logo*.png`,
-  and `marketplace/anthropic-icon.png`. Nothing keeps the copies in sync, so
+  `frontend/public/apple-touch-icon.png`, `frontend/public/icon-*.png`, and
+  `marketplace/anthropic-icon.png`. Nothing keeps the copies in sync, so
   copy a changed logo to each place by hand.
 
 ## Contributor notes

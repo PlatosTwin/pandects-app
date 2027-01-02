@@ -32,9 +32,9 @@ import type { CounselLeaderboardSide } from "@shared/insights";
 
 // The charting library is ~105 kB gzipped; load it only when the chart view
 // is shown, like the Trends and Agreement Index charts.
-const CounselLeaderboardChart = lazy(async () => {
-  const module = await import("@/components/CounselLeaderboardChart");
-  return { default: module.CounselLeaderboardChart };
+const StackedShareAreaChart = lazy(async () => {
+  const module = await import("@/components/AgreementTrendsCharts");
+  return { default: module.TrendsStackedShareAreaChart };
 });
 
 type LeaderboardMetric = "deal_count" | "total_transaction_value";
@@ -261,14 +261,14 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
           <EmptyState variant="inline" title="No counsel leaderboard data is available yet." />
         ) : (
           // The same height as the chart, so it swaps in without a shift.
-          <LazyPart name="This chart" className="h-[260px] sm:h-[320px] lg:h-[380px]">
-            <CounselLeaderboardChart
+          <LazyPart name="This chart" className="h-[260px] sm:h-[320px] lg:h-[360px]">
+            <StackedShareAreaChart
+              ariaLabel={`100 percent stacked area chart showing ${metricLabel} share by filing year for the top-ranked law firms.`}
               data={chartData}
-              percentData={percentData}
-              describedBy={`${descriptionId} ${basisId} ${annualId}`}
-              firmCount={chartRows.length}
-              metricLabel={metricLabel}
+              describedBy={`${descriptionId} ${basisId}`}
+              tableId={annualId}
               series={chartSeries}
+              shareOf={`top ${chartRows.length}`}
               valueFormatter={formatValue}
             />
           </LazyPart>

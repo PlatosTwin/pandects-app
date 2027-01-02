@@ -293,7 +293,8 @@ metadata, HTTP status and SQL sizes, compares recorded hashes, and verifies
 that the latest pointers agree with the newest release. It uses HEAD for
 SQL, so the check does not download or rehash the multi-gigabyte archives.
 After all checks pass, the push writes `frontend/scripts/published-dumps.json`
-for prerendering. The restore refreshes the three public data pages automatically.
+for prerendering. The restore automatically refreshes the figures on the three
+public data pages and the Taxonomy page's list of clause types.
 Commit the JSON files in `frontend/client/data/` together with
 `frontend/scripts/published-dumps.json`, the generated changelog and docs.
 The [frontend guide](../frontend/README.md#public-pages-and-search)
