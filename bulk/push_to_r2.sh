@@ -113,6 +113,18 @@ for table_file in "$PUBLIC_TABLES_FILE" "$PRIVATE_RESTORE_TABLES_FILE" "$DUMP_RO
   fi
 done
 
+# Succeeds if the first argument is one of the others. Do not pipe a list into
+# "grep -q" here: grep stops reading at the first match, the writer can then die
+# of SIGPIPE, and with pipefail a name that is in the list counts as missing.
+is_one_of() {
+  local wanted="$1" item
+  shift
+  for item in "$@"; do
+    [ "$item" = "$wanted" ] && return 0
+  done
+  return 1
+}
+
 read_table_file() {
   local table_file="$1"
   while IFS= read -r table; do
@@ -156,7 +168,7 @@ if [ -n "$DUMP_ONLY_TABLES" ]; then
     exit 1
   fi
   for table in "${REQUESTED_TABLES[@]}"; do
-    if ! printf '%s\n' "${RESTORE_TABLES[@]}" | grep -qxF "$table"; then
+    if ! is_one_of "$table" "${RESTORE_TABLES[@]}"; then
       echo "❌ Error: --tables names ${table}, which is in no table allowlist."
       exit 1
     fi
@@ -164,7 +176,7 @@ if [ -n "$DUMP_ONLY_TABLES" ]; then
   keep_requested() {
     local table
     for table in "$@"; do
-      if printf '%s\n' "${REQUESTED_TABLES[@]}" | grep -qxF "$table"; then
+      if is_one_of "$table" "${REQUESTED_TABLES[@]}"; then
         printf '%s\n' "$table"
       fi
     done
@@ -197,11 +209,11 @@ while IFS= read -r line; do
     echo "❌ Error: row filter for ${table} has no WHERE condition in ${DUMP_ROW_FILTERS_FILE}."
     exit 1
   fi
-  if [ "${#FILTERED_TABLES[@]}" -gt 0 ] && printf '%s\n' "${FILTERED_TABLES[@]}" | grep -qxF "$table"; then
+  if [ "${#FILTERED_TABLES[@]}" -gt 0 ] && is_one_of "$table" "${FILTERED_TABLES[@]}"; then
     echo "❌ Error: duplicate row filter for ${table} in ${DUMP_ROW_FILTERS_FILE}."
     exit 1
   fi
-  if [ -z "$DUMP_ONLY_TABLES" ] && ! printf '%s\n' "${RESTORE_TABLES[@]}" | grep -qxF "$table"; then
+  if [ -z "$DUMP_ONLY_TABLES" ] && ! is_one_of "$table" "${RESTORE_TABLES[@]}"; then
     echo "❌ Error: row filter names ${table}, which is in no table allowlist."
     exit 1
   fi
@@ -444,7 +456,7 @@ check_logical_dump() {
       ls -la "$outdir" || true
       exit 1
   fi
-  if ! find "$outdir" -maxdepth 1 -type f -name "*.sql" | grep -q .; then
+  if [ -z "$(find "$outdir" -maxdepth 1 -type f -name "*.sql")" ]; then
       echo "❌ Error: mydumper output contains no .sql files."
       echo "   Contents of $outdir:"
       ls -la "$outdir" || true
