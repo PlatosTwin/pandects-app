@@ -40,6 +40,10 @@ describe("nginx.conf content types", () => {
     expect(added).toMatchObject({ md: "text/markdown", yaml: "application/yaml" });
   });
 
+  it("compresses for a request that came through a proxy", () => {
+    expect(nginxConf).toMatch(/^ {2}gzip_proxied any;$/m);
+  });
+
   it("sends text files as UTF-8", () => {
     expect(nginxConf).toMatch(/^ {2}charset utf-8;$/m);
     const charsetTypes = nginxConf.match(/^ {2}charset_types ([^;]+);$/m)?.[1].split(" ") ?? [];
