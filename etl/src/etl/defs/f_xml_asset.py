@@ -649,6 +649,7 @@ def _run_xml_build_for_agreements(
     pipeline_config: PipelineConfig,
     target_agreement_uuids: list[str] | None,
     log_prefix: str,
+    wait_for_stranded_verify_batch: bool = False,
 ) -> list[str]:
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
     single_batch_run = pipeline_config.runs_single_batch()
@@ -665,7 +666,14 @@ def _run_xml_build_for_agreements(
         context.log.info("%s: explicit empty scope; no XML build work to run.", log_prefix)
         return []
 
-    if pipeline_config.resume_openai_batches:
+    # Only the unmanaged verify asset resumes a stranded batch by scope, so only the
+    # unmanaged build waits for it. With LLM verification off no verify asset pulls a
+    # batch, so a leftover one must not hold back the builds.
+    if (
+        wait_for_stranded_verify_batch
+        and pipeline_config.resume_openai_batches
+        and pipeline_config.xml_enable_llm_verification
+    ):
         with engine.begin() as conn:
             stranded_verify_batch = _fetch_unpulled_xml_verify_batch(
                 conn,
@@ -850,6 +858,7 @@ def xml_asset(
         pipeline_config=pipeline_config,
         target_agreement_uuids=None,
         log_prefix="xml_asset",
+        wait_for_stranded_verify_batch=True,
     )
     return built_agreement_uuids
 

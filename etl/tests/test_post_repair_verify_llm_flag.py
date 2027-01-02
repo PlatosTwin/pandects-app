@@ -1,4 +1,4 @@
-"""Post-repair XML verification honors xml_enable_llm_verification, as the fresh path does."""
+"""XML builds and post-repair verification honor xml_enable_llm_verification."""
 # pyright: reportAny=false, reportPrivateUsage=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
 
 from __future__ import annotations
@@ -7,6 +7,7 @@ import json
 import sqlite3
 import unittest
 import xml.etree.ElementTree as ET
+from collections.abc import Callable
 from contextlib import ExitStack
 from types import SimpleNamespace
 from typing import cast
@@ -17,6 +18,7 @@ from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.pool import StaticPool
 
+from etl.defs.f_xml_asset import regular_ingest_xml_asset, xml_asset
 from etl.defs.f_xml_repair_cycle_asset import (
     ingestion_cleanup_a_post_repair_verify_xml_asset,
     post_repair_build_xml_asset,
@@ -352,6 +354,46 @@ class LeftoverVerifyBatchTests(unittest.TestCase):
 
     def test_unmanaged_build_still_defers_on_a_leftover_repair_batch_with_the_setting_on(self) -> None:
         self.assertEqual(self._build(llm_on=True), ([], 0))
+
+    def _fresh_build(self, *, managed: bool, llm_on: bool) -> object:
+        engine = _engine()
+        _add_batch(engine, "batch-leftover", scope="default", key="abc123")
+        db = SimpleNamespace(database="pdx", get_engine=lambda: engine)
+        module = "etl.defs.f_xml_asset"
+
+        class _BuildQueueReached(Exception):
+            pass
+
+        def _run_body(*, body: Callable[[], object], **_kwargs: object) -> object:
+            return body()
+
+        args: list[object] = [
+            SimpleNamespace(log=_fake_log()),
+            db,
+            PipelineConfig(xml_enable_llm_verification=llm_on, resume_openai_batches=True),
+        ]
+        if managed:
+            args.append([FRESH])
+        asset = regular_ingest_xml_asset if managed else xml_asset
+        with (
+            patch(f"{module}.canonical_fresh_xml_build_queue_sql", side_effect=_BuildQueueReached),
+            patch(f"{module}.load_active_scope_for_job", return_value=[FRESH]),
+            patch(f"{module}.run_managed_stage", side_effect=_run_body),
+        ):
+            decorated_fn = getattr(asset.op.compute_fn, "decorated_fn")
+            try:
+                return decorated_fn(*args)
+            except _BuildQueueReached:
+                return "build queue reached"
+
+    def test_fresh_build_ignores_a_leftover_batch_with_the_setting_off(self) -> None:
+        for managed in (False, True):
+            with self.subTest(managed=managed):
+                self.assertEqual(self._fresh_build(managed=managed, llm_on=False), "build queue reached")
+
+    def test_only_the_unmanaged_fresh_build_defers_with_the_setting_on(self) -> None:
+        self.assertEqual(self._fresh_build(managed=False, llm_on=True), [])
+        self.assertEqual(self._fresh_build(managed=True, llm_on=True), "build queue reached")
 
 
 class _ScriptedClient:
