@@ -8,7 +8,7 @@ decide when a plan is exhausted.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any, cast
 
 from marshmallow import ValidationError
@@ -63,28 +63,64 @@ _FTS_RESULT_CACHE_ERROR_CODE = 128
 # common ones ("material adverse effect" matches ~16% of the corpus). The
 # date-ordered plan walks latest_sections_search in sort order and applies the
 # phrase REGEXP per row, so it stops early exactly when the phrase is common and
-# degrades when it is rare. Neither wins everywhere and the candidate count that
-# would let us choose up front can cost more than the query it optimizes. So the
-# first request for a filter signature counts candidates only up to a limit (see
-# word_frequency). With few, it uses the FULLTEXT plan. With more, it races the two:
-# try one under a short budget, fall back to the other, then remember the winner for
-# subsequent pages.
+# degrades when it is rare. Neither wins everywhere, so the two take turns. A count of
+# the candidates up to a limit decides how the turns go on after a first short scan
+# (see fetch_with_text_plan_race). A search remembers the plan that won.
 TEXT_PLAN_FULLTEXT = "fulltext_candidates"
 TEXT_PLAN_DATE_SCAN = "date_ordered_scan"
-# The date-ordered plan wins fast and loses slowly: when it suits the phrase it
-# answers in well under a second, and when it does not it grinds. A tight first
-# budget therefore cuts a wrong guess short, while the FULLTEXT fallback still
-# gets the room it needs for the rare phrases it is good at.
-_TEXT_PLAN_SHORT_ATTEMPT_SECONDS = 2
-# A cold buffer pool (just after a database restart) can make the date-ordered
-# page of a common phrase miss that first budget while still being cheap in page
-# reads. When the FULLTEXT plan then overflows its result cache -- the sign of a
-# common phrase -- the date-ordered plan gets one more, longer try. Kept well
-# under the full text budget: the request still holds a FULLTEXT slot. For the
-# same reason, all tries for one page end within the time of a short and a full one.
+# Most of the time of both plans is random reads from disk, a few for each row. The rows
+# that a cut try read stay in memory, so the next try of the same plan continues from
+# there, and short turns cost little. These times fit the speed of the production disk.
+#
+# The first turn is enough for common words if the newest sections are in memory.
+_FIRST_SCAN = (TEXT_PLAN_DATE_SCAN, 0.7)
+# Up to _CANDIDATE_LIMIT matches, the FULLTEXT plan is the better one. It uses the rows
+# that the count read.
+_FEW_CANDIDATES_TRIES = (
+    (TEXT_PLAN_FULLTEXT, TEXT_SEARCH_MAX_STATEMENT_SECONDS),
+    (TEXT_PLAN_DATE_SCAN, 2),
+)
+# With more, the better plan depends on how far the scan must read. For a short first
+# page of common words that is a few seconds from disk, so the scan gets more time. The
+# FULLTEXT plan then gets the time for about 3,000 matches.
+_SHORT_PAGE_ROWS = 11
+_SHORT_PAGE_TRIES = (
+    (TEXT_PLAN_DATE_SCAN, 2.5),
+    (TEXT_PLAN_FULLTEXT, 10.8),
+    (TEXT_PLAN_DATE_SCAN, 5),
+)
+# A larger page, or a later one without a remembered plan, makes the scan read further,
+# but costs the FULLTEXT plan about the same. It can need almost all the time, up to
+# about 4,500 matches.
+_LONG_PAGE_TRIES = (
+    (TEXT_PLAN_DATE_SCAN, 1.3),
+    (TEXT_PLAN_FULLTEXT, TEXT_SEARCH_MAX_STATEMENT_SECONDS),
+)
+# When the scan served an earlier page, it starts again and needs no count. A common
+# phrase can have too many candidates for the FULLTEXT plan on every page, so the scan
+# gets almost all the time.
+_REMEMBERED_SCAN_TRIES = (
+    (TEXT_PLAN_DATE_SCAN, TEXT_SEARCH_MAX_STATEMENT_SECONDS),
+    (TEXT_PLAN_FULLTEXT, 2),
+)
+# A search for terms has no such extra candidates. Each later page makes the scan read
+# further, but costs the FULLTEXT plan about the same.
+_REMEMBERED_SHORT_SCAN_TRIES = (
+    (TEXT_PLAN_DATE_SCAN, 2),
+    (TEXT_PLAN_FULLTEXT, TEXT_SEARCH_MAX_STATEMENT_SECONDS),
+)
+# In an order without an index, the scan reads every filtered section before its first
+# row. It can win only behind a narrow filter.
+_UNINDEXED_TRIES = (
+    (TEXT_PLAN_DATE_SCAN, 0.5),
+    (TEXT_PLAN_FULLTEXT, TEXT_SEARCH_MAX_STATEMENT_SECONDS),
+    (TEXT_PLAN_DATE_SCAN, 1.5),
+)
+# When the words overflow the FULLTEXT result cache, only the date order is left. It
+# gets one longer try. Kept well under the full text budget: the request still holds a
+# FULLTEXT slot. For the same reason, all tries for one page end in time.
 _TEXT_PLAN_COLD_RETRY_SECONDS = 8
-# The count of candidates before the race takes its time from the full one.
-_TEXT_PLAN_RACE_SECONDS = _TEXT_PLAN_SHORT_ATTEMPT_SECONDS + TEXT_SEARCH_MAX_STATEMENT_SECONDS
+_TEXT_PLAN_RACE_SECONDS = TEXT_SEARCH_MAX_STATEMENT_SECONDS + 2
 # What this budget really buys is latency, not safety: innodb_ft_result_cache_limit
 # already stops the phrases that threaten the server. Production measured 16.5s
 # average on search_sections at 15s -- the count spending the whole budget only to
@@ -93,18 +129,19 @@ _TEXT_PLAN_RACE_SECONDS = _TEXT_PLAN_SHORT_ATTEMPT_SECONDS + TEXT_SEARCH_MAX_STA
 # waits 17s for, so fail over quickly; phrases the host can still count in time
 # keep their exact total, and the count cache means it is paid once.
 _COUNT_BUDGET_SECONDS = 4
-# InnoDB finds the matches of MATCH in the index in well under a second, even for
-# common words. The slow part comes after it: one random read of a wide row for each
-# match. At about 1,000 reads a second, a count of more than some 3,000 sections ran
-# out of its 4 seconds. A count with a limit in a derived table stops those reads, so
-# it costs about a second for any words. A search with more candidates than the limit
-# gets no automatic total if the date-ordered plan served its page.
-_CANDIDATE_LIMIT = 1000
-_CANDIDATE_COUNT_SECONDS = 2
+# A count with a limit in a derived table stops the reads at the limit. 2,000 rows take
+# about 3 seconds from the production disk.
+_CANDIDATE_LIMIT = 2000
+_CANDIDATE_COUNT_SECONDS = 3
 FEW_CANDIDATES = "few"
 MANY_CANDIDATES = "many"
 # The words outgrow innodb_ft_result_cache_limit, so no query with MATCH can serve them.
 TOO_MANY_CANDIDATES = "too_many"
+# A term search within a clause family probes the filtered sections first, and counts them.
+_FILTERED_TERMS_TRIES = (
+    (TEXT_PLAN_DATE_SCAN, _COUNT_BUDGET_SECONDS),
+    (TEXT_PLAN_FULLTEXT, TEXT_SEARCH_MAX_STATEMENT_SECONDS),
+)
 _TEXT_PLAN_CACHE_TTL_SECONDS = 900.0
 _TEXT_PLAN_CACHE_MAX_KEYS = 512
 # Long enough to page through one search, short enough that one slow moment does
@@ -437,83 +474,66 @@ def fetch_with_text_plan_race(
 
     The alternate plan scans in sort order. For a term search within a clause
     family, it probes the text of filtered sections instead. Both plans select
-    the same IDs in the same order. ``frequency`` (see ``word_frequency``) says
-    which plan to start with when no winner is remembered.
+    the same IDs in the same order.
 
-    ``short_scan`` keeps the first try of the date-ordered plan short even if it
-    is the remembered winner. Each later page makes that plan read further, but
-    costs the FULLTEXT plan about the same.
+    ``frequency`` (see ``word_frequency``) divides the time between the plans after
+    a first short scan. Leave it out for a sort that no index serves: there the scan
+    cannot stop at the first full page.
+
+    ``short_scan`` keeps the scan short on later pages even if it served the first.
     """
-    # Keep the window count under the count budget, even if it previously
-    # won. The original page-only FULLTEXT query always gets its full budget.
-    if filtered_terms:
-        date_scan_query = date_scan_query.execution_options(max_statement_time=_COUNT_BUDGET_SECONDS)
-    started = time.monotonic()
     remembered = _remembered_text_plan(cache_key)
-    known = None if remembered is not None or frequency is None else frequency()
-    count_seconds = time.monotonic() - started
-    first_choice = TEXT_PLAN_FULLTEXT if known == FEW_CANDIDATES else remembered
-    ordered_plans: list[tuple[str, Any]] = [
-        (TEXT_PLAN_DATE_SCAN, date_scan_query),
-        (TEXT_PLAN_FULLTEXT, fulltext_query),
-    ]
-    if first_choice == TEXT_PLAN_FULLTEXT:
-        ordered_plans.reverse()
-    (first_plan, first_query), (second_plan, second_query) = ordered_plans
-
-    # A deeper page can exhaust the previous winner.
-    # Keep one full budget and one short budget across both attempts.
-    first_attempt = first_query
-    short_first = not filtered_terms and (
-        first_choice is None or (short_scan and first_choice == TEXT_PLAN_DATE_SCAN)
-    )
-    if short_first:
-        # Words that overflow the index leave only the date-ordered plan, so it gets
-        # the time of its short try and its retry at once.
-        seconds = _TEXT_PLAN_SHORT_ATTEMPT_SECONDS + (
-            _TEXT_PLAN_COLD_RETRY_SECONDS if known == TOO_MANY_CANDIDATES else 0
-        )
-        first_attempt = first_query.execution_options(max_statement_time=seconds)
-    try:
-        rows = cast(list[object], first_attempt.offset(offset).limit(limit).all())
-    except DatabaseError as exc:
-        if not is_text_plan_exhausted_error(exc) or known == TOO_MANY_CANDIDATES:
-            raise
-        # The abort leaves the session unusable; the fallback needs a clean one.
-        db.session.rollback()
-        first_cut_short = short_first and is_statement_timeout_error(exc)
+    undecided = False
+    tries: Sequence[tuple[str, float]]
+    if filtered_terms:
+        tries = _FILTERED_TERMS_TRIES[:: -1 if remembered == TEXT_PLAN_FULLTEXT else 1]
+    elif remembered == TEXT_PLAN_FULLTEXT:
+        # This plan costs about the same for each page, so as a winner it stays first.
+        tries = _FEW_CANDIDATES_TRIES
+    elif frequency is None:
+        tries = _UNINDEXED_TRIES
+    elif remembered == TEXT_PLAN_DATE_SCAN:
+        tries = _REMEMBERED_SHORT_SCAN_TRIES if short_scan else _REMEMBERED_SCAN_TRIES
     else:
-        if remembered is None:
-            _remember_text_plan(cache_key, first_plan)
-        return rows, first_query
+        tries, undecided = (_FIRST_SCAN,), True
+    queries = {TEXT_PLAN_DATE_SCAN: date_scan_query, TEXT_PLAN_FULLTEXT: fulltext_query}
+    started = time.monotonic()
 
-    second_attempt = second_query
-    if not filtered_terms and first_choice is not None and not short_first:
-        second_attempt = second_query.execution_options(max_statement_time=_TEXT_PLAN_SHORT_ATTEMPT_SECONDS)
-    elif known is not None:
-        # The count of candidates takes its time from this try, not from the slot.
-        second_attempt = second_query.execution_options(
-            max_statement_time=round(TEXT_SEARCH_MAX_STATEMENT_SECONDS - count_seconds, 1)
+    def seconds_left() -> float:
+        return round(started + _TEXT_PLAN_RACE_SECONDS - time.monotonic(), 1)
+
+    while True:
+        (plan, seconds), *tries = tries
+        query = queries[plan].execution_options(
+            max_statement_time=seconds if filtered_terms else min(seconds, seconds_left())
         )
-    try:
-        rows = cast(list[object], second_attempt.offset(offset).limit(limit).all())
-    except DatabaseError as exc:
-        # Only a cut-short date scan followed by a FULLTEXT result-cache
-        # overflow earns a retry: the overflow says the phrase is common, so
-        # its date-ordered page is cheap and was only slow from disk. A FULLTEXT
-        # timeout says nothing of the kind, and a retry would grind the table.
-        seconds_left = int(started + _TEXT_PLAN_RACE_SECONDS - time.monotonic())
-        if not (first_cut_short and is_fts_result_cache_error(exc)) or seconds_left < 1:
-            raise
-        db.session.rollback()
-    else:
-        _remember_text_plan(cache_key, second_plan)
-        return rows, second_query
-
-    # The pages this reads stay cached for the requests after it.
-    patient = first_query.execution_options(
-        max_statement_time=min(_TEXT_PLAN_COLD_RETRY_SECONDS, seconds_left)
-    )
-    rows = cast(list[object], patient.offset(offset).limit(limit).all())
-    _remember_text_plan(cache_key, first_plan)
-    return rows, first_query
+        try:
+            rows = cast(list[object], query.offset(offset).limit(limit).all())
+            break
+        except DatabaseError as exc:
+            overflowed = is_fts_result_cache_error(exc)
+            # A scan for words uses the index too, so the other plan would also overflow.
+            if not is_text_plan_exhausted_error(exc) or (
+                overflowed and plan == TEXT_PLAN_DATE_SCAN and not filtered_terms
+            ):
+                raise
+            # The abort leaves the session unusable; the next try needs a clean one.
+            db.session.rollback()
+            if undecided and frequency is not None:
+                undecided = False
+                known = frequency()
+                overflowed = known == TOO_MANY_CANDIDATES
+                if known == FEW_CANDIDATES:
+                    tries = _FEW_CANDIDATES_TRIES
+                elif offset + limit <= _SHORT_PAGE_ROWS:
+                    tries = _SHORT_PAGE_TRIES
+                else:
+                    tries = _LONG_PAGE_TRIES
+            if overflowed and not filtered_terms:
+                # The words are common, so their date-ordered page is only slow from disk.
+                tries = ((TEXT_PLAN_DATE_SCAN, _TEXT_PLAN_COLD_RETRY_SECONDS),)
+            if not tries or seconds_left() < 0.1:
+                raise
+    if plan != remembered:
+        _remember_text_plan(cache_key, plan)
+    return rows, queries[plan]

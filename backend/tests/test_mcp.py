@@ -4255,9 +4255,7 @@ class McpTests(McpFixtureCase):
 
     def test_a_text_search_says_that_headings_are_not_searched(self):
         def notes(**args: object) -> list[str]:
-            # SQLite has no MATCH. For common words, the date-ordered plan needs none.
-            with patch("backend.services.sections_service.word_frequency", return_value="many"):
-                payload = self._call_tool("search_sections", args).get_json()["result"]["structuredContent"]
+            payload = self._call_tool("search_sections", args).get_json()["result"]["structuredContent"]
             return [note for note in payload["interpretation"]["notes"] if "headings" in note]
 
         (note,) = notes(text_query="agreement")

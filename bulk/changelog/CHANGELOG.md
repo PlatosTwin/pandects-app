@@ -180,7 +180,7 @@ the MCP surface. Machine-readable version:
 
 - **API:** First-time keyword searches are faster, and searches for common words no longer get an automatic total.
 
-  This applies to GET /v1/sections, GET /v1/search/agreements and the MCP tool search_sections with text_query and the default count_mode=auto. If more than about 1,000 sections contain the words, total_count can be a lower bound (filtered_lower_bound), where some of these searches used to wait for an exact total or for an upper bound (fulltext_candidate_count). Rarer words still get an exact total. Use count_mode=exact to request a count. The results and their order are unchanged.
+  This applies to GET /v1/sections, GET /v1/search/agreements and the MCP tool search_sections with text_query and the default count_mode=auto. If the words are common, or if the search finds the page quickly by filing date, total_count is a lower bound (filtered_lower_bound), where some of these searches used to wait for an exact total. Rare words still get an exact total on most searches. Use count_mode=exact to request a count. Searches no longer return the upper bound fulltext_candidate_count. The results and their order are unchanged.
 
   A search for common words with text_match_mode=all_terms or any_terms on /v1/sections, sorted by year, can now return results where it used to time out with a 422.
 

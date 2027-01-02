@@ -23,7 +23,6 @@ from backend.services.agreements.metadata import (
     row_to_agreement_metadata,
 )
 from backend.services.text_search_plans import (
-    FEW_CANDIDATES,
     SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE,
     budgeted_page_total,
     build_section_text_candidate_expression,
@@ -477,8 +476,7 @@ def _agreement_results_for_ids(
 #   one's sections with the phrase REGEXP, stopping at the first hit. Fast exactly
 #   when the phrase is common, a full scan when it is rare.
 #
-# The first request for a filter signature counts the candidates up to a limit. It
-# starts with the FULLTEXT plan for a few and races the plans for more, and then
+# The first request for a filter signature gives the plans short turns and then
 # remembers the winner (see text_search_plans.fetch_with_text_plan_race).
 
 
@@ -613,11 +611,9 @@ def _search_agreements_by_text(
             ),
             offset=offset,
             limit=page_size + 1,
-            frequency=frequency,
+            frequency=frequency if parsed_args["sort_by"] == "year" else None,
         )
-        known_total_only = (
-            served_by is scan_query and count_mode == "auto" and frequency() != FEW_CANDIDATES
-        )
+        known_total_only = served_by is scan_query and count_mode == "auto"
     else:
         # all_terms/any_terms have no sort-ordered fallback plan, so a very common term
         # would hold a worker for the full text budget before failing. Give up sooner.
