@@ -16,9 +16,9 @@ import {
 import { UNLABELED_GROUP_IDS } from "@/lib/clause-type-index";
 import { cn } from "@/lib/utils";
 import { wrapTaxonomyId } from "./wrap-id";
+import { formatNumber } from "@/lib/format-utils";
 import {
   countNoun,
-  formatNodeCount,
   indexTaxonomyNodes,
   plainTextFromXml,
   sectionReaderHref,
@@ -158,7 +158,7 @@ export function TaxonomyNodePanel({
           ) : count === null ? (
             "Unavailable"
           ) : (
-            `${formatNodeCount(count)} ${countNoun(kind, count)}`
+            `${formatNumber(count)} ${countNoun(kind, count)}`
           )}
         </dd>
         <dt className="col-span-2 mt-2 text-muted-foreground">Standard ID</dt>
@@ -197,7 +197,7 @@ export function TaxonomyNodePanel({
                 {nodeLink(child.id, child.label)}
                 {counts ? (
                   <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                    {formatNodeCount(counts[child.id] ?? 0)}
+                    {formatNumber(counts[child.id] ?? 0)}
                   </span>
                 ) : null}
               </li>
