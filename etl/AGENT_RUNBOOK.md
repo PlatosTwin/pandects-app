@@ -341,7 +341,7 @@ EOF
 .venv/bin/python -m etl.agent refresh --apply
 ```
 
-`refresh` recomputes the gating flags, rebuilds the clause search rows (`latest_sections_search`) that differ from `agreements` and `sections`, and rebuilds the summary data. The dry run reports how many agreements have search rows that differ, and in which columns. The real run ends with exit code 1 if rows still differ after the rebuild, and `search_rows_left` names those agreements.
+`refresh` recomputes the gating flags, rebuilds the clause search rows (`latest_sections_search`) that differ from `agreements` and `sections`, and rebuilds the summary data. The dry run reports how many agreements have search rows that differ, and in which columns. The real run ends with exit code 1 if rows still differ after the rebuild, and `search_rows_left` names those agreements. It also ends with exit code 1 while a served agreement has an industry code that is not in the public catalog tables (`naics_sectors`, `naics_sub_sectors`). `unlisted_industry_codes` names each one: check the deal, set the right code with `etl.tools.row_fixes`, and run `refresh --apply` again.
 
 `refresh` does not compare the label table `latest_sections_search_standard_ids`; `taxonomy publish` and the `sections` step keep that one current.
 

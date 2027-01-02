@@ -18,10 +18,10 @@ from etl.domain.i_tx_metadata_offline import build_offline_tx_metadata_request_b
 from etl.domain.i_tx_metadata_schema import json_schema_transaction_metadata_web_search_only
 from etl.domain.i_tx_metadata_update_params import (
     _validate_date_str,  # pyright: ignore[reportPrivateUsage]
-    _validate_naics,  # pyright: ignore[reportPrivateUsage]
     build_tx_metadata_update_params,
     build_tx_metadata_update_params_web_search_only,
     build_web_search_runtime_metadata,
+    validate_naics,
 )
 
 
@@ -1238,20 +1238,20 @@ class TxMetadataDomainTests(unittest.TestCase):
                 self.assertEqual(full["deal_status"], expected)
 
     def test_field_validators_keep_their_messages(self) -> None:
-        self.assertIsNone(_validate_naics(None, field_name="target_industry"))
-        self.assertEqual(_validate_naics(" 523 ", field_name="target_industry"), "523")
+        self.assertIsNone(validate_naics(None, field_name="target_industry"))
+        self.assertEqual(validate_naics(" 523 ", field_name="target_industry"), "523")
         with self.assertRaisesRegex(TypeError, "^target_industry must be a string or null.$"):
-            _ = _validate_naics(52, field_name="target_industry")
+            _ = validate_naics(52, field_name="target_industry")
         with self.assertRaisesRegex(TypeError, "^target_industry must be a 2- or 3-digit NAICS code string or null.$"):
-            _ = _validate_naics("5231", field_name="target_industry")
+            _ = validate_naics("5231", field_name="target_industry")
 
     def test_an_industry_code_must_be_in_the_catalog(self) -> None:
         # NAICS 2022 codes, sector 92's other parts, and numbers that are no code.
         for code in ("513", "516", "459", "922", "283", "679", "38"):
             with self.subTest(code=code), self.assertRaisesRegex(TypeError, f"^acquirer_industry {code} is not a code"):
-                _ = _validate_naics(code, field_name="acquirer_industry")
+                _ = validate_naics(code, field_name="acquirer_industry")
         for code in ("511", "453", "92", "31"):
-            self.assertEqual(_validate_naics(code, field_name="acquirer_industry"), code)
+            self.assertEqual(validate_naics(code, field_name="acquirer_industry"), code)
 
     def test_field_validators_read_dates(self) -> None:
         self.assertIsNone(_validate_date_str(None, field_name="close_date"))

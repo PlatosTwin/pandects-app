@@ -176,7 +176,7 @@ def _cmd_status(args: argparse.Namespace) -> int:
 def _cmd_refresh(args: argparse.Namespace) -> int:
     """Table-wide gating flags, out-of-date search rows and summary data. The one command with no uuid scope."""
     from etl.domain.gating import apply_gating
-    from etl.utils.latest_sections_search import find_search_row_drift
+    from etl.utils.latest_sections_search import find_search_row_drift, find_unlisted_industry_codes
     from etl.utils.summary_data import refresh_summary_data
 
     runtime = build_runtime("refresh", env_file=args.env_file, quiet=args.quiet)
@@ -184,6 +184,7 @@ def _cmd_refresh(args: argparse.Namespace) -> int:
         _emit("PROGRESS refresh 0/3 dry_run=1")
         with runtime.db.get_engine().connect() as conn:
             drift = find_search_row_drift(conn, runtime.db.database)
+            unlisted = find_unlisted_industry_codes(conn, runtime.db.database)
         return finish(
             {
                 "command": "refresh",
@@ -191,6 +192,7 @@ def _cmd_refresh(args: argparse.Namespace) -> int:
                 "would_run": ["gating", "search_rows", "summary_data"],
                 "search_agreements_differ": len(drift),
                 "search_columns_differ": _count_columns(drift),
+                "unlisted_industry_codes": unlisted,
             },
             result_path=args.result,
             ok=True,
@@ -217,6 +219,8 @@ def _cmd_refresh(args: argparse.Namespace) -> int:
         _emit("PROGRESS refresh 2/3 search_rows")
         refresh_summary_data(None, runtime.db)
         _emit("PROGRESS refresh 3/3 summary_data")
+        with runtime.db.get_engine().connect() as conn:
+            unlisted = find_unlisted_industry_codes(conn, runtime.db.database)
     return finish(
         {
             "command": "refresh",
@@ -231,9 +235,10 @@ def _cmd_refresh(args: argparse.Namespace) -> int:
             "search_columns_differ": _count_columns(drift),
             "search_agreements_left": len(left),
             "search_rows_left": left,
+            "unlisted_industry_codes": unlisted,
         },
         result_path=args.result,
-        ok=not left,
+        ok=not left and not unlisted,
     )
 
 

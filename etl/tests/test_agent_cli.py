@@ -128,6 +128,7 @@ class OtherCommandTests(unittest.TestCase):
         with (
             patch.object(cli, "build_runtime", return_value=fake_runtime(conn)),
             patch("etl.utils.latest_sections_search.find_search_row_drift", return_value=drift),
+            patch("etl.utils.latest_sections_search.find_unlisted_industry_codes", return_value={"a-2": ["283"]}),
         ):
             code, out, _ = _main(["refresh"])
         self.assertEqual(code, cli.EXIT_OK)
@@ -136,6 +137,7 @@ class OtherCommandTests(unittest.TestCase):
         result = json.loads(out.split("RESULT ", 1)[1])
         self.assertEqual(result["search_agreements_differ"], 2)
         self.assertEqual(result["search_columns_differ"], {"announce_date": 2, "transaction_price_cash": 1})
+        self.assertEqual(result["unlisted_industry_codes"], {"a-2": ["283"]})
 
     def test_missing_database_settings_are_a_setup_error(self) -> None:
         with patch.object(cli, "build_runtime", side_effect=RuntimeError("Missing database settings: MARIADB_USER")):

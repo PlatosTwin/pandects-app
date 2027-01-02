@@ -35,6 +35,9 @@ logged and not put back. A trigger runs up to three times for each fix, because 
 proof above. The session runs in UTC: write a TIMESTAMP value in UTC, and expect UTC in
 a column that ON UPDATE sets.
 
+An industry code of an agreement must be in the public industry catalog, as in the
+deal-details review. `undo` puts back any old value.
+
 It does not take rows with binary or vector columns that would have to be logged,
 and it does not delete from a table whose foreign keys delete rows of other tables:
 those rows would be lost without a log. For a rewrite of a large part of a table,
@@ -57,6 +60,7 @@ from sqlalchemy.engine import Connection
 
 from etl.agent.review.base import REVIEW_LOG_TABLE, ReviewLog
 from etl.agent.runtime import writer_lock
+from etl.domain.i_tx_metadata_update_params import validate_naics
 from etl.utils.db_env import ETL_ENV_PATH, db_resource_from_env, load_env_file, validate_schema_name
 from etl.utils.schema_guards import assert_tables_exist
 
@@ -240,6 +244,12 @@ def check_fix(table: Table, fix: Fix) -> None:
             raise RowFixError(f"{where}: a fix cannot change the primary key")
         if logged & table.cascading_columns:
             raise RowFixError(f"{where}: this update also changes rows of other tables, which would not be logged")
+        if table.name == "agreements":
+            for column in sorted(logged & {"target_industry", "acquirer_industry"}):
+                try:
+                    _ = validate_naics(fix.values[column], field_name=column)
+                except TypeError as exc:
+                    raise RowFixError(f"{where}: {exc}") from exc
     unsupported = sorted(c for c in logged if table.types[c] in UNSUPPORTED_TYPES)
     if unsupported:
         raise RowFixError(f"{where}: cannot log these columns: {unsupported}")

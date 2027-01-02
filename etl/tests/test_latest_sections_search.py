@@ -32,6 +32,13 @@ class LatestSectionsSearchRefreshTests(unittest.TestCase):
     def setUp(self) -> None:
         self.engine = create_engine("sqlite+pysqlite:///:memory:")
         self.conn = self.engine.connect()
+        for ddl in (
+            "CREATE TABLE naics_sectors (sector_code INTEGER PRIMARY KEY)",
+            "CREATE TABLE naics_sub_sectors (sub_sector_code INTEGER PRIMARY KEY)",
+            "INSERT INTO naics_sectors VALUES (32), (51)",
+            "INSERT INTO naics_sub_sectors VALUES (325), (516)",
+        ):
+            _ = self.conn.execute(text(ddl))
         _ = self.conn.execute(
             text(
                 """
@@ -166,7 +173,7 @@ class LatestSectionsSearchRefreshTests(unittest.TestCase):
                 verified, url
             ) VALUES (
                 'a1', '2020-01-01', 'Target A', 'Acquirer A', 'cash',
-                'public', 'public', 'Target Counsel LLP', 'Acquirer Counsel LLP', 'tech', 'tech',
+                'public', 'public', 'Target Counsel LLP', 'Acquirer Counsel LLP', '51', '51',
                 'complete', 'friendly', 'merger', 'strategic', 0, 0,
                 1, 'http://example.com/a1'
             )
@@ -636,6 +643,24 @@ class LatestSectionsSearchRefreshTests(unittest.TestCase):
             code, result = self._run_refresh("--apply")
         self.assertEqual(code, cli.EXIT_FAILED)
         self.assertEqual(result["search_rows_left"], {"a1": ["purpose"]})
+
+    def test_refresh_command_fails_while_a_served_agreement_has_an_unlisted_industry_code(self) -> None:
+        assert self.conn is not None
+        codes = {"a1": ("283", "325"), "a2": ("51", "516"), "a3": ("737", None), "a4": (None, None)}
+        for agreement_uuid, (target, acquirer) in codes.items():
+            # a3 is not served, so its code is on no page.
+            self._add_agreement(agreement_uuid, xml_status="invalid" if agreement_uuid == "a3" else "verified")
+            _ = self.conn.execute(
+                text("UPDATE agreements SET target_industry = :t, acquirer_industry = :a WHERE agreement_uuid = :u"),
+                {"t": target, "a": acquirer, "u": agreement_uuid},
+            )
+        code, result = self._run_refresh("--apply")
+        self.assertEqual((code, result["unlisted_industry_codes"]), (cli.EXIT_FAILED, {"a1": ["283"]}))
+        self.assertEqual(result["search_rows_left"], {})
+
+        _ = self.conn.execute(text("UPDATE agreements SET target_industry = '325' WHERE agreement_uuid = 'a1'"))
+        code, result = self._run_refresh("--apply")
+        self.assertEqual((code, result["unlisted_industry_codes"]), (0, {}))
 
     def _announce_dates(self) -> list[str | None]:
         assert self.conn is not None
