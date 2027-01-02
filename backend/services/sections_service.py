@@ -29,7 +29,6 @@ from backend.services.search_counts import (
 )
 from backend.services.dumps import current_dump_version_token
 from backend.services.text_search_plans import (
-    FEW_CANDIDATES,
     PAGE_TOO_SLOW_MESSAGE,
     is_statement_timeout_error,
     SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE,
@@ -274,12 +273,6 @@ def _sections_interpretation_payload(
                 "There are too many matches to count in the time limit. The total is a lower bound. "
                 "Follow has_next to page through matches."
             )
-        elif count_method == "fulltext_candidate_count":
-            notes.append(
-                "The total is an upper bound. It counts the sections that contain the phrase's indexed "
-                "words in any order, so it can be far above the number of phrase matches. "
-                "Use count_mode=exact to count the phrase itself. That count can time out for a very common phrase."
-            )
         else:
             notes.append("Counts are approximate under the current mode; use count_mode=exact when pagination certainty matters.")
     elif count_method == "query_count":
@@ -302,7 +295,6 @@ class _SectionQueries(NamedTuple):
 
     page_query: Any
     alternate_query: Any
-    text_count_query: Any
     count_query: Any
     agreement_count_query: Any
     ineligible_uuids: tuple[str, ...]
@@ -418,7 +410,6 @@ def _section_id_query(
             alternate_query = apply_sort(base_query.filter(func.coalesce(match, 0)))
     else:
         candidate_query = base_query
-    text_count_query = candidate_query
 
     if phrase_mode:
         phrase_expression = build_section_text_phrase_expression(
@@ -458,7 +449,6 @@ def _section_id_query(
     return _SectionQueries(
         page_query=page_query,
         alternate_query=alternate_query,
-        text_count_query=text_count_query,
         count_query=count_query,
         agreement_count_query=agreement_count_query,
         ineligible_uuids=ineligible_uuids,
@@ -511,29 +501,16 @@ def _section_total_count(
             # word and then give this same bound.
             return page_end + 1, True, "filtered_lower_bound"
 
-    # For an empty page beyond the end, the offset is an upper bound. A count
-    # of broader phrase candidates can exceed it, so count actual matches.
-    use_candidates = queries.text_active and count_mode == "auto" and has_next
+    # For an empty page beyond the end, the offset is an upper bound, so count the matches.
     counted = budgeted_exact_count(
         deps.db,
         cached_exact_query_count=deps._cached_exact_query_count,
-        query=queries.text_count_query if use_candidates else queries.count_query,
-        cache_key=f"{count_cache_key}:fulltext-candidates" if use_candidates else count_cache_key,
+        query=queries.count_query,
+        cache_key=count_cache_key,
+        # A count that nobody asked for must not refuse a requested one when it times out.
+        failure_key=f"{count_cache_key}:automatic" if count_mode == "auto" else None,
     )
     if counted is not None:
-        if use_candidates and queries.phrase_mode:
-            # Only a few candidates get here. This reads the same pages again, which are
-            # now in memory.
-            phrase_total = budgeted_exact_count(
-                deps.db,
-                cached_exact_query_count=deps._cached_exact_query_count,
-                query=queries.count_query,
-                cache_key=count_cache_key,
-                failure_key=f"{count_cache_key}:phrase-recount",
-            )
-            if phrase_total is not None:
-                return phrase_total, False, "query_count"
-            return counted, True, "fulltext_candidate_count"
         return counted, False, "query_count"
 
     return (page_end + 1 if has_next else 0), True, "filtered_lower_bound"
@@ -678,7 +655,7 @@ def _select_section_page(
             fulltext_query=queries.page_query,
             date_scan_query=queries.alternate_query,
             filtered_terms=queries.filtered_terms,
-            frequency=None if queries.filtered_terms else frequency,
+            frequency=frequency if parsed_args["sort_by"] == "year" else None,
             short_scan=parsed_args["text_match_mode"] != "phrase",
             # The filtered term plan reads every match for its total in any order.
             cache_key=text_plan_cache_key(
@@ -687,8 +664,8 @@ def _select_section_page(
             offset=offset,
             limit=page_size + 1,
         )
-        if served_by is queries.alternate_query and parsed_args["count_mode"] == "auto":
-            countable = frequency() == FEW_CANDIDATES
+        # The date order wins for common words, and a count of those runs out of time.
+        countable = served_by is not queries.alternate_query or parsed_args["count_mode"] == "exact"
     else:
         page_query = queries.page_query.execution_options(max_statement_time=TEXT_SEARCH_MAX_STATEMENT_SECONDS)
         page_rows = cast(list[object], page_query.offset(offset).limit(page_size + 1).all())
