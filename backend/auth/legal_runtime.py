@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
 from datetime import datetime
 from typing import cast
 from urllib.parse import unquote
@@ -33,10 +32,6 @@ _LEGAL_DOCS: dict[str, dict[str, str]] = {
         "sha256": "fa26c2cc00d31f7385f2ff40a75e9a1bce7c7e0b2b646f8db1884d6e239ff954",
     },
 }
-
-
-def auth_enumeration_delay(*, sleeper: Callable[[], None]) -> None:
-    sleeper()
 
 
 def require_legal_acceptance(data: dict[str, object]) -> datetime:

@@ -35,8 +35,6 @@ from backend.services.transaction_chart_schema import validate_chart
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BRIEF_PATH = REPO_ROOT / "backend" / "transaction_charts" / "BRIEF.md"
-FORMAT_PATH = REPO_ROOT / "backend" / "transaction_charts" / "CHART_FORMAT.md"
-EXAMPLES_DIR = REPO_ROOT / "backend" / "transaction_charts" / "examples"
 BRIEF_VERSION = "2026-12-13"
 
 MAX_PACKET_CHARS = 160_000

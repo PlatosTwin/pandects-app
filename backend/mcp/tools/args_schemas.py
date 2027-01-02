@@ -141,10 +141,6 @@ class McpAgreementTrendsArgsSchema(Schema):
     )
 
 
-class McpAgreementIdentifierSchema(Schema):
-    agreement_uuid = ma_fields.Str(required=True)
-
-
 class McpSectionArgsSchema(Schema):
     section_uuid = ma_fields.Str(required=True)
 

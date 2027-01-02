@@ -22,11 +22,6 @@ def _merge_schema_instances(*schemas: Schema) -> Schema:
     return cast(Schema, merged_type())
 
 
-def _schema_from_fields(name: str, field_map: Mapping[str, ma_fields.Field[Any]]) -> Schema:
-    schema_type = Schema.from_dict(dict(field_map), name=name)
-    return cast(Schema, schema_type())
-
-
 def _array_schema_for_filter(field_name: str) -> dict[str, object]:
     item_type = "integer" if field_name == "year" else "string"
     return {"type": "array", "items": {"type": item_type}}

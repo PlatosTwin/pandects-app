@@ -191,7 +191,6 @@ from backend.auth.session_runtime import (
     set_csrf_cookie as _set_csrf_cookie,
 )
 from backend.services.agreements.reads import get_agreement_row
-from backend.services import search_counts as _search_counts
 from backend.services.search_counts import cached_exact_query_count as _cached_exact_query_count
 from backend.services import dumps as _dumps
 from backend.services import notifications as _notifications
@@ -238,9 +237,6 @@ _send_password_changed_email = _notifications.send_password_changed_email
 _send_sign_in_method_added_email = _notifications.send_sign_in_method_added_email
 _send_flag_notification_email = _notifications.send_flag_notification_email
 _is_agreement_section_eligible = _notifications.is_agreement_section_eligible
-
-# backend/tests/test_mcp.py clears this between tests.
-_search_count_cache = _search_counts.search_count_store
 
 R2_BUCKET_NAME = _dumps.R2_BUCKET_NAME
 PUBLIC_BULK_BASE_URL = _dumps.PUBLIC_BULK_BASE_URL
