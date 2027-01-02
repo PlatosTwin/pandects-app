@@ -234,7 +234,7 @@ def _to_float_or_none(v: Any) -> float | None:
     raise TypeError("Price component must be a number or null.")
 
 
-def _validate_naics(code: object | None, *, field_name: str) -> str | None:
+def validate_naics(code: object | None, *, field_name: str) -> str | None:
     if code is None:
         return None
     if not isinstance(code, str):
@@ -451,10 +451,10 @@ def build_tx_metadata_update_params(
 
     sources_obj, notes, cited_fields = _cited_fields(tx_metadata_obj)
 
-    target_industry = _validate_naics(
+    target_industry = validate_naics(
         tx_metadata_obj.get("target_industry"), field_name="target_industry"
     )
-    acquirer_industry = _validate_naics(
+    acquirer_industry = validate_naics(
         tx_metadata_obj.get("acquirer_industry"), field_name="acquirer_industry"
     )
 

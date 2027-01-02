@@ -188,6 +188,43 @@ def refresh_latest_sections_search(
     return int(result.rowcount or 0)
 
 
+def find_unlisted_industry_codes(conn: Connection, schema: str) -> dict[str, list[str]]:
+    """Agreements with search rows whose industry code is not in the public catalog tables.
+
+    Maps each agreement uuid to those codes. The site has no name for such a code, and a
+    filter on the right industry misses the agreement.
+    """
+    catalog = {
+        str(code)
+        for code in conn.execute(
+            text(
+                f"""
+                SELECT sector_code FROM {qualified_table(schema, "naics_sectors")}
+                UNION
+                SELECT sub_sector_code FROM {qualified_table(schema, "naics_sub_sectors")}
+                """
+            )
+        ).scalars()
+    }
+    rows = conn.execute(
+        text(
+            f"""
+            SELECT a.agreement_uuid, a.target_industry, a.acquirer_industry
+            FROM {qualified_table(schema, "agreements")} a
+            WHERE (a.target_industry IS NOT NULL OR a.acquirer_industry IS NOT NULL)
+              AND EXISTS (
+                SELECT 1 FROM {qualified_table(schema, "latest_sections_search")} l
+                WHERE l.agreement_uuid = a.agreement_uuid
+              )
+            """
+        )
+    )
+    unlisted = {
+        str(uuid): sorted({str(code) for code in codes if code is not None} - catalog) for uuid, *codes in rows
+    }
+    return {uuid: codes for uuid, codes in sorted(unlisted.items()) if codes}
+
+
 def find_search_row_drift(conn: Connection, schema: str) -> dict[str, list[str]]:
     """Agreements whose search rows differ from what a refresh would write now.
 

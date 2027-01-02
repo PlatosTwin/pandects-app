@@ -114,21 +114,21 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
 
         with (
             patch("etl.defs.d_ai_repair_asset.assert_tables_exist"),
-            patch("etl.defs.d_ai_repair_asset._fetch_candidates", return_value=candidates),
-            patch("etl.defs.d_ai_repair_asset._fetch_source_verdict_candidates", return_value=[]),
+            patch("etl.defs.d_ai_repair_asset.fetch_candidates", return_value=candidates),
+            patch("etl.defs.d_ai_repair_asset.fetch_source_verdict_candidates", return_value=[]),
             patch(
-                "etl.defs.d_ai_repair_asset._fetch_candidate_page_reason_codes",
+                "etl.defs.d_ai_repair_asset.fetch_candidate_page_reason_codes",
                 return_value={
                     "page-gap": {"section_non_sequential"},
                     "page-mixed": {"section_non_sequential", "section_article_mismatch"},
                 },
             ),
             patch(
-                "etl.defs.d_ai_repair_asset._fetch_latest_xml_text_by_agreement",
+                "etl.defs.d_ai_repair_asset.fetch_latest_xml_text_by_agreement",
                 return_value={"agreement-1": "<document />"},
             ),
             patch(
-                "etl.defs.d_ai_repair_asset._build_toc_context_for_page",
+                "etl.defs.d_ai_repair_asset.build_toc_context_for_page",
                 return_value="Article 5 TOC section numbering: 5.20, 5.21, 5.22, 5.23",
             ) as build_toc_context,
             patch("etl.defs.d_ai_repair_asset.build_jsonl_lines_for_page", side_effect=_fake_build_jsonl_lines_for_page),
@@ -207,17 +207,17 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
 
         with (
             patch("etl.defs.d_ai_repair_asset.assert_tables_exist"),
-            patch("etl.defs.d_ai_repair_asset._fetch_candidates", return_value=candidates),
-            patch("etl.defs.d_ai_repair_asset._fetch_source_verdict_candidates", return_value=[]),
+            patch("etl.defs.d_ai_repair_asset.fetch_candidates", return_value=candidates),
+            patch("etl.defs.d_ai_repair_asset.fetch_source_verdict_candidates", return_value=[]),
             patch(
-                "etl.defs.d_ai_repair_asset._fetch_candidate_page_reason_codes",
+                "etl.defs.d_ai_repair_asset.fetch_candidate_page_reason_codes",
                 return_value={"page-gap": {"section_non_sequential"}},
             ),
             patch(
-                "etl.defs.d_ai_repair_asset._fetch_latest_xml_text_by_agreement",
+                "etl.defs.d_ai_repair_asset.fetch_latest_xml_text_by_agreement",
                 return_value={"agreement-1": "<document />"},
             ),
-            patch("etl.defs.d_ai_repair_asset._build_toc_context_for_page", return_value=None),
+            patch("etl.defs.d_ai_repair_asset.build_toc_context_for_page", return_value=None),
             patch("etl.defs.d_ai_repair_asset.build_jsonl_lines_for_page", side_effect=_fake_build_jsonl_lines_for_page),
             patch("etl.defs.d_ai_repair_asset._oai_client", return_value=fake_client),
             patch("etl.defs.d_ai_repair_asset._insert_batch_row"),
@@ -266,7 +266,7 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
                 "etl.defs.d_ai_repair_asset._fetch_batch_agreement_uuids",
                 return_value=["agreement-old"],
             ) as fetch_batch_agreements,
-            patch("etl.defs.d_ai_repair_asset._fetch_candidates") as fetch_candidates,
+            patch("etl.defs.d_ai_repair_asset.fetch_candidates") as fetch_candidates,
         ):
             enqueue_fn = getattr(ai_repair_enqueue_asset.op.compute_fn, "decorated_fn")
             result = enqueue_fn(
@@ -321,7 +321,7 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
                 "etl.defs.d_ai_repair_asset._fetch_batch_agreement_uuids",
                 return_value=["agreement-1"],
             ) as fetch_batch_agreements,
-            patch("etl.defs.d_ai_repair_asset._fetch_candidates") as fetch_candidates,
+            patch("etl.defs.d_ai_repair_asset.fetch_candidates") as fetch_candidates,
         ):
             enqueue_fn = getattr(regular_ingest_ai_repair_enqueue_asset.op.compute_fn, "decorated_fn")
             result = enqueue_fn(
@@ -366,7 +366,7 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
                 side_effect=AssertionError("empty scoped run should not inspect repair batches"),
             ),
             patch(
-                "etl.defs.d_ai_repair_asset._fetch_candidates",
+                "etl.defs.d_ai_repair_asset.fetch_candidates",
                 side_effect=AssertionError("empty scoped run should not select repair candidates"),
             ),
         ):
@@ -400,10 +400,10 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
         with (
             patch("etl.defs.d_ai_repair_asset.assert_tables_exist"),
             patch(
-                "etl.defs.d_ai_repair_asset._fetch_candidates",
+                "etl.defs.d_ai_repair_asset.fetch_candidates",
                 return_value=[],
             ) as fetch_candidates,
-            patch("etl.defs.d_ai_repair_asset._fetch_source_verdict_candidates", return_value=[]),
+            patch("etl.defs.d_ai_repair_asset.fetch_source_verdict_candidates", return_value=[]),
         ):
             result = _enqueue_ai_repair_for_agreements(
                 cast(AssetExecutionContext, cast(object, context)),
@@ -643,11 +643,11 @@ def _run_scoped_enqueue(db: _TransactionalDB, client: _FakeOpenAI) -> list[str]:
     )
     with (
         patch("etl.defs.d_ai_repair_asset.assert_tables_exist"),
-        patch("etl.defs.d_ai_repair_asset._fetch_candidates", side_effect=_fake_fetch_candidates),
-        patch("etl.defs.d_ai_repair_asset._fetch_source_verdict_candidates", return_value=[]),
+        patch("etl.defs.d_ai_repair_asset.fetch_candidates", side_effect=_fake_fetch_candidates),
+        patch("etl.defs.d_ai_repair_asset.fetch_source_verdict_candidates", return_value=[]),
         patch("etl.defs.d_ai_repair_asset._fetch_open_ai_repair_batch", side_effect=_fake_fetch_open_batch),
-        patch("etl.defs.d_ai_repair_asset._fetch_candidate_page_reason_codes", return_value={}),
-        patch("etl.defs.d_ai_repair_asset._fetch_latest_xml_text_by_agreement", return_value={}),
+        patch("etl.defs.d_ai_repair_asset.fetch_candidate_page_reason_codes", return_value={}),
+        patch("etl.defs.d_ai_repair_asset.fetch_latest_xml_text_by_agreement", return_value={}),
         patch("etl.defs.d_ai_repair_asset.build_jsonl_lines_for_page", side_effect=_fake_build_lines),
         patch("etl.defs.d_ai_repair_asset._oai_client", return_value=client),
         patch("etl.defs.d_ai_repair_asset._insert_batch_row", side_effect=_fake_insert_batch_row),
@@ -788,10 +788,10 @@ class AIRepairEnqueueCommitTests(unittest.TestCase):
         db = _TransactionalDB()
         with (
             patch("etl.defs.d_ai_repair_asset.assert_tables_exist"),
-            patch("etl.defs.d_ai_repair_asset._fetch_candidates", return_value=_CANDIDATES),
-            patch("etl.defs.d_ai_repair_asset._fetch_source_verdict_candidates", return_value=[]),
-            patch("etl.defs.d_ai_repair_asset._fetch_candidate_page_reason_codes", return_value={}),
-            patch("etl.defs.d_ai_repair_asset._fetch_latest_xml_text_by_agreement", return_value={}),
+            patch("etl.defs.d_ai_repair_asset.fetch_candidates", return_value=_CANDIDATES),
+            patch("etl.defs.d_ai_repair_asset.fetch_source_verdict_candidates", return_value=[]),
+            patch("etl.defs.d_ai_repair_asset.fetch_candidate_page_reason_codes", return_value={}),
+            patch("etl.defs.d_ai_repair_asset.fetch_latest_xml_text_by_agreement", return_value={}),
             patch("etl.defs.d_ai_repair_asset.build_jsonl_lines_for_page", side_effect=_fake_build_lines),
             patch("etl.defs.d_ai_repair_asset._oai_client", return_value=client),
             patch("etl.defs.d_ai_repair_asset._insert_batch_row"),

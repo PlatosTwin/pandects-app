@@ -72,6 +72,7 @@ def canonical_components_cte_sql(schema: str) -> str:
             version,
             created_date,
             status,
+            status_source,
             status_reason_code,
             ai_repair_attempted
         FROM {xml_table}
@@ -142,6 +143,10 @@ def canonical_components_cte_sql(schema: str) -> str:
             END AS has_latest_xml,
             xl.version AS latest_xml_version,
             xl.status AS latest_xml_status,
+            CASE
+                WHEN xl.status = 'invalid' AND xl.status_source = 'manual' THEN 1
+                ELSE 0
+            END AS latest_xml_is_retired,
             xl.status_reason_code AS latest_xml_reason_code,
             COALESCE(xl.ai_repair_attempted, 0) AS latest_xml_ai_repair_attempted,
             xl.created_date AS latest_xml_created_date,
@@ -310,6 +315,7 @@ def canonical_fresh_xml_build_queue_sql(schema: str, *, scoped: bool = False) ->
     FROM state_components
     WHERE body_page_count > 0
       AND tagged_body_page_count = body_page_count
+      AND latest_xml_is_retired = 0
       {scoped_clause}
       AND (
             has_latest_xml = 0
@@ -372,6 +378,7 @@ def canonical_post_repair_build_queue_sql(schema: str, *, scoped: bool = False) 
     FROM state_components
     WHERE has_latest_xml = 1
       AND latest_xml_status = 'invalid'
+      AND latest_xml_is_retired = 0
       AND latest_xml_ai_repair_attempted = 1
       AND body_page_count > 0
       AND tagged_body_page_count = body_page_count
@@ -470,6 +477,7 @@ def canonical_ai_repair_enqueue_queue_sql(schema: str, *, scoped: bool = False) 
         AND x.status = 'invalid'
         {scoped_clause}
         AND latest_xml_status = 'invalid'
+        AND s.latest_xml_is_retired = 0
         AND s.has_stale_body_tags = 0
         AND (
             (

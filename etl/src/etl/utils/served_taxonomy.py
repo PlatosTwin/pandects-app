@@ -21,6 +21,10 @@ such a section to its safe match among the new rows, before the stale row is
 deleted. With no safe match the new section has no labels until the agreement
 is labeled again; `status` lists the agreement as owed labels in both cases.
 
+The uuid of an article's own text has no order number, so it can come to name
+another article with the same heading. `move_labels_of_reused_article_uuids`
+handles those rows before the upsert overwrites the old text.
+
 The callers own the transaction. TEMPORARY tables do not end it.
 """
 
@@ -610,6 +614,85 @@ def plan_label_carry_over(stale: Sequence[SectionLabelRow], new: Sequence[Sectio
             pairs.append((row, candidate, "order_and_body"))
 
     return [LabelCarry(s, n, rule) for s, n, rule in pairs if s.has_label and not n.has_label]
+
+
+def move_labels_of_reused_article_uuids(
+    conn: Connection, schema: str, staged: Sequence[Mapping[str, object]]
+) -> tuple[int, int]:
+    """Keep the labels of an article's own text with that text when articles share a heading.
+
+    Articles with the same heading once shared one uuid, whose row held the last
+    article's text. The uuid now names the first article. Call it before
+    `upsert_sections`, while the old text is still stored. The labels move to the
+    one new row with the same heading and nearly the same body. If there is no
+    such row, the heading repeats and the uuid now names an article in another
+    position, they are deleted. Returns the number of article rows whose labels
+    moved and the number whose labels were deleted.
+    """
+    headings: dict[tuple[object, object], list[Mapping[str, object]]] = defaultdict(list)
+    for row in staged:
+        headings[(row["agreement_uuid"], row["article_title_normed"])].append(row)
+    # Only the row of an article's own text has no section order.
+    stored = conn.execute(
+        _for_agreements(
+            f"""
+            SELECT s.agreement_uuid, s.section_uuid, s.article_title_normed, s.article_order, s.xml_content
+            FROM {schema}.sections s
+            WHERE s.agreement_uuid IN :auuids
+              AND s.section_order IS NULL
+              AND EXISTS (
+                  SELECT 1 FROM {schema}.section_taxonomy_labels l
+                  WHERE l.section_uuid = s.section_uuid
+              )
+            """
+        ),
+        _scope([str(row["agreement_uuid"]) for row in staged]),
+    ).mappings().fetchall()
+    labeled = {str(row["section_uuid"]) for row in stored}
+    moved = deleted = 0
+    for old in stored:
+        rows = headings[(old["agreement_uuid"], old["article_title_normed"])]
+        same_body = {
+            str(r["section_uuid"])
+            for r in rows
+            if r["section_order"] is None
+            and body_similarity(str(old["xml_content"] or ""), str(r["xml_content"])) >= BODY_MATCH_MIN_RATIO
+        }
+        old_uuid = str(old["section_uuid"])
+        if old_uuid in same_body:
+            continue
+        params = {"agreement_uuid": old["agreement_uuid"], "old_uuid": old_uuid}
+        targets = same_body - labeled
+        if len(targets) == 1:
+            (new_uuid,) = targets
+            _ = conn.execute(
+                text(
+                    f"""
+                    UPDATE {schema}.section_taxonomy_labels
+                    SET section_uuid = :new_uuid
+                    WHERE agreement_uuid = :agreement_uuid
+                      AND section_uuid = :old_uuid
+                    """
+                ),
+                {**params, "new_uuid": new_uuid},
+            )
+            labeled.add(new_uuid)
+            moved += 1
+        elif len({r["article_order"] for r in rows}) > 1 and any(
+            r["section_uuid"] == old_uuid and r["article_order"] != old["article_order"] for r in rows
+        ):
+            _ = conn.execute(
+                text(
+                    f"""
+                    DELETE FROM {schema}.section_taxonomy_labels
+                    WHERE agreement_uuid = :agreement_uuid
+                      AND section_uuid = :old_uuid
+                    """
+                ),
+                params,
+            )
+            deleted += 1
+    return moved, deleted
 
 
 def move_labels_to_rebuilt_sections(conn: Connection, schema: str, agreement_versions: Mapping[str, int]) -> int:

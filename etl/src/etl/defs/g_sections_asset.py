@@ -31,6 +31,7 @@ from etl.utils.notices_sections import taxonomy_label_tables_present
 from etl.utils.pipeline_state_sql import canonical_fresh_sections_queue_sql
 from etl.utils.section_text_search import refresh_section_text_search
 from etl.utils.served_taxonomy import (
+    move_labels_of_reused_article_uuids,
     move_labels_to_rebuilt_sections,
     refresh_section_standard_ids,
     refresh_tax_clauses,
@@ -176,9 +177,13 @@ def _run_sections_for_agreements(
                 processed_agreement_uuids.append(agr_uuid)
 
             if staged:
+                has_labels = taxonomy_label_tables_present(conn, db.database)
+                # Before the upsert: it overwrites the text that the labels describe.
+                article_labels_moved, article_labels_deleted = (
+                    move_labels_of_reused_article_uuids(conn, db.database, staged) if has_labels else (0, 0)
+                )
                 upsert_sections(staged, db.database, conn)
                 agreement_versions = {str(s["agreement_uuid"]): cast(int, s["xml_version"]) for s in staged}
-                has_labels = taxonomy_label_tables_present(conn, db.database)
                 # Before the stale delete: a section whose uuid changed keeps its taxonomy labels.
                 labels_moved = (
                     move_labels_to_rebuilt_sections(conn, db.database, agreement_versions) if has_labels else 0
@@ -192,12 +197,15 @@ def _run_sections_for_agreements(
                     xml_labeled = refresh_xml_standard_ids(conn, db.database, rebuilt)
                 context.log.info(
                     "%s: upserted %s sections from %s agreements (deleted %s stale sections; "
-                    + "moved the taxonomy labels of %s renamed sections; wrote standardId in %s XMLs)",
+                    + "moved the taxonomy labels of %s renamed sections; of articles with a repeated heading, "
+                    + "moved %s and deleted %s; wrote standardId in %s XMLs)",
                     log_prefix,
                     len(staged),
                     len(rows),
                     stale_deleted,
                     labels_moved,
+                    article_labels_moved,
+                    article_labels_deleted,
                     xml_labeled,
                 )
             if rows:

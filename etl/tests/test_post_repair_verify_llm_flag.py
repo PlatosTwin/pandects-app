@@ -1,4 +1,4 @@
-"""Post-repair XML verification honors xml_enable_llm_verification, as the fresh path does."""
+"""XML builds and post-repair verification honor xml_enable_llm_verification."""
 # pyright: reportAny=false, reportPrivateUsage=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
 
 from __future__ import annotations
@@ -7,6 +7,7 @@ import json
 import sqlite3
 import unittest
 import xml.etree.ElementTree as ET
+from collections.abc import Callable
 from contextlib import ExitStack
 from types import SimpleNamespace
 from typing import cast
@@ -17,6 +18,7 @@ from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.pool import StaticPool
 
+from etl.defs.f_xml_asset import regular_ingest_xml_asset, xml_asset
 from etl.defs.f_xml_repair_cycle_asset import (
     ingestion_cleanup_a_post_repair_verify_xml_asset,
     post_repair_build_xml_asset,
@@ -353,9 +355,52 @@ class LeftoverVerifyBatchTests(unittest.TestCase):
     def test_unmanaged_build_still_defers_on_a_leftover_repair_batch_with_the_setting_on(self) -> None:
         self.assertEqual(self._build(llm_on=True), ([], 0))
 
+    def _fresh_build(self, *, managed: bool, llm_on: bool) -> object:
+        engine = _engine()
+        _add_batch(engine, "batch-leftover", scope="default", key="abc123")
+        db = SimpleNamespace(database="pdx", get_engine=lambda: engine)
+        module = "etl.defs.f_xml_asset"
+
+        class _BuildQueueReached(Exception):
+            pass
+
+        def _run_body(*, body: Callable[[], object], **_kwargs: object) -> object:
+            return body()
+
+        args: list[object] = [
+            SimpleNamespace(log=_fake_log()),
+            db,
+            PipelineConfig(xml_enable_llm_verification=llm_on, resume_openai_batches=True),
+        ]
+        if managed:
+            args.append([FRESH])
+        asset = regular_ingest_xml_asset if managed else xml_asset
+        with (
+            patch(f"{module}.canonical_fresh_xml_build_queue_sql", side_effect=_BuildQueueReached),
+            patch(f"{module}.load_active_scope_for_job", return_value=[FRESH]),
+            patch(f"{module}.run_managed_stage", side_effect=_run_body),
+        ):
+            decorated_fn = getattr(asset.op.compute_fn, "decorated_fn")
+            try:
+                return decorated_fn(*args)
+            except _BuildQueueReached:
+                return "build queue reached"
+
+    def test_fresh_build_ignores_a_leftover_batch_with_the_setting_off(self) -> None:
+        for managed in (False, True):
+            with self.subTest(managed=managed):
+                self.assertEqual(self._fresh_build(managed=managed, llm_on=False), "build queue reached")
+
+    def test_only_the_unmanaged_fresh_build_defers_with_the_setting_on(self) -> None:
+        self.assertEqual(self._fresh_build(managed=False, llm_on=True), [])
+        self.assertEqual(self._fresh_build(managed=True, llm_on=True), "build queue reached")
+
 
 class _ScriptedClient:
-    """Fake OpenAI client: one batch that ends with a chosen status."""
+    """Fake OpenAI client: one batch that ends with a chosen status.
+
+    An expired batch still has the answers of its finished requests.
+    """
 
     def __init__(self, final_status: str) -> None:
         self.final_status = final_status
@@ -375,12 +420,12 @@ class _ScriptedClient:
         return SimpleNamespace(id="batch-new", status="validating")
 
     def _retrieve(self, batch_id: str) -> SimpleNamespace:
-        completed = self.final_status == "completed"
+        has_output = self.final_status in ("completed", "expired")
         return SimpleNamespace(
             id=batch_id,
             status=self.final_status,
             input_file_id="file-in",
-            output_file_id="file-out" if completed else None,
+            output_file_id="file-out" if has_output else None,
             error_file_id=None,
             request_counts=None,
         )
@@ -417,6 +462,9 @@ def _everything_fails(_root: ET.Element) -> list[SimpleNamespace]:
 class ManagedRepairVerifyStageMarkTests(unittest.TestCase):
     """The managed repair verify stage is marked only when this run decided its rows."""
 
+    engine: Engine
+    mark_pulled: MagicMock
+
     def _run(
         self,
         *,
@@ -425,7 +473,7 @@ class ManagedRepairVerifyStageMarkTests(unittest.TestCase):
         resume_matching: bool = False,
         all_rows_fail: bool = False,
     ) -> tuple[list[dict[str, object]], _ScriptedClient]:
-        engine = _engine()
+        engine = self.engine = _engine()
         db = SimpleNamespace(database="pdx", get_engine=lambda: engine)
         client = _ScriptedClient(final_status)
         module = "etl.defs.f_xml_repair_cycle_asset"
@@ -447,7 +495,7 @@ class ManagedRepairVerifyStageMarkTests(unittest.TestCase):
             )
             # sqlite has no ON DUPLICATE KEY; the batch table rows are not under test here.
             _ = stack.enter_context(patch("etl.defs.f_xml_asset._upsert_xml_verify_batch_row"))
-            _ = stack.enter_context(patch("etl.defs.f_xml_asset._mark_xml_verify_batch_pulled"))
+            self.mark_pulled = stack.enter_context(patch("etl.defs.f_xml_asset._mark_xml_verify_batch_pulled"))
             _ = stack.enter_context(patch(f"{module}.should_skip_managed_stage", return_value=(False, None)))
             _ = stack.enter_context(patch(f"{module}.load_active_scope_for_job", return_value=SCOPE))
             _ = stack.enter_context(patch(f"{module}.load_active_logical_run", return_value=None))
@@ -465,6 +513,16 @@ class ManagedRepairVerifyStageMarkTests(unittest.TestCase):
         marks, client = self._run(llm_on=True, final_status="failed")
         self.assertEqual(client.uploads, 1)
         self.assertEqual(marks, [])
+        self.assertIsNone(_xml_rows(self.engine)[PASSES][0])
+        self.assertEqual(self.mark_pulled.call_count, 1)
+
+    def test_an_expired_batch_applies_its_finished_answers_and_leaves_the_stage_open(self) -> None:
+        for resume_matching in (False, True):
+            with self.subTest(resume_matching=resume_matching):
+                marks, _ = self._run(llm_on=True, final_status="expired", resume_matching=resume_matching)
+                self.assertEqual(_xml_rows(self.engine)[PASSES][0], "verified")
+                self.assertEqual(self.mark_pulled.call_count, 1)
+                self.assertEqual(marks, [])
 
     def test_a_resumed_matching_batch_leaves_the_stage_open(self) -> None:
         marks, client = self._run(llm_on=True, resume_matching=True)

@@ -11,7 +11,6 @@ from etl.domain.f_xml import get_uuid
 from etl.domain.dedupe_signatures import (
     CoverIdentity,
     DocumentSignature,
-    compute_content_fingerprint,
     compute_document_signature,
     extract_cover_identity,
 )
@@ -89,14 +88,6 @@ class StagingFetchSettings:
         return SecRateLimiter(self.rate_limit_max_requests, self.rate_limit_window_seconds)
 
 
-@dataclass(frozen=True)
-class ExhibitSignature:
-    page_count: int
-    auto_status_verified: bool
-    content_fingerprint: str
-    minhash: MinHash
-
-
 # MinHash parameters for near-duplicate detection
 _MINHASH_NUM_PERM = 128  # Number of permutations (higher = more accurate, slower)
 _MINHASH_SHINGLE_SIZE = 5  # Size of word shingles
@@ -138,15 +129,6 @@ def compute_minhash(rendered_text: str) -> MinHash:
     return mh
 
 
-def _compute_content_fingerprint(rendered_text: str) -> str:
-    """Compute a stable fingerprint for exact duplicate detection.
-
-    Delegates to dedupe_signatures.compute_content_fingerprint (kept as a
-    module-level name for the legacy ExhibitSignature path and tests).
-    """
-    return compute_content_fingerprint(rendered_text)
-
-
 def fetch_document_signature(
     exhibit_url: str, *, user_agent: str | None = None, limiter: SecRateLimiter | None = None
 ) -> tuple[DocumentSignature, CoverIdentity] | None:
@@ -168,26 +150,6 @@ def fetch_document_signature(
     return (
         compute_document_signature(agreement_text, page_count=page_count),
         extract_cover_identity(agreement_text),
-    )
-
-
-def fetch_exhibit_signature(
-    exhibit_url: str, *, user_agent: str | None = None
-) -> ExhibitSignature | None:
-    fetch_result = _fetch_exhibit_content(
-        exhibit_url, user_agent=sec_user_agent() if user_agent is None else user_agent
-    )
-    if fetch_result is None:
-        return None
-    content, is_txt, is_html = fetch_result
-    agreement_text, page_count = render_agreement_text_and_page_count(
-        content, is_txt=is_txt, is_html=is_html
-    )
-    return ExhibitSignature(
-        page_count=page_count,
-        auto_status_verified=should_auto_verify_agreement(agreement_text, page_count),
-        content_fingerprint=_compute_content_fingerprint(agreement_text),
-        minhash=compute_minhash(agreement_text),
     )
 
 

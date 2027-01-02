@@ -3,15 +3,21 @@
 import html
 import json
 import unittest
+from datetime import date
 from pathlib import Path
+from typing import Any
 
 from fakes import FakeResult, RecordingConnection
+from sqlalchemy import create_engine, text
 
+from etl.domain.f_xml import convert_to_xml, get_uuid
+from etl.domain.g_sections import extract_sections_from_xml
 from etl.utils.served_taxonomy import (
     BODY_MATCH_MIN_RATIO,
     PLACEHOLDER,
     SectionLabelRow,
     backup_xml_standard_ids,
+    move_labels_of_reused_article_uuids,
     move_labels_to_rebuilt_sections,
     plan_label_carry_over,
     refresh_section_and_search_ids,
@@ -191,6 +197,7 @@ class SectionsStepTests(unittest.TestCase):
     def test_labels_move_before_the_stale_delete_and_the_ids_before_the_search_refresh(self) -> None:
         source = (_SRC / "defs" / "g_sections_asset.py").read_text(encoding="utf-8")
         order = [
+            source.index("move_labels_of_reused_article_uuids(conn"),
             source.index("upsert_sections(staged"),
             source.index("move_labels_to_rebuilt_sections(conn"),
             source.index("delete_stale_sections(agreement_versions"),
@@ -278,6 +285,101 @@ class LabelMoveTests(unittest.TestCase):
         self.assertEqual(move_labels_to_rebuilt_sections(conn, "pdx", {"a": 7}), 1)  # pyright: ignore[reportArgumentType]
         (update,) = [p for sql, p in conn.executed if sql.lstrip().startswith("UPDATE")]
         self.assertEqual(update, {"agreement_uuid": "a", "old_uuid": "old", "new_uuid": "new"})
+
+
+_LAW = "Governing law is Delaware."
+_NOTICE = "Notices must be in writing."
+_NEW_TEXT = "Something else entirely was printed here."
+
+
+class ReusedArticleUuidTests(unittest.TestCase):
+    """Two articles with the heading MISCELLANEOUS, stored under one uuid with the text of the last one."""
+
+    def _rows(self, *closing: str, parts: int = 6) -> list[dict[str, Any]]:
+        articles = [
+            f"<article>ARTICLE {n} PART {n}</article><section>{n}.01 Part.</section>Body {n}."
+            for n in range(1, parts + 1)
+        ]
+        articles += [f"<article>MISCELLANEOUS</article>{body}" for body in closing]
+        xml = convert_to_xml(
+            tagged_text="\n".join(articles),
+            agreement_uuid="a",
+            filing_date=date(2024, 1, 1),
+            url="https://example.com",
+            source_format="html",
+        )
+        return [{"agreement_uuid": "a", **row} for row in extract_sections_from_xml(xml)]
+
+    def _rebuild(
+        self, new: list[dict[str, Any]], *, old_order: int = 8, label_new: bool = False
+    ) -> tuple[tuple[int, int], dict[str, str]]:
+        """Run the two label moves around an upsert; return the counts and the labels by section text."""
+        shared = get_uuid("aMISCELLANEOUS")
+        columns = ("agreement_uuid", "section_uuid", "article_title_normed", "article_order",
+                   "section_title_normed", "section_order", "xml_content")
+        insert = f"INSERT OR REPLACE INTO pdx.sections VALUES ({', '.join(':' + c for c in columns)}, :version)"
+        old = self._rows(_LAW, _NOTICE)
+        for row in old:
+            if row["article_order"] > 6:
+                row["section_uuid"] = shared
+        old[-1]["article_order"] = old_order
+        with create_engine("sqlite://").connect() as conn:
+            _ = conn.execute(text("ATTACH ':memory:' AS pdx"))
+            _ = conn.execute(
+                text(f"CREATE TABLE pdx.sections ({', '.join(columns)}, xml_version, PRIMARY KEY (section_uuid))")
+            )
+            _ = conn.execute(text("CREATE TABLE pdx.section_taxonomy_labels (agreement_uuid, section_uuid, concept_id)"))
+            _ = conn.execute(text(insert), [{**row, "version": 1} for row in old])
+            labels = [(shared, "ma.notices"), (old[0]["section_uuid"], "ma.part")]
+            if label_new:
+                labels.append((new[-1]["section_uuid"], "ma.other"))
+                _ = conn.execute(text(insert), {**new[-1], "version": 1})
+            for uuid, concept in labels:
+                _ = conn.execute(
+                    text("INSERT INTO pdx.section_taxonomy_labels VALUES ('a', :u, :c)"), {"u": uuid, "c": concept}
+                )
+            counts = move_labels_of_reused_article_uuids(conn, "pdx", new)
+            _ = conn.execute(text(insert), [{**row, "version": 2} for row in new])
+            _ = move_labels_to_rebuilt_sections(conn, "pdx", {"a": 2})
+            found = conn.execute(
+                text(
+                    """
+                    SELECT s.xml_content, l.concept_id FROM pdx.section_taxonomy_labels l
+                    JOIN pdx.sections s ON s.section_uuid = l.section_uuid AND s.xml_version = 2
+                    """
+                )
+            ).fetchall()
+        labeled = {str(body).split("<text>")[1].split("</text>")[0]: str(concept) for body, concept in found}
+        self.assertEqual(labeled.pop("Body 1."), "ma.part")
+        return counts, labeled
+
+    def test_the_label_goes_to_the_article_that_has_its_text(self) -> None:
+        new = self._rows(_LAW, _NOTICE)
+        self.assertEqual(new[-2]["section_uuid"], get_uuid("aMISCELLANEOUS"))
+        for name, rows in (
+            ("same order", new),
+            ("first article has no text", self._rows("", _NOTICE)),
+            ("an article was added before both", self._rows(_LAW, _NOTICE, parts=7)),
+        ):
+            with self.subTest(name):
+                self.assertEqual(self._rebuild(rows), ((1, 0), {_NOTICE: "ma.notices"}))
+
+    def test_a_label_without_its_text_is_deleted(self) -> None:
+        self.assertEqual(self._rebuild(self._rows(_LAW, _NEW_TEXT)), ((0, 1), {}))
+
+    def test_an_article_that_keeps_its_text_or_its_place_keeps_its_label(self) -> None:
+        # Its text is still there, in another place.
+        self.assertEqual(self._rebuild(self._rows(_NOTICE, _LAW)), ((0, 0), {_NOTICE: "ma.notices"}))
+        # Its text was repaired in the same place.
+        new = self._rows(_NEW_TEXT, _LAW)
+        self.assertEqual(self._rebuild(new, old_order=7), ((0, 0), {_NEW_TEXT: "ma.notices"}))
+        # No other article has the heading.
+        self.assertEqual(self._rebuild(self._rows(_NEW_TEXT)), ((0, 0), {_NEW_TEXT: "ma.notices"}))
+
+    def test_an_article_that_has_labels_gets_no_others(self) -> None:
+        self.assertEqual(
+            self._rebuild(self._rows(_LAW, _NOTICE), label_new=True), ((0, 1), {_NOTICE: "ma.other"})
+        )
 
 
 if __name__ == "__main__":

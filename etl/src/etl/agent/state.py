@@ -43,8 +43,8 @@ class AgreementState:
     latest_xml_version: int | None = None
     latest_xml_status: str | None = None
     latest_xml_reason_code: str | None = None
-    # 'manual' on an invalid XML means a person retired it (duplicate, superseded version).
-    latest_xml_status_source: str | None = None
+    # A person set the latest XML invalid (duplicate, superseded version).
+    xml_is_retired: bool = False
     latest_xml_ai_repair_attempted: bool = False
     latest_section_count: int = 0
     has_stale_body_tags: bool = False
@@ -54,10 +54,6 @@ class AgreementState:
     @property
     def is_not_paginated(self) -> bool:
         return self.paginated is False
-
-    @property
-    def xml_is_retired(self) -> bool:
-        return self.latest_xml_status == "invalid" and self.latest_xml_status_source == "manual"
 
     @property
     def page_review_pending(self) -> bool:
@@ -119,8 +115,8 @@ def _read_states(
         SELECT
             agreement_uuid, agreement_is_gated, page_is_gated, page_count, body_page_count,
             tagged_body_page_count, has_latest_xml, latest_xml_version, latest_xml_status,
-            latest_xml_reason_code, latest_xml_ai_repair_attempted, latest_section_count,
-            has_stale_body_tags
+            latest_xml_is_retired, latest_xml_reason_code, latest_xml_ai_repair_attempted,
+            latest_section_count, has_stale_body_tags
         FROM state_components
         {where}
         """
@@ -135,13 +131,6 @@ def _read_states(
         FROM {schema}.pages
         {where or "WHERE agreement_uuid IS NOT NULL"}
         GROUP BY agreement_uuid
-        """
-    )
-    invalid_xml_q = query(
-        f"""
-        SELECT agreement_uuid, status_source
-        FROM {schema}.xml
-        {where or 'WHERE agreement_uuid IS NOT NULL'} AND latest = 1 AND status = 'invalid'
         """
     )
     for row in conn.execute(agreements_q, params).mappings().fetchall():
@@ -164,15 +153,12 @@ def _read_states(
             has_latest_xml=bool(row["has_latest_xml"]),
             latest_xml_version=None if version is None else int(version),
             latest_xml_status=row["latest_xml_status"],
+            xml_is_retired=bool(row["latest_xml_is_retired"]),
             latest_xml_reason_code=row["latest_xml_reason_code"],
             latest_xml_ai_repair_attempted=bool(row["latest_xml_ai_repair_attempted"]),
             latest_section_count=_int(row["latest_section_count"]),
             has_stale_body_tags=bool(row["has_stale_body_tags"]),
         )
-    for row in conn.execute(invalid_xml_q, params).mappings().fetchall():
-        key = str(row["agreement_uuid"]).lower()
-        if key in fields:
-            fields[key].update(latest_xml_status_source=row["status_source"])
     for row in conn.execute(pages_q, params).mappings().fetchall():
         key = str(row["agreement_uuid"]).lower()
         if key in fields:
@@ -242,14 +228,14 @@ def xml_build_reason(state: AgreementState) -> str:
     if state.tagged_body_page_count < state.body_page_count:
         untagged = state.body_page_count - state.tagged_body_page_count
         return f"{untagged} of {state.body_page_count} body pages are untagged: run tagging first"
+    if state.xml_is_retired:
+        return (
+            f"latest XML was set invalid by hand ({state.latest_xml_reason_code}): it is retired, "
+            + "not waiting for a repair"
+        )
     if state.has_latest_xml and not state.has_stale_body_tags:
         if state.latest_xml_status == "verified" and state.latest_section_count > 0:
             return "latest XML is verified, has sections, and no tag changed since it was built"
-        if state.xml_is_retired:
-            return (
-                f"latest XML was set invalid by hand ({state.latest_xml_reason_code}): it is retired, "
-                + "not waiting for a repair"
-            )
         if state.latest_xml_status == "invalid":
             return (
                 f"latest XML is invalid ({state.latest_xml_reason_code}) and no tag changed since: "

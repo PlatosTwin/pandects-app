@@ -91,13 +91,15 @@ def position_of(state: AgreementState) -> str:
         return "gate:validity" if state.agreement_is_gated else "waiting:pre_processing"
     if state.body_page_count == 0 or state.tagged_body_page_count < state.body_page_count:
         return "gate:page_review" if state.page_is_gated else "waiting:tagging"
+    if state.xml_is_retired:
+        return "retired_xml"
     if not state.has_latest_xml or state.has_stale_body_tags:
         return "waiting:xml_build"
     if state.latest_xml_status is None:
         # The xml_verify step takes only an XML the model repair cycle has not rebuilt.
         return "waiting:post_repair_verify" if state.latest_xml_ai_repair_attempted else "waiting:xml_verify"
     if state.latest_xml_status != "verified":
-        return "retired_xml" if state.xml_is_retired else "gate:invalid_xml"
+        return "gate:invalid_xml"
     if state.latest_section_count == 0:
         return "waiting:sections"
     return "processed"

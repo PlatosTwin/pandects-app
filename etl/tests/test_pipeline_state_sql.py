@@ -103,8 +103,8 @@ _SCHEMA_DDL = (
     )""",
     "CREATE TABLE pdx.tagged_outputs (page_uuid TEXT PRIMARY KEY, updated_date TEXT)",
     """CREATE TABLE pdx.xml (
-        agreement_uuid TEXT, version INTEGER, created_date TEXT, status TEXT, status_reason_code TEXT,
-        ai_repair_attempted INTEGER, latest INTEGER, xml TEXT
+        agreement_uuid TEXT, version INTEGER, created_date TEXT, status TEXT, status_source TEXT,
+        status_reason_code TEXT, ai_repair_attempted INTEGER, latest INTEGER, xml TEXT
     )""",
     "CREATE TABLE pdx.sections (section_uuid TEXT PRIMARY KEY, agreement_uuid TEXT, xml_version INTEGER)",
     """CREATE TABLE pdx.xml_status_reasons (
@@ -205,18 +205,20 @@ class _World:
         uuid: str,
         *,
         status: str | None,
+        status_source: str | None = None,
         version: int = 1,
         latest: int = 1,
         ai_repair_attempted: int = 0,
         articles: int = 6,
     ) -> None:
         _ = self.conn.execute(
-            text("INSERT INTO pdx.xml VALUES (:u, :v, :cd, :st, NULL, :ai, :latest, :x)"),
+            text("INSERT INTO pdx.xml VALUES (:u, :v, :cd, :st, :src, NULL, :ai, :latest, :x)"),
             {
                 "u": uuid,
                 "v": version,
                 "cd": _XML_CREATED,
                 "st": status,
+                "src": status_source,
                 "ai": ai_repair_attempted,
                 "latest": latest,
                 "x": "<document>" + "<article/>" * articles + "</document>",
@@ -347,7 +349,16 @@ def _seed(world: _World) -> None:
     world.agreement("a37")
     world.pages("a37", body=6, tagged=5, tagged_at=_TAGGED_AFTER_XML)
     world.xml("a37", status="invalid", ai_repair_attempted=1)
-
+    # XML that a person set invalid: no queue takes it, with or without newer tags.
+    world.fully_tagged("a38", tagged_at=_TAGGED_AFTER_XML)
+    world.xml("a38", status="invalid", status_source="manual", ai_repair_attempted=1)
+    world.fully_tagged("a39")
+    world.xml("a39", status="invalid", status_source="manual")
+    world.reason("a39", version=1, code="bad_code_a", page_uuid="p-a39-0")
+    # A later verified version makes the agreement active again.
+    world.fully_tagged("a40", tagged_at=_TAGGED_AFTER_XML)
+    world.xml("a40", status="invalid", status_source="manual", version=1, latest=0)
+    world.xml("a40", status="verified", status_source="asset", version=2)
 
 
 class PipelineStateSqlOnSqliteTests(unittest.TestCase):
@@ -414,6 +425,9 @@ class PipelineStateSqlOnSqliteTests(unittest.TestCase):
                 "a35": ("1_pre_processing", "red"),
                 "a36": ("3_xml", "red"),
                 "a37": ("1_pre_processing", "yellow"),
+                "a38": ("3_xml", "red"),
+                "a39": ("3_xml", "red"),
+                "a40": ("3_xml", "yellow"),
             },
         )
 
@@ -440,7 +454,8 @@ class PipelineStateSqlOnSqliteTests(unittest.TestCase):
     def test_fresh_xml_build_queue(self) -> None:
         sql = canonical_fresh_xml_build_queue_sql("pdx")
         self.assertEqual(
-            self._paged(sql, "limit"), ["a09", "a10", "a12", "a13", "a22", "a23", "a24", "a27", "a31", "a32", "a36"]
+            self._paged(sql, "limit"),
+            ["a09", "a10", "a12", "a13", "a22", "a23", "a24", "a27", "a31", "a32", "a36", "a40"],
         )
         scoped = canonical_fresh_xml_build_queue_sql("pdx", scoped=True)
         self.assertEqual(self._uuids(scoped, auuids=["a11", "a12"], limit=100), ["a12"])

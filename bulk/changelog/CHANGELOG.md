@@ -11,7 +11,7 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-144 changes: 2 breaking, 62 notable, 80 minor.
+145 changes: 2 breaking, 62 notable, 81 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
@@ -20,7 +20,7 @@ the MCP surface. Machine-readable version:
 | API | 1 | 26 | 24 | 51 |
 | MCP | 1 | 25 | 40 | 66 |
 | Docs | – | 1 | 9 | 10 |
-| Pipeline | – | 7 | 5 | 12 |
+| Pipeline | – | 7 | 6 | 13 |
 
 ### Breaking (2)
 
@@ -330,7 +330,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (80)
+### Minor (81)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -639,6 +639,10 @@ the MCP surface. Machine-readable version:
 - **Docs:** The API reference describes every search filter.
 
   deal_type, deal_status, attitude, purpose, transaction_consideration, target_type, and acquirer_type now list their values. The industry and law firm filters name the endpoint that lists theirs. The text also says that an unknown value matches nothing and gives no error. The endpoints did not change.
+
+- **Pipeline:** Two articles with the same heading in one agreement no longer share a section ID.
+
+  When both had text outside their numbered sections, only the text of the last one was in section search and in the sections table. Now each has its own section_uuid: the first keeps the old ID and a later one gets a new ID. So the old ID now returns the text of the first article, where it returned the text of the last one before. Taxonomy labels stay with the text they describe. The fix reaches an agreement the next time its XML is rebuilt. No other section_uuid changes.
 
 - **Pipeline:** Release checks reject section labels without a matching section and agreement in the search index.
 

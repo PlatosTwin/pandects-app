@@ -7,6 +7,8 @@ import xml.etree.ElementTree as ET
 import pandas as pd
 
 from etl.domain import f_xml, f_xml_signature, f_xml_toc
+from etl.domain.g_sections import extract_sections_from_xml
+from etl.domain.xml_hard_rules import find_hard_rule_violations
 
 
 class LeadingTocTailTests(unittest.TestCase):
@@ -1094,6 +1096,48 @@ class XMLGenerationTests(unittest.TestCase):
                 2,
             ),
         )
+
+    def test_articles_with_the_same_heading_get_their_own_uuids(self) -> None:
+        agreement_uuid = "11111111-1111-1111-1111-111111111111"
+
+        def article(heading: str, number: int) -> str:
+            sections = "".join(
+                f"<section>{number}.{n:02d} Part {n}.</section>Body {number}.{n}." for n in (1, 2)
+            )
+            return f"<article>{heading}</article>Lead-in of {heading} at {number}.\n{sections}"
+
+        headings = [f"ARTICLE {n} PART {n}" for n in range(1, 7)]
+        numbered = [article(heading, n) for n, heading in enumerate(headings, start=1)]
+        unnumbered = [f"<article>MISCELLANEOUS</article>Closing text {n}." for n in (1, 2)]
+        for name, tagged, repeated, passes_hard_rules in (
+            ("numbered", [*numbered, article(headings[0], 1)], headings[0], False),
+            ("unnumbered", [*numbered, *unnumbered], "MISCELLANEOUS", True),
+        ):
+            with self.subTest(name):
+                xml_str = f_xml.convert_to_xml(
+                    tagged_text="\n".join(tagged),
+                    agreement_uuid=agreement_uuid,
+                    filing_date=date(2024, 1, 1),
+                    url="https://example.com",
+                    source_format="html",
+                )
+                root = ET.fromstring(xml_str)
+                articles = list(root.iter("article"))
+                self.assertEqual(not find_hard_rule_violations(root), passes_hard_rules)
+                # Only the second article with the heading leaves the plain formula.
+                seen: set[str] = set()
+                for element in articles:
+                    title = element.attrib["title"]
+                    plain = f_xml.get_uuid(agreement_uuid + title)
+                    self.assertEqual(element.attrib["uuid"] == plain, title not in seen)
+                    seen.add(title)
+                self.assertEqual(len(articles) - len(seen), 1)
+
+                rows = extract_sections_from_xml(xml_str)
+                self.assertEqual(len({row["section_uuid"] for row in rows}), len(rows))
+                self.assertEqual(
+                    sum(row["article_title"] == repeated and not row["section_title"] for row in rows), 2
+                )
 
     def test_make_section_uuid_is_stable_across_heading_spacing_noise(self) -> None:
         agreement_uuid = "11111111-1111-1111-1111-111111111111"

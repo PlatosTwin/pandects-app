@@ -15,6 +15,8 @@ from etl.tools.row_fixes import RowFixError, apply_fixes, parse_fixes, undo_run
 
 _UUID = "0004a443-611b-5f95-af6a-e793d1731638"
 _COLUMNS = {
+    "agreements": [("agreement_uuid", "char", "PRI", ""), ("target_industry", "varchar", "", ""),
+                   ("acquirer_industry", "varchar", "", "")],
     "deals": [("id", "char", "PRI", ""), ("agreement_uuid", "char", "", ""), ("name", "varchar", "", ""),
               ("day", "date", "", ""), ("touched", "datetime", "", ""), ("score", "float", "", ""), ("size", "int", "", "STORED GENERATED"), ("raw", "longblob", "", "")],
     "notes": [("id", "char", "PRI", ""), ("body", "text", "", "")],
@@ -34,6 +36,7 @@ class _Db(RecordingConnection):
             "deals": {"d1": {"id": "d1", "agreement_uuid": "a1", "name": "Old", "day": "2020-01-02",
                              "touched": "t0", "score": 0.5, "raw": b"x"}},
             "notes": {"n1": {"id": "n1", "body": "text"}},
+            "agreements": {_UUID: {"agreement_uuid": _UUID, "target_industry": "283", "acquirer_industry": None}},
         }
 
     def respond(self, sql: str, params: object) -> FakeResult | None:
@@ -175,6 +178,25 @@ class ApplyTests(unittest.TestCase):
             with self.subTest(fix=fix), self.assertRaises(RowFixError):
                 _ = db.apply(fix)
             self.assertEqual(db.log, [])
+
+    def test_an_industry_code_must_be_in_the_catalog(self) -> None:
+        def fix(**values: Any) -> dict[str, Any]:
+            return {"table": "agreements", "key": {"agreement_uuid": _UUID}, "set": values}
+
+        db = _Db()
+        for values in (
+            {"target_industry": "737"},
+            {"acquirer_industry": "283"},
+            {"target_industry": "3254"},
+            {"target_industry": " 325 "},
+        ):
+            with self.subTest(values=values), self.assertRaisesRegex(RowFixError, "NAICS"):
+                _ = db.apply(fix(**values))
+        self.assertEqual(db.log, [])
+        self.assertEqual(db.apply(fix(target_industry="325", acquirer_industry=None)), {"update": 1})
+        # The old code is not in the catalog, and undo still puts it back.
+        self.assertEqual(db.undo(), {"undone": 1})
+        self.assertEqual(db.rows["agreements"][_UUID]["target_industry"], "283")
 
     def test_refuses_a_delete_that_cascades(self) -> None:
         with self.assertRaisesRegex(RowFixError, "other tables"):

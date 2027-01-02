@@ -242,7 +242,7 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
                 "etl.defs.d_ai_repair_asset._fetch_batch_agreement_uuids",
                 return_value=["agreement-1"],
             ),
-            patch("etl.defs.d_ai_repair_asset._fetch_candidates"),
+            patch("etl.defs.d_ai_repair_asset.fetch_candidates"),
         ):
             enqueue_fn = getattr(cast(object, ingestion_cleanup_a_ai_repair_enqueue_asset.op.compute_fn), "decorated_fn")
             result = enqueue_fn(
@@ -290,7 +290,7 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
             ),
             patch("etl.utils.logical_job_runs.mark_logical_run_stage_completed", return_value=None),
             patch(
-                "etl.defs.d_ai_repair_asset._fetch_candidates",
+                "etl.defs.d_ai_repair_asset.fetch_candidates",
                 side_effect=[
                     [
                         {

@@ -1483,18 +1483,12 @@ def _resume_and_apply_offline_batch(
             batch_key=str(batch_row["batch_key"]),
         )
     if batch.status != "completed":
-        context.log.warning("%s: batch %s ended with status=%s; not applying updates.", log_prefix, batch.id, batch.status)
-        with engine.begin() as conn:
-            _mark_offline_batch_applied(conn, schema, batch_kind=batch_kind, batch_id=str(batch.id))
-        return {
-            "batch_id": str(batch.id),
-            "batch_kind": batch_kind,
-            "status": str(batch.status),
-            "updated": 0,
-            "parse_errors": 0,
-            "refreshed_uuids": [],
-            "processed_uuids": [],
-        }
+        context.log.warning(
+            "%s: batch %s ended with status=%s; applying only its finished results.",
+            log_prefix,
+            batch.id,
+            batch.status,
+        )
     updated, parse_errors, refreshed_uuids, processed_uuids = _apply_offline_batch_output(
         context=context,
         engine=engine,
@@ -1510,9 +1504,10 @@ def _resume_and_apply_offline_batch(
     with engine.begin() as conn:
         _mark_offline_batch_applied(conn, schema, batch_kind=batch_kind, batch_id=str(batch.id))
     context.log.info(
-        "%s: resumed batch %s completed; updated=%s, parse_errors=%s, refreshed_latest_sections_search=%s",
+        "%s: applied batch %s with status=%s; updated=%s, parse_errors=%s, refreshed_latest_sections_search=%s",
         log_prefix,
         batch.id,
+        batch.status,
         updated,
         parse_errors,
         len(refreshed_uuids),

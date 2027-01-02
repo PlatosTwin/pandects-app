@@ -17,11 +17,12 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.pool import StaticPool
 
 from etl.defs.d_ai_repair_asset import (
-    AI_REPAIR_SOURCE_VERDICT_XML_REASON_CODES,
+    apply_source_text_bypasses_for_agreements,
     ingestion_cleanup_a_ai_repair_poll_asset,
     ingestion_cleanup_b_ai_repair_poll_asset,
     regular_ingest_ai_repair_poll_asset,
 )
+from etl.defs.d_ai_repair_candidates import AI_REPAIR_SOURCE_VERDICT_XML_REASON_CODES
 from etl.defs.e_reconcile_tags import (
     ingestion_cleanup_a_reconcile_tags,
     ingestion_cleanup_b_reconcile_tags,
@@ -511,6 +512,23 @@ class ReconcileResumeTests(unittest.TestCase):
         self.assertEqual(harness.corrected("page-r1"), f"repaired tags from {FULL_P1}")
         self.assertIsNone(harness.corrected("page-r2"))
         self.assertEqual(harness.latest_status(BYPASS), "invalid")
+
+    def test_the_source_bypass_leaves_an_xml_that_a_person_set_invalid(self) -> None:
+        for status_source, bypassed, status in (("asset", 1, "verified"), ("manual", 0, "invalid")):
+            with self.subTest(status_source=status_source):
+                engine = _engine()
+                _seed(engine)
+                with engine.begin() as conn:
+                    _ = conn.execute(
+                        text("UPDATE pdx.xml SET status_source = :s WHERE agreement_uuid = :u"),
+                        {"s": status_source, "u": BYPASS},
+                    )
+                    self.assertEqual(apply_source_text_bypasses_for_agreements(conn, "pdx", [BYPASS]), bypassed)
+                    latest = conn.execute(
+                        text("SELECT status, status_source FROM pdx.xml WHERE agreement_uuid = :u AND latest = 1"),
+                        {"u": BYPASS},
+                    ).one()
+                self.assertEqual(tuple(latest), (status, status_source))
 
     def test_unmanaged_repeat_does_not_verify_an_xml_that_waits_for_its_rebuild(self) -> None:
         # Re-materializing the manual asset with the same poll output: the agreement's tags

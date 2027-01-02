@@ -8,6 +8,9 @@ from contextlib import redirect_stderr, redirect_stdout
 from typing import Any
 from unittest.mock import patch
 
+from sqlalchemy import create_engine, text
+from sqlalchemy.pool import StaticPool
+
 from agent_fakes import fake_runtime
 from fakes import FakeResult, RecordingConnection
 
@@ -20,6 +23,7 @@ from etl.agent.taxonomy_publish import (
     COLUMNS_MIGRATION,
     LEVEL_TABLES,
     PARTIAL_PREFIX,
+    _verify,
     migration_statements,
     plan_levels,
     run_publish,
@@ -175,6 +179,55 @@ class PublishTests(unittest.TestCase):
         db.unknown = ["ma.gone"]
         with self.assertRaisesRegex(RuntimeError, "ma.gone"):
             _ = _run(db, dry_run=False)
+
+
+class SummaryCheckTests(unittest.TestCase):
+    """Runs the real `summary_sections_that_differ` query on SQLite."""
+
+    def _differ(self, overview_total: int | None) -> int:
+        recorder = RecordingConnection(_Db())
+        _ = _verify(recorder, "pdx")  # pyright: ignore[reportArgumentType]
+        [check] = [sql for sql in recorder.executed_sql if "agreement_overview_summary" in sql]
+        # uuid: (agreement status, gated, verified, sections' xml_version, latest XML version, latest XML status)
+        agreements = {
+            "served": ("verified", 0, 0, 1, 1, "verified"),
+            "invalid-agreement": ("invalid", 0, 0, 1, 1, "verified"),
+            "retired-xml": ("verified", 0, 0, 1, 1, "invalid"),
+            "gated": ("verified", 1, 0, 1, 1, "verified"),
+            "old-sections": ("verified", 0, 0, 1, 2, "verified"),
+        }
+        engine = create_engine("sqlite://", poolclass=StaticPool)
+        with engine.connect() as conn:
+            for ddl in (
+                "ATTACH DATABASE ':memory:' AS pdx",
+                "CREATE TABLE pdx.agreement_overview_summary (taxonomy_covered_sections INTEGER)",
+                "CREATE TABLE pdx.agreements (agreement_uuid TEXT, status TEXT, gated INTEGER, verified INTEGER)",
+                "CREATE TABLE pdx.xml (agreement_uuid TEXT, version INTEGER, latest INTEGER, status TEXT)",
+                "CREATE TABLE pdx.sections (agreement_uuid TEXT, xml_version INTEGER, section_standard_id TEXT)",
+            ):
+                _ = conn.execute(text(ddl))
+            _ = conn.execute(text("INSERT INTO pdx.agreement_overview_summary VALUES (:n)"), {"n": overview_total})
+            for uuid, (status, gated, verified, sections_version, xml_version, xml_status) in agreements.items():
+                _ = conn.execute(
+                    text("INSERT INTO pdx.agreements VALUES (:u, :s, :g, :v)"),
+                    {"u": uuid, "s": status, "g": gated, "v": verified},
+                )
+                _ = conn.execute(
+                    text("INSERT INTO pdx.xml VALUES (:u, :v, 1, :s)"), {"u": uuid, "v": xml_version, "s": xml_status}
+                )
+                for ids in ('["ma.a"]', None):
+                    _ = conn.execute(
+                        text("INSERT INTO pdx.sections VALUES (:u, :v, :ids)"),
+                        {"u": uuid, "v": sections_version, "ids": ids},
+                    )
+            return int(conn.execute(text(check)).scalar_one())
+
+    def test_sections_that_the_site_does_not_serve_are_not_a_difference(self) -> None:
+        self.assertEqual(self._differ(1), 0)
+
+    def test_a_stale_overview_is_a_difference(self) -> None:
+        self.assertEqual(self._differ(4), 3)
+        self.assertEqual(self._differ(None), 1)
 
 
 class CommandTests(unittest.TestCase):

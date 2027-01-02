@@ -19,7 +19,7 @@ from dagster import AssetExecutionContext
 from etl.defs import (
     b_pre_processing_asset,
     c_tagging_asset,
-    d_ai_repair_asset,
+    d_ai_repair_candidates,
     f_xml_asset,
     f_xml_repair_cycle_asset,
     g_sections_asset,
@@ -318,12 +318,12 @@ class StageQueueAlignmentTests(unittest.TestCase):
 
     def test_ai_repair_candidates_use_canonical_queue(self) -> None:
         name = "canonical_ai_repair_enqueue_queue_sql"
-        fetchers = (d_ai_repair_asset._fetch_candidates, d_ai_repair_asset._fetch_source_verdict_candidates)
+        fetchers = (d_ai_repair_candidates.fetch_candidates, d_ai_repair_candidates.fetch_source_verdict_candidates)
         for fetch in fetchers:
             for scope in (None, _SCOPE):
                 with self.subTest(fetch=fetch.__name__, scoped=scope is not None):
                     conn = _queue_conn(name)
-                    with _marked_builder(d_ai_repair_asset, name) as calls:
+                    with _marked_builder(d_ai_repair_candidates, name) as calls:
                         rows = fetch(conn, "pdx", 10, target_agreement_uuids=scope)  # pyright: ignore[reportArgumentType]
                     _ = self.assert_queue_read(conn, name, calls)
                     self.assertEqual(calls, [{"scoped": scope is not None}])

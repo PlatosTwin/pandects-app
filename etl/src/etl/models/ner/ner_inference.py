@@ -436,12 +436,11 @@ class NERInference:
         return low_count, spans
 
     # ---------------- Public API ----------------
-    # 2) label() gains a flag and optionally returns token_probs
     def label(
         self,
         texts: list[str],
         verbose: bool = False,
-        return_token_probs: bool = False,  # <— new flag
+        return_token_probs: bool = False,
     ) -> list[dict[str, object]]:
         results: list[dict[str, object]] = []
         for idx, text in enumerate(texts):

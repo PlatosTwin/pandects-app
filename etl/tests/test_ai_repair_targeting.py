@@ -6,12 +6,11 @@ from typing import cast
 from sqlalchemy.engine import Connection
 
 from etl.defs.d_ai_repair_asset import (
-    _fetch_candidates,
     _repair_model_for_attempted,
     _repair_model_for_candidate,
-    _build_toc_context_for_page,
     _source_reason_rows_are_bypass_eligible,
 )
+from etl.defs.d_ai_repair_candidates import build_toc_context_for_page, fetch_candidates
 from etl.defs.resources import AIRepairAttemptPriority
 from etl.domain.d_ai_repair_output import (
     apply_full_page_tag_spans,
@@ -87,7 +86,7 @@ class AiRepairTargetingTests(unittest.TestCase):
             page_rows=page_rows,
         )
 
-        candidates = _fetch_candidates(cast(Connection, cast(object, conn)), "pdx", agreement_limit=2)
+        candidates = fetch_candidates(cast(Connection, cast(object, conn)), "pdx", agreement_limit=2)
 
         self.assertEqual(
             {str(row["agreement_uuid"]) for row in candidates},
@@ -123,7 +122,7 @@ class AiRepairTargetingTests(unittest.TestCase):
             page_rows=page_rows,
         )
 
-        candidates = _fetch_candidates(cast(Connection, cast(object, conn)), "pdx", agreement_limit=10)
+        candidates = fetch_candidates(cast(Connection, cast(object, conn)), "pdx", agreement_limit=10)
 
         self.assertEqual(len(candidates), 1)
         self.assertEqual(str(candidates[0]["page_uuid"]), "page-z2")
@@ -147,7 +146,7 @@ class AiRepairTargetingTests(unittest.TestCase):
             page_rows=page_rows,
         )
 
-        candidates = _fetch_candidates(cast(Connection, cast(object, conn)), "pdx", agreement_limit=1)
+        candidates = fetch_candidates(cast(Connection, cast(object, conn)), "pdx", agreement_limit=1)
 
         self.assertEqual({str(row["agreement_uuid"]) for row in candidates}, {"agreement-new"})
 
@@ -169,7 +168,7 @@ class AiRepairTargetingTests(unittest.TestCase):
             page_rows=page_rows,
         )
 
-        candidates = _fetch_candidates(
+        candidates = fetch_candidates(
             cast(Connection, cast(object, conn)),
             "pdx",
             agreement_limit=1,
@@ -202,13 +201,13 @@ class AiRepairTargetingTests(unittest.TestCase):
             page_rows=page_rows,
         )
 
-        unattempted_first = _fetch_candidates(
+        unattempted_first = fetch_candidates(
             cast(Connection, cast(object, conn)),
             "pdx",
             agreement_limit=2,
             attempt_priority=AIRepairAttemptPriority.NOT_ATTEMPTED_FIRST,
         )
-        attempted_first = _fetch_candidates(
+        attempted_first = fetch_candidates(
             cast(Connection, cast(object, conn)),
             "pdx",
             agreement_limit=2,
@@ -254,7 +253,7 @@ class AiRepairTargetingTests(unittest.TestCase):
             page_rows=page_rows,
         )
 
-        candidates = _fetch_candidates(cast(Connection, cast(object, conn)), "pdx", agreement_limit=1)
+        candidates = fetch_candidates(cast(Connection, cast(object, conn)), "pdx", agreement_limit=1)
 
         self.assertEqual({str(row["agreement_uuid"]) for row in candidates}, {"agreement-z"})
 
@@ -275,7 +274,7 @@ class AiRepairTargetingTests(unittest.TestCase):
             page_rows=page_rows,
         )
 
-        candidates = _fetch_candidates(cast(Connection, cast(object, conn)), "pdx", agreement_limit=10)
+        candidates = fetch_candidates(cast(Connection, cast(object, conn)), "pdx", agreement_limit=10)
 
         self.assertEqual(len(candidates), 2)
         self.assertTrue(all(int(c["has_completed_requests"]) == 1 for c in candidates))
@@ -300,7 +299,7 @@ class AiRepairTargetingTests(unittest.TestCase):
         </document>
         """
 
-        toc_context = _build_toc_context_for_page("page-29", xml_text)
+        toc_context = build_toc_context_for_page("page-29", xml_text)
 
         self.assertEqual(
             toc_context,
@@ -321,7 +320,7 @@ class AiRepairTargetingTests(unittest.TestCase):
         </document>
         """
 
-        self.assertIsNone(_build_toc_context_for_page("page-29", xml_text))
+        self.assertIsNone(build_toc_context_for_page("page-29", xml_text))
 
     def test_fetch_candidates_prioritizes_pure_section_non_sequential_over_mixed_reason_agreements(self) -> None:
         invalid_rows = [
@@ -341,7 +340,7 @@ class AiRepairTargetingTests(unittest.TestCase):
             page_rows=page_rows,
         )
 
-        candidates = _fetch_candidates(cast(Connection, cast(object, conn)), "pdx", agreement_limit=1)
+        candidates = fetch_candidates(cast(Connection, cast(object, conn)), "pdx", agreement_limit=1)
 
         self.assertEqual({str(row["agreement_uuid"]) for row in candidates}, {"agreement-gap-only"})
 
@@ -369,7 +368,7 @@ class AiRepairTargetingTests(unittest.TestCase):
             page_rows=page_rows,
         )
 
-        candidates = _fetch_candidates(
+        candidates = fetch_candidates(
             cast(Connection, cast(object, conn)),
             "pdx",
             agreement_limit=None,

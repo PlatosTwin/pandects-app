@@ -359,6 +359,7 @@ def convert_to_xml(
     body = ET.SubElement(root, "body")
     current_article = None
     article_uuid_title = ""
+    used_article_uuid_titles: set[str] = set()
     section_count = 0
     article_count = 0
     previous_article_number: int | None = None
@@ -396,10 +397,17 @@ def convert_to_xml(
             article_count += 1
             article_title_normed = clean_article_title(title)
             article_uuid_title = uuid_title
+            # A second article with the same heading adds its order, so each has its own id.
+            article_uuid = get_uuid(
+                "\x1f".join([agreement_uuid, uuid_title, str(article_count)])
+                if uuid_title in used_article_uuid_titles
+                else agreement_uuid + uuid_title
+            )
+            used_article_uuid_titles.add(uuid_title)
 
             article_attrs = {
                 "title": title,
-                "uuid": get_uuid(agreement_uuid + uuid_title),
+                "uuid": article_uuid,
                 "order": str(article_count),
                 "standardId": "<placeholder>",
             }
