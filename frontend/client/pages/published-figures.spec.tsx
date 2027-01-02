@@ -67,6 +67,14 @@ it("lets the About heading and figures wrap", () => {
   expect(term.parentElement?.className).toContain("flex-wrap");
 });
 
+// With doubled text, the button must drop under the title before it splits "Agreement".
+it("lets the Agreement index button wrap under its title", () => {
+  open(AgreementIndex);
+  const title = screen.getByRole("heading", { level: 1 }).parentElement;
+  expect(title?.className).toContain("sm:basis-48");
+  expect(title?.parentElement?.className).toContain("sm:flex-wrap");
+});
+
 it("keeps the chart control, and repeats every failed request with one press", async () => {
   open(AgreementIndex);
   await vi.waitFor(() => expect(screen.getAllByText(/The latest (figures|totals) did not load/)).toHaveLength(3));

@@ -2,8 +2,8 @@
 
 exports[`Taxonomy markup > renders the same search results, tree view and tile view > search results and tree view 1`] = `
 "<div class="app-frame flex-1 py-6 sm:py-9 lg:py-11">
-<header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
-<div class="min-w-0">
+<header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-6">
+<div class="min-w-0 sm:flex-1 sm:basis-48">
 <h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground wrap-anywhere">Taxonomy</h1>
 <div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">Browse M&amp;A clause families and their standard IDs. Counts cover only labeled agreements. <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary hover:underline underline-offset-4" href="http://localhost:3001/docs/pandects/get-taxonomy" title="/v1/taxonomy">Taxonomy API<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
@@ -15,7 +15,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 </a>
 </div>
 </div>
-<div class="flex shrink-0 flex-wrap items-center gap-2">
+<div class="flex max-w-full shrink-0 flex-wrap items-center gap-2">
 <div dir="ltr" role="radiogroup" aria-label="Taxonomy mode" class="inline-flex max-w-full flex-wrap items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Main</button>
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Tax</button>
@@ -289,8 +289,8 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 
 exports[`Taxonomy markup > renders the same search results, tree view and tile view > single-result search 1`] = `
 "<div class="app-frame flex-1 py-6 sm:py-9 lg:py-11">
-<header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
-<div class="min-w-0">
+<header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-6">
+<div class="min-w-0 sm:flex-1 sm:basis-48">
 <h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground wrap-anywhere">Taxonomy</h1>
 <div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">Browse M&amp;A clause families and their standard IDs. Counts cover only labeled agreements. <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary hover:underline underline-offset-4" href="http://localhost:3001/docs/pandects/get-taxonomy" title="/v1/taxonomy">Taxonomy API<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
@@ -302,7 +302,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 </a>
 </div>
 </div>
-<div class="flex shrink-0 flex-wrap items-center gap-2">
+<div class="flex max-w-full shrink-0 flex-wrap items-center gap-2">
 <div dir="ltr" role="radiogroup" aria-label="Taxonomy mode" class="inline-flex max-w-full flex-wrap items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Main</button>
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Tax</button>
@@ -498,8 +498,8 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 
 exports[`Taxonomy markup > renders the same search results, tree view and tile view > tile view 1`] = `
 "<div class="app-frame flex-1 py-6 sm:py-9 lg:py-11">
-<header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
-<div class="min-w-0">
+<header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-6">
+<div class="min-w-0 sm:flex-1 sm:basis-48">
 <h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground wrap-anywhere">Taxonomy</h1>
 <div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">Browse M&amp;A clause families and their standard IDs. Counts cover only labeled agreements. <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary hover:underline underline-offset-4" href="http://localhost:3001/docs/pandects/get-taxonomy" title="/v1/taxonomy">Taxonomy API<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
@@ -511,7 +511,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 </a>
 </div>
 </div>
-<div class="flex shrink-0 flex-wrap items-center gap-2">
+<div class="flex max-w-full shrink-0 flex-wrap items-center gap-2">
 <div dir="ltr" role="radiogroup" aria-label="Taxonomy mode" class="inline-flex max-w-full flex-wrap items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Main</button>
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Tax</button>

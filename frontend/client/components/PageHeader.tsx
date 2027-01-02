@@ -9,7 +9,10 @@ export interface PageHeaderProps {
   title: ReactNode;
   /** One or two sentences under the title. */
   description?: ReactNode;
-  /** Right-aligned controls on desktop; stacked under the text on mobile. */
+  /**
+   * Right-aligned controls. They stack under the text on mobile, and where the
+   * title column would be narrower than 12rem.
+   */
   actions?: ReactNode;
   /** id for the h1 (e.g. for aria-labelledby). */
   titleId?: string;
@@ -32,11 +35,11 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        "mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6",
+        "mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-6",
         className,
       )}
     >
-      <div className="min-w-0">
+      <div className="min-w-0 sm:flex-1 sm:basis-48">
         {eyebrow ? <Eyebrow className="mb-2">{eyebrow}</Eyebrow> : null}
         <h1
           id={titleId}
@@ -51,7 +54,7 @@ export function PageHeader({
         ) : null}
       </div>
       {actions ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
           {actions}
         </div>
       ) : null}
