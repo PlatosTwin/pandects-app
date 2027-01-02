@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -37,6 +39,31 @@ function showSearch(path: string, mobile = true) {
     </QueryClientProvider>,
   );
 }
+
+it("holds the query fields until hydration, so that typed text is not erased", async () => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  vi.mocked(useIsMobile).mockReturnValue(false);
+  const client = createQueryClient();
+  const page = (
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/search"]}>
+        <Search />
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+  const container = document.body.appendChild(document.createElement("div"));
+  container.innerHTML = renderToString(page);
+  const disabled = () => ['input[aria-label="Keyword"]', 'button[aria-label="Search"]']
+    .map((selector) => container.querySelector<HTMLInputElement | HTMLButtonElement>(selector)!.disabled);
+  expect(disabled()).toEqual([true, true]);
+  // No other control of the served form can send it.
+  expect(container.querySelectorAll('form[role=search] button:not([type="button"]):not(:disabled)')).toHaveLength(0);
+  let root!: Root;
+  await act(async () => { root = hydrateRoot(container, page); });
+  expect(disabled()).toEqual([false, false]);
+  act(() => root.unmount());
+  container.remove();
+});
 
 it("lets the query and result bars scroll off a short landscape screen", () => {
   vi.stubGlobal("matchMedia", (query: string) => ({
