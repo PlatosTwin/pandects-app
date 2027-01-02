@@ -1248,6 +1248,14 @@ unreleased:
     Each transaction_price_* filter now says that its ranges are in US dollars and include only their
     lower bound. The 422 for a name such as textQuery no longer tells you to remove brackets that the
     request does not have.
+- type: mcp
+  severity: minor
+  summary: 'MCP get_section_snippet can return a whole definition from a long section.'
+  details: >
+    get_section_snippet and get_section_snippets_batch now take max_chars up to 8000 (it was 1200).
+    For a batch, max_chars times the number of section_uuids is at most 60000. An excerpt starts at
+    most 400 characters before the term. get_sections_batch cuts long XML as before, and its answer
+    now says how many sections it cut.
 
 releases:
 - version: '2026-12-26'

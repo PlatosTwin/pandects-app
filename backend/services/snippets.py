@@ -14,6 +14,7 @@ _TAG_RE = re.compile(r"<[^>]+>")
 _WHITESPACE_RE = re.compile(r"\s+")
 # The last character, with the word that it belongs to and the punctuation before that word.
 _CUT_END_RE = re.compile(r"\W*(?:\w+|\W)$")
+_MAX_LEAD_CHARS = 400
 # Page breaks inside section XML: `<page>69</page>` (the printed page number) and
 # `<pageUUID>66af9b9a-...</pageUUID>` (the page id). Their content is not agreement
 # text, so it is dropped with the element instead of leaking into excerpts as
@@ -57,12 +58,17 @@ def focused_snippet(
     return _matched_excerpt(text_content, patterns, max_chars)
 
 
+def _lead_chars(max_chars: int) -> int:
+    """The text before the hit: a third of a short excerpt, and no more of a long one."""
+    return min(max_chars // 3, _MAX_LEAD_CHARS)
+
+
 def _snippet_window(cleaned_text: str, focus_index: int | None, max_chars: int) -> tuple[str, int]:
     """The excerpt, and where it ends in the text."""
     if len(cleaned_text) <= max_chars:
         return cleaned_text, len(cleaned_text)
 
-    start = max((focus_index or 0) - max_chars // 3, 0)
+    start = max((focus_index or 0) - _lead_chars(max_chars), 0)
     start = min(start, len(cleaned_text) - max_chars)
     end = start + max_chars
     prefix = "..." if start > 0 else ""
@@ -185,8 +191,8 @@ def _matched_excerpt(
     found = [
         (pattern, label, first.span()) for pattern, label in patterns if (first := pattern.search(indexed))
     ]
-    # _snippet_window leaves a third of the excerpt and an ellipsis before the first hit.
-    reach = max_chars - max_chars // 3 - len("...")
+    # _snippet_window puts the lead and an ellipsis before the first hit.
+    reach = max_chars - _lead_chars(max_chars) - len("...")
     closest = _closest_hits(indexed, [pattern for pattern, _, _ in found], reach) if found else {}
     starts: list[int] = []
     spans: list[tuple[str | None, int, int]] = []

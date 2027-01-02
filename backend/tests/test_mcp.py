@@ -5137,6 +5137,54 @@ class McpTests(McpFixtureCase):
         self.assertEqual(len(exact_values), 20)
         self.assertFalse(exact_truncated)
 
+    def test_a_definition_far_into_a_long_section_is_read_whole_as_a_snippet(self):
+        uuid = "00000000-0000-0000-0000-00000000de01"
+        definition = (
+            "\u201cMaterial Adverse Effect\u201d means " + "any change in the business; " * 200 + "END OF DEFINITION."
+        )
+        xml = f"<section><text>{'Earlier definitions. ' * 1200}{definition} {'Later definitions. ' * 1200}</text></section>"
+
+        def remove_fixture():
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text("DELETE FROM sections WHERE section_uuid = :uuid"), {"uuid": uuid})
+
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text(
+                "INSERT INTO sections (agreement_uuid, section_uuid, xml_content, xml_version) "
+                "VALUES ('a1', :uuid, :xml, 1)"
+            ), {"uuid": uuid, "xml": xml})
+        self.addCleanup(remove_fixture)
+        self.assertGreater(xml.index(definition), 20000)
+        arguments = {"focus_terms": ['Material Adverse Effect" means'], "max_chars": 8000}
+
+        single = self._call_tool("get_section_snippet", {"section_uuid": uuid, **arguments})
+        batch = self._call_tool("get_section_snippets_batch", {"section_uuids": [uuid], **arguments})
+        for row in (
+            single.get_json()["result"]["structuredContent"],
+            batch.get_json()["result"]["structuredContent"]["results"][0],
+        ):
+            self.assertIn(definition, row["snippet"])
+            # A long excerpt starts shortly before the term, so most of it is the definition.
+            self.assertLessEqual(row["snippet"].index(definition), 403)
+
+        cut = self._call_tool("get_sections_batch", {"section_uuids": [uuid]}).get_json()["result"]
+        self.assertTrue(cut["structuredContent"]["results"][0]["xml_truncated"])
+        self.assertIn("1 is cut at max_xml_chars", json.dumps(cut["content"]))
+
+    def test_snippet_max_chars_is_limited_for_one_section_and_for_a_batch(self):
+        uuids = [f"00000000-0000-0000-0000-{index:012d}" for index in range(1, 9)]
+        for tool, arguments in (
+            ("get_section_snippet", {"section_uuid": uuids[0], "max_chars": 8001}),
+            ("get_section_snippets_batch", {"section_uuids": uuids[:1], "max_chars": 8001}),
+            ("get_section_snippets_batch", {"section_uuids": uuids, "max_chars": 8000}),
+        ):
+            with self.subTest(tool=tool, count=len(arguments.get("section_uuids", [1]))):
+                error = self._call_tool(tool, arguments).get_json()["error"]
+                self.assertEqual(error["code"], -32602)
+                self.assertIn("max_chars", json.dumps(error))
+        allowed = self._call_tool("get_section_snippets_batch", {"section_uuids": uuids, "max_chars": 7500})
+        self.assertIn("result", allowed.get_json())
+
     def test_get_section_snippets_batch_reports_unresolved_section_uuids(self):
         """The third batch tool must honor the same contract as its two siblings."""
         res = self._call_tool(

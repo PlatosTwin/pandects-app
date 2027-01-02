@@ -331,8 +331,10 @@ def _get_sections_batch(
             "notes": [_unresolved_sections_note(unresolved_section_uuids)],
             "unresolved_section_uuids": unresolved_section_uuids,
         }
+    cut_count = sum(bool(item["xml_truncated"]) for item in results)
+    cut_note = f" The XML of {cut_count} is cut at max_xml_chars." if cut_count else ""
     return McpToolResult(
-        text=f"Returned {len(results)} full section(s).",
+        text=f"Returned {len(results)} section(s).{cut_note}",
         structured_content=response,
     )
 
