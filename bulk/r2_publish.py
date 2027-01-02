@@ -48,11 +48,6 @@ from verify_public_dumps import checksum_line, preflight_public_dumps, verify_da
 MULTIPART_COPY_THRESHOLD = 4 * 1024**3
 MULTIPART_COPY_PART_SIZE = 1024**3
 
-# One CopyObject request takes a source of up to about 5 GiB. A larger file
-# is copied in parts.
-MULTIPART_COPY_THRESHOLD = 4 * 1024**3
-MULTIPART_COPY_PART_SIZE = 1024**3
-
 
 def table_names(qualified_csv: str) -> list[str]:
     """["t1", "t2"] from "db.t1,db.t2"; "" gives []."""
