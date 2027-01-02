@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { FocusableButton } from "@/components/ui/focusable-button";
+import { textLinkClass } from "@/components/ui/text-link";
 import { toast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/api/client";
 import { signOutEverywhere } from "@/lib/auth-api";
@@ -31,7 +32,7 @@ export function SignOutEverywhere({ onSignedOut }: { onSignedOut: () => void }) 
       <p className="mt-1 text-sm prose-copy">
         This signs out every browser, including this one, and disconnects your MCP apps. An app in
         use can keep access for a few minutes. API keys still work. Revoke them on your{" "}
-        <Link to="/account" className="text-primary underline underline-offset-4 hover:text-primary/80">
+        <Link to="/account" className={textLinkClass}>
           account page
         </Link>
         . If someone else knows your password, reset it instead.

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { CodeBlock } from "@/components/ui/code-block";
 import { ExternalLink } from "@/components/ui/external-link";
+import { textLinkClass } from "@/components/ui/text-link";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { DOCS_MCP_URL, PUBLIC_MCP_URL } from "@/components/navigation-links";
 
@@ -94,7 +95,7 @@ export function McpCard() {
           Full walkthrough:{" "}
           <ExternalLink
             href={DOCS_MCP_URL}
-            className="text-primary underline underline-offset-4"
+            className={textLinkClass}
           >
             MCP guide
           </ExternalLink>

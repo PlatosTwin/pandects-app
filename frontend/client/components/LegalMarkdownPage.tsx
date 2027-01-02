@@ -1,9 +1,12 @@
+import { Fragment } from "react";
 import { Link } from "react-router-dom";
 
 import { LegalDiffButton } from "@/components/legal/LegalDiffButton";
 import { PageShell } from "@/components/PageShell";
+import { textLinkClass } from "@/components/ui/text-link";
 import { formatLegalDate, latestLegalChange } from "@/lib/legal-history";
 import { prepareLegalMarkdownForPage, renderLegalMarkdownToHtml } from "@/lib/legal-markdown";
+import { cn } from "@/lib/utils";
 
 // The two sibling core-legal pages each page cross-links, ahead of the
 // shared software/data license links.
@@ -32,7 +35,7 @@ type LegalMarkdownPageProps = {
   pageKey?: LegalPageKey;
   downloadHref?: string | null;
   transformHtml?: ((html: string) => string) | null;
-  relatedLinks?: React.ReactNode;
+  relatedLinks?: ReadonlyArray<{ to: string; label: string }>;
 };
 
 export function LegalMarkdownPage({
@@ -54,32 +57,35 @@ export function LegalMarkdownPage({
 
   const defaultRelatedLinks = pageKey ? (
     <>
-      <Link
-        className="text-primary underline underline-offset-4"
-        to={RELATED_PAGE_LINKS[pageKey][0].to}
-      >
+      <Link className={textLinkClass} to={RELATED_PAGE_LINKS[pageKey][0].to}>
         {RELATED_PAGE_LINKS[pageKey][0].label}
       </Link>{" "}
       and{" "}
-      <Link
-        className="text-primary underline underline-offset-4"
-        to={RELATED_PAGE_LINKS[pageKey][1].to}
-      >
+      <Link className={textLinkClass} to={RELATED_PAGE_LINKS[pageKey][1].to}>
         {RELATED_PAGE_LINKS[pageKey][1].label}
       </Link>
       {", and our "}
-      <Link className="text-primary underline underline-offset-4" to="/license/software">
+      <Link className={textLinkClass} to="/license/software">
         software (GPLv3)
       </Link>{" "}
       and{" "}
-      <Link className="text-primary underline underline-offset-4" to="/license/data">
+      <Link className={textLinkClass} to="/license/data">
         data (ODbL)
       </Link>{" "}
       licenses
     </>
   ) : null;
 
-  const resolvedRelatedLinks = relatedLinks ?? defaultRelatedLinks;
+  const resolvedRelatedLinks = relatedLinks
+    ? relatedLinks.map(({ to, label }, index) => (
+        <Fragment key={to}>
+          {index > 0 && (index === relatedLinks.length - 1 ? ", and " : ", ")}
+          <Link className={textLinkClass} to={to}>
+            {label}
+          </Link>
+        </Fragment>
+      ))
+    : defaultRelatedLinks;
 
   const change = pageKey ? latestLegalChange(HISTORY_KEYS[pageKey]) : null;
   const description = change?.previous ? (
@@ -105,7 +111,7 @@ export function LegalMarkdownPage({
             <p className="not-prose mt-6 text-sm text-muted-foreground">
               Download:{" "}
               <a
-                className="rounded-sm text-primary underline underline-offset-4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                className={cn(textLinkClass, "rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background")}
                 href={downloadHref}
                 download
                 aria-label={`Download ${title} as Markdown`}

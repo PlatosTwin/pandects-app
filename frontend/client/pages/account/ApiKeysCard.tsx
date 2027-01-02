@@ -2,6 +2,8 @@ import type { Dispatch, SetStateAction } from "react";
 import { Button } from "@/components/ui/button";
 import { FocusableButton } from "@/components/ui/focusable-button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { ExternalLink } from "@/components/ui/external-link";
+import { textLinkClass } from "@/components/ui/text-link";
 import { toast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/api/client";
 import type { ApiKeySummary } from "@/lib/auth-types";
@@ -59,14 +61,9 @@ export function ApiKeysCard({
           <p className="mt-1 text-sm prose-copy">
             Use <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">X-API-Key</code> for API access. Keep keys secret — you can view
             a newly created key only once. Full API examples and reference are on the{" "}
-            <a
-              href={DOCS_HOME_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="text-primary underline underline-offset-4"
-            >
+            <ExternalLink href={DOCS_HOME_URL} className={textLinkClass}>
               docs site
-            </a>
+            </ExternalLink>
             .
           </p>
         </div>

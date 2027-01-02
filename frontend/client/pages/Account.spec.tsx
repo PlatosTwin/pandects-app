@@ -190,6 +190,12 @@ describe("Account page", () => {
     ).toContain("1,234 API requests.");
   });
 
+  it("says that the link to the docs site opens a new tab", async () => {
+    await renderAccount(signedIn());
+
+    expect(screen.getByRole("link", { name: /^docs site ?\(opens in a new tab\)$/ }).getAttribute("target")).toBe("_blank");
+  });
+
   it("reloads usage with the new range when the range changes", async () => {
     await renderAccount(signedIn());
     fireEvent.click(screen.getByRole("radio", { name: "1W" }));

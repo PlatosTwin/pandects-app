@@ -30,7 +30,35 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 <div class="space-y-3">
 <p class="text-xs leading-relaxed prose-copy">The vast majority of agreements awaiting validation are awaiting <em>XML validation</em>, which happens when they fail either our hard validation rules or are rejected by the LLM validator.</p>
 <p class="text-xs leading-relaxed prose-copy">Not all agreements that fail validation are invalid, however. We've found that a non-negligible number of agreements awaiting XML validation accurately represent the original agreement, and it is the original agreement that fails validation.</p>
-<p class="text-xs leading-relaxed prose-copy">For instance, <a href="https://www.sec.gov/Archives/edgar/data/862861/000095017023013095/jan-ex10_95.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">this agreement</a> progresses straight from 4.10 to 4.12. <a href="https://www.sec.gov/Archives/edgar/data/1863181/000114036123012443/ny20008306x2_ex2-1.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">This one</a> has two sections labeled 12.1. <a href="https://www.sec.gov/Archives/edgar/data/1078799/000107997321000583/ex2x1.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">This one</a> skips straight from 4.12 to 4.14. And <a href="https://www.sec.gov/Archives/edgar/data/1820143/000119312521053301/d102219dex21.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">this one</a> skips straight from 8.07 to 8.09.</p>
+<p class="text-xs leading-relaxed prose-copy">For instance, <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-foreground underline underline-offset-2" href="https://www.sec.gov/Archives/edgar/data/862861/000095017023013095/jan-ex10_95.htm">this agreement<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> progresses straight from 4.10 to 4.12. <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-foreground underline underline-offset-2" href="https://www.sec.gov/Archives/edgar/data/1863181/000114036123012443/ny20008306x2_ex2-1.htm">This one<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> has two sections labeled 12.1. <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-foreground underline underline-offset-2" href="https://www.sec.gov/Archives/edgar/data/1078799/000107997321000583/ex2x1.htm">This one<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> skips straight from 4.12 to 4.14. And <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-foreground underline underline-offset-2" href="https://www.sec.gov/Archives/edgar/data/1820143/000119312521053301/d102219dex21.htm">this one<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> skips straight from 8.07 to 8.09.</p>
 <p class="text-xs leading-relaxed prose-copy">We have implemented several measures to keep such agreements from being screened out, and are slowly running invalid agreements through this new system. In the meantime, only <span class="font-mono tabular-nums text-foreground">1.1%</span> of ingested agreements are awaiting XML validation.</p>
 </div>
 </span>
@@ -104,7 +132,35 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 <div class="space-y-3">
 <p class="text-xs leading-relaxed prose-copy">The vast majority of agreements awaiting validation are awaiting <em>XML validation</em>, which happens when they fail either our hard validation rules or are rejected by the LLM validator.</p>
 <p class="text-xs leading-relaxed prose-copy">Not all agreements that fail validation are invalid, however. We've found that a non-negligible number of agreements awaiting XML validation accurately represent the original agreement, and it is the original agreement that fails validation.</p>
-<p class="text-xs leading-relaxed prose-copy">For instance, <a href="https://www.sec.gov/Archives/edgar/data/862861/000095017023013095/jan-ex10_95.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">this agreement</a> progresses straight from 4.10 to 4.12. <a href="https://www.sec.gov/Archives/edgar/data/1863181/000114036123012443/ny20008306x2_ex2-1.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">This one</a> has two sections labeled 12.1. <a href="https://www.sec.gov/Archives/edgar/data/1078799/000107997321000583/ex2x1.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">This one</a> skips straight from 4.12 to 4.14. And <a href="https://www.sec.gov/Archives/edgar/data/1820143/000119312521053301/d102219dex21.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">this one</a> skips straight from 8.07 to 8.09.</p>
+<p class="text-xs leading-relaxed prose-copy">For instance, <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-foreground underline underline-offset-2" href="https://www.sec.gov/Archives/edgar/data/862861/000095017023013095/jan-ex10_95.htm">this agreement<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> progresses straight from 4.10 to 4.12. <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-foreground underline underline-offset-2" href="https://www.sec.gov/Archives/edgar/data/1863181/000114036123012443/ny20008306x2_ex2-1.htm">This one<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> has two sections labeled 12.1. <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-foreground underline underline-offset-2" href="https://www.sec.gov/Archives/edgar/data/1078799/000107997321000583/ex2x1.htm">This one<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> skips straight from 4.12 to 4.14. And <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-foreground underline underline-offset-2" href="https://www.sec.gov/Archives/edgar/data/1820143/000119312521053301/d102219dex21.htm">this one<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> skips straight from 8.07 to 8.09.</p>
 <p class="text-xs leading-relaxed prose-copy">We have implemented several measures to keep such agreements from being screened out, and are slowly running invalid agreements through this new system. In the meantime, only <span class="font-mono tabular-nums text-foreground">1.1%</span> of ingested agreements are awaiting XML validation.</p>
 </div>
 </span>
@@ -695,7 +751,35 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 <div class="space-y-3">
 <p class="text-xs leading-relaxed prose-copy">The vast majority of agreements awaiting validation are awaiting <em>XML validation</em>, which happens when they fail either our hard validation rules or are rejected by the LLM validator.</p>
 <p class="text-xs leading-relaxed prose-copy">Not all agreements that fail validation are invalid, however. We've found that a non-negligible number of agreements awaiting XML validation accurately represent the original agreement, and it is the original agreement that fails validation.</p>
-<p class="text-xs leading-relaxed prose-copy">For instance, <a href="https://www.sec.gov/Archives/edgar/data/862861/000095017023013095/jan-ex10_95.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">this agreement</a> progresses straight from 4.10 to 4.12. <a href="https://www.sec.gov/Archives/edgar/data/1863181/000114036123012443/ny20008306x2_ex2-1.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">This one</a> has two sections labeled 12.1. <a href="https://www.sec.gov/Archives/edgar/data/1078799/000107997321000583/ex2x1.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">This one</a> skips straight from 4.12 to 4.14. And <a href="https://www.sec.gov/Archives/edgar/data/1820143/000119312521053301/d102219dex21.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">this one</a> skips straight from 8.07 to 8.09.</p>
+<p class="text-xs leading-relaxed prose-copy">For instance, <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-foreground underline underline-offset-2" href="https://www.sec.gov/Archives/edgar/data/862861/000095017023013095/jan-ex10_95.htm">this agreement<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> progresses straight from 4.10 to 4.12. <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-foreground underline underline-offset-2" href="https://www.sec.gov/Archives/edgar/data/1863181/000114036123012443/ny20008306x2_ex2-1.htm">This one<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> has two sections labeled 12.1. <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-foreground underline underline-offset-2" href="https://www.sec.gov/Archives/edgar/data/1078799/000107997321000583/ex2x1.htm">This one<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> skips straight from 4.12 to 4.14. And <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-foreground underline underline-offset-2" href="https://www.sec.gov/Archives/edgar/data/1820143/000119312521053301/d102219dex21.htm">this one<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> skips straight from 8.07 to 8.09.</p>
 <p class="text-xs leading-relaxed prose-copy">We have implemented several measures to keep such agreements from being screened out, and are slowly running invalid agreements through this new system. In the meantime, only <span class="font-mono tabular-nums text-foreground">1.1%</span> of ingested agreements are awaiting XML validation.</p>
 </div>
 </span>
@@ -787,7 +871,35 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 <div class="space-y-3">
 <p class="text-xs leading-relaxed prose-copy">The vast majority of agreements awaiting validation are awaiting <em>XML validation</em>, which happens when they fail either our hard validation rules or are rejected by the LLM validator.</p>
 <p class="text-xs leading-relaxed prose-copy">Not all agreements that fail validation are invalid, however. We've found that a non-negligible number of agreements awaiting XML validation accurately represent the original agreement, and it is the original agreement that fails validation.</p>
-<p class="text-xs leading-relaxed prose-copy">For instance, <a href="https://www.sec.gov/Archives/edgar/data/862861/000095017023013095/jan-ex10_95.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">this agreement</a> progresses straight from 4.10 to 4.12. <a href="https://www.sec.gov/Archives/edgar/data/1863181/000114036123012443/ny20008306x2_ex2-1.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">This one</a> has two sections labeled 12.1. <a href="https://www.sec.gov/Archives/edgar/data/1078799/000107997321000583/ex2x1.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">This one</a> skips straight from 4.12 to 4.14. And <a href="https://www.sec.gov/Archives/edgar/data/1820143/000119312521053301/d102219dex21.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">this one</a> skips straight from 8.07 to 8.09.</p>
+<p class="text-xs leading-relaxed prose-copy">For instance, <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-foreground underline underline-offset-2" href="https://www.sec.gov/Archives/edgar/data/862861/000095017023013095/jan-ex10_95.htm">this agreement<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> progresses straight from 4.10 to 4.12. <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-foreground underline underline-offset-2" href="https://www.sec.gov/Archives/edgar/data/1863181/000114036123012443/ny20008306x2_ex2-1.htm">This one<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> has two sections labeled 12.1. <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-foreground underline underline-offset-2" href="https://www.sec.gov/Archives/edgar/data/1078799/000107997321000583/ex2x1.htm">This one<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> skips straight from 4.12 to 4.14. And <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-foreground underline underline-offset-2" href="https://www.sec.gov/Archives/edgar/data/1820143/000119312521053301/d102219dex21.htm">this one<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> skips straight from 8.07 to 8.09.</p>
 <p class="text-xs leading-relaxed prose-copy">We have implemented several measures to keep such agreements from being screened out, and are slowly running invalid agreements through this new system. In the meantime, only <span class="font-mono tabular-nums text-foreground">1.1%</span> of ingested agreements are awaiting XML validation.</p>
 </div>
 </span>
