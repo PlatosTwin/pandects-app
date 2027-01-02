@@ -48,7 +48,6 @@ interface XMLRendererProps {
   xmlContent: string;
   definitions?: DefinitionBlock | null;
   className?: string;
-  isMobile?: boolean;
   showBodyOnly?: boolean;
   /**
    * Find-in-document terms, selected term first. Every hit in rendered text and headings is
@@ -95,11 +94,13 @@ const AGREEMENT_REGION_LABELS = new Map([
   ["backMatter", "Back matter"],
 ]);
 
+// Phones fold runs of spaces. CSS decides, so that a rotation renders nothing again.
+const TEXT_CLASS = "whitespace-pre-wrap wrap-break-word wrap-anywhere max-md:not-print:whitespace-pre-line";
+
 // Props shared by every node in the tree. `meta` is recreated only when the
 // document (or showBodyOnly) changes, and `onToggleCollapse` is stable, so
 // the memo comparator only has to reason about the three stateful props.
 interface SharedNodeProps {
-  isMobile: boolean;
   meta: Map<XMLNode, XmlNodeMeta>;
   collapsedTags: ReadonlySet<string>;
   onToggleCollapse: (tagId: string) => void;
@@ -266,7 +267,6 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     depth,
     siblings,
     parentTagName,
-    isMobile,
     meta,
     collapsedTags,
     onToggleCollapse,
@@ -289,13 +289,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     const marks = combineHits(findHitNodes.get(node), hits?.get(node));
     const rendered = markedSlice(text, marks, 0, text.length, readerMark);
     return (
-      <span
-        className={cn(
-          isMobile
-            ? "whitespace-pre-line wrap-break-word wrap-anywhere"
-            : "whitespace-pre-wrap wrap-break-word wrap-anywhere",
-        )}
-      >
+      <span className={TEXT_CLASS}>
         {parentTagName === "text" ? decorateReadingText(text, rendered, readingOptions) : rendered}
       </span>
     );
@@ -316,7 +310,6 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     : {};
 
   const shared: SharedNodeProps = {
-    isMobile,
     meta,
     collapsedTags,
     onToggleCollapse,
@@ -359,13 +352,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
       const rendered = renderOverlayText(text, ranges, overlay!, termMode, slice);
       return (
         <div className={paragraph} data-anchor={anchor}>
-          <span
-            className={
-              isMobile
-                ? "whitespace-pre-line wrap-break-word wrap-anywhere"
-                : "whitespace-pre-wrap wrap-break-word wrap-anywhere"
-            }
-          >
+          <span className={TEXT_CLASS}>
             {decorateReadingText(text, rendered, readingOptions)}
           </span>
           {renderNodeList(rest, depth + 1, node.tagName, shared)}
@@ -627,7 +614,6 @@ function xmlNodeViewPropsEqual(
     prev.depth !== next.depth ||
     prev.siblings !== next.siblings ||
     prev.parentTagName !== next.parentTagName ||
-    prev.isMobile !== next.isMobile ||
     prev.meta !== next.meta ||
     prev.onToggleCollapse !== next.onToggleCollapse ||
     prev.overlay !== next.overlay ||
@@ -678,7 +664,6 @@ export function XMLRenderer({
   xmlContent,
   definitions,
   className,
-  isMobile = false,
   showBodyOnly = false,
   findTerms,
   findOpen = true,
@@ -812,7 +797,6 @@ export function XMLRenderer({
   }
 
   const shared: SharedNodeProps = {
-    isMobile,
     meta,
     // While the find panel is open every section renders expanded so every hit
     // is in the DOM; the user's collapse state comes back when it closes.

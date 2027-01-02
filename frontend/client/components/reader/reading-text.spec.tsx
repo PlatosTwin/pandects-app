@@ -86,11 +86,10 @@ describe("reading tools", () => {
     expect(container.querySelectorAll(".reader-period.reader-parenthetical-accent")).toHaveLength(2);
   });
 
-  it("updates mobile body text in place without changing headings or splitting a Find hit", () => {
+  it("updates body text in place without changing headings or splitting a Find hit", () => {
     const props = {
       xmlContent: '<document><body><section uuid="s1" title="Section 1.1 Price (Cash).">' +
         '<text>(a) Pay (in cash). Then close.</text></section></body></document>',
-      isMobile: true,
       findTerms: [{ id: 1, query: "cash). Then", color: "Gold" }] as const,
     };
     const { container, rerender } = render(<XMLRenderer {...props} />);
