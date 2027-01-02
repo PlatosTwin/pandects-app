@@ -224,6 +224,38 @@ Also keep the bucket's `r2.dev` URL disabled, because
 the rule does not cover it. The push and the restore are not affected: both use
 the S3 endpoint with the R2 keys.
 
+## Pointer copies from 4 GiB
+
+The push moves each `latest.*` pointer with a copy inside R2. From 4 GiB, boto3
+copies in parts and sends `x-amz-copy-source-if-match` with each part.
+Cloudflare's S3 compatibility page lists that header as unsupported there, and
+this copy has not been tried on R2. Before the public dump or the logical
+archive reaches 4 GiB, try it on a scratch key, with the R2 keys exported:
+
+```bash
+(cd bulk && .venv/bin/python3 <<'PY'
+from boto3.s3.transfer import TransferConfig
+from bulk_common import R2_BUCKET_NAME, make_r2_client
+
+client = make_r2_client()
+client.copy(
+    {"Bucket": R2_BUCKET_NAME, "Key": "dumps/latest.sql.gz"},
+    R2_BUCKET_NAME,
+    "scratch/copy-test",
+    Config=TransferConfig(multipart_threshold=1024**3, multipart_chunksize=1024**3),
+)
+client.delete_object(Bucket=R2_BUCKET_NAME, Key="scratch/copy-test")
+PY
+)
+```
+
+If it fails, a push stops at the first pointer of that size, after every dated
+file is uploaded, and a rerun stops there too. Set such a pointer without a
+copy: upload the local file from the session folder (`logical_backup_<ts>.tar.gz`
+or `public_<ts>.sql.gz`) under the `latest.*` key with boto3's `upload_file`
+and the pointer's ACL. The dated upload works the same way. Then finish by hand
+as in [Failure recovery](#failure-recovery).
+
 ## Changelog
 
 Dataset, schema, and API changes are documented per dump release (design:
@@ -309,8 +341,8 @@ bulk/.venv/bin/python3 bulk/r2_publish.py verify-public
   after a verified restore. Finish the remaining pointers by hand from
   the keys in the log
   (`logical_backups/` pointers private, `dumps/` pointers public-read).
-  One `CopyObject` request takes at most about 5 GiB. Copy a larger file
-  with boto3's `copy`, which copies it in parts.
+  For a file of 4 GiB or more, read
+  [Pointer copies from 4 GiB](#pointer-copies-from-4-gib) first.
   For `dumps/latest.sql.gz.sha256` write the same digest as the dated
   checksum, two spaces, `latest.sql.gz` and a newline. Then
   roll the changelog release (step 3b) by hand. The failed push keeps its
