@@ -58,6 +58,15 @@ it("keeps the totals of the About page", async () => {
   expect(screen.queryByText("Unavailable")).toBeNull();
 });
 
+// jsdom lays nothing out: these classes keep About inside a 360 px screen with doubled text.
+it("lets the About heading and figures wrap", () => {
+  open(About);
+  expect(screen.getByRole("heading", { level: 1 }).className).toContain("wrap-anywhere");
+  const term = screen.getByText("Agreements", { selector: "dt", exact: false });
+  expect(term.className).toContain("min-w-0");
+  expect(term.parentElement?.className).toContain("flex-wrap");
+});
+
 it("keeps the chart control, and repeats every failed request with one press", async () => {
   open(AgreementIndex);
   await vi.waitFor(() => expect(screen.getAllByText(/The latest (figures|totals) did not load/)).toHaveLength(3));

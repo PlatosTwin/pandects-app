@@ -4,7 +4,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 "<div class="app-frame flex-1 py-6 sm:py-9 lg:py-11">
 <header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
 <div class="min-w-0">
-<h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground">Taxonomy</h1>
+<h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground wrap-anywhere">Taxonomy</h1>
 <div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">Browse M&amp;A clause families and their standard IDs. Counts cover only labeled agreements. <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary hover:underline underline-offset-4" href="http://localhost:3001/docs/pandects/get-taxonomy" title="/v1/taxonomy">Taxonomy API<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
@@ -291,7 +291,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 "<div class="app-frame flex-1 py-6 sm:py-9 lg:py-11">
 <header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
 <div class="min-w-0">
-<h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground">Taxonomy</h1>
+<h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground wrap-anywhere">Taxonomy</h1>
 <div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">Browse M&amp;A clause families and their standard IDs. Counts cover only labeled agreements. <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary hover:underline underline-offset-4" href="http://localhost:3001/docs/pandects/get-taxonomy" title="/v1/taxonomy">Taxonomy API<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
@@ -500,7 +500,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 "<div class="app-frame flex-1 py-6 sm:py-9 lg:py-11">
 <header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
 <div class="min-w-0">
-<h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground">Taxonomy</h1>
+<h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground wrap-anywhere">Taxonomy</h1>
 <div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">Browse M&amp;A clause families and their standard IDs. Counts cover only labeled agreements. <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary hover:underline underline-offset-4" href="http://localhost:3001/docs/pandects/get-taxonomy" title="/v1/taxonomy">Taxonomy API<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
