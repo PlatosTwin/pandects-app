@@ -63,7 +63,7 @@ The Docker build runs from the repo root, copies `branding/` and `LICENSE.md`, a
 
 ### Public pages and search
 
-Set titles, descriptions, robots policies and sitemap membership in `shared/route-manifest.mjs`. The prerenderer and client use `shared/seo-helpers.mjs` for canonical URLs and structured data. `scripts/dataset-markup.mjs` adds the dataset facts to the served Bulk Data page only. The runtime shell defaults to noindex. Check the rendered HTML before relying on content that loads from the API.
+Set titles, descriptions, robots policies and sitemap membership in `shared/route-manifest.mjs`. The prerenderer and client use `shared/seo-helpers.mjs` for canonical URLs and structured data. `scripts/dataset-markup.mjs` adds the dataset facts to the served Bulk Data page only. The runtime shell (`dist/spa/index.html`) is noindex, and the prerender step gives it a site-wide link preview with no address. Check the rendered HTML before relying on content that loads from the API.
 
 nginx builds the page of each agreement (`/agreements/<uuid>`), the list of each filing year (`/agreements/year/<year>`) and their sitemaps (`/sitemap-agreements.xml`) when a request arrives. `nginx/pages.ts` fills `dist/spa/prerender/agreement.html` or `agreement-year.html` with the data, and sets the title, the robots rule and the status. The data has `indexable: false` for an agreement with too little content, and that page asks search engines to leave it out.
 

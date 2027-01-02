@@ -6,6 +6,7 @@ import index from "../client/data/agreement-index.json" with { type: "json" };
 import trends from "../client/data/ownership.json" with { type: "json" };
 import leaders from "../client/data/leaderboards.json" with { type: "json" };
 import { PRERENDER_ROUTES, SITEMAP_ROUTES } from "../shared/route-manifest.mjs";
+import { OG_IMAGE_PATH } from "../shared/seo-helpers.mjs";
 import { PUBLIC_ORIGIN } from "./public-origin.mjs";
 
 const spaDir = path.resolve("dist/spa");
@@ -26,6 +27,10 @@ assert(shellHtml.includes("<!-- SEO:BEGIN -->") && shellHtml.includes("<!-- SEO:
   "dist/spa/index.html is missing SEO block markers.");
 assert(shellHtml.includes('name="robots" content="noindex,follow"') && !shellHtml.includes('rel="canonical"'),
   "The runtime shell should be noindex without a shared canonical URL.");
+assert(countMatches(shellHtml, /<meta name="description" /g) === 1 && shellHtml.includes('property="og:title"')
+  && shellHtml.includes(`property="og:image" content="${PUBLIC_ORIGIN}${OG_IMAGE_PATH}"`)
+  && shellHtml.includes('name="twitter:card"') && !shellHtml.includes('property="og:url"'),
+  "The runtime shell needs a site-wide link preview that names no address.");
 assert(shellHtml.includes(surfaces), "The runtime shell is missing first-paint surface styles.");
 // The initial Latin face must be available in one blocking stylesheet, with
 // no follow-up font request or dependency on successful client hydration.

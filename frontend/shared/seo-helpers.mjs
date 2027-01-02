@@ -1,4 +1,4 @@
-import { DYNAMIC_ROUTES, ROUTE_DEFINITION_BY_PATH } from "./route-manifest.mjs";
+import { DYNAMIC_ROUTES, NOINDEX_FOLLOW, ROUTE_DEFINITION_BY_PATH } from "./route-manifest.mjs";
 
 const DEFAULT_TITLE = "Pandects";
 const OG_IMAGE_WIDTH = 1536;
@@ -216,19 +216,36 @@ function buildSeoHeadTags(seo) {
   ];
 }
 
-function buildSeoHtmlBlock(seo) {
-  const tags = buildSeoHeadTags(seo).map(
-    ({ tag, keyAttribute, key, valueAttribute, value }) =>
-      `<${tag} ${keyAttribute}="${key}" ${valueAttribute}="${escapeHtmlAttribute(value)}" />`,
-  );
-  const jsonLd = escapeJsonForHtmlScript(seo.jsonLd);
+function headTagHtml({ tag, keyAttribute, key, valueAttribute, value }) {
+  return `<${tag} ${keyAttribute}="${key}" ${valueAttribute}="${escapeHtmlAttribute(value)}" />`;
+}
 
-  return [
-    "<!-- SEO:BEGIN -->",
-    ...tags,
+function seoBlock(lines) {
+  return ["<!-- SEO:BEGIN -->", ...lines, "<!-- SEO:END -->"].join("\n  ");
+}
+
+function buildSeoHtmlBlock(seo) {
+  const jsonLd = escapeJsonForHtmlScript(seo.jsonLd);
+  return seoBlock([
+    ...buildSeoHeadTags(seo).map(headTagHtml),
     `<script type="application/ld+json">${jsonLd}</script>`,
-    "<!-- SEO:END -->",
-  ].join("\n  ");
+  ]);
+}
+
+/**
+ * The head of the app shell, which serves the pages that have no HTML of their
+ * own, so that their links have a preview. It names no address, or a preview
+ * service would treat all of them as one page.
+ */
+function injectShellSeo(indexHtml, origin) {
+  const tags = buildSeoHeadTags({
+    title: DEFAULT_TITLE,
+    description: ROUTE_DEFINITION_BY_PATH.get("/").description,
+    robots: NOINDEX_FOLLOW,
+    ogImage: origin + OG_IMAGE_PATH,
+  }).filter(({ key }) => key !== "canonical" && key !== "og:url");
+  const block = seoBlock(tags.map(headTagHtml));
+  return indexHtml.replace(SEO_BLOCK_REGEX, () => block);
 }
 
 function escapeHtmlAttribute(value) {
@@ -265,5 +282,6 @@ export {
   getRouteDefinition,
   getSeoConfigForLocation,
   injectSeoDocument,
+  injectShellSeo,
   normalizePathname,
 };
