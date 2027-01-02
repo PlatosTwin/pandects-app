@@ -69,9 +69,11 @@ export function formatMoney(value: number): string {
   for (const [unit, suffix] of [[1e9, "B"], [1e6, "M"], [1e3, "K"]] as const) {
     if (value < unit) continue;
     const scaled = value / unit;
-    const [whole, decimals] = scaled.toFixed(scaled >= 100 ? 0 : scaled >= 10 ? 1 : 2).split(".");
-    const rest = decimals?.replace(/0+$/, "");
-    return `$${formatCount(Number(whole))}${rest ? `.${rest}` : ""}${suffix}`;
+    const digits = scaled >= 100 ? 0 : scaled >= 10 ? 1 : 2;
+    // Rounds in decimal, as Intl does. `toFixed` rounds the binary value, so halves differ.
+    const rounded = Number(`${Math.round(Number(`${scaled}e${digits}`))}e-${digits}`);
+    const [whole, decimals] = String(rounded).split(".");
+    return `$${formatCount(Number(whole))}${decimals ? `.${decimals}` : ""}${suffix}`;
   }
   return `$${formatCount(value)}`;
 }

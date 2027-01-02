@@ -36,7 +36,7 @@ const page = {
 
 describe("agreement page", () => {
   it("formats values as the rest of the site does, without Intl", () => {
-    for (const value of [0, 999, 1000, 1234, 12_340, 999_999, 1e6, 5.55e6, 28e9, 4.866e9, 101.4e6, 1.2345e12]) {
+    for (const value of [0, 999, 1000, 1234, 12_340, 999_999, 1e6, 5.55e6, 28e9, 4.866e9, 101.4e6, 1.2345e12, 1.005e9, 1.015e9, 2.675e9, 16.45e6, 5.305e6]) {
       expect(formatMoney(value), String(value)).toBe(utils.formatCompactCurrencyValue(value));
       expect(formatCount(value)).toBe(utils.formatCount(value));
     }
