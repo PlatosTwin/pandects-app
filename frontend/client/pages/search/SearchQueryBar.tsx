@@ -1,4 +1,4 @@
-import { forwardRef, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { forwardRef, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Search as SearchIcon, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ReferenceLink } from "@/components/ui/reference-link";
@@ -42,6 +42,8 @@ export interface SearchQueryBarProps {
   isSearching: boolean;
   mobileSummary: string | null;
   onEditingChange: (editing: boolean) => void;
+  /** A search has run, so a phone can fold the form away without a new one. */
+  canClose: boolean;
 }
 
 /**
@@ -67,6 +69,7 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
     isSearching,
     mobileSummary,
     onEditingChange,
+    canClose,
   },
   ref,
 ) {
@@ -131,6 +134,24 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
       moveFocus.current = isMobile;
       onEditingChange(false);
     }
+  };
+
+  const closable = isMobile && canClose;
+  const close = () => {
+    setDraft(keyword);
+    setDraftMatch(matchMode);
+    setError(null);
+    moveFocus.current = true;
+    onEditingChange(false);
+  };
+
+  const onFormKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
+    // An open picker handles its own Escape, and React events pass through its portal.
+    if (!closable || event.key !== "Escape" || event.defaultPrevented) return;
+    if (!event.currentTarget.contains(event.target as Node)) return;
+    // The browser would also clear the search field.
+    event.preventDefault();
+    close();
   };
 
   const keywordInput = (
@@ -217,12 +238,15 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
             <span className="text-primary">Edit</span>
           </button>
         ) : null}
+        {/* The listener serves Escape from any field of the form. */}
+        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
         <form
           id={formId}
           ref={formRef}
           role="search"
           aria-labelledby="search-page-title"
           onSubmit={onFormSubmit}
+          onKeyDown={onFormKeyDown}
           onFocusCapture={() => onEditingChange(true)}
           onPointerDownCapture={() => onEditingChange(true)}
           hidden={compact}
@@ -302,7 +326,7 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
             <Button
               type="submit"
               disabled={!hydrated}
-              className={cn("h-10 shrink-0 gap-2 disabled:opacity-100", keywordSupported ? "w-10 px-0 sm:w-auto sm:px-4" : "w-full lg:w-auto")}
+              className={cn("h-10 shrink-0 gap-2 disabled:opacity-100", keywordSupported ? "w-10 px-0 sm:w-auto sm:px-4" : "flex-1 lg:flex-none")}
               aria-label="Search"
               aria-describedby="search-results-status"
             >
@@ -316,6 +340,11 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
               )}
               <span className={keywordSupported ? "hidden sm:inline" : undefined}>Search</span>
             </Button>
+            {closable ? (
+              <Button type="button" variant="ghost" className="h-10 shrink-0 px-2" onClick={close}>
+                Close
+              </Button>
+            ) : null}
           </div>
         </form>
         {error && !compact ? (

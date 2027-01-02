@@ -447,6 +447,7 @@ export default function Search() {
         isSearching={active.isSearching}
         mobileSummary={active.hasSearched && !editingQuery ? describeSearch(mode, filters, clauseTypeLabelById) : null}
         onEditingChange={setEditingQuery}
+        canClose={active.hasSearched}
       />
       {mode === "tax" && taxTaxonomy.error ? (
         <p role="alert" className="app-frame-bleed py-2 text-sm text-destructive">
