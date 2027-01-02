@@ -190,6 +190,30 @@ with "Missing MARIADB_PASSWORD" before it touches the database.
 
 Before resetting production, `restore_from_r2.py` probes `myloader --help` and passes `--optimize-keys AFTER_IMPORT_PER_TABLE`, `--innodb-optimize-keys`, or no key-optimization flag depending on what the installed build advertises; it aborts before the drop if myloader cannot run.
 
+## Access to the logical backups
+
+The logical backups (`logical_backups/`) go into the same R2 bucket as the
+public dumps, and `bulk.pandects.org` serves that bucket. They hold more than
+the public download: `section_text_search`, triggers, routines, events and
+their `DEFINER` names. The push uploads them with the ACL `private`. Do not
+count on that ACL: R2 sets public access for a whole bucket, not for one object.
+Check from any machine:
+
+```bash
+curl -sI https://bulk.pandects.org/logical_backups/latest.json
+```
+
+A `200` means that anyone can download the backups. To block them, add a WAF
+custom rule with the action Block to the `pandects.org` zone in Cloudflare:
+
+```text
+(http.host eq "bulk.pandects.org" and starts_with(http.request.uri.path, "/logical_backups/"))
+```
+
+Then run the check again. Also keep the bucket's `r2.dev` URL disabled, because
+the rule does not cover it. The push and the restore are not affected: both use
+the S3 endpoint with the R2 keys.
+
 ## Changelog
 
 Dataset, schema, and API changes are documented per dump release (design:

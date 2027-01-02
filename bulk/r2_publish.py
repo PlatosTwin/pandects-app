@@ -296,6 +296,8 @@ def upload(args: argparse.Namespace, client: Any = None) -> None:
     logical_key = f"logical_backups/backup_{args.timestamp}.tar.gz"
     logical_checksum_key = f"{logical_key}.sha256"
 
+    # Do not count on the "private" ACL to keep logical_backups/ off the public
+    # host. See "Access to the logical backups" in bulk/README.md.
     upload_with_progress(client, logical_path, logical_key, "private", "logical backup")
     upload_with_progress(
         client,
