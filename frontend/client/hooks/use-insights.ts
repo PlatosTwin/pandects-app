@@ -95,7 +95,7 @@ export function useAgreementDealTypesSummary({ enabled = true }: { enabled?: boo
   };
 }
 
-/** `v1/counsel-leaderboards`. Cached for back-navigation (replaces the old sessionStorage cache). */
+/** `v1/counsel-leaderboards`. Cached for back-navigation. */
 export function useCounselLeaderboards() {
   const query = useAggregateQuery<CounselLeaderboardResponse>(
     keys.counselLeaderboards,
@@ -109,7 +109,7 @@ export function useCounselLeaderboards() {
   };
 }
 
-/** `v1/agreement-trends`. Cached for back-navigation (replaces the old sessionStorage cache). */
+/** `v1/agreement-trends`. Cached for back-navigation. */
 export function useAgreementTrends() {
   const query = useAggregateQuery<AgreementTrendsResponse>(
     keys.agreements.trends,

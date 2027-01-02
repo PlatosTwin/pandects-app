@@ -44,7 +44,7 @@ const FILTER_PARAMS =
   "&attitude=friendly&deal_type=merger&purpose=strategic&target_pe=true&acquirer_pe=false" +
   "&agreement_uuid=a-uuid&section_uuid=s-uuid";
 
-/** Golden strings captured from the previous implementation. */
+/** Expected query strings for FULL_FILTERS. */
 export const GOLDEN = {
   /** sortBy "target", sortDirection "asc". */
   sectionsApi:
