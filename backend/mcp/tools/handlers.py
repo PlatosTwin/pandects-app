@@ -58,7 +58,6 @@ from backend.mcp.tools.shared import (
     _agreement_filter_interpretation,
     _agreement_trends_payload,
     _agreements_summary_payload,
-    _build_taxonomy_tree,
     _count_metadata_payload,
     _attach_counsel,
     _attach_pandects_urls,
@@ -122,10 +121,13 @@ from backend.services.sections_service import SectionIndexUnavailable, run_secti
 from backend.services.snippets import quoted_snippet, text_match_patterns, text_match_snippet
 from backend.services.taxonomy_service import (
     TAXONOMY_COVERAGE_NOTE,
+    TaxonomyKind,
     label_quotes,
     labeled_agreement_uuids,
     names_tax_representation,
+    standard_id_labels,
     taxonomy_total_note,
+    taxonomy_tree,
 )
 from backend.services.tax_clauses_service import (
     TaxClausesServiceDeps,
@@ -852,7 +854,6 @@ def _get_section(
 
 
 def _suggest_clause_families(
-    deps: ReferenceDataDeps,
     *,
     principal: McpPrincipal,
     payload: dict[str, object],
@@ -860,15 +861,15 @@ def _suggest_clause_families(
     _require_scope(principal, "sections:search")
     parsed_args = _validate_payload(McpSuggestClauseFamiliesArgsSchema(), payload)
     concept = cast(str, parsed_args["concept"]).strip()
-    taxonomy = cast(str, parsed_args["taxonomy"])
+    taxonomy = cast(TaxonomyKind, parsed_args["taxonomy"])
     top_k = cast(int, parsed_args["top_k"])
-    matches = _ranked_taxonomy_matches(deps=deps, concept=concept, taxonomy=taxonomy, top_k=top_k)
+    matches = _ranked_taxonomy_matches(concept=concept, taxonomy=taxonomy, top_k=top_k)
     coverage, coverage_note = _taxonomy_coverage(matches)
     if coverage != "canonical":
         # Tax concepts and deal concepts are separate trees; a caller who asked the
         # wrong one would otherwise read a tax topic as missing from the corpus.
-        other = "clauses" if taxonomy == "tax_clauses" else "tax_clauses"
-        elsewhere = _ranked_taxonomy_matches(deps=deps, concept=concept, taxonomy=other, top_k=1)
+        other: TaxonomyKind = "clauses" if taxonomy == "tax_clauses" else "tax_clauses"
+        elsewhere = _ranked_taxonomy_matches(concept=concept, taxonomy=other, top_k=1)
         if elsewhere and (
             elsewhere[0]["fit"] == "canonical" or elsewhere[0]["scope_note"] == _BROADER_LABEL_NOTE
         ):
@@ -1453,23 +1454,7 @@ def _search_sections(
             if isinstance(sid, str):
                 all_standard_ids.add(sid)
     if all_standard_ids:
-        db = deps.db
-        label_rows = cast(
-            list[tuple[object, object]],
-            [
-                row
-                for model in (agreements_deps.TaxonomyL1, agreements_deps.TaxonomyL2, agreements_deps.TaxonomyL3)
-                for row in db.session.query(model.standard_id, model.label)
-                .filter(model.standard_id.in_(all_standard_ids))
-                .all()
-            ],
-        )
-        standard_id_labels: dict[str, str] = {
-            sid: label
-            for sid, label in label_rows
-            if isinstance(sid, str) and isinstance(label, str)
-        }
-        response["standard_id_labels"] = standard_id_labels
+        response["standard_id_labels"] = standard_id_labels(sorted(all_standard_ids))
 
     metadata_dicts = [
         metadata
@@ -1709,17 +1694,11 @@ def _list_filter_options(
 
 
 def _get_clause_taxonomy(
-    deps: ReferenceDataDeps,
     *,
     principal: McpPrincipal,
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
-    response = _build_taxonomy_tree(
-        l1_model=deps.TaxonomyL1,
-        l2_model=deps.TaxonomyL2,
-        l3_model=deps.TaxonomyL3,
-        deps=deps,
-    )
+    response = taxonomy_tree("clauses")
     return McpToolResult(
         text=f"Returned {len(response)} top-level clause taxonomy node(s).",
         structured_content=response,
@@ -1727,17 +1706,11 @@ def _get_clause_taxonomy(
 
 
 def _get_tax_clause_taxonomy(
-    deps: ReferenceDataDeps,
     *,
     principal: McpPrincipal,
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
-    response = _build_taxonomy_tree(
-        l1_model=deps.TaxClauseTaxonomyL1,
-        l2_model=deps.TaxClauseTaxonomyL2,
-        l3_model=deps.TaxClauseTaxonomyL3,
-        deps=deps,
-    )
+    response = taxonomy_tree("tax_clauses")
     return McpToolResult(
         text=f"Returned {len(response)} top-level tax clause taxonomy node(s).",
         structured_content=response,

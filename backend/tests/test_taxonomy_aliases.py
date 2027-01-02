@@ -153,9 +153,7 @@ def pack_entries(taxonomy: str) -> tuple[_TaxonomyEntry, ...]:
 
 def suggest(concept: str, taxonomy: str) -> list[dict[str, object]]:
     with patch.object(shared, "_taxonomy_entries", return_value=list(pack_entries(taxonomy))):
-        return shared._ranked_taxonomy_matches(
-            deps=MagicMock(), concept=concept, taxonomy=taxonomy, top_k=5
-        )
+        return shared._ranked_taxonomy_matches(concept=concept, taxonomy=taxonomy, top_k=5)
 
 
 class TaxonomyAliasTests(unittest.TestCase):
@@ -228,14 +226,11 @@ class TaxonomyAliasTests(unittest.TestCase):
     def test_the_other_taxonomy_is_named_when_its_label_is_broader(self) -> None:
         from backend.mcp.tools import handlers
 
-        deps = MagicMock()
-
-        def entries(*, l1_model: object, **_: object) -> list[_TaxonomyEntry]:
-            return list(pack_entries("tax_clauses" if l1_model is deps.TaxClauseTaxonomyL1 else "clauses"))
+        def entries(taxonomy: str) -> list[_TaxonomyEntry]:
+            return list(pack_entries(taxonomy))
 
         with patch.object(shared, "_taxonomy_entries", side_effect=entries):
             result = handlers._suggest_clause_families(
-                deps,
                 principal=MagicMock(scopes=frozenset({"sections:search"})),
                 payload={"concept": "338(h)(10) election"},
             )

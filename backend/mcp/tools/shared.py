@@ -38,8 +38,11 @@ from backend.services.snippets import extract_text_from_xml, focused_snippet
 from backend.services.taxonomy_service import (
     TAXONOMY_COVERAGE_NOTE,
     TAXONOMY_PROXY_NOTE,
-    build_taxonomy_tree,
+    TaxonomyKind,
+    iter_taxonomy_nodes,
     labeled_agreement_uuids,
+    taxonomy_label_by_id,
+    taxonomy_tree,
 )
 from backend.core.deps import AgreementsDeps, ReferenceDataDeps
 from backend.models.main_db import agreement_latest_xml_join_condition
@@ -426,74 +429,16 @@ def _normalized_text(value: object) -> str:
     return _WHITESPACE_RE.sub(" ", cleaned).strip()
 
 
-def _taxonomy_entries(
-    *,
-    l1_model: object,
-    l2_model: object,
-    l3_model: object,
-    deps: ReferenceDataDeps,
-) -> list[_TaxonomyEntry]:
-    db = deps.db
-    l1_rows = cast(
-        list[tuple[object, object]],
-        db.session.query(
-            cast(Any, l1_model).standard_id,
-            cast(Any, l1_model).label,
-        ).all(),
-    )
-    l2_rows = cast(
-        list[tuple[object, object, object]],
-        db.session.query(
-            cast(Any, l2_model).standard_id,
-            cast(Any, l2_model).label,
-            cast(Any, l2_model).parent_id,
-        ).all(),
-    )
-    l3_rows = cast(
-        list[tuple[object, object, object]],
-        db.session.query(
-            cast(Any, l3_model).standard_id,
-            cast(Any, l3_model).label,
-            cast(Any, l3_model).parent_id,
-        ).all(),
-    )
-
-    l1_by_id = {
-        standard_id: label
-        for standard_id, label in l1_rows
-        if isinstance(standard_id, str) and isinstance(label, str)
-    }
-    l2_by_id = {
-        standard_id: (label, parent_id)
-        for standard_id, label, parent_id in l2_rows
-        if isinstance(standard_id, str) and isinstance(label, str) and isinstance(parent_id, str)
-    }
-
-    entries: list[_TaxonomyEntry] = []
-    for standard_id, label in sorted(l1_by_id.items(), key=lambda item: item[1]):
-        entries.append(_TaxonomyEntry(standard_id=standard_id, label=label, path=(label,)))
-    for standard_id, (label, parent_id) in sorted(l2_by_id.items(), key=lambda item: item[1][0]):
-        parent_label = l1_by_id.get(parent_id)
-        if parent_label is None:
-            continue
-        entries.append(_TaxonomyEntry(standard_id=standard_id, label=label, path=(parent_label, label)))
-    for standard_id, label, parent_id in l3_rows:
-        if not (isinstance(standard_id, str) and isinstance(label, str) and isinstance(parent_id, str)):
-            continue
-        parent_row = l2_by_id.get(parent_id)
-        if parent_row is None:
-            continue
-        parent_label, grandparent_id = parent_row
-        grandparent_label = l1_by_id.get(grandparent_id)
-        if grandparent_label is None:
-            continue
-        entries.append(
-            _TaxonomyEntry(
-                standard_id=standard_id,
-                label=label,
-                path=(grandparent_label, parent_label, label),
-            )
+def _taxonomy_entries(taxonomy: TaxonomyKind) -> list[_TaxonomyEntry]:
+    label_by_id = taxonomy_label_by_id(taxonomy)
+    entries = [
+        _TaxonomyEntry(
+            standard_id=standard_id,
+            label=label,
+            path=(*(label_by_id[ancestor] for ancestor in ancestors), label),
         )
+        for standard_id, label, ancestors in iter_taxonomy_nodes(taxonomy_tree(taxonomy))
+    ]
     return sorted(entries, key=lambda entry: (len(entry.path), entry.path))
 
 
@@ -663,25 +608,11 @@ def _taxonomy_coverage(matches: list[dict[str, object]]) -> tuple[str, str]:
 
 def _ranked_taxonomy_matches(
     *,
-    deps: ReferenceDataDeps,
     concept: str,
-    taxonomy: str,
+    taxonomy: TaxonomyKind,
     top_k: int,
 ) -> list[dict[str, object]]:
-    if taxonomy == "tax_clauses":
-        entries = _taxonomy_entries(
-            l1_model=deps.TaxClauseTaxonomyL1,
-            l2_model=deps.TaxClauseTaxonomyL2,
-            l3_model=deps.TaxClauseTaxonomyL3,
-            deps=deps,
-        )
-    else:
-        entries = _taxonomy_entries(
-            l1_model=deps.TaxonomyL1,
-            l2_model=deps.TaxonomyL2,
-            l3_model=deps.TaxonomyL3,
-            deps=deps,
-        )
+    entries = _taxonomy_entries(taxonomy)
 
     scored: list[tuple[float, str, _TaxonomyEntry, list[str]]] = []
     for entry in entries:
@@ -936,13 +867,6 @@ def _extract_monetary_values_with_truncation(text: str) -> tuple[list[str], bool
         seen.add(norm)
         out.append(val)
     return out, truncated
-
-
-def _build_taxonomy_tree(*, l1_model: object, l2_model: object, l3_model: object, deps: ReferenceDataDeps) -> dict[str, object]:
-    """The same tree as GET /v1/taxonomy (one builder: ``taxonomy_service``)."""
-    return build_taxonomy_tree(
-        deps.db.session, l1_model=l1_model, l2_model=l2_model, l3_model=l3_model
-    )
 
 
 def _decorate_industry_labels(

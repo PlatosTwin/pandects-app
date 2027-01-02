@@ -1,6 +1,7 @@
 """One taxonomy builder, cached labels, and the corpus-count endpoints."""
 
 import unittest
+from unittest.mock import MagicMock
 
 from sqlalchemy import text
 
@@ -100,7 +101,7 @@ class TaxonomyServiceTests(MainDbTestCase):
         clear_all_ttl_caches()
 
     def test_rest_mcp_and_filter_options_share_one_tree(self):
-        from backend.mcp.tools.shared import _build_taxonomy_tree
+        from backend.mcp.tools.handlers import _get_clause_taxonomy
 
         client = self.app.test_client()
         rest_tree = client.get("/v1/taxonomy").get_json()
@@ -130,11 +131,25 @@ class TaxonomyServiceTests(MainDbTestCase):
         filter_options = client.get("/v1/filter-options?fields=clause_types").get_json()
         self.assertEqual(filter_options["clause_types"], rest_tree)
         with self.app.app_context():
-            deps = self.app_module._build_route_deps()[2]
-            mcp_tree = _build_taxonomy_tree(
-                l1_model=deps.TaxonomyL1, l2_model=deps.TaxonomyL2, l3_model=deps.TaxonomyL3, deps=deps
-            )
+            principal = MagicMock(scopes=frozenset({"sections:search"}))
+            mcp_tree = _get_clause_taxonomy(principal=principal).structured_content
         self.assertEqual(mcp_tree, rest_tree)
+
+    def test_concept_suggestions_refuse_a_row_that_the_tree_refuses(self):
+        from backend.mcp.tools.handlers import _suggest_clause_families
+
+        def _run(statement: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text(statement))
+
+        self.addCleanup(_run, "DELETE FROM taxonomy_l2 WHERE standard_id = 'bad'")
+        _run("INSERT INTO taxonomy_l2 (standard_id, label, parent_id) VALUES ('bad', 'Bad', NULL)")
+
+        with self.app.app_context(), self.assertRaisesRegex(ValueError, "taxonomy_l2"):
+            _ = _suggest_clause_families(
+                principal=MagicMock(scopes=frozenset({"sections:search"})),
+                payload={"concept": "termination fee"},
+            )
 
     def test_section_counts_match_search_despite_stale_or_misassigned_labels(self):
         client = self.app.test_client()
