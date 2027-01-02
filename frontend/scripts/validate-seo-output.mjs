@@ -186,7 +186,7 @@ for (const file of ["agreement.html", "agreement-year.html"]) {
   assert(shellStyles.some((css) => css.includes(".agreement-page")), "The agreement page shell is missing its styles.");
 }
 
-// The pages that people wait on preload their own code, and no other shell does.
+// Search and the agreement shell preload their page. The year shell must not preload the reader.
 const preloads = (file) => [...fs.readFileSync(path.join(prerenderDir, file), "utf-8")
   .matchAll(/<link rel="modulepreload"[^>]*href="\/([^"]+)"/g)].map((match) => match[1]);
 const searchFile = PRERENDER_ROUTES.find((route) => route.pathname === "/search").prerenderFilename;

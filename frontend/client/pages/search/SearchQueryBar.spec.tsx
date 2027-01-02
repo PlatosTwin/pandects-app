@@ -70,7 +70,7 @@ it("shows a failed tax taxonomy load and retries without losing the current filt
   }
 });
 
-it("offers another try only for a keyword search that ran out of time", async () => {
+it("offers another try for a keyword search that ran out of time, but not for a bad filter", async () => {
   const fetch = vi.mocked(authFetch);
   const original = fetch.getMockImplementation()!;
   let message = "text_query matched too many sections to rank within the time limit. Use a longer or more distinctive "
