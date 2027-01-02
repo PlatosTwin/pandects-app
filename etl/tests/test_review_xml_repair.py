@@ -2296,6 +2296,38 @@ class ReopenTests(unittest.TestCase):
                 _ = CONTRACT.validate_one(AGREEMENT, judgment, self._manifest())
             self.assertIn("SKIP ", self._apply(judgment, self._manifest())[0])
 
+    def test_a_hand_accepted_xml_with_odd_numbering_can_only_be_left(self) -> None:
+        # The filing prints 2.1 twice, so the XML failed the rules and was accepted as printed.
+        pages = self._pages()
+        odd = _articles(range(1, 7)).replace("2.2 More 2", "2.1 More 2") + "6.3 Notices. All notices are in writing.\n\n"
+        pages[0].update(tagged_output=odd, processed_page_content=odd, body_text=odd)
+        _, before = simulate(pages)
+        self.assertTrue(before and all(v.startswith("section_non_sequential") for v in before), before)
+        with patch.object(self, "_pages", lambda: pages):
+            manifest = self._manifest()
+            outcome, _ = self._apply(_judgment(text_fixes=[self.FIX]), manifest)
+            self.assertIn("SKIP simulated rebuild still fails the hard rules: section_non_sequential", outcome)
+            with self.assertRaisesRegex(ValueError, "the fixed pages pass the hard rules, else leave"):
+                _ = CONTRACT.validate_one(AGREEMENT, _judgment("hand_accept", text_fixes=[self.FIX]), manifest)
+            judgment, _ = CONTRACT.validate_one(AGREEMENT, _judgment("leave"), manifest)
+        self.assertEqual(judgment["action"], "leave")
+
+    def test_a_body_end_on_a_sig_page_fails_the_rules_before_the_fix(self) -> None:
+        provision = "6.3 Notices. All notices under this Agreement shall be in writing.\n\n"
+        witness = "IN WITNESS WHEREOF, the parties have signed this Agreement.\n\nBy: ______"
+        _, violations = simulate([*_valid_pages(), _page("p1", 1, "sig", provision + witness, has_tags=False)])
+        self.assertEqual([v.split(":")[0].split(" ")[0] for v in violations], ["sig_page_body_text"])
+
+    def test_the_brief_says_what_a_reopened_case_allows(self) -> None:
+        brief = " ".join(xml_repair.brief_text().split())
+        for rule in (
+            "it passed the hard rules, or it was accepted as printed",
+            "`hand_accept` is refused, with or without fixes, also where ruling 3 asks for it",
+            "then no fix can be applied, so choose `leave` and name the defect",
+            "The simulated build may pass before your fix too",
+        ):
+            self.assertIn(rule, brief)
+
     def test_the_case_file_lists_the_scan_findings(self) -> None:
         pages = self._pages()
         xml_text, violations = simulate(pages)

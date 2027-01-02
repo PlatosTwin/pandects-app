@@ -9,8 +9,10 @@ leave it invalid.
 verified: the hard rules miss some defects, and `etl.agent.scans` reports them.
 Their case file lists the scan findings. Such an XML is served, so only `fix`
 and `leave` are allowed for it, with the same checks and limits as for an
-invalid XML. The simulation passes before the fix too: a new scan after the
-rebuild shows whether the defect is gone.
+invalid XML. The simulation may pass before the fix too: a new scan after the
+rebuild shows whether the defect is gone. An XML that was hand-accepted with odd
+numbering can still fail the rules after a correct fix: apply refuses such a fix,
+so the judge chooses `leave`.
 
 Input   in/<uuid>.md          the case: deal header, latest XML status and stored
                               reasons, the violations of a fresh simulated build,
@@ -1139,11 +1141,15 @@ You stand in for the pipeline's XML repair step. Each agreement here has a lates
 the hard rules, so no sections are cut from it and it is not served. You read the case and decide
 one of three actions. The owner's rulings below decide which.
 
-One exception: a case file that says `REOPENED`. Its latest XML passed the hard rules and is served,
-but a defect that the rules miss was reported. The case file lists the scan findings. Check each one
-against the page text. Choose `fix` when the defect is real and `leave` when it is not; `hand_accept`
-is refused. The simulated build passes before your fix too, so it does not prove that the defect is
-gone: check the headings of the rebuilt XML yourself.
+One exception: a case file that says `REOPENED`. Its latest XML is verified and served (it passed the
+hard rules, or it was accepted as printed), but a defect was reported. The case file lists the scan
+findings. Check each one against the page text. Choose `fix` when the defect is real and `leave` when
+it is not. `hand_accept` is refused, with or without fixes, also where ruling 3 asks for it. A `fix`
+is applied only when the simulated build after it has no violations. An XML accepted as printed
+(`status_source manual`) can keep violations that come only from its odd numbering: then no fix can be
+applied, so choose `leave` and name the defect in the explanation. The simulated build may pass before
+your fix too, so a pass does not prove that the defect is gone: check the headings of the rebuilt XML
+yourself.
 
 ## Files
 - `in/<uuid>.md`: the case. Deal header, the latest XML status and stored reasons, the violations of
@@ -1517,7 +1523,7 @@ class XmlRepairContract(Contract):
         if xml_row["status"] == "verified":
             found = _scan_lines(agreement_uuid, str(xml_row["xml"]), pages)
             lines.append("")
-            lines.append("REOPENED: this XML is verified and served, but a defect that the hard rules miss was reported.")
+            lines.append("REOPENED: this XML is verified and served, but a defect was reported.")
             lines.append("scan findings on this XML:" + ("" if found else " none (look for the defect in the pages)"))
             lines += found
         _, violations = simulate(pages)
@@ -1651,7 +1657,10 @@ class XmlRepairContract(Contract):
         if action == "leave" and (label_fixes or text_fixes):
             errors.append("leave takes no fixes")
         if action == "hand_accept" and item.get("xml_status") == "verified":
-            errors.append("this XML is verified already: choose fix when the defect is real, else leave")
+            errors.append(
+                "this XML is verified already: choose fix when the defect is real and the fixed pages pass the hard "
+                + "rules, else leave (name a real defect in the explanation)"
+            )
         if errors:
             raise problems(errors)
         judgment = {
