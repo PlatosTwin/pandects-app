@@ -89,6 +89,12 @@ it("tells a screen reader which page of results is shown", () => {
   expect(status(1, 4, { isSearching: true, isSlow: true, resultsStale: true })).toBe("Still searching…");
 });
 
+it("does not blame a keyword for a slow search", () => {
+  renderPanel([], LABELS, false, { isSearching: true, isFirstLoad: true, isSlow: true });
+  const notice = screen.getByText(/Broad .*searches can take up to 20 seconds/);
+  expect(notice.textContent).not.toMatch(/keyword/i);
+});
+
 it("keeps full-result CSV export available on phones even with a row selected", async () => {
   const onDownloadAll = vi.fn();
   const onDownloadSelected = vi.fn();

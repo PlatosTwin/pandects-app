@@ -3,7 +3,8 @@ import { useState } from "react";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
-import { bulkUpdateFavoriteTags, type FavoriteTag } from "@/lib/favorites-api";
+import { ApiError } from "@/lib/api/client";
+import { bulkUpdateFavoriteTags, patchFavorite, type FavoriteTag } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
 import { FavoriteRow } from "./FavoriteRow";
 
@@ -21,6 +22,7 @@ vi.mock("@/contexts/FavoritesContext", () => ({
 vi.mock("@/lib/favorites-api", async (original) => ({
   ...(await original<typeof import("@/lib/favorites-api")>()),
   bulkUpdateFavoriteTags: vi.fn(),
+  patchFavorite: vi.fn(),
 }));
 
 beforeAll(() => {
@@ -88,6 +90,17 @@ it("keeps an unsaved note when filtering hides the favorite and clears it on can
   cleanup();
   show();
   expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+it("says why the server refused a note, and keeps the text", async () => {
+  const message = "Note must be at most 10,000 characters.";
+  vi.mocked(patchFavorite).mockRejectedValue(new ApiError({ message, status: 400, serverMessage: message }));
+  show();
+  click(/^Add a note/);
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Too long" } });
+  click("Save");
+  expect((await screen.findByRole("alert")).textContent).toBe(`Couldn’t save the note. ${message}`);
+  expect(screen.getByRole("textbox")).toHaveProperty("value", "Too long");
 });
 
 it("lets a screen reader read the note, and tells a row with a note from one without", () => {

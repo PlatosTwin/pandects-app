@@ -268,12 +268,12 @@ describe("XMLRenderer memoized subtree rendering", () => {
 });
 
 describe("XMLRenderer reader markers", () => {
-  it.each([false, true])("restores the selected heading prefix and caption across Find changes (mobile=%s)", (isMobile) => {
+  it("restores the selected heading prefix and caption across Find changes", () => {
     const render = (find: boolean, title = "Section 5.2 Expenses") => {
       const root = document.createElement("div");
       root.innerHTML = renderToStaticMarkup(createElement(XMLRenderer, {
         xmlContent: `<document><body><section uuid="s52" title="${title}"><text>Section 5.2 Expenses</text></section></body></document>`,
-        isMobile, findTerms: find ? [findTerm("Section 5.2")] : [],
+        findTerms: find ? [findTerm("Section 5.2")] : [],
       }));
       return root;
     };
@@ -302,13 +302,13 @@ describe("XMLRenderer reader markers", () => {
     expect(restore(render(false, "Section 5.3 Expenses"), whole, "Section 5.2 Expenses")).toBeUndefined();
   });
 
-  it.each([false, true])("keeps a caption excerpt off identical body text with and without Find (mobile=%s)", (isMobile) => {
+  it("keeps a caption excerpt off identical body text with and without Find", () => {
     const xmlContent = '<document><body><section uuid="s52" title="Section 5.2 Expenses">' +
       '<text>Expenses incurred by the parties.</text></section></body></document>';
     const view = (term?: string) => {
       const root = document.createElement("div");
       root.innerHTML = renderToStaticMarkup(createElement(XMLRenderer, {
-        xmlContent, isMobile, findTerms: term ? [findTerm(term)] : [],
+        xmlContent, findTerms: term ? [findTerm(term)] : [],
       }));
       return root;
     };
@@ -364,6 +364,15 @@ describe("XMLRenderer reader markers", () => {
     expect(doc.querySelector('[data-matched="current"] h3 span')?.className).toContain("before:bg-vermilion");
   });
 
+  it("leaves the phone's folding of spaces to CSS, so a rotation renders nothing again", () => {
+    const markup = renderToStaticMarkup(createElement(XMLRenderer, {
+      xmlContent: '<document><body><section uuid="s1" title="1.1 Test"><text>Two  spaces</text></section></body></document>',
+    }));
+    const text = new DOMParser().parseFromString(markup, "text/html").querySelector('[data-section-uuid="s1"] .agreement-children span');
+    expect(text?.classList).toContain("whitespace-pre-wrap");
+    expect(text?.classList).toContain("max-md:not-print:whitespace-pre-line");
+  });
+
   it("keeps a phrase marked across a page break only in the matching section", () => {
     const markup = renderToStaticMarkup(
       createElement(XMLRenderer, {
@@ -374,7 +383,6 @@ describe("XMLRenderer reader markers", () => {
           "</body></document>",
         matchedSectionUuids: new Set(["s1"]),
         searchPattern: /reverse\s+termination fee/gi,
-        isMobile: true,
       }),
     );
     const doc = new DOMParser().parseFromString(markup, "text/html");

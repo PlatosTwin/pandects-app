@@ -2,7 +2,7 @@
 /**
  * Behavioral tests for `useSearch` in each mode. These pin down the shared
  * state machine (draft filters → committed snapshot → fetch → results /
- * selection / error modal) and the per-mode params and telemetry.
+ * selection / error) and the per-mode params and telemetry.
  */
 import { createElement, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -231,7 +231,6 @@ describe.each([
     });
     await waitFor(() => expect(result.current.error).toMatchObject({ status: 404 }));
     expect(describeSearchError(result.current.error)).toMatch(/search service could not be found/i);
-    expect(result.current.showErrorModal).toBe(false);
     expect(mockAuthFetch).toHaveBeenCalledTimes(1);
     expect(eventsNamed("api_error")).toEqual([]);
     expect(eventsNamed(loaded)).toEqual([]);
@@ -251,7 +250,7 @@ describe.each([
     await act(async () => {
       await result.current.actions.performSearch({ resetPage: true });
     });
-    await waitFor(() => expect(result.current.showErrorModal).toBe(true));
+    await waitFor(() => expect(result.current.error).not.toBeNull());
     expect(eventsNamed("api_error")).toEqual([
       ["api_error", { endpoint, status: 500, status_text: "Internal Server Error" }],
       ["api_error", { endpoint, kind: "unknown" }],
@@ -398,7 +397,7 @@ describe("useSearch (sections)", () => {
     );
   });
 
-  it("surfaces server errors via the modal and refetches on retry of the same query", async () => {
+  it("surfaces server errors and refetches on retry of the same query", async () => {
     // A 500 is not retried automatically: it is usually a query that already
     // ran into the server's statement limit.
     mockAuthFetch.mockResolvedValueOnce(errorResponse(500, "Internal Server Error"));
@@ -409,9 +408,9 @@ describe("useSearch (sections)", () => {
     await act(async () => {
       await result.current.actions.performSearch({ resetPage: true });
     });
-    await waitFor(() => expect(result.current.showErrorModal).toBe(true));
-    expect(result.current.errorMessage).toMatch(/HTTP 500/);
-    expect(result.current.errorMessage).not.toMatch(/Network error/);
+    await waitFor(() => expect(result.current.error).not.toBeNull());
+    expect(describeSearchError(result.current.error)).toMatch(/HTTP 500/);
+    expect(describeSearchError(result.current.error)).not.toMatch(/Network error/);
     expect(result.current.error).toMatchObject({ status: 500 });
     expect(mockAuthFetch).toHaveBeenCalledTimes(1);
 
@@ -423,7 +422,7 @@ describe("useSearch (sections)", () => {
       await result.current.actions.performSearch({ resetPage: true });
     });
     await waitFor(() => expect(result.current.results).toHaveLength(1));
-    expect(result.current.showErrorModal).toBe(false);
+    expect(result.current.error).toBeNull();
     expect(mockAuthFetch).toHaveBeenCalledTimes(2);
   });
 
@@ -439,7 +438,7 @@ describe("useSearch (sections)", () => {
       await result.current.actions.performSearch({ resetPage: true });
     });
     await waitFor(() => expect(result.current.results).toHaveLength(1), { timeout: 5000 });
-    expect(result.current.showErrorModal).toBe(false);
+    expect(result.current.error).toBeNull();
     expect(mockAuthFetch).toHaveBeenCalledTimes(2);
   });
 
@@ -451,8 +450,8 @@ describe("useSearch (sections)", () => {
     await act(async () => {
       await result.current.actions.performSearch({ resetPage: true });
     });
-    await waitFor(() => expect(result.current.showErrorModal).toBe(true));
-    expect(result.current.errorMessage).toMatch(/Network error/);
+    await waitFor(() => expect(result.current.error).not.toBeNull());
+    expect(describeSearchError(result.current.error)).toMatch(/Network error/);
     expect(eventsNamed("api_error")).toContainEqual([
       "api_error",
       { endpoint: "v1/sections", kind: "network" },
@@ -478,9 +477,9 @@ describe("useSearch (sections)", () => {
     await act(async () => {
       await result.current.actions.performSearch({ resetPage: true });
     });
-    await waitFor(() => expect(result.current.showErrorModal).toBe(true));
-    expect(result.current.errorMessage).toMatch(expected);
-    expect(result.current.errorMessage).not.toMatch(/Network error/);
+    await waitFor(() => expect(result.current.error).not.toBeNull());
+    expect(describeSearchError(result.current.error)).toMatch(expected);
+    expect(describeSearchError(result.current.error)).not.toMatch(/Network error/);
     expect(eventsNamed("api_error")).toContainEqual([
       "api_error",
       { endpoint: "v1/sections", status, status_text: statusText },
@@ -852,7 +851,7 @@ describe("useSearch (deals)", () => {
     expect(result.current.selectedResults).toEqual(new Set());
   });
 
-  it("opens the error modal on a Deals 404 without reporting telemetry", async () => {
+  it("surfaces a Deals 404 without reporting telemetry", async () => {
     mockAuthFetch.mockResolvedValue(errorResponse(404, "Not Found"));
     const { result } = renderHook(() => useDeals(), {
       wrapper: createWrapper(),
@@ -864,7 +863,7 @@ describe("useSearch (deals)", () => {
         sortDirection: "desc",
       });
     });
-    await waitFor(() => expect(result.current.showErrorModal).toBe(true));
+    await waitFor(() => expect(result.current.error).toMatchObject({ status: 404 }));
     // Deals mode sends no api_error telemetry for search fetches.
     expect(eventsNamed("api_error")).toEqual([]);
   });
@@ -886,6 +885,13 @@ describe("describeSearchError", () => {
     const invalid = new ApiError({ message: "Bad year.", status: 422, serverMessage: "Bad year." });
     expect(isSearchTimeout(invalid)).toBe(false);
     expect(describeSearchError(invalid)).toMatch(/could not run: Bad year/);
+  });
+
+  it("shows the API's advice for a page that ran out of time", () => {
+    const message = "This search took too long. Add a filter such as a year.";
+    const error = new ApiError({ message, status: 422, serverMessage: message });
+    expect(isSearchTimeout(error)).toBe(true);
+    expect(describeSearchError(error)).toBe(message);
   });
 
   it("shows the API's own message for a 503, such as a busy keyword search", () => {

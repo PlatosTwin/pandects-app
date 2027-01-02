@@ -23,6 +23,7 @@ import { AgreementReader } from "./AgreementReader";
 import { Toaster } from "./ui/toaster";
 import { useToast } from "@/hooks/use-toast";
 import { useReaderHistory } from "./reader/use-reader-history";
+import { ApiError } from "@/lib/api/client";
 import type { FavoriteCreateInput } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
 import type { ReaderIndex } from "@/lib/reader-index";
@@ -1165,6 +1166,21 @@ describe("AgreementReader excerpts", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(mocks.upsertFavorite).toHaveBeenCalledTimes(1);
     expect(mocks.upsertFavorite.mock.calls[0][0].note).toBe("First\nSecond");
+  });
+
+  it("says why the server refused an excerpt, and keeps the note", async () => {
+    mocks.user = { id: "user1" };
+    const message = "Note must be at most 10,000 characters.";
+    mocks.upsertFavorite.mockRejectedValueOnce(new ApiError({ message, status: 400, serverMessage: message }));
+    renderReader("/agreements/A");
+    await documentRendered();
+    selectReaderText();
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    const note = screen.getByRole("textbox", { name: "Note (optional)" });
+    fireEvent.change(note, { target: { value: "Too long" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(`${message} Your note is still here.`);
+    expect(note).toHaveProperty("value", "Too long");
   });
 
   it("keeps the source, note and selection ID when retrying a failed save", async () => {

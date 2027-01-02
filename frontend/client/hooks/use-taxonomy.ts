@@ -108,6 +108,9 @@ export function useTaxonomyCounts(
     queryKey: keys.taxonomy.counts(kind),
     queryFn: ({ signal }) =>
       apiGet<TaxonomyCountsResponse>(TAXONOMY_COUNT_ENDPOINTS[kind], TAXONOMY_VERSION, { signal }),
+    // The API answers 503 while it is still counting, so ask a few more times.
+    retry: (failures, error) => failures < (isApiError(error) && error.status === 503 ? 6 : 1),
+    retryDelay: 5_000,
     enabled: enabled && !IS_SERVER_RENDER,
     staleTime: 30 * 60 * 1000,
     gcTime: 60 * 60 * 1000,

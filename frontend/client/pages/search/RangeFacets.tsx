@@ -162,6 +162,9 @@ const UPPER_OPTIONS = TRANSACTION_PRICE_OPTIONS.filter((bucket) => bucket.includ
   (bucket) => ({ value: bucket, label: money(bucket.split(" - ")[1]) }),
 );
 
+const firstFiltered = (filters: SearchQueryFilters) =>
+  PRICE_FIELDS.find((field) => (filters[field]?.length ?? 0) > 0);
+
 /**
  * Each measure keeps its own filters when the user changes the selector.
  * The API filters on value buckets, so the range maps to the buckets it spans.
@@ -174,8 +177,14 @@ export function ValueRangeFilter({
   onChange: (field: PriceField, buckets: string[]) => void;
 }) {
   const labelId = useId();
-  const firstActive = PRICE_FIELDS.find((field) => (filters[field]?.length ?? 0) > 0);
+  const firstActive = firstFiltered(filters);
   const [component, setComponent] = useState<PriceField>(firstActive ?? "transaction_price_total");
+  // A link or Back can set a filter after mount. Show it, unless the measure in view has its own.
+  const [seenActive, setSeenActive] = useState(firstActive);
+  if (firstActive !== seenActive) {
+    setSeenActive(firstActive);
+    if (firstActive && !filters[component]?.length) setComponent(firstActive);
+  }
   const buckets = filters[component] ?? [];
   const range = summarizeBucketRange(buckets);
   const { first, last, from, to, remember } = useRangeChoice(component, buckets, range);
@@ -189,6 +198,8 @@ export function ValueRangeFilter({
       ? []
       : bucketsBetween(nextFrom === ANY ? first : nextFrom, nextTo === ANY ? last : nextTo);
     remember(next, nextFrom, nextTo);
+    // The user's own change must not move the selector.
+    setSeenActive(firstFiltered({ ...filters, [component]: next }));
     onChange(component, next);
   };
 

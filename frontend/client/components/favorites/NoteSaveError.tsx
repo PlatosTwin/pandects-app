@@ -35,5 +35,5 @@ export function NoteSaveError({ draft }: { draft: NoteDraft }) {
     );
   }
   if (draft.status !== "failed") return null;
-  return <p role="alert" className="text-sm text-destructive">Couldn’t save the note. Try again.</p>;
+  return <p role="alert" className="text-sm text-destructive">Couldn’t save the note. {draft.message ?? "Try again."}</p>;
 }

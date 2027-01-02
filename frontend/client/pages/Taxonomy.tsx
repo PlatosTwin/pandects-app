@@ -84,7 +84,7 @@ export default function Taxonomy() {
     retry,
   } = useTaxonomy({ kind: currentTab, enabled: hydrated });
   const isLoading = !hydrated || isTreeLoading;
-  const { counts } = useTaxonomyCounts({ kind: currentTab, enabled: hydrated });
+  const { counts, isLoading: isCountsLoading } = useTaxonomyCounts({ kind: currentTab, enabled: hydrated });
   const [searchQuery, setSearchQuery] = useState("");
   const isMobile = useIsMobile();
   const isPanelDocked = useDockedPanel();
@@ -239,6 +239,8 @@ export default function Taxonomy() {
       >
         {formatNumber(counts[id] ?? 0)}
       </span>
+    ) : isCountsLoading ? (
+      <Skeleton className="h-3 w-8 shrink-0" aria-hidden="true" />
     ) : null;
 
   const searchLink = (id: string, label: string, className?: string) => (
@@ -609,7 +611,7 @@ export default function Taxonomy() {
                 </Accordion>
               ) : (
                 <div className="border-y border-border py-3">
-                  {counts ? (
+                  {counts || isCountsLoading ? (
                     <div className="flex justify-end pb-1 pr-10" aria-hidden="true">
                       <Eyebrow>{currentTab === "tax" ? "Clauses" : "Sections"}</Eyebrow>
                     </div>

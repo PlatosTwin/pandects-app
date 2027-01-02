@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { UnsavedNote } from "@/components/favorites/NoteSaveError";
 import { NoteTextarea } from "@/components/favorites/NoteTextarea";
-import { updateNoteDraft } from "@/components/favorites/use-note-draft";
+import { refusalReason, updateNoteDraft } from "@/components/favorites/use-note-draft";
 import { ApiError } from "@/lib/api/client";
 import { listFavorites, MAX_EXCERPT_LENGTH, type Favorite } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
@@ -191,9 +191,12 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
     } catch (err) {
       settle("failed");
       warnIfLeft();
+      const reason = refusalReason(err);
       setError(err instanceof ApiError && err.status === 401
         ? "Your session expired. Sign in again to save this excerpt."
-        : "Could not save this excerpt. Your note is still here. Try again.");
+        : reason
+          ? `${reason} Your note is still here.`
+          : "Could not save this excerpt. Your note is still here. Try again.");
     } finally {
       setSaving(false);
     }

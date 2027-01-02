@@ -12,6 +12,7 @@ import { SectionActions } from "./reader/SectionActions";
 import { FavoriteRow } from "./favorites/FavoriteRow";
 import { setFavoriteProjects } from "./favorites/api";
 import { StarButton } from "./StarButton";
+import { Toaster } from "./ui/toaster";
 import { DOUBLE_CLICK_MS } from "./use-star-gestures";
 
 const mocks = vi.hoisted(() => ({ toast: vi.fn(), userId: "u1" }));
@@ -19,7 +20,14 @@ vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ status: "authenticated", user: mocks.userId ? { id: mocks.userId } : null }),
 }));
 vi.mock("@/hooks/use-taxonomy", () => ({ useTaxonomy: () => ({}) }));
-vi.mock("@/hooks/use-toast", () => ({ toast: mocks.toast, useToast: () => ({ toast: mocks.toast }) }));
+vi.mock("@/hooks/use-toast", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/hooks/use-toast")>();
+  return {
+    toast: mocks.toast,
+    // The real list, for a test that shows the messages.
+    useToast: () => ({ ...real.useToast(), toast: mocks.toast }),
+  };
+});
 vi.mock("./FlagAsInaccurateButton", () => ({ FlagAsInaccurateButton: () => null }));
 vi.mock("@/components/favorites/api", () => ({ setFavoriteProjects: vi.fn() }));
 vi.mock("@/lib/favorites-api", async (importOriginal) => ({
@@ -126,7 +134,7 @@ it("retries only the unsent tag change if the session check interrupts a save", 
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(screen.queryByLabelText("Favorite note")).toBeNull());
   expect(api.patchFavorite).toHaveBeenCalledOnce();
-  expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledExactlyOnceWith(["f"], ["t"], "remove");
+  expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledExactlyOnceWith(["f"], ["t"], "remove", expect.any(Function));
 });
 
 // A browser drops focus from a natively disabled button. jsdom does not, so check the attribute.
@@ -294,7 +302,7 @@ it("keeps a saved tag removal when a swatch read finishes late", async () => {
   editStar();
   fireEvent.click(await screen.findByLabelText("Remove tag Compare"));
   fireEvent.click(screen.getByText("Save"));
-  await waitFor(() => expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledWith(["f"], ["t"], "remove"));
+  await waitFor(() => expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledWith(["f"], ["t"], "remove", expect.any(Function)));
   await act(async () => finish());
   expect(client.getQueryData([...keys.favorites.swatches("u1"), "f"])).toEqual([]);
   expect(screen.queryByLabelText("Tags: Compare")).toBeNull();
@@ -406,7 +414,7 @@ it("preserves a Favorites tag added while the reader opens an older copy", async
   expect(stored).toEqual([review]);
   expect(api.bulkUpdateFavoriteTags.mock.calls).toEqual([
     [["f"], ["r"], "add"],
-    [["f"], ["t"], "remove"],
+    [["f"], ["t"], "remove", expect.any(Function)],
   ]);
 });
 
@@ -432,9 +440,9 @@ it("retries just the removal after adding a tag and keeps other edits from the r
   fireEvent.click(screen.getByText("Save"));
   await screen.findByLabelText("Tags: Review, Other");
   expect(api.bulkUpdateFavoriteTags.mock.calls).toEqual([
-    [["f"], ["r"], "add"],
-    [["f"], ["t"], "remove"],
-    [["f"], ["t"], "remove"],
+    [["f"], ["r"], "add", expect.any(Function)],
+    [["f"], ["t"], "remove", expect.any(Function)],
+    [["f"], ["t"], "remove", expect.any(Function)],
   ]);
 });
 
@@ -493,7 +501,7 @@ it("saves the rest of the tag changes after another session removed a chosen tag
   await waitFor(() => expect(screen.queryByLabelText("Remove tag Review")).toBeNull());
   fireEvent.click(screen.getByText("Save"));
   await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Saved" })));
-  expect(api.bulkUpdateFavoriteTags.mock.calls).toEqual([[["f"], ["r", "o"], "add"], [["f"], ["o"], "add"]]);
+  expect(api.bulkUpdateFavoriteTags.mock.calls).toEqual([[["f"], ["r", "o"], "add", expect.any(Function)], [["f"], ["o"], "add", expect.any(Function)]]);
 });
 
 it("goes back to the saved project after another session removed the chosen one", async () => {
@@ -607,7 +615,7 @@ it("preserves a saved note when editing tags before the star lookup finishes", a
   expect(api.upsertFavorite).not.toHaveBeenCalled();
   fireEvent.click(await screen.findByRole("button", { name: "Remove tag Compare" }));
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledWith(["f"], ["t"], "remove"));
+  await waitFor(() => expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledWith(["f"], ["t"], "remove", expect.any(Function)));
   expect(api.patchFavorite).not.toHaveBeenCalled();
 });
 
@@ -658,8 +666,8 @@ it("waits for a new tag after Done before saving with the button or Enter", asyn
   expect(screen.queryByRole("button", { name: "Remove tag Compare" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(api.bulkUpdateFavoriteTags.mock.calls).toEqual([
-    [["f"], ["new"], "add"],
-    [["f"], ["t"], "remove"],
+    [["f"], ["new"], "add", expect.any(Function)],
+    [["f"], ["t"], "remove", expect.any(Function)],
   ]));
   expect(api.patchFavorite).toHaveBeenCalledExactlyOnceWith("f", { note: "Updated note", base_note: existing.note });
 });
@@ -677,7 +685,7 @@ it("ignores a canceled editor's late tag without unlocking a newer draft", async
   expect(screen.getByRole("button", { name: "Save" })).toHaveProperty("disabled", true);
   await act(async () => current.finish("new"));
   fireEvent.keyDown(screen.getByRole("textbox", { name: "Favorite note" }), { key: "Enter" });
-  await waitFor(() => expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledExactlyOnceWith(["f"], ["new"], "add"));
+  await waitFor(() => expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledExactlyOnceWith(["f"], ["new"], "add", expect.any(Function)));
 });
 
 it("can still save the note if tag creation fails", async () => {
@@ -1241,4 +1249,25 @@ it("does not save a pressed star for the next account", async () => {
   await act(async () => finish([]));
   expect(api.upsertFavorite).not.toHaveBeenCalled();
   expect(mocks.toast).not.toHaveBeenCalled();
+});
+
+it("gives an anonymous visitor one message with a way to sign in and come back", async () => {
+  mocks.userId = "";
+  const { toast } = await vi.importActual<typeof import("@/hooks/use-toast")>("@/hooks/use-toast");
+  mocks.toast.mockImplementationOnce(toast).mockImplementationOnce(toast);
+  render(<Toaster />);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={["/search?year=2024&q=a+b#top"]}>
+        <FavoritesProvider><StarButton itemType="section" itemUuid="s" /></FavoritesProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  const star = screen.getByRole("button", { name: /^Add to favorites/ });
+  fireEvent.click(star);
+  fireEvent.click(star);
+
+  const link = screen.getByRole("link", { name: "Sign in" });
+  expect(link.getAttribute("href")).toBe(`/login?next=${encodeURIComponent("/search?year=2024&q=a+b#top")}`);
+  expect(screen.getAllByText("Sign in to favorite")).toHaveLength(1);
 });

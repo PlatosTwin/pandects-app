@@ -5,7 +5,13 @@ import { Link, MemoryRouter, Route, Routes, useNavigate } from "react-router-dom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-vi.mock("@/components/StarButton", () => ({ StarButton: () => <span data-testid="star" /> }));
+const starContext = vi.hoisted(() => vi.fn());
+vi.mock("@/components/StarButton", () => ({
+  StarButton: ({ context }: { context?: Record<string, unknown> }) => {
+    starContext(context);
+    return <span data-testid="star" />;
+  },
+}));
 const submitFlag = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ status: "authenticated" }) }));
 vi.mock("@/hooks/use-saved-excerpts", () => ({
@@ -125,6 +131,49 @@ describe("range resets", () => {
     expect(change).toHaveBeenLastCalledWith("year", []);
     await choose("Cash value to", "Max");
     expect(change).toHaveBeenLastCalledWith("transaction_price_cash", []);
+  });
+});
+
+describe("deal value component", () => {
+  const shown = () => screen.getByRole("combobox", { name: "Deal value component" }).textContent;
+  const empty = createEmptySearchFilters();
+  const view = (filters: typeof empty) => <ValueRangeFilter filters={filters} onChange={vi.fn()} />;
+
+  it("shows a filter that a link or Back sets after mount", () => {
+    const { rerender } = render(view(empty));
+    expect(shown()).toContain("Total deal value");
+    rerender(view({ ...empty, transaction_price_cash: ["1B - 2B"] }));
+    expect(shown()).toContain("Cash value");
+    expect(screen.getByRole("combobox", { name: "Cash value from" }).textContent).toBe("$1B");
+  });
+
+  it("stays on the chosen component, also after its range is cleared", async () => {
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+    onTestFinished(() => { Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"); });
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    const choose = async (control: string, choice: string | RegExp) => {
+      fireEvent.keyDown(screen.getByRole("combobox", { name: control }), { key: "ArrowDown" });
+      fireEvent.click(await screen.findByRole("option", { name: choice }));
+    };
+    function Filters() {
+      const [filters, setFilters] = useState({ ...empty, transaction_price_cash: ["1B - 2B"] });
+      return <ValueRangeFilter filters={filters} onChange={(field, buckets) =>
+        setFilters((current) => ({ ...current, [field]: buckets }))} />;
+    }
+    render(<Filters />);
+    await choose("Deal value component", "Stock value");
+    expect(shown()).toContain("Stock value");
+    await choose("Deal value component", /^Cash value/);
+    await choose("Cash value from", "Min");
+    await choose("Cash value to", "Max");
+    expect(shown()).toContain("Cash value");
+    await choose("Deal value component", "Stock value");
+    await choose("Stock value to", "under $1B");
+    await choose("Deal value component", /^Cash value/);
+    await choose("Cash value to", "under $1B");
+    await choose("Cash value to", "Max");
+    // Stock now holds the only filter.
+    expect(shown()).toContain("Cash value");
   });
 });
 
@@ -368,6 +417,16 @@ describe("SearchResultsTable (sections)", () => {
     rerender(<MemoryRouter><SearchResultsTable {...props} userId="reader" /></MemoryRouter>);
     expect(screen.getByRole("list", { name: "Section results" })).toBe(list);
     expect(screen.getByRole("button", { name: /^Hide \d+ more sections/ })).toBeTruthy();
+  });
+
+  it("stars a long section without its text, which can pass the server's context limit", () => {
+    renderSections([section({ xml: `<section><text>${"x".repeat(60_000)}</text></section>` })]);
+    const context = starContext.mock.lastCall?.[0] as Record<string, unknown>;
+    expect(context).toHaveProperty("agreement_uuid");
+    expect(context).toHaveProperty("section_title");
+    expect(context).toHaveProperty("standard_id");
+    expect(context).not.toHaveProperty("xml");
+    expect(JSON.stringify(context).length).toBeLessThan(50_000);
   });
 
   it("shows the section title as the headline with deal context on one meta line", () => {

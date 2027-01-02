@@ -11,6 +11,7 @@ import { PUBLIC_ORIGIN } from "./public-origin.mjs";
 const spaDir = path.resolve("dist/spa");
 const prerenderDir = path.join(spaDir, "prerender");
 const shellHtml = fs.readFileSync(path.join(spaDir, "index.html"), "utf-8");
+const manifest = JSON.parse(fs.readFileSync(path.join(spaDir, ".vite/manifest.json"), "utf8"));
 const surfaces = fs.readFileSync(new URL("../../branding/surfaces.css", import.meta.url), "utf8").trim();
 const failures = [];
 const env = loadEnv("production", process.cwd(), "VITE_");
@@ -184,6 +185,17 @@ for (const file of ["agreement.html", "agreement-year.html"]) {
     .map((match) => fs.readFileSync(path.join(spaDir, match[1]), "utf8"));
   assert(shellStyles.some((css) => css.includes(".agreement-page")), "The agreement page shell is missing its styles.");
 }
+
+// Search and the agreement shell preload their page. The year shell must not preload the reader.
+const preloads = (file) => [...fs.readFileSync(path.join(prerenderDir, file), "utf-8")
+  .matchAll(/<link rel="modulepreload"[^>]*href="\/([^"]+)"/g)].map((match) => match[1]);
+const searchFile = PRERENDER_ROUTES.find((route) => route.pathname === "/search").prerenderFilename;
+for (const [file, page] of [["agreement.html", "Agreement"], [searchFile, "Search"]]) {
+  assert(preloads(file).includes(manifest[`client/pages/${page}.tsx`].file), `${file} does not preload the ${page} page.`);
+  assert(preloads(file).every((script) => fs.existsSync(path.join(spaDir, script))), `${file} preloads a missing file.`);
+}
+assert(!preloads("agreement-year.html").includes(manifest["client/pages/Agreement.tsx"].file),
+  "The year page shell must not preload the reader.");
 
 if (failures.length > 0) {
   console.error("SEO validation failed:");

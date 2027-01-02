@@ -576,7 +576,6 @@ export function AgreementReader({
                 <XMLRenderer
                   xmlContent={renderedXml}
                   definitions={definitions}
-                  isMobile={isMobile}
                   className={cn(
                     // No leading-*: each text size brings its own line height.
                     "text-foreground wrap-break-word",

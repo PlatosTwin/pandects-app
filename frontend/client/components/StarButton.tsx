@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/api/client";
+import { buildLoginPathWithNext } from "@/lib/auth-next";
 import { useAuth } from "@/hooks/use-auth";
 import { useFavorites, type NoteDraft, type NoteDraftStore } from "@/contexts/FavoritesContext";
 import { TagEditor } from "@/components/favorites/TagEditor";
@@ -43,6 +44,9 @@ import { updateFavoriteList } from "@/lib/update-favorite-list";
 const accountGone = (drafts: NoteDraftStore, button: HTMLElement | null) => drafts.paused && !button?.isConnected;
 
 type FavoriteDetails = Pick<Favorite, "id" | "note" | "tags" | "project_id">;
+
+// A new message does not push out one with an action, so this one is replaced by hand.
+let signInMessage: { dismiss: () => void } | undefined;
 
 interface StarButtonProps {
   itemType: FavoriteItemType;
@@ -183,11 +187,19 @@ function StarControl({
   );
 
   const requireSignIn = useCallback(() => {
-    toast({
+    signInMessage?.dismiss();
+    const signInPath = buildLoginPathWithNext(location.pathname + location.search + location.hash);
+    signInMessage = toast({
       title: "Sign in to favorite",
       description: "Sign in or create an account to star results.",
+      // A plain link, because the messages are outside the router.
+      action: (
+        <Button asChild variant="outline" size="sm" className="shrink-0">
+          <a href={signInPath} onClick={() => signInMessage?.dismiss()}>Sign in</a>
+        </Button>
+      ),
     });
-  }, [toast]);
+  }, [toast, location.pathname, location.search, location.hash]);
 
   // The existence lookup may still be pending. Upserting an existing
   // favorite would move it to the default project before the user saves.

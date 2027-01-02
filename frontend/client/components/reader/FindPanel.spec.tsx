@@ -20,10 +20,9 @@ const XML =
   '<section title="1.3 Claims" uuid="s3"><text>Each indemnified party may claim.</text></section>' +
   "</article></body></document>";
 
-function Harness({ onClose = () => {}, xml = XML, mobile = false, searchPattern }: {
+function Harness({ onClose = () => {}, xml = XML, searchPattern }: {
   onClose?: () => void;
   xml?: string;
-  mobile?: boolean;
   searchPattern?: RegExp;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -34,7 +33,6 @@ function Harness({ onClose = () => {}, xml = XML, mobile = false, searchPattern 
       <div ref={containerRef}>
         <XMLRenderer
           xmlContent={xml}
-          isMobile={mobile}
           findTerms={find.appliedTerms}
           searchPattern={searchPattern}
           currentMatchUuid={searchPattern ? "s1" : null}
@@ -129,14 +127,14 @@ describe("find in agreement", () => {
     expect(toggles.map(button => button.getAttribute("aria-expanded"))).toEqual(["true", "false", "true", "true"]);
   });
 
-  it.each([false, true])("counts a phrase across filing pages once and keeps both fragments active (mobile %s)", async (mobile) => {
+  it("counts a phrase across filing pages once and keeps both fragments active", async () => {
     window.scrollTo = vi.fn();
     const xml = '<document><body><section uuid="s1" title="1.1 Fee">' +
       '<text>Pay the reverse</text><pageUUID>p1</pageUUID><page>42</page>' +
       '<text>termination fee. Reverse termination fee. Reverse</text>' +
       '</section><section uuid="s2" title="1.2 Other"><text>termination fee.</text></section>' +
       '</body></document>';
-    const { container } = render(<Harness xml={xml} mobile={mobile} searchPattern={/Pay/gi} />);
+    const { container } = render(<Harness xml={xml} searchPattern={/Pay/gi} />);
     expect(container.querySelector("mark.search-hit")?.textContent).toBe("Pay");
     const input = screen.getByRole("searchbox");
     const active = () => Array.from(container.querySelectorAll("mark[data-find-current]"), m => m.textContent);
