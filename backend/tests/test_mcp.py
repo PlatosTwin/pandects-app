@@ -3674,8 +3674,8 @@ class McpTests(McpFixtureCase):
         ):
             with (
                 self.subTest(arguments=arguments),
-                patch("backend.mcp.tools.handlers.run_sections", return_value=self._text_search_service_response()),
-                patch("backend.mcp.tools.handlers.label_quotes") as quotes,
+                patch("backend.mcp.tools.handlers.sections.run_sections", return_value=self._text_search_service_response()),
+                patch("backend.mcp.tools.handlers.sections.label_quotes") as quotes,
             ):
                 rows, _ = search({"standard_id": ["2.1.1"], "text_match_mode": "phrase", **arguments})
                 self.assertEqual([row["matched_terms"] for row in rows.values()], [expected])
@@ -3698,7 +3698,7 @@ class McpTests(McpFixtureCase):
 
     def test_search_sections_text_query_focuses_snippet_and_preserves_exact_agreement_count(self):
         service_response = self._text_search_service_response()
-        with patch("backend.mcp.tools.handlers.run_sections", return_value=service_response) as run_search:
+        with patch("backend.mcp.tools.handlers.sections.run_sections", return_value=service_response) as run_search:
             res = self._call_tool(
                 "search_sections",
                 {
@@ -3732,7 +3732,7 @@ class McpTests(McpFixtureCase):
                     "<section><text>Recitals. " + "Background. " * 50
                     + "Parent pays a Reverse-Termination Fee.</text></section>"
                 )
-                with patch("backend.mcp.tools.handlers.run_sections", return_value=response):
+                with patch("backend.mcp.tools.handlers.sections.run_sections", return_value=response):
                     res = self._call_tool("search_sections", {
                         "text_query": "rev* termination fee",
                         "include_snippet": True,
@@ -3754,7 +3754,7 @@ class McpTests(McpFixtureCase):
 
         for message in (SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE, text_query_too_expensive_message("phrase")):
             with self.subTest(message=message), patch(
-                "backend.mcp.tools.handlers.run_sections",
+                "backend.mcp.tools.handlers.sections.run_sections",
                 side_effect=ValidationError({"text_query": [message]}),
             ):
                 res = self._call_tool(
@@ -3784,14 +3784,14 @@ class McpTests(McpFixtureCase):
                 self.assertEqual("text_match_mode=phrase" in message, mode != "phrase", message)
 
     def test_search_sections_text_query_rate_limit_is_enforced_and_resets(self):
-        from backend.mcp.tools.handlers import _TEXT_QUERY_RATE_LIMIT_PER_MINUTE
+        from backend.mcp.tools.handlers.common import _TEXT_QUERY_RATE_LIMIT_PER_MINUTE
 
         clock = {"now": 1000.0}
         text_search_args = {"text_query": "reasonable best efforts", "page_size": 5}
         with patch(
-            "backend.mcp.tools.handlers.run_sections",
+            "backend.mcp.tools.handlers.sections.run_sections",
             side_effect=lambda *_args, **_kwargs: self._text_search_service_response(),
-        ), patch("backend.mcp.tools.handlers._search_rate_limit_now", side_effect=lambda: clock["now"]):
+        ), patch("backend.mcp.tools.handlers.common._search_rate_limit_now", side_effect=lambda: clock["now"]):
             for _ in range(_TEXT_QUERY_RATE_LIMIT_PER_MINUTE):
                 res = self._call_tool("search_sections", text_search_args)
                 self.assertEqual(res.status_code, 200)
@@ -3829,10 +3829,10 @@ class McpTests(McpFixtureCase):
             self.assertNotIn("error", res.get_json())
 
     def test_search_sections_without_text_query_does_not_consume_the_text_query_budget(self):
-        from backend.mcp.tools.handlers import _TEXT_QUERY_RATE_LIMIT_PER_MINUTE
+        from backend.mcp.tools.handlers.common import _TEXT_QUERY_RATE_LIMIT_PER_MINUTE
 
         with patch(
-            "backend.mcp.tools.handlers.run_sections",
+            "backend.mcp.tools.handlers.sections.run_sections",
             side_effect=lambda *_args, **_kwargs: self._text_search_service_response(),
         ):
             for _ in range(_TEXT_QUERY_RATE_LIMIT_PER_MINUTE):
@@ -3845,12 +3845,12 @@ class McpTests(McpFixtureCase):
             self.assertNotIn("error", res.get_json())
 
     def test_search_tools_share_a_per_account_rate_limit(self):
-        from backend.mcp.tools.handlers import _SEARCH_RATE_LIMIT_PER_MINUTE
+        from backend.mcp.tools.handlers.common import _SEARCH_RATE_LIMIT_PER_MINUTE
 
         with patch(
-            "backend.mcp.tools.handlers.run_sections",
+            "backend.mcp.tools.handlers.sections.run_sections",
             side_effect=lambda *_args, **_kwargs: self._text_search_service_response(),
-        ), patch("backend.mcp.tools.handlers._search_rate_limit_now", return_value=1000.0):
+        ), patch("backend.mcp.tools.handlers.common._search_rate_limit_now", return_value=1000.0):
             for index in range(_SEARCH_RATE_LIMIT_PER_MINUTE):
                 if index % 3 == 0:
                     res = self._call_tool("search_sections", {"page_size": 5})
@@ -5775,7 +5775,7 @@ class McpTests(McpFixtureCase):
         self.assertIn("must not include agreement XML", suggestions_error["message"])
 
     def test_submit_feedback_rate_limit(self):
-        from backend.mcp.tools.handlers import _FEEDBACK_RATE_LIMIT_PER_HOUR
+        from backend.mcp.tools.handlers.feedback import _FEEDBACK_RATE_LIMIT_PER_HOUR
         from backend.models import McpFeedback
 
         self._clear_feedback_rows()
