@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import json
 import re
 from collections.abc import Mapping
@@ -111,16 +112,28 @@ def _attach_pandects_urls(items: list[dict[str, object]]) -> None:
         item["pandects_url"] = _pandects_url(item.get("agreement_uuid"), item.get("section_uuid"))
 
 
-_LIST_AGREEMENTS_CURSOR_VERSION = 2
+_LIST_AGREEMENTS_CURSOR_VERSION = 3
+# Arguments that change what a page shows, but not which agreements the pages hold.
+_CURSOR_FREE_ARGUMENTS = frozenset({"cursor", "page_size", "fields", "include_xml", "include_dump", "sort_by", "sort_dir"})
+
+
+def cursor_filters_digest(parsed_args: dict[str, object]) -> str:
+    """A short digest of the filters, the same for any order of the values in a list."""
+    filters = {
+        name: sorted({str(item) for item in cast(list[object], value)}) if isinstance(value, list) else str(value)
+        for name, value in parsed_args.items()
+        if name not in _CURSOR_FREE_ARGUMENTS and value not in (None, "", [])
+    }
+    return hashlib.sha256(json.dumps(filters, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def _encode_list_agreements_cursor(
-    *, sort_by: str, sort_dir: str, last_sort_value: object, last_agreement_uuid: str
+    *, sort_by: str, sort_dir: str, filters: str, last_sort_value: object, last_agreement_uuid: str
 ) -> str:
-    """Encode a composite keyset cursor: (sort settings, last sort value, last uuid).
+    """Encode a composite keyset cursor: (sort settings, filters, last sort value, last uuid).
 
-    Versioned (``v``) and self-describing (embeds sort_by/sort_dir) so a cursor from a
-    different sort request, or the pre-sort-parity plain-uuid cursor, is rejected
+    Versioned (``v``) and self-describing (embeds sort_by/sort_dir and the digest of the
+    filters) so a cursor from a different request, or in an older format, is rejected
     explicitly by the decoder rather than silently misapplied or crashing with a 500.
     """
     payload = json.dumps(
@@ -128,6 +141,7 @@ def _encode_list_agreements_cursor(
             "v": _LIST_AGREEMENTS_CURSOR_VERSION,
             "sort_by": sort_by,
             "sort_dir": sort_dir,
+            "filters": filters,
             "last_sort_value": _json_compatible_value(last_sort_value),
             "last_agreement_uuid": last_agreement_uuid,
         },
@@ -138,12 +152,12 @@ def _encode_list_agreements_cursor(
 
 
 def _decode_list_agreements_cursor(
-    cursor_raw: str | None, *, sort_by: str, sort_dir: str
+    cursor_raw: str | None, *, sort_by: str, sort_dir: str, filters: str
 ) -> tuple[object, str] | None:
     """Decode a list_agreements cursor, returning (last_sort_value, last_agreement_uuid).
 
     Returns None when no cursor was supplied (start from the beginning). Any malformed
-    cursor, a cursor in the old plain-uuid format, or one whose embedded sort_by/sort_dir
+    cursor, a cursor in an older format, or one whose embedded sort_by/sort_dir or filters
     disagree with the current request raises an agent-visible 400 rather than a 500 or a
     silently corrupted, non-monotonic page sequence.
     """
@@ -183,10 +197,27 @@ def _decode_list_agreements_cursor(
             f"but this request specified sort_by={sort_by!r}/sort_dir={sort_dir!r}. "
             "Restart pagination without a cursor when changing sort settings."
         )
+    if decoded_dict.get("filters") != filters:
+        _abort_invalid_argument(
+            "Cursor was issued for other filters, so this page would skip agreements. "
+            "Repeat the filters of the first page, or omit cursor to start again."
+        )
     last_sort_value = decoded_dict.get("last_sort_value")
     if isinstance(last_sort_value, str) and STORABLE_TEXT_RE.match(last_sort_value) is None:
         _abort_invalid_argument("Invalid cursor. Restart pagination by omitting cursor.")
     return last_sort_value, last_agreement_uuid
+
+
+def empty_range_notes(parsed_args: dict[str, object]) -> list[str]:
+    """Say so when a range ends before it starts. filed_before is exclusive, and the dates are ISO dates."""
+    year_min, year_max = parsed_args.get("year_min"), parsed_args.get("year_max")
+    after, before = parsed_args.get("filed_after"), parsed_args.get("filed_before")
+    notes: list[str] = []
+    if isinstance(year_min, int) and isinstance(year_max, int) and year_min > year_max:
+        notes.append(f"No year matches: year_min {year_min} is later than year_max {year_max}.")
+    if isinstance(after, str) and isinstance(before, str) and after >= before:
+        notes.append(f"No date matches: filed_after {after} is not earlier than filed_before {before}, which is exclusive.")
+    return notes
 
 
 def _keyset_pagination_filter(
@@ -1064,7 +1095,7 @@ def _firm_match_form(name: str) -> str:
 def _firm_name_matches(name: str, query: str) -> bool:
     wanted = _firm_match_form(query)
     if not wanted:
-        # A query of only symbols or "LLP" has no words left. Match it as typed.
+        # A query of only symbols has no words. Match it as typed.
         return query.strip().casefold() in name.casefold()
     form = _firm_match_form(name)
     if any(len(word) == 1 for word in wanted.split()):
@@ -1078,11 +1109,15 @@ _BROAD_NAME_QUERY = 100
 _MAX_QUOTED_QUERY_CHARS = 100
 
 
-def company_query_note(query: str, *, name_count: int, total_count: int) -> str:
-    """How the query matched, or why an empty answer does not prove that there is no such deal."""
+def _quoted_query(query: str) -> str:
     if len(query) > _MAX_QUOTED_QUERY_CHARS:
         query = f"{query[:_MAX_QUOTED_QUERY_CHARS]}…"
-    quoted = json.dumps(query, ensure_ascii=False)
+    return json.dumps(query, ensure_ascii=False)
+
+
+def company_query_note(query: str, *, name_count: int, total_count: int) -> str:
+    """How the query matched, or why an empty answer does not prove that there is no such deal."""
+    quoted = _quoted_query(query)
     if total_count:
         note = (
             f"query found {name_count} target or acquirer name(s) in which a word starts with {quoted}. Case, "
@@ -1130,10 +1165,15 @@ def _counsel_payload(
                 }
             )
     payload: dict[str, object] = {"counsel": payload_rows}
-    if query and not payload_rows:
+    is_legal_form = _FIRM_ENDING_RE.fullmatch(f" {' '.join(name_words(query))}")
+    if is_legal_form or (query and not payload_rows):
+        reason = f"No law firm matches {_quoted_query(query)}."
+        if is_legal_form:
+            reason = f"{_quoted_query(query)} is a legal form, not the name of a law firm."
+            if payload_rows:
+                reason += " The firms listed only have these letters in their names."
         payload["interpretation"] = {
-            "notes": [f"No law firm matches {json.dumps(query, ensure_ascii=False)}. Search for one distinctive "
-                      "word of the name, such as Latham."]
+            "notes": [f"{reason} Search for one distinctive word of the name, such as Latham."]
         }
     return payload
 
@@ -1280,11 +1320,12 @@ def _agreement_trends_payload(
             "year_max": year_max,
             "applied_to": applied_to,
             "not_applied_to": not_applied_to,
-            "note": (
+            "note": " ".join((
+                *empty_range_notes({"year_min": year_min, "year_max": year_max}),
                 "Paths under not_applied_to come from summary tables that are pre-aggregated "
                 "across the entire corpus and carry no year dimension, so they ignore the year "
-                "window and cover all years regardless of year_min/year_max."
-            ),
+                "window and cover all years regardless of year_min/year_max.",
+            )),
         }
 
     return result

@@ -415,18 +415,19 @@ def _tax_clause_id_query(
     agreement_uuid: str | None = None,
     section_uuid: str | None = None,
 ) -> Any:
-    """Ordered, distinct tax-module clause ids matching the filters.
+    """Distinct tax-module clause ids matching the filters, in document order.
 
     Kept separate from the row fetch so callers can count and paginate on whole
     clauses. Paginating the joined row set instead would slice mid-clause and
     silently drop taxonomy assignments from the boundary clause.
     """
-    clauses = deps.Clauses
+    clauses, sections = deps.Clauses, deps.Sections
     query = _record_clauses(
         deps, agreement_uuid=agreement_uuid, section_uuid=section_uuid
     ).filter(clauses.module == "tax")
     return query.order_by(
-        asc(clauses.agreement_uuid),
+        asc(sections.article_order),
+        asc(sections.section_order),
         asc(clauses.section_uuid),
         asc(clauses.clause_order),
     )

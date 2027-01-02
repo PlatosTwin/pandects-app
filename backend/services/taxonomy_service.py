@@ -102,11 +102,19 @@ TAXONOMY_PROXY_NOTE = (
 def taxonomy_total_note(kind: TaxonomyKind = "clauses") -> str:
     """The coverage note of a search whose total counts sections or tax clauses."""
     labels, records = ("tax clause", "tax clauses") if kind == "tax_clauses" else ("clause-family", "sections")
-    return (
+    note = (
         f"{TAXONOMY_COVERAGE_NOTE} Over all years and deals, {len(labeled_agreement_uuids(kind)):,} searchable "
         f"agreements have {labels} labels. total_count counts {records}, not agreements, so do not divide "
         "it by that number."
     )
+    if kind == "tax_clauses":
+        # No search counts the agreements of a tax label.
+        note += (
+            " To say how often a tax clause appears, read every page, count the different agreement_uuid values, "
+            "and divide by that number. With other filters, divide by the labeled_agreement_count of "
+            "search_agreements with the same filters and any standard_id."
+        )
+    return note
 
 
 _SECTION_LABELS = Table(

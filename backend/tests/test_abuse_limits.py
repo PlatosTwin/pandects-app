@@ -415,9 +415,12 @@ class MalformedInputTests(AuthDbTestCase):
         from backend.mcp.tools.shared import _decode_list_agreements_cursor
 
         def decode_for_mcp(cursor: str) -> object:
-            return _decode_list_agreements_cursor(cursor, sort_by="year", sort_dir="desc")
+            return _decode_list_agreements_cursor(cursor, sort_by="year", sort_dir="desc", filters="f")
 
-        mcp = {"v": _LIST_AGREEMENTS_CURSOR_VERSION, "sort_by": "year", "sort_dir": "desc"}
+        mcp = {"v": _LIST_AGREEMENTS_CURSOR_VERSION, "sort_by": "year", "sort_dir": "desc", "filters": "f"}
+        # A well-formed cursor passes, so each refusal below is for its one bad part.
+        good = json.dumps({**mcp, "last_agreement_uuid": "a", "last_sort_value": 1})
+        self.assertEqual(decode_for_mcp(urlsafe_b64encode(good.encode()).decode()), (1, "a"))
         half = "\ud800"
         for decode, payload in (
             (decode_agreements_cursor, "[" * 100_000),

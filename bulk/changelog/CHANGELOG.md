@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-135 changes: 2 breaking, 60 notable, 73 minor.
+140 changes: 2 breaking, 61 notable, 77 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 2 | 2 |
 | Data | – | 3 | – | 3 |
-| API | 1 | 24 | 24 | 49 |
-| MCP | 1 | 25 | 33 | 59 |
+| API | 1 | 25 | 24 | 50 |
+| MCP | 1 | 25 | 37 | 63 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -36,7 +36,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (60)
+### Notable (61)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -173,6 +173,10 @@ the MCP surface. Machine-readable version:
 - **API:** All API keys of one account now share one request limit.
 
   Each key used to have its own limit. The limits per minute are unchanged. An account can hold 25 active keys and make 50 a day. Without a key, addresses in the same IPv6 /64 network share one limit. An ID filter longer than 128 characters is now an error.
+
+- **API:** The tax clauses of one agreement come in document order.
+
+  GET /v1/agreements/{agreement_uuid}/tax-clauses and the MCP get_agreement_tax_clauses sorted the sections by their ID, so a client read them out of order. They now follow the document, as the section outline does. The clauses themselves are unchanged.
 
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 
@@ -320,7 +324,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (73)
+### Minor (77)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -557,6 +561,26 @@ the MCP surface. Machine-readable version:
   fields accepts deal_status. With sort_by=value, each row has deal_status unless fields leaves it out, and a note says that pending and cancelled deals are included if there is no deal_status filter.
 
   A tool that takes no arguments, such as get_agreements_summary, now refuses a search filter. Before, get_agreements_summary with a year ignored it and answered for the whole dataset.
+
+- **MCP:** MCP texts say how text_query matches words and how to count agreements with a tax clause.
+
+  The description of text_query in search_sections says that it matches whole words, and that pandemic* also finds "pandemics". A note in search_tax_clauses says how to find how common a tax clause is. The searches work as before.
+
+- **MCP:** list_agreements refuses a cursor with other filters, and a reversed range is named.
+
+  A list_agreements cursor worked with other filters than those of its first page and then skipped agreements. The call is now refused and says what to do. A cursor from before this change is refused too: start again without it.
+
+  When year_min is later than year_max, or filed_after is not earlier than filed_before, the MCP searches still return nothing, and a note now says why.
+
+- **MCP:** MCP answers name a law firm filter that matches no agreement.
+
+  A search filtered by a firm that the catalog does not list returned nothing without a reason if an old row of the firm still existed. The note about unknown filter values now covers it. For a query such as "LLP", get_counsel_catalog now says that a legal form is not the name of a law firm.
+
+- **MCP:** MCP tools for one record return its stored ID, and suggest_clause_families knows more names.
+
+  list_agreement_sections, get_agreement_tax_clauses, get_section_tax_clauses, and get_section_snippet returned an ID as the caller typed it. They now return it in lowercase, as it is stored.
+
+  "anti-assignment", "registration rights", "cap on indemnity", "rights agreement", and "cash on hand" now rank the right clause family first.
 
 - **Docs:** Clarify when the API returns the release hash.
 

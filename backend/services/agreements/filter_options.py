@@ -13,7 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from backend.core.caching import current_dump_version_token, ttl_cached
 from backend.core.deps import AgreementsDeps
 from backend.core.text_search import searchable_form
-from backend.services.agreements.listing import served_agreements_query
+from backend.services.agreements.listing import served_agreements_query, served_counsel_ids
 from backend.services.company_names import matching_company_names
 from backend.services.filtering import (
     INDUSTRY_FILTER_FIELDS,
@@ -292,7 +292,11 @@ def _unknown_lookup_values(deps: AgreementsDeps, lookups: list[tuple[str, str]])
     for field, value in _values_without_an_index_entry(deps, lookups, deadline):
         unknown.setdefault(field, []).append(value)
     return {
-        field: values if field in COUNSEL_FILTER_FIELDS else _values_without_an_agreement(deps, field, values, deadline)
+        field: (
+            _firms_without_an_agreement(deps, values, deadline)
+            if field in COUNSEL_FILTER_FIELDS
+            else _values_without_an_agreement(deps, field, values, deadline)
+        )
         for field, values in unknown.items()
     }
 
@@ -305,7 +309,7 @@ def _time_left(deadline: float) -> dict[str, float]:
 def _values_without_an_index_entry(
     deps: AgreementsDeps, lookups: list[tuple[str, str]], deadline: float
 ) -> list[tuple[str, str]]:
-    """The values that the filter-option summary and the firm list do not hold.
+    """The values that the filter-option summary does not hold. A firm can be on either side.
 
     One EXISTS per value lets the database compare as the search does.
     """
@@ -315,7 +319,10 @@ def _values_without_an_index_entry(
     for index, (field, value) in enumerate(lookups):
         params[f"value_{index}"] = value
         if field in COUNSEL_FILTER_FIELDS:
-            source = f"{prefix}counsel WHERE canonical_name = :value_{index}"
+            source = (
+                f"{prefix}agreement_filter_option_summary "
+                f"WHERE field_name IN ('target_counsels', 'acquirer_counsels') AND option_value = :value_{index}"
+            )
         else:
             # A field that the summary does not have finds no row here.
             comparison = "="
@@ -334,6 +341,20 @@ def _values_without_an_index_entry(
         execution_options=_time_left(deadline),
     ).one()
     return [lookup for lookup, is_found in zip(lookups, found, strict=True) if not is_found]
+
+
+def _firms_without_an_agreement(deps: AgreementsDeps, values: list[str], deadline: float) -> list[str]:
+    """The firm names that no served agreement has, as ``_values_without_an_agreement``."""
+    firms = deps.Counsel
+    found = (
+        served_counsel_ids(deps)
+        .join(firms, firms.counsel_id == deps.AgreementCounsel.counsel_id)
+        .filter(firms.canonical_name.in_(values))
+        .with_entities(*(func.max(firms.canonical_name == value) for value in values))
+        .execution_options(**_time_left(deadline))
+        .one()
+    )
+    return [value for value, is_found in zip(values, found, strict=True) if not is_found]
 
 
 def _values_without_an_agreement(
