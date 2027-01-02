@@ -294,6 +294,24 @@ class ApplyTests(_Case):
 
         self.assertEqual((self.rdir.root / "applied_uuids.txt").read_text(), "a\nb\n")
 
+    def test_the_applied_list_is_written_after_each_agreement(self) -> None:
+        listed: list[str | None] = []
+        applied_file = self.rdir.root / "applied_uuids.txt"
+
+        class _Reads(_Fake):
+            @override
+            def apply_one(self, *args: Any, **kwargs: Any) -> str:
+                listed.append(applied_file.read_text() if applied_file.is_file() else None)
+                return super().apply_one(*args, **kwargs)
+
+        self.contract = _Reads()
+        _ = self._prepare(["a", "b"])
+        self._out("a", {"value": 1})
+        self._out("b", {"value": 2})
+        _ = self._apply(dry_run=False)
+
+        self.assertEqual(listed, [None, "a\n"])
+
     def test_only_names_what_it_could_not_apply(self) -> None:
         self._folder()
         result, _, _ = self._apply(dry_run=False, only=["bad", "none", "OK"])

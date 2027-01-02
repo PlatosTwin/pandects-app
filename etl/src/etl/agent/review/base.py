@@ -49,12 +49,16 @@ def now_utc() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def write_json(path: Path, value: Any) -> None:
+def write_whole(path: Path, content: str) -> None:
     """Write through a temp file, so a stopped command never leaves half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
-    _ = tmp.write_text(json.dumps(value, indent=1, ensure_ascii=False, default=str) + "\n")
+    _ = tmp.write_text(content)
     _ = tmp.replace(path)
+
+
+def write_json(path: Path, value: Any) -> None:
+    write_whole(path, json.dumps(value, indent=1, ensure_ascii=False, default=str) + "\n")
 
 
 @dataclass(frozen=True)
@@ -233,7 +237,7 @@ class Contract(ABC):
     next_steps: tuple[str, ...] = ()
     # True when a billed provider can write `out/` for this contract.
     has_billed_provider: bool = False
-    # True when `prepare --reopen` can take agreements an earlier review of this contract closed.
+    # True when `prepare --reopen` can take agreements that `eligible` skips as settled.
     supports_reopen: bool = False
 
     @abstractmethod
@@ -274,7 +278,7 @@ class Contract(ABC):
         """
 
     def eligible_reopen(self, conn: Connection, schema: str, agreement_uuids: Sequence[str]) -> dict[str, str]:
-        """`eligible` for `prepare --reopen`: also take agreements an earlier review closed."""
+        """`eligible` for `prepare --reopen`: also take agreements that count as settled."""
         _ = (conn, schema, agreement_uuids)
         raise ValueError(f"the {self.name} contract has no --reopen")
 
@@ -376,8 +380,8 @@ def run_prepare(
 ) -> dict[str, Any]:
     """Select the agreements and, unless it is a dry run, write the review folder.
 
-    `reopen` (only with an explicit uuid list) also takes agreements that an earlier
-    review of the contract closed; the manifest records it, so validate and apply accept them.
+    `reopen` (only with an explicit uuid list) also takes agreements that count as settled
+    for the contract; the manifest records it, so validate and apply accept them.
     """
     if reopen and (agreement_uuids is None or not contract.supports_reopen):
         raise ValueError(
@@ -525,39 +529,37 @@ def run_apply(
             assert_tables_exist(conn, schema=schema, table_names=(REVIEW_LOG_TABLE,))
         applied_file = rdir.root / "applied_uuids.txt"
         earlier = set(applied_file.read_text().split()) if applied_file.is_file() else set()
-        try:
-            with writer_lock(runtime.db, holder=f"review {contract.name} apply", wait_seconds=wait_lock_seconds) as lock:
-                emit(f"PROGRESS {name} 0/{total}")
-                for index, agreement_uuid in enumerate(wanted, start=1):
-                    lock.ensure_held()
+        with writer_lock(runtime.db, holder=f"review {contract.name} apply", wait_seconds=wait_lock_seconds) as lock:
+            emit(f"PROGRESS {name} 0/{total}")
+            for index, agreement_uuid in enumerate(wanted, start=1):
+                lock.ensure_held()
 
-                    def write(agreement_uuid: str = agreement_uuid) -> str:
-                        with engine.begin() as conn:
-                            log = ReviewLog(
-                                conn, schema, contract=contract.name,
-                                provider=providers.get(agreement_uuid, PROVIDER_AGENT),
-                                run_tag=run_tag, source_dir=str(rdir.root),
-                            )
-                            return contract.apply_one(
-                                runtime, conn, agreement_uuid, validation.accepted[agreement_uuid], manifest, log
-                            )
-
-                    try:
-                        applied[agreement_uuid] = run_with_lock_retry(
-                            write, log=runtime.context.log, what=f"review {contract.name} apply"
+                def write(agreement_uuid: str = agreement_uuid) -> str:
+                    with engine.begin() as conn:
+                        log = ReviewLog(
+                            conn, schema, contract=contract.name,
+                            provider=providers.get(agreement_uuid, PROVIDER_AGENT),
+                            run_tag=run_tag, source_dir=str(rdir.root),
                         )
-                    except SkipApply as exc:
-                        skipped[agreement_uuid] = str(exc)
-                    except Exception as exc:  # noqa: BLE001 - one agreement must not hide the rest
-                        runtime.context.log.exception("review %s apply: %s failed", contract.name, agreement_uuid)
-                        failed[agreement_uuid] = f"{type(exc).__name__}: {exc}"[:500]
-                    if index % 25 == 0 or index == total:
-                        emit(f"PROGRESS {name} {index}/{total} applied={len(applied)} failed={len(failed)}")
-        finally:
-            # Also after a lost lock or an interrupt, and across runs of one folder: the
-            # file is the uuid list for the next steps, so it must hold everything applied.
-            if applied or earlier:
-                _ = applied_file.write_text("".join(f"{u}\n" for u in sorted(earlier | set(applied))))
+                        return contract.apply_one(
+                            runtime, conn, agreement_uuid, validation.accepted[agreement_uuid], manifest, log
+                        )
+
+                try:
+                    applied[agreement_uuid] = run_with_lock_retry(
+                        write, log=runtime.context.log, what=f"review {contract.name} apply"
+                    )
+                except SkipApply as exc:
+                    skipped[agreement_uuid] = str(exc)
+                except Exception as exc:  # noqa: BLE001 - one agreement must not hide the rest
+                    runtime.context.log.exception("review %s apply: %s failed", contract.name, agreement_uuid)
+                    failed[agreement_uuid] = f"{type(exc).__name__}: {exc}"[:500]
+                else:
+                    # The uuid list for the next steps, over all runs of one folder. Written after
+                    # each commit, so a killed apply still leaves every agreement it applied.
+                    write_whole(applied_file, "".join(f"{u}\n" for u in sorted(earlier | set(applied))))
+                if index % 25 == 0 or index == total:
+                    emit(f"PROGRESS {name} {index}/{total} applied={len(applied)} failed={len(failed)}")
     else:
         emit(f"PROGRESS {name} 0/0")
 
