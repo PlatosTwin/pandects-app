@@ -15,7 +15,7 @@ export const SecurityNotice = ({ TITLE, MESSAGE, RESET_URL, YEAR }: SecurityNoti
     <Text style={copy}>{MESSAGE}</Text>
     <Text style={nextParagraph}>
       If this was you, you can ignore this email. If not, reset your password,
-      then delete any API keys you don&apos;t recognize in your account settings.
+      then delete any API keys you don&apos;t recognize on your account page.
     </Text>
 
     <Section style={buttonSection}>

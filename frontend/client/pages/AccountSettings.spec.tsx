@@ -15,6 +15,18 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
+it("links to the password reset from the sign-out text", () => {
+  render(
+    <AuthContext.Provider value={{
+      status: "authenticated", user: { id: "u1", email: "a@example.com" }, session_token: null, wakePending: false,
+      refresh: async () => undefined, retrySession: async () => undefined, logout: vi.fn(),
+    }}>
+      <BrowserRouter><AccountSettings /></BrowserRouter>
+    </AuthContext.Provider>,
+  );
+  expect(screen.getByRole("link", { name: "reset it" }).getAttribute("href")).toBe("/reset-password");
+});
+
 it("ends a deleted account's session on the home page, not on the login page", async () => {
   const logout = vi.fn();
   const Home = lazy(async () => ({ default: () => <p>Home page</p> }));

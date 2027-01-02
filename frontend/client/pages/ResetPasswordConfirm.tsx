@@ -65,7 +65,11 @@ export default function ResetPasswordConfirm() {
             <Alert variant="destructive">
               <AlertTitle as="h2">Invalid reset link</AlertTitle>
               <AlertDescription>
-                The reset link is incomplete, or it was already used. Request a new password reset email.
+                The reset link is incomplete, or it was already used.{" "}
+                <Link to={`/reset-password?next=${encodeURIComponent(nextPath)}`} className={textLinkClass}>
+                  Request a new password reset email
+                </Link>
+                .
               </AlertDescription>
             </Alert>
           ) : null}
