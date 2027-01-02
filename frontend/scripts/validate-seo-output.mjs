@@ -32,6 +32,10 @@ assert(countMatches(shellHtml, /<meta name="description" /g) === 1 && shellHtml.
   && shellHtml.includes('name="twitter:card"') && !shellHtml.includes('property="og:url"'),
   "The runtime shell needs a site-wide link preview that names no address.");
 assert(shellHtml.includes(surfaces), "The runtime shell is missing first-paint surface styles.");
+// API calls send cookies, and a connection opened without them is not reused.
+assert(countMatches(shellHtml, /<link rel="preconnect" href="https:\/\/api\.pandects\.org"/g) === 1
+  && shellHtml.includes('<link rel="preconnect" href="https://api.pandects.org" crossorigin="use-credentials">'),
+  "The API preconnect must use credentials.");
 // The initial Latin face must be available in one blocking stylesheet, with
 // no follow-up font request or dependency on successful client hydration.
 const brand = shellHtml.match(/<link rel="stylesheet"[^>]*href="(\/assets\/css\/brand-[\w-]+\.css)"/)?.[1];
