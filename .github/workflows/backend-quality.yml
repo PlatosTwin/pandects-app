@@ -36,6 +36,8 @@ on:
       - "frontend/shared/legal-history.json"
       - "marketplace/**"
       - ".github/workflows/backend-quality.yml"
+      # Its script runs in test_changelog.py.
+      - ".github/workflows/changelog-guard.yml"
   # Pushes to main that touch backend/** or emails/** run this workflow via
   # the gated Deploy Backend workflow (workflow_call). The other paths do
   # not deploy the backend, so the push trigger lists them here.
@@ -65,6 +67,8 @@ on:
       - "frontend/shared/legal-history.json"
       - "marketplace/**"
       - ".github/workflows/backend-quality.yml"
+      # Its script runs in test_changelog.py.
+      - ".github/workflows/changelog-guard.yml"
   workflow_call:
 
 permissions:

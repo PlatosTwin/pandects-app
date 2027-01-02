@@ -48,7 +48,13 @@ jobs:
             echo "No usable base commit (new branch or force push); skipping."
             exit 0
           fi
-          changed="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
+          # A pull request's base is the tip of the target branch, so compare
+          # from the merge base: an entry that landed there is not this one's.
+          range="$BASE_SHA..$HEAD_SHA"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            range="$BASE_SHA...$HEAD_SHA"
+          fi
+          changed="$(git diff --name-only "$range")"
           echo "Changed files:"
           echo "$changed"
           if echo "$changed" | grep -qx "bulk/changelog/changelog.yml"; then
