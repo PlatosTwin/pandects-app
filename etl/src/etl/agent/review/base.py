@@ -39,7 +39,6 @@ from etl.agent.runtime import Runtime, run_with_lock_retry, writer_lock
 from etl.utils.schema_guards import assert_tables_exist
 
 REVIEW_LOG_TABLE = "agent_review_log"
-REVIEW_LOG_MIGRATION = "etl/sql/migrations/20261214_agent_review.sql"
 PROVIDER_AGENT = "agent"
 MANIFEST_VERSION = 1
 

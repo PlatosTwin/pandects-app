@@ -29,13 +29,6 @@ _SUMMARY_TABLES = (
     "agreement_index_summary",
 )
 
-_TREND_TARGET_BUCKET_ORDER = ("public", "private")
-_TREND_BUYER_BUCKET_ORDER = (
-    "public_buyer",
-    "private_strategic",
-    "private_equity",
-    "other",
-)
 _METADATA_FIELD_COVERAGE_CONFIG = (
     {
         "field": "transaction_consideration",
