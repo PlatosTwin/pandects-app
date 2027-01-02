@@ -85,9 +85,8 @@ class SignupExistingAccountTests(AuthFlowTestCase):
             if name in _READABLE_COOKIES and value:
                 with self.app.app_context():
                     value = cookies._signed_cookie_serializer(_READABLE_COOKIES[name]).loads(value)
-                if name == "pdcts_signup":
-                    # A digest of a random id, for every account.
-                    value = {key: len(digest) for key, digest in value.items()}
+                # A digest of a random id, for every account.
+                value = {key: len(v) if key == "subject" else v for key, v in value.items()}
             else:
                 value = len(value)
             shown_cookies.append(f"{name}={value}; {re.sub(r'Expires=[^;]+', '', attributes)}")

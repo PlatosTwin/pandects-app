@@ -24,7 +24,7 @@ from werkzeug.security import check_password_hash
 
 from backend.auth import account, identity_links
 from backend.auth.email_runtime import is_deleted_account_email
-from backend.auth.legal_runtime import record_signup_attribution
+from backend.auth.legal_runtime import forget_legal_acceptances, record_signup_attribution
 from backend.auth.mcp_runtime import ExternalIdentity, mcp_oidc_issuer
 from backend.auth.provider_calls import ProviderBusy, hold_answer
 from backend.auth.sign_outs import (
@@ -33,7 +33,9 @@ from backend.auth.sign_outs import (
     last_sign_out,
 )
 from backend.routes.auth.cookies import (
+    _cookie_names_subject,
     _set_zitadel_pending_cookie,
+    _subject_digest,
     clear_code_accepted_cookie,
     clear_signup_cookie,
     clear_verification_return,
@@ -168,8 +170,9 @@ def _signup_response(*, email: str, next_path: str, subject: str | None) -> Resp
     The form proves nothing, so the prompt that starts here can lead to an email
     and never to a session. The cookie names the email, which the caller typed,
     and not the account. ``subject`` is the provider user that this sign-up
-    created, if any.
+    created, if any. Both cookies name it.
     """
+    subject = subject or str(uuid.uuid4())
     resp = no_store_json(
         {
             "status": "legal_required",
@@ -178,9 +181,16 @@ def _signup_response(*, email: str, next_path: str, subject: str | None) -> Resp
         }
     )
     _set_zitadel_pending_cookie(
-        resp, {"email": email, "next": next_path, "action": "register", "provider": "zitadel"}
+        resp,
+        {
+            "email": email,
+            "next": next_path,
+            "action": "register",
+            "provider": "zitadel",
+            "subject": _subject_digest(subject),
+        },
     )
-    set_signup_cookie(resp, subject=subject or str(uuid.uuid4()))
+    set_signup_cookie(resp, subject=subject)
     return resp
 
 
@@ -207,6 +217,11 @@ class WebsiteAuthService:
             .order_by(self.deps.AuthExternalSubject.id.asc())
             .first()
         )
+
+    def is_latest_signup(self, pending: dict[str, str], *, user: Any) -> bool:
+        """Whether the terms prompt comes from the sign-up that made the account's provider user."""
+        link = self._zitadel_link_for_user(user=user)
+        return link is not None and _cookie_names_subject(pending, link.subject)
 
     def _set_zitadel_link_subject(self, *, user: Any, subject: str) -> None:
         """Make ``subject`` the only provider user of ``user``."""
@@ -924,6 +939,8 @@ class WebsiteAuthService:
             ).subject,
         )
         self._set_zitadel_link_subject(user=user, subject=subject)
+        # The earlier sign-up can have been someone else's.
+        forget_legal_acceptances(user_id=user.id)
         return subject if created else None
 
     def _signup_for_existing_user(

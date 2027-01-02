@@ -1,11 +1,13 @@
 """Pin the support contact address in user-facing auth text."""
 
+import os
 import uuid
 from unittest.mock import patch
 
 from itsdangerous import URLSafeTimedSerializer
 
 from backend.tests.support.app_case import AuthDbTestCase
+from backend.tests.support.fake_zitadel import FAKE_ZITADEL_ENV
 
 # backend.app reads the env at import, so the test support above comes first.
 from backend.app import db
@@ -33,7 +35,10 @@ class SupportContactTests(AuthDbTestCase):
             secret_key="test-auth-secret", salt="pandects-zitadel-pending-cookie"
         ).dumps({"user_id": user_id, "next": "/account"})
         self.client.set_cookie("pdcts_zitadel_pending", cookie, path="/v1/auth/zitadel/finalize")
-        with patch.object(WebsiteAuthService, "send_email_verification_for_user", return_value=False):
+        with (
+            patch.dict(os.environ, FAKE_ZITADEL_ENV),
+            patch.object(WebsiteAuthService, "send_email_verification_for_user", return_value=False),
+        ):
             res = self.client.post("/v1/auth/zitadel/finalize", json=_LEGAL)
         self.assertEqual(res.status_code, 400)
         self.assertEqual(

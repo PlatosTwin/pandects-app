@@ -96,3 +96,37 @@ class SignupRecordTests(AuthFlowTestCase):
         res = owner.open_link(owner.sign_up_and_get_email(_PASSWORD))
         self.assertEqual(res.get_json()["status"], "authenticated")
         self.assertEqual(self._acceptance_addresses(), {owner.address})
+
+    def test_a_strangers_older_prompt_does_not_replace_the_owners_acceptance(self) -> None:
+        stranger, owner = Browser(self), Browser(self)
+        self.assertEqual(stranger.sign_up(_STRANGER_PASSWORD).status_code, 200)
+        _ = owner.sign_up_and_get_email(_PASSWORD)
+
+        self.assert_only_told_to_check_email(stranger.accept_terms())
+
+        self.assertEqual(self._acceptance_addresses(), {owner.address})
+        res = owner.open_link(self.zitadel.outbox[-1])
+        self.assertEqual(res.get_json()["status"], "authenticated")
+        self.assertEqual(self._acceptance_addresses(), {owner.address})
+
+    def test_a_strangers_acceptance_does_not_stand_in_for_one_the_owner_did_not_give(self) -> None:
+        for stranger_accepts_first in (True, False):
+            with self.subTest(stranger_accepts_first=stranger_accepts_first):
+                self.start_over()
+                stranger, owner = Browser(self), Browser(self)
+                self.assertEqual(stranger.sign_up(_STRANGER_PASSWORD).status_code, 200)
+                if stranger_accepts_first:
+                    self.assertEqual(stranger.accept_terms().status_code, 200)
+                self.assertEqual(owner.sign_up(_PASSWORD).status_code, 200)
+                if stranger_accepts_first:
+                    self.assertEqual(
+                        stranger.post("/v1/auth/email/verify/resend", {"email": EMAIL}).status_code, 200
+                    )
+                else:
+                    self.assertEqual(stranger.accept_terms().status_code, 200)
+
+                res = owner.open_link(self.zitadel.outbox[-1])
+
+                self.assertEqual(res.get_json()["status"], "legal_required")
+                self.assertEqual(self.finish(owner, res), EMAIL)
+                self.assertEqual(self._acceptance_addresses(), {owner.address})
