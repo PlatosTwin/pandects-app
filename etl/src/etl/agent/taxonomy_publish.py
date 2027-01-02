@@ -58,7 +58,10 @@ from etl.utils.served_taxonomy import (
     refresh_tax_clauses,
     refresh_xml_standard_ids,
 )
-from etl.utils.summary_data import refresh_summary_data
+from etl.utils.summary_data import (
+    _summary_eligible_agreement_where_sql,  # pyright: ignore[reportPrivateUsage]
+    refresh_summary_data,
+)
 
 COLUMNS_MIGRATION = "sql/migrations/20261226_served_taxonomy_columns.sql"
 BACKUP_PREFIX = "legacy_taxonomy_bak_20261226_"
@@ -348,11 +351,22 @@ def _verify(conn: Connection, schema: str) -> dict[str, int]:
                 SELECT 1 FROM {schema}.latest_sections_search_standard_ids i
                 WHERE i.agreement_uuid = t.agreement_uuid
             )""",
-        # refresh_summary_data returns without a message when another process holds its lock.
+        # Counts the sections that the overview counts: a retired agreement or an old
+        # XML version can keep sections with ids, and the site serves none of them.
         "summary_sections_that_differ": f"""
             SELECT ABS(
                 (SELECT COALESCE(SUM(taxonomy_covered_sections), 0) FROM {schema}.agreement_overview_summary)
-                - (SELECT COUNT(*) FROM {schema}.sections WHERE section_standard_id IS NOT NULL)
+                - (
+                    SELECT COUNT(*) FROM {schema}.sections s
+                    JOIN {schema}.xml x
+                      ON x.agreement_uuid = s.agreement_uuid
+                     AND x.version = s.xml_version
+                     AND x.latest = 1
+                     AND x.status = 'verified'
+                    JOIN {schema}.agreements a ON a.agreement_uuid = s.agreement_uuid
+                    WHERE s.section_standard_id IS NOT NULL
+                      AND {_summary_eligible_agreement_where_sql(alias='a')}
+                )
             )""",
         "latest_xml_with_a_legacy_id": f"""
             SELECT COUNT(*) FROM {schema}.xml
