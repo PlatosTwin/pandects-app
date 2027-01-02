@@ -46,6 +46,16 @@ describe("design system", () => {
     expect(offenders).toEqual([]);
   });
 
+  // STYLEGUIDE: cards are opaque.
+  it("never makes a card fill translucent", () => {
+    const offenders = sources.flatMap(({ name, source }) =>
+      classStrings(source)
+        .filter((classes) => /(?<![\w:-])bg-card\/\d+(?![\w-])/.test(classes))
+        .map((classes) => `${name}: ${classes}`),
+    );
+    expect(offenders).toEqual([]);
+  });
+
   // The nav, footer, page shells and the reader share one frame (Search's
   // workspace uses app-frame-bleed). A copied max-width literal is how search
   // and the nav drifted apart. The nav never swaps frames per route: that
