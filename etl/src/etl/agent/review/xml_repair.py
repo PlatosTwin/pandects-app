@@ -1,9 +1,18 @@
-"""Review contract `xml-repair`: settle an agreement whose latest XML failed the hard rules.
+"""Review contract `xml-repair`: settle an agreement whose latest XML failed the hard rules or holds a reported defect.
 
 The judge reads every page of the agreement and the hard-rule violations of a
 fresh simulated build. It then chooses one action: fix the source (page labels
 or tag text) so that the rebuilt XML passes, hand-accept the XML as printed, or
 leave it invalid.
+
+`prepare --reopen` with a uuid list also takes agreements whose latest XML is
+verified: the hard rules miss some defects, and `etl.agent.scans` reports them.
+Their case file lists the scan findings. Such an XML is served, so only `fix`
+and `leave` are allowed for it, with the same checks and limits as for an
+invalid XML. The simulation may pass before the fix too: a new scan after the
+rebuild shows whether the defect is gone. An XML that was hand-accepted with odd
+numbering can still fail the rules after a correct fix: apply refuses such a fix,
+so the judge chooses `leave`.
 
 Input   in/<uuid>.md          the case: deal header, latest XML status and stored
                               reasons, the violations of a fresh simulated build,
@@ -112,6 +121,7 @@ from etl.agent.review.base import (
     write_json,
 )
 from etl.agent.runtime import Runtime
+from etl.agent.scans import SCANS, AgreementDoc, PageRow
 from etl.agent.state import AgreementState, fetch_states, not_in_pipeline_reason
 from etl.agent.status import position_of
 
@@ -1131,6 +1141,16 @@ You stand in for the pipeline's XML repair step. Each agreement here has a lates
 the hard rules, so no sections are cut from it and it is not served. You read the case and decide
 one of three actions. The owner's rulings below decide which.
 
+One exception: a case file that says `REOPENED`. Its latest XML is verified and served (it passed the
+hard rules, or it was accepted as printed), but a defect was reported. The case file lists the scan
+findings. Check each one against the page text. Choose `fix` when the defect is real and `leave` when
+it is not. `hand_accept` is refused, with or without fixes, also where ruling 3 asks for it. A `fix`
+is applied only when the simulated build after it has no violations. An XML accepted as printed
+(`status_source manual`) can keep violations that come only from its odd numbering: then no fix can be
+applied, so choose `leave` and name the defect in the explanation. The simulated build may pass before
+your fix too, so a pass does not prove that the defect is gone: check the headings of the rebuilt XML
+yourself.
+
 ## Files
 - `in/<uuid>.md`: the case. Deal header, the latest XML status and stored reasons, the violations of
   a fresh simulated build, then every page in order with its uuid, order and label. Body pages show
@@ -1318,15 +1338,15 @@ def held_by_hand_reason(reason_code: str | None) -> str:
     )
 
 
-def _skip_reason(state: AgreementState) -> str | None:
-    """Why the contract does not take an agreement, or None when it does."""
+def _skip_reason(state: AgreementState, *, reopen: bool = False) -> str | None:
+    """Why the contract does not take an agreement, or None when it does. `reopen` also takes a verified XML."""
     if (reason := not_in_pipeline_reason(state)) is not None:
         return reason
     position = position_of(state)
     if position == GATE_POSITION:
         return None
     if position in ("processed", "waiting:sections"):
-        return "latest XML is verified: nothing to repair"
+        return None if reopen else "latest XML is verified: nothing to repair"
     if position == "waiting:xml_verify":
         return "latest XML is built and waits for xml_verify"
     if position == "waiting:xml_build":
@@ -1362,16 +1382,37 @@ def _guarded(conn: Connection, sql: str, params: dict[str, Any]) -> None:
         raise SkipApply(f"page {params['page_uuid']} changed during apply: prepare this agreement again")
 
 
+def _scan_lines(agreement_uuid: str, xml_text: str, pages: Sequence[dict[str, Any]]) -> list[str]:
+    """What the scans report for the latest XML, one line per finding."""
+    rows = [
+        PageRow(str(p["page_uuid"]), int(p["page_order"]), str(p["source_page_type"]), str(p["tagged_output"] or ""))
+        for p in pages
+        if p["source_page_type"] in ("body", "sig")
+    ]
+    doc = AgreementDoc.from_xml(agreement_uuid, xml_text, rows)
+    return [
+        f"- {finding['scan']}: {finding['detail']}"
+        + (f" ({finding['page_uuid']})" if finding["page_uuid"] else "")
+        + (f" Line: {finding['line']!r}" if finding["line"] else "")
+        for scan in SCANS.values()
+        for finding in scan.run(doc)
+    ]
+
+
 def _has_fixes(judgment: dict[str, Any]) -> bool:
     return bool(judgment["label_fixes"] or judgment["text_fixes"])
 
 
 class XmlRepairContract(Contract):
     name = "xml-repair"
-    summary = "Fix the labels or tags of an agreement whose XML failed the hard rules, or hand-accept it."
+    summary = (
+        "Fix the labels or tags of an agreement whose XML failed the hard rules, or hand-accept it; "
+        + "with --reopen, fix a verified XML that a scan reported."
+    )
     gate = "invalid_xml"
     next_steps = ("sections", "xml_build", "xml_verify", "sections")
     has_billed_provider = False
+    supports_reopen = True
 
     def backlog(self, conn: Connection, schema: str) -> list[str]:
         """Agreements at the invalid-XML gate that no person held back."""
@@ -1384,6 +1425,14 @@ class XmlRepairContract(Contract):
 
     def eligible(self, conn: Connection, schema: str, agreement_uuids: Sequence[str] | None) -> dict[str, str]:
         uuids = self.backlog(conn, schema) if agreement_uuids is None else sorted(set(agreement_uuids))
+        return self._skipped(conn, schema, uuids, reopen=False)
+
+    def eligible_reopen(self, conn: Connection, schema: str, agreement_uuids: Sequence[str]) -> dict[str, str]:
+        """`eligible`, but a verified XML is taken too."""
+        return self._skipped(conn, schema, sorted(set(agreement_uuids)), reopen=True)
+
+    @staticmethod
+    def _skipped(conn: Connection, schema: str, uuids: Sequence[str], *, reopen: bool) -> dict[str, str]:
         if not uuids:
             return {}
         states = fetch_states(conn, schema, uuids)
@@ -1391,7 +1440,7 @@ class XmlRepairContract(Contract):
         skipped: dict[str, str] = {}
         for u in uuids:
             state = states.get(u.lower()) or AgreementState(agreement_uuid=u)
-            reason = _skip_reason(state)
+            reason = _skip_reason(state, reopen=reopen)
             if reason is None and u.lower() in held:
                 reason = held_by_hand_reason(held[u.lower()])
             if reason is not None:
@@ -1432,7 +1481,7 @@ class XmlRepairContract(Contract):
         xml_row = conn.execute(
             text(
                 f"""
-                SELECT version, status, status_source, status_reason_code, ai_repair_attempted, created_date
+                SELECT version, status, status_source, status_reason_code, ai_repair_attempted, created_date, xml
                 FROM {schema}.xml
                 WHERE agreement_uuid = :agreement_uuid
                   AND latest = 1
@@ -1471,6 +1520,12 @@ class XmlRepairContract(Contract):
         for r in reasons:
             where = f" ({_page_ref(str(r['page_uuid']), order_of)})" if r["page_uuid"] else ""
             lines.append(f"- stored reason {r['reason_code']}: {r['reason_detail']}{where}")
+        if xml_row["status"] == "verified":
+            found = _scan_lines(agreement_uuid, str(xml_row["xml"]), pages)
+            lines.append("")
+            lines.append("REOPENED: this XML is verified and served, but a defect was reported.")
+            lines.append("scan findings on this XML:" + ("" if found else " none (look for the defect in the pages)"))
+            lines += found
         _, violations = simulate(pages)
         lines.append("")
         lines.append("fresh simulated build violations:" + ("" if violations else " none (a rebuild would verify)"))
@@ -1503,6 +1558,7 @@ class XmlRepairContract(Contract):
             }
         item = {
             "xml_version": version,
+            "xml_status": xml_row["status"],
             "status_source": xml_row["status_source"],
             "simulated_violations": len(violations),
             "pages": [
@@ -1600,6 +1656,11 @@ class XmlRepairContract(Contract):
             errors.append("fix needs at least one label fix or text fix")
         if action == "leave" and (label_fixes or text_fixes):
             errors.append("leave takes no fixes")
+        if action == "hand_accept" and item.get("xml_status") == "verified":
+            errors.append(
+                "this XML is verified already: choose fix when the defect is real and the fixed pages pass the hard "
+                + "rules, else leave (name a real defect in the explanation)"
+            )
         if errors:
             raise problems(errors)
         judgment = {
@@ -1726,14 +1787,20 @@ class XmlRepairContract(Contract):
             raise SkipApply(f"leave: {judgment['explanation']}")
         if judgment["confidence"] != "high":
             raise SkipApply(f"needs review: {action} at {judgment['confidence']} confidence")
-        reviewed = int(manifest["items"][agreement_uuid]["xml_version"])
+        item = manifest["items"][agreement_uuid]
+        reviewed = int(item["xml_version"])
         state = fetch_states(conn, schema, [agreement_uuid]).get(agreement_uuid.lower())
         if state is None or not state.has_latest_xml or state.latest_xml_version != reviewed:
             current = None if state is None else state.latest_xml_version
             raise SkipApply(
                 f"latest XML is version {current}, the review saw version {reviewed}: prepare this agreement again"
             )
-        if state.latest_xml_status != "invalid":
+        if manifest.get("reopen") and item.get("xml_status") == "verified" and action == "fix":
+            if state.latest_xml_status != "verified":
+                raise SkipApply(
+                    f"latest XML is no longer verified (status {state.latest_xml_status!r}): prepare this agreement again"
+                )
+        elif state.latest_xml_status != "invalid":
             raise SkipApply(f"latest XML is no longer invalid (status {state.latest_xml_status!r}): nothing to repair")
         held = hand_set_invalid(conn, schema, [agreement_uuid])
         if agreement_uuid.lower() in held:
@@ -1771,7 +1838,7 @@ class XmlRepairContract(Contract):
                 second_review=self._second_review(agreement_uuid, judgment, [], reasons),
             )
         pages = load_pages(conn, schema, agreement_uuid)
-        reviewed_labels = {str(p["page_uuid"]): p["label"] for p in manifest["items"][agreement_uuid]["pages"]}
+        reviewed_labels = {str(p["page_uuid"]): p["label"] for p in item["pages"]}
         current_labels = {str(p["page_uuid"]): p["source_page_type"] for p in pages}
         if current_labels != reviewed_labels:
             raise SkipApply("the pages or their labels changed since prepare: prepare this agreement again")

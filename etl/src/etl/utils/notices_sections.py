@@ -19,7 +19,6 @@ finds a notices section in 9,361 of the 9,394 agreements that had one (99.6%).
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -37,7 +36,7 @@ NOTICES_CONCEPT_ID = "ma.notices"
 # Cure Provisions", "Notice and Opportunity to Defend", "Notice to Stockholders",
 # "Communications with Employees", "Communications Regulatory Matters". A bare
 # "Communications" title does not match either: on 2026-12-17 only 7 of its 52 served
-# sections held an address. The same pattern runs in Python and in MariaDB (PCRE) REGEXP.
+# sections held an address. The pattern runs in MariaDB (PCRE) REGEXP.
 _NOTICES_TAILS = (
     r"(?:[\s;,]+(?:and\s+)?(?:other\s+)?(?:etc|addresses|communications|demands|waivers)"
     + r"|[\s;,]+consents,?\s+etc"
@@ -45,25 +44,19 @@ _NOTICES_TAILS = (
     + r"|\s+deemed\s+given"
     + r"|\s+to\s+(?:the\s+)?(?:sellers?|purchasers?|buyers?|guarantors?))?"
 )
-NOTICES_TITLE_PATTERN = (
-    r"^\W*(?:(?:section|article)\s+)?(?:\d+(?:\.\d+)*\.?|\(?[a-z]\)|[ivx]+\.)?\s*"
+# Bind this as `:notices_title_re` in every query that uses `has_notices_section_sql`.
+NOTICES_TITLE_SQL_PARAM = (
+    r"(?i)^\W*(?:(?:section|article)\s+)?(?:\d+(?:\.\d+)*\.?|\(?[a-z]\)|[ivx]+\.)?\s*"
     + r"(?:notices?"
     + _NOTICES_TAILS
     + r"|communications\s+and\s+notices)\W*$"
 )
-NOTICES_TITLE_RE = re.compile(NOTICES_TITLE_PATTERN, re.IGNORECASE)
-# Bind this as `:notices_title_re` in every query that uses `has_notices_section_sql`.
-NOTICES_TITLE_SQL_PARAM = "(?i)" + NOTICES_TITLE_PATTERN
 
 TAXONOMY_LABEL_TABLES = ("section_taxonomy_labels", "taxonomy_labeled_agreements")
 
 SOURCE_TAXONOMY = "taxonomy"
 SOURCE_TITLE = "title"
 _SOURCE_ORDER = (SOURCE_TAXONOMY, SOURCE_TITLE)
-
-
-def is_notices_title(title: str | None) -> bool:
-    return bool(NOTICES_TITLE_RE.match((title or "").strip()))
 
 
 def taxonomy_label_tables_present(conn: Connection, schema: str) -> bool:

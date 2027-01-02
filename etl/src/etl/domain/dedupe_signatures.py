@@ -178,10 +178,9 @@ def compute_document_signature(rendered_text: str, *, page_count: int) -> Docume
     minhash = MinHash(num_perm=MINHASH_NUM_PERM)
     if shingles:
         minhash.update_batch([shingle.encode("utf-8") for shingle in shingles])
-    normalized = _comparison_text(rendered_text)
     return DocumentSignature(
-        content_fingerprint=hashlib.sha256(normalized.encode("utf-8")).hexdigest(),
-        comparison_text=normalized,
+        content_fingerprint=compute_content_fingerprint(rendered_text),
+        comparison_text=_comparison_text(rendered_text),
         minhash=minhash,
         shingle_count=len(shingles),
         char_count=len(rendered_text),

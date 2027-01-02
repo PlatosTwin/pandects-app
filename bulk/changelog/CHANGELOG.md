@@ -11,7 +11,7 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-148 changes: 2 breaking, 63 notable, 83 minor.
+149 changes: 2 breaking, 63 notable, 84 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
@@ -19,7 +19,7 @@ the MCP surface. Machine-readable version:
 | Data | – | 3 | – | 3 |
 | API | 1 | 27 | 25 | 53 |
 | MCP | 1 | 25 | 41 | 67 |
-| Docs | – | 1 | 9 | 10 |
+| Docs | – | 1 | 10 | 11 |
 | Pipeline | – | 7 | 6 | 13 |
 
 ### Breaking (2)
@@ -340,7 +340,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (83)
+### Minor (84)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -657,6 +657,12 @@ the MCP surface. Machine-readable version:
 - **Docs:** The API reference describes every search filter.
 
   deal_type, deal_status, attitude, purpose, transaction_consideration, target_type, and acquirer_type now list their values. The industry and law firm filters name the endpoint that lists theirs. The text also says that an unknown value matches nothing and gives no error. The endpoints did not change.
+
+- **Docs:** The bulk schema names all four values of agreement_status_summary.color.
+
+  The description left out yellow, the color of agreements that wait for an automatic processing step. It now says what gray, yellow, red, and green mean. The data is unchanged.
+
+  **Tables:** `agreement_status_summary`
 
 - **Pipeline:** Two articles with the same heading in one agreement no longer share a section ID.
 

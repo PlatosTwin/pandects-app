@@ -614,7 +614,7 @@ Table agreement_metadata_field_coverage_summary {
 
 Table agreement_status_summary {
   year int(11) [not null, note: 'Filing year.']
-  color varchar(16) [not null, note: 'Display bucket for the stage (gray, green, or red).']
+  color varchar(16) [not null, note: 'Display bucket for the stage: gray (not paginated, so not processed), yellow (waiting for an automatic processing step), red (waiting for review or verification, or failed validation), or green (fully processed).']
   current_stage varchar(32) [not null, note: 'Pipeline stage (e.g. 1_pre_processing, 3_xml, processed).']
   count int(11) [not null, note: 'Number of agreements at this stage for this year.']
 

@@ -93,7 +93,7 @@ class ServingVersionTests(unittest.TestCase):
 
     def test_pending_restore_excludes_competitors_and_stale_same_release_retries(self) -> None:
         sha = serving_version.prepare(self.client, self.snapshot, "one")
-        with self.assertRaisesRegex(ValueError, "one is pending"):
+        with self.assertRaisesRegex(ValueError, "one is pending.* abandon one --confirmed-stopped"):
             serving_version.prepare(self.client, self.snapshot, "two")
         self.assertEqual(self.client.put_object.call_count, 1)
         serving_version.abandon(self.client, "one")

@@ -28,6 +28,7 @@ from etl.defs.xml_verify_flow import (
     _violations_to_reason_rows,
 )
 from etl.domain.xml_df_repairs import (
+    _apply_replacements,
     _hard_rule_result_for_df,
     _safe_hard_rule_improvement,
     apply_safe_xml_tag_repairs_to_df,
@@ -2583,6 +2584,17 @@ class ClassifyRowsForVerifyTests(unittest.TestCase):
                     ],
                 )
                 self.assertEqual("XML tableOfContents numbering" in str(lines[0]["body"]["input"]), include_toc)
+
+
+class ApplyReplacementsTests(unittest.TestCase):
+    def test_two_replacements_in_one_row_one_of_them_empty(self) -> None:
+        tagged = "<article>ARTICLE I</article>\n<article>THE MERGER</article>\nText"
+        df = pd.DataFrame([{"tagged_output": "other"}, {"tagged_output": tagged}], index=[7, 3])
+        _apply_replacements(
+            df,
+            {3: {(29, 58): "", (0, 28): "<article>ARTICLE I. THE MERGER</article>"}},
+        )
+        self.assertEqual(df["tagged_output"].tolist(), ["other", "<article>ARTICLE I. THE MERGER</article>\n\nText"])
 
 
 if __name__ == "__main__":

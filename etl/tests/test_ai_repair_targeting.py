@@ -10,7 +10,7 @@ from etl.defs.d_ai_repair_asset import (
     _repair_model_for_candidate,
     _source_reason_rows_are_bypass_eligible,
 )
-from etl.defs.d_ai_repair_candidates import build_toc_context_for_page, fetch_candidates
+from etl.defs.d_ai_repair_candidates import build_toc_context_for_page, fetch_candidates, fetch_source_verdict_candidates
 from etl.defs.resources import AIRepairAttemptPriority
 from etl.domain.d_ai_repair_output import (
     apply_full_page_tag_spans,
@@ -38,7 +38,7 @@ class _FakeConn(RecordingConnection):
     def respond(self, sql: str, params: object) -> FakeResult | None:
         if "JOIN pdx.xml_status_reasons r" in sql:
             return FakeResult(self._invalid_rows)
-        if "FROM pdx.ai_repair_requests" in sql and "status = 'completed'" in sql:
+        if "FROM pdx.ai_repair_requests" in sql and cast(Mapping[str, object], params)["statuses"] == ["completed"]:
             return FakeResult(self._completed_request_rows)
         if "FROM pdx.ai_repair_requests" in sql and "request_id IN" in sql:
             return FakeResult(self._existing_request_rows)
@@ -48,6 +48,15 @@ class _FakeConn(RecordingConnection):
 
 
 class AiRepairTargetingTests(unittest.TestCase):
+    def test_both_queues_refuse_an_invalid_attempted_flag(self) -> None:
+        row = {"agreement_uuid": "agreement-a", "xml_version": 5, "ai_repair_attempted": 2,
+               "reason_code": "section_non_sequential", "page_uuid": "page-a1"}
+        for fetch in (fetch_candidates, fetch_source_verdict_candidates):
+            with self.subTest(fetch=fetch.__name__):
+                conn = cast(Connection, cast(object, _FakeConn([row], [], [], [])))
+                with self.assertRaisesRegex(ValueError, "Invalid ai_repair_attempted value for agreement agreement-a: 2"):
+                    _ = fetch(conn, "pdx", agreement_limit=None)
+
     def test_repair_model_routing_by_attempt_state(self) -> None:
         self.assertEqual(_repair_model_for_attempted(0), "gpt-5.4-mini")
         self.assertEqual(_repair_model_for_attempted(1), "gpt-5.4-mini")

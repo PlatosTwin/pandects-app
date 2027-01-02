@@ -16,10 +16,14 @@ from types import ModuleType
 from typing import Any
 
 import yaml
+from marshmallow import validate
+
+from backend.schemas.ui_api import AgreementStatusYearRowSchema
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _GENERATOR_PATH = _REPO_ROOT / "bulk" / "schema_docs" / "generate_schema_docs.py"
 _TABLE_DOCS_PATH = _REPO_ROOT / "bulk" / "schema_docs" / "table_docs.yml"
+_DBML_PATH = _REPO_ROOT / "bulk" / "schema_docs" / "pandects.dbml"
 
 
 def _load_generator() -> ModuleType:
@@ -141,6 +145,15 @@ class TableDocsTests(unittest.TestCase):
             with self.subTest(column=f"{table}.{column}"):
                 self.assertRegex(tables[table]["columns"][column], _GENERATOR.ALWAYS_NULL_RE)
         self.assertNotIn("embedding", tables["sections"]["description"])
+
+    def test_every_status_color_of_the_api_is_described(self) -> None:
+        tables = yaml.safe_load(_TABLE_DOCS_PATH.read_text())["tables"]
+        [colors] = AgreementStatusYearRowSchema().fields["color"].validators
+        assert isinstance(colors, validate.OneOf)
+        description = tables["agreement_status_summary"]["columns"]["color"]
+        for color in colors.choices:
+            self.assertIn(f"{color} (", description)
+        self.assertIn(f"'{description}'", _DBML_PATH.read_text())
 
     def test_label_tables_relate_to_the_table_that_holds_every_taxonomy_level(self) -> None:
         # A label can be a node of any level. A join to one level drops the others.

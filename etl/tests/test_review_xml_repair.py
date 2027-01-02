@@ -5,6 +5,7 @@ import re
 import tempfile
 import unittest
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -2231,6 +2232,131 @@ class HandAcceptSectionTests(unittest.TestCase):
                 self.assertEqual(self._skip(judgment), expected)
 
 
+class ReopenTests(unittest.TestCase):
+    """A verified XML with a defect the hard rules miss: section 6.3 printed untagged inside section 6.2."""
+
+    FIX: dict[str, str] = {
+        "page_uuid": "p0",
+        "old": "6.3 Notices.",
+        "new": "<section>6.3 Notices.</section>",
+    }
+
+    def _pages(self) -> list[dict[str, Any]]:
+        return [_page("p0", 0, "body", _articles(range(1, 7)) + "6.3 Notices. All notices are in writing.\n\n")]
+
+    def _manifest(self, *, reopen: bool = True) -> dict[str, Any]:
+        manifest = _manifest(self._pages())
+        manifest["items"][AGREEMENT]["xml_status"] = "verified"
+        return {**manifest, **({"reopen": True} if reopen else {})}
+
+    def _apply(
+        self, judgment: dict[str, Any], manifest: dict[str, Any], status: str = "verified", **state: Any
+    ) -> tuple[str, _Db]:
+        db = _Db(self._pages())
+        current = _state(latest_xml_status=status, latest_xml_reason_code=None, latest_section_count=12, **state)
+        with patch.object(xml_repair, "fetch_states", lambda *_args: {AGREEMENT: current}):
+            try:
+                outcome = CONTRACT.apply_one(
+                    fake_runtime(db.conn), _c(db.conn), AGREEMENT, judgment, manifest, _log(db.conn)
+                )
+            except SkipApply as exc:
+                self.assertEqual(db.writes(), [])
+                outcome = f"SKIP {exc}"
+        return outcome, db
+
+    def test_a_reopened_fix_is_written_and_marks_the_tags_newer_than_the_xml(self) -> None:
+        outcome, db = self._apply(_judgment(text_fixes=[self.FIX]), self._manifest())
+        self.assertEqual(outcome, "fixed (1 rows changed); run xml_build, xml_verify, sections")
+        [(sql, params)] = db.writes()
+        self.assertIn("UPDATE pdx.tagged_outputs", sql)
+        self.assertIn("<section>6.3 Notices.</section>", params["page_text"])
+        self.assertEqual(params["now"], NOW)
+
+    def test_a_verified_xml_is_refused_without_reopen(self) -> None:
+        outcome, _ = self._apply(_judgment(text_fixes=[self.FIX]), self._manifest(reopen=False))
+        self.assertIn("no longer invalid (status 'verified')", outcome)
+
+    def test_an_xml_that_was_invalid_at_prepare_is_refused_once_verified(self) -> None:
+        manifest = self._manifest()
+        manifest["items"][AGREEMENT]["xml_status"] = "invalid"
+        outcome, _ = self._apply(_judgment(text_fixes=[self.FIX]), manifest)
+        self.assertIn("no longer invalid (status 'verified')", outcome)
+
+    def test_a_reopened_xml_must_still_be_verified_and_not_stale(self) -> None:
+        fix = _judgment(text_fixes=[self.FIX])
+        self.assertIn("no longer verified (status 'invalid')", self._apply(fix, self._manifest(), "invalid")[0])
+        self.assertIn(
+            "body tags changed after", self._apply(fix, self._manifest(), has_stale_body_tags=True)[0]
+        )
+
+    def test_hand_accept_is_refused_on_a_verified_xml(self) -> None:
+        for text_fixes in ([], [self.FIX]):
+            judgment = _judgment("hand_accept", text_fixes=text_fixes)
+            with self.assertRaisesRegex(ValueError, "this XML is verified already"):
+                _ = CONTRACT.validate_one(AGREEMENT, judgment, self._manifest())
+            self.assertIn("SKIP ", self._apply(judgment, self._manifest())[0])
+
+    def test_a_hand_accepted_xml_with_odd_numbering_can_only_be_left(self) -> None:
+        # The filing prints 2.1 twice, so the XML failed the rules and was accepted as printed.
+        pages = self._pages()
+        odd = _articles(range(1, 7)).replace("2.2 More 2", "2.1 More 2") + "6.3 Notices. All notices are in writing.\n\n"
+        pages[0].update(tagged_output=odd, processed_page_content=odd, body_text=odd)
+        _, before = simulate(pages)
+        self.assertTrue(before and all(v.startswith("section_non_sequential") for v in before), before)
+        with patch.object(self, "_pages", lambda: pages):
+            manifest = self._manifest()
+            outcome, _ = self._apply(_judgment(text_fixes=[self.FIX]), manifest)
+            self.assertIn("SKIP simulated rebuild still fails the hard rules: section_non_sequential", outcome)
+            with self.assertRaisesRegex(ValueError, "the fixed pages pass the hard rules, else leave"):
+                _ = CONTRACT.validate_one(AGREEMENT, _judgment("hand_accept", text_fixes=[self.FIX]), manifest)
+            judgment, _ = CONTRACT.validate_one(AGREEMENT, _judgment("leave"), manifest)
+        self.assertEqual(judgment["action"], "leave")
+
+    def test_a_body_end_on_a_sig_page_fails_the_rules_before_the_fix(self) -> None:
+        provision = "6.3 Notices. All notices under this Agreement shall be in writing.\n\n"
+        witness = "IN WITNESS WHEREOF, the parties have signed this Agreement.\n\nBy: ______"
+        _, violations = simulate([*_valid_pages(), _page("p1", 1, "sig", provision + witness, has_tags=False)])
+        self.assertEqual([v.split(":")[0].split(" ")[0] for v in violations], ["sig_page_body_text"])
+
+    def test_the_brief_says_what_a_reopened_case_allows(self) -> None:
+        brief = " ".join(xml_repair.brief_text().split())
+        for rule in (
+            "it passed the hard rules, or it was accepted as printed",
+            "`hand_accept` is refused, with or without fixes, also where ruling 3 asks for it",
+            "then no fix can be applied, so choose `leave` and name the defect",
+            "The simulated build may pass before your fix too",
+        ):
+            self.assertIn(rule, brief)
+
+    def test_the_case_file_lists_the_scan_findings(self) -> None:
+        pages = self._pages()
+        xml_text, violations = simulate(pages)
+        self.assertEqual(violations, [], "the hard rules miss the defect")
+
+        def answer(sql: str, _params: object) -> FakeResult | None:
+            if "FROM pdx.agreements" in sql:
+                return FakeResult([{"target": "T", "acquirer": "A", "filing_date": date(2024, 1, 1),
+                                    "announce_date": None, "url": "https://example.com/a", "status": "verified"}])
+            if "FROM pdx.xml\n" in sql:
+                return FakeResult([{"version": 3, "status": "verified", "status_source": "asset",
+                                    "status_reason_code": None, "ai_repair_attempted": 0,
+                                    "created_date": OLD_TAG_DATE, "xml": xml_text}])
+            if "FROM pdx.xml_status_reasons" in sql:
+                return FakeResult([])
+            return FakeResult(pages) if "FROM pdx.pages p" in sql else None
+
+        conn = RecordingConnection(answer)
+        with tempfile.TemporaryDirectory() as tmp:
+            rdir = ReviewDir(Path(tmp))
+            rdir.in_dir.mkdir()
+            body = CONTRACT.prepare(fake_runtime(conn), _c(conn), [AGREEMENT], rdir, lambda _line: None)
+            case = rdir.input_path(AGREEMENT).read_text()
+        self.assertEqual(body["items"][AGREEMENT]["xml_status"], "verified")
+        self.assertIn("REOPENED: this XML is verified and served", case)
+        self.assertIn("scan findings on this XML:\n- last_section: Article 6 ends at section 6.2", case)
+        self.assertIn("(p0) Line: '6.3 Notices. All notices are in writing.'", case)
+
+
 class EligibleTests(unittest.TestCase):
     STATES: dict[str, AgreementState] = {
         "gate": AgreementState("gate", exists=True, in_pipeline=True, page_count=8, body_page_count=6,
@@ -2266,6 +2392,15 @@ class EligibleTests(unittest.TestCase):
 
         return RecordingConnection(answer)
 
+    def test_reopen_skips_a_verified_xml_that_is_stale_or_held(self) -> None:
+        verified = {
+            u: replace(self.STATES["done"], agreement_uuid=u, has_stale_body_tags=u == "stale") for u in ("held", "stale")
+        }
+        with patch.object(xml_repair, "fetch_states", lambda *_args: verified):
+            skipped = CONTRACT.eligible_reopen(_c(self._conn()), "pdx", ["held", "stale"])
+        self.assertIn("set invalid by hand", skipped["held"])
+        self.assertTrue(skipped["stale"].startswith("body tags changed after the latest XML was built"))
+
     def _fetch(self, _conn: object, _schema: str, uuids: Sequence[str] | None) -> dict[str, AgreementState]:
         assert uuids is not None
         return {u: self.STATES[u] for u in uuids}
@@ -2289,6 +2424,10 @@ class EligibleTests(unittest.TestCase):
         self.assertEqual(skipped["untagged"], "not at the invalid-XML gate (position waiting:tagging)")
         self.assertIn("not a valid agreement", skipped["bad"])
         self.assertEqual(skipped["ghost"], "unknown agreement uuid")
+        with patch.object(xml_repair, "fetch_states", self._fetch):
+            reopened = CONTRACT.eligible_reopen(_c(conn), "pdx", sorted(self.STATES))
+        del skipped["done"]
+        self.assertEqual(reopened, skipped, "--reopen takes the verified XML and skips the rest as before")
         self.assertTrue(all(not re.match(r"\s*(UPDATE|INSERT|DELETE)", sql) for sql in conn.executed_sql))
 
 
@@ -2340,6 +2479,7 @@ class PrepareTests(unittest.TestCase):
             body["items"][AGREEMENT],
             {
                 "xml_version": 3,
+                "xml_status": "invalid",
                 "status_source": "asset",
                 "simulated_violations": 1,
                 "pages": [
@@ -2352,6 +2492,7 @@ class PrepareTests(unittest.TestCase):
         self.assertIn("- stored reason section_title_invalid_numbering: Schedule (page 1 p1)", case)
         self.assertIn("fresh simulated build violations:\n- section_title_invalid_numbering", case)
         self.assertIn("===== page 1 | p1 | label=body (model=body gold=body) =====\n" + broken, case)
+        self.assertNotIn("REOPENED", case)
         self.assertIn("x" * 1400 + " [...]", case)
         self.assertNotIn(long_exhibit, case)
         self.assertEqual(pages_json["p2"], {"order": 2, "label": "back_matter", "text": long_exhibit,
@@ -2367,6 +2508,7 @@ class ContractShapeTests(unittest.TestCase):
         self.assertEqual(CONTRACT.name, "xml-repair")
         self.assertIn(CONTRACT.gate, GATES)
         self.assertFalse(CONTRACT.has_billed_provider)
+        self.assertTrue(CONTRACT.supports_reopen)
         self.assertTrue(set(CONTRACT.next_steps) <= set(STEPS))
         self.assertLess(
             CONTRACT.next_steps.index("sections"),

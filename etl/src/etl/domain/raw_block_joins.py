@@ -64,7 +64,7 @@ INLINE_TAG_NAMES = frozenset(
 )
 # Containers that do not open a block of their own (the anonymous top level).
 _ROOT_TAGS = frozenset({"html", "body"})
-_SKIP_TAGS = frozenset({"script", "style", "noscript", "template", "head", "title"})
+SKIP_TAGS = frozenset({"script", "style", "noscript", "template", "head", "title"})
 # Elements that keep source line breaks (with ``white-space: pre`` styles).
 PRE_TAG_NAMES = frozenset({"pre", "xmp", "listing", "plaintext", "textarea"})
 PRE_STYLE_RE = re.compile(r"white-space\s*:\s*pre", re.IGNORECASE)
@@ -188,7 +188,7 @@ class _StreamBuilder:
             if not isinstance(child, Tag):
                 continue
             name = (child.name or "").lower()
-            if name in _SKIP_TAGS:
+            if name in SKIP_TAGS:
                 continue
             if is_hidden_tag(child):
                 self.boundary()
@@ -283,41 +283,45 @@ def _line_head(line: str) -> tuple[str, bool] | None:
     return head, enumerator
 
 
-def _find_unique(raw: RawStream, left: str, right: str) -> int | None:
-    """Raw alnum index of the first ``right`` character, if the key is unique.
+def find_unique(
+    alnum: str, left: str, right: str, *, widths: tuple[int, ...], shrink_widths: tuple[int, ...], min_total: int
+) -> int | None:
+    """Index in ``alnum`` (the raw letters and digits) of the first ``right`` character, if the key is unique.
 
-    The key is the end of ``left`` plus the start of ``right``. It widens
-    while it is ambiguous and narrows while it is absent (the page text may
+    The key is the end of ``left`` plus the start of ``right``, ``widths[0]``
+    characters of each. It widens through ``widths`` while it is ambiguous and
+    narrows through ``shrink_widths`` while it is absent (the page text may
     differ from the raw a little way off, e.g. a stripped page number); a
-    key that stays ambiguous or absent is no match.
+    key that stays ambiguous or absent, or that has fewer than ``min_total``
+    characters, is no match.
     """
 
     def find(width: int) -> tuple[int, int] | None:
         lw, rw = min(width, len(left)), min(width, len(right))
-        if lw + rw < 2 * _MIN_KEY:
+        if lw + rw < min_total or not lw or not rw:
             return None
         key = left[len(left) - lw :] + right[:rw]
-        first = raw.alnum.find(key)
+        first = alnum.find(key)
         if first < 0:
             return 0, -1
-        if raw.alnum.find(key, first + 1) >= 0:
+        if alnum.find(key, first + 1) >= 0:
             return 2, -1
         return 1, first + lw
 
-    result = find(_KEY_WIDTHS[0])
+    result = find(widths[0])
     if result is None:
         return None
     if result[0] == 1:
         return result[1]
     if result[0] == 2:
-        for width in _KEY_WIDTHS[1:]:
+        for width in widths[1:]:
             wider = find(width)
             if wider is None or wider[0] == 0:
                 return None
             if wider[0] == 1:
                 return wider[1]
         return None
-    for width in _SHRINK_WIDTHS:
+    for width in shrink_widths:
         narrower = find(width)
         if narrower is None or narrower[0] == 2:
             return None
@@ -402,7 +406,7 @@ def _prefilter_alnum(raw_html: str) -> tuple[str, frozenset[int]]:
 def _prefilter_match(cheap: tuple[str, frozenset[int]], left: str, right: str) -> bool:
     """Whether the junction can be unbroken in the raw page.
 
-    Every key that _find_unique can accept holds the last few characters of
+    Every key that find_unique can accept holds the last few characters of
     ``left`` and the first few of ``right``; one occurrence of them must have
     no break at the junction.
     """
@@ -504,7 +508,9 @@ def join_raw_block_splits(page_text: str, raw_html: str | None, *, collect: bool
         if ka is None or kb is None or kb != ka + 1:
             continue
         left, right = alnum_text[: ka + 1], alnum_text[kb:]
-        pos = _find_unique(raw, left, right)
+        pos = find_unique(
+            raw.alnum, left, right, widths=_KEY_WIDTHS, shrink_widths=_SHRINK_WIDTHS, min_total=2 * _MIN_KEY
+        )
         if pos is None or pos <= 0 or pos >= len(raw.alnum_pos):
             continue
         rp1, rp2 = raw.alnum_pos[pos - 1], raw.alnum_pos[pos]

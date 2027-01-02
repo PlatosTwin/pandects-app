@@ -12,28 +12,31 @@ from etl.utils.notices_sections import (
     SOURCE_TITLE,
     fetch_notices_sections,
     has_notices_section_sql,
-    is_notices_title,
 )
 
 
 class TitleTests(unittest.TestCase):
+    """The pattern the queries bind, on trimmed titles as in `TRIM(section_title) REGEXP :notices_title_re`."""
+
+    def _matches(self, title: str) -> bool:
+        return re.match(NOTICES_TITLE_SQL_PARAM, title.strip()) is not None
+
     def test_notices_titles_match(self) -> None:
         for title in ("Notices", "Section 8.7 Notices.", "11.1 NOTICES.", "(d) Notice", " 9.2 Notices",
                       "Notices; Consents, Etc.", "Notices and Addresses.", "Notices and Other Communications",
                       "Notices to Sellers", "Notices, etc.", "Communications and Notices"):
-            self.assertTrue(is_notices_title(title), title)
+            self.assertTrue(self._matches(title), title)
 
     def test_covenants_about_notice_do_not_match(self) -> None:
         for title in ("Notice of Certain Events", "8.2 Notice of Termination; Effect of Termination.",
-                      "Third-Party Communications", "Miscellaneous", "", None,
+                      "Third-Party Communications", "Miscellaneous", "",
                       "Notices and Consents", "Notice and Cure Provisions", "Notice and Opportunity to Defend",
                       "Communications with Employees", "Communications Regulatory Matters", "Communications",
                       "Notice to Stockholders", "Notices of Certain Events"):
-            self.assertFalse(is_notices_title(title), title)
+            self.assertFalse(self._matches(title), title)
 
-    def test_the_sql_pattern_is_the_python_pattern(self) -> None:
-        self.assertTrue(NOTICES_TITLE_SQL_PARAM.startswith("(?i)"))
-        self.assertIsNotNone(re.match(NOTICES_TITLE_SQL_PARAM, "SECTION 10.02 NOTICES."))
+    def test_the_match_ignores_case(self) -> None:
+        self.assertTrue(self._matches("SECTION 10.02 NOTICES."))
 
 
 class ExistsSqlTests(unittest.TestCase):

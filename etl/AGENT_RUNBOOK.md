@@ -190,7 +190,23 @@ The hard rules miss some defects. Run the scans on every agreement that now has 
 .venv/bin/python -m etl.agent scan --since SINCE --result W/scan.json
 ```
 
-A finding names the agreement, the place and the page. Review each one; a real defect goes through `xml-repair` (fix the source, then rebuild).
+A finding names the agreement, the place and the page. Review each one. Write the uuids of the agreements with a real defect to `W/scan_defects.txt`, one per line, and repair them with `xml-repair --reopen`. It takes the verified XML of the listed agreements, which the normal prepare skips:
+
+```bash
+.venv/bin/python -m etl.agent review xml-repair prepare --dir W/xml_repair_scan --uuids-file W/scan_defects.txt --reopen --apply
+```
+
+Judge, validate and apply as in step 8, with the same limits and second reviews. The case file lists the scan findings. Only `fix` and `leave` are allowed, because the XML is served already. A fix must pass the hard rules. An XML that was accepted as printed (`status_source manual`) can keep violations that come only from its odd numbering, and then no fix can be applied: choose `leave`, name the defect in the explanation and list the agreement in the report. A repair that moves the end of the body back from a page labeled sig often needs the second review. Then run the steps and scan again:
+
+```bash
+.venv/bin/python -m etl.agent step sections --uuids-file W/xml_repair_scan/applied_uuids.txt --apply
+.venv/bin/python -m etl.agent step xml_build --uuids-file W/xml_repair_scan/applied_uuids.txt --apply
+.venv/bin/python -m etl.agent step xml_verify --uuids-file W/xml_repair_scan/applied_uuids.txt --apply
+.venv/bin/python -m etl.agent step sections --uuids-file W/xml_repair_scan/applied_uuids.txt --apply
+.venv/bin/python -m etl.agent scan --uuids-file W/xml_repair_scan/applied_uuids.txt --result W/scan_after_repair.json
+```
+
+Run the four steps directly after the apply: between `xml_build` and the last `sections` these agreements are not served. The second scan is the proof that the defect is gone, because the simulated rebuild may pass the hard rules before the fix too. The repair changes the sections, so finish it before the taxonomy step; an agreement that has labels already must be labeled again.
 
 ### 10. Taxonomy
 

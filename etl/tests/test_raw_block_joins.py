@@ -14,7 +14,7 @@ from unittest import mock
 
 from etl.domain import f_xml
 from etl.domain import raw_block_joins
-from etl.domain.raw_block_joins import join_raw_block_splits, raw_stream
+from etl.domain.raw_block_joins import find_unique, join_raw_block_splits, raw_stream
 
 RAW_ROOT_INLINE = (
     "reasonably request), be entitled to receive, and Parent shall cause the Paying Agent to pay and deliver as "
@@ -308,6 +308,26 @@ class HiddenTagTests(unittest.TestCase):
                 tag = BeautifulSoup(f'<span style="{style}">x</span>', "html.parser").span
                 assert isinstance(tag, Tag)
                 self.assertEqual((raw_block_joins.is_hidden_tag(tag), _is_semantically_hidden_tag(tag)), expected)
+
+
+class FindUniqueTests(unittest.TestCase):
+    def _find(self, alnum: str, left: str, right: str) -> int | None:
+        return find_unique(alnum, left, right, widths=(4, 8), shrink_widths=(2,), min_total=4)
+
+    def test_a_unique_key_gives_the_place_of_the_right_side(self) -> None:
+        self.assertEqual(self._find("xxabcdefghyy", "abcd", "efgh"), 6)
+
+    def test_an_ambiguous_key_widens(self) -> None:
+        self.assertEqual(self._find("1abcdefgh2abcdefgh", "2abcd", "efgh"), 14)
+        self.assertIsNone(self._find("1abcdefgh1abcdefgh", "1abcd", "efgh"))
+
+    def test_an_absent_key_narrows(self) -> None:
+        self.assertEqual(self._find("xxcdefyy", "abcd", "efgh"), 4)
+        self.assertIsNone(self._find("xxcdefyycdef", "abcd", "efgh"), "the narrow key is ambiguous")
+
+    def test_a_short_or_one_sided_key_is_no_match(self) -> None:
+        self.assertIsNone(self._find("abc", "ab", "c"))
+        self.assertIsNone(self._find("abcdef", "abcdef", ""))
 
 
 if __name__ == "__main__":
