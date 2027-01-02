@@ -4,7 +4,7 @@ import json
 from collections.abc import Iterator
 from typing import cast
 
-from marshmallow import Schema, ValidationError, fields, validate, validates_schema
+from marshmallow import Schema, ValidationError, fields, pre_load, validate, validates_schema
 
 from backend.core.ids import SECTION_ID_RE
 from backend.core.runtime_utils import STORABLE_TEXT_RE
@@ -149,6 +149,17 @@ class FavoriteCreateSchema(Schema):
             )
         },
     )
+
+    # A section's XML can pass the context limit, and it is read from the corpus anyway.
+    @pre_load
+    def drop_section_xml(self, data: object, **_kwargs: object) -> object:
+        if isinstance(data, dict):
+            fields_in = cast(dict[str, object], data)
+            context = fields_in.get("context")
+            if fields_in.get("item_type") == "section" and isinstance(context, dict):
+                kept = {key: value for key, value in cast(dict[str, object], context).items() if key != "xml"}
+                return {**fields_in, "context": kept}
+        return cast(object, data)
 
     @validates_schema
     def validate_excerpt(self, data: dict[str, object], **_kwargs: object) -> None:

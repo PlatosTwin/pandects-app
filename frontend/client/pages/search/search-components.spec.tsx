@@ -5,7 +5,13 @@ import { Link, MemoryRouter, Route, Routes, useNavigate } from "react-router-dom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-vi.mock("@/components/StarButton", () => ({ StarButton: () => <span data-testid="star" /> }));
+const starContext = vi.hoisted(() => vi.fn());
+vi.mock("@/components/StarButton", () => ({
+  StarButton: ({ context }: { context?: Record<string, unknown> }) => {
+    starContext(context);
+    return <span data-testid="star" />;
+  },
+}));
 const submitFlag = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ status: "authenticated" }) }));
 vi.mock("@/hooks/use-saved-excerpts", () => ({
@@ -368,6 +374,16 @@ describe("SearchResultsTable (sections)", () => {
     rerender(<MemoryRouter><SearchResultsTable {...props} userId="reader" /></MemoryRouter>);
     expect(screen.getByRole("list", { name: "Section results" })).toBe(list);
     expect(screen.getByRole("button", { name: /^Hide \d+ more sections/ })).toBeTruthy();
+  });
+
+  it("stars a long section without its text, which can pass the server's context limit", () => {
+    renderSections([section({ xml: `<section><text>${"x".repeat(60_000)}</text></section>` })]);
+    const context = starContext.mock.lastCall?.[0] as Record<string, unknown>;
+    expect(context).toHaveProperty("agreement_uuid");
+    expect(context).toHaveProperty("section_title");
+    expect(context).toHaveProperty("standard_id");
+    expect(context).not.toHaveProperty("xml");
+    expect(JSON.stringify(context).length).toBeLessThan(50_000);
   });
 
   it("shows the section title as the headline with deal context on one meta line", () => {

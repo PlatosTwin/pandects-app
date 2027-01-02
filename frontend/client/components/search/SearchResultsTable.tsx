@@ -194,7 +194,6 @@ function SectionRow({ item, saved, props }: SectionRowProps) {
                 section_title: result.section_title,
                 standard_id: result.standard_id,
                 standard_id_labels: result.standard_id_labels,
-                xml: result.xml,
                 position,
               }}
               className="shrink-0"

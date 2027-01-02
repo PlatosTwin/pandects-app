@@ -111,6 +111,16 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
             self.assertEqual([fav["note"] for fav in saved], ["x" * 90])
             self.assertEqual(client.patch(path, json={"note": "short"}).status_code, 200)
 
+    def test_a_long_section_is_starred_without_its_text(self):
+        client = self._client_with_bearer()
+        context = {"section_title": "Definitions", "xml": "x" * 60_000}
+        res = client.post(
+            "/v1/me/favorites", json={"item_type": "section", "item_uuid": "s-1", "context": context}
+        )
+        self.assertEqual(res.status_code, 201)
+        saved = client.get("/v1/me/favorites").get_json()["favorites"]
+        self.assertEqual([fav["context"] for fav in saved], [{"section_title": "Definitions"}])
+
     def test_unauthenticated_listing_returns_401(self):
         client = self.app.test_client()
         res = client.get("/v1/me/favorites")
