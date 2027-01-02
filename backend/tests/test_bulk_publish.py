@@ -210,6 +210,7 @@ class _FakeR2Client:
     def __init__(self) -> None:
         self.calls: list[tuple[Any, ...]] = []
         self.files: dict[str, bytes] = {}
+        self.copy_configs: list[Any] = []
 
     def get_paginator(self, operation_name: str) -> Mock:
         assert operation_name == "list_objects_v2"
@@ -246,6 +247,18 @@ class _FakeR2Client:
                 kwargs["ACL"],
             )
         )
+
+    def copy(
+        self,
+        CopySource: dict[str, str],
+        Bucket: str,
+        Key: str,
+        ExtraArgs: dict[str, str],
+        Config: Any,
+    ) -> None:
+        self.files[Key] = self.files[CopySource["Key"]]
+        self.calls.append(("copy", Bucket, CopySource, Key, ExtraArgs["ACL"]))
+        self.copy_configs.append(Config)
 
     def put_object(self, **kwargs: Any) -> None:
         self.files[kwargs["Key"]] = kwargs["Body"]
@@ -387,6 +400,16 @@ class UploadTests(PublishedSnapshotCase):
         digest = json.loads(_GOLDEN_DUMP_MANIFEST)["sha256"]
         self.assertEqual(client.files[f"{dump_key}.sha256"], f"{digest}  public_{_TS}.sql.gz\n".encode())
         self.assertEqual(client.files["dumps/latest.sql.gz.sha256"], f"{digest}  latest.sql.gz\n".encode())
+
+    def test_pointer_copies_go_in_parts_before_one_request_is_too_small(self) -> None:
+        client, _ = self._upload(private=True)
+        self.assertEqual(len(client.copy_configs), 5)
+        for config in client.copy_configs:
+            # Below the limit of one request, and far above the 8 MiB default,
+            # which would split today's files into hundreds of part copies.
+            self.assertLess(config.multipart_threshold, 5 * 1024**3)
+            self.assertGreaterEqual(config.multipart_threshold, 4 * 1024**3)
+            self.assertGreaterEqual(config.multipart_chunksize, 1024**3)
 
     def test_failed_dated_check_stops_before_any_pointer_moves(self) -> None:
         with TemporaryDirectory() as tmpdir, patch("sys.stdout"):

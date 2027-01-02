@@ -275,6 +275,8 @@ bulk/.venv/bin/python3 bulk/r2_publish.py verify-public
   after a verified restore. Finish the remaining pointers by hand from
   the keys in the log
   (`logical_backups/` pointers private, `dumps/` pointers public-read).
+  One `CopyObject` request takes at most about 5 GiB. Copy a larger file
+  with boto3's `copy`, which copies it in parts.
   For `dumps/latest.sql.gz.sha256` write the same digest as the dated
   checksum, two spaces, `latest.sql.gz` and a newline. Then
   roll the changelog release (step 3b) by hand. The failed push keeps its
