@@ -3,8 +3,7 @@
 The route handlers in ``backend.routes.auth`` parse and validate requests; the
 account work they share (resolving identities, pending signups, email
 verification, legal gating, account deletion) lives here so each handler stays
-short. Behavior is unchanged from when these were closures in
-``register_auth_routes``: every ``abort`` keeps its status code and message.
+short.
 """
 
 from __future__ import annotations

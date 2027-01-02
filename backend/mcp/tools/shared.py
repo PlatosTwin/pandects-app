@@ -1059,16 +1059,9 @@ def _visible_section_count(_deps: AgreementsDeps, query: Any, _excluded: tuple[s
 
 
 def _agreements_summary_payload(deps: AgreementsDeps) -> dict[str, object]:
-    # agreements and sections are scoped to what the tools can actually return; pages is
-    # not, and cannot be, at runtime. The raw `pages` table holds full page content and is
-    # an ETL-only table -- it is absent from the serving schema, which is the whole reason
-    # summary_data precomputes count_pages. There is no per-agreement page count in any
-    # served table, so pages cannot be filtered to the retrievable set here; it is the
-    # ingestion-wide total from the rollup (the same figure the website shows). Do not read
-    # pages/agreements as a per-retrievable-document average: the two are different scopes.
-    # (An earlier version computed pages from the raw table and 500ed in production, where
-    # that table does not exist. The tests and local dev DB both have it, so the suite did
-    # not catch it -- the lesson is that the serving schema is narrower than either.)
+    # The serving schema has no `pages` table (local and test databases do), so pages comes
+    # from the summary_data rollup. It covers everything ingested, so do not divide it by
+    # agreements, which counts only what the tools can return.
     agreements = deps.Agreements
     retrievable = (
         deps.db.session.query(func.count(func.distinct(agreements.agreement_uuid)))
@@ -1080,7 +1073,6 @@ def _agreements_summary_payload(deps: AgreementsDeps) -> dict[str, object]:
         deps.db.session.query(func.count(deps.LatestSectionsSearch.section_uuid)), deps
     )
     sections = _visible_section_count(deps, section_count, excluded)
-    # pages from the rollup: ingestion-wide, not retrievable-scoped (see above).
     pages = deps.db.session.execute(
         text(
             f"""

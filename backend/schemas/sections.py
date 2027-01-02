@@ -209,8 +209,7 @@ def pe_filter_list_field(side: DealSide) -> fields.List[str]:
 def price_bucket_list_field() -> fields.List[str]:
     """A price-range filter: repeatable, each value one of `TRANSACTION_PRICE_BUCKETS`.
 
-    An unknown label is a 422 naming the field, the value, and the valid labels;
-    it used to be dropped silently, which returned unfiltered results.
+    An unknown label is a 422 naming the field, the value, and the valid labels.
     """
     return fields.List(
         fields.Str(
