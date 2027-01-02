@@ -5,17 +5,25 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, expect, it, vi } from "vitest";
 
 import { LegalDiffButton } from "@/components/legal/LegalDiffButton";
-import { latestLegalChange } from "@/lib/legal-history";
+import { LEGAL_HISTORY, latestLegalChange } from "@/lib/legal-history";
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
 
+// Two fixed versions, so that a new policy does not change what this test sees.
+const version = (date: string) => LEGAL_HISTORY.privacy.versions.find((item) => item.version === date)!;
+const change = {
+  ...latestLegalChange("privacy"),
+  current: version("2027-01-01"),
+  previous: version("2026-12-29"),
+};
+
 const open = () => {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <LegalDiffButton change={latestLegalChange("privacy")} />
+      <LegalDiffButton change={change} />
     </QueryClientProvider>,
   );
   fireEvent.click(screen.getByRole("button", { name: "See every edit to the Privacy Policy" }));
