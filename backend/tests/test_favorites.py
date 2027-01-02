@@ -220,13 +220,54 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
         self.assertEqual([fav["note"] for fav in favorites], [f"😀 {index}" for index in (4, 3, 2, 1, 0)])
         self.assertEqual(favorites[-1]["context"], {"target": "\ud800"})
 
-    def test_a_worker_makes_one_list_at_a_time(self):
+    def test_bulk_tags_answer_keeps_characters_across_batches(self):
         client = self._client_with_bearer()
-        with patch.object(favorites_routes, "_LIST_TURN_WAIT_SECONDS", 0), favorites_routes._list_turn:
+        ids = [
+            client.post("/v1/me/favorites", json={"item_type": "section", "item_uuid": item}).get_json()["favorite"]["id"]
+            for item in ("s-1", "s-2", "s-3")
+        ]
+        tag = client.post("/v1/me/tags", json={"name": "😀 \"x\""}).get_json()["tag"]
+        body = {"favorite_ids": ids, "tag_ids": [tag["id"]], "action": "add"}
+        with patch.object(favorites_service, "_LIST_BATCH", 2):
+            res = client.post("/v1/me/favorites/bulk-tags", json=body)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.content_type, "application/json")
+        self.assertEqual(res.headers["Cache-Control"], "no-store")
+        self.assertIn("😀".encode(), res.data)
+        answer = res.get_json()
+        self.assertCountEqual(answer.pop("favorite_ids"), ids)
+        shown = {"id": tag["id"], "name": "😀 \"x\"", "color": "slate"}
+        self.assertEqual(
+            answer,
+            {
+                "action": "add",
+                "tag_ids": [tag["id"]],
+                "updated": 3,
+                "tags_by_favorite": {favorite_id: [shown] for favorite_id in ids},
+            },
+        )
+
+    def test_a_worker_makes_one_large_answer_at_a_time(self):
+        client = self._client_with_bearer()
+        ids = [
+            client.post("/v1/me/favorites", json={"item_type": "section", "item_uuid": item}).get_json()["favorite"]["id"]
+            for item in ("s-1", "s-2")
+        ]
+        tag = client.post("/v1/me/tags", json={"name": "Read"}).get_json()["tag"]["id"]
+
+        def bulk(action: str, *favorite_ids: str):
+            body = {"favorite_ids": favorite_ids, "tag_ids": [tag], "action": action}
+            return client.post("/v1/me/favorites/bulk-tags", json=body)
+
+        with patch.object(favorites_routes, "_TURN_WAIT_SECONDS", 0), favorites_routes._large_answer_turn:
             res = client.get("/v1/me/favorites")
             self.assertEqual(res.status_code, 503)
             self.assertEqual(res.headers["Retry-After"], "5")
             self.assertEqual(client.get("/v1/me/tags").status_code, 200)
+            # A bulk change is refused before it saves. One favorite is a small answer and goes on.
+            self.assertEqual([bulk("add", *ids).status_code, bulk("add", ids[0]).status_code], [503, 200])
+        favorites = client.get("/v1/me/favorites").get_json()["favorites"]
+        self.assertEqual({fav["id"]: len(fav["tags"]) for fav in favorites}, {ids[0]: 1, ids[1]: 0})
         # A request that fails gives its turn back.
         with patch.object(favorites_service, "list_favorites", side_effect=favorites_service.SQLAlchemyError):
             self.assertEqual(client.get("/v1/me/favorites").status_code, 503)

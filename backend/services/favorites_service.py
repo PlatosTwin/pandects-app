@@ -750,8 +750,8 @@ def list_favorites(
     excerpt_agreement_uuid: str | None,
     project_id: str | None,
     tag_ids: list[str],
-) -> Iterator[list[dict[str, object]]]:
-    """Batches of favorite payloads, newest first, filtered by type, excerpt source, project,
+) -> Iterator[dict[str, object]]:
+    """Favorite payloads, newest first, filtered by type, excerpt source, project,
     and ALL of ``tag_ids``."""
     favorite = cast(Any, deps.Favorite)
     q = favorite.query.filter_by(user_id=user_id)
@@ -785,7 +785,7 @@ def list_favorites(
     for start in range(0, len(found), _LIST_BATCH):
         ids = [row.id for row in found[start : start + _LIST_BATCH]]
         batch = favorite.query.filter(favorite.id.in_(ids)).order_by(*newest_first).all()
-        yield favorite_payloads(deps, batch, locations=locations)
+        yield from favorite_payloads(deps, batch, locations=locations)
 
 
 def favorite_ids_by_item_uuid(
@@ -1022,14 +1022,23 @@ def bulk_update_favorite_tags(
             assignment_model.tag_id.in_(valid_tag_ids),
         ).delete(synchronize_session=False)
     session.commit()
-    tag_map = load_tags_for_favorites(deps, favorite_ids=ids)
     return {
         "action": action,
         "tag_ids": valid_tag_ids,
         "favorite_ids": ids,
-        "tags_by_favorite": {favorite_id: tag_map.get(favorite_id, []) for favorite_id in ids},
         "updated": len(ids),
     }
+
+
+def iter_tags_by_favorite(
+    deps: FavoritesDeps, *, favorite_ids: list[str]
+) -> Iterator[tuple[str, list[dict[str, object]]]]:
+    """Each favorite with all its tags. Loads a batch at a time: an account can have 20,000 tags."""
+    for start in range(0, len(favorite_ids), _LIST_BATCH):
+        batch = favorite_ids[start : start + _LIST_BATCH]
+        tag_map = load_tags_for_favorites(deps, favorite_ids=batch)
+        for favorite_id in batch:
+            yield favorite_id, tag_map.get(favorite_id, [])
 
 
 def delete_favorite(deps: FavoritesDeps, *, user_id: str, favorite_id: str) -> None:

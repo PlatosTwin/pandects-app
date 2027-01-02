@@ -108,7 +108,7 @@ Registration functions (called in `backend.app._register_blueprints`):
 
 ## Favorites
 
-The favorites page loads everything that an account saved in one `GET /v1/me/favorites`, and the machine has 512 MB. So `services/favorites_service.py` limits an account to 5,000 favorites, 10 MB of notes and excerpts (bytes, not characters), 20,000 tags on favorites and 20,000 places in projects. A new way to save something must call the matching `_refuse_…` function when it adds rows or text. An account over a limit can still remove and shorten. A worker makes one list at a time, in batches, and others wait three seconds and then get 503 with `Retry-After`. The section details of the page hold only the first words of each section.
+The favorites page loads everything that an account saved in one `GET /v1/me/favorites`, and the machine has 512 MB. So `services/favorites_service.py` limits an account to 5,000 favorites, 10 MB of notes and excerpts (bytes, not characters), 20,000 tags on favorites and 20,000 places in projects. A new way to save something must call the matching `_refuse_…` function when it adds rows or text. An account over a limit can still remove and shorten. A worker makes one large answer at a time, in batches: the list, or the tags of several favorites after a bulk change. Others wait three seconds and then get 503 with `Retry-After`. The section details of the page hold only the first words of each section.
 
 ## Auth
 

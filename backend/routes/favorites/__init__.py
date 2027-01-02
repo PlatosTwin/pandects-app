@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from io import BytesIO
 from threading import BoundedSemaphore
 from typing import TypeVar, cast
@@ -53,38 +53,40 @@ T = TypeVar("T")
 _UNAVAILABLE_MESSAGE = "Favorites backend is unavailable right now."
 
 
-# The machine does not have the memory to make the lists of several full accounts at once.
-_list_turn = BoundedSemaphore(1)
-_LIST_TURN_WAIT_SECONDS = 3
+# The machine does not have the memory to make the large answers of several full accounts at once.
+_large_answer_turn = BoundedSemaphore(1)
+_TURN_WAIT_SECONDS = 3
 
 
 @contextmanager
-def _one_list_at_a_time() -> Iterator[None]:
-    if not _list_turn.acquire(timeout=_LIST_TURN_WAIT_SECONDS):
+def _one_large_answer_at_a_time() -> Iterator[None]:
+    if not _large_answer_turn.acquire(timeout=_TURN_WAIT_SECONDS):
         raise ServiceUnavailable(
             "Your favorites are busy right now. Please try again in a few seconds.", retry_after=5
         )
     try:
         yield
     finally:
-        _list_turn.release()
+        _large_answer_turn.release()
 
 
-def _favorites_json(batches: Iterable[list[dict[str, object]]]) -> Response:
-    """Encode each favorite on its own, into one buffer. ``jsonify`` would hold the whole list
+def _json_text(value: object) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def _large_json(start: str, items: Iterable[str], end: str) -> Response:
+    """Write JSON items one by one into one buffer. ``jsonify`` would hold the whole answer
     several times, and would write an emoji as 12 characters.
 
     Half of a surrogate pair, which UTF-8 does not have, comes out as its JSON escape.
     """
     body = BytesIO()
-    _ = body.write(b'{"favorites":[')
+    _ = body.write(start.encode("utf-8", "backslashreplace"))
     separator = b""
-    for batch in batches:
-        for favorite in batch:
-            text = json.dumps(favorite, ensure_ascii=False, separators=(",", ":"))
-            _ = body.write(separator + text.encode("utf-8", "backslashreplace"))
-            separator = b","
-    _ = body.write(b"]}")
+    for item in items:
+        _ = body.write(separator + item.encode("utf-8", "backslashreplace"))
+        separator = b","
+    _ = body.write(end.encode())
     return no_store(Response(body.getvalue(), mimetype="application/json"))
 
 
@@ -178,19 +180,20 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
         tag_ids = list(dict.fromkeys(_csv_arg("tag_ids")))
         if len(tag_ids) > 20:
             abort(400, description="Too many tag_ids (max 20).")
-        with _one_list_at_a_time():
-            return _run(
-                lambda: _favorites_json(
-                    svc.list_favorites(
-                        deps,
-                        user_id=user.id,
-                        item_type=item_type,
-                        excerpt_agreement_uuid=excerpt_agreement_uuid,
-                        project_id=project_id,
-                        tag_ids=tag_ids,
-                    )
-                )
+
+        def answer() -> Response:
+            favorites = svc.list_favorites(
+                deps,
+                user_id=user.id,
+                item_type=item_type,
+                excerpt_agreement_uuid=excerpt_agreement_uuid,
+                project_id=project_id,
+                tag_ids=tag_ids,
             )
+            return _large_json('{"favorites":[', map(_json_text, favorites), "]}")
+
+        with _one_large_answer_at_a_time():
+            return _run(answer)
 
     @favorites_blp.route("/favorites/exists", methods=["GET"])
     def exists_favorites():
@@ -352,16 +355,27 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
             abort(400, description="favorite_ids and tag_ids are required.")
         if len(favorite_ids) > 500:
             abort(400, description="Too many favorite_ids (max 500).")
-        result = _run(
-            lambda: svc.bulk_update_favorite_tags(
+
+        def answer() -> Response:
+            result = svc.bulk_update_favorite_tags(
                 deps,
                 user_id=user.id,
                 favorite_ids=favorite_ids,
                 tag_ids=tag_ids,
                 action=action,
             )
-        )
-        return no_store_json(result)
+            return _large_json(
+                _json_text(result).removesuffix("}") + ',"tags_by_favorite":{',
+                (
+                    f"{_json_text(favorite_id)}:{_json_text(tags)}"
+                    for favorite_id, tags in svc.iter_tags_by_favorite(deps, favorite_ids=favorite_ids)
+                ),
+                "}}",
+            )
+
+        # The tags of one favorite are a small answer, so a click on a star does not wait.
+        with _one_large_answer_at_a_time() if len(favorite_ids) > 1 else nullcontext():
+            return _run(answer)
 
     @favorites_blp.route("/favorites/<string:favorite_id>", methods=["DELETE"])
     def delete_favorite(favorite_id: str):
