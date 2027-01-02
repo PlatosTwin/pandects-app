@@ -25,7 +25,7 @@ import {
 import { TransactionChartHint } from "@/components/transaction-chart/TransactionChartHint";
 import { Badge, badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Eyebrow } from "@/components/ui/eyebrow";
+import { Eyebrow, eyebrowClassName } from "@/components/ui/eyebrow";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAgreementSections } from "@/hooks/use-agreement";
@@ -543,7 +543,7 @@ function ChartBody({
               key={entity.id}
               className="grid gap-x-4 gap-y-0.5 py-2 text-sm sm:grid-cols-[160px_minmax(0,1fr)]"
             >
-              <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground sm:pt-0.5">
+              <dt className={cn(eyebrowClassName, "sm:pt-0.5")}>
                 {entity.term ?? ENTITY_ROLE_LABELS[entity.role]}
               </dt>
               <dd className="min-w-0">

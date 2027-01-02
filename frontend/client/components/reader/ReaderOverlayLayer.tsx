@@ -4,6 +4,7 @@ import { Link, useLocation } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { Eyebrow } from "@/components/ui/eyebrow";
 import { buildLoginPathWithNext } from "@/lib/auth-next";
 import { decodeXmlEntities } from "@/lib/text-utils";
 import { focusInText } from "./jump-focus";
@@ -415,9 +416,9 @@ function TermCard({
         return (
           <div key={i} className="space-y-1.5">
             {where || decl.pointer ? (
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              <Eyebrow>
                 {decl.pointer ? `Defined by reference to ${decl.pointer}` : `Defined in ${where}`}
-              </p>
+              </Eyebrow>
             ) : null}
             {preview ? (
               <p className="leading-relaxed text-foreground">
