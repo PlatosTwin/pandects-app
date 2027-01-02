@@ -19,11 +19,14 @@ const NO_OPTIONS: string[] = [];
 
 /** People type "Latham and Watkins LLP" or "O'Melveny" for a firm that the list prints another way. */
 const plainName = (name: string) => typedText(name).replace(/\band\b/gi, "&");
-/** The list leaves out most of these. A name can have two, as in "DLA Piper LLP (US)". */
-const FIRM_ENDINGS =
-  /([\s,]+(\((us|uk)\)|(p\.?|l\.?)?l\.?l\.?[pc]|p\.?[ac]|plc|ltd|(a )?professional( (law )?[ac][a-z]*)?)\.?)+\s*$/i;
+/** The list leaves out most of these. */
+const FIRM_ENDING =
+  /[\s,]+(?:\((?:us|uk)\)|(?:p\.?|l\.?)?l\.?l\.?[pc]|p\.?[ac]|plc|ltd|(?:a )?professional(?: (?:law )?[ac][a-z]*)?)\.?$/i;
+/** A name can have two, as in "DLA Piper LLP (US)". */
+const withoutEndings = (name: string) =>
+  name.trimEnd().replace(FIRM_ENDING, "").replace(FIRM_ENDING, "");
 const filterOptions: typeof defaultFilter = (option, query) =>
-  defaultFilter(plainName(option), plainName(query).replace(FIRM_ENDINGS, ""));
+  defaultFilter(plainName(option), withoutEndings(plainName(query)));
 
 /**
  * Tells assistive technology which option Enter would select. cmdk reads the
