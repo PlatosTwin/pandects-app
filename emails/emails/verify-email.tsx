@@ -17,8 +17,8 @@ export const VerifyEmail = ({ VERIFY_URL, YEAR }: VerifyEmailProps) => (
 );
 
 VerifyEmail.PreviewProps = {
-  VERIFY_URL: '{{{VERIFY_URL}}}',
-  YEAR: '{{{YEAR}}}',
+  VERIFY_URL: 'https://pandects.org/verify-email?user_id=1&code=ABC123',
+  YEAR: '2026',
 } as VerifyEmailProps;
 
 export default VerifyEmail;

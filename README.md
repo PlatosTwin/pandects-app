@@ -16,7 +16,7 @@ To contribute, start with the [local setup](#public-safe-local-mode-quickstart).
 - `backend/`: Flask API, auth/session logic, MCP routes, OpenAPI source
 - `docs/`: Docusaurus guides and API reference site
 - `etl/`: Dagster pipelines and ML/data processing code
-- `emails/`: existing React Email templates plus maintainer-only delivery tooling
+- `emails/`: the React Email templates that the backend renders
 - `bulk/`: maintainer-only bulk export and R2 sync scripts
 - `db/`: maintainer-only Fly deployment config for the main MariaDB instance
 - `branding/`: shared links, docs colors and master logos
@@ -50,7 +50,7 @@ To contribute, start with the [local setup](#public-safe-local-mode-quickstart).
 
 These areas are still open-source code, but many workflows assume private infrastructure that outside contributors will not have.
 
-For `etl/`, `bulk/`, `db/`, `pg/`, and credential-backed parts of `emails/`, contributors should treat the code as readable and patchable, but not assume the operational commands are runnable without maintainer coordination.
+For `etl/`, `bulk/`, `db/`, and `pg/`, contributors should treat the code as readable and patchable, but not assume the operational commands are runnable without maintainer coordination.
 
 ## Prerequisites
 
@@ -175,7 +175,6 @@ Each subsystem that reads env vars now has a colocated example file where that m
 - `frontend/.env.example`
 - `etl/.env.example`
 - `bulk/.env.example`
-- `emails/.env.example`
 - `db/.env.example`
 
 [ENVIRONMENT.md](ENVIRONMENT.md) lists every variable the code reads. `python3 scripts/check_env_docs.py` checks that it stays complete.
@@ -185,7 +184,7 @@ Each subsystem that reads env vars now has a colocated example file where that m
 These systems are part of the production or private-maintainer setup and are not required for normal public contributions:
 
 - main MariaDB data on the maintainer machine
-- Resend template syncing and live email delivery
+- live email delivery through Resend
 - Cloudflare R2 bulk dump publishing
 - Zitadel-backed auth and MCP identity configuration
 - Fly deployment and Fly-internal networking

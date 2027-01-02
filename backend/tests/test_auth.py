@@ -1021,7 +1021,7 @@ class AuthFlowTests(AuthDbTestCase):
         original_async_enabled = side_effects_module.ASYNC_SIDE_EFFECTS_ENABLED
         sent_notifications: list[dict[str, str]] = []
 
-        def _fake_send_resend_text_email(*, to_email: str, subject: str, text: str) -> bool:
+        def _fake_send_resend_text_email(*, to_email: str, subject: str, text: str, **_options: object) -> bool:
             sent_notifications.append({"to_email": to_email, "subject": subject, "text": text})
             return True
 
@@ -1752,7 +1752,7 @@ class AuthFlowTests(AuthDbTestCase):
         sent_notifications: list[dict[str, str]] = []
         created_signup_payloads: list[dict[str, object]] = []
 
-        def _fake_send_resend_text_email(*, to_email: str, subject: str, text: str) -> bool:
+        def _fake_send_resend_text_email(*, to_email: str, subject: str, text: str, **_options: object) -> bool:
             sent_notifications.append({"to_email": to_email, "subject": subject, "text": text})
             return True
 
@@ -2896,7 +2896,6 @@ class AuthFlowTests(AuthDbTestCase):
             notification_type="verify-email",
             to_email="verify-target@example.com",
             action_url="http://localhost:8080/verify-email?user_id=u&code=c",
-            code="17UA42",
         )
 
     def test_zitadel_email_notification_reset_uses_pandects_email_sender(self):
@@ -2920,7 +2919,6 @@ class AuthFlowTests(AuthDbTestCase):
             notification_type="reset-password",
             to_email="reset-target@example.com",
             action_url="http://localhost:8080/reset-password/confirm?user_id=u&code=c",
-            code="95HQ2",
         )
 
     def test_zitadel_email_notification_rejects_invalid_signature(self):

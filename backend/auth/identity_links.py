@@ -39,8 +39,8 @@ def _first_string(obj: object, *keys: str) -> str | None:
 
 def parse_auth_notification(
     payload: dict[str, object], *, site_url: str
-) -> tuple[str, str, str, str | None] | None:
-    """Zitadel email notification -> ``(kind, recipient, action_url, code)``.
+) -> tuple[str, str, str] | None:
+    """Zitadel email notification -> ``(kind, recipient, action_url)``.
 
     ``kind`` is ``"verify-email"`` or ``"reset-password"``; anything else is
     not ours to deliver and yields None. So does a link that is not on
@@ -49,7 +49,6 @@ def parse_auth_notification(
     """
     template_data = _first_dict(payload, "templateData", "template_data")
     context_info = _first_dict(payload, "contextInfo", "context_info")
-    args = _first_dict(payload, "args")
 
     action_url = _first_string(template_data, "url", "link")
     recipient = _first_string(
@@ -58,14 +57,13 @@ def parse_auth_notification(
         "recipient_email",
         "recipient",
     ) or _first_string(context_info, "recipientEmailAddress", "recipient_email_address")
-    code = _first_string(args, "code", "Code")
 
     if action_url is None or recipient is None:
         return None
     if action_url.startswith(f"{site_url}/verify-email?"):
-        return ("verify-email", recipient, action_url, code)
+        return ("verify-email", recipient, action_url)
     if action_url.startswith(f"{site_url}/reset-password/confirm?"):
-        return ("reset-password", recipient, action_url, code)
+        return ("reset-password", recipient, action_url)
     return None
 
 

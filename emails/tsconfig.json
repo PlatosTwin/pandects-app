@@ -1,5 +1,6 @@
 {
   "compilerOptions": {
+    "types": ["node"],
     "composite": false,
     "jsx": "react-jsx",
     "target": "es2022",

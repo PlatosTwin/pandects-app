@@ -17,8 +17,8 @@ export const ResetPassword = ({ RESET_URL, YEAR }: ResetPasswordProps) => (
 );
 
 ResetPassword.PreviewProps = {
-  RESET_URL: '{{{RESET_URL}}}',
-  YEAR: '{{{YEAR}}}',
+  RESET_URL: 'https://pandects.org/reset-password/confirm?user_id=1&code=ABC123',
+  YEAR: '2026',
 } as ResetPasswordProps;
 
 export default ResetPassword;

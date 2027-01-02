@@ -1,8 +1,10 @@
+import json
 import os
 import stat
 import tempfile
 import time
 import unittest
+from datetime import datetime, timezone
 from html import escape
 from pathlib import Path
 from unittest import mock
@@ -11,6 +13,8 @@ from flask import Flask
 from werkzeug.exceptions import HTTPException
 
 from backend.auth import email_runtime
+
+_LINK_MARKER = "https://email-link.invalid/VERIFY_URL"
 
 
 def _process_alive(pid: int) -> bool:
@@ -48,6 +52,11 @@ class RenderReactEmailTemplateTests(unittest.TestCase):
         _ = tsx.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
         tsx.chmod(tsx.stat().st_mode | stat.S_IXUSR)
 
+    @staticmethod
+    def _echo_link(html: str, text: str) -> str:
+        page = {"html": html.format(_LINK_MARKER), "text": text.format(_LINK_MARKER)}
+        return f"echo '{json.dumps(page)}'"
+
     def _render(self) -> tuple[str, str]:
         return email_runtime.render_react_email_template(
             template_name="verify-email", props={"VERIFY_URL": "https://example.com/v"}
@@ -63,12 +72,16 @@ class RenderReactEmailTemplateTests(unittest.TestCase):
         self._fake_tsx(
             f'cat > "{stdin_file}"\n'
             f'printf "\\n%s" "$2" >> "{stdin_file}"\n'
-            """echo '{"html": " <html>h</html> ", "text": " t "}'"""
+            + self._echo_link(" <html>{}</html> ", " {} ")
         )
-        self.assertEqual(self._render(), ("<html>h</html>", "t"))
+        link = "https://example.com/v"
+        self.assertEqual(self._render(), (f"<html>{link}</html>", link))
         self.assertEqual(
             stdin_file.read_text(encoding="utf-8").splitlines(),
-            ['{"VERIFY_URL": "https://email-link.invalid/VERIFY_URL"}', "verify-email"],
+            [
+                json.dumps({"YEAR": str(datetime.now(timezone.utc).year), "VERIFY_URL": _LINK_MARKER}),
+                "verify-email",
+            ],
         )
 
     def test_the_second_email_of_a_kind_starts_no_process_and_has_its_own_link(self) -> None:
@@ -86,13 +99,41 @@ class RenderReactEmailTemplateTests(unittest.TestCase):
         self.assertEqual(self.pid_file.read_text(encoding="utf-8"), "run\n")
 
     def test_one_render_runs_at_a_time(self) -> None:
-        self._fake_tsx("""echo '{"html": "<p>h</p>", "text": "t"}'""")
+        self._fake_tsx(self._echo_link("<p>{}</p>", "{}"))
         with (
             mock.patch.object(email_runtime, "_EMAIL_RENDER_WAIT_SECONDS", 0.01),
             email_runtime._render_turn,
         ):
             self._assert_503()
-        self.assertEqual(self._render(), ("<p>h</p>", "t"))
+        self.assertEqual(self._render(), ("<p>https://example.com/v</p>", "https://example.com/v"))
+
+    def test_names_share_one_render_and_are_escaped(self) -> None:
+        self._fake_tsx(
+            f'echo run >> "{self.pid_file}"\n'
+            """echo '{"html": "<p>Hi EMAILNAMEMARKER</p>", "text": "Hi EMAILNAMEMARKER"}'"""
+        )
+        for name in ("Ada", "O'Brien"):
+            html, text = email_runtime.render_react_email_template(
+                template_name="welcome", props={"NAME": name}
+            )
+            self.assertEqual((html, text), (f"<p>Hi {escape(name)}</p>", f"Hi {name}"))
+        self.assertEqual(self.pid_file.read_text(encoding="utf-8"), "run\n")
+
+    def test_a_template_that_leaves_out_a_link_aborts_with_503_every_time(self) -> None:
+        for html, text in (("<p>{}</p>", "no link"), ("<p>no link</p>", "{}")):
+            self._fake_tsx(self._echo_link(html, text))
+            for _ in range(2):
+                with self.assertLogs(level="ERROR") as logs:
+                    self._assert_503()
+                self.assertIn("does not show VERIFY_URL", logs.output[0])
+
+    def test_a_renamed_link_does_not_get_the_earlier_render(self) -> None:
+        self._fake_tsx(self._echo_link("<p>{}</p>", "{}"))
+        _ = self._render()
+        with self.assertRaises(HTTPException):
+            _ = email_runtime.render_react_email_template(
+                template_name="verify-email", props={"CONFIRM_URL": "https://example.com/v"}
+            )
 
     def test_render_output_that_is_not_json_aborts_with_503(self) -> None:
         self._fake_tsx("echo '<html>old output</html>'")

@@ -2,8 +2,8 @@ import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
 
-// The template ids and prop names that backend/auth/email_runtime.py sends.
-// Every template file must appear here, so a new template gets a render check.
+// The template ids and prop names that backend/auth/email_runtime.py sends
+// (backend/tests/test_email_template_props.py compares them). Every template file must appear here, so a new template gets a render check.
 const CASES: Record<string, Record<string, string>> = {
   'account-exists': {
     LOGIN_URL: 'https://example.test/login',
@@ -72,7 +72,7 @@ for (const templateId of caseIds) {
     }
   }
   if (failures.length === failuresBefore) {
-    process.stdout.write(`ok ${templateId} (html ${html.length} bytes, text ${text.length} bytes)\n`);
+    process.stdout.write(`ok ${templateId} (html ${html.length} characters, text ${text.length} characters)\n`);
   }
 }
 

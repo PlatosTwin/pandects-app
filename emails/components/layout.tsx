@@ -19,7 +19,12 @@ export const EmailLayout = ({
   children: ReactNode;
 }) => (
   <Html>
-    <Head />
+    <Head>
+      <title>{previewText}</title>
+      {/* The colors are for a light background only. */}
+      <meta name="color-scheme" content="light" />
+      <meta name="supported-color-schemes" content="light" />
+    </Head>
     <Preview>{previewText}</Preview>
     <Body style={main}>
       <Container style={container}>

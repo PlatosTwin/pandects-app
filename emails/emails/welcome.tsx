@@ -1,4 +1,5 @@
 import { Hr, Img, Link, Section, Text } from '@react-email/components';
+import { copy, footer } from '../components/action-email';
 import { EmailLayout, divider } from '../components/layout';
 
 export interface WelcomeProps {
@@ -21,13 +22,13 @@ export const Welcome = ({ NAME, YEAR }: WelcomeProps) => {
         />
       </Section>
 
-      <Text style={copy}>Hi {NAME},</Text>
+      <Text style={paragraph}>Hi {NAME},</Text>
 
-      <Text style={copy}>
+      <Text style={paragraph}>
         Thanks for signing up for an account with Pandects!
       </Text>
 
-      <Text style={copy}>
+      <Text style={paragraph}>
         As you browse the platform, keep in mind that this is an{' '}
         <Link
           href="https://github.com/PlatosTwin/pandects-app"
@@ -53,7 +54,7 @@ export const Welcome = ({ NAME, YEAR }: WelcomeProps) => {
         on GitHub&mdash;or, feel free to respond here, which is my personal email address.
       </Text>
 
-      <Text style={signoff}>
+      <Text style={paragraph}>
         All best,
         <br />
         <br />
@@ -64,14 +65,14 @@ export const Welcome = ({ NAME, YEAR }: WelcomeProps) => {
 
       <Hr style={divider} />
 
-      <Text style={footer}>© {YEAR} Pandects</Text>
+      <Text style={lastLine}>© {YEAR} Pandects</Text>
     </EmailLayout>
   );
 };
 
 Welcome.PreviewProps = {
   NAME: 'Alex',
-  YEAR: '{{{YEAR}}}',
+  YEAR: '2026',
 } as WelcomeProps;
 
 export default Welcome;
@@ -88,12 +89,7 @@ const logoImg = {
   margin: '0 auto',
 };
 
-const copy = {
-  color: '#344964',
-  fontSize: '14px',
-  lineHeight: '22px',
-  margin: '0 0 16px',
-};
+const paragraph = { ...copy, margin: '0 0 16px' };
 
 const underlineLink = {
   color: '#344964',
@@ -105,16 +101,4 @@ const inlineLink = {
   textDecoration: 'none',
 };
 
-const signoff = {
-  color: '#344964',
-  fontSize: '14px',
-  lineHeight: '22px',
-  margin: '0 0 16px',
-};
-
-const footer = {
-  color: '#64748b',
-  fontSize: '12px',
-  lineHeight: '18px',
-  margin: '0',
-};
+const lastLine = { ...footer, margin: '0' };

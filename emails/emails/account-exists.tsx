@@ -33,9 +33,9 @@ export const AccountExists = ({ LOGIN_URL, RESET_URL, YEAR }: AccountExistsProps
 );
 
 AccountExists.PreviewProps = {
-  LOGIN_URL: '{{{LOGIN_URL}}}',
-  RESET_URL: '{{{RESET_URL}}}',
-  YEAR: '{{{YEAR}}}',
+  LOGIN_URL: 'https://pandects.org/login',
+  RESET_URL: 'https://pandects.org/reset-password',
+  YEAR: '2026',
 } as AccountExistsProps;
 
 export default AccountExists;

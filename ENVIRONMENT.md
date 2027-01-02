@@ -214,13 +214,6 @@ Test switch: `REGEN_READER_CONTRACT=1` rewrites the expected fixture of `etl/tes
 | `RESTORE_VM_SIZE`, `RESTORE_VM_MEMORY`, `BULK_VM_SIZE` | Machine sizes during a restore in `restore_prod.sh`. | `performance-2x`, `4096`, `performance-2x` | no |
 | `RESTORE_TIMEOUT_SECS`, `DB_READY_TIMEOUT_SECS` | Timeouts in `restore_prod.sh`. | `28800`, `600` | no |
 
-## Emails
-
-| Variable | Purpose | Secret |
-|---|---|---|
-| `RESEND_API_KEY` | Template sync with Resend (`emails/scripts/sync-template.ts`). Local template preview needs nothing. | yes |
-| `npm_config_template_id` | Template id when the script gets no `--template-id` argument. | no |
-
 ## DB
 
 `db/` holds the Fly deployment of the main MariaDB. See `db/.env.example`. Only the maintainer uses it.

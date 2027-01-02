@@ -31,8 +31,8 @@ export const SecurityNotice = ({ TITLE, MESSAGE, RESET_URL, YEAR }: SecurityNoti
 SecurityNotice.PreviewProps = {
   TITLE: 'Your password was changed',
   MESSAGE: 'The password of your Pandects account was just changed.',
-  RESET_URL: '{{{RESET_URL}}}',
-  YEAR: '{{{YEAR}}}',
+  RESET_URL: 'https://pandects.org/reset-password',
+  YEAR: '2026',
 } as SecurityNoticeProps;
 
 export default SecurityNotice;

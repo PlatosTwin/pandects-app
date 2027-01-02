@@ -827,13 +827,12 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             resp.headers["Cache-Control"] = "no-store"
             return resp
 
-        notification_type, recipient, action_url, code = parsed
+        notification_type, recipient, action_url = parsed
         try:
             send_pandects_auth_email(
                 notification_type=notification_type,
                 to_email=recipient,
                 action_url=action_url,
-                code=code,
             )
         except HTTPException:
             raise

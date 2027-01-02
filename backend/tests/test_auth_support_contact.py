@@ -43,7 +43,7 @@ class SupportContactTests(AuthDbTestCase):
             "nmbogdan [at] alumni [dot] stanford [dot] edu.",
         )
 
-    def _auth_email(self, notification_type: str, code: str | None = None):
+    def _auth_email(self, notification_type: str):
         with (
             self.app.app_context(),
             patch.object(
@@ -57,7 +57,6 @@ class SupportContactTests(AuthDbTestCase):
                 notification_type=notification_type,
                 to_email="to@example.com",
                 action_url="https://pandects.org/act",
-                code=code,
             )
         return render, send.call_args.kwargs
 
@@ -73,21 +72,3 @@ class SupportContactTests(AuthDbTestCase):
             )
             self.assertEqual(sent["html"], "<p>x</p>")
             self.assertEqual(sent["text"], "Rendered text")
-
-    def test_auth_email_text_keeps_the_verification_code(self) -> None:
-        _, sent = self._auth_email("verify-email", code=" 123456 ")
-        self.assertEqual(sent["text"], "Rendered text\n\nVerification code: 123456")
-
-    def test_welcome_email_reply_to(self) -> None:
-        with (
-            self.app.app_context(),
-            patch.object(
-                email_runtime,
-                "render_react_email_template",
-                return_value=("<p>x</p>", "Rendered welcome"),
-            ),
-            patch.object(email_runtime, "send_resend_html_email") as send,
-        ):
-            email_runtime.send_welcome_email(to_email="to@example.com", name="Ada Lovelace")
-        self.assertEqual(send.call_args.kwargs["reply_to"], "nmbogdan@alumni.stanford.edu")
-        self.assertEqual(send.call_args.kwargs["text"], "Rendered welcome")

@@ -15,8 +15,9 @@ from typing import Any, cast
 
 from flask import current_app
 
-from backend.core.ids import SECTION_ID_RE, UUID_RE
 from backend.auth import email_runtime
+from backend.core.config import SUPPORT_CONTACT_EMAIL
+from backend.core.ids import SECTION_ID_RE, UUID_RE
 from backend.extensions import db
 from backend.models.main_db import (
     XML,
@@ -28,14 +29,10 @@ from backend.models.main_db import (
 from backend.services.filtering import agreement_is_public_eligible_expr
 from backend.services.side_effects import async_task_runner
 
-# Recipient of sign-up and issue-report notifications. Defaults to the
-# maintainer address that was hardcoded here before it became configurable.
-_DEFAULT_ADMIN_NOTIFICATION_EMAIL = "nmbogdan@alumni.stanford.edu"
-
-
 def admin_notification_email() -> str:
+    """Recipient of sign-up notices and issue reports."""
     configured = os.environ.get("ADMIN_NOTIFICATION_EMAIL", "").strip()
-    return configured or _DEFAULT_ADMIN_NOTIFICATION_EMAIL
+    return configured or SUPPORT_CONTACT_EMAIL
 
 
 def _run_in_background(send: Callable[[], None]) -> None:
@@ -73,6 +70,7 @@ def send_signup_notification_email(
             to_email=recipient,
             subject="New Pandects signup",
             text=text,
+            retry=True,
         )
 
     _run_in_background(_send)
@@ -185,6 +183,7 @@ def send_flag_notification_email(
         to_email=admin_notification_email(),
         subject="Pandects: Issue report",
         text="\n".join(lines),
+        reply_to=user_email,
     )
 
 

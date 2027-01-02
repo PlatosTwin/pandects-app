@@ -69,7 +69,7 @@ def frontend_base_url() -> str:
     base = configured_frontend_base_url()
     if base:
         return base
-    abort(503, description="Google auth is not configured (missing PUBLIC_FRONTEND_BASE_URL).")
+    abort(503, description="This server is not configured (missing PUBLIC_FRONTEND_BASE_URL).")
 
 
 def public_api_base_url() -> str:
@@ -185,9 +185,18 @@ EMAIL_RENDER_TIMEOUT_SECONDS = 20
 # One render takes about 100 MB and several seconds of the machine's only CPU.
 _EMAIL_RENDER_WAIT_SECONDS = 10
 _render_turn = Lock()
-# The latest renders, without the links, by template and other values.
+# The latest renders, with markers for links and names, by template and other values.
 _RENDERED_EMAILS_KEPT = 32
-_rendered_emails: dict[tuple[str, tuple[tuple[str, str], ...]], tuple[str, str]] = {}
+_rendered_emails: dict[
+    tuple[str, tuple[str, ...], tuple[tuple[str, str], ...]], tuple[str, str]
+] = {}
+
+
+def _prop_marker(name: str) -> str | None:
+    """The stand-in for a value that differs in every message, or None for other props."""
+    if name.endswith("_URL"):
+        return f"https://email-link.invalid/{name}"
+    return "EMAILNAMEMARKER" if name == "NAME" else None
 
 
 def _emails_workspace_dir() -> Path:
@@ -197,14 +206,16 @@ def _emails_workspace_dir() -> Path:
 def render_react_email_template(
     *, template_name: str, props: dict[str, str]
 ) -> tuple[str, str]:
-    """Return the template's (html, plain text).
+    """Return the template's (html, plain text). Adds the ``YEAR`` prop.
 
-    The link differs in every message and the other values rarely do. So the process
-    keeps each render with a marker in place of each link, and starts Node only once.
+    Links and names differ in every message and the other values rarely do. So the
+    process keeps each render with a marker in place of each of those, and starts
+    Node only once.
     """
-    links = {name: value for name, value in props.items() if name.endswith("_URL")}
-    markers = {name: f"https://email-link.invalid/{name}" for name in links}
-    key = (template_name, tuple(sorted((k, v) for k, v in props.items() if k not in links)))
+    props = {**props, "YEAR": str(datetime.now(timezone.utc).year)}
+    markers = {name: marker for name in props if (marker := _prop_marker(name)) is not None}
+    fixed = {name: value for name, value in props.items() if name not in markers}
+    key = (template_name, tuple(sorted(markers)), tuple(sorted(fixed.items())))
     rendered = _rendered_emails.get(key)
     if rendered is None:
         if not _render_turn.acquire(timeout=_EMAIL_RENDER_WAIT_SECONDS):
@@ -212,17 +223,28 @@ def render_react_email_template(
         try:
             rendered = _rendered_emails.get(key)
             if rendered is None:
-                rendered = _run_email_render(template_name, {**props, **markers})
+                rendered = _run_email_render(template_name, {**fixed, **markers})
+                missing = [
+                    name
+                    for name, marker in markers.items()
+                    if any(marker not in part for part in rendered)
+                ]
+                if missing:
+                    # The template does not use the prop, so its button would lead nowhere.
+                    current_app.logger.error(
+                        "Email template %s does not show %s.", template_name, ", ".join(missing)
+                    )
+                    abort(503, description="Email rendering is unavailable right now.")
                 while len(_rendered_emails) >= _RENDERED_EMAILS_KEPT:
                     del _rendered_emails[next(iter(_rendered_emails))]
                 _rendered_emails[key] = rendered
         finally:
             _render_turn.release()
     html, text = rendered
-    for name, link in links.items():
+    for name, marker in markers.items():
         # React writes the same five characters as entities.
-        html = html.replace(markers[name], escape(link, quote=True))
-        text = text.replace(markers[name], link)
+        html = html.replace(marker, escape(props[name], quote=True))
+        text = text.replace(marker, props[name])
     return html, text
 
 
@@ -285,6 +307,12 @@ def _run_email_render(template_name: str, props: dict[str, str]) -> tuple[str, s
     return html.strip(), text.strip()
 
 
+# Together with a render these stay under gunicorn's 60 s worker timeout.
+_RESEND_TIMEOUT_SECONDS = 15
+_RESEND_RETRY_TIMEOUT_SECONDS = 5
+_RESEND_RETRY_WAIT_SECONDS = 1.0
+
+
 def _send_resend_email(
     *,
     to_email: str,
@@ -293,9 +321,16 @@ def _send_resend_email(
     html: str | None = None,
     reply_to: str | None = None,
     scheduled_at: str | None = None,
+    idempotency_key: str | None = None,
+    retry: bool = False,
     raise_on_error: bool,
 ) -> bool:
-    """Return whether the provider accepted the message. Background sends may ignore it."""
+    """Return whether the provider accepted the message. Background sends may ignore it.
+
+    Resend sends one message for each ``idempotency_key``, so a second try after a
+    lost answer makes no second copy. Without a key, each call is its own message.
+    ``retry`` is for background sends, which nobody else repeats.
+    """
     api_key = resend_api_key()
     sender = resend_sender()
     if api_key is None or sender is None:
@@ -304,11 +339,12 @@ def _send_resend_email(
         )
         return False
 
+    message_key = idempotency_key or uuid.uuid4().hex
     payload: dict[str, object] = {
         "from": sender,
         "to": [to_email],
         "subject": subject,
-        "headers": {"X-Entity-Ref-ID": uuid.uuid4().hex},
+        "headers": {"X-Entity-Ref-ID": message_key},
     }
     if isinstance(reply_to, str) and reply_to.strip():
         payload["reply_to"] = [reply_to]
@@ -327,12 +363,21 @@ def _send_resend_email(
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
             "Accept": "application/json",
+            "Idempotency-Key": message_key,
             "User-Agent": "PandectsBackend/1.0 (+https://pandects.org)",
         },
         method="POST",
     )
     try:
-        _ = _urlopen_read_bytes(req, timeout=15)
+        try:
+            _ = _urlopen_read_bytes(req, timeout=_RESEND_TIMEOUT_SECONDS)
+        except (OSError, HTTPException) as e:
+            # An HTTPError is an OSError. Other 4xx answers would be the same again.
+            if not retry or (isinstance(e, HTTPError) and e.code != 429 and e.code < 500):
+                raise
+            current_app.logger.warning("Resend email delivery failed, trying again: %s", e)
+            time.sleep(_RESEND_RETRY_WAIT_SECONDS)
+            _ = _urlopen_read_bytes(req, timeout=_RESEND_RETRY_TIMEOUT_SECONDS)
         return True
     except HTTPError as e:
         current_app.logger.error(
@@ -347,8 +392,22 @@ def _send_resend_email(
     return False
 
 
-def send_resend_text_email(*, to_email: str, subject: str, text: str) -> bool:
-    return _send_resend_email(to_email=to_email, subject=subject, text=text, raise_on_error=False)
+def send_resend_text_email(
+    *,
+    to_email: str,
+    subject: str,
+    text: str,
+    reply_to: str | None = None,
+    retry: bool = False,
+) -> bool:
+    return _send_resend_email(
+        to_email=to_email,
+        subject=subject,
+        text=text,
+        reply_to=reply_to,
+        retry=retry,
+        raise_on_error=False,
+    )
 
 
 def send_resend_html_email(
@@ -357,46 +416,48 @@ def send_resend_html_email(
     subject: str,
     html: str,
     text: str | None = None,
-    reply_to: str | None = None,
     scheduled_at: str | None = None,
-) -> None:
-    _send_resend_email(
+    idempotency_key: str | None = None,
+    retry: bool = False,
+) -> bool:
+    """Send an email whose replies go to the support address. Raises when it fails,
+    and returns False when this server has no Resend settings."""
+    return _send_resend_email(
         to_email=to_email,
         subject=subject,
         html=html,
         text=text,
-        reply_to=reply_to,
+        reply_to=SUPPORT_CONTACT_EMAIL,
         scheduled_at=scheduled_at,
+        idempotency_key=idempotency_key,
+        retry=retry,
         raise_on_error=True,
     )
 
 
-def send_pandects_auth_email(
-    *,
-    notification_type: str,
-    to_email: str,
-    action_url: str,
-    code: str | None = None,
-) -> None:
-    year = str(time.gmtime().tm_year)
+def send_pandects_auth_email(*, notification_type: str, to_email: str, action_url: str) -> None:
     if notification_type == "verify-email":
         subject = "Verify your email"
-        html, text = render_react_email_template(
-            template_name="verify-email",
-            props={"VERIFY_URL": action_url, "YEAR": year},
-        )
+        url_prop = "VERIFY_URL"
     elif notification_type == "reset-password":
         subject = "Reset your password"
-        html, text = render_react_email_template(
-            template_name="reset-password",
-            props={"RESET_URL": action_url, "YEAR": year},
-        )
+        url_prop = "RESET_URL"
     else:
         abort(400, description="Unsupported auth email notification.")
 
-    if isinstance(code, str) and code.strip():
-        text = f"{text}\n\nVerification code: {code.strip()}"
-    send_resend_html_email(to_email=to_email, subject=subject, html=html, text=text)
+    html, text = render_react_email_template(
+        template_name=notification_type, props={url_prop: action_url}
+    )
+    # The link holds a one-time code, so a repeated notification is the same message.
+    message = "\n".join((notification_type, to_email, action_url))
+    if not send_resend_html_email(
+        to_email=to_email,
+        subject=subject,
+        html=html,
+        text=text,
+        idempotency_key=hashlib.sha256(message.encode("utf-8")).hexdigest(),
+    ):
+        abort(503, description="Email delivery is not configured on this server.")
 
 
 def send_account_exists_email(*, to_email: str) -> None:
@@ -404,14 +465,10 @@ def send_account_exists_email(*, to_email: str) -> None:
     site = frontend_base_url()
     html, text = render_react_email_template(
         template_name="account-exists",
-        props={
-            "LOGIN_URL": f"{site}/login",
-            "RESET_URL": f"{site}/reset-password",
-            "YEAR": str(time.gmtime().tm_year),
-        },
+        props={"LOGIN_URL": f"{site}/login", "RESET_URL": f"{site}/reset-password"},
     )
     send_resend_html_email(
-        to_email=to_email, subject="You already have an account", html=html, text=text
+        to_email=to_email, subject="You already have an account", html=html, text=text, retry=True
     )
 
 
@@ -423,10 +480,9 @@ def send_security_notice_email(*, to_email: str, title: str, message: str) -> No
             "TITLE": title,
             "MESSAGE": message,
             "RESET_URL": f"{frontend_base_url()}/reset-password",
-            "YEAR": str(time.gmtime().tm_year),
         },
     )
-    send_resend_html_email(to_email=to_email, subject=title, html=html, text=text)
+    send_resend_html_email(to_email=to_email, subject=title, html=html, text=text, retry=True)
 
 
 _WELCOME_DELAY_MINUTES = 7
@@ -466,11 +522,10 @@ def _greeting_name(full_name: str | None) -> str | None:
 
 
 def send_welcome_email(*, to_email: str, name: str | None) -> None:
-    year = str(datetime.now(timezone.utc).year)
     display_name = _greeting_name(name) or "there"
     html, text = render_react_email_template(
         template_name="welcome",
-        props={"NAME": display_name, "YEAR": year},
+        props={"NAME": display_name},
     )
     scheduled_at = (
         datetime.now(timezone.utc) + timedelta(minutes=_WELCOME_DELAY_MINUTES)
@@ -480,6 +535,6 @@ def send_welcome_email(*, to_email: str, name: str | None) -> None:
         subject="Thanks for trying Pandects",
         html=html,
         text=text,
-        reply_to=SUPPORT_CONTACT_EMAIL,
         scheduled_at=scheduled_at,
+        retry=True,
     )

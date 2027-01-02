@@ -4,8 +4,8 @@ import { EmailLayout, divider } from './layout';
 // Same address as SUPPORT_CONTACT_EMAIL in backend/core/config.py.
 const CONTACT_EMAIL = 'nmbogdan@alumni.stanford.edu';
 
-// The verify-email and reset-password templates: one call-to-action button,
-// the same URL as plain text, and the shared footer note.
+// Parts and styles that the account templates share. ActionEmail is the whole
+// body of verify-email and reset-password: one button, and its URL as text.
 export const ActionEmail = ({
   previewText,
   title,
@@ -46,10 +46,10 @@ export const ActionEmail = ({
 );
 
 export const ActionFooter = ({ year }: { year: string }) => (
-  <ContactFooter year={year} note="If you didn't request this email, you can safely ignore it. " />
+  <ContactFooter year={year} lead="If you didn't request this email, you can safely ignore it. " />
 );
 
-export const ContactFooter = ({ year, note: lead = '' }: { year: string; note?: string }) => (
+export const ContactFooter = ({ year, lead = '' }: { year: string; lead?: string }) => (
   <>
     <Hr style={divider} />
 
@@ -126,7 +126,7 @@ const emailLink = {
   textDecoration: 'underline',
 };
 
-const footer = {
+export const footer = {
   color: '#64748b',
   fontSize: '12px',
   lineHeight: '18px',

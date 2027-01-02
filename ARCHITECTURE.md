@@ -15,7 +15,7 @@ Each area has its own guide: `backend/ARCHITECTURE.md`, `frontend/ARCHITECTURE.m
 | `backend/` | Flask API (`/v1`), auth, MCP server, OpenAPI source | Fly |
 | `frontend/` | Vite + React web app, served by nginx | Fly |
 | `docs/` | Docusaurus guides and API reference | Fly |
-| `emails/` | React Email templates and Resend sync | Inside the backend image, which renders the templates at runtime; the Resend sync runs on the maintainer's machine |
+| `emails/` | React Email templates | Inside the backend image, which renders the templates at runtime |
 | `branding/` | Shared links, docs colors and master logos | Both builds read `links.json`. Only the docs import `tokens.css`. See [branding/README.md](branding/README.md). |
 | `examples/` | Public notebooks that call the API | Anywhere |
 | `marketplace/` | Listing material for MCP directories | Not deployed |
