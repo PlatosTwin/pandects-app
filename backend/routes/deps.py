@@ -5,10 +5,6 @@ from dataclasses import dataclass
 
 from backend.core.deps import AccessContextProtocol, SectionsServiceDeps
 
-# Temporary re-export: backend/mcp/** still imports these names from here. Remove it
-# once the MCP modules can be edited to import from backend.core.deps.
-from backend.core.deps import AgreementsDeps, ReferenceDataDeps
-
 
 @dataclass(frozen=True)
 class SectionsDeps:
@@ -16,4 +12,4 @@ class SectionsDeps:
     sections_service_deps: SectionsServiceDeps
 
 
-__all__ = ["AgreementsDeps", "ReferenceDataDeps", "SectionsDeps", "SectionsServiceDeps"]
+__all__ = ["SectionsDeps"]

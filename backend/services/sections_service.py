@@ -31,7 +31,6 @@ from backend.services.dumps import current_dump_version_token
 from backend.services.text_search_plans import (
     PAGE_TOO_SLOW_MESSAGE,
     is_statement_timeout_error,
-    SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE,
     apply_section_text_join,
     budgeted_exact_count,
     build_section_text_candidate_expression,
@@ -791,8 +790,6 @@ def run_sections(
 
 
 __all__ = [
-    # This message stays only for the frozen MCP tests. Drop it when the freeze ends.
-    "SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE",
     "apply_section_visibility",
     "section_text_matches_source",
     "run_sections",

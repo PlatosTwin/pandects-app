@@ -25,7 +25,7 @@ from backend.services.filtering import (
     agreement_is_public_eligible_expr,
     is_filing_year_query,
 )
-from backend.services.agreements_service import (
+from backend.services.agreements.trends import (
     industry_pairings,
     ownership_trends,
     target_industries_by_year,
@@ -41,7 +41,7 @@ from backend.services.taxonomy_service import (
     build_taxonomy_tree,
     labeled_agreement_uuids,
 )
-from backend.routes.deps import AgreementsDeps, ReferenceDataDeps
+from backend.core.deps import AgreementsDeps, ReferenceDataDeps
 from backend.models.main_db import agreement_latest_xml_join_condition
 from backend.core.runtime_utils import STORABLE_TEXT_RE, to_int
 

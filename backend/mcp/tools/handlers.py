@@ -85,8 +85,8 @@ from backend.mcp.tools.shared import (
     replaced_taxonomy_id_note,
     unrecognized_standard_ids_note,
 )
+from backend.core.deps import AgreementsDeps, ReferenceDataDeps, SectionsServiceDeps
 from backend.models import McpFeedback
-from backend.routes.deps import AgreementsDeps, ReferenceDataDeps, SectionsServiceDeps
 from backend.schemas.public_api import (
     AgreementReadArgsPayload,
     AgreementsBulkArgsPayload,
@@ -94,12 +94,6 @@ from backend.schemas.public_api import (
 from backend.schemas.sections import SectionsArgsPayload
 from backend.schemas.tax_clauses import TaxClausesArgsPayload, TaxClausesArgsSchema
 from backend.services.agreements.listing import section_exists_filter, served_agreements_query
-from backend.services.agreements_service import (
-    agreement_metadata_columns,
-    get_agreement_row,
-    get_section,
-    row_to_agreement_metadata,
-)
 from backend.services.agreements.filter_options import (
     COUNSEL_FILTER_FIELDS,
     MAX_CHECKED_FILTER_VALUES,
@@ -107,7 +101,12 @@ from backend.services.agreements.filter_options import (
     live_filter_options,
     unknown_filter_values,
 )
-from backend.services.agreements.metadata import to_float_or_none
+from backend.services.agreements.metadata import (
+    agreement_metadata_columns,
+    row_to_agreement_metadata,
+    to_float_or_none,
+)
+from backend.services.agreements.reads import get_agreement_row, get_section
 from backend.services.agreements.search import order_agreements
 from backend.services.agreements.sources import agreement_sources
 from backend.services.company_names import matching_company_names
