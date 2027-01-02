@@ -23,6 +23,7 @@ import { Label } from "@/components/ui/label";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { textLinkClass } from "@/components/ui/text-link";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -382,7 +383,7 @@ export default function Taxonomy() {
       description={
         <>
           Browse {currentTab === "tax" ? "tax" : "M&A"} clause families and their standard IDs. Counts cover only labeled agreements.{" "}
-          <ExternalLink href={endpointDocsUrl} className="text-primary hover:underline underline-offset-4" title={endpointPath}>
+          <ExternalLink href={endpointDocsUrl} className={textLinkClass} title={endpointPath}>
             Taxonomy API
           </ExternalLink>
         </>
@@ -512,12 +513,13 @@ export default function Taxonomy() {
                     >
                       <TileAccordionHeader
                         headingLevel="h3"
+                        titleId={`taxonomy-l1-${entry.id}-title`}
                         ariaLabel={`Toggle ${entry.label}`}
                         className="px-2 py-4"
                       >
                         <div className="flex w-full flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                            <span className="wrap-anywhere text-lg font-semibold tracking-tight text-foreground">
+                            <span id={`taxonomy-l1-${entry.id}-title`} className="wrap-anywhere text-lg font-semibold tracking-tight text-foreground">
                               {renderHighlighted(entry.label)}
                             </span>
                             {!isMobile || idMatches(entry.id) ? (
@@ -566,12 +568,13 @@ export default function Taxonomy() {
                               >
                                 <TileAccordionHeader
                                   headingLevel="h4"
+                                  titleId={`taxonomy-l2-${child.id}-title`}
                                   ariaLabel={`Toggle ${child.label}`}
                                   className="px-4 py-3"
                                 >
                                   <div className="flex w-full flex-wrap items-center justify-between gap-2">
                                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                                      <span className="wrap-anywhere text-sm font-semibold text-foreground">
+                                      <span id={`taxonomy-l2-${child.id}-title`} className="wrap-anywhere text-sm font-semibold text-foreground">
                                         {renderHighlighted(child.label)}
                                       </span>
                                       {!isMobile || idMatches(child.id) ? (

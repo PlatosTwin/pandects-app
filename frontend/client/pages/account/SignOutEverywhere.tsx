@@ -35,7 +35,11 @@ export function SignOutEverywhere({ onSignedOut }: { onSignedOut: () => void }) 
         <Link to="/account" className={textLinkClass}>
           account page
         </Link>
-        . If someone else knows your password, reset it instead.
+        . If someone else knows your password,{" "}
+        <Link to="/reset-password" className={textLinkClass}>
+          reset it
+        </Link>{" "}
+        instead.
       </p>
       <FocusableButton
         type="button"

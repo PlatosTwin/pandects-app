@@ -90,7 +90,7 @@ describe("keyword API params per mode", () => {
   it("sends text_query + text_match_mode to sections and deals, after every other param", () => {
     expect(buildSectionsApiParams(snapshot).toString()).toBe(
       "page=1&page_size=25&metadata=transaction_price_total&metadata=deal_status" +
-        "&metadata=deal_type&metadata=purpose&text_query=earnout&text_match_mode=any_terms",
+        "&metadata=deal_type&metadata=purpose&metadata=filing_date&metadata=url&text_query=earnout&text_match_mode=any_terms",
     );
     expect(buildDealsApiParams(snapshot).toString()).toBe(
       "page=1&page_size=25&text_query=earnout&text_match_mode=any_terms",

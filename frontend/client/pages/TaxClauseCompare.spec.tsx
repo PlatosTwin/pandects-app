@@ -73,6 +73,15 @@ function showComparison(clauses: TaxClauseSearchResult[]) {
   return router;
 }
 
+it("says why a copied link has no clauses, and leads back to its search", () => {
+  const router = createMemoryRouter([{ path: "/compare/tax", element: <TaxClauseCompare /> }], {
+    initialEntries: ["/compare/tax?from=%2Fsearch%3Fmode%3Dtax%26year%3D2024"],
+  });
+  render(<RouterProvider router={router} />);
+  expect(screen.getByText(/stays in the tab where you made it, so a link to this page does not carry the clauses/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Back to tax search" }).getAttribute("href")).toBe("/search?mode=tax&year=2024");
+});
+
 it("keeps both sources in order and highlights a shared phrase in each column", async () => {
   const first = { ...clause("A", "transfer"), anchor_label: "4.2" };
   const second = { ...clause("B", "transfer"), target: "Company with a longer name", clause_text: "Here, seller pays transfer taxes." };

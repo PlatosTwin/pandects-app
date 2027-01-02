@@ -1,4 +1,4 @@
-import { forwardRef, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { forwardRef, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Search as SearchIcon, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ReferenceLink } from "@/components/ui/reference-link";
@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { NestedCheckboxFilter } from "@/components/search/NestedCheckboxFilter";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { ClauseTypeTree } from "@/lib/clause-types";
 import { cn } from "@/lib/utils";
@@ -41,6 +42,8 @@ export interface SearchQueryBarProps {
   isSearching: boolean;
   mobileSummary: string | null;
   onEditingChange: (editing: boolean) => void;
+  /** A search has run, so a phone can fold the form away without a new one. */
+  canClose: boolean;
 }
 
 /**
@@ -66,6 +69,7 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
     isSearching,
     mobileSummary,
     onEditingChange,
+    canClose,
   },
   ref,
 ) {
@@ -73,6 +77,9 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
   const errorId = useId();
   const formId = useId();
   const isMobile = useIsMobile();
+  // Before hydration React would erase typed text, and a submit would reload the
+  // page without the query. The fields keep their normal look for that moment.
+  const hydrated = useHydrated();
   const compact = isMobile && mobileSummary !== null;
   const summaryRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -129,6 +136,24 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
     }
   };
 
+  const closable = isMobile && canClose;
+  const close = () => {
+    setDraft(keyword);
+    setDraftMatch(matchMode);
+    setError(null);
+    moveFocus.current = true;
+    onEditingChange(false);
+  };
+
+  const onFormKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
+    // An open picker handles its own Escape, and React events pass through its portal.
+    if (!closable || event.key !== "Escape" || event.defaultPrevented) return;
+    if (!event.currentTarget.contains(event.target as Node)) return;
+    // The browser would also clear the search field.
+    event.preventDefault();
+    close();
+  };
+
   const keywordInput = (
     <div className={cn("@container relative min-w-0 flex-1", keywordSupported ? "basis-full sm:basis-0" : "hidden lg:block")}>
       <SearchIcon
@@ -145,7 +170,7 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
           setDraft(event.target.value);
           if (error) setError(null);
         }}
-        disabled={!keywordSupported}
+        disabled={!hydrated || !keywordSupported}
         placeholder={
           keywordSupported
             ? "Keyword or phrase"
@@ -155,7 +180,8 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
         className={cn(
-          "h-10 w-full rounded-lg border border-input bg-background pl-9 pr-8 text-base text-foreground placeholder:text-muted-foreground focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm @max-[12rem]:pl-3 [&::-webkit-search-cancel-button]:hidden",
+          "h-10 w-full rounded-lg border border-input bg-background pl-9 pr-8 text-base text-foreground placeholder:text-muted-foreground focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:text-sm @max-[12rem]:pl-3 [&::-webkit-search-cancel-button]:hidden",
+          !keywordSupported && "disabled:cursor-not-allowed disabled:opacity-60",
           error && "border-destructive",
         )}
       />
@@ -212,12 +238,15 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
             <span className="text-primary">Edit</span>
           </button>
         ) : null}
+        {/* The listener serves Escape from any field of the form. */}
+        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
         <form
           id={formId}
           ref={formRef}
           role="search"
           aria-labelledby="search-page-title"
           onSubmit={onFormSubmit}
+          onKeyDown={onFormKeyDown}
           onFocusCapture={() => onEditingChange(true)}
           onPointerDownCapture={() => onEditingChange(true)}
           hidden={compact}
@@ -296,7 +325,8 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
             ) : null}
             <Button
               type="submit"
-              className={cn("h-10 shrink-0 gap-2", keywordSupported ? "w-10 px-0 sm:w-auto sm:px-4" : "w-full lg:w-auto")}
+              disabled={!hydrated}
+              className={cn("h-10 shrink-0 gap-2 disabled:opacity-100", keywordSupported ? "w-10 px-0 sm:w-auto sm:px-4" : "w-full max-md:flex-1 lg:w-auto")}
               aria-label="Search"
               aria-describedby="search-results-status"
             >
@@ -310,6 +340,11 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
               )}
               <span className={keywordSupported ? "hidden sm:inline" : undefined}>Search</span>
             </Button>
+            {closable ? (
+              <Button type="button" variant="ghost" className="h-10 shrink-0 px-2" onClick={close}>
+                Close
+              </Button>
+            ) : null}
           </div>
         </form>
         {error && !compact ? (

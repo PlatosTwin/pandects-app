@@ -4,8 +4,10 @@ import { Link, useLocation } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { textLinkClass } from "@/components/ui/text-link";
 import { buildLoginPathWithNext } from "@/lib/auth-next";
 import { decodeXmlEntities } from "@/lib/text-utils";
+import { cn } from "@/lib/utils";
 import { focusInText } from "./jump-focus";
 import {
   anchorKey,
@@ -370,7 +372,7 @@ function SignInHint() {
       to={buildLoginPathWithNext(
         `${location.pathname}${location.search}${location.hash}`,
       )}
-      className="font-medium text-primary underline underline-offset-2"
+      className={cn("font-medium", textLinkClass)}
     >
       Sign in to read it
     </Link>

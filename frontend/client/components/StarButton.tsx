@@ -39,6 +39,7 @@ import { getFavoriteTags, listFavorites, patchFavorite, type Favorite, type Favo
 import { IS_SERVER_RENDER } from "@/lib/query-client";
 import { keys } from "@/lib/query-keys";
 import { updateFavoriteList } from "@/lib/update-favorite-list";
+import { watchUnsavedText } from "@/lib/unsaved-text";
 
 /** The next person must not see a message about the account before. */
 const accountGone = (drafts: NoteDraftStore, button: HTMLElement | null) => drafts.paused && !button?.isConnected;
@@ -139,6 +140,9 @@ function StarControl({
   const [original, setOriginal] = useState<(FavoriteDetails & { request: number; draft?: NoteDraft }) | null>(null);
   const openRequest = useRef(0);
   const [note, setNote] = useState("");
+  // The open editor's text reaches the draft store only when the editor closes.
+  const typed = popoverOpen && original !== null && Boolean(note.trim()) && note.trim() !== (original.note ?? "");
+  useEffect(() => typed ? watchUnsavedText(() => true) : undefined, [typed]);
   const [savingNote, setSavingNote] = useState(false);
   const [creatingTag, setCreatingTag] = useState(false);
   const [draftTagIds, setDraftTagIds] = useState<string[]>([]);

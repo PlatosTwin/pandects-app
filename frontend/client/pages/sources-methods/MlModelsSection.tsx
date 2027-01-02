@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { ExternalLink } from "@/components/ui/external-link";
 import { formatPercent } from "@/lib/format-utils";
 import { Skeleton } from "@/components/ui/skeleton";
+import { textLinkClass } from "@/components/ui/text-link";
 import { FINAL_CLASSIFIER_F1, VALIDATION_CLASSIFIER_F1 } from "../classifier-f1";
 
 // Each table loads with its figures, so one message covers both.
@@ -88,7 +89,7 @@ export function MlModelsSection({
         process. The{" "}
         <ExternalLink
           href={`${GITHUB_URL}/tree/main/etl/src/etl/models/`}
-          className="text-primary underline underline-offset-2"
+          className={textLinkClass}
         >
           model code
         </ExternalLink>{" "}
@@ -102,7 +103,7 @@ export function MlModelsSection({
           We start with the{" "}
           <ExternalLink
             href="https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data"
-            className="text-primary underline underline-offset-2"
+            className={textLinkClass}
           >
             SEC’s daily indexes
           </ExternalLink>
@@ -156,7 +157,7 @@ export function MlModelsSection({
           judgments from the Jev model by{" "}
           <ExternalLink
             href="https://typesafe.ai/"
-            className="text-primary underline underline-offset-2"
+            className={textLinkClass}
           >
             TypeSafe
           </ExternalLink>
@@ -206,7 +207,7 @@ export function MlModelsSection({
           We fine-tuned{" "}
           <ExternalLink
             href="https://huggingface.co/blog/modernbert"
-            className="text-primary underline underline-offset-2"
+            className={textLinkClass}
           >
             ModernBERT-base
           </ExternalLink>{" "}

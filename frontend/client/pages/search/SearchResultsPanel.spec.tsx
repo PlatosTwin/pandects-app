@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { buildLoginPathWithNext } from "@/lib/auth-next";
 import { SearchResultsPanel, type SearchResultsPanelProps } from "./SearchResultsPanel";
-import { describeEmptyClauseTypeSearch } from "./search-ui";
+import { describeClauseTypeCoverage, describeEmptyClauseTypeSearch } from "./search-ui";
 import { SearchReturn } from "./search-return";
 
 afterEach(() => {
@@ -49,6 +49,7 @@ function renderPanel(
       onClearSelection={vi.fn()}
       emptyState={null}
       noMatchesNote={describeEmptyClauseTypeSearch(selectedIds, labels)}
+      coverageNote={describeClauseTypeCoverage(selectedIds)}
       results={null}
       pagination={null}
       skeleton={null}
@@ -56,7 +57,8 @@ function renderPanel(
       {...more}
     />
   );
-  const { rerender } = render(panel());
+  // Only a panel with a clause type has a link of its own.
+  const { rerender } = render(panel(), { wrapper: selectedIds.length > 0 ? MemoryRouter : undefined });
   return (more: Partial<SearchResultsPanelProps>) => rerender(panel(more));
 }
 
@@ -226,6 +228,28 @@ it("does not call an id old while the tree is not loaded", () => {
 it("says nothing about labels without a clause-type filter", () => {
   renderPanel([]);
   expect(screen.getByText("Remove a filter or try a different keyword.")).toBeTruthy();
+});
+
+it.each(["sections", "transactions", "tax"] as const)(
+  "says beside a %s count that a clause type misses unlabeled agreements",
+  (mode) => {
+    renderPanel(["ma.governing_law"], LABELS, false, { mode, totalCount: 116, resultsLength: 25 });
+    const note = screen.getByText(/this count leaves out agreements that have the clause but no label/);
+    expect(screen.getByRole("link", { name: /^Coverage and limitations/ }).getAttribute("href"))
+      .toBe("/sources-methods#gaps-and-callouts");
+    // A live region would read it again on every page.
+    expect(note.closest("[role=status], [aria-live]")).toBeNull();
+    expect(screen.queryByText(COVERAGE, { exact: false })).toBeNull();
+  },
+);
+
+it("shows no count note without a clause type, and only one note with no rows", () => {
+  renderPanel([], LABELS, false, { totalCount: 5, resultsLength: 5 });
+  expect(screen.queryByText(/this count leaves out/)).toBeNull();
+  cleanup();
+  renderPanel(["ma.governing_law"]);
+  expect(screen.getByText(COVERAGE, { exact: false })).toBeTruthy();
+  expect(screen.queryByText(/this count leaves out/)).toBeNull();
 });
 
 it("offers the first page instead of claiming there are no matches on an empty later page", () => {

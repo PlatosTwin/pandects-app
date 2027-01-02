@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Download, MoreHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ReferenceLink } from "@/components/ui/reference-link";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,6 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ErrorState, EmptyState } from "@/components/StateMessage";
+import { textLinkClass } from "@/components/ui/text-link";
 import { csvExportLimit } from "@/lib/csv-export";
 import { formatNumber } from "@/lib/format-utils";
 import { useFocusThroughLoading } from "@/hooks/use-focus-through-loading";
@@ -61,6 +63,8 @@ export interface SearchResultsPanelProps {
   emptyState: ReactNode;
   /** Added to the "no matches" message, for example about the clause-type filter. */
   noMatchesNote?: string | null;
+  /** Shown above the rows, for example that clause-type labels cover part of the agreements. */
+  coverageNote?: string | null;
   results: ReactNode;
   pagination: ReactNode;
   skeleton: ReactNode;
@@ -289,6 +293,14 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
           />
         ) : (
           <>
+            {props.coverageNote ? (
+              <p className="py-2 text-sm text-muted-foreground">
+                {props.coverageNote}{" "}
+                <ReferenceLink to="/sources-methods#gaps-and-callouts" className={textLinkClass}>
+                  Coverage and limitations
+                </ReferenceLink>
+              </p>
+            ) : null}
             <div
               aria-busy={isSearching || resultsStale}
               inert={resultsStale}

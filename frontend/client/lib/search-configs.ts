@@ -15,12 +15,14 @@ import { sectionXmlToPlainText } from "@/lib/section-plain-text";
 import { buildSearchParams, buildTaxClauseParams } from "@/lib/url-params";
 import type { SearchEndpointConfig, SearchSnapshot } from "@/hooks/use-search";
 
-/** Deal fields shown on each section result; the API returns them under `metadata`. */
+/** Deal fields of each section result, for the deal line and the CSV; the API returns them under `metadata`. */
 export const SECTION_RESULT_METADATA_FIELDS = [
   "transaction_price_total",
   "deal_status",
   "deal_type",
   "purpose",
+  "filing_date",
+  "url",
 ] as const satisfies readonly (keyof SectionResultMetadata)[];
 
 export { KEYWORD_SEARCH_SUPPORT };
@@ -60,6 +62,9 @@ export function buildTaxClausesApiParams(snapshot: SearchSnapshot): URLSearchPar
 export function buildDealsApiParams(snapshot: SearchSnapshot): URLSearchParams {
   return appendSearchOptions(buildSearchParams(snapshot.filters), "transactions", snapshot);
 }
+
+/** The page shows a dash for an unknown value. A file leaves the cell empty. */
+const csvEnum = (value: string | null | undefined) => csvEscape(value && formatEnumValue(value));
 
 export const SECTIONS_SEARCH_CONFIG: SearchEndpointConfig<SearchResult> = {
   mode: "sections",
@@ -110,6 +115,12 @@ export const SECTIONS_SEARCH_CONFIG: SearchEndpointConfig<SearchResult> = {
       "Text",
       "Section UUID",
       "Agreement UUID",
+      "Deal Type",
+      "Deal Status",
+      "Purpose",
+      "Deal Value",
+      "Filed",
+      "SEC Filing URL",
     ],
     toRow: (result) =>
       [
@@ -121,6 +132,12 @@ export const SECTIONS_SEARCH_CONFIG: SearchEndpointConfig<SearchResult> = {
         csvEscape(sectionXmlToPlainText(result.xml)),
         result.section_uuid,
         result.agreement_uuid,
+        csvEnum(result.metadata?.deal_type),
+        csvEnum(result.metadata?.deal_status),
+        csvEnum(result.metadata?.purpose),
+        result.metadata?.transaction_price_total ?? "",
+        csvEscape(result.metadata?.filing_date),
+        csvEscape(result.metadata?.url),
       ].join(","),
   },
 };
@@ -183,9 +200,6 @@ export const TAX_CLAUSES_SEARCH_CONFIG: SearchEndpointConfig<TaxClauseSearchResu
       ].join(","),
   },
 };
-
-/** The page shows a dash for an unknown value. A file leaves the cell empty. */
-const csvEnum = (value: string | null | undefined) => csvEscape(value && formatEnumValue(value));
 
 /** Deals (transactions) mode. No performed/results/CSV-click events by design. */
 export const DEALS_SEARCH_CONFIG: SearchEndpointConfig<TransactionSearchResult> = {

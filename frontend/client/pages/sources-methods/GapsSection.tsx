@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { SectionHeader } from "@/components/SectionHeader";
+import { textLinkClass } from "@/components/ui/text-link";
 
 export function GapsSection() {
   return (
@@ -25,7 +26,7 @@ export function GapsSection() {
           <dt className="font-medium text-foreground">Clause coverage</dt>
           <dd>
             We assign{" "}
-            <Link to="/taxonomy" className="text-primary underline underline-offset-2">taxonomy labels</Link>{" "}
+            <Link to="/taxonomy" className={textLinkClass}>taxonomy labels</Link>{" "}
             to U.S. agreements, and coverage is still partial. A section
             can have several labels or none. A search by label can miss a
             provision even when the words appear in the agreement. For a
@@ -61,7 +62,7 @@ export function GapsSection() {
           <dd>
             We identify law firms from the notices section. A deal may
             involve other advisers, and some agreements name no firm there.
-            This limits what the <Link to="/leaderboards" className="text-primary underline underline-offset-2">law firm rankings</Link>{" "}
+            This limits what the <Link to="/leaderboards" className={textLinkClass}>law firm rankings</Link>{" "}
             can tell you about a firm’s work.
           </dd>
         </div>

@@ -83,6 +83,16 @@ it("keeps the form when the reset itself fails", async () => {
   expect(mocks.retrySession).not.toHaveBeenCalled();
 });
 
+it("leads from an incomplete link to a new request", () => {
+  render(
+    <MemoryRouter initialEntries={["/reset-password/confirm"]}>
+      <ResetPasswordConfirm />
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole("link", { name: "Request a new password reset email" }).getAttribute("href"))
+    .toBe("/reset-password?next=%2Faccount");
+});
+
 it("names the length limit and never cuts a long password short", () => {
   submitNewPassword();
   const field = screen.getByLabelText<HTMLInputElement>("New password");

@@ -8,6 +8,7 @@ import { FavoritesProvider, useFavorites } from "@/contexts/FavoritesContext";
 import { ApiError } from "@/lib/api/client";
 import * as favoritesApi from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
+import { hasUnsavedText } from "@/lib/unsaved-text";
 import { SectionActions } from "./reader/SectionActions";
 import { FavoriteRow } from "./favorites/FavoriteRow";
 import { setFavoriteProjects } from "./favorites/api";
@@ -347,6 +348,22 @@ it("ignores a previous account's late swatches for the same star", async () => {
   expect(screen.queryByLabelText("Tags: Compare")).toBeNull();
 });
 
+it("reports text as unsaved only once it differs from the saved note", async () => {
+  show();
+  editStar();
+  const note = await screen.findByLabelText("Favorite note");
+  expect(hasUnsavedText()).toBe(false);
+  fireEvent.change(note, { target: { value: "More to add" } });
+  expect(hasUnsavedText()).toBe(true);
+  // The closed editor leaves its text in the draft store.
+  fireEvent.keyDown(note, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+  expect(hasUnsavedText()).toBe(true);
+  editStar();
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+  expect(hasUnsavedText()).toBe(false);
+});
+
 function showBothEditors(editNote = true) {
   let stored = existing;
   api.listFavorites.mockImplementation(async () => [stored]);
@@ -382,6 +399,14 @@ function showBothEditors(editNote = true) {
   }
   return () => view.rerender(tree());
 }
+
+it("counts an opened Favorites note as unsaved only once it is changed", () => {
+  showBothEditors(false);
+  fireEvent.click(screen.getByLabelText(/^Edit note/));
+  expect(hasUnsavedText()).toBe(false);
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Changed" } });
+  expect(hasUnsavedText()).toBe(true);
+});
 
 const review: favoritesApi.FavoriteTag = { id: "r", name: "Review", color: "amber" };
 

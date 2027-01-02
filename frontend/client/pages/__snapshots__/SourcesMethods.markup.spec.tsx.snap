@@ -63,7 +63,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <dl class="divide-y divide-border border-y border-border">
 <div class="grid gap-2 py-4 sm:grid-cols-[9rem_1fr] sm:gap-6">
 <dt class="font-medium tabular-nums">2000–2020</dt>
-<dd class="prose-copy">We started with the <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="https://onlinelibrary.wiley.com/doi/10.1111/jels.12410">DMA Corpus<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<dd class="prose-copy">We started with the <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-4 hover:text-primary/80" href="https://onlinelibrary.wiley.com/doi/10.1111/jels.12410">DMA Corpus<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
 <path d="M7 17 17 7">
@@ -77,8 +77,8 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <dd class="prose-copy">We screen Exhibits 2 and 10 in selected EDGAR filings directly, with no minimum deal value. This can capture smaller deals and miss agreements filed under other exhibit numbers.</dd>
 </div>
 </dl>
-<p class="prose-copy">Changes in agreement counts and prices around 2021 can reflect the change in selection. For an exact breakdown, use <code>agreements.source</code> in the <a class="text-primary underline underline-offset-2" href="/bulk-data" data-discover="true">bulk data</a> to distinguish <code>dma</code> from <code>edgar</code>.</p>
-<p class="prose-copy">The <a class="text-primary underline underline-offset-2" href="/agreement-index" data-discover="true">Agreement index</a> shows coverage by filing year and processing status. Record the release version you use. Later releases can add older filings, correct metadata, or change labels. See the <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="http://localhost:3001/docs/guides/changelog">dataset changelog<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<p class="prose-copy">Changes in agreement counts and prices around 2021 can reflect the change in selection. For an exact breakdown, use <code>agreements.source</code> in the <a class="text-primary underline underline-offset-4 hover:text-primary/80" href="/bulk-data" data-discover="true">bulk data</a> to distinguish <code>dma</code> from <code>edgar</code>.</p>
+<p class="prose-copy">The <a class="text-primary underline underline-offset-4 hover:text-primary/80" href="/agreement-index" data-discover="true">Agreement index</a> shows coverage by filing year and processing status. Record the release version you use. Later releases can add older filings, correct metadata, or change labels. See the <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-4 hover:text-primary/80" href="http://localhost:3001/docs/guides/changelog">dataset changelog<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
 <path d="M7 17 17 7">
@@ -100,7 +100,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </div>
 <div>
 <dt class="font-medium text-foreground">Clause coverage</dt>
-<dd>We assign <a class="text-primary underline underline-offset-2" href="/taxonomy" data-discover="true">taxonomy labels</a> to U.S. agreements, and coverage is still partial. A section can have several labels or none. A search by label can miss a provision even when the words appear in the agreement. For a prevalence study, use <code>taxonomy_labeled_agreements</code> to identify the agreements reviewed in your release. Count distinct agreements or sections, since several quotations can support the same label.</dd>
+<dd>We assign <a class="text-primary underline underline-offset-4 hover:text-primary/80" href="/taxonomy" data-discover="true">taxonomy labels</a> to U.S. agreements, and coverage is still partial. A section can have several labels or none. A search by label can miss a provision even when the words appear in the agreement. For a prevalence study, use <code>taxonomy_labeled_agreements</code> to identify the agreements reviewed in your release. Count distinct agreements or sections, since several quotations can support the same label.</dd>
 </div>
 <div>
 <dt class="font-medium text-foreground">Deal value</dt>
@@ -113,7 +113,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </div>
 <div>
 <dt class="font-medium text-foreground">Legal advisers</dt>
-<dd>We identify law firms from the notices section. A deal may involve other advisers, and some agreements name no firm there. This limits what the <a class="text-primary underline underline-offset-2" href="/leaderboards" data-discover="true">law firm rankings</a> can tell you about a firm’s work.</dd>
+<dd>We identify law firms from the notices section. A deal may involve other advisers, and some agreements name no firm there. This limits what the <a class="text-primary underline underline-offset-4 hover:text-primary/80" href="/leaderboards" data-discover="true">law firm rankings</a> can tell you about a firm’s work.</dd>
 </div>
 </dl>
 </section>
@@ -123,14 +123,14 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <h2 id="data-pipeline-architecture-heading" class="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground">Pipeline architecture</h2>
 </div>
 </div>
-<p class="prose-copy">We use <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2 hover:underline" href="https://dagster.io/">Dagster<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<p class="prose-copy">We use <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-4 hover:text-primary/80" href="https://dagster.io/">Dagster<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
 <path d="M7 17 17 7">
 </path>
 </svg>
 <span class="sr-only"> (opens in a new tab)</span>
-</a> to stage new filings. Processing steps and reviews turn the exhibits into searchable sections, XML, and deal records. The <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2 hover:underline" href="https://github.com/PlatosTwin/pandects-app/blob/main/etl/AGENT_RUNBOOK.md">ingestion guide<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+</a> to stage new filings. Processing steps and reviews turn the exhibits into searchable sections, XML, and deal records. The <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-4 hover:text-primary/80" href="https://github.com/PlatosTwin/pandects-app/blob/main/etl/AGENT_RUNBOOK.md">ingestion guide<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
 <path d="M7 17 17 7">
@@ -292,7 +292,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <h2 id="ml-models-heading" class="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground">ML models</h2>
 </div>
 </div>
-<p class="prose-copy">We evaluate exhibit selection, page classification, and tagging separately. Each score describes one step. Overall coverage also depends on which filings we screen and which documents we can process. The <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="https://github.com/PlatosTwin/pandects-app/tree/main/etl/src/etl/models/">model code<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<p class="prose-copy">We evaluate exhibit selection, page classification, and tagging separately. Each score describes one step. Overall coverage also depends on which filings we screen and which documents we can process. The <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-4 hover:text-primary/80" href="https://github.com/PlatosTwin/pandects-app/tree/main/etl/src/etl/models/">model code<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
 <path d="M7 17 17 7">
@@ -302,7 +302,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </a> is on GitHub.</p>
 <div id="exhibit-model" class="scroll-mt-32 pt-2 space-y-4">
 <h3 class="text-lg font-[550] tracking-tight text-foreground">Exhibit model</h3>
-<div class="prose-copy">We start with the <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data">SEC’s daily indexes<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<div class="prose-copy">We start with the <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-4 hover:text-primary/80" href="https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data">SEC’s daily indexes<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
 <path d="M7 17 17 7">
@@ -333,7 +333,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </div>
 <div id="page-classifier-model" class="scroll-mt-32 pt-2 space-y-4">
 <h3 class="text-lg font-[550] tracking-tight text-foreground">Page classifier model</h3>
-<div class="prose-copy">A conditional random field (CRF) predicts a sequence of page labels for each agreement. It uses page position, headings, signature lines, and other text features, together with judgments from the Jev model by <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="https://typesafe.ai/">TypeSafe<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<div class="prose-copy">A conditional random field (CRF) predicts a sequence of page labels for each agreement. It uses page position, headings, signature lines, and other text features, together with judgments from the Jev model by <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-4 hover:text-primary/80" href="https://typesafe.ai/">TypeSafe<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
 <path d="M7 17 17 7">
@@ -367,7 +367,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </div>
 <div id="tagging-model" class="scroll-mt-32 pt-2 space-y-4">
 <h3 class="text-lg font-[550] tracking-tight text-foreground">Tagging model</h3>
-<div class="prose-copy">We fine-tuned <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="https://huggingface.co/blog/modernbert">ModernBERT-base<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<div class="prose-copy">We fine-tuned <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-4 hover:text-primary/80" href="https://huggingface.co/blog/modernbert">ModernBERT-base<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
 <path d="M7 17 17 7">

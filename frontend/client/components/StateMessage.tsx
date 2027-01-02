@@ -1,9 +1,10 @@
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { AlertTriangle, Inbox, RotateCw } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
+import { AuthContext } from "@/contexts/AuthContext";
 import { returnFocusToSection } from "@/lib/restore-focus";
 import { cn } from "@/lib/utils";
 
@@ -199,11 +200,17 @@ export function ErrorState({
   className,
 }: ErrorStateProps) {
   const described = describeError(error);
+  // A page kept after its session ended holds typed text, so sign-in must not replace it.
+  const keptPage = Boolean(useContext(AuthContext)?.endedPath);
   const actions = (
     <>
       {described.needsSignIn ? (
         <Button asChild size="sm">
-          <Link to={signInHref}>Sign in</Link>
+          {keptPage ? (
+            <Link to={signInHref} target="_blank" rel="noopener noreferrer">Sign in (opens in a new tab)</Link>
+          ) : (
+            <Link to={signInHref}>Sign in</Link>
+          )}
         </Button>
       ) : null}
       {onRetry && described.retryable ? (

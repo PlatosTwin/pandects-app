@@ -15,6 +15,7 @@ import type { SavedReturns } from "@/components/favorites/use-saved-return";
 import { isApiError } from "@/lib/api/client";
 import { IS_SERVER_RENDER } from "@/lib/query-client";
 import { updateFavoriteList } from "@/lib/update-favorite-list";
+import { watchUnsavedText } from "@/lib/unsaved-text";
 import { favoriteKeys } from "@/lib/favorites-query-keys";
 import {
   bulkUpdateFavoriteTags,
@@ -184,6 +185,10 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     owner.current.noteDrafts.paused = false;
     return () => { owner.current.noteDrafts.paused = true; };
   }, [requests]);
+  // A draft that only repeats the saved note is an editor that was opened, not text to keep.
+  useEffect(() => watchUnsavedText(() => [...requests.noteDrafts.items.values()].some(
+    ({ text, base }) => Boolean(text.trim()) && text.trim() !== (base ?? ""),
+  )), [requests]);
   useEffect(() => {
     // The new account's own queries may already be loading.
     queryClient.removeQueries({

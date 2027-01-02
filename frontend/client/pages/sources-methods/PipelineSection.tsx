@@ -6,6 +6,7 @@ import { GITHUB_URL } from "@/components/navigation-links";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { ExternalLink } from "@/components/ui/external-link";
 import { HelpTooltip } from "@/components/ui/help-tooltip";
+import { textLinkClass } from "@/components/ui/text-link";
 import { TOOLTIP_PANEL_CLASS } from "./tooltip-panel";
 
 // The light warning token is 4.4:1 on its own 10% tint; a slightly darker
@@ -40,7 +41,7 @@ export function PipelineSection({
         We use{" "}
         <ExternalLink
           href="https://dagster.io/"
-          className="text-primary underline underline-offset-2 hover:underline"
+          className={textLinkClass}
         >
           Dagster
         </ExternalLink>{" "}
@@ -48,7 +49,7 @@ export function PipelineSection({
         into searchable sections, XML, and deal records. The{" "}
         <ExternalLink
           href={`${GITHUB_URL}/blob/main/etl/AGENT_RUNBOOK.md`}
-          className="text-primary underline underline-offset-2 hover:underline"
+          className={textLinkClass}
         >
           ingestion guide
         </ExternalLink>{" "}

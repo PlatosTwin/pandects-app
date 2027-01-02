@@ -316,6 +316,13 @@ export function describeEmptyClauseTypeSearch(
   return "Labels cover part of the agreements, so a missing result does not mean that the clause is absent.";
 }
 
+/** What to say with the results of a clause-type search, whatever their number. */
+export function describeClauseTypeCoverage(selectedIds: readonly string[]): string | null {
+  return selectedIds.length === 0
+    ? null
+    : "Labels cover part of the agreements, so this count leaves out agreements that have the clause but no label.";
+}
+
 // ---------------------------------------------------------------------------
 // Recent searches (one account in this tab, or the guest session)
 // ---------------------------------------------------------------------------

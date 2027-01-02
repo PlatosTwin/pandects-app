@@ -90,7 +90,29 @@ describe("Search CSV", () => {
       xml: '<text>(a) The “Fee” &amp; costs.</text><page>87</page><pageUUID>17b9709c-ff12</pageUUID><text>(b) No &quot;waiver&quot;.</text>',
       section_uuid: "s", agreement_uuid: "a",
     } as SearchResult);
-    expect(row).toBe(',,,,,"(a) The “Fee” & costs.\n(b) No ""waiver"".",s,a');
+    expect(row).toBe(',,,,,"(a) The “Fee” & costs.\n(b) No ""waiver"".",s,a,,,,,,');
+  });
+
+  it("adds the deal fields after the existing section columns and leaves unknown values empty", () => {
+    const { headers, toRow } = SEARCH_CONFIGS.sections.csv;
+    expect(headers).toEqual([
+      "Year", "Target", "Acquirer", "Article Title", "Section Title", "Text", "Section UUID", "Agreement UUID",
+      "Deal Type", "Deal Status", "Purpose", "Deal Value", "Filed", "SEC Filing URL",
+    ]);
+    const cells = (section: Partial<SearchResult>) => toRow({ xml: "", ...section } as SearchResult).split(",");
+    expect(cells({
+      metadata: {
+        deal_type: "tender_offer", deal_status: "complete", purpose: "strategic",
+        transaction_price_total: 1000000.75, filing_date: "2026-12-11", url: "=HYPERLINK(0)",
+      },
+    }).slice(8)).toEqual([
+      '"Tender Offer"', '"Complete"', '"Strategic"', "1000000.75", '"2026-12-11"', `"'=HYPERLINK(0)"`,
+    ]);
+    for (const metadata of [undefined, { deal_type: null, transaction_price_total: null, url: null }]) {
+      const row = cells({ metadata });
+      expect(row).toHaveLength(headers.length);
+      expect(row.slice(8)).toEqual(["", "", "", "", "", ""]);
+    }
   });
 
   it("adds industry names after the existing deal columns and leaves unknown values empty", () => {

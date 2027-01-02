@@ -66,6 +66,7 @@ import { ShareSearch } from "./search/ShareSearch";
 import { SearchResultsPanel } from "./search/SearchResultsPanel";
 import {
   countRailFilters,
+  describeClauseTypeCoverage,
   describeEmptyClauseTypeSearch,
   describeSearch,
 } from "./search/search-ui";
@@ -446,6 +447,7 @@ export default function Search() {
         isSearching={active.isSearching}
         mobileSummary={active.hasSearched && !editingQuery ? describeSearch(mode, filters, clauseTypeLabelById) : null}
         onEditingChange={setEditingQuery}
+        canClose={active.hasSearched}
       />
       {mode === "tax" && taxTaxonomy.error ? (
         <p role="alert" className="app-frame-bleed py-2 text-sm text-destructive">
@@ -541,6 +543,7 @@ export default function Search() {
             />
           }
           noMatchesNote={describeEmptyClauseTypeSearch(filters.clauseType ?? [], clauseTypeLabelById)}
+          coverageNote={describeClauseTypeCoverage(filters.clauseType ?? [])}
           skeleton={view.skeleton}
           results={hydrated ? (
             <Suspense fallback={view.skeleton}>

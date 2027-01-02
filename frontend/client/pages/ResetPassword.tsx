@@ -1,5 +1,5 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { FormEvent, useMemo, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { PageShell } from "@/components/PageShell";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -9,38 +9,26 @@ import { Label } from "@/components/ui/label";
 import { textLinkClass } from "@/components/ui/text-link";
 import { useAuth } from "@/hooks/use-auth";
 import { requestPasswordReset } from "@/lib/auth-api";
-import { navigateToNextPath, nextPathRequiresDocumentNavigation, safeNextPath } from "@/lib/auth-next";
+import { safeNextPath } from "@/lib/auth-next";
 import { useCaptcha } from "@/hooks/use-captcha";
 import { errorMessage } from "@/lib/api/client";
 import { rememberResetReturn } from "@/lib/reset-return";
 
 export default function ResetPassword() {
-  const { status } = useAuth();
-  const navigate = useNavigate();
+  // Open to a signed-in person too: the links in security emails lead here.
+  const { status, user } = useAuth();
   const location = useLocation();
   const nextPath = useMemo(
     () => safeNextPath(new URLSearchParams(location.search).get("next")),
     [location.search],
   );
-  const [email, setEmail] = useState(() => new URLSearchParams(location.search).get("email") ?? "");
+  const [typedEmail, setEmail] = useState(() => new URLSearchParams(location.search).get("email"));
+  // The session check can answer after the first render.
+  const email = typedEmail ?? user?.email ?? "";
   const [submitting, setSubmitting] = useState(false);
   const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const captcha = useCaptcha(status !== "authenticated");
-
-  useEffect(() => {
-    if (status !== "authenticated" || !nextPathRequiresDocumentNavigation(nextPath)) {
-      return;
-    }
-    navigateToNextPath(navigate, nextPath, { replace: true });
-  }, [navigate, nextPath, status]);
-
-  if (status === "authenticated") {
-    if (nextPathRequiresDocumentNavigation(nextPath)) {
-      return null;
-    }
-    return <Navigate to={nextPath} replace />;
-  }
+  const captcha = useCaptcha(true);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -110,16 +98,18 @@ export default function ResetPassword() {
             </div>
           </form>
 
-          <div className="text-sm text-muted-foreground">
-            Remembered it?{" "}
-            <Link
-              to={`/login?next=${encodeURIComponent(nextPath)}`}
-              className={textLinkClass}
-            >
-              Back to sign in
-            </Link>
-            .
-          </div>
+          {status === "authenticated" ? null : (
+            <div className="text-sm text-muted-foreground">
+              Remembered it?{" "}
+              <Link
+                to={`/login?next=${encodeURIComponent(nextPath)}`}
+                className={textLinkClass}
+              >
+                Back to sign in
+              </Link>
+              .
+            </div>
+          )}
         </div>
       </div>
     </PageShell>

@@ -262,6 +262,14 @@ describe("Taxonomy page", () => {
     fireEvent.click(result);
     expect(screen.getByRole("dialog", { name: "Taxonomy" })).toBeTruthy();
   });
+  it("names each tile heading after its title alone", async () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("radio", { name: "Tile" }));
+    expect(await screen.findByRole("heading", { level: 3, name: "Corporate" }, { timeout: 4000 })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Toggle Corporate" }));
+    expect(screen.getByRole("heading", { level: 4, name: "Capital Structure" })).toBeTruthy();
+  });
+
   it("opens the node panel with path, count and an example", async () => {
     renderPage();
 

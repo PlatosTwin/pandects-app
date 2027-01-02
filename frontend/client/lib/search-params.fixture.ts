@@ -50,6 +50,7 @@ export const GOLDEN = {
   sectionsApi:
     `${FILTER_PARAMS}&standard_id=s1&standard_id=s2&page=3&page_size=50` +
     "&metadata=transaction_price_total&metadata=deal_status&metadata=deal_type&metadata=purpose" +
+    "&metadata=filing_date&metadata=url" +
     "&sort_by=target&sort_direction=asc",
   /** sortBy "target", sortDirection "asc", include_rep_warranty true. */
   taxApi:

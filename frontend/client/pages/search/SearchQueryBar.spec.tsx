@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { authFetch } from "@/lib/auth-fetch";
 import { createQueryClient } from "@/lib/query-client";
@@ -37,6 +39,31 @@ function showSearch(path: string, mobile = true) {
     </QueryClientProvider>,
   );
 }
+
+it("holds the query fields until hydration, so that typed text is not erased", async () => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  vi.mocked(useIsMobile).mockReturnValue(false);
+  const client = createQueryClient();
+  const page = (
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/search"]}>
+        <Search />
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+  const container = document.body.appendChild(document.createElement("div"));
+  container.innerHTML = renderToString(page);
+  const disabled = () => ['input[aria-label="Keyword"]', 'button[aria-label="Search"]']
+    .map((selector) => container.querySelector<HTMLInputElement | HTMLButtonElement>(selector)!.disabled);
+  expect(disabled()).toEqual([true, true]);
+  // No other control of the served form can send it.
+  expect(container.querySelectorAll('form[role=search] button:not([type="button"]):not(:disabled)')).toHaveLength(0);
+  let root!: Root;
+  await act(async () => { root = hydrateRoot(container, page); });
+  expect(disabled()).toEqual([false, false]);
+  act(() => root.unmount());
+  container.remove();
+});
 
 it("lets the query and result bars scroll off a short landscape screen", () => {
   vi.stubGlobal("matchMedia", (query: string) => ({
@@ -136,6 +163,49 @@ it("summarizes a linked phone search, preserves the filters, and focuses the fie
   fireEvent.click(screen.getByRole("button", { name: "Search" }));
   const updated = screen.getByRole("button", { name: /Edit search: Sections · “indemnity” · 1 filter/ });
   expect(document.activeElement).toBe(updated);
+});
+
+it.each(["Close", "Escape"])("folds the phone form with %s without a new search", async (way) => {
+  showSearch("/search?q=reverse+termination+fee&page=3");
+  const summary = () => screen.getByRole("button", { name: /Edit search: Sections · “reverse termination fee”/ });
+  await screen.findByRole("button", { name: /Edit search/ });
+  const searches = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).includes("v1/sections"));
+  await waitFor(() => expect(searches().length).toBeGreaterThan(0));
+  fireEvent.click(summary());
+  const input = screen.getByRole<HTMLInputElement>("searchbox");
+  fireEvent.change(input, { target: { value: "indemnity" } });
+  const sent = searches().length;
+  // Escape that the browser saw as unhandled would also clear the field.
+  if (way === "Escape") expect(fireEvent.keyDown(input, { key: "Escape" })).toBe(false);
+  else fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(document.activeElement).toBe(summary());
+  expect(searches()).toHaveLength(sent);
+  expect(searches().at(-1)![0]).toContain("page=3");
+  fireEvent.click(summary());
+  expect(screen.getByDisplayValue("reverse termination fee")).toBeTruthy();
+});
+
+it("leaves the phone form open when Escape closes its picker", async () => {
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+  onTestFinished(() => { Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"); });
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  showSearch("/search?year=2024");
+  fireEvent.click(await screen.findByRole("button", { name: /Edit search/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^(Clause type|Choose clause types)/ }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.keyDown(within(dialog).getByRole("heading"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByRole("searchbox")).toBeTruthy();
+});
+
+it.each([
+  ["the starter screen", "/search", true],
+  ["desktop", "/search?q=termination", false],
+])("offers no Close on %s", async (_, path, mobile) => {
+  showSearch(path, mobile);
+  fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" });
+  expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+  expect(screen.getByRole("searchbox")).toBeTruthy();
 });
 
 it("moves focus to the results when a starter search takes its link away", async () => {

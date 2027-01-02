@@ -5,7 +5,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-6">
 <div class="min-w-0 sm:flex-1 sm:basis-48">
 <h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground wrap-anywhere">Taxonomy</h1>
-<div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">Browse M&amp;A clause families and their standard IDs. Counts cover only labeled agreements. <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary hover:underline underline-offset-4" href="http://localhost:3001/docs/pandects/get-taxonomy" title="/v1/taxonomy">Taxonomy API<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">Browse M&amp;A clause families and their standard IDs. Counts cover only labeled agreements. <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-4 hover:text-primary/80" href="http://localhost:3001/docs/pandects/get-taxonomy" title="/v1/taxonomy">Taxonomy API<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
 <path d="M7 17 17 7">
@@ -292,7 +292,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-6">
 <div class="min-w-0 sm:flex-1 sm:basis-48">
 <h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground wrap-anywhere">Taxonomy</h1>
-<div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">Browse M&amp;A clause families and their standard IDs. Counts cover only labeled agreements. <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary hover:underline underline-offset-4" href="http://localhost:3001/docs/pandects/get-taxonomy" title="/v1/taxonomy">Taxonomy API<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">Browse M&amp;A clause families and their standard IDs. Counts cover only labeled agreements. <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-4 hover:text-primary/80" href="http://localhost:3001/docs/pandects/get-taxonomy" title="/v1/taxonomy">Taxonomy API<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
 <path d="M7 17 17 7">
@@ -501,7 +501,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-6">
 <div class="min-w-0 sm:flex-1 sm:basis-48">
 <h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground wrap-anywhere">Taxonomy</h1>
-<div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">Browse M&amp;A clause families and their standard IDs. Counts cover only labeled agreements. <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary hover:underline underline-offset-4" href="http://localhost:3001/docs/pandects/get-taxonomy" title="/v1/taxonomy">Taxonomy API<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">Browse M&amp;A clause families and their standard IDs. Counts cover only labeled agreements. <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-4 hover:text-primary/80" href="http://localhost:3001/docs/pandects/get-taxonomy" title="/v1/taxonomy">Taxonomy API<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
 <path d="M7 17 17 7">
@@ -582,14 +582,14 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <div class="mt-3" aria-busy="false">
 <div class="border-t border-border" data-orientation="vertical">
 <div data-state="open" data-orientation="vertical" class="border-b border-border" id="taxonomy-l1-L1-CAP">
-<h3 class="relative flex" data-orientation="vertical" data-state="open">
+<h3 class="relative flex" aria-labelledby="taxonomy-l1-L1-CAP-title" data-orientation="vertical" data-state="open">
 <button type="button" aria-controls="radix-_r_7_" aria-expanded="true" data-state="open" data-orientation="vertical" id="radix-_r_6_" aria-label="Toggle Capital &amp; Debt" class="absolute inset-0 hover:bg-muted/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring [&amp;[data-state=open]+div_.taxonomy-accordion-chevron]:rotate-180" data-radix-collection-item="">
 </button>
 <div class="pointer-events-none relative flex w-full items-center justify-between gap-4 text-left px-2 py-4">
 <div class="min-w-0 flex-1">
 <div class="flex w-full flex-wrap items-center justify-between gap-2">
 <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-<span class="wrap-anywhere text-lg font-semibold tracking-tight text-foreground">
+<span id="taxonomy-l1-L1-CAP-title" class="wrap-anywhere text-lg font-semibold tracking-tight text-foreground">
 <span>Capital &amp; </span>
 <span class="search-hit font-medium">Debt</span>
 </span>
@@ -620,14 +620,14 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <div class="pb-4 pt-0">
 <div class="space-y-2" data-orientation="vertical">
 <div data-state="open" data-orientation="vertical" class="border-b border-border bg-muted/50" id="taxonomy-l2-L2-CAP-STR">
-<h4 class="relative flex" data-orientation="vertical" data-state="open">
+<h4 class="relative flex" aria-labelledby="taxonomy-l2-L2-CAP-STR-title" data-orientation="vertical" data-state="open">
 <button type="button" aria-controls="radix-_r_9_" aria-expanded="true" data-state="open" data-orientation="vertical" id="radix-_r_8_" aria-label="Toggle Capital Structure (Authorized)" class="absolute inset-0 hover:bg-muted/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring [&amp;[data-state=open]+div_.taxonomy-accordion-chevron]:rotate-180" data-radix-collection-item="">
 </button>
 <div class="pointer-events-none relative flex w-full items-center justify-between gap-4 text-left px-4 py-3">
 <div class="min-w-0 flex-1">
 <div class="flex w-full flex-wrap items-center justify-between gap-2">
 <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-<span class="wrap-anywhere text-sm font-semibold text-foreground">Capital Structure (Authorized)</span>
+<span id="taxonomy-l2-L2-CAP-STR-title" class="wrap-anywhere text-sm font-semibold text-foreground">Capital Structure (Authorized)</span>
 <span class="inline-flex min-w-0 items-center gap-1">
 <span class="wrap-anywhere text-balance font-mono text-[11px] text-muted-foreground">L2-CAP-STR</span>
 <button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium ring-offset-background transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden hover:bg-accent/60 h-8 w-8 text-muted-foreground hover:text-foreground pointer-events-auto" type="button" aria-label="Copy level 2 ID" title="Copy level 2 ID">
@@ -697,14 +697,14 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 </div>
 </div>
 <div data-state="open" data-orientation="vertical" class="border-b border-border bg-muted/50" id="taxonomy-l2-L2-DEBT">
-<h4 class="relative flex" data-orientation="vertical" data-state="open">
+<h4 class="relative flex" aria-labelledby="taxonomy-l2-L2-DEBT-title" data-orientation="vertical" data-state="open">
 <button type="button" aria-controls="radix-_r_b_" aria-expanded="true" data-state="open" data-orientation="vertical" id="radix-_r_a_" aria-label="Toggle Indebtedness" class="absolute inset-0 hover:bg-muted/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring [&amp;[data-state=open]+div_.taxonomy-accordion-chevron]:rotate-180" data-radix-collection-item="">
 </button>
 <div class="pointer-events-none relative flex w-full items-center justify-between gap-4 text-left px-4 py-3">
 <div class="min-w-0 flex-1">
 <div class="flex w-full flex-wrap items-center justify-between gap-2">
 <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-<span class="wrap-anywhere text-sm font-semibold text-foreground">
+<span id="taxonomy-l2-L2-DEBT-title" class="wrap-anywhere text-sm font-semibold text-foreground">
 <span>In</span>
 <span class="search-hit font-medium">debt</span>
 <span>edness</span>
