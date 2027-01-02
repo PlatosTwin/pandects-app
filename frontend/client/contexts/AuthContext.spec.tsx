@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { lazy, Suspense, useEffect, type ComponentType, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
@@ -25,6 +25,7 @@ import { watchUnsavedText } from "@/lib/unsaved-text";
 import { useSearchState } from "@/pages/search/use-search-state";
 import { loadRecentSearches } from "@/pages/search/search-ui";
 import Search from "@/pages/Search";
+import Favorites from "@/pages/Favorites";
 import { FavoritesProvider } from "@/contexts/FavoritesContext";
 import { AuthProvider } from "./AuthContext";
 
@@ -739,6 +740,63 @@ it.each(["cookie", "bearer"])("keeps a page with unsaved text when a read finds 
   await act(async () => changeTab("logout"));
   expect(screen.getByText("Login page")).toBeTruthy();
   expect(screen.queryByText("Your session ended")).toBeNull();
+});
+
+it("keeps a typed note when the sign-in link of a failed Favorites refresh is used", async () => {
+  api.fetchMe.mockResolvedValue({ user });
+  let signedIn = true;
+  const favorite = {
+    id: "f", project_id: "p1", project_ids: [], item_type: "section", item_uuid: "s1", note: null,
+    context: null, created_at: null, updated_at: null, agreement_uuid: null, tags: [],
+  };
+  vi.stubGlobal("fetch", vi.fn(async () => signedIn
+    ? Response.json({ favorites: [favorite], projects: [], tags: [], sections: {}, agreements: {} })
+    : Response.json({ error: "unauthorized", message: "Sign in." }, { status: 401 })));
+  vi.stubGlobal("scrollTo", vi.fn());
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  onTestFinished(() => onlineManager.setOnline(true));
+  history.replaceState(null, "", "/favorites");
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AuthProvider>
+        <FavoritesProvider>
+          <Toaster />
+          <BrowserRouter>
+            <Routes>
+              <Route element={<AppLayout />}>
+                <Route path="/favorites" element={<ProtectedRoute><Favorites /></ProtectedRoute>} />
+                <Route path="/login" element={<p>Login page</p>} />
+              </Route>
+            </Routes>
+          </BrowserRouter>
+        </FavoritesProvider>
+      </AuthProvider>
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: /^Add a note for/ }));
+  const note = screen.getByRole("textbox", { name: /^Note for/ });
+  fireEvent.change(note, { target: { value: "unsaved" } });
+
+  signedIn = false;
+  api.fetchMe.mockRejectedValue(new ApiError({ status: 401, message: "Expired" }));
+  await act(async () => { onlineManager.setOnline(false); onlineManager.setOnline(true); });
+  expect(await screen.findByText("Your session ended")).toBeTruthy();
+  const main = within(screen.getByRole("main"));
+  const signIn = await main.findByRole("link", { name: "Sign in (opens in a new tab)" });
+  expect(signIn.getAttribute("target")).toBe("_blank");
+  await act(async () => { fireEvent.click(signIn); });
+  expect(window.location.pathname).toBe("/favorites");
+  expect(screen.getByRole("textbox", { name: /^Note for/ })).toBe(note);
+  expect(note).toHaveProperty("value", "unsaved");
+
+  // The new tab signs in.
+  signedIn = true;
+  let answer!: () => void;
+  api.fetchMe.mockImplementationOnce(() => new Promise((resolve) => { answer = () => resolve({ user }); }));
+  await act(async () => changeTab());
+  await act(async () => answer());
+  await waitFor(() => expect(main.queryByRole("alert")).toBeNull());
+  expect(screen.getByRole("textbox", { name: /^Note for/ })).toHaveProperty("value", "unsaved");
 });
 
 it.each(["/", "/favorites"])("opens the sign-in form from a page kept after its session ended (%s)", async (start) => {
