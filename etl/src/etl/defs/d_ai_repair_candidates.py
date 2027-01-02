@@ -5,6 +5,8 @@
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportExplicitAny=false
 
 import xml.etree.ElementTree as ET
+from collections.abc import Sequence
+from dataclasses import dataclass, field
 from typing import Any
 
 from sqlalchemy import text, bindparam
@@ -151,6 +153,84 @@ def build_toc_context_for_page(page_uuid: str, xml_text: str) -> str | None:
     return f"Article {article_num} TOC section numbering: {toc_numbers}"
 
 
+@dataclass
+class _QueuedAgreement:
+    """One agreement of the repair queue, with the pages and reasons of its latest invalid XML."""
+
+    xml_version: int
+    attempted: int
+    filing_date: object
+    # In queue order: the order decides which page is first in a request.
+    page_uuids: list[str] = field(default_factory=list)
+    reason_codes: set[str] = field(default_factory=set)
+
+
+def _read_repair_queue(
+    conn: Connection, schema: str, reason_codes: Sequence[str], agreement_uuids: Sequence[str] | None
+) -> dict[str, _QueuedAgreement]:
+    """The invalid XML that waits for an AI repair for these reasons, by agreement. Rows without a page are left out."""
+    scoped_uuids = sorted(set(agreement_uuids or []))
+    queue_sql = text(
+        canonical_ai_repair_enqueue_queue_sql(schema, scoped=bool(scoped_uuids))
+    ).bindparams(bindparam("reason_codes", expanding=True))
+    params: dict[str, Any] = {"reason_codes": list(reason_codes)}
+    if scoped_uuids:
+        queue_sql = queue_sql.bindparams(bindparam("agreement_uuids", expanding=True))
+        params["agreement_uuids"] = scoped_uuids
+
+    queue: dict[str, _QueuedAgreement] = {}
+    for row in conn.execute(queue_sql, params).mappings().fetchall():
+        agreement_uuid = str(row["agreement_uuid"])
+        xml_version = int(row["xml_version"])
+        attempted_raw = row.get("ai_repair_attempted")
+        attempted = int(attempted_raw or 0)
+        if attempted not in (0, 1):
+            raise ValueError(
+                f"Invalid ai_repair_attempted value for agreement {agreement_uuid}: {attempted_raw!r}."
+            )
+        page_uuid = str(row.get("page_uuid") or "").strip()
+        if not page_uuid:
+            continue
+        queued = queue.get(agreement_uuid)
+        if queued is None:
+            queued = queue[agreement_uuid] = _QueuedAgreement(xml_version, attempted, row.get("filing_date"))
+        if queued.xml_version != xml_version:
+            raise ValueError(
+                f"Multiple latest xml versions for agreement {agreement_uuid}: {queued.xml_version} and {xml_version}."
+            )
+        if queued.attempted != attempted:
+            raise ValueError(
+                f"Inconsistent ai_repair_attempted values for agreement {agreement_uuid}: {queued.attempted} and {attempted}."
+            )
+        queued.reason_codes.add(str(row["reason_code"]))
+        if page_uuid not in queued.page_uuids:
+            queued.page_uuids.append(page_uuid)
+    return queue
+
+
+def _request_ids_with_status(
+    conn: Connection, schema: str, request_ids: Sequence[str], statuses: Sequence[str]
+) -> set[str]:
+    """Which of these repair requests have one of these statuses."""
+    return {
+        str(v)
+        for v in conn.execute(
+            text(
+                f"""
+                SELECT request_id
+                FROM {schema}.ai_repair_requests
+                WHERE request_id IN :rids
+                  AND status IN :statuses
+                """
+            ).bindparams(
+                bindparam("rids", expanding=True),
+                bindparam("statuses", expanding=True),
+            ),
+            {"rids": list(request_ids), "statuses": list(statuses)},
+        ).scalars().all()
+    }
+
+
 def fetch_candidates(
     conn: Connection,
     schema: str,
@@ -169,7 +249,6 @@ def fetch_candidates(
     capped by total unresolved target pages instead of agreement count.
     """
     pages_table = f"{schema}.pages"
-    ai_repair_requests_table = f"{schema}.ai_repair_requests"
     if not AI_REPAIR_ELIGIBLE_XML_REASON_CODES:
         raise ValueError("AI repair eligible XML reason codes must not be empty.")
 
@@ -179,120 +258,28 @@ def fetch_candidates(
     else:
         blocked_statuses = ("completed",)
 
-    scoped_uuids = sorted(set(target_agreement_uuids or []))
-    queue_sql = text(
-        canonical_ai_repair_enqueue_queue_sql(schema, scoped=bool(scoped_uuids))
-    ).bindparams(bindparam("reason_codes", expanding=True))
-    params: dict[str, Any] = {
-        "reason_codes": list(AI_REPAIR_ELIGIBLE_XML_REASON_CODES),
-    }
-    if scoped_uuids:
-        queue_sql = queue_sql.bindparams(bindparam("agreement_uuids", expanding=True))
-        params["agreement_uuids"] = scoped_uuids
-    invalid_rows = conn.execute(queue_sql, params).mappings().fetchall()
-    if not invalid_rows:
-        return []
-
-    xml_version_by_agreement: dict[str, int] = {}
-    ai_repair_attempted_by_agreement: dict[str, int] = {}
-    filing_date_by_agreement: dict[str, object] = {}
-    page_uuids_by_agreement: dict[str, list[str]] = {}
-    reason_codes_by_agreement: dict[str, set[str]] = {}
-    request_ids: list[str] = []
-
-    for row in invalid_rows:
-        agreement_uuid = str(row["agreement_uuid"])
-        xml_version = int(row["xml_version"])
-        reason_code = str(row["reason_code"])
-        attempted_raw = row.get("ai_repair_attempted")
-        attempted = int(attempted_raw or 0)
-        if attempted not in (0, 1):
-            raise ValueError(
-                f"Invalid ai_repair_attempted value for agreement {agreement_uuid}: {attempted_raw!r}."
-            )
-        page_uuid_raw = row.get("page_uuid")
-        if page_uuid_raw is None:
-            continue
-        page_uuid = str(page_uuid_raw).strip()
-        if not page_uuid:
-            continue
-
-        payload_version = xml_version_by_agreement.get(agreement_uuid)
-        if payload_version is None:
-            xml_version_by_agreement[agreement_uuid] = xml_version
-            payload_version = xml_version
-        elif payload_version != xml_version:
-            raise ValueError(
-                f"Multiple latest xml versions for agreement {agreement_uuid}: {payload_version} and {xml_version}."
-            )
-        payload_attempted = ai_repair_attempted_by_agreement.get(agreement_uuid)
-        if payload_attempted is None:
-            ai_repair_attempted_by_agreement[agreement_uuid] = attempted
-        elif payload_attempted != attempted:
-            raise ValueError(
-                f"Inconsistent ai_repair_attempted values for agreement {agreement_uuid}: {payload_attempted} and {attempted}."
-            )
-        if agreement_uuid not in filing_date_by_agreement:
-            filing_date_by_agreement[agreement_uuid] = row.get("filing_date")
-        reason_codes_by_agreement.setdefault(agreement_uuid, set()).add(reason_code)
-
-        page_uuids = page_uuids_by_agreement.setdefault(agreement_uuid, [])
-        if page_uuid in page_uuids:
-            continue
-        page_uuids.append(page_uuid)
-        req_id = _full_request_id(page_uuid, xml_version)
-        request_ids.append(req_id)
-
+    queue = _read_repair_queue(conn, schema, AI_REPAIR_ELIGIBLE_XML_REASON_CODES, target_agreement_uuids)
+    request_ids = [
+        _full_request_id(page_uuid, queued.xml_version)
+        for queued in queue.values()
+        for page_uuid in queued.page_uuids
+    ]
     if not request_ids:
         return []
 
-    existing_request_ids = set(
-        str(v)
-        for v in conn.execute(
-            text(
-                f"""
-                SELECT request_id
-                FROM {ai_repair_requests_table}
-                WHERE request_id IN :rids
-                  AND status IN :statuses
-                """
-            ).bindparams(
-                bindparam("rids", expanding=True),
-                bindparam("statuses", expanding=True),
-            ),
-            {"rids": request_ids, "statuses": list(blocked_statuses)},
-        ).scalars().all()
-    )
-    completed_request_ids = set(
-        str(v)
-        for v in conn.execute(
-            text(
-                f"""
-                SELECT request_id
-                FROM {ai_repair_requests_table}
-                WHERE request_id IN :rids
-                  AND status = 'completed'
-                """
-            ).bindparams(bindparam("rids", expanding=True)),
-            {"rids": request_ids},
-        ).scalars().all()
-    )
+    existing_request_ids = _request_ids_with_status(conn, schema, request_ids, blocked_statuses)
+    completed_request_ids = _request_ids_with_status(conn, schema, request_ids, ("completed",))
 
     unresolved_by_agreement: dict[str, tuple[int, int, int, int, object, list[str]]] = {}
-    for agreement_uuid, page_uuids in page_uuids_by_agreement.items():
-        attempted = int(ai_repair_attempted_by_agreement[agreement_uuid])
-        xml_version = int(xml_version_by_agreement[agreement_uuid])
-        reason_codes = reason_codes_by_agreement.get(agreement_uuid, set())
-        section_non_sequential_only = int(
-            bool(reason_codes)
-            and reason_codes == {XML_REASON_SECTION_NON_SEQUENTIAL}
-        )
+    for agreement_uuid, queued in queue.items():
+        xml_version = queued.xml_version
+        section_non_sequential_only = int(queued.reason_codes == {XML_REASON_SECTION_NON_SEQUENTIAL})
         has_completed_requests = any(
             _full_request_id(page_uuid, xml_version) in completed_request_ids
-            for page_uuid in page_uuids
+            for page_uuid in queued.page_uuids
         )
         unresolved_page_uuids: list[str] = []
-        for page_uuid in page_uuids:
+        for page_uuid in queued.page_uuids:
             req_id = _full_request_id(page_uuid, xml_version)
             if req_id in existing_request_ids:
                 continue
@@ -300,11 +287,11 @@ def fetch_candidates(
         if not unresolved_page_uuids:
             continue
         unresolved_by_agreement[agreement_uuid] = (
-            attempted,
+            queued.attempted,
             section_non_sequential_only,
             int(has_completed_requests),
             xml_version,
-            filing_date_by_agreement.get(agreement_uuid),
+            queued.filing_date,
             unresolved_page_uuids,
         )
 
@@ -478,73 +465,18 @@ def fetch_source_verdict_candidates(
     if not AI_REPAIR_SOURCE_VERDICT_XML_REASON_CODES:
         raise ValueError("AI repair source verdict reason codes must not be empty.")
 
-    ai_repair_requests_table = f"{schema}.ai_repair_requests"
     ai_repair_source_verdicts_table = f"{schema}.ai_repair_source_verdicts"
     pages_table = f"{schema}.pages"
     tagged_outputs_table = f"{schema}.tagged_outputs"
     xml_status_reasons_table = f"{schema}.xml_status_reasons"
 
-    scoped_uuids = sorted(set(target_agreement_uuids or []))
-    queue_sql = text(
-        canonical_ai_repair_enqueue_queue_sql(schema, scoped=bool(scoped_uuids))
-    ).bindparams(bindparam("reason_codes", expanding=True))
-    params: dict[str, Any] = {
-        "reason_codes": list(AI_REPAIR_SOURCE_VERDICT_XML_REASON_CODES),
-    }
-    if scoped_uuids:
-        queue_sql = queue_sql.bindparams(bindparam("agreement_uuids", expanding=True))
-        params["agreement_uuids"] = scoped_uuids
-    invalid_rows = conn.execute(queue_sql, params).mappings().fetchall()
-    if not invalid_rows:
+    queue = _read_repair_queue(conn, schema, AI_REPAIR_SOURCE_VERDICT_XML_REASON_CODES, target_agreement_uuids)
+    if not queue:
         return []
-
-    xml_version_by_agreement: dict[str, int] = {}
-    attempted_by_agreement: dict[str, int] = {}
-    filing_date_by_agreement: dict[str, object] = {}
-    target_page_uuids_by_agreement: dict[str, list[str]] = {}
-    request_ids: list[str] = []
-    for row in invalid_rows:
-        agreement_uuid = str(row["agreement_uuid"])
-        xml_version = int(row["xml_version"])
-        attempted = int(row.get("ai_repair_attempted") or 0)
-        page_uuid = str(row.get("page_uuid") or "").strip()
-        if not page_uuid:
-            continue
-        existing_version = xml_version_by_agreement.get(agreement_uuid)
-        if existing_version is None:
-            xml_version_by_agreement[agreement_uuid] = xml_version
-            attempted_by_agreement[agreement_uuid] = attempted
-            filing_date_by_agreement[agreement_uuid] = row.get("filing_date")
-            request_ids.append(_source_request_id(agreement_uuid, xml_version))
-        elif existing_version != xml_version:
-            raise ValueError(
-                f"Multiple latest xml versions for agreement {agreement_uuid}: {existing_version} and {xml_version}."
-            )
-        target_pages = target_page_uuids_by_agreement.setdefault(agreement_uuid, [])
-        if page_uuid not in target_pages:
-            target_pages.append(page_uuid)
-
-    if not request_ids:
-        return []
+    request_ids = [_source_request_id(agreement_uuid, queued.xml_version) for agreement_uuid, queued in queue.items()]
 
     blocked_statuses = ("completed", "queued", "running") if exclude_in_flight else ("completed",)
-    existing_request_ids = set(
-        str(v)
-        for v in conn.execute(
-            text(
-                f"""
-                SELECT request_id
-                FROM {ai_repair_requests_table}
-                WHERE request_id IN :rids
-                  AND status IN :statuses
-                """
-            ).bindparams(
-                bindparam("rids", expanding=True),
-                bindparam("statuses", expanding=True),
-            ),
-            {"rids": request_ids, "statuses": list(blocked_statuses)},
-        ).scalars().all()
-    )
+    existing_request_ids = _request_ids_with_status(conn, schema, request_ids, blocked_statuses)
     existing_verdict_request_ids = set(
         str(v)
         for v in conn.execute(
@@ -561,10 +493,10 @@ def fetch_source_verdict_candidates(
 
     candidate_agreement_uuids = [
         agreement_uuid
-        for agreement_uuid in sorted(target_page_uuids_by_agreement)
-        if _source_request_id(agreement_uuid, xml_version_by_agreement[agreement_uuid])
+        for agreement_uuid in sorted(queue)
+        if _source_request_id(agreement_uuid, queue[agreement_uuid].xml_version)
         not in existing_request_ids
-        and _source_request_id(agreement_uuid, xml_version_by_agreement[agreement_uuid])
+        and _source_request_id(agreement_uuid, queue[agreement_uuid].xml_version)
         not in existing_verdict_request_ids
     ]
     if not candidate_agreement_uuids:
@@ -594,8 +526,8 @@ def fetch_source_verdict_candidates(
     reason_codes_by_agreement: dict[str, set[str]] = {}
     for row in reason_rows:
         agreement_uuid = str(row["agreement_uuid"])
-        xml_version = int(row["xml_version"])
-        if xml_version != xml_version_by_agreement.get(agreement_uuid):
+        queued = queue.get(agreement_uuid)
+        if queued is None or int(row["xml_version"]) != queued.xml_version:
             continue
         reason_code = str(row["reason_code"])
         page_uuid = None if row.get("page_uuid") is None else str(row["page_uuid"])
@@ -615,8 +547,8 @@ def fetch_source_verdict_candidates(
         reason_codes = reason_codes_by_agreement.get(agreement_uuid, set())
         if not reason_codes or not reason_codes.issubset(eligible_reason_codes):
             continue
-        target_page_uuids = target_page_uuids_by_agreement.get(agreement_uuid, [])
-        if not target_page_uuids or len(target_page_uuids) > SOURCE_VERDICT_MAX_FLAGGED_PAGES:
+        target_page_uuids = queue[agreement_uuid].page_uuids
+        if len(target_page_uuids) > SOURCE_VERDICT_MAX_FLAGGED_PAGES:
             continue
         rows_for_agreement = reasons_by_agreement.get(agreement_uuid, [])
         if any(row.get("page_uuid") is None for row in rows_for_agreement):
@@ -662,16 +594,16 @@ def fetch_source_verdict_candidates(
             {
                 AIRepairAttemptPriority.NOT_ATTEMPTED_FIRST: {0: 0, 1: 1},
                 AIRepairAttemptPriority.ATTEMPTED_FIRST: {1: 0, 0: 1},
-            }[attempt_priority][int(attempted_by_agreement[agreement_uuid])],
-            len(target_page_uuids_by_agreement[agreement_uuid]),
-            _filing_date_desc_key(filing_date_by_agreement.get(agreement_uuid)),
+            }[attempt_priority][queue[agreement_uuid].attempted],
+            len(queue[agreement_uuid].page_uuids),
+            _filing_date_desc_key(queue[agreement_uuid].filing_date),
         ),
     )
     if page_budget is not None and page_budget > 0:
         selected: list[str] = []
         selected_page_total = 0
         for agreement_uuid in ranked_agreements:
-            page_count = len(target_page_uuids_by_agreement[agreement_uuid])
+            page_count = len(queue[agreement_uuid].page_uuids)
             if selected_page_total + page_count > page_budget:
                 break
             selected.append(agreement_uuid)
@@ -780,7 +712,7 @@ def fetch_source_verdict_candidates(
 
     page_contexts_by_agreement: dict[str, list[dict[str, Any]]] = {}
     target_page_sets = {
-        agreement_uuid: set(target_page_uuids_by_agreement[agreement_uuid])
+        agreement_uuid: set(queue[agreement_uuid].page_uuids)
         for agreement_uuid in context_orders_by_agreement
     }
     for row in context_page_rows:
@@ -804,12 +736,12 @@ def fetch_source_verdict_candidates(
         page_contexts = page_contexts_by_agreement.get(agreement_uuid, [])
         if not page_contexts:
             continue
-        target_page_uuids = target_page_uuids_by_agreement[agreement_uuid]
+        target_page_uuids = queue[agreement_uuid].page_uuids
         source_candidates.append(
             {
                 "agreement_uuid": agreement_uuid,
-                "xml_version": int(xml_version_by_agreement[agreement_uuid]),
-                "ai_repair_attempted": int(attempted_by_agreement[agreement_uuid]),
+                "xml_version": queue[agreement_uuid].xml_version,
+                "ai_repair_attempted": queue[agreement_uuid].attempted,
                 "anchor_page_uuid": target_page_uuids[0],
                 "target_page_uuids": target_page_uuids,
                 "reason_rows": reasons_by_agreement[agreement_uuid],
