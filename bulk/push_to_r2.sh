@@ -562,6 +562,10 @@ confirm_publish() {
 }
 
 check_publish_preflight
+if ! "$PYTHON_BIN" -c "import boto3, pymysql, yaml" 2>/dev/null; then
+    echo "⚠️  Python dependencies not found. Installing..."
+    "$PYTHON_BIN" -m pip install -r "${SCRIPT_DIR}/requirements.txt"
+fi
 # The push rebuilds the live changelog from this checkout's changelog.yml.
 "$PYTHON_BIN" "${SCRIPT_DIR}/r2_publish.py" check-changelog \
   --changelog-yml "${SCRIPT_DIR}/changelog/changelog.yml"
@@ -586,10 +590,6 @@ fi
 # dumped table/column is missing a description in table_docs.yml, or if a
 # column has no value in any dumped row and table_docs.yml does not say so.
 echo "📖 [0/4] Regenerating public schema docs..."
-if ! "$PYTHON_BIN" -c "import pymysql, yaml" 2>/dev/null; then
-    echo "⚠️  Schema-docs dependencies not found. Installing..."
-    "$PYTHON_BIN" -m pip install -r "${SCRIPT_DIR}/requirements.txt"
-fi
 "$PYTHON_BIN" "${SCRIPT_DIR}/schema_docs/generate_schema_docs.py"
 
 SCHEMA_DOC_PATHS=(
@@ -680,13 +680,6 @@ echo "✅ Checksum file created: $CHECKSUM_FILE"
 
 # ── 3. Upload to R2 ─────────────────────────────────────────────
 echo "☁️  [3/4] Uploading artifacts to R2..."
-
-# Ensure boto3 is installed
-if ! "$PYTHON_BIN" -c "import boto3" 2>/dev/null; then
-    echo "⚠️  boto3 not found. Installing..."
-    "$PYTHON_BIN" -m pip install -r "${SCRIPT_DIR}/requirements.txt"
-fi
-
 "$PYTHON_BIN" "${SCRIPT_DIR}/r2_publish.py" upload \
   --timestamp "$TIMESTAMP" \
   --logical-archive "$LOGICAL_ARCHIVE" \
