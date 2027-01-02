@@ -100,6 +100,32 @@ class TaxonomyServiceTests(MainDbTestCase):
         expand_tax_clause_taxonomy_standard_ids_cached.cache_clear()
         clear_all_ttl_caches()
 
+    def test_an_id_expands_to_everything_below_it_in_its_own_taxonomy(self):
+        from backend.models.main_db import (
+            expand_tax_clause_taxonomy_standard_ids,
+            expand_taxonomy_standard_ids,
+        )
+
+        with self.app.app_context():
+            for expand, ids, below in (
+                (expand_taxonomy_standard_ids, ["t1"], {"t1.fees", "t1.fees.co", "t1.fees.rev"}),
+                (expand_taxonomy_standard_ids, ["t1.fees"], {"t1.fees.co", "t1.fees.rev"}),
+                (expand_taxonomy_standard_ids, ["d1.ns.fo", "unknown", "tax", ""], set()),
+                (
+                    expand_tax_clause_taxonomy_standard_ids,
+                    ["tax.nav.reps"],
+                    {"tax.nav.reps.status", "tax.firpta"},
+                ),
+                (
+                    expand_tax_clause_taxonomy_standard_ids,
+                    ["tax.op"],
+                    {"tax.op.transfer", "tax.op.allocation", "tax.rep.outside"},
+                ),
+                (expand_tax_clause_taxonomy_standard_ids, ["tax.firpta", "unknown", "t1"], set()),
+            ):
+                with self.subTest(ids=ids):
+                    self.assertCountEqual(expand(ids), {value for value in ids if value} | below)
+
     def test_rest_mcp_and_filter_options_share_one_tree(self):
         from backend.mcp.tools.handlers import _get_clause_taxonomy
 
