@@ -1242,6 +1242,20 @@ unreleased:
     result. A few parallel requests for such pages could stop the API for everyone. Now each
     waits up to 8 seconds for its turn and can then get a 503 with Retry-After. A client that
     asks for one page after another still reaches the end. Earlier pages are unchanged.
+- type: api
+  severity: minor
+  summary: 'GET /v1/tax-clauses returns total_agreement_count with count_mode=exact.'
+  details: >
+    It is the number of different agreements across all pages, as in GET /v1/sections. The
+    field is missing if that count takes too long.
+- type: mcp
+  severity: minor
+  summary: 'MCP search_tax_clauses counts the agreements that have a tax clause.'
+  details: >
+    With count_mode=exact, the answer has total_agreement_count, the number of different
+    agreements across all pages. With tax_standard_id it also has labeled_agreement_count, the
+    agreements with tax clause labels that match all the other filters. Divide the first by the
+    second to say how often a tax clause appears. Before, a client had to read every page.
 
 releases:
 - version: '2026-12-26'

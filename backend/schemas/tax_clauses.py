@@ -184,6 +184,15 @@ class TaxClausesResponseSchema(Schema):
     page = fields.Int(required=True)
     page_size = fields.Int(required=True)
     total_count = fields.Int(required=True)
+    total_agreement_count = fields.Int(
+        required=False,
+        metadata={
+            "description": (
+                "The distinct agreements across all pages. Present only with `count_mode=exact`, "
+                "and missing if that count timed out."
+            )
+        },
+    )
     total_count_is_approximate = fields.Bool(required=True)
     count_metadata = fields.Dict(
         required=True,

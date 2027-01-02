@@ -1378,6 +1378,11 @@
       "do_not_use_for": "Do not use this tool as a source of normalized document-level facts; it returns extracted clause text and agreement metadata."
     },
     {
+      "tool": "search_tax_clauses",
+      "use_when": "Use for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values match no clauses. Check interpretation.unrecognized_tax_standard_ids before drawing conclusions from an empty result.",
+      "do_not_use_for": "Do not read total_count as a number of agreements; it counts clauses. Do not read every page to count agreements; use count_mode=exact."
+    },
+    {
       "tool": "list_agreements",
       "use_when": "Use when filters are already known and you expect to paginate deeply or export exact result sets.",
       "do_not_use_for": "Do not use this tool for free-text exploration; prefer search_agreements when you are still discovering names or years."
@@ -1528,9 +1533,9 @@
       "do_not_use_for": "Do not use this tool to get help or to retry a failed call: it only writes a note to the maintainer and returns an acknowledgment."
     },
     {
+      "do_not_use_for": "Do not include user personal data, credentials, or full document texts in feedback; tool names, arguments, and short excerpts are enough.",
       "tool": "submit_feedback",
-      "use_when": "Use whenever you notice friction, gaps, wrong or missing data, or notably good behavior while researching, and for a session-end wrap-up of observations worth keeping.",
-      "do_not_use_for": "Do not include user personal data, credentials, or full document texts in feedback; tool names, arguments, and short excerpts are enough."
+      "use_when": "Use whenever you notice friction, gaps, wrong or missing data, or notably good behavior while researching, and for a session-end wrap-up of observations worth keeping."
     },
     {
       "do_not_use_for": "Do not file one submission per minor variation of the same issue; consolidate related observations into a single report.",
@@ -2969,7 +2974,8 @@
       "selection_hint": "Use for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values match no clauses. Check interpretation.unrecognized_tax_standard_ids before drawing conclusions from an empty result.",
       "negative_guidance": [
         "Do not pass a clause-family standard_id (ma.*) here; this tool filters on the tax taxonomy (tax.* ids) via tax_standard_id.",
-        "Do not use this tool as a source of normalized document-level facts; it returns extracted clause text and agreement metadata."
+        "Do not use this tool as a source of normalized document-level facts; it returns extracted clause text and agreement metadata.",
+        "Do not read total_count as a number of agreements; it counts clauses. Do not read every page to count agreements; use count_mode=exact."
       ],
       "response_examples": [
         {
@@ -3511,6 +3517,14 @@
             "required": [
               "notes"
             ]
+          },
+          "labeled_agreement_count": {
+            "description": "With count_mode=exact and tax_standard_id: the agreements with tax clause labels that match all the other filters. total_agreement_count divided by it says how often the clause appears.",
+            "type": "integer"
+          },
+          "total_agreement_count": {
+            "description": "With count_mode=exact: the distinct agreements across all pages. Missing if the count timed out.",
+            "type": "integer"
           }
         },
         "additionalProperties": true,

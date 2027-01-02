@@ -1779,6 +1779,8 @@ export interface components {
             page: number;
             page_size: number;
             total_count: number;
+            /** @description The distinct agreements across all pages. Present only with `count_mode=exact`, and missing if that count timed out. */
+            total_agreement_count?: number;
             total_count_is_approximate: boolean;
             /** @description How total_count was computed: `mode` (exact/estimated), `method`, `planning_reliability`, `exact_count_requested`. When the total is approximate, `method` says what it is. `filtered_lower_bound` is a minimum. `table_estimate`, for a search without filters, is a database estimate. */
             count_metadata: {

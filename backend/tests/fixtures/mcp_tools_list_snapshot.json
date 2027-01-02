@@ -1380,7 +1380,7 @@
   {
     "name": "search_tax_clauses",
     "title": "Search tax clauses",
-    "description": "Search individual tax clauses (clause-level text) across the corpus by tax-clause taxonomy node (tax_standard_id) and filters such as year, parties, counsel, and deal type. For dates, pass a list of filing years in year. This tool does not accept date ranges. This is the corpus-wide entry point for the tax taxonomy: go from a plain-English tax concept to a tax node with suggest_clause_families(taxonomy='tax_clauses') (or browse get_tax_clause_taxonomy), then pass the resulting `tax.*` id here. Returns extracted tax-clause language with agreement context and a pandects_url that opens the agreement on pandects.org at the clause's section, from labeled agreements only: a missing result does not mean that the clause is absent. Leaves out clauses inside representations & warranties by default, unless tax_standard_id names a tax representation (tax.nav.reps or a type below it); pass include_rep_warranty=true to include them. Use get_agreement_tax_clauses / get_section_tax_clauses when you already have a specific agreement or section UUID.\n\nUse for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values match no clauses. Check interpretation.unrecognized_tax_standard_ids before drawing conclusions from an empty result.\n\nAvoid:\n- Do not pass a clause-family standard_id (ma.*) here; this tool filters on the tax taxonomy (tax.* ids) via tax_standard_id.\n- Do not use this tool as a source of normalized document-level facts; it returns extracted clause text and agreement metadata.",
+    "description": "Search individual tax clauses (clause-level text) across the corpus by tax-clause taxonomy node (tax_standard_id) and filters such as year, parties, counsel, and deal type. For dates, pass a list of filing years in year. This tool does not accept date ranges. This is the corpus-wide entry point for the tax taxonomy: go from a plain-English tax concept to a tax node with suggest_clause_families(taxonomy='tax_clauses') (or browse get_tax_clause_taxonomy), then pass the resulting `tax.*` id here. Returns extracted tax-clause language with agreement context and a pandects_url that opens the agreement on pandects.org at the clause's section, from labeled agreements only: a missing result does not mean that the clause is absent. Leaves out clauses inside representations & warranties by default, unless tax_standard_id names a tax representation (tax.nav.reps or a type below it); pass include_rep_warranty=true to include them. To say how often a tax clause appears, pass count_mode=exact and divide total_agreement_count by labeled_agreement_count. Use get_agreement_tax_clauses / get_section_tax_clauses when you already have a specific agreement or section UUID.\n\nUse for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values match no clauses. Check interpretation.unrecognized_tax_standard_ids before drawing conclusions from an empty result.\n\nAvoid:\n- Do not pass a clause-family standard_id (ma.*) here; this tool filters on the tax taxonomy (tax.* ids) via tax_standard_id.\n- Do not use this tool as a source of normalized document-level facts; it returns extracted clause text and agreement metadata.\n- Do not read total_count as a number of agreements; it counts clauses. Do not read every page to count agreements; use count_mode=exact.",
     "annotations": {
       "title": "Search tax clauses",
       "readOnlyHint": true,
@@ -1907,6 +1907,14 @@
           "required": [
             "notes"
           ]
+        },
+        "labeled_agreement_count": {
+          "description": "With count_mode=exact and tax_standard_id: the agreements with tax clause labels that match all the other filters. total_agreement_count divided by it says how often the clause appears.",
+          "type": "integer"
+        },
+        "total_agreement_count": {
+          "description": "With count_mode=exact: the distinct agreements across all pages. Missing if the count timed out.",
+          "type": "integer"
         }
       },
       "additionalProperties": true,
@@ -6306,7 +6314,7 @@
   {
     "name": "get_agreements_summary",
     "title": "Corpus size summary",
-    "description": "Count searchable agreements and sections. `agreements` matches an unfiltered search_agreements total_count and `sections` counts the index that search_sections uses. `agreements_with_clause_labels` and `agreements_with_tax_clause_labels` count the agreements that a standard_id or tax_standard_id filter can return, over all years and deals. To say how often a clause appears, call search_agreements with standard_id and divide its total_count by its labeled_agreement_count. `pages` covers eligible ingested filings, including those without verified current XML. Do not divide pages by agreements for a per-document average.\n\nUse for top-level corpus sizing before deeper analysis.",
+    "description": "Count searchable agreements and sections. `agreements` matches an unfiltered search_agreements total_count and `sections` counts the index that search_sections uses. `agreements_with_clause_labels` and `agreements_with_tax_clause_labels` count the agreements that a standard_id or tax_standard_id filter can return, over all years and deals. To say how often a clause appears, call search_agreements with standard_id and divide its total_count by its labeled_agreement_count. For a tax clause, call search_tax_clauses with tax_standard_id and count_mode=exact, and divide its total_agreement_count by its labeled_agreement_count. `pages` covers eligible ingested filings, including those without verified current XML. Do not divide pages by agreements for a per-document average.\n\nUse for top-level corpus sizing before deeper analysis.",
     "annotations": {
       "title": "Corpus size summary",
       "readOnlyHint": true,

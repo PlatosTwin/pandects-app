@@ -141,7 +141,7 @@ For a known record, use `get_agreement_tax_clauses` or `get_section_tax_clauses`
 
 `search_tax_clauses` counts matching **clauses**, and its count can time out in the same way. The total is then a minimum (`filtered_lower_bound`). For a few minutes after a data release or a restart of the server, the total of a search without filters can be an estimate (`table_estimate`).
 
-For **distinct agreements**, request `count_mode: "exact"` and read `total_agreement_count`. If that separate count times out, the field can be absent even when the section count is exact. In that case, count each `agreement_uuid` once across all matching pages. Adding `page_unique_agreement_count` values can double-count agreements that span pages. Multiple agreements can describe one deal.
+For **distinct agreements** in either search, request `count_mode: "exact"` and read `total_agreement_count`. If that separate count times out, the field can be absent even when `total_count` is exact. In that case, count each `agreement_uuid` once across all matching pages. Adding `page_unique_agreement_count` values can double-count agreements that span pages. Multiple agreements can describe one deal.
 
 ## Research prompts
 
@@ -173,7 +173,7 @@ For a verified release, Pandects reuses section totals and lists of industry cod
 
 To say how often a clause appears, call `search_agreements` with `standard_id` and divide `total_count` by `labeled_agreement_count`. That is the number of agreements with labels that match all your other filters. For example, if 150 of 5,000 labeled agreements have a go-shop, that is 3%. With a year filter, both numbers cover that year only. The totals of `search_sections` and `search_tax_clauses` count sections and tax clauses, so do not divide them by a number of agreements.
 
-For a tax clause, read every page of `search_tax_clauses` with a `page_size` of 100, count the different `agreement_uuid` values, and divide by `agreements_with_tax_clause_labels`. With a year or another filter, divide by the `labeled_agreement_count` of `search_agreements` with the same filters and any `standard_id`. For example, if 1,000 of 4,000 labeled agreements have a clause on tax-free reorganization treatment, that is 25%.
+For a tax clause, call `search_tax_clauses` with `tax_standard_id` and `count_mode: "exact"`. Divide `total_agreement_count` by `labeled_agreement_count`, which is the number of agreements with tax clause labels that match all your other filters. For example, if 1,000 of 4,000 labeled agreements have a clause on tax-free reorganization treatment, that is 25%. Both numbers cover all pages, so a `page_size` of 1 is enough. Clauses inside representations and warranties do not count unless the search includes them.
 
 The page and agreement counts cover different populations. Dividing them would give a misleading average. The [Agreement index](https://pandects.org/agreement-index) distinguishes searchable and ingested agreements. Use `get_agreement_trends` for aggregate analysis.
 

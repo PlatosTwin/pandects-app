@@ -6906,6 +6906,10 @@
           "total_count": {
             "type": "integer"
           },
+          "total_agreement_count": {
+            "type": "integer",
+            "description": "The distinct agreements across all pages. Present only with `count_mode=exact`, and missing if that count timed out."
+          },
           "total_count_is_approximate": {
             "type": "boolean"
           },

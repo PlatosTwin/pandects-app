@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-147 changes: 2 breaking, 63 notable, 82 minor.
+149 changes: 2 breaking, 63 notable, 84 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 2 | 2 |
 | Data | – | 3 | – | 3 |
-| API | 1 | 27 | 25 | 53 |
-| MCP | 1 | 25 | 40 | 66 |
+| API | 1 | 27 | 26 | 54 |
+| MCP | 1 | 25 | 41 | 67 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 6 | 13 |
 
@@ -340,7 +340,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (82)
+### Minor (84)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -449,6 +449,10 @@ the MCP surface. Machine-readable version:
 - **API:** Pages far from the start of a filtered section or tax clause search run one at a time.
 
   This applies to GET /v1/sections with a clause type or a deal filter, GET /v1/tax-clauses, and the MCP tools search_sections and search_tax_clauses, from about row 1,000 of the result. A few parallel requests for such pages could stop the API for everyone. Now each waits up to 8 seconds for its turn and can then get a 503 with Retry-After. A client that asks for one page after another still reaches the end. Earlier pages are unchanged.
+
+- **API:** GET /v1/tax-clauses returns total_agreement_count with count_mode=exact.
+
+  It is the number of different agreements across all pages, as in GET /v1/sections. The field is missing if that count takes too long.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 
@@ -613,6 +617,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** MCP get_agreement returns the example agreement in full to every signed-in caller.
 
   The agreement shown on the home page is open to everyone in the API. get_agreement still redacted it for a token without agreements:read_fulltext. Every other agreement still needs that permission for its full XML.
+
+- **MCP:** MCP search_tax_clauses counts the agreements that have a tax clause.
+
+  With count_mode=exact, the answer has total_agreement_count, the number of different agreements across all pages. With tax_standard_id it also has labeled_agreement_count, the agreements with tax clause labels that match all the other filters. Divide the first by the second to say how often a tax clause appears. Before, a client had to read every page.
 
 - **Docs:** Clarify when the API returns the release hash.
 

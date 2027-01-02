@@ -120,11 +120,9 @@ def taxonomy_total_note(kind: TaxonomyKind = "clauses") -> str:
         "it by that number."
     )
     if kind == "tax_clauses":
-        # No search counts the agreements of a tax label.
         note += (
-            " To say how often a tax clause appears, read every page, count the different agreement_uuid values, "
-            "and divide by that number. With other filters, divide by the labeled_agreement_count of "
-            "search_agreements with the same filters and any standard_id."
+            " To say how often a tax clause appears, set count_mode=exact and divide total_agreement_count by "
+            "labeled_agreement_count, the labeled agreements that match the other filters."
         )
     return note
 
