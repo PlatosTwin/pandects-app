@@ -507,8 +507,8 @@ def build_parser() -> argparse.ArgumentParser:
     _ = review.add_argument(
         "--reopen",
         action="store_true",
-        help="prepare: also take the listed agreements that an earlier review closed (deal-details: "
-        + "fields with a recorded null reason), so a new judgment can fill them",
+        help="prepare: also take the listed agreements that count as settled (deal-details: fields "
+        + "with a recorded null reason; xml-repair: a verified XML with a defect that `scan` reported)",
     )
     _ = review.add_argument("--run-tag", help="label for the log rows of this apply; default is today's date")
     _ = review.add_argument("--wait-lock", type=int, default=0, help="seconds to wait for the writer lock")
