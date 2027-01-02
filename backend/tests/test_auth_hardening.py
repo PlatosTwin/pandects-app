@@ -147,6 +147,7 @@ class ZitadelIdValidationTests(_AuthAppTestCase):
                     [
                         (f"{_ZITADEL_ISSUER}/v2/users/{good_id}", "GET"),
                         (f"{_ZITADEL_ISSUER}/v2/users/{good_id}/password", "POST"),
+                        (f"{_ZITADEL_ISSUER}/v2/users/{good_id}/links/_search", "POST"),
                     ],
                 )
 

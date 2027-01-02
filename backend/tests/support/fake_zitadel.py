@@ -242,6 +242,8 @@ class FakeZitadel:
                     },
                 }
             }
+        if match := re.fullmatch(r"/v2/users/([^/]+)/links/(.+)", path):
+            return self._identity_links(method, self._user(match[1]), match[2])
         match = re.fullmatch(r"/v2/users/([^/]+)/(email/send|email/verify|password_reset|password)", path)
         assert match is not None and method == "POST", f"Unexpected ZITADEL API request: {method} {path}"
         user = self._user(match[1])
@@ -263,6 +265,20 @@ class FakeZitadel:
             self._check_policy(new_password)
             user.reset_code = None
             user.password = new_password
+        return {"details": {}}
+
+    def _identity_links(self, method: str, user: FakeUser, rest: str) -> dict[str, object]:
+        if (method, rest) == ("POST", "_search"):
+            links = [
+                {"idpId": GOOGLE_IDP_ID, "userId": sub, "userName": "A Person"}
+                for sub in sorted(user.google_subs)
+            ]
+            return {"details": {"totalResult": str(len(links))}, "result": links} if links else {"details": {}}
+        idp_id, _, sub = rest.partition("/")
+        assert (method, idp_id) == ("DELETE", GOOGLE_IDP_ID)
+        if sub not in user.google_subs:
+            raise NotFound(description="External IDP not found")
+        user.google_subs.remove(sub)
         return {"details": {}}
 
     def _send(self, kind: str, user: FakeUser, code: str, body: dict[str, object], key: str) -> None:

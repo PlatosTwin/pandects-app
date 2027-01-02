@@ -1243,8 +1243,8 @@ class WebsiteAuthService:
         """Set a new password, then sign out every browser and disconnect every MCP app.
 
         API keys keep working. The provider changes the password first. When
-        the second half fails, the answer says so, and ``sign_out_only`` lets
-        the same browser repeat that half without a new code.
+        a later step fails, the answer says so, and ``sign_out_only`` lets
+        the same browser repeat those steps without a new code.
         """
         deps = self.deps
         try:
@@ -1275,8 +1275,10 @@ class WebsiteAuthService:
                 self._refuse_reset_of_unlinked_user(user_id=user_id)
             self._set_remote_password_with_code(user_id=user_id, code=code, password=password)
 
+        # Before the sign-out, so that it also ends a session from a removed link.
+        finished = not owner_proven or self._remove_provider_links(subject=user_id)
+        notice_email = None
         try:
-            notice_email = None
             if user is not None:
                 # Read now: after the commit, a read would need the database again.
                 notice_email = user.email
@@ -1300,6 +1302,8 @@ class WebsiteAuthService:
         except SQLAlchemyError:
             deps.db.session.rollback()
             current_app.logger.exception("Password was reset, but the sign-out failed.")
+            finished = False
+        if not finished:
             resp = no_store(
                 json_error(
                     503,
@@ -1318,6 +1322,24 @@ class WebsiteAuthService:
         resp = no_store(deps._status_response("updated"))
         clear_code_accepted_cookie(resp)
         return resp
+
+    def _remove_provider_links(self, *, subject: str) -> bool:
+        """Remove the identities linked inside the provider. False when that failed.
+
+        Whoever had the old password can have linked one on the provider's own
+        page. The provider does not say which email a link has, so all of them
+        go. A Google account with the account's email still signs in: Pandects
+        finds the account by the email.
+        """
+        try:
+            self.zitadel_api.delete_identity_links(user_id=subject)
+        except Exception:
+            current_app.logger.exception(
+                "Password was reset, but the provider kept linked identities. zitadel_subject=%s",
+                subject,
+            )
+            return False
+        return True
 
     def _refuse_reset_of_unlinked_user(self, *, user_id: str) -> None:
         """Pandects sends reset links only for provider users that an account is linked to.

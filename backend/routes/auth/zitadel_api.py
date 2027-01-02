@@ -474,6 +474,22 @@ class ZitadelApiClient:
             )
             raise AccountSetupError() from exc
 
+    def delete_identity_links(self, *, user_id: str) -> None:
+        """Remove every outside identity, such as a Google account, that signs in to the user."""
+        payload = self.json(path=f"/v2/users/{user_id}/links/_search", json_body={})
+        links = payload.get("result")
+        for link in links if isinstance(links, list) else []:
+            idp_id, linked_user_id = link["idpId"], link["userId"]
+            try:
+                _ = self.request(
+                    path=f"/v2/users/{user_id}/links/{quote(idp_id, safe='')}/{quote(linked_user_id, safe='')}",
+                    method="DELETE",
+                )
+            except HTTPException as exc:
+                # The list call worked, so this 404 means that the link is gone.
+                if exc.code != 404:
+                    raise
+
     def send_email_verification(self, *, user_id: str, url_template: str) -> None:
         self.json(
             path=f"/v2/users/{user_id}/email/send",

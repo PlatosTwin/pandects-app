@@ -2955,8 +2955,10 @@ class AuthFlowTests(AuthDbTestCase):
             self.assertIsNone(data)
             if method == "GET" and (found := user_lookup_answer(url)) is not None:
                 return found
-            self.assertEqual(url, "https://pandects-test-zitadel.example.com/v2/users/zitadel-reset-user/password")
             self.assertEqual(method, "POST")
+            if url == "https://pandects-test-zitadel.example.com/v2/users/zitadel-reset-user/links/_search":
+                return {"details": {}}
+            self.assertEqual(url, "https://pandects-test-zitadel.example.com/v2/users/zitadel-reset-user/password")
             self.assertEqual(
                 json_body,
                 {
