@@ -22,12 +22,15 @@ The [audit](audit.md) records the findings from November 17, 2026. Two changes s
 
 Before submitting to either program:
 
-- [ ] Decide on [P1](proposals.md#p1-make-feedback-user-initiated): make `submit_feedback`
-      user-initiated. Both reviews check for tools that act or collect session data without a
-      user request. (Maintainer)
-- [ ] Add an MCP section to the privacy policy ([P2](proposals.md#p2-privacy-policy-section-for-the-mcp-server)
-      has a draft). Both programs require the policy to cover the data the connector handles.
-      (Maintainer; legal text)
+- [ ] Merge the P1/P2 PR. It makes `submit_feedback` user-initiated
+      ([P1](proposals.md#p1-make-feedback-user-initiated)) and updates the
+      sentence on AI app feedback in the privacy policy
+      ([P2](proposals.md#p2-privacy-policy-section-for-the-mcp-server)). It bumps the
+      privacy-policy version, so every existing user re-accepts once at next sign-in. First set
+      the merge date as the policy's effective date and as its version in
+      `backend/auth/legal_runtime.py` and `frontend/shared/legal-history.json`, then recompute
+      the hash.
+      (Maintainer; a merge deploys to production)
 - [ ] Create a dedicated reviewer account with a verified email, password sign-in and no MFA.
       Check that it works from outside your network. (Maintainer, production write)
 - [ ] Choose a support contact (the `/support` page links to GitHub issues) and the company

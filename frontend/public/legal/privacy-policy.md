@@ -1,6 +1,6 @@
 # Pandects Privacy Policy
 
-Effective date: **January 2, 2027**
+Effective date: **January 3, 2027**
 
 **In short**
 - We use cookies and similar storage for authentication, security, analytics, and certain site preferences.
@@ -62,7 +62,7 @@ When you use the Service, we and our service providers may collect:
 - **Session and security data:** cookies or similar identifiers used for session management, OAuth state handling, authentication, and CSRF protection. We record the time, IP address, and user agent of account events, such as when you create an account, sign in, sign out, reset your password, or accept our legal documents.
 - **API usage data:** if you use an API key, we collect request counts, timestamps, key metadata, and related abuse-prevention or usage records. These records include the endpoint, status, response time, data size, user agent, a country or server-region code, and a hashed form of your IP address. API keys are stored only as a cryptographic hash, along with a short prefix to help you identify a key.
 - **AI app connection data:** if you connect an AI app to the Pandects MCP server, we store the app's name and registration details, the IP address that registered it, the access you approved, and hashed authorization codes and refresh tokens. We also keep hourly counts of the tools the app uses with your account, with the result, response times, and request sizes.
-- **AI app feedback:** a connected AI app can send us feedback about the MCP server, and it may do so on its own. We store the feedback with your account and the app that sent it.
+- **AI app feedback:** a connected AI app can send us feedback about the MCP server. We instruct apps to do this only when you ask, or when you agree to their offer. We store the feedback with your account and the app that sent it.
 - **Abuse-prevention and captcha data:** if Cloudflare Turnstile is enabled for signup or similar flows, Turnstile may collect information needed to assess whether a request is legitimate. Cloudflare also uses a script to check visits to the site for bots, and it can set a cookie for this.
 - **Browser storage data:** the frontend may use localStorage or sessionStorage for theme and reader settings, search display preferences, recent searches, tax clause comparisons, visit counts for occasional animations, and keeping your sign-in status the same across tabs.
 

@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-141 changes: 2 breaking, 62 notable, 77 minor.
+142 changes: 2 breaking, 62 notable, 78 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 2 | 2 |
 | Data | – | 3 | – | 3 |
 | API | 1 | 26 | 24 | 51 |
-| MCP | 1 | 25 | 37 | 63 |
+| MCP | 1 | 25 | 38 | 64 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -330,7 +330,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (77)
+### Minor (78)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -587,6 +587,10 @@ the MCP surface. Machine-readable version:
   list_agreement_sections, get_agreement_tax_clauses, get_section_tax_clauses, and get_section_snippet returned an ID as the caller typed it. They now return it in lowercase, as it is stored.
 
   "anti-assignment", "registration rights", "cap on indemnity", "rights agreement", and "cash on hand" now rank the right clause family first.
+
+- **MCP:** submit_feedback is now user-initiated: the server asks the agent to send feedback only when the user asks or agrees; the tool's inputs and outputs are unchanged.
+
+  The server instructions, the submit_feedback description and selection hint, the feedback_note and feedback workflow in get_server_capabilities, and the result message no longer ask the agent to report friction as it happens or to file a session-end wrap-up. They now ask the agent to send a note when the user asks to report something, or after the user agrees to the agent's offer. The feedback workflow is renamed "report friction or gaps when the user asks", and the result message is now "Feedback recorded. Thank you." The tool's arguments, output schema and scope are unchanged.
 
 - **Docs:** Clarify when the API returns the release hash.
 

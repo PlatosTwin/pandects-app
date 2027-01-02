@@ -109,11 +109,21 @@
       },
       {
         "version": "2027-01-02",
-        "file": "privacy-policy.md",
+        "file": "archive/privacy-policy-2027-01-02.md",
         "summary": [
           {
             "topic": "Email link clicks",
             "text": "When you click a link in an email from us, our email provider, Resend, can record the click, with the time, your IP address, and your browser details."
+          }
+        ]
+      },
+      {
+        "version": "2027-01-03",
+        "file": "privacy-policy.md",
+        "summary": [
+          {
+            "topic": "AI app feedback",
+            "text": "We instruct AI apps to send us feedback only when you ask, or when you agree to their offer. Before, an app could send it on its own."
           }
         ]
       }

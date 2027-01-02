@@ -11,9 +11,9 @@ describe("legalPromptContent", () => {
   it("lists every version since the accepted one, newest first", () => {
     const content = legalPromptContent(true, privacy("2025-12-21"));
     if (content.kind !== "changes") throw new Error(content.kind);
-    expect(content.changes[0]!.updates.map(({ version }) => version)).toEqual([
-      "2027-01-02", "2027-01-01", "2026-12-29", "2026-03-11",
-    ]);
+    expect(content.changes[0]!.updates.map(({ version }) => version)).toEqual(
+      LEGAL_HISTORY.privacy.versions.slice(1).map(({ version }) => version).reverse(),
+    );
     expect(content.changes[0]!.previous!.version).toBe("2025-12-21");
   });
 
