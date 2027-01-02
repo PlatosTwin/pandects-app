@@ -316,6 +316,19 @@ function measureSavedLine() {
   });
 }
 
+describe("AgreementReader heading", () => {
+  it("names the business that was sold in brackets, as the served page does", () => {
+    const { target } = AGREEMENT;
+    AGREEMENT.target = "West Corp. /Call Center Business/";
+    try {
+      renderReader("/agreements/A");
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("West Corp. (Call Center Business)");
+    } finally {
+      AGREEMENT.target = target;
+    }
+  });
+});
+
 describe("AgreementReader excerpts", () => {
   it.each([false, true])("restores a caption through the first paragraph across match changes (initial focus=%s)", async focused => {
     mocks.user = { id: "reader" };

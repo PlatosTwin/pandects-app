@@ -82,6 +82,23 @@ describe("agreement page", () => {
     );
   });
 
+  it("names every party in the heading and the details, with the business in brackets", () => {
+    const sold = {
+      ...page,
+      target: "West Corp. /Call Center Business/",
+      acquirer: "Alorica Inc.; Alorica Canada Ltd. ",
+    };
+    const html = agreementHtml(sold);
+    expect(html).toContain("<h1>West Corp. (Call Center Business) / Alorica Inc.; Alorica Canada Ltd. <span>");
+    expect(html).toContain("<dt>Target</dt><dd>West Corp. (Call Center Business)</dd>");
+    expect(html).toContain("<dt>Acquirer</dt><dd>Alorica Inc.; Alorica Canada Ltd.</dd>");
+    expect(html).not.toContain(" /Call");
+
+    const unnamed = agreementHtml({ ...page, target: "", acquirer: null });
+    expect(unnamed).toContain("<h1>Agreement <span>");
+    expect(unnamed).not.toMatch(/<dt>(Target|Acquirer)<\/dt>/);
+  });
+
   it("escapes every value from the data", () => {
     const bad = '<img src=x onerror="x">';
     const hostile = {
