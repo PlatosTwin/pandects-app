@@ -137,7 +137,7 @@ For a known record, use `get_agreement_tax_clauses` or `get_section_tax_clauses`
 
 ## Counting search results
 
-`search_sections` counts matching **sections** in `total_count`. Before citing it, check `count_metadata.mode` and `total_count_is_approximate`. Even `count_mode: "exact"` can return an estimate after a timeout. Report `filtered_lower_bound` as a minimum. Report `fulltext_candidate_count` as a maximum. It counts the sections that contain the indexed words of a common phrase in any order, and it can be far above the number of matches. Use `count_mode: "exact"` to count the phrase itself. On an empty page past the end, a minimum of zero tells you nothing about earlier pages.
+`search_sections` counts matching **sections** in `total_count`. Before citing it, check `count_metadata.mode` and `total_count_is_approximate`. Even `count_mode: "exact"` can return an estimate after a timeout. Report `filtered_lower_bound` as a minimum. Without `count_mode: "exact"`, a keyword search returns it if more than about 1,000 sections contain the words. Report `fulltext_candidate_count` as a maximum. It counts the sections that contain the indexed words of a phrase in any order, and it can be far above the number of matches. Use `count_mode: "exact"` to request a count of the matches themselves. On an empty page past the end, a minimum of zero tells you nothing about earlier pages.
 
 `search_tax_clauses` counts matching **clauses**, and its count can time out in the same way. The total is then a minimum (`filtered_lower_bound`). For a search without filters, it is an estimate (`table_estimate`).
 
