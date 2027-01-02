@@ -141,7 +141,7 @@ export default function TaxClauseCompare() {
       <PageShell layout="data" title="Tax clause comparison">
         <EmptyState
           title="Nothing to compare yet"
-          body={`Select ${TAX_COMPARE_MIN}–${TAX_COMPARE_MAX} tax clauses from the search page, then click Compare to surface common drafting language.`}
+          body={`Select ${TAX_COMPARE_MIN}–${TAX_COMPARE_MAX} tax clauses from the search page, then click Compare to surface common drafting language. A comparison stays in the tab where you made it, so a link to this page does not carry the clauses.`}
           action={backLink}
         />
       </PageShell>
