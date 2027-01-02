@@ -939,17 +939,19 @@ def run_sections(
 
     text_active = bool((parsed_args["text_query"] or "").strip())
     try:
-        queries = _section_id_query(deps, parsed_args=parsed_args)
+        queries = None
         if text_active:
             slot = fulltext_slot(deps.db.engine)
         elif parsed_args["sort_by"] != "year":
             slot = sort_slot(deps.db.engine)
-        elif queries.agreement_first and (page - 1) * page_size >= _DEEP_PAGE_OFFSET:
-            slot = deep_page_slot(deps.db.engine)
         else:
-            slot = nullcontext()
+            queries = _section_id_query(deps, parsed_args=parsed_args)
+            deep = queries.agreement_first and (page - 1) * page_size >= _DEEP_PAGE_OFFSET
+            slot = deep_page_slot(deps.db.engine) if deep else nullcontext()
         # Release the shared slot before loading XML, which does not run MATCH.
         with slot:
+            # This can look up the hidden agreements, which is slow after a restart.
+            queries = queries or _section_id_query(deps, parsed_args=parsed_args)
             selected = _select_section_page(
                 deps, queries=queries, parsed_args=parsed_args, page=page, page_size=page_size
             )

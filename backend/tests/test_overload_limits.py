@@ -305,7 +305,7 @@ class SortLimitTests(AuthDbTestCase):
         super().setUp()
         self.addCleanup(fulltext_slots.slow_searches.reset)
 
-    def test_only_a_section_page_without_an_index_takes_the_sort_slot(self) -> None:
+    def test_only_a_section_page_without_an_index_takes_a_slot(self) -> None:
         deals: dict[str, object] = {"deal_type": ["merger"]}
         for args, names in (
             ({}, 0), ({"sort_by": "target"}, 1), ({"sort_by": "acquirer"}, 1),
@@ -325,6 +325,21 @@ class SortLimitTests(AuthDbTestCase):
                 self.assertEqual(len(engine.conns), names)
                 query.execution_options.assert_any_call(max_statement_time=20)
 
+    def test_a_limited_search_looks_up_hidden_agreements_in_its_slot(self) -> None:
+        for args in ({"text_query": "escrow"}, {"sort_by": "target"}):
+            with self.subTest(args=args):
+                deps = _service_deps(_chained_query())
+                deps.db.engine = _FakeEngine(set())
+                held: list[int] = []
+
+                def hidden(*_args: object, held: list[int] = held, engine: Any = deps.db.engine) -> tuple[str, ...]:
+                    held.append(len(engine.held))
+                    return ()
+
+                with patch.object(sections_service, "excluded_agreement_uuids", side_effect=hidden):
+                    _ = sections_service.run_sections(deps, ctx=_CTX, parsed_args=_parsed_args(**args))
+                self.assertEqual(held[0], 1)
+
     def test_a_busy_sort_says_so(self) -> None:
         engine = _FakeEngine({"pandects:default:sort:0"})
         with patch.object(fulltext_slots, "FULLTEXT_SLOT_WAIT_SECONDS", 0):
@@ -332,12 +347,20 @@ class SortLimitTests(AuthDbTestCase):
                 with fulltext_slots.sort_slot(engine):
                     self.fail("sorted beside another sort")
             self.assertEqual(caught.exception.description, fulltext_slots.SORT_BUSY_MESSAGE)
+            for other in (fulltext_slots.fulltext_slot, fulltext_slots.deep_page_slot):
+                with other(engine):
+                    pass
+
+    def test_pages_far_back_wait_only_for_each_other(self) -> None:
+        engine = _FakeEngine(set())
+        with patch.object(fulltext_slots, "FULLTEXT_SLOT_WAIT_SECONDS", 0), fulltext_slots.deep_page_slot(engine):
             with self.assertRaises(fulltext_slots.FulltextSearchBusy) as caught:
                 with fulltext_slots.deep_page_slot(engine):
-                    self.fail("read a page far back beside a sort")
+                    self.fail("read two pages far back at once")
             self.assertNotIn("year", caught.exception.description)
-            with fulltext_slots.fulltext_slot(engine):
-                pass
+            for other in (fulltext_slots.fulltext_slot, fulltext_slots.sort_slot):
+                with other(engine):
+                    pass
 
     @staticmethod
     def _search_tax_clauses(args: dict[str, object], query: Any, count: Callable[[_FakeEngine], Any]) -> None:

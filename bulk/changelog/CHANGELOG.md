@@ -446,9 +446,9 @@ the MCP surface. Machine-readable version:
 
   After several slow searches in five minutes, the same account or address can run one keyword search at a time. Another one at the same time gets a 503 with Retry-After, and a search stops after about 5 seconds with the usual advice to narrow it. A search for sections or tax clauses in the order of target or acquirer follows the same rules. Without keywords, a page that takes more than 20 seconds now gets a 422 that says how to get a faster one. Before, it got a 503 after 55 seconds. The MCP search tools follow the same rules. A malformed cursor now always gets a 400.
 
-- **API:** Pages far from the start of a filtered section or tax clause search run one at a time.
+- **API:** Pages from about row 1,000 of a filtered section search or of any tax clause search run one at a time.
 
-  This applies to GET /v1/sections with a clause type or a deal filter, GET /v1/tax-clauses, and the MCP tools search_sections and search_tax_clauses, from about row 1,000 of the result. A few parallel requests for such pages could stop the API for everyone. Now each waits up to 8 seconds for its turn and can then get a 503 with Retry-After. A client that asks for one page after another still reaches the end. Earlier pages are unchanged.
+  This applies to GET /v1/sections with a clause type or a deal filter, GET /v1/tax-clauses with or without a filter, and the MCP tools search_sections and search_tax_clauses. A few parallel requests for such pages could stop the API for everyone. Now each waits up to 8 seconds for its turn and can then get a 503 with Retry-After. A client that asks for one page after another still reaches the end. Earlier pages are unchanged.
 
 - **API:** GET /v1/tax-clauses returns total_agreement_count with count_mode=exact.
 

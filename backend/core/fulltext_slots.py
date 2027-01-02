@@ -19,8 +19,9 @@ answer busy at once, so that a burst of them leaves a thread for every other req
 ``sort_slot()`` does the same for the other slow search. An order by target or acquirer
 has no index that serves it, so MariaDB sorts the names of all matching agreements on its
 one CPU, and a page far from the start also sorts the sections of many of them. It takes
-its own named lock and shares every limit inside the process. ``deep_page_slot()`` takes
-the same lock for a page far from the start of an order by year that no index serves.
+its own named lock and shares every limit inside the process. ``deep_page_slot()`` is for a
+page far from the start of an order by year that no index serves. A script that reads a long
+result takes one after another for hours, so these pages have a lock of their own.
 
 ``count_slot()`` lets one worker at a time build the counts that every page shares
 (``services/release_counts.py``). It has its own named lock and no other limit.
@@ -205,12 +206,12 @@ def sort_slot(engine: Any) -> AbstractContextManager[None]:
 
 
 def deep_page_slot(engine: Any) -> AbstractContextManager[None]:
-    """Hold the slot of ``sort_slot`` for a page by year that is far from the start.
+    """Hold the one server-wide slot for a page by year that is far from the start.
 
     A caller that reads a long result one page at a time has many slow pages. It keeps the
     full time for each, so that it can reach the end.
     """
-    return _search_slot(engine, "sort", 1, DEEP_PAGE_BUSY_MESSAGE, limit_time=False)
+    return _search_slot(engine, "deep_page", 1, DEEP_PAGE_BUSY_MESSAGE, limit_time=False)
 
 
 @contextmanager

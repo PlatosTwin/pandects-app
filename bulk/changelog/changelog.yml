@@ -1235,13 +1235,13 @@ unreleased:
     The message of the 422 for a slow search now gives only advice that applies to the request.
 - type: api
   severity: minor
-  summary: 'Pages far from the start of a filtered section or tax clause search run one at a time.'
+  summary: 'Pages from about row 1,000 of a filtered section search or of any tax clause search run one at a time.'
   details: >
-    This applies to GET /v1/sections with a clause type or a deal filter, GET /v1/tax-clauses,
-    and the MCP tools search_sections and search_tax_clauses, from about row 1,000 of the
-    result. A few parallel requests for such pages could stop the API for everyone. Now each
-    waits up to 8 seconds for its turn and can then get a 503 with Retry-After. A client that
-    asks for one page after another still reaches the end. Earlier pages are unchanged.
+    This applies to GET /v1/sections with a clause type or a deal filter, GET /v1/tax-clauses
+    with or without a filter, and the MCP tools search_sections and search_tax_clauses. A few
+    parallel requests for such pages could stop the API for everyone. Now each waits up to 8
+    seconds for its turn and can then get a 503 with Retry-After. A client that asks for one
+    page after another still reaches the end. Earlier pages are unchanged.
 - type: api
   severity: minor
   summary: 'GET /v1/tax-clauses returns total_agreement_count with count_mode=exact.'
