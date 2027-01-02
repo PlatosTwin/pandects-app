@@ -69,6 +69,49 @@ function DeleteKeyButton({
   );
 }
 
+/** One key on a phone, where the keys are cards. */
+function KeyCard({
+  apiKey,
+  disabled,
+  onRevoke,
+  onDelete,
+}: {
+  apiKey: ApiKeySummary;
+  disabled: boolean;
+  onRevoke: (key: ApiKeySummary) => void;
+  onDelete: (key: ApiKeySummary) => void;
+}) {
+  const revoked = Boolean(apiKey.revoked_at);
+  const dates: [string, string | null | undefined][] = [
+    ["Created", apiKey.created_at],
+    ["Last used", apiKey.last_used_at],
+  ];
+  if (revoked) dates.push(["Revoked", apiKey.revoked_at]);
+  return (
+    <div className="border-t border-border py-3 tabular-nums">
+      <div className="flex items-center gap-2">
+        <div className="text-sm font-medium text-foreground">{keyName(apiKey)}</div>
+        {revoked ? <Badge variant="metadata" className="shrink-0">Revoked</Badge> : null}
+      </div>
+      <div className="mt-0.5 font-mono text-xs text-muted-foreground">{apiKey.prefix}</div>
+      <div className="mt-2 grid gap-1.5 text-xs text-muted-foreground">
+        {dates.map(([label, date]) => (
+          <div key={label} className="flex items-center justify-between gap-3">
+            <span>{label}</span>
+            <span className="text-foreground">{formatDateTimeValue(date)}</span>
+          </div>
+        ))}
+      </div>
+      <div className={revoked ? "mt-3 flex justify-end" : "mt-3 flex gap-2"}>
+        {revoked ? null : (
+          <RevokeKeyButton apiKey={apiKey} disabled={disabled} onRevoke={onRevoke} className="flex-1" />
+        )}
+        <DeleteKeyButton apiKey={apiKey} disabled={disabled} onDelete={onDelete} />
+      </div>
+    </div>
+  );
+}
+
 type ApiKeysCardProps = {
   apiKeysPending: boolean;
   setApiKeysPending: Dispatch<SetStateAction<boolean>>;
@@ -182,40 +225,13 @@ export function ApiKeysCard({
                   </div>
                 ) : (
                   activeApiKeys.map((k) => (
-                    <div
+                    <KeyCard
                       key={k.id}
-                      className="border-t border-border py-3 tabular-nums"
-                    >
-                      <div className="text-sm font-medium text-foreground">
-                        {keyName(k)}
-                      </div>
-                      <div className="mt-0.5 font-mono text-xs text-muted-foreground">
-                        {k.prefix}
-                      </div>
-                      <div className="mt-2 grid gap-1.5 text-xs text-muted-foreground">
-                        <div className="flex items-center justify-between gap-3">
-                          <span>Created</span>
-                          <span className="text-foreground">
-                            {formatDateTimeValue(k.created_at)}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between gap-3">
-                          <span>Last used</span>
-                          <span className="text-foreground">
-                            {formatDateTimeValue(k.last_used_at)}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="mt-3 flex gap-2">
-                        <RevokeKeyButton
-                          apiKey={k}
-                          disabled={apiKeysPending}
-                          onRevoke={openRevokeDialog}
-                          className="flex-1"
-                        />
-                        <DeleteKeyButton apiKey={k} disabled={apiKeysPending} onDelete={openPermanentDeleteDialog} />
-                      </div>
-                    </div>
+                      apiKey={k}
+                      disabled={apiKeysPending}
+                      onRevoke={openRevokeDialog}
+                      onDelete={openPermanentDeleteDialog}
+                    />
                   ))
                 )}
               </section>
@@ -223,43 +239,13 @@ export function ApiKeysCard({
                 <section className="grid gap-3">
                   <h3 className="text-sm font-medium">Revoked keys</h3>
                   {revokedApiKeys.map((k) => (
-                    <div
+                    <KeyCard
                       key={k.id}
-                      className="border-t border-border py-3 tabular-nums"
-                    >
-                      <div className="flex items-center gap-2">
-                        <div className="text-sm font-medium text-foreground">
-                          {keyName(k)}
-                        </div>
-                        <Badge variant="metadata" className="shrink-0">Revoked</Badge>
-                      </div>
-                      <div className="mt-0.5 font-mono text-xs text-muted-foreground">
-                        {k.prefix}
-                      </div>
-                      <div className="mt-2 grid gap-1.5 text-xs text-muted-foreground">
-                        <div className="flex items-center justify-between gap-3">
-                          <span>Created</span>
-                          <span className="text-foreground">
-                            {formatDateTimeValue(k.created_at)}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between gap-3">
-                          <span>Last used</span>
-                          <span className="text-foreground">
-                            {formatDateTimeValue(k.last_used_at)}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between gap-3">
-                          <span>Revoked</span>
-                          <span className="text-foreground">
-                            {formatDateTimeValue(k.revoked_at)}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="mt-3 flex justify-end">
-                        <DeleteKeyButton apiKey={k} disabled={apiKeysPending} onDelete={openPermanentDeleteDialog} />
-                      </div>
-                    </div>
+                      apiKey={k}
+                      disabled={apiKeysPending}
+                      onRevoke={openRevokeDialog}
+                      onDelete={openPermanentDeleteDialog}
+                    />
                   ))}
                 </section>
               ) : null}
