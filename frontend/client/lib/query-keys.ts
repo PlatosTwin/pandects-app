@@ -81,6 +81,10 @@ export const keys = {
       ["account", userId, "usage", period, keyId] as const,
   },
   counselLeaderboards: ["counsel-leaderboards"] as const,
+  entities: {
+    names: ["entities", "names"] as const,
+    profile: (kind: string, slug: string) => ["entities", kind, slug] as const,
+  },
   dumps: ["dumps"] as const,
   exampleAgreement: ["example-agreement"] as const,
   changelog: ["changelog"] as const,

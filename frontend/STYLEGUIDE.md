@@ -295,6 +295,10 @@ on them, and on any bordered, rounded `bg-card` surface with no shadow.
 - **Tooltip copy** describes what the control does, in the third person:
   "Opens the Taxonomy page in a new tab", not "open the Taxonomy page".
   Button labels stay imperative ("Open agreement").
+- **Company and law firm names** with an intel page are links, drawn by
+  `EntityName` (`components/entity/EntityName.tsx`). Their tooltip is the
+  owner's wording, an exception to the rule above: "Click to see company intel"
+  or "Click to see firm intel". Never nest the link in another link or button.
 - **Filter chips** group values of the same filter into one chip with a "+N"
   list (`groupChips` in `SearchActiveFilters.tsx`); the chip's X clears the
   whole filter.

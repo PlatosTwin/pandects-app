@@ -21,6 +21,7 @@ const agreement = {
     '<section uuid="s1" title="Section 1.1"><text>Buyer agrees.</text></section></article></body></document>',
 };
 const matches = vi.hoisted(() => ({ sectionUuids: [] as string[] }));
+vi.mock("@/hooks/use-entities", () => ({ useEntityNames: () => ({ data: undefined }) }));
 const index = vi.hoisted(() => ({ rows: [] as unknown[] }));
 // It has its own spec, and would add a request here.
 vi.mock("@/components/reader/AboutAgreement", () => ({ AboutAgreement: () => null }));

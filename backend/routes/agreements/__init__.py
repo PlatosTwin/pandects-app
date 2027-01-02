@@ -11,14 +11,16 @@ from __future__ import annotations
 import gzip
 import os
 import re
+import time
 from collections.abc import Hashable
+from threading import Lock
 from typing import cast
 
 from flask import Flask, Response, abort, jsonify, request
 from flask.views import MethodView
 from flask_smorest import Blueprint
 
-from backend.core.caching import ttl_cached
+from backend.core.caching import ttl_cached, ttl_caching_active, unverified_dump_request
 from backend.models.main_db import database_cache_scope
 from backend.services.redaction import (
     MAX_NEIGHBOR_SECTIONS,
@@ -51,7 +53,7 @@ from backend.schemas.public_api import (
 )
 from backend.routes.query import reject_unsupported_params
 from backend.schemas.sections import SearchArgsPayload
-from backend.services import tax_clauses_service
+from backend.services import entities, tax_clauses_service
 from backend.services.dumps import with_dump_version
 from backend.services.agreements import (
     filter_options,
@@ -66,6 +68,7 @@ from backend.core.ids import SECTION_ID_RE
 
 __all__ = [
     "AGREEMENTS_SUMMARY_TTL_SECONDS",
+    "ENTITY_INDEX_TTL_SECONDS",
     "FILTER_OPTIONS_TTL_SECONDS",
     "register_agreements_routes",
 ]
@@ -73,6 +76,15 @@ __all__ = [
 AGREEMENTS_SUMMARY_TTL_SECONDS = int(os.environ.get("AGREEMENTS_SUMMARY_TTL_SECONDS", "60"))
 FILING_YEAR_RE = re.compile(r"[12][0-9]{3}")
 FILTER_OPTIONS_TTL_SECONDS = int(os.environ.get("FILTER_OPTIONS_TTL_SECONDS", "21600"))
+# The entity index reads every served agreement, so it is kept for the release.
+ENTITY_INDEX_TTL_SECONDS = 6 * 60 * 60
+ENTITY_BROWSER_MAX_AGE_SECONDS = 60 * 60
+# One thread builds the entity index; the others wait for it, but not for long.
+ENTITY_BUILD_WAIT_SECONDS = 10
+ENTITY_BUILD_RETRY_SECONDS = 30
+_entity_index_lock = Lock()
+# "failed_at": when the last build raised.
+_entity_build_state: dict[str, float] = {}
 
 
 def _agreement_path_id() -> list[dict[str, object]]:
@@ -131,6 +143,37 @@ def agreement_trends_cached(deps: AgreementsDeps) -> dict[str, object]:
 def default_filter_options_cached(deps: AgreementsDeps) -> dict[str, object]:
     """The full filter-options payload; a `fields=` subset is never cached."""
     return filter_options.filter_options_payload(deps, filter_options.FILTER_OPTION_FIELDS)
+
+
+@ttl_cached(ENTITY_INDEX_TTL_SECONDS, key=_release_key, max_keys=2, require_dump=True)
+def _entity_index_for_release(deps: AgreementsDeps) -> entities.EntityIndex:
+    return entities.load_entity_index(deps)
+
+
+def entity_index_cached(deps: AgreementsDeps) -> entities.EntityIndex | None:
+    """The index for the served release, or None when it cannot be had now.
+
+    A build reads every served agreement, so it never runs without a verified
+    release (a restore is in progress, or the marker could not be read): there
+    would be nothing to cache it under, and every request would build again.
+    """
+    if ttl_caching_active() and unverified_dump_request():
+        return None
+    if not _entity_index_lock.acquire(timeout=ENTITY_BUILD_WAIT_SECONDS):
+        return None
+    try:
+        failed_at = _entity_build_state.get("failed_at")
+        if failed_at is not None and time.monotonic() - failed_at < ENTITY_BUILD_RETRY_SECONDS:
+            return None
+        try:
+            index = _entity_index_for_release(deps)
+        except Exception:
+            _entity_build_state["failed_at"] = time.monotonic()
+            raise
+        _entity_build_state.clear()
+        return index
+    finally:
+        _ = _entity_index_lock.release()
 
 
 def register_agreements_routes(
@@ -509,6 +552,31 @@ def register_agreements_routes(
         )
         return jsonify({"options": options}), 200
 
+    def get_entity_names() -> tuple[Response, int]:
+        index = entity_index_cached(deps)
+        response = public_cached_json(
+            entities.entity_names_payload(index), max_age=ENTITY_BROWSER_MAX_AGE_SECONDS
+        )
+        if index is None:
+            # No links for now. Nothing may keep this answer.
+            response.headers["Cache-Control"] = "no-store"
+        return response, 200
+
+    def get_entity_profile(kind: str, slug: str) -> tuple[Response, int]:
+        if kind not in ("company", "firm"):
+            abort(404)
+        index = entity_index_cached(deps)
+        if index is None:
+            abort(503, description="Intel pages are not available right now. Try again shortly.")
+        payload = entities.entity_profile_payload(index, kind=cast(entities.EntityKind, kind), slug=slug)
+        if payload is None:
+            abort(404, description="No profile for this name.")
+        return public_cached_json(payload, max_age=ENTITY_BROWSER_MAX_AGE_SECONDS), 200
+
+    target_app.add_url_rule("/v1/entity-names", view_func=get_entity_names, methods=["GET"])
+    target_app.add_url_rule(
+        "/v1/entities/<string:kind>/<string:slug>", view_func=get_entity_profile, methods=["GET"]
+    )
     target_app.add_url_rule("/v1/agreement-pages", view_func=get_agreement_pages, methods=["GET"])
     target_app.add_url_rule(
         "/v1/agreement-pages/<string:agreement_uuid>",

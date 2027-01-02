@@ -48,8 +48,8 @@ export function dealMetadata(agreement: Agreement): ReaderDetailItem[] {
     agreement.acquirer_industry_label,
   );
   return [
-    { label: "Target", value: formatTextValue(agreement.target) },
-    { label: "Acquirer", value: formatTextValue(agreement.acquirer) },
+    { label: "Target", value: formatTextValue(agreement.target), entity: "company" },
+    { label: "Acquirer", value: formatTextValue(agreement.acquirer), entity: "company" },
     { label: "Filed", value: formatDateValue(agreement.filing_date) },
     { label: "Announced", value: formatDateValue(agreement.announce_date), sources: sources("announce_date") },
     { label: "Closed", value: formatDateValue(agreement.close_date), sources: sources("close_date") },

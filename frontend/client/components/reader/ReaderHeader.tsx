@@ -3,6 +3,8 @@ import type { ReactNode, Ref } from "react";
 import { Info, ListTree, MoreHorizontal, Search } from "lucide-react";
 import type { Agreement } from "@shared/agreement";
 import { StarButton } from "@/components/StarButton";
+import { EntityName, hasEntityLink } from "@/components/entity/EntityName";
+import { useEntityNames } from "@/hooks/use-entities";
 import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
 import { findColors, type FindTerm } from "@/components/reader/find-highlight";
 import type { AgreementTextSize, ReadingOptions, TermHighlightMode } from "@/components/reader/reader-preferences";
@@ -117,6 +119,10 @@ export function ReaderHeader({
   excerpts,
 }: ReaderHeaderProps) {
   const [detailsOpen, setDetailsOpen] = useState(false);
+  // A native title would sit on top of a name's own tooltip.
+  const { data: entityNames } = useEntityNames();
+  const titleLinked = hasEntityLink(entityNames, "company", title, agreementUuid);
+  const acquirerLinked = hasEntityLink(entityNames, "company", acquirerName, agreementUuid);
 
   // Pins sit beside Contents, which leaves the breadcrumb no room for the terms.
   const columns = showContentsPanel && hasPins;
@@ -140,18 +146,18 @@ export function ReaderHeader({
               id="agreement-reader-title"
               // The acquirer gives way first. A long target is cut at the full width.
               className="max-w-full shrink-0 truncate text-base font-semibold tracking-tight text-foreground sm:text-lg"
-              title={showAcquirer ? `${title}, Acquirer: ${acquirerName}` : title}
+              title={titleLinked ? undefined : showAcquirer ? `${title}, Acquirer: ${acquirerName}` : title}
             >
-              {title}
+              <EntityName kind="company" name={title} agreement={agreementUuid} />
             </h1>
             {showAcquirer ? (
               <span
                 className="hidden min-w-0 shrink truncate text-sm text-muted-foreground lg:inline"
-                title={`Acquirer: ${acquirerName}`}
+                title={acquirerLinked ? undefined : `Acquirer: ${acquirerName}`}
               >
                 <span aria-hidden="true">←</span>
                 <span className="sr-only">Acquirer:</span>{" "}
-                {acquirerName}
+                <EntityName kind="company" name={acquirerName} agreement={agreementUuid} />
               </span>
             ) : null}
           </div>

@@ -5,6 +5,7 @@ import { Link, MemoryRouter, Route, Routes, useNavigate } from "react-router-dom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
+vi.mock("@/hooks/use-entities", () => ({ useEntityNames: () => ({ data: undefined }) }));
 vi.mock("@/components/StarButton", () => ({ StarButton: () => <span data-testid="star" /> }));
 const submitFlag = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ status: "authenticated" }) }));

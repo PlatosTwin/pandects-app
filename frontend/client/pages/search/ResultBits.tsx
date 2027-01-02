@@ -2,20 +2,37 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BadgeCheck, ChevronDown } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { EntityName, hasEntityLink } from "@/components/entity/EntityName";
+import { useEntityNames } from "@/hooks/use-entities";
 import { sourceMatches } from "@/lib/normalized-matches";
 import type { SavedSpan } from "./saved-passages";
 import { Highlight } from "./Highlight";
 
 /** "Target ← Acquirer", with the party role spelled out for screen readers. */
-export function Parties({ target, acquirer }: { target?: string | null; acquirer?: string | null }) {
+export function Parties({
+  target,
+  acquirer,
+  agreement,
+}: {
+  target?: string | null;
+  acquirer?: string | null;
+  agreement?: string;
+}) {
   const t = target?.trim() || "Unknown target";
   const a = acquirer?.trim() || "Unknown acquirer";
+  const { data: names } = useEntityNames();
+  // A native title would sit on top of a name's own tooltip.
+  const linked = hasEntityLink(names, "company", t, agreement) || hasEntityLink(names, "company", a, agreement);
   return (
-    <span className="min-w-0 max-w-full wrap-anywhere" title={`${t}, Acquirer: ${a}`}>
-      <span className="font-medium text-foreground">{t}</span>
+    <span className="min-w-0 max-w-full wrap-anywhere" title={linked ? undefined : `${t}, Acquirer: ${a}`}>
+      <span className="font-medium text-foreground">
+        <EntityName kind="company" name={t} agreement={agreement} />
+      </span>
       <span aria-hidden="true"> ←</span>
       <span className="sr-only">, Acquirer:</span>{" "}
-      <span>{a}</span>
+      <span>
+        <EntityName kind="company" name={a} agreement={agreement} />
+      </span>
     </span>
   );
 }

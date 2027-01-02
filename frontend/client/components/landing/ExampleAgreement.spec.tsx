@@ -15,6 +15,8 @@ import {
 } from "@/lib/example-agreement";
 import ExampleAgreement from "./ExampleAgreement";
 
+vi.mock("@/hooks/use-entities", () => ({ useEntityNames: () => ({ data: undefined }) }));
+
 const sectionTexts = textJson as unknown as Record<string, SectionText>;
 
 function renderExample() {
@@ -98,7 +100,7 @@ describe("example text helpers", () => {
 });
 
 describe("ExampleAgreement", () => {
-  it("shows the opening section and its quote without a request", () => {
+  it("shows the opening section and its quote without requesting its text", () => {
     const fetch = respond();
     vi.stubGlobal("fetch", fetch);
     renderExample();

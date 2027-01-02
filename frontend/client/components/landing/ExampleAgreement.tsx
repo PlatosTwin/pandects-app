@@ -2,12 +2,22 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { Link, useLocation, useNavigationType } from "react-router-dom";
 import { openingIndex, example, exampleHref } from "@/lib/example-agreement";
+import type { EntityKind } from "@shared/entities";
 import { SourcedValue } from "@/components/deal-sources/SourcedValue";
+import { EntityName } from "@/components/entity/EntityName";
 import exampleSources from "@/data/example-agreement-sources.json";
 import { sourcesFor } from "@/lib/deal-sources";
 import { ExampleQueries } from "./ExampleQueries";
 import { ExampleViewer } from "./ExampleViewer";
 import "./ExampleAgreement.css";
+
+/** The facts that name a company or law firm link to its profile. */
+const entityKinds: Record<string, EntityKind> = {
+  Target: "company",
+  Acquirer: "company",
+  "Target counsel": "firm",
+  "Acquirer counsel": "firm",
+};
 
 /** Each fact, with the API fields whose sources it shows. */
 const facts: [label: string, value: string, ...fields: string[]][] = [
@@ -51,7 +61,9 @@ export default function ExampleAgreement() {
               <div key={label}>
                 <dt>{label}</dt>
                 <dd>
-                  <SourcedValue label={label} sources={sourcesFor(exampleSources, fields)}>{value}</SourcedValue>
+                  <SourcedValue label={label} sources={sourcesFor(exampleSources, fields)}>
+                    {entityKinds[label] ? <EntityName kind={entityKinds[label]} name={value} agreement={example.agreementUuid} /> : value}
+                  </SourcedValue>
                 </dd>
               </div>
             ))}

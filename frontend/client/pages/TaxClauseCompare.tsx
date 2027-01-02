@@ -318,7 +318,7 @@ export default function TaxClauseCompare() {
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="flex min-w-0 items-baseline gap-2 text-base leading-snug text-muted-foreground">
                       <span className="shrink-0 text-sm tabular-nums">{c.year ?? "—"}</span>
-                      <Parties target={c.target} acquirer={c.acquirer} />
+                      <Parties target={c.target} acquirer={c.acquirer} agreement={c.agreement_uuid} />
                     </h3>
                     <Button
                       type="button"

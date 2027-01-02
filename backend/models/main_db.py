@@ -532,6 +532,43 @@ else:
 SECTION_TEXT_SEARCH_AVAILABLE = section_text_search_table is not None
 
 
+# Standard companies (etl/sql/migrations/20261229_company_entities.sql). Declared,
+# not reflected: a schema without them, such as one loaded from the public dump,
+# must still boot. Only the entity index reads them.
+company_table = Table(
+    "company",
+    metadata,
+    Column("company_id", Integer, primary_key=True),
+    Column("name", TEXT, nullable=False),
+    schema=_MAIN_SCHEMA_TOKEN,
+)
+agreement_company_table = Table(
+    "agreement_company",
+    metadata,
+    Column("agreement_uuid", CHAR(36), primary_key=True),
+    Column("side", TEXT, primary_key=True),
+    Column("position", Integer, primary_key=True),
+    Column("raw_name", TEXT, nullable=False),
+    Column("company_id", Integer, nullable=False),
+    schema=_MAIN_SCHEMA_TOKEN,
+)
+
+
+class Company(db.Model):
+    __table__ = company_table
+    company_id: ClassVar[Mapped[int]]
+    name: ClassVar[Mapped[str]]
+
+
+class AgreementCompany(db.Model):
+    __table__ = agreement_company_table
+    agreement_uuid: ClassVar[Mapped[str]]
+    side: ClassVar[Mapped[str]]
+    position: ClassVar[Mapped[int]]
+    raw_name: ClassVar[Mapped[str]]
+    company_id: ClassVar[Mapped[int]]
+
+
 class Sections(db.Model):
     __table__ = sections_table
     agreement_uuid: ClassVar[Mapped[str]]

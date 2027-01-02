@@ -1,6 +1,7 @@
 import { Link, useLocation } from "react-router-dom";
 import { FileSearch } from "lucide-react";
 import type { Agreement } from "@shared/agreement";
+import { EntityName } from "@/components/entity/EntityName";
 import { dealFacts } from "@/components/reader/deal-facts";
 import { ExternalLink } from "@/components/ui/external-link";
 import { buildLoginPathWithNext } from "@/lib/auth-next";
@@ -27,7 +28,7 @@ export function ReaderFacts({
     <div className="mb-5 flex flex-col gap-2 border-b border-border pb-5 empty:hidden print:hidden">
       {showAcquirer ? (
         <p className="wrap-anywhere text-sm text-muted-foreground lg:hidden">
-          Acquirer: {acquirerName}
+          Acquirer: <EntityName kind="company" name={acquirerName} agreement={agreement.agreement_uuid} />
         </p>
       ) : null}
       {facts.length > 0 || agreement.url ? (

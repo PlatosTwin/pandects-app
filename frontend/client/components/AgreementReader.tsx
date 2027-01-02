@@ -437,6 +437,7 @@ export function AgreementReader({
 
   const details = (
     <ReaderDetails
+      agreementUuid={agreementUuid}
       metadata={dealMetadata(agreement)}
       filingUrl={agreement.url ?? null}
       structureHref={

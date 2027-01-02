@@ -348,6 +348,15 @@ const DYNAMIC_ROUTES = [
     pageType: "WebPage",
     robots: NOINDEX_FOLLOW,
   }),
+  defineRoute({
+    pathname: "/intel/:kind/:slug",
+    pattern: /^\/intel\/[^/]+\/[^/]+$/,
+    title: "Company and Law Firm Intel | Pandects",
+    description: "Deals and totals for one company or law firm.",
+    pageType: "WebPage",
+    pageName: "Entity Intel",
+    robots: NOINDEX_FOLLOW,
+  }),
 ];
 
 const ROUTE_DEFINITION_BY_PATH = new Map(

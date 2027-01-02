@@ -1,6 +1,7 @@
 import { memo, type ReactNode } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
 import { ArrowDownToLine, ArrowRight, Braces, type LucideIcon, Plug } from "lucide-react";
+import { EntityName } from "@/components/entity/EntityName";
 import { Link } from "react-router-dom";
 import { DOCS_HOME_URL, DOCS_MCP_SETUP_URL } from "@/components/navigation-links";
 import { CodeBlock } from "@/components/ui/code-block";
@@ -130,7 +131,9 @@ export const ExampleQueries = memo(function ExampleQueries() {
                 <th scope="row">
                   <Link to={exampleHref(match.sectionUuid, match.agreementUuid)}>{match.target}</Link>
                 </th>
-                <td>{match.acquirer}</td>
+                <td>
+                  <EntityName kind="company" name={match.acquirer} agreement={match.agreementUuid} />
+                </td>
                 <td>${(match.price / 1e9).toFixed(1)}B</td>
                 <td>§{match.section}</td>
               </tr>

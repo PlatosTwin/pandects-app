@@ -13,6 +13,7 @@ import { createQueryClient } from "@/lib/query-client";
 import Search from "./Search";
 import TaxClauseCompare from "./TaxClauseCompare";
 
+vi.mock("@/hooks/use-entities", () => ({ useEntityNames: () => ({ data: undefined }) }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
 const session = vi.hoisted(() => ({
   user: null as string | null | undefined,

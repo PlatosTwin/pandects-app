@@ -1,0 +1,17 @@
+/* A linked company or law firm name. EntityName inlines it where a name is shown. */
+.entity-link {
+  border-radius: 4px;
+  text-decoration-line: underline;
+  text-decoration-color: hsl(var(--primary) / 0.4);
+  text-underline-offset: 4px;
+
+  &:hover {
+    color: hsl(var(--primary));
+    text-decoration-color: currentColor;
+  }
+
+  &:focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 1px;
+  }
+}

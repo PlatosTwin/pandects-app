@@ -540,6 +540,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/entity-names": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Company and law firm names that have a profile page */
+        get: operations["getEntityNames"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/entities/{kind}/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One company's or law firm's deals and totals */
+        get: operations["getEntityProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/filter-options": {
         parameters: {
             query?: never;
@@ -2175,6 +2209,74 @@ export interface components {
             ownership: components["schemas"]["AgreementTrendsOwnership"];
             industries: components["schemas"]["AgreementTrendsIndustries"];
         };
+        EntityNamesResponse: {
+            min_deals: number;
+            min_deals_with_large: number;
+            large_deal_value: number;
+            company_exceptions: {
+                [key: string]: string[];
+            };
+            /** @description Printed company name to profile slug. */
+            companies: {
+                [key: string]: string;
+            };
+            /** @description Printed law firm name to profile slug. */
+            firms: {
+                [key: string]: string;
+            };
+        };
+        EntityValue: {
+            reported_count: number;
+            total: number | null;
+            median: number | null;
+            largest: number | null;
+            largest_agreement_uuid: string | null;
+        };
+        EntityYear: {
+            year: number;
+            deals: number;
+            target: number;
+            acquirer: number;
+            reported_count: number;
+            reported_value: number;
+        };
+        EntityRanked: {
+            name: string;
+            slug: string | null;
+            deal_count: number;
+        };
+        EntityDeal: {
+            agreement_uuid: string;
+            year: number | null;
+            filing_date: string | null;
+            target: string;
+            acquirer: string;
+            value: number | null;
+            deal_type: string | null;
+            deal_status: string | null;
+            roles: ("target" | "acquirer")[];
+            target_counsel: string[];
+            acquirer_counsel: string[];
+        };
+        EntityProfileResponse: {
+            /** @enum {string} */
+            kind: "company" | "firm";
+            slug: string;
+            name: string;
+            printed_names: string[];
+            deal_count: number;
+            target_count: number;
+            acquirer_count: number;
+            value: components["schemas"]["EntityValue"];
+            years: components["schemas"]["EntityYear"][];
+            parties: components["schemas"]["EntityRanked"][];
+            party_count: number;
+            counsel: components["schemas"]["EntityRanked"][];
+            counsel_count: number;
+            opposing_counsel: components["schemas"]["EntityRanked"][];
+            opposing_counsel_count: number;
+            deals: components["schemas"]["EntityDeal"][];
+        };
         FilterOptionsResponse: {
             /** @description Distinct target names. */
             targets?: string[];
@@ -3612,6 +3714,58 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AgreementTrendsResponse"];
                 };
+            };
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    getEntityNames: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityNamesResponse"];
+                };
+            };
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    getEntityProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityProfileResponse"];
+                };
+            };
+            /** @description No profile for this name. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["DEFAULT_ERROR"];
         };

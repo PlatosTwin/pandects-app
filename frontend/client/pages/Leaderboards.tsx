@@ -4,6 +4,7 @@ import { LazyPart } from "@/components/LazyPart";
 import { PageShell } from "@/components/PageShell";
 import { ChartDataTable } from "@/components/ChartDataTable";
 import { ChartPanel } from "@/components/ChartPanel";
+import { EntityName } from "@/components/entity/EntityName";
 import { PublishedFiguresNote, SlowFiguresNote } from "@/components/PublishedFiguresNote";
 import { EmptyState, ErrorState } from "@/components/StateMessage";
 import { Eyebrow } from "@/components/ui/eyebrow";
@@ -246,7 +247,9 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
                   <TableCell className="text-right text-muted-foreground">
                     {index + 1}
                   </TableCell>
-                  <TableCell className="font-medium [overflow-wrap:anywhere]">{row.counsel}</TableCell>
+                  <TableCell className="font-medium [overflow-wrap:anywhere]">
+                    <EntityName kind="firm" name={row.counsel} />
+                  </TableCell>
                   <TableCell className={metric === "deal_count" ? "text-right font-semibold text-primary" : "text-right"}>
                     {formatCount(row.deal_count)}
                   </TableCell>

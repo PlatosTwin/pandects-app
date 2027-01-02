@@ -245,7 +245,7 @@ function DealLine({ result }: { result: SearchResult }) {
       <span className="shrink-0 tabular-nums">{result.year}</span>
       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
         <MetaLine items={[
-          <Parties target={result.target} acquirer={result.acquirer} />,
+          <Parties target={result.target} acquirer={result.acquirer} agreement={result.agreement_uuid} />,
           deal.transaction_price_total != null ? (
             <span className="tabular-nums">{formatCompactCurrencyValue(deal.transaction_price_total)}</span>
           ) : null,

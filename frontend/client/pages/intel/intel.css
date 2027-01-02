@@ -1,0 +1,96 @@
+/*
+ * The intel page's own layout. It lives here, outside the utility classes, so
+ * it loads with the page and leaves the entry stylesheet alone.
+ */
+
+.intel-stack {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(1.5rem, 2.6vw, 2rem);
+}
+
+.intel-figures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 1.25rem;
+
+  /* The fifth figure closes the two-column grid. */
+  > :last-child { grid-column: span 2; }
+
+  @media (width >= 48rem) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    > :last-child { grid-column: auto; }
+  }
+
+  @media (width >= 64rem) {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.intel-figure-value {
+  margin-block: 0.25rem;
+  font-size: clamp(1.5rem, 2.4vw, 2.125rem);
+  font-weight: 540;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.045em;
+  line-height: 1.2;
+}
+
+.intel-rankings {
+  /* The grid reaches into the gutter as one, so its panels keep their gap. */
+  --rankings-bleed: clamp(10px, 2.6vw, 24px);
+  display: grid;
+  gap: 1.5rem;
+  margin-inline: calc(-1 * var(--rankings-bleed));
+
+  > .chart-panel { margin-inline: 0; }
+
+  @media (width >= 48rem) {
+    grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+  }
+}
+
+.intel-bar {
+  height: 4px;
+  margin-top: 0.25rem;
+  border-radius: 2px;
+  background: hsl(var(--muted));
+
+  > div {
+    height: 100%;
+    border-radius: 2px;
+    background: hsl(var(--primary) / 0.5);
+  }
+}
+
+.intel-table {
+  width: 100%;
+  table-layout: fixed;
+  text-align: left;
+
+  th {
+    padding: 0.5rem;
+    font-weight: 500;
+  }
+
+  td {
+    padding: 0.625rem 0.5rem;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+
+  .intel-year { width: 4.5rem; }
+  .intel-value { width: 7rem; text-align: right; white-space: nowrap; }
+  .intel-role { width: 6.5rem; }
+  .intel-open { width: 3rem; }
+  td.intel-open { padding-block: 0.25rem; }
+
+  .intel-counsel {
+    display: none;
+    width: 24%;
+
+    @media (width >= 64rem) {
+      display: table-cell;
+    }
+  }
+}

@@ -348,6 +348,87 @@ class PageViewRequestSchema(Schema):
     )
 
 
+# ── /v1/entity-names and /v1/entities/{kind}/{slug} ───────────────────────
+class EntityNamesResponseSchema(Schema):
+    min_deals = fields.Int(required=True)
+    min_deals_with_large = fields.Int(required=True)
+    large_deal_value = fields.Float(required=True)
+    # Agreement uuid -> the printed names that do not mean the linked company there.
+    company_exceptions = fields.Dict(
+        keys=fields.String(), values=fields.List(fields.String()), required=True
+    )
+    companies = fields.Dict(
+        keys=fields.Str(),
+        values=fields.Str(),
+        required=True,
+        metadata={"description": "Printed company name to profile slug."},
+    )
+    firms = fields.Dict(
+        keys=fields.Str(),
+        values=fields.Str(),
+        required=True,
+        metadata={"description": "Printed law firm name to profile slug."},
+    )
+
+
+class EntityValueSchema(Schema):
+    reported_count = fields.Int(required=True)
+    total = fields.Float(required=True, allow_none=True)
+    median = fields.Float(required=True, allow_none=True)
+    largest = fields.Float(required=True, allow_none=True)
+    largest_agreement_uuid = fields.Str(required=True, allow_none=True)
+
+
+class EntityYearSchema(Schema):
+    year = fields.Int(required=True)
+    deals = fields.Int(required=True)
+    target = fields.Int(required=True)
+    acquirer = fields.Int(required=True)
+    reported_count = fields.Int(required=True)
+    reported_value = fields.Float(required=True)
+
+
+class EntityRankedSchema(Schema):
+    name = fields.Str(required=True)
+    slug = fields.Str(required=True, allow_none=True)
+    deal_count = fields.Int(required=True)
+
+
+class EntityDealSchema(Schema):
+    agreement_uuid = fields.Str(required=True)
+    year = fields.Int(required=True, allow_none=True)
+    filing_date = fields.Str(required=True, allow_none=True)
+    target = fields.Str(required=True)
+    acquirer = fields.Str(required=True)
+    value = fields.Float(required=True, allow_none=True)
+    deal_type = fields.Str(required=True, allow_none=True)
+    deal_status = fields.Str(required=True, allow_none=True)
+    roles = fields.List(
+        fields.Str(validate=validate.OneOf(("target", "acquirer"))), required=True
+    )
+    target_counsel = fields.List(fields.Str(), required=True)
+    acquirer_counsel = fields.List(fields.Str(), required=True)
+
+
+class EntityProfileResponseSchema(Schema):
+    kind = fields.Str(required=True, validate=validate.OneOf(("company", "firm")))
+    slug = fields.Str(required=True)
+    name = fields.Str(required=True)
+    printed_names = fields.List(fields.Str(), required=True)
+    deal_count = fields.Int(required=True)
+    target_count = fields.Int(required=True)
+    acquirer_count = fields.Int(required=True)
+    value = fields.Nested(EntityValueSchema, required=True)
+    years = fields.List(fields.Nested(EntityYearSchema), required=True)
+    parties = fields.List(fields.Nested(EntityRankedSchema), required=True)
+    party_count = fields.Int(required=True)
+    counsel = fields.List(fields.Nested(EntityRankedSchema), required=True)
+    counsel_count = fields.Int(required=True)
+    opposing_counsel = fields.List(fields.Nested(EntityRankedSchema), required=True)
+    opposing_counsel_count = fields.Int(required=True)
+    deals = fields.List(fields.Nested(EntityDealSchema), required=True)
+
+
 _DATA_TAG = "ui-data"
 
 DATA_OPERATIONS: tuple[UiOperation, ...] = (
@@ -417,6 +498,23 @@ DATA_OPERATIONS: tuple[UiOperation, ...] = (
         tag=_DATA_TAG,
         summary="Ownership and industry trends",
         response=AgreementTrendsResponseSchema,
+    ),
+    UiOperation(
+        path="/v1/entity-names",
+        method="get",
+        operation_id="getEntityNames",
+        tag=_DATA_TAG,
+        summary="Company and law firm names that have a profile page",
+        response=EntityNamesResponseSchema,
+    ),
+    UiOperation(
+        path="/v1/entities/{kind}/{slug}",
+        method="get",
+        operation_id="getEntityProfile",
+        tag=_DATA_TAG,
+        summary="One company's or law firm's deals and totals",
+        response=EntityProfileResponseSchema,
+        extra_responses={404: ("No profile for this name.", None)},
     ),
     UiOperation(
         path="/v1/filter-options",

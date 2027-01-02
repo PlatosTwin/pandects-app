@@ -4,6 +4,7 @@ import { ResponsiveContainer } from "recharts";
 import { afterEach, expect, it, vi } from "vitest";
 import Leaderboards from "./Leaderboards";
 
+vi.mock("@/hooks/use-entities", () => ({ useEntityNames: () => ({ data: undefined }) }));
 vi.mock("@/hooks/use-insights", () => ({
   useCounselLeaderboards: () => {
     const firms = (counts: number[], values: number[]) => counts.map((count, i) => {

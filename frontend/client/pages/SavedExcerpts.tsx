@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ArrowRight, Search } from "lucide-react";
 import { useMemo, useState } from "react";
+import { EntityName } from "@/components/entity/EntityName";
 import { Link } from "react-router-dom";
 
 import { ErrorState } from "@/components/StateMessage";
@@ -188,8 +189,12 @@ function Parties({ row }: { row: ExcerptRow }) {
     <span className="flex items-baseline gap-2 text-sm font-normal text-muted-foreground">
       <span className="shrink-0 tabular-nums empty:hidden sm:w-16 sm:empty:block">{row.year}</span>
       <span>
-        <strong className="font-medium text-foreground">{row.target || row.acquirer || row.source}</strong>
-        {row.target && row.acquirer && <> ← {row.acquirer}</>}
+        <strong className="font-medium text-foreground">
+          {row.target || row.acquirer
+            ? <EntityName kind="company" name={row.target || row.acquirer || ""} agreement={row.fav.agreement_uuid ?? undefined} />
+            : row.source}
+        </strong>
+        {row.target && row.acquirer && <> ← <EntityName kind="company" name={row.acquirer} agreement={row.fav.agreement_uuid ?? undefined} /></>}
       </span>
     </span>
   );
