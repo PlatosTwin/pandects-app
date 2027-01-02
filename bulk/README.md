@@ -209,10 +209,18 @@ A `200` means that anyone can download the backups. To block them, add a WAF
 custom rule with the action Block to the `pandects.org` zone in Cloudflare:
 
 ```text
-(http.host eq "bulk.pandects.org" and starts_with(http.request.uri.path, "/logical_backups/"))
+(http.host eq "bulk.pandects.org" and http.request.uri.path contains "logical_backups")
 ```
 
-Then run the check again. Also keep the bucket's `r2.dev` URL disabled, because
+The rule matches the name without a slash, because Cloudflare does not decode
+`%2F` in the path and R2 may. No public file has that name in its path. Then run
+the check again, and also with the slash encoded. Neither may answer `200`:
+
+```bash
+curl -sI https://bulk.pandects.org/logical_backups%2Flatest.json
+```
+
+Also keep the bucket's `r2.dev` URL disabled, because
 the rule does not cover it. The push and the restore are not affected: both use
 the S3 endpoint with the R2 keys.
 
