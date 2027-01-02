@@ -37,6 +37,7 @@ from backend.services.text_search_plans import (
     build_section_text_candidate_expression,
     build_section_text_phrase_expression,
     fetch_with_text_plan_race,
+    has_short_date_range,
     is_text_plan_exhausted_error,
     text_plan_cache_key,
     text_query_too_expensive_message,
@@ -629,6 +630,8 @@ def _search_agreements_by_text(
             offset=offset,
             limit=page_size + 1,
             frequency=frequency,
+            bounded_scan=lambda: parsed_args["sort_by"] == "year"
+            and has_short_date_range(deps.db, latest=deps.LatestSectionsSearch, parsed_args=parsed_args),
         )
         known_total_only = (
             served_by is scan_query and count_mode == "auto" and frequency() != FEW_CANDIDATES

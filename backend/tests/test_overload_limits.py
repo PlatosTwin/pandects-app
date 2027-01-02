@@ -5,6 +5,7 @@ from __future__ import annotations
 import socket
 import time
 import unittest
+from collections.abc import Callable
 from datetime import timedelta
 from threading import Barrier, Event, Thread
 from types import SimpleNamespace
@@ -29,7 +30,7 @@ from backend.routes import telemetry
 from backend.routes.auth import mcp_oauth
 from backend.schemas.tax_clauses import TaxClausesArgsSchema
 from backend.services import dumps, sections_service, side_effects, usage_buffer
-from backend.services.tax_clauses_service import run_tax_clauses
+from backend.services.tax_clauses_service import _ClauseCounts, run_tax_clauses
 from backend.services.usage_events import UNMATCHED_ROUTE, build_usage_event
 from backend.tests.support.app_case import AuthDbTestCase
 from backend.tests.test_fulltext_slots import _FakeEngine
@@ -304,17 +305,40 @@ class SortLimitTests(AuthDbTestCase):
         super().setUp()
         self.addCleanup(fulltext_slots.slow_searches.reset)
 
-    def test_only_an_order_without_an_index_takes_the_sort_slot(self) -> None:
-        for sort_by, names in (("year", 0), ("target", 1), ("acquirer", 1)):
-            query = _chained_query()
-            query.all.return_value = []
-            deps = _service_deps(query)
-            engine: Any = _FakeEngine(set())
-            engine.url = "mariadb://db.invalid/pdx"
-            deps.db.engine = engine
-            _ = sections_service.run_sections(deps, ctx=_CTX, parsed_args=_parsed_args(sort_by=sort_by))
-            self.assertEqual(len(engine.conns), names)
-            query.execution_options.assert_any_call(max_statement_time=20)
+    def test_only_a_section_page_without_an_index_takes_a_slot(self) -> None:
+        deals: dict[str, object] = {"deal_type": ["merger"]}
+        for args, names in (
+            ({}, 0), ({"sort_by": "target"}, 1), ({"sort_by": "acquirer"}, 1),
+            # The date index serves the order by year, at any depth, unless the search has a deal filter.
+            ({"page": 1001}, 0), ({**deals, "page": 100}, 0), ({**deals, "page": 101}, 1),
+            ({**deals, "page": 101, "agreement_uuid": "a1"}, 0),
+        ):
+            with self.subTest(args=args):
+                query = _chained_query()
+                query.all.return_value = []
+                deps = _service_deps(query)
+                engine: Any = _FakeEngine(set())
+                engine.url = "mariadb://db.invalid/pdx"
+                deps.db.engine = engine
+                with patch.object(sections_service, "known_release_counts", return_value=None):
+                    _ = sections_service.run_sections(deps, ctx=_CTX, parsed_args=_parsed_args(page_size=10, **args))
+                self.assertEqual(len(engine.conns), names)
+                query.execution_options.assert_any_call(max_statement_time=20)
+
+    def test_a_limited_search_looks_up_hidden_agreements_in_its_slot(self) -> None:
+        for args in ({"text_query": "escrow"}, {"sort_by": "target"}):
+            with self.subTest(args=args):
+                deps = _service_deps(_chained_query())
+                deps.db.engine = _FakeEngine(set())
+                held: list[int] = []
+
+                def hidden(*_args: object, held: list[int] = held, engine: Any = deps.db.engine) -> tuple[str, ...]:
+                    held.append(len(engine.held))
+                    return ()
+
+                with patch.object(sections_service, "excluded_agreement_uuids", side_effect=hidden):
+                    _ = sections_service.run_sections(deps, ctx=_CTX, parsed_args=_parsed_args(**args))
+                self.assertEqual(held[0], 1)
 
     def test_a_busy_sort_says_so(self) -> None:
         engine = _FakeEngine({"pandects:default:sort:0"})
@@ -323,29 +347,65 @@ class SortLimitTests(AuthDbTestCase):
                 with fulltext_slots.sort_slot(engine):
                     self.fail("sorted beside another sort")
             self.assertEqual(caught.exception.description, fulltext_slots.SORT_BUSY_MESSAGE)
-            with fulltext_slots.fulltext_slot(engine):
-                pass
+            for other in (fulltext_slots.fulltext_slot, fulltext_slots.deep_page_slot):
+                with other(engine):
+                    pass
 
-    def test_a_slow_page_of_tax_clauses_says_how_to_get_one(self) -> None:
-        args: Any = TaxClausesArgsSchema().load({"sort_by": "target", "page": "100000"})
-        query = MagicMock()
-        for name in ("join", "filter", "order_by", "offset", "limit", "execution_options"):
+    def test_pages_far_back_wait_only_for_each_other(self) -> None:
+        engine = _FakeEngine(set())
+        with patch.object(fulltext_slots, "FULLTEXT_SLOT_WAIT_SECONDS", 0), fulltext_slots.deep_page_slot(engine):
+            with self.assertRaises(fulltext_slots.FulltextSearchBusy) as caught:
+                with fulltext_slots.deep_page_slot(engine):
+                    self.fail("read two pages far back at once")
+            self.assertNotIn("year", caught.exception.description)
+            for other in (fulltext_slots.fulltext_slot, fulltext_slots.sort_slot):
+                with other(engine):
+                    pass
+
+    @staticmethod
+    def _search_tax_clauses(args: dict[str, object], query: Any, count: Callable[[_FakeEngine], Any]) -> None:
+        """Run the search on ``query``. ``count`` stands in for the totals after the page."""
+        for name in ("join", "filter", "order_by", "offset", "limit", "execution_options", "correlate"):
             getattr(query, name).return_value = query
-        query.all.side_effect = _statement_timeout()
         deps = MagicMock()
         deps.db.session.query.return_value = query
         deps.db.engine = _FakeEngine(set())
+        service = "backend.services.tax_clauses_service"
         with (
-            patch("backend.services.tax_clauses_service.apply_agreement_filters", return_value=query),
-            patch("backend.services.tax_clauses_service.clause_section_join_condition"),
-            patch("backend.services.tax_clauses_service.and_"),
-            patch("backend.services.tax_clauses_service.agreement_is_public_eligible_expr"),
-            patch("backend.services.tax_clauses_service.asc"),
-            patch("backend.services.tax_clauses_service.desc"),
-            self.assertRaises(ValidationError),
+            patch(f"{service}.apply_agreement_filters", return_value=query),
+            patch(f"{service}.clause_section_join_condition"),
+            patch(f"{service}.and_"),
+            patch(f"{service}.agreement_is_public_eligible_expr"),
+            patch(f"{service}.asc"),
+            patch(f"{service}.desc"),
+            patch(f"{service}._count_clauses", side_effect=lambda *_args, **_kwargs: count(deps.db.engine)),
         ):
-            _ = run_tax_clauses(deps, ctx=_CTX, parsed_args=args)
-        self.assertEqual(len(deps.db.engine.conns), 1)
+            parsed: Any = TaxClausesArgsSchema().load(args)
+            _ = run_tax_clauses(deps, ctx=_CTX, parsed_args=parsed)
+
+    def test_a_tax_clause_page_far_back_is_counted_in_the_slot(self) -> None:
+        # Below 1,000 rows, a page reads only the first agreements.
+        for args, slots in (
+            ({"page": 99}, 0), ({"page": 100}, 1), ({"page": 100, "agreement_uuid": "a1"}, 0),
+            ({"page": 1, "sort_by": "target"}, 1),
+        ):
+            with self.subTest(args=args):
+                query, held = MagicMock(), []
+                query.all.return_value = []
+
+                def count(engine: _FakeEngine) -> _ClauseCounts:
+                    held.append(len(engine.held))
+                    return _ClauseCounts(0, False, "query_count", None)
+
+                self._search_tax_clauses({"page_size": 10, **args}, query, count)
+                self.assertEqual(held, [slots])
+
+    def test_a_slow_page_of_tax_clauses_says_how_to_get_one(self) -> None:
+        query = MagicMock()
+        query.all.side_effect = _statement_timeout()
+        with self.assertRaises(ValidationError) as caught:
+            self._search_tax_clauses({"sort_by": "target", "page": "100000"}, query, self.fail)
+        self.assertIn("ask for an earlier page", str(caught.exception))
 
     def test_one_more_search_waits_for_its_place(self) -> None:
         running, finish, done = Barrier(3), Event(), Event()

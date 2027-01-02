@@ -50,6 +50,8 @@ The API limits the number of requests per minute. Without a key, the limit is fo
 
 Above a limit, the API answers `429`. The `Retry-After` header gives the number of whole seconds to wait. The limits can change, and each server process counts its own requests, so you can sometimes send more. Do not rely on a fixed number: when you get a `429`, wait and try again.
 
+The server runs each kind of slow search one at a time. These are keyword searches, searches for sections or tax clauses in the order of target or acquirer, and pages from about row 1,000 of a filtered section search or of any tax clause search. If you send several at once, some get a `503` with `Retry-After`. Ask for the pages of a long result one after another. For a whole result, the [bulk data](https://pandects.org/bulk-data) is faster.
+
 ## Response conventions
 
 - `200`: request succeeded

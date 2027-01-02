@@ -32,6 +32,7 @@ from backend.services.taxonomy_service import (
 )
 from backend.services.tax_clauses_service import (
     TaxClausesServiceDeps,
+    labeled_agreement_count,
     record_has_clause_labels,
     run_tax_clauses,
     tax_clause_count,
@@ -106,6 +107,15 @@ def _search_tax_clauses(
             "Clauses inside representations and warranties are left out. "
             "Set include_rep_warranty to true to include them."
         )
+    if parsed_args["count_mode"] == "exact":
+        if "total_agreement_count" not in response:
+            value_notes.append(
+                "The count of agreements timed out, so total_agreement_count is missing. "
+                "Add a filter such as a year to get it."
+            )
+        # A filter on one record has no share of agreements to report.
+        if tax_standard_ids and not (parsed_args["section_uuid"] or parsed_args["clause_uuid"]):
+            response["labeled_agreement_count"] = labeled_agreement_count(deps, parsed_args)
     if value_notes:
         interpretation = interpretation or {"notes": []}
         cast(list[str], interpretation["notes"]).extend(value_notes)

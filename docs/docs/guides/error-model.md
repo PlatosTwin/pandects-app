@@ -34,7 +34,7 @@ Error responses from the public data endpoints include an `error` code and a `me
 | `422` | `validation_error` | At least one query or path parameter failed validation. `message` names the field. |
 | `429` | `rate_limited` | Too many requests. Wait for the `Retry-After` header (seconds) before retrying. See [Request limits](./getting-started.md#request-limits). |
 | `500` | `internal_error` | Unexpected server error. |
-| `503` | `service_unavailable` | A backing service (usually the database) is temporarily unavailable. |
+| `503` | `service_unavailable` | A backing service (usually the database) is temporarily unavailable, or too many slow searches run at once. See [Request limits](./getting-started.md#request-limits). |
 
 Any other status uses the snake_case form of its HTTP reason phrase (for example `410` is `gone`).
 

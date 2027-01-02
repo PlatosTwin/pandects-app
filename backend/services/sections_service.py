@@ -13,7 +13,7 @@ from sqlalchemy.exc import DatabaseError
 from werkzeug.exceptions import ServiceUnavailable
 
 from backend.core.caching import ttl_cached
-from backend.core.fulltext_slots import fulltext_slot, sort_slot
+from backend.core.fulltext_slots import deep_page_slot, fulltext_slot, sort_slot
 from backend.core.pagination import clamp_page_size, search_max_page_size
 from backend.services.filtering import (
     apply_agreement_filters,
@@ -39,6 +39,7 @@ from backend.services.text_search_plans import (
     build_section_text_candidate_expression,
     build_section_text_phrase_expression,
     fetch_with_text_plan_race,
+    has_short_date_range,
     page_too_slow_message,
     is_text_plan_exhausted_error,
     text_plan_cache_key,
@@ -77,6 +78,8 @@ _INELIGIBLE_UUIDS_TTL_SECONDS = 600
 _SECTIONS_PER_AGREEMENT = "sections_per_agreement"
 # A type with 134 sections read fewer pages sorted, and one with 870 read four times more.
 _FEW_SECTIONS = 300
+# A page this far back reads the section counts of thousands of agreements.
+_DEEP_PAGE_OFFSET = 1000
 
 
 class SectionIndexUnavailable(ServiceUnavailable):
@@ -664,8 +667,7 @@ def _section_total_count(
     if not has_next and (page == 1 or item_count > 0):
         return page_end, False, "query_count"
 
-    # A true total cannot be smaller than the matches this page shows.
-    if release_total is not None and (release_total >= page_end or item_count == 0):
+    if release_total is not None:
         return release_total, False, "query_count"
     if count_mode == "auto":
         cached_total = known_exact_count(count_cache_key)
@@ -844,6 +846,13 @@ def _select_section_page(
             match_mode=parsed_args["text_match_mode"],
         )
 
+    def short_date_range() -> bool:
+        return (
+            queries.phrase_mode
+            and parsed_args["sort_by"] == "year"
+            and has_short_date_range(deps.db, latest=deps.LatestSectionsSearch, parsed_args=parsed_args)
+        )
+
     countable = True
     if queries.alternate_query is not None:
         page_rows, served_by = fetch_with_text_plan_race(
@@ -853,6 +862,7 @@ def _select_section_page(
             filtered_terms=queries.filtered_terms,
             frequency=None if queries.filtered_terms else frequency,
             short_scan=parsed_args["text_match_mode"] != "phrase",
+            bounded_scan=short_date_range,
             # The filtered term plan reads every match for its total in any order.
             cache_key=text_plan_cache_key(
                 count_cache_key, sort_by=parsed_args["sort_by"], sort_direction=parsed_args["sort_direction"]
@@ -879,6 +889,10 @@ def _select_section_page(
     if has_next or page > 1:
         release_total, release_agreements = _totals_from_release_counts(deps, queries, parsed_args)
     item_rows = page_rows[:page_size]
+    # A true total cannot be smaller than the matches this page shows. The counts are then
+    # from another release, and so is their number of agreements.
+    if release_total is not None and item_rows and release_total < offset + len(item_rows):
+        release_total = release_agreements = None
     matched_total = row_mapping_as_dict(item_rows[0]).get("matched_total") if item_rows else None
     if isinstance(matched_total, int):
         # Another sort order, or a page past the end, can come from a plan without it.
@@ -927,16 +941,20 @@ def run_sections(
     )
 
     text_active = bool((parsed_args["text_query"] or "").strip())
-    if text_active:
-        slot = fulltext_slot(deps.db.engine)
-    elif parsed_args["sort_by"] != "year":
-        slot = sort_slot(deps.db.engine)
-    else:
-        slot = nullcontext()
-    # Release the shared slot before loading XML, which does not run MATCH.
     try:
-        with slot:
+        queries = None
+        if text_active:
+            slot = fulltext_slot(deps.db.engine)
+        elif parsed_args["sort_by"] != "year":
+            slot = sort_slot(deps.db.engine)
+        else:
             queries = _section_id_query(deps, parsed_args=parsed_args)
+            deep = queries.agreement_first and (page - 1) * page_size >= _DEEP_PAGE_OFFSET
+            slot = deep_page_slot(deps.db.engine) if deep else nullcontext()
+        # Release the shared slot before loading XML, which does not run MATCH.
+        with slot:
+            # This can look up the hidden agreements, which is slow after a restart.
+            queries = queries or _section_id_query(deps, parsed_args=parsed_args)
             selected = _select_section_page(
                 deps, queries=queries, parsed_args=parsed_args, page=page, page_size=page_size
             )
@@ -947,7 +965,8 @@ def run_sections(
         if not (text_active and is_text_plan_exhausted_error(exc)):
             raise
         deps.db.session.rollback()
-        raise ValidationError({"text_query": [text_query_too_expensive_message(parsed_args["text_match_mode"])]}) from exc
+        message = text_query_too_expensive_message(parsed_args["text_match_mode"], for_sections=True)
+        raise ValidationError({"text_query": [message]}) from exc
 
     section_uuids = [
         section_id

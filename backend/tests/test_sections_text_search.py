@@ -22,6 +22,7 @@ from sqlalchemy.orm import Query, Session
 from backend.core.config import bounded_statement, configure_auth_bind, configure_main_db
 from backend.core.deps import SectionsServiceDeps
 from backend.models.main_db import Agreements, LatestSectionsSearch, SectionTextSearch
+from backend.services import text_search_plans
 from backend.services.search_counts import build_search_count_cache_key, remember_exact_count, search_count_store
 from backend.services.sections_service import run_sections
 from backend.services.text_search_plans import (
@@ -32,6 +33,7 @@ from backend.services.text_search_plans import (
     TEXT_PLAN_FULLTEXT,
     TOO_MANY_CANDIDATES,
     _CANDIDATE_LIMIT,
+    _TEXT_PLAN_BOUNDED_SCAN_SECONDS,
     _TEXT_PLAN_CACHE_MAX_KEYS,
     _TEXT_PLAN_COLD_RETRY_SECONDS,
     _TEXT_PLAN_SHORT_ATTEMPT_SECONDS,
@@ -939,7 +941,7 @@ class StatementTimeoutTests(unittest.TestCase):
 
         self.assertEqual(
             caught.exception.messages,
-            {"text_query": [text_query_too_expensive_message("phrase")]},
+            {"text_query": [text_query_too_expensive_message("phrase", for_sections=True)]},
         )
         # A phrase search races both plans, so a query that times out under each
         # one rolls back per aborted attempt before the error surfaces.
@@ -1217,6 +1219,101 @@ class PhrasePlanRaceTests(unittest.TestCase):
         self.assertEqual(query.all.call_count, 2)
         deps.db.session.rollback.assert_called_once()
 
+    def _race_budgets(self, sections_in_range: object, **args: object) -> list[float]:
+        """The time limits of a phrase search by common words that no plan answers."""
+        reset_text_plan_cache()
+        query = _chained_query()
+        query.all.side_effect = [_statement_timeout(), _statement_timeout()]
+        query.scalar.side_effect = [sections_in_range]
+        with (
+            patch("backend.services.sections_service.word_frequency", return_value=MANY_CANDIDATES),
+            self.assertRaises(ValidationError),
+        ):
+            _ = run_sections(
+                _service_deps(query),
+                ctx=cast(Any, _CTX),
+                parsed_args=_parsed_args(text_query="fiduciary out", text_match_mode="phrase", **args),
+            )
+        # The first calls build both plans. The race then sets the time of each try.
+        return [round(call.kwargs["max_statement_time"]) for call in query.execution_options.call_args_list[-2:]]
+
+    def test_only_a_short_date_range_gives_the_date_ordered_plan_the_larger_share(self) -> None:
+        limit = text_search_plans._BOUNDED_SCAN_SECTIONS
+        # The mock answers at once, so only the limit of one statement applies to the second try.
+        usual = [_TEXT_PLAN_SHORT_ATTEMPT_SECONDS, TEXT_SEARCH_MAX_STATEMENT_SECONDS]
+        for args in ({"year": [2000]}, {"filed_after": "2024-01-01", "filed_before": "2024-02-01"}):
+            with self.subTest(args=args):
+                self.assertEqual(self._race_budgets(limit, **args)[0], _TEXT_PLAN_BOUNDED_SCAN_SECONDS)
+        for args in ({"year_min": 2001}, {"year": [2024]}, {"filed_before": "2024-01-01"}):
+            with self.subTest(args=args):
+                self.assertEqual(self._race_budgets(limit + 1, **args), usual)
+                self.assertEqual(self._race_budgets(_statement_timeout(), **args), usual)
+        for args in ({}, {"deal_type": ["merger"]}, {"year": [2000], "sort_by": "target"}):
+            with self.subTest(args=args):
+                self.assertEqual(self._race_budgets(AssertionError("counted the range"), **args), usual)
+
+    def test_the_count_of_a_date_range_stops_at_the_limit_and_reads_only_the_date_index(self) -> None:
+        statements: list[Any] = []
+
+        def scalar(query: Any) -> int:
+            statements.append(query)
+            return 3
+
+        with patch.object(Query, "scalar", scalar):
+            short = text_search_plans.has_short_date_range(
+                SimpleNamespace(session=Session(create_engine("sqlite://"))),
+                latest=LatestSectionsSearch,
+                parsed_args=_parsed_args(year=[2020], filed_after="2020-02-01", deal_type=["merger"]),
+            )
+        self.assertTrue(short)
+        (query,) = statements
+        sql = " ".join(
+            str(query.statement.compile(dialect=mysql.dialect(), compile_kwargs={"literal_binds": True})).split()
+        )
+        self.assertRegex(
+            sql,
+            r"^SELECT count\(\*\) AS \w+ FROM \(SELECT 1 AS found FROM \S*latest_sections_search "
+            r"WHERE \S+filing_date >= '2020-01-01' AND \S+filing_date < '2021-01-01' AND \S+filing_date >= '2020-02-01' "
+            rf"LIMIT {text_search_plans._BOUNDED_SCAN_SECTIONS + 1}\) AS",
+        )
+        self.assertEqual(query.get_execution_options()["max_statement_time"], 2)
+
+    def test_a_long_scan_leaves_the_full_text_plan_the_rest_of_the_race(self) -> None:
+        clock = [1000.0]
+        query = _chained_query()
+
+        def time_out() -> list[object]:
+            clock[0] += query.execution_options.call_args.kwargs["max_statement_time"]
+            raise _statement_timeout()
+
+        query.all.side_effect = time_out
+        with (
+            patch(f"{text_search_plans.__name__}.time", SimpleNamespace(monotonic=lambda: clock[0])),
+            self.assertRaises(DatabaseError),
+        ):
+            _ = fetch_with_text_plan_race(
+                MagicMock(), fulltext_query=query, date_scan_query=query, cache_key=None, offset=0, limit=11,
+                frequency=lambda: MANY_CANDIDATES, bounded_scan=lambda: True,
+            )
+        self.assertEqual(clock[0] - 1000, text_search_plans._TEXT_PLAN_RACE_SECONDS)
+
+    def test_a_page_that_ran_out_of_time_can_be_tried_again(self) -> None:
+        # The failed try left pages in memory, so the same search often works at once.
+        query = _chained_query()
+        query.all.side_effect = [_statement_timeout(), _statement_timeout(), _statement_timeout(), []]
+
+        def search() -> None:
+            with patch("backend.services.sections_service.word_frequency", return_value=MANY_CANDIDATES):
+                _ = run_sections(
+                    _service_deps(query), ctx=cast(Any, _CTX),
+                    parsed_args=_parsed_args(text_query="fiduciary out", text_match_mode="phrase"),
+                )
+
+        with self.assertRaises(ValidationError):
+            search()
+        search()
+        self.assertEqual(query.all.call_count, 4)
+
     def test_cold_cache_retry_that_still_fails_is_a_client_error(self) -> None:
         query = _chained_query()
         query.all.side_effect = [_statement_timeout(), _fts_out_of_memory(), _statement_timeout()]
@@ -1232,7 +1329,7 @@ class PhrasePlanRaceTests(unittest.TestCase):
             )
 
         self.assertEqual(
-            caught.exception.messages, {"text_query": [text_query_too_expensive_message("phrase")]}
+            caught.exception.messages, {"text_query": [text_query_too_expensive_message("phrase", for_sections=True)]}
         )
         self.assertEqual(query.all.call_count, 3)
 
@@ -1444,7 +1541,7 @@ class SortPlanTests(unittest.TestCase):
     def test_both_plans_failing_is_the_documented_422(self) -> None:
         with self.assertRaises(ValidationError) as caught:
             _ = self._search(sort_by="target", scan=_statement_timeout(), fulltext=_statement_timeout())
-        self.assertEqual(caught.exception.messages, {"text_query": [text_query_too_expensive_message("phrase")]})
+        self.assertEqual(caught.exception.messages, {"text_query": [text_query_too_expensive_message("phrase", for_sections=True)]})
         self.assertEqual(len(self.attempts), 2)
 
     def test_a_remembered_plan_belongs_to_one_search_and_the_store_is_bounded(self) -> None:
@@ -1517,7 +1614,7 @@ class FtsResultCacheLimitTests(unittest.TestCase):
         # Never a 500: the caller gets the same actionable message as a timeout.
         self.assertEqual(
             caught.exception.messages,
-            {"text_query": [text_query_too_expensive_message("phrase")]},
+            {"text_query": [text_query_too_expensive_message("phrase", for_sections=True)]},
         )
 
     def test_unrelated_database_errors_still_propagate(self) -> None:
@@ -1642,7 +1739,7 @@ class FulltextInterruptedTests(unittest.TestCase):
                         ),
                     )
                 self.assertEqual(
-                    caught.exception.messages, {"text_query": [text_query_too_expensive_message(mode)]}
+                    caught.exception.messages, {"text_query": [text_query_too_expensive_message(mode, for_sections=True)]}
                 )
 
     def test_188_in_the_count_keeps_the_page_and_its_fallback_total(self) -> None:

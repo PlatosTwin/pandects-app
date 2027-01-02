@@ -288,13 +288,14 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="search_tax_clauses",
             title="Search tax clauses",
-            description="Search individual tax clauses (clause-level text) across the corpus by tax-clause taxonomy node (tax_standard_id) and filters such as year, parties, counsel, and deal type. For dates, pass a list of filing years in year. This tool does not accept date ranges. This is the corpus-wide entry point for the tax taxonomy: go from a plain-English tax concept to a tax node with suggest_clause_families(taxonomy='tax_clauses') (or browse get_tax_clause_taxonomy), then pass the resulting `tax.*` id here. Returns extracted tax-clause language with agreement context and a pandects_url that opens the agreement on pandects.org at the clause's section, from labeled agreements only: a missing result does not mean that the clause is absent. Leaves out clauses inside representations & warranties by default, unless tax_standard_id names a tax representation (tax.nav.reps or a type below it); pass include_rep_warranty=true to include them. Use get_agreement_tax_clauses / get_section_tax_clauses when you already have a specific agreement or section UUID.",
+            description="Search individual tax clauses (clause-level text) across the corpus by tax-clause taxonomy node (tax_standard_id) and filters such as year, parties, counsel, and deal type. For dates, pass a list of filing years in year. This tool does not accept date ranges. This is the corpus-wide entry point for the tax taxonomy: go from a plain-English tax concept to a tax node with suggest_clause_families(taxonomy='tax_clauses') (or browse get_tax_clause_taxonomy), then pass the resulting `tax.*` id here. Returns extracted tax-clause language with agreement context and a pandects_url that opens the agreement on pandects.org at the clause's section, from labeled agreements only: a missing result does not mean that the clause is absent. Leaves out clauses inside representations & warranties by default, unless tax_standard_id names a tax representation (tax.nav.reps or a type below it); pass include_rep_warranty=true to include them. To say how often a tax clause appears, pass count_mode=exact and divide total_agreement_count by labeled_agreement_count. Use get_agreement_tax_clauses / get_section_tax_clauses when you already have a specific agreement or section UUID.",
             input_schema=_schema_input_schema(TaxClausesArgsSchema(), field_overrides=tax_clauses_search_overrides),
             output_schema=_search_tax_clauses_output_schema(),
             examples=(
                 {"description": "Find tax clauses by tax taxonomy id.", "arguments": {"tax_standard_id": ["tax.treatment.reorganization"], "page_size": 10}},
                 {"description": "Map a tax concept to a node first, then search by the returned tax_standard_id.", "arguments": {"tax_standard_id": ["tax.nav.transfer_withholding.transfer"], "transaction_consideration": ["stock"]}},
                 {"description": "Find tax representations.", "arguments": {"tax_standard_id": ["tax.nav.reps"]}},
+                {"description": "Count the agreements with a tax clause in two years.", "arguments": {"tax_standard_id": ["tax.treatment.reorganization"], "year": [2023, 2024], "count_mode": "exact", "page_size": 1}},
             ),
             response_examples=(
                 {"description": "Tax clause search result page.", "content": {"results": [{"clause_uuid": "clause-a1-1", "tax_standard_ids": ["tax.transfer.allocation"], "clause_text": "Parent shall bear all transfer taxes.", "target": "Target A", "acquirer": "Acquirer A"}], "access": {"tier": "mcp", "message": None}}},
@@ -304,6 +305,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
             negative_guidance=(
                 "Do not pass a clause-family standard_id (ma.*) here; this tool filters on the tax taxonomy (tax.* ids) via tax_standard_id.",
                 "Do not use this tool as a source of normalized document-level facts; it returns extracted clause text and agreement metadata.",
+                "Do not read total_count as a number of agreements; it counts clauses. Do not read every page to count agreements; use count_mode=exact.",
             ),
             pagination="page",
             access_behavior="strict_scope_required",
@@ -833,7 +835,9 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
                 "total_count and `sections` counts the index that search_sections uses. "
                 "`agreements_with_clause_labels` and `agreements_with_tax_clause_labels` count the agreements that a "
                 "standard_id or tax_standard_id filter can return, over all years and deals. To say how often a clause "
-                "appears, call search_agreements with standard_id and divide its total_count by its labeled_agreement_count. "
+                "appears, call search_agreements with standard_id and divide its total_count by its labeled_agreement_count. For a tax clause, call "
+                "search_tax_clauses with tax_standard_id and count_mode=exact, and divide its total_agreement_count by "
+                "its labeled_agreement_count. "
                 "`pages` covers eligible ingested filings, including those without verified current XML. "
                 "Do not divide pages by agreements for a per-document average."
             ),

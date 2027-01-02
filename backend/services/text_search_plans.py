@@ -25,6 +25,8 @@ from backend.core.text_search import (
     compile_phrase_text_pattern,
     compile_term_text_patterns,
 )
+from backend.schemas.sections import SearchArgsPayload, SectionsArgsPayload
+from backend.services.filtering import AGREEMENT_RANGE_FILTER_FIELDS, agreement_filter_predicates
 from backend.services.search_counts import known_exact_count
 
 
@@ -32,9 +34,15 @@ SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE = "Section text search is not available 
 _TEXT_QUERY_TOO_EXPENSIVE = "text_query matched too many sections to rank within the time limit. "
 # Only a phrase search has the date-ordered plan, which a shorter date range makes
 # cheaper. The full-text plan of a word search reads every match before any filter.
+# The busiest months have about 7,000 sections, which the bounded scan reads in time. It
+# cannot read a whole year.
 _PHRASE_TOO_EXPENSIVE_MESSAGE = _TEXT_QUERY_TOO_EXPENSIVE + (
-    "Use a longer or more distinctive phrase, or narrow the search to a filing date range "
-    "with filed_after and filed_before."
+    "Use a longer or more distinctive phrase, or search one month at a time with "
+    "filed_after, filed_before and sort_by=year."
+)
+# A search for sections by words can stop at a full page. A search for agreements cannot.
+_SECTION_PHRASE_TOO_EXPENSIVE_MESSAGE = _PHRASE_TOO_EXPENSIVE_MESSAGE + (
+    " To find the words in any order, use text_match_mode=all_terms."
 )
 _TERMS_TOO_EXPENSIVE_MESSAGE = _TEXT_QUERY_TOO_EXPENSIVE + (
     "Use rarer words, or search for a phrase with text_match_mode=phrase."
@@ -76,6 +84,12 @@ TEXT_PLAN_DATE_SCAN = "date_ordered_scan"
 # budget therefore cuts a wrong guess short, while the FULLTEXT fallback still
 # gets the room it needs for the rare phrases it is good at.
 _TEXT_PLAN_SHORT_ATTEMPT_SECONDS = 2
+# A short date range bounds the scan, and does nothing for the FULLTEXT plan, which reads
+# each candidate before any filter. In this time the scan reads all the sections of a range
+# with up to _BOUNDED_SCAN_SECTIONS, at about 1,000 page reads a second. In a longer range it
+# would only take the time that the FULLTEXT plan needs.
+_TEXT_PLAN_BOUNDED_SCAN_SECONDS = 12
+_BOUNDED_SCAN_SECTIONS = 10_000
 # A cold buffer pool (just after a database restart) can make the date-ordered
 # page of a common phrase miss that first budget while still being cheap in page
 # reads. When the FULLTEXT plan then overflows its result cache -- the sign of a
@@ -124,9 +138,11 @@ _count_unaffordable: TtlStore[str, bool] = TtlStore(
 )
 
 
-def text_query_too_expensive_message(match_mode: str) -> str:
+def text_query_too_expensive_message(match_mode: str, *, for_sections: bool = False) -> str:
     """The advice for a text search that no plan could answer in time."""
-    return _PHRASE_TOO_EXPENSIVE_MESSAGE if match_mode == "phrase" else _TERMS_TOO_EXPENSIVE_MESSAGE
+    if match_mode != "phrase":
+        return _TERMS_TOO_EXPENSIVE_MESSAGE
+    return _SECTION_PHRASE_TOO_EXPENSIVE_MESSAGE if for_sections else _PHRASE_TOO_EXPENSIVE_MESSAGE
 
 
 def page_too_slow_message(sort_by: str, page: int) -> str:
@@ -357,6 +373,40 @@ def word_frequency(
     return frequency
 
 
+def has_short_date_range(
+    db: Any, *, latest: Any, parsed_args: SectionsArgsPayload | SearchArgsPayload
+) -> bool:
+    """True if the date filters leave so few sections that the date-ordered plan can read all.
+
+    Other filters do not count. Behind a selective filter the limit would not stop the reads.
+    """
+    dates = {field: parsed_args.get(field) for field in ("year", *AGREEMENT_RANGE_FILTER_FIELDS)}
+    predicates = agreement_filter_predicates(latest, dates, agreement_counsel=None, counsel=None)
+    if not predicates:
+        return False
+    sections = (
+        db.session.query(literal_column("1").label("found"))
+        .select_from(latest)
+        .filter(*predicates)
+        .limit(_BOUNDED_SCAN_SECTIONS + 1)
+        .subquery("date_range_sample")
+    )
+    try:
+        counted = cast(
+            int,
+            db.session.query(func.count())
+            .select_from(sections)
+            .execution_options(max_statement_time=_CANDIDATE_COUNT_SECONDS)
+            .scalar(),
+        )
+    except DatabaseError as exc:
+        if not is_text_plan_exhausted_error(exc):
+            raise
+        db.session.rollback()
+        return False
+    return counted <= _BOUNDED_SCAN_SECTIONS
+
+
 def budgeted_exact_count(
     db: Any,
     *,
@@ -437,6 +487,7 @@ def fetch_with_text_plan_race(
     filtered_terms: bool = False,
     frequency: Callable[[], str] | None = None,
     short_scan: bool = False,
+    bounded_scan: Callable[[], bool] | None = None,
 ) -> tuple[list[object], Any]:
     """Serve a text page under whichever plan can actually run it.
 
@@ -447,7 +498,8 @@ def fetch_with_text_plan_race(
 
     ``short_scan`` keeps the first try of the date-ordered plan short even if it
     is the remembered winner. Each later page makes that plan read further, but
-    costs the FULLTEXT plan about the same.
+    costs the FULLTEXT plan about the same. ``bounded_scan`` (see ``has_short_date_range``)
+    says if the date-ordered plan gets the larger share of the time.
     """
     # Keep the window count under the count budget, even if it previously
     # won. The original page-only FULLTEXT query always gets its full budget.
@@ -456,6 +508,7 @@ def fetch_with_text_plan_race(
     started = time.monotonic()
     remembered = _remembered_text_plan(cache_key)
     known = None if remembered is not None or frequency is None else frequency()
+    bounded = known in (MANY_CANDIDATES, TOO_MANY_CANDIDATES) and bounded_scan is not None and bounded_scan()
     count_seconds = time.monotonic() - started
     first_choice = TEXT_PLAN_FULLTEXT if known == FEW_CANDIDATES else remembered
     ordered_plans: list[tuple[str, Any]] = [
@@ -474,8 +527,8 @@ def fetch_with_text_plan_race(
     )
     if short_first:
         # Words that overflow the index leave only the date-ordered plan, so it gets
-        # the time of its short try and its retry at once.
-        seconds = _TEXT_PLAN_SHORT_ATTEMPT_SECONDS + (
+        # the time of its first try and its retry at once.
+        seconds = (_TEXT_PLAN_BOUNDED_SCAN_SECONDS if bounded else _TEXT_PLAN_SHORT_ATTEMPT_SECONDS) + (
             _TEXT_PLAN_COLD_RETRY_SECONDS if known == TOO_MANY_CANDIDATES else 0
         )
         first_attempt = first_query.execution_options(max_statement_time=seconds)
@@ -496,10 +549,11 @@ def fetch_with_text_plan_race(
     if not filtered_terms and first_choice is not None and not short_first:
         second_attempt = second_query.execution_options(max_statement_time=_TEXT_PLAN_SHORT_ATTEMPT_SECONDS)
     elif known is not None:
-        # The count of candidates takes its time from this try, not from the slot.
-        second_attempt = second_query.execution_options(
-            max_statement_time=round(TEXT_SEARCH_MAX_STATEMENT_SECONDS - count_seconds, 1)
-        )
+        # The counts and a long scan take their time from this try, not from the slot.
+        seconds = TEXT_SEARCH_MAX_STATEMENT_SECONDS - count_seconds
+        if bounded:
+            seconds = min(seconds, started + _TEXT_PLAN_RACE_SECONDS - time.monotonic())
+        second_attempt = second_query.execution_options(max_statement_time=round(seconds, 1))
     try:
         rows = cast(list[object], second_attempt.offset(offset).limit(limit).all())
     except DatabaseError as exc:

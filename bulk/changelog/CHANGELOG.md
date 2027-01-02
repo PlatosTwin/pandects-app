@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-154 changes: 2 breaking, 64 notable, 88 minor.
+158 changes: 2 breaking, 64 notable, 92 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 2 | 2 |
 | Data | – | 3 | – | 3 |
-| API | 1 | 28 | 27 | 56 |
-| MCP | 1 | 25 | 43 | 69 |
+| API | 1 | 28 | 30 | 59 |
+| MCP | 1 | 25 | 44 | 70 |
 | Docs | – | 1 | 10 | 11 |
 | Pipeline | – | 7 | 6 | 13 |
 
@@ -346,7 +346,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (88)
+### Minor (92)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -451,6 +451,18 @@ the MCP surface. Machine-readable version:
 - **API:** After several slow searches, a caller runs one at a time, with a shorter time limit.
 
   After several slow searches in five minutes, the same account or address can run one keyword search at a time. Another one at the same time gets a 503 with Retry-After, and a search stops after about 5 seconds with the usual advice to narrow it. A search for sections or tax clauses in the order of target or acquirer follows the same rules. Without keywords, a page that takes more than 20 seconds now gets a 422 that says how to get a faster one. Before, it got a 503 after 55 seconds. The MCP search tools follow the same rules. A malformed cursor now always gets a 400.
+
+- **API:** Pages from about row 1,000 of a filtered section search or of any tax clause search run one at a time.
+
+  This applies to GET /v1/sections with a clause type or a deal filter, GET /v1/tax-clauses with or without a filter, and the MCP tools search_sections and search_tax_clauses. A few parallel requests for such pages could stop the API for everyone. Now each waits up to 8 seconds for its turn and can then get a 503 with Retry-After. A client that asks for one page after another still reaches the end. Earlier pages are unchanged.
+
+- **API:** GET /v1/tax-clauses returns total_agreement_count with count_mode=exact.
+
+  It is the number of different agreements across all pages, as in GET /v1/sections. The field is missing if that count takes too long.
+
+- **API:** More phrase searches for common words within about a month of filings return results.
+
+  This applies to GET /v1/sections, GET /v1/search/agreements and the MCP tool search_sections with text_match_mode=phrase, sorted by year. A phrase such as "fiduciary out", whose words are common, failed with a 422 even for one filing month. If the year and filing date filters leave at most about 10,000 sections, which is a month or more of filings, the search now has the time to read them all. Searches over longer periods work as before. A search that fails gives advice that works: search one month at a time, or, for sections, find the words in any order with text_match_mode=all_terms. The results and their order are unchanged.
 
 - **API:** GET /v1/changelog can be cached by clients for five minutes.
 
@@ -631,6 +643,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** MCP OAuth /authorize asks before an error sends the browser to an app that the person does not know.
 
   Anyone can register an app, so a link to GET /v1/auth/oauth/authorize could send a visitor to any site. For an error, the endpoint now answers 400 with a page that names the host and has a link to continue with the same error and state. It still redirects at once to a loopback address, to an app that the signed-in person has approved before, and after Deny on the consent screen. Requests without an error work as before.
+
+- **MCP:** MCP search_tax_clauses counts the agreements that have a tax clause.
+
+  With count_mode=exact, the answer has total_agreement_count, the number of different agreements across all pages. With tax_standard_id it also has labeled_agreement_count, the agreements with tax clause labels that match all the other filters. Divide the first by the second to say how often a tax clause appears. Before, a client had to read every page.
 
 - **MCP:** MCP get_section_snippet can return a whole definition from a long section.
 

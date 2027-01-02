@@ -875,7 +875,8 @@ describe("describeSearchError", () => {
   it("explains a keyword search that ran out of time in the words of the page", () => {
     const tooSlow = "text_query matched too many sections to rank within the time limit. ";
     for (const [advice, expected] of [
-      ["Use a longer or more distinctive phrase, or narrow the search to a filing date range with filed_after and filed_before.", /fewer years/],
+      ["Use a longer or more distinctive phrase, or search one month at a time with filed_after, filed_before and sort_by=year.", /fewer years/],
+      ["Use a longer or more distinctive phrase, or search one month at a time with filed_after, filed_before and sort_by=year. To find the words in any order, use text_match_mode=all_terms.", /switch to All words/],
       ["Use rarer words, or search for a phrase with text_match_mode=phrase.", /switch to Exact phrase/],
     ] as const) {
       const message = tooSlow + advice;

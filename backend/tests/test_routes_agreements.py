@@ -1855,6 +1855,34 @@ class AgreementRoutesTests(MainRoutesTestCase):
                     # Two match, so the bound after a page of one is the total too.
                     self.assertEqual((body["total_count"], exact["total_count"]), (2, 2))
 
+    def test_a_phrase_search_counts_the_sections_of_its_date_range(self):
+        from backend.services import text_search_plans
+
+        self._seed_text_search_rows()
+        self.addCleanup(self._clear_text_search_rows)
+        answers: list[bool] = []
+
+        def spy(*args, **kwargs):
+            answers.append(text_search_plans.has_short_date_range(*args, **kwargs))
+            return answers[-1]
+
+        for service, endpoint in (("agreements.search", "search/agreements"), ("sections_service", "sections")):
+            for limit, short in ((0, False), (1000, True)):
+                text_search_plans.reset_text_plan_cache()
+                with (
+                    self.subTest(endpoint=endpoint, limit=limit),
+                    self._sqlite_text_search(),
+                    patch("backend.services.text_search_plans._CANDIDATE_LIMIT", 0),
+                    patch("backend.services.text_search_plans._BOUNDED_SCAN_SECTIONS", limit),
+                    patch(f"backend.services.{service}.has_short_date_range", side_effect=spy),
+                ):
+                    answers.clear()
+                    response = self.client.get(
+                        f"/v1/{endpoint}?text_query=termination+fee&text_match_mode=phrase&year_min=2001"
+                    )
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(answers, [short])
+
     def test_past_end_text_search_does_not_claim_the_offset_as_a_lower_bound(self):
         self._seed_text_search_rows()
         try:

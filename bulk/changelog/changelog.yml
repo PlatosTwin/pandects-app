@@ -1251,6 +1251,41 @@ unreleased:
     The message of the 422 for a slow search now gives only advice that applies to the request.
 - type: api
   severity: minor
+  summary: 'Pages from about row 1,000 of a filtered section search or of any tax clause search run one at a time.'
+  details: >
+    This applies to GET /v1/sections with a clause type or a deal filter, GET /v1/tax-clauses
+    with or without a filter, and the MCP tools search_sections and search_tax_clauses. A few
+    parallel requests for such pages could stop the API for everyone. Now each waits up to 8
+    seconds for its turn and can then get a 503 with Retry-After. A client that asks for one
+    page after another still reaches the end. Earlier pages are unchanged.
+- type: api
+  severity: minor
+  summary: 'GET /v1/tax-clauses returns total_agreement_count with count_mode=exact.'
+  details: >
+    It is the number of different agreements across all pages, as in GET /v1/sections. The
+    field is missing if that count takes too long.
+- type: mcp
+  severity: minor
+  summary: 'MCP search_tax_clauses counts the agreements that have a tax clause.'
+  details: >
+    With count_mode=exact, the answer has total_agreement_count, the number of different
+    agreements across all pages. With tax_standard_id it also has labeled_agreement_count, the
+    agreements with tax clause labels that match all the other filters. Divide the first by the
+    second to say how often a tax clause appears. Before, a client had to read every page.
+- type: api
+  severity: minor
+  summary: 'More phrase searches for common words within about a month of filings return results.'
+  details: >
+    This applies to GET /v1/sections, GET /v1/search/agreements and the MCP tool
+    search_sections with text_match_mode=phrase, sorted by year. A phrase such as "fiduciary out",
+    whose words are common, failed with a 422 even for one filing month. If the year and filing
+    date filters leave at most about 10,000 sections, which is a month or more of filings, the
+    search now has the time to read them all. Searches over longer periods work as before. A
+    search that fails gives advice that works: search one month at a time, or, for sections,
+    find the words in any order with text_match_mode=all_terms. The results and their order are
+    unchanged.
+- type: api
+  severity: minor
   summary: 'GET /v1/changelog can be cached by clients for five minutes.'
   details: >
     The answer now carries a Cache-Control header, as the other reference data does. The body

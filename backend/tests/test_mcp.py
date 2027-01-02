@@ -2964,6 +2964,67 @@ class McpTests(McpFixtureCase):
                     self.assertEqual(len(notes(tool, arguments)), count)
         self.assertEqual(len(notes("search_agreements", {"any_counsel": counsel["target_counsel"]})), 1)
 
+    def test_an_exact_tax_clause_search_counts_agreements(self):
+        # a1 (2020) has an operative and a representation clause. Add one more operative
+        # clause to it, and one to a2 (2021).
+        def write(*statements: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                for statement in statements:
+                    conn.execute(text(statement))
+
+        self.addCleanup(
+            write,
+            "DELETE FROM clauses WHERE clause_uuid IN ('clause-a1-3', 'clause-a2-1')",
+            "DELETE FROM tax_clause_assignments WHERE model_name = 'counted'",
+        )
+        write(
+            "INSERT INTO clauses (clause_uuid, agreement_uuid, section_uuid, xml_version, module, clause_order, "
+            "start_char, end_char, clause_text, source_method, context_type) SELECT "
+            "CASE agreement_uuid WHEN 'a1' THEN 'clause-a1-3' ELSE 'clause-a2-1' END, agreement_uuid, section_uuid, "
+            "xml_version, 'tax', 3, 0, 1, 'x', 'm', 'operative' FROM sections WHERE section_uuid IN "
+            "('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000004')",
+            "INSERT INTO tax_clause_assignments (clause_uuid, standard_id, is_gold_label, model_name, assigned_at) "
+            "VALUES ('clause-a1-3', 'tax_transfer', 1, 'counted', '2026-04-02'), "
+            "('clause-a2-1', 'tax_transfer', 1, 'counted', '2026-04-02'), "
+            "('clause-a1-2', 'tax.1.1', 1, 'counted', '2026-04-02')",
+        )
+
+        def search(**arguments: object) -> dict[str, Any]:
+            arguments = {"tax_standard_id": ["tax.1"], "count_mode": "exact", **arguments}
+            return self._call_tool("search_tax_clauses", arguments).get_json()["result"]["structuredContent"]
+
+        def counts(payload: dict[str, Any]) -> tuple[int | None, ...]:
+            return tuple(
+                payload.get(key) for key in ("total_count", "total_agreement_count", "labeled_agreement_count")
+            )
+
+        for arguments, expected in (
+            ({}, (3, 2, 2)),
+            ({"page_size": 1}, (3, 2, 2)),
+            ({"page_size": 1, "page": 2}, (3, 2, 2)),
+            ({"page_size": 1, "page": 3}, (3, 2, 2)),
+            ({"page_size": 1, "page": 9}, (3, 2, 2)),
+            ({"year": [2020]}, (2, 1, 1)),
+            ({"year": [2019]}, (0, 0, 0)),
+            ({"tax_standard_id": ["tax.1.1"]}, (0, 0, 2)),
+            ({"include_rep_warranty": True}, (4, 2, 2)),
+            ({"tax_standard_id": ["tax.1.1"], "include_rep_warranty": True}, (1, 1, 2)),
+            ({"clause_uuid": "clause-a2-1"}, (1, 1, None)),
+            ({"tax_standard_id": [], "page_size": 1}, (3, 2, None)),
+            ({"count_mode": "auto", "page_size": 1}, (3, None, None)),
+        ):
+            with self.subTest(arguments=arguments):
+                self.assertEqual(counts(search(**arguments)), expected)
+
+        # The counts of an older release can miss clauses that the page shows.
+        with patch("backend.services.tax_clauses_service.known_release_counts", return_value={"a1": (1, 0)}):
+            self.assertEqual(counts(search(tax_standard_id=[], page_size=2)), (3, 2, None))
+
+        with patch("backend.services.tax_clauses_service.budgeted_exact_count", return_value=None):
+            slow = search(page_size=1)
+        self.assertEqual(counts(slow), (3, None, 2))
+        self.assertIn("total_agreement_count is missing", " ".join(slow["interpretation"]["notes"]))
+
     def test_an_id_of_the_replaced_taxonomy_is_explained(self):
         for tool, args in (
             ("search_agreements", {"standard_id": ["4207f2e8f6698935"]}),
@@ -4500,8 +4561,8 @@ class McpTests(McpFixtureCase):
             payload = self._call_tool(tool, arguments).get_json()["result"]["structuredContent"]
             return " ".join(payload["interpretation"]["notes"])
 
-        self.assertIn("count the different agreement_uuid values", notes("search_tax_clauses", {"tax_standard_id": ["1.1"]}))
-        self.assertNotIn("count the different agreement_uuid values", notes("search_sections", {"standard_id": ["2.1"]}))
+        self.assertIn("divide total_agreement_count by", notes("search_tax_clauses", {"tax_standard_id": ["1.1"]}))
+        self.assertNotIn("divide total_agreement_count by", notes("search_sections", {"standard_id": ["2.1"]}))
 
     def test_agreement_tax_clauses_follow_the_document(self):
         early, late = "00000000-0000-0000-0000-000000000003", "00000000-0000-0000-0000-000000000001"

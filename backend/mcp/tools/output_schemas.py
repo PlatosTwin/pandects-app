@@ -794,6 +794,19 @@ def _search_tax_clauses_output_schema() -> dict[str, object]:
     properties.update(
         {
             "results": _array_of(_tax_clause_search_result_schema()),
+            "total_agreement_count": {
+                "type": "integer",
+                "description": (
+                    "With count_mode=exact: the distinct agreements across all pages. Missing if the count timed out."
+                ),
+            },
+            "labeled_agreement_count": {
+                "type": "integer",
+                "description": (
+                    "With count_mode=exact and tax_standard_id: the agreements with tax clause labels that match "
+                    "all the other filters. total_agreement_count divided by it says how often the clause appears."
+                ),
+            },
             "access": _access_schema(),
             "count_metadata": _count_metadata_schema(),
             "interpretation": _taxonomy_filter_interpretation_schema(
