@@ -12,7 +12,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Star } from "lucide-react";
 
 import { AccountShell } from "./account/AccountShell";
-import { ErrorState } from "@/components/StateMessage";
+import { EmptyState, ErrorState } from "@/components/StateMessage";
 import { Button } from "@/components/ui/button";
 import { FocusableButton } from "@/components/ui/focusable-button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -723,19 +723,21 @@ function AccountFavorites() {
                   ))}
                 </div>
               ) : visible.length === 0 && incompleteFilter ? null : visible.length === 0 ? (
-                <div className="flex flex-col items-center gap-2 border-t border-border px-4 py-12 text-center">
-                  <Star className="h-6 w-6 text-muted-foreground" />
-                  <div className="text-sm font-medium">
-                    {favorites.length === 0
+                <EmptyState
+                  variant="inline"
+                  icon={Star}
+                  title={
+                    favorites.length === 0
                       ? "No favorites yet"
-                      : "No favorites match these filters"}
-                  </div>
-                  <div className="text-sm text-muted-foreground">
-                    {favorites.length === 0
+                      : "No favorites match these filters"
+                  }
+                  body={
+                    favorites.length === 0
                       ? "Star a search result or agreement, or select text in an agreement to save an excerpt."
-                      : "Try clearing some filters."}
-                  </div>
-                </div>
+                      : "Try clearing some filters."
+                  }
+                  className="border-t border-border px-4 py-12"
+                />
               ) : (
                 <div className="divide-y divide-border border-y border-border">
                   {visible.map((fav) => (

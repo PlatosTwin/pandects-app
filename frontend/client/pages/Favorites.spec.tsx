@@ -1099,7 +1099,7 @@ describe("Favorites page", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Remove favorite/ }));
     expect(api.deleteFavorite).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Remove from favorites" }));
-    expect(await screen.findByText("No favorites yet")).toBeTruthy();
+    expect((await screen.findByText("No favorites yet")).closest("[role=status]")).not.toBeNull();
     expect(api.deleteFavorite).toHaveBeenCalledWith("a");
     expect(star.getAttribute("aria-pressed")).toBe("false");
   });
