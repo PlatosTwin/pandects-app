@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 import { CheckboxFilter, CheckboxList } from "@/components/search/CheckboxFilter";
 import { TextFilter } from "@/components/search/TextFilter";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { formatIndustry } from "@/lib/naics";
+import { formatIndustryOption } from "@/lib/naics";
 import { PE_LABELS } from "@/lib/private-equity";
 import type { SearchMode, SearchQueryFilters } from "@shared/search";
 import { ValueRangeFilter, YearRangeFilter } from "@/pages/search/RangeFacets";
@@ -162,7 +162,7 @@ export function SearchSidebar({
   // Industry values stay NAICS codes on the wire; the picker shows
   // "Label (code)" and maps toggles back to the code.
   const industryDisplay = useCallback(
-    (code: string) => formatIndustry(code, industry_labels[code]) ?? code,
+    (code: string) => formatIndustryOption(code, industry_labels[code]),
     [industry_labels],
   );
   const industryCodeByDisplay = useMemo(() => {

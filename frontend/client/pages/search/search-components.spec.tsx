@@ -332,6 +332,20 @@ describe("SearchSidebar", () => {
     await waitFor(() => expect(document.activeElement).toBe(input));
   });
 
+  it("names what each Manufacturing code holds and still filters by the code", async () => {
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+    onTestFinished(() => { Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"); });
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    const props = renderRail({
+      target_industries: ["31", "32", "33"],
+      industry_labels: { "31": "Manufacturing", "32": "Manufacturing", "33": "Manufacturing" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Parties" }));
+    fireEvent.click(screen.getByRole("button", { name: "Target industry" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Manufacturing: wood, paper, chemicals, plastics (32)" }));
+    expect(props.onToggleFilterValue).toHaveBeenCalledWith("target_industry", "32");
+  });
+
   it("never toggles an old party when Enter arrives before new suggestions", async () => {
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
     onTestFinished(() => { Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"); });

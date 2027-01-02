@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { formatIndustry } from "@/lib/naics";
+import { formatIndustryOption } from "@/lib/naics";
 import { PE_LABELS } from "@/lib/private-equity";
 import { formatFilterOption } from "@/lib/text-utils";
 import type { SearchMode, SearchQueryFilters } from "@shared/search";
@@ -128,7 +128,7 @@ export function useActiveChips(
     for (const value of values) {
       const display =
         field === "target_industry" || field === "acquirer_industry"
-          ? (formatIndustry(value, industryLabels[value]) ?? value)
+          ? formatIndustryOption(value, industryLabels[value])
           : field === "target_pe" || field === "acquirer_pe"
             ? value === "true"
               ? "Yes"
