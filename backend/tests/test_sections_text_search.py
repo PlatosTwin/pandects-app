@@ -849,8 +849,8 @@ class StatementTimeoutTests(unittest.TestCase):
 
     def test_main_db_engine_gets_a_session_statement_ceiling_on_mysql_only(self) -> None:
         for uri, expected in (
-            ("mysql+pymysql://user:pass@db.internal:3306/pdx", "SET SESSION max_statement_time=55"),
-            ("mariadb+pymysql://user:pass@db.internal:3306/pdx", "SET SESSION max_statement_time=55"),
+            ("mysql+pymysql://user:pass@db.internal:3306/pdx", "SET SESSION max_statement_time=55, SESSION tx_read_only=1"),
+            ("mariadb+pymysql://user:pass@db.internal:3306/pdx", "SET SESSION max_statement_time=55, SESSION tx_read_only=1"),
             ("sqlite:///:memory:", None),
         ):
             with self.subTest(uri=uri):

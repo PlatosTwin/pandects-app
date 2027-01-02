@@ -143,3 +143,5 @@ Never run without the maintainer:
 | most code folders | `graphify-graph.yml` | Rebuilds `graphify-out/` and pushes it to `main` |
 
 A doc-only change inside `backend/` or `frontend/` still deploys that service. Nothing deploys `etl/`, `bulk/` scripts or `pg/`.
+
+The four Fly deploys run in the GitHub environment `production`. A secret kept there, with the environment limited to `main`, is out of reach of workflows on other branches.

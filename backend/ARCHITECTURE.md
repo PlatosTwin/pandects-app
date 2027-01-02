@@ -1,6 +1,6 @@
 # Backend API Architecture
 
-The backend is a Flask app (`backend/app.py`) that serves the `/v1` REST API, the web client's internal UI routes, the auth routes, and the MCP server. It reads the main MariaDB dataset (schema `pdx` by default) and keeps users, sessions, API keys, favorites, usage, legal acceptances, MCP feedback and OAuth state in a separate auth database (SQLite locally, Postgres in production).
+The backend is a Flask app (`backend/app.py`) that serves the `/v1` REST API, the web client's internal UI routes, the auth routes, and the MCP server. It reads the main MariaDB dataset (schema `pdx` by default), in read-only sessions, and keeps users, sessions, API keys, favorites, usage, legal acceptances, MCP feedback and OAuth state in a separate auth database (SQLite locally, Postgres in production).
 
 ## Layers
 

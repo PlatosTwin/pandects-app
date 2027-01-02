@@ -1,9 +1,13 @@
+# A new version waits 7 days before it gets a pull request. Most stolen or poisoned
+# packages are found and removed within days. Security updates do not wait.
 version: 2
 updates:
   - package-ecosystem: "npm"
     directory: "/frontend"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     groups:
       frontend-minor-patch:
@@ -26,6 +30,8 @@ updates:
     directory: "/docs"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 3
     groups:
       docs-minor-patch:
@@ -35,6 +41,8 @@ updates:
     directory: "/emails"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 3
     groups:
       emails-minor-patch:
@@ -44,6 +52,8 @@ updates:
     directory: "/backend"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     groups:
       backend-minor-patch:
@@ -53,6 +63,8 @@ updates:
     directory: "/bulk"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 3
     groups:
       bulk-minor-patch:
@@ -62,6 +74,8 @@ updates:
     directory: "/etl"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 3
     groups:
       etl-minor-patch:
@@ -81,6 +95,8 @@ updates:
     directories: ["/frontend", "/docs"]
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 3
     groups:
       docker-minor-patch:
@@ -93,4 +109,6 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 3

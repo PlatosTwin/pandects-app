@@ -366,9 +366,11 @@ def configure_main_db(target_app: Flask) -> None:
             if isinstance(raw_connect_args, dict)
             else {}
         )
+        # The API only reads this database. Read-only sessions keep a mistake in a query,
+        # or an injected one, from changing or deleting data.
         _ = connect_args.setdefault(
             "init_command",
-            f"SET SESSION max_statement_time={_DB_MAX_STATEMENT_SECONDS}",
+            f"SET SESSION max_statement_time={_DB_MAX_STATEMENT_SECONDS}, SESSION tx_read_only=1",
         )
         _ = connect_args.setdefault("read_timeout", _DB_SOCKET_TIMEOUT_SECONDS)
         _ = connect_args.setdefault("write_timeout", _DB_SOCKET_TIMEOUT_SECONDS)
