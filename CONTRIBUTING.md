@@ -30,7 +30,7 @@ Use the repo root [README.md](README.md) for the main onboarding flow. The short
 2. Copy only the `.env.example` files you need.
 3. Prefer the public-safe local workflows:
    - `make backend-test`
-   - `make dev-backend-safe`
+   - `make dev-backend-safe` with the [local SQLite settings](backend/README.md#run-the-local-api)
    - `make frontend-test`
    - `make frontend-typecheck`
    - `make docs-build`
@@ -47,7 +47,7 @@ graphify affected "PipelineConfig" --depth 2 # what depends on this — run befo
 
 `graphify-out/GRAPH_REPORT.md` is the readable summary. Two caveats: edges are tagged `EXTRACTED` (explicit in source) or `INFERRED` (model-reasoned), so confirm inferred ones against the code, and the graph describes structure rather than runtime behavior.
 
-`graphify-out/` is generated — never hand-edit it, and leave it out of your PR. CI refreshes it on `main` once your change merges. If you want your local copy to stay current as you commit, run `graphify hook install` once; that also registers the merge driver that keeps `graph.json` from producing conflict markers.
+Leave `graphify-out/` out of your PR: it is generated (see "Generated files" in [ARCHITECTURE.md](ARCHITECTURE.md)). If you want your local copy to stay current as you commit, run `graphify hook install` once; that also registers the merge driver that keeps `graph.json` from producing conflict markers.
 
 ## Branches and pull requests
 
@@ -66,12 +66,17 @@ Useful PR content:
 
 ## Validation expectations
 
-Run the narrowest relevant checks for what you touched.
+Run the checks for the areas you touched:
 
-- Backend: `caffeinate -i backend/venv/bin/python -m unittest discover backend/tests -v`
-- Frontend: `caffeinate -i npm test` and `caffeinate -i npm run typecheck` from `frontend/`
-- Docs: `caffeinate -i npm run build` from `docs/`
-- ETL: use the documented `basedpyright` or targeted ETL test commands when the change is genuinely ETL-scoped
+- Backend: `make backend-lint`, `make backend-test`, `make backend-typecheck` and `make api-check`
+  - One file: `make backend-test-one T=backend.tests.test_x`
+  - One test: `make backend-test-one T=backend.tests.test_x.SomeTests.test_name`
+  - Always name a test by its dotted path (`backend.tests.test_x`), or run `discover` from the repository root with `-s backend/tests -t .`. Other forms can skip the guard that keeps tests away from `backend/.env` (see [backend/README.md](backend/README.md)).
+- Frontend: `npm run check:api`, `npm test`, `npm run typecheck`, `npm run lint`, `npm run check:unused` and `npm run build` from `frontend/`
+- Docs: `yarn install --frozen-lockfile` and then `yarn build` from `docs/`
+- ETL: `make etl-lint`, `make etl-typecheck` and `make etl-test`
+
+`make ci-local` runs the main checks. Run the frontend unused-code check, frontend build and email checks separately. The backend tests include MCP transport tests. They can skip locally if the host blocks loopback sockets. CI requires them to run. See [Checks](ARCHITECTURE.md#checks) for the commands and workflows.
 
 If a workflow requires private data or credentials you do not have, say that explicitly in the PR rather than guessing.
 
@@ -129,10 +134,10 @@ Write the summary for a data consumer, not a code reviewer: say what changed in 
    python3 bulk/changelog/render_changelog.py render
    ```
 
-   This needs only PyYAML (`pip install pyyaml`), no database access, and rewrites `bulk/changelog/CHANGELOG.md` and `docs/docs/guides/changelog.md`.
+   This needs only PyYAML. `make changelog-render` runs it and fails if the rendered files changed.
 3. Hand-edit **only** `unreleased:`. Never edit `releases:` (stamped by the maintainer's release script), `bulk/changelog/CHANGELOG.md`, or `docs/docs/guides/changelog.md` (both generated).
 
-**How this is enforced.** CI fails the PR if a schema/API-surface path changes without a `bulk/changelog/changelog.yml` edit (`.github/workflows/changelog-guard.yml`), and a backend test (`backend/tests/test_changelog.py`) fails if the rendered files don't match the yml — that failure means you skipped step 2. At the next bulk release the maintainer's push script rolls `unreleased:` into a stamped release and publishes it as `dumps/changelog.json`, `GET /v1/changelog`, and the docs-site changelog page.
+**How this is enforced.** See `Changelog Guard` and `test_changelog.py` in [ARCHITECTURE.md](ARCHITECTURE.md). A failing `test_changelog.py` means you skipped step 2. At the next bulk release the maintainer's push script rolls `unreleased:` into a stamped release and publishes it as `dumps/changelog.json`, `GET /v1/changelog`, and the docs-site changelog page.
 
 ## Security issues
 

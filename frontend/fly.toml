@@ -1,17 +1,16 @@
-# fly.toml app configuration file generated for pandects-app on 2025-07-14T22:19:56-04:00
-#
-# See https://fly.io/docs/reference/configuration/ for information about how to use this file.
-#
+# Fly config for the frontend app (nginx serving the static build).
+# Reference: https://fly.io/docs/reference/configuration/
 
 app = 'pandects-app'
 primary_region = 'iad'
+# nginx finishes its open requests on SIGQUIT, and drops them on Fly's default,
+# SIGINT. These keys must stay above the first [table].
+kill_signal = 'SIGQUIT'
+kill_timeout = '10s'
 
 [build]
   [build.args]
     VITE_API_BASE_URL = "https://api.pandects.org"
-    # Smart reader on for everyone since 2026-11-18. Remove this line to put it
-    # back behind the per-browser flag.
-    VITE_SMART_READER = "1"
 
 [http_service]
   internal_port = 80
@@ -24,9 +23,18 @@ primary_region = 'iad'
   min_machines_running = 0
   processes = ['app']
 
+  # A deploy keeps the old machines until the new one answers. Checks go straight
+  # to the machine, so they don't keep it running.
+  [[http_service.checks]]
+    grace_period = '10s'
+    interval = '30s'
+    method = 'GET'
+    path = '/robots.txt'
+    timeout = '5s'
+
 # 512 MB since 2026-11-02: this serves the built Vite bundle as static files and
-# measured 152 MB resident at 1 GB, 62 MB at 512 MB. Raise it if the image ever
-# does real work at runtime.
+# measured 152 MB resident at 1 GB, 62 MB at 512 MB. Since the agreement pages
+# (nginx/pages.ts), nginx also fills pages with data from its disk or the API.
 [[vm]]
   memory = '512mb'
   cpu_kind = 'shared'

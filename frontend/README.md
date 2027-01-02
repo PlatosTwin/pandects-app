@@ -2,7 +2,7 @@
 
 ## Purpose
 
-`frontend/` contains the Vite + React application, the SSR/prerender server code, and shared frontend types.
+`frontend/` contains the Vite + React single-page app, the prerender step that writes static HTML for public pages, and types shared with the backend. Production serves the built `dist/spa` folder from nginx (`Dockerfile`, `nginx.conf`); there is no Node server at runtime. `frontend/ARCHITECTURE.md` describes the layers.
 
 ## What outside contributors can do here
 
@@ -31,26 +31,78 @@ cp .env.example .env.local
 Start dev server:
 
 ```bash
-caffeinate -i npm run dev
+npm run dev
 ```
 
 Run tests:
 
 ```bash
-caffeinate -i npm test
+npm test
 ```
 
-Run type checks:
+Run type checks and lint:
 
 ```bash
-caffeinate -i npm run typecheck
+npm run typecheck
+npm run lint
 ```
 
 Run a production build:
 
 ```bash
-caffeinate -i npm run build
+npm run build
 ```
+
+## Build and deploy
+
+`npm run build` runs `build:client`, which runs, in order: `vite build` into `dist/spa`, the sitemap (`scripts/generate-sitemap.mjs`), the prerendered pages (`vite.config.prerender.ts` and `scripts/render-prerendered.mjs`, written to `dist/spa/prerender/`), the code nginx runs (`vite.config.nginx.ts`, written to `dist/nginx/`), then three checks: SEO output, CSP hashes (`scripts/compute-csp-script-hashes.mjs --check` fails when `shared/csp-script-hashes.generated.json` is out of date, then `scripts/validate-csp.mjs`), and the asset size budget (`scripts/check-asset-budgets.mjs`).
+
+There is no Node server at runtime. The nginx JavaScript module runs `nginx/pages.ts` (see below). `Dockerfile` builds the app and copies `dist/spa` into an nginx image, configured by `nginx.conf`. `nginx.conf` is the only source of the CSP and HSTS headers. Its six other security headers must equal `shared/security-headers.ts`, which the dev server also sends; `shared/security-headers.spec.ts` fails when they differ. `scripts/validate-csp.mjs` fails the build when the CSP in `nginx.conf` misses a hash from `shared/csp-script-hashes.generated.json` or allows `'unsafe-inline'` scripts.
+
+The Docker build runs from the repo root, copies `branding/` and `LICENSE.md`, and uses the root `.dockerignore`. `VITE_*` build values come from `[build.args]` in `fly.toml`. What a merge deploys and which CI checks run are in the root `ARCHITECTURE.md`.
+
+### Public pages and search
+
+Set titles, descriptions, robots policies and sitemap membership in `shared/route-manifest.mjs`. The prerenderer and client use `shared/seo-helpers.mjs` for canonical URLs and structured data. `scripts/dataset-markup.mjs` adds the dataset facts to the served Bulk Data page only. The runtime shell defaults to noindex. Check the rendered HTML before relying on content that loads from the API.
+
+nginx builds the page of each agreement (`/agreements/<uuid>`), the list of each filing year (`/agreements/year/<year>`) and their sitemaps (`/sitemap-agreements.xml`) when a request arrives. `nginx/pages.ts` fills `dist/spa/prerender/agreement.html` or `agreement-year.html` with the data, and sets the title, the robots rule and the status. The data has `indexable: false` for an agreement with too little content, and that page asks search engines to leave it out.
+
+The data is in the image, so a crawl does not wake the API. The `Agreement Pages` workflow writes it once for each release in `scripts/published-dumps.json`, from the release's public dump and with the API's own code (`backend/scripts/export_agreement_pages.py`). The frontend deploy takes it from the workflow's last good run, and starts the workflow when that run is for another release or older code. The workflow deploys again at the end, so a data release needs no extra step. Until then the last release's pages stay. nginx asks the API only for an agreement that is not in the image. When the API gives no answer, or cannot name its data release because the database is loading, nginx sends the plain app with status 503, which tells a crawler to come back later.
+
+The API's `robots.txt` asks Googlebot and Bingbot not to make the requests of an agreement page, because these crawlers run scripts. The reader then keeps the served page.
+
+`client/lib/agreement-page.ts` makes the HTML for both nginx and the browser. The reader shows the served page until the agreement has loaded, and keeps its deal details and related agreements below the text, so visitors and crawlers get the same content. nginx runs the code in QuickJS, which has no `Intl` and no DOM. `npm run check:nginx` tests all this in the nginx image with Docker, after `npm run build`.
+
+`scripts/published-release.ts` checks the dataset changelog against [verified downloads](scripts/published-dumps.json) at build time. The [bulk release workflow](../bulk/README.md) refreshes this file. Commit it alongside the changelog. The public landing and Bulk Data pages render this snapshot before the live API responds. Keep the download format and coverage in the dataset metadata consistent with Bulk Data. The short [machine-readable overview](public/llms.txt) points to the detailed reference generated by the docs build.
+
+The Agreement Index, Trends and Leaderboards routes ship the default tables from
+`client/data/`. The monthly production restore runs `npm run capture:insights`
+automatically. It checks the public changelog and all five API responses against
+the local download snapshot and reconciles the totals before writing. It also
+refreshes the figures for the home page's example agreement. Commit the four JSON files with the verified downloads and changelog. See [failure recovery](../bulk/README.md#failure-recovery)
+if only the figures need a retry. Run `npm run build` with
+`VITE_API_BASE_URL=https://api.pandects.org` to check the resulting HTML.
+Builds need no API access. The browser refreshes the figures from the API.
+
+The [60-agreement CSV](public/sample/pandects-agreements-2026-12-26.csv) is a dated
+example. Its generator (`node scripts/sample-agreements.mjs`) only runs against
+the December 26, 2026 release. Keep that URL stable across monthly updates.
+
+The home page shows six sections of one agreement, Cisco's purchase of Splunk.
+`client/data/example-agreement.json` holds the opening section, the topics and
+the words that support them. `client/data/example-agreement-text.json` holds all
+six sections and the SEC filing's own HTML, and loads when a visitor uses the
+viewer. The filing does not change, so these files need no monthly update.
+`client/data/example-agreement-counts.json` holds the topic counts and the rows of
+the results table. `npm run capture:insights` refreshes it, and the page hides
+counts from an older release. The API serves this agreement in full to everyone
+(`OPEN_AGREEMENT_UUIDS` in `backend/services/redaction.py`).
+
+`client/data/example-agreement-sources.json` holds the sources behind the facts of
+the example deal: the `field`, `url`, `published_at`, and `quote` of the entries for
+those facts in `sources` from
+`GET /v1/agreements/{agreement_uuid}?include_sources=true`. Update it when a data
+release changes the example deal's facts or their sources.
 
 ## API types
 
@@ -59,10 +111,7 @@ caffeinate -i npm run build
 To change a response:
 
 1. Change the marshmallow schema in `backend/schemas/` (public routes: the `@blp.response` schema; internal UI routes: `backend/schemas/ui_api.py`, `ui_auth.py`, `ui_favorites.py`).
-2. From the repository root: `backend/venv/bin/python -m backend.scripts.export_openapi`.
-3. Here: `npm run gen:api`, then `npm run typecheck`.
-
-CI runs `npm run check:api` (and the backend's `export_openapi --check`) and fails when a generated file is stale.
+2. Regenerate the specs and `shared/api.gen.ts` (root `ARCHITECTURE.md`, "Generated files"), then run `npm run typecheck`.
 
 ## Environment variables
 
@@ -71,17 +120,14 @@ See:
 - `frontend/.env.example`
 - root `ENVIRONMENT.md`
 
-Normal outside-contributor usage usually needs only:
+Normal local work usually needs only:
 
 - `VITE_API_BASE_URL=http://localhost:5113`
 - optionally `VITE_AUTH_SESSION_TRANSPORT=bearer`
 
-Zitadel-related `VITE_*` values are maintainer-oriented or only needed when actively working on those auth flows.
-
 ## Maintainer-only dependencies and quirks
 
-- Real Zitadel sign-in flows require private client configuration.
-- Production deployment is on Fly and is not part of normal contributor onboarding.
+- Real Zitadel sign-in needs the backend's private Zitadel settings (see `ENVIRONMENT.md`).
 - The frontend may link to the docs site and API, but local development does not require deployment access.
 
 ## Dependency security overrides
@@ -90,17 +136,24 @@ Zitadel-related `VITE_*` values are maintainer-oriented or only needed when acti
 
 Current overrides:
 
-- `qs`: keeps Express 4/body-parser on a patched parser version without forcing an Express 5 migration.
-- `diff`: keeps `@flydotio/dockerfile` on a patched `diff` version without accepting npm audit's downgrade suggestion for `@flydotio/dockerfile`.
+| Override | Pulled in by | Reason |
+|---|---|---|
+| `cross-spawn` `^7.1.1` | `eslint` and other build tools | Fixes GHSA-w3gc-668g-rf8f (Windows command injection). `7.1.0` was the first fix for GHSA-ghv9-86vm-4v8m. |
+| `recharts` > `react-is` `^19.3.1` | `recharts` | Older `react-is` does not recognize React 19 elements. |
+| `eslint-plugin-jsx-a11y` > `eslint` `$eslint` | `eslint-plugin-jsx-a11y` | Its latest release declares `eslint` peers only up to 9. The override lets it use the project's ESLint 10. |
+| `@tailwindcss/typography` > `postcss-selector-parser` `^6.1.5` | `@tailwindcss/typography` | Its latest release pins `6.0.10` exactly. |
 
 When reviewing npm vulnerabilities or refreshing dependencies:
 
 1. Run `npm audit`.
-2. Run `npm ls qs diff`.
-3. Check whether `express`/`body-parser` and `@flydotio/dockerfile` now resolve patched versions without overrides.
+2. Run `npm ls cross-spawn react-is postcss-selector-parser`.
+3. Check whether each package in the table now resolves a patched or compatible version without its override.
 4. Remove any override that is no longer needed, then run `npm install`, `npm audit`, `npm test`, `npm run typecheck`, and `npm run build`.
 
 ## Related docs
+
+- [Frontend architecture](ARCHITECTURE.md)
+- [Daylight style guide](STYLEGUIDE.md)
 
 - root [README.md](../README.md)
 - root [ENVIRONMENT.md](../ENVIRONMENT.md)

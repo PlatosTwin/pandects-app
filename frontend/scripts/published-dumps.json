@@ -1,0 +1,42 @@
+[
+  {
+    "timestamp": "public_2026-12-26_21-31-56",
+    "sha256": "c6bb780060dce0ce4c6564ced53f1672fcd27480626c6b7276db1d1051f5088e",
+    "size_bytes": 3842424090
+  },
+  {
+    "timestamp": "public_2026-11-18_15-27-29",
+    "sha256": "4e119c7e093537a66d271744d53c3d594aa4d4e7e3f41bbad60793840e29b27e",
+    "size_bytes": 3711142075
+  },
+  {
+    "timestamp": "public_2026-09-09_16-08-00",
+    "sha256": "183757f178fb2abc2a50ff76cd42288f21d799a255340567a479bbdf6c3793a9",
+    "size_bytes": 1850734726
+  },
+  {
+    "timestamp": "public_2026-07-19_22-30-04",
+    "sha256": "fd703d72dfadd59a0fdc720399f5ecc27c23a8c6f99b76279c80983bf7fd99a8",
+    "size_bytes": 1876531552
+  },
+  {
+    "timestamp": "public_2026-06-16_09-16-02",
+    "sha256": "d908f2019215a811c650a0cebe74f58045ccf37b5891c4376ea4261714e4d6ef",
+    "size_bytes": 1866642470
+  },
+  {
+    "timestamp": "public_2026-05-11_21-11-07",
+    "sha256": "b332392cd111cc523042c918bdd4e2d0c864a16625e864433e1c5529d65f6649",
+    "size_bytes": 1854851236
+  },
+  {
+    "timestamp": "public_2026-04-25_23-36-15",
+    "sha256": "b9acc9cbb6f6ee9975591b6e467b2a2938c886b0d6117fd4054bb0495d568d2a",
+    "size_bytes": 1760756109
+  },
+  {
+    "timestamp": "public_2026-04-11_17-54-50",
+    "sha256": "01d2d6734abc85a05295c2a3c5956f2307cac71b09aab2d4aa55578ec0d3a7f3",
+    "size_bytes": 2876603396
+  }
+]

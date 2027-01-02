@@ -874,7 +874,9 @@ class GenerateXmlStripsFurnitureTests(unittest.TestCase):
         )
         self.assertEqual([p.text for p in section.iter("pageUUID")], ["body-0", "body-1", "body-2"])
         self.assertEqual([p.text for p in root.iter("pageUUID")], ["body-0", "body-1", "body-2"])
-        self.assertEqual(root.find(".//section").attrib.get("pageUUID"), "body-0")
+        first_section = root.find(".//section")
+        assert first_section is not None
+        self.assertEqual(first_section.attrib.get("pageUUID"), "body-0")
 
     def test_page_uuid_order_and_count_unchanged_by_strip(self) -> None:
         agreement_uuid = "33333333-3333-3333-3333-333333333333"

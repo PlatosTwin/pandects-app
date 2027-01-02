@@ -1,18 +1,37 @@
+# A new version waits 7 days before it gets a pull request. Most stolen or poisoned
+# packages are found and removed within days. Security updates do not wait.
 version: 2
 updates:
   - package-ecosystem: "npm"
     directory: "/frontend"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     groups:
       frontend-minor-patch:
         update-types: ["minor", "patch"]
+    ignore:
+      # The frontend builds and runs on Node 24 (frontend/Dockerfile, the root
+      # .nvmrc, package.json engines, CI setup-node). @types/node
+      # must match that runtime, or the types allow Node APIs that do not
+      # exist in production. Raise this together with the Node version.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # typescript stays on 5.x here: openapi-typescript (peer ^5.x) and
+      # typescript-eslint (below 6.1) need its JavaScript API. TypeScript 7
+      # is installed under the alias "typescript-7" and runs
+      # `npm run typecheck`. Lift this when both tools support TypeScript 7.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "npm"
     directory: "/docs"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 3
     groups:
       docs-minor-patch:
@@ -22,6 +41,8 @@ updates:
     directory: "/emails"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 3
     groups:
       emails-minor-patch:
@@ -31,21 +52,19 @@ updates:
     directory: "/backend"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     groups:
       backend-minor-patch:
         update-types: ["minor", "patch"]
-    ignore:
-      # botocore (a boto3 dependency, used by backend/services/dumps.py)
-      # requires python-dateutil<3.0.0, so a major bump cannot install.
-      # Remove this rule once botocore accepts python-dateutil 3 or newer.
-      - dependency-name: "python-dateutil"
-        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "pip"
     directory: "/bulk"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 3
     groups:
       bulk-minor-patch:
@@ -55,13 +74,41 @@ updates:
     directory: "/etl"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 3
     groups:
       etl-minor-patch:
         update-types: ["minor", "patch"]
+    ignore:
+      # datasketch 2 changes the default MinHash scheme, so every hash value
+      # differs from 1.x. A signature stored under 1.x then scores 0 against
+      # a new one, and duplicate detection stops finding matches with no
+      # error. Move to 2 only together with a rebuild of the stored
+      # signatures, or with scheme="legacy" set everywhere a MinHash is made.
+      - dependency-name: "datasketch"
+        update-types: ["version-update:semver-major"]
+
+  # The base images. The Node and Python lines set only a major version, so
+  # those get their fixes at each build.
+  - package-ecosystem: "docker"
+    directories: ["/frontend", "/docs"]
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      docker-minor-patch:
+        update-types: ["minor", "patch"]
+    ignore:
+      # Node moves together with .nvmrc and the engines in package.json.
+      - dependency-name: "node"
 
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 3

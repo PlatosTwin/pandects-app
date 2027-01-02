@@ -19,13 +19,6 @@ FROM base AS build
 # Vite env vars are baked in at build time; pass as Docker build args (configured in fly.toml).
 ARG VITE_API_BASE_URL
 ENV VITE_API_BASE_URL="${VITE_API_BASE_URL}"
-# "1" turns the smart reader on for every visitor (client/components/reader/reader-preferences.ts).
-ARG VITE_SMART_READER
-ENV VITE_SMART_READER="${VITE_SMART_READER}"
-
-# Install packages needed to build node modules
-RUN apt-get update -qq && \
-    apt-get install --no-install-recommends -y build-essential node-gyp pkg-config python-is-python3
 
 # Install node modules
 COPY frontend/package-lock.json frontend/package.json ./
@@ -35,16 +28,15 @@ RUN npm ci --include=dev
 COPY frontend ./
 COPY LICENSE.md /app/LICENSE.md
 COPY branding /app/branding
+COPY bulk/changelog/changelog.yml /app/bulk/changelog/changelog.yml
 
 # Build application
 RUN npm run build
 
-# Remove development dependencies
-RUN npm prune --omit=dev
 
-
-# Final stage for app image
-FROM nginx
+# Final stage for app image. A fixed version, so that a deploy never brings a
+# new nginx by itself. Dependabot proposes the next one.
+FROM nginx:1.31.11
 
 # clear out nginx’s html folder
 RUN rm -rf /usr/share/nginx/html/*
@@ -54,6 +46,16 @@ COPY --from=build /app/frontend/dist/spa/. /usr/share/nginx/html/
 
 # overwrite default config with an SPA-friendly one
 COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
+
+# The agreement pages and their sitemaps are built by the nginx JavaScript
+# module, which the image has but does not load by default.
+COPY --from=build /app/frontend/dist/nginx/pages.js /etc/nginx/njs/pages.js
+COPY frontend/nginx/pages-api.conf.template /etc/nginx/templates/
+COPY frontend/nginx/data /srv/agreement-pages
+RUN sed -i '1i load_module modules/ngx_http_js_module.so;' /etc/nginx/nginx.conf
+ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
+ARG VITE_API_BASE_URL=https://api.pandects.org
+ENV PAGES_API_ORIGIN="${VITE_API_BASE_URL}"
 
 EXPOSE 80
 CMD [ "nginx", "-g", "daemon off;" ]

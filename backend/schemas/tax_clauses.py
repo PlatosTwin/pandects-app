@@ -4,11 +4,21 @@ from typing import TypedDict, cast
 
 from marshmallow import Schema, fields, validate
 
+from backend.core.pagination import MAX_PAGING_VALUE
 from backend.schemas.labels import TaxStandardIdLabelsSchema
 from backend.schemas.sections import (
+    SEARCH_PAGE_SIZE_TEXT,
     AccessInfoSchema,
     DumpVersionInfoSchema,
+    company_list_field,
+    counsel_list_field,
+    deal_detail_list_field,
+    id_filter_field,
+    industry_list_field,
+    pe_filter_list_field,
     price_bucket_list_field,
+    taxonomy_id_field,
+    year_list_field,
 )
 
 
@@ -39,7 +49,7 @@ class TaxClausesArgsPayload(TypedDict):
     agreement_uuid: str | None
     section_uuid: str | None
     clause_uuid: str | None
-    include_rep_warranty: bool
+    include_rep_warranty: bool | None
     count_mode: str
     sort_by: str
     sort_direction: str
@@ -48,16 +58,20 @@ class TaxClausesArgsPayload(TypedDict):
 
 
 class TaxClausesArgsSchema(Schema):
-    year = fields.List(fields.Int(), load_default=[])
-    target = fields.List(fields.Str(), load_default=[])
-    acquirer = fields.List(fields.Str(), load_default=[])
+    year = year_list_field()
+    target = company_list_field("target")
+    acquirer = company_list_field("acquirer")
     tax_standard_id = fields.List(
-        fields.Str(),
+        taxonomy_id_field(),
         load_default=[],
         metadata={
             "description": (
-                "Tax clause taxonomy standard IDs. Parent IDs expand to descendants."
+                "Tax clause taxonomy standard IDs from `GET /v1/taxonomy/tax-clauses`, such as "
+                "`tax.transfer.allocation`. Parent IDs expand to descendants. "
+                "Labels cover part of the agreements, so a filter returns only labeled "
+                "agreements, and a missing result does not mean that the clause is absent."
             ),
+            "example": ["tax.transfer.allocation"],
         },
     )
     transaction_price_total = price_bucket_list_field()
@@ -66,34 +80,42 @@ class TaxClausesArgsSchema(Schema):
     transaction_price_assets = price_bucket_list_field()
     transaction_price_rollover = price_bucket_list_field()
     transaction_price_buyer_owned = price_bucket_list_field()
-    transaction_consideration = fields.List(fields.Str(), load_default=[])
-    target_type = fields.List(fields.Str(), load_default=[])
-    acquirer_type = fields.List(fields.Str(), load_default=[])
-    target_counsel = fields.List(fields.Str(), load_default=[])
-    acquirer_counsel = fields.List(fields.Str(), load_default=[])
-    target_industry = fields.List(fields.Str(), load_default=[])
-    acquirer_industry = fields.List(fields.Str(), load_default=[])
-    deal_status = fields.List(fields.Str(), load_default=[])
-    attitude = fields.List(fields.Str(), load_default=[])
-    deal_type = fields.List(fields.Str(), load_default=[])
-    purpose = fields.List(fields.Str(), load_default=[])
-    target_pe = fields.List(fields.Str(), load_default=[])
-    acquirer_pe = fields.List(fields.Str(), load_default=[])
-    agreement_uuid = fields.Str(load_default=None, allow_none=True)
-    section_uuid = fields.Str(load_default=None, allow_none=True)
-    clause_uuid = fields.Str(load_default=None, allow_none=True)
+    transaction_consideration = deal_detail_list_field("transaction_consideration")
+    target_type = deal_detail_list_field("target_type")
+    acquirer_type = deal_detail_list_field("acquirer_type")
+    target_counsel = counsel_list_field("target")
+    acquirer_counsel = counsel_list_field("acquirer")
+    target_industry = industry_list_field("target")
+    acquirer_industry = industry_list_field("acquirer")
+    deal_status = deal_detail_list_field("deal_status")
+    attitude = deal_detail_list_field("attitude")
+    deal_type = deal_detail_list_field("deal_type")
+    purpose = deal_detail_list_field("purpose")
+    target_pe = pe_filter_list_field("target")
+    acquirer_pe = pe_filter_list_field("acquirer")
+    agreement_uuid = id_filter_field("agreement")
+    section_uuid = id_filter_field("section")
+    clause_uuid = id_filter_field("tax clause")
     include_rep_warranty = fields.Bool(
-        load_default=False,
+        load_default=None,
+        allow_none=True,
         metadata={
             "description": (
-                "Include clauses found inside representations & warranties articles. "
-                "Defaults to false so that operative drafting precedents are surfaced first."
+                "Include clauses found inside representations & warranties. When omitted, "
+                "they are left out, unless `tax_standard_id` names the tax representations "
+                "branch (`tax.nav.reps`) or a type below it. An explicit value always applies."
             ),
         },
     )
     count_mode = fields.Str(
         load_default="auto",
         validate=validate.OneOf(["auto", "exact"]),
+        metadata={
+            "description": (
+                "`auto` can reuse a recent total. `exact` counts again. If the count times out, "
+                "the total is approximate in both modes. Check count_metadata."
+            ),
+        },
     )
     sort_by = fields.Str(
         load_default="year",
@@ -103,8 +125,12 @@ class TaxClausesArgsSchema(Schema):
         load_default="desc",
         validate=validate.OneOf(["asc", "desc"]),
     )
-    page = fields.Int(load_default=1)
-    page_size = fields.Int(load_default=25)
+    page = fields.Int(
+        load_default=1,
+        validate=validate.Range(max=MAX_PAGING_VALUE),
+        metadata={"description": "1-based page number."},
+    )
+    page_size = fields.Int(load_default=25, metadata={"description": SEARCH_PAGE_SIZE_TEXT})
 
 
 class TaxClausesQueryArgsSchema(TaxClausesArgsSchema):
@@ -119,7 +145,7 @@ class TaxClausesQueryArgsSchema(TaxClausesArgsSchema):
         metadata={
             "description": (
                 "When false, omit `dump_version` from the response body. "
-                "The `X-Pandects-Dump-Hash` response header is always included."
+                "The API still sends the `X-Pandects-Dump-Hash` header when the release manifest is available."
             ),
         },
     )
@@ -159,7 +185,17 @@ class TaxClausesResponseSchema(Schema):
     page_size = fields.Int(required=True)
     total_count = fields.Int(required=True)
     total_count_is_approximate = fields.Bool(required=True)
-    count_metadata = fields.Dict(required=True)
+    count_metadata = fields.Dict(
+        required=True,
+        metadata={
+            "description": (
+                "How total_count was computed: `mode` (exact/estimated), `method`, "
+                "`planning_reliability`, `exact_count_requested`. When the total is approximate, "
+                "`method` says what it is. `filtered_lower_bound` is a minimum. `table_estimate`, "
+                "for a search without filters, is a database estimate."
+            ),
+        },
+    )
     total_pages = fields.Int(required=True)
     has_next = fields.Bool(required=True)
     has_prev = fields.Bool(required=True)

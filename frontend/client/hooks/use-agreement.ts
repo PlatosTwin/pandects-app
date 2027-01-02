@@ -20,9 +20,10 @@ export function fetchAgreement(
 ): Promise<Agreement> {
   return apiGet<Agreement>(
     `v1/agreements/${encodeURIComponent(agreementUuid)}`,
-    focusSectionUuid
-      ? { focus_section_uuid: focusSectionUuid, neighbor_sections: 1 }
-      : undefined,
+    {
+      include_sources: true,
+      ...(focusSectionUuid ? { focus_section_uuid: focusSectionUuid, neighbor_sections: 1 } : {}),
+    },
     { signal },
   );
 }
@@ -38,9 +39,13 @@ export function useAgreementQuery(
 ) {
   const query = useQuery({
     queryKey: keys.agreement.detail(agreementUuid ?? "", focusSectionUuid),
+    meta: { dependsOnAccess: true },
     queryFn: ({ signal }) => fetchAgreement(agreementUuid!, focusSectionUuid, signal),
     enabled: !IS_SERVER_RENDER && Boolean(agreementUuid),
     staleTime: AGREEMENT_STALE_TIME_MS,
+    // Offline, fail and say so. By default the query waits and looks like slow loading.
+    networkMode: "always",
+    refetchOnReconnect: true,
   });
 
   useEffect(() => {
@@ -51,7 +56,6 @@ export function useAgreementQuery(
     agreement: query.data ?? null,
     // True until the first response for this (uuid, focus) arrives.
     isLoading: query.isPending,
-    error: query.error ? errorMessage(query.error, "Failed to load agreement") : null,
     query,
   };
 }
@@ -97,10 +101,10 @@ export function useAgreementSections(agreementUuid: string | null | undefined) {
 export function useReaderIndex(
   agreementUuid: string | null | undefined,
   focusSectionUuid: string | null | undefined,
-  enabled: boolean,
 ) {
   const query = useQuery({
     queryKey: keys.agreement.readerIndex(agreementUuid ?? "", focusSectionUuid),
+    meta: { dependsOnAccess: true },
     queryFn: async ({ signal }) => {
       try {
         return await apiGet<ReaderIndex>(
@@ -115,7 +119,7 @@ export function useReaderIndex(
         throw error;
       }
     },
-    enabled: enabled && !IS_SERVER_RENDER && Boolean(agreementUuid),
+    enabled: !IS_SERVER_RENDER && Boolean(agreementUuid),
     staleTime: AGREEMENT_STALE_TIME_MS,
     retry: 1,
   });

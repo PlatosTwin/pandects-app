@@ -1,0 +1,64 @@
+.data-access {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  text-align: left;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+  display: grid;
+  grid-template-columns: 24px 1fr 22px;
+  align-items: center;
+  gap: 18px;
+  min-height: 85px;
+  padding-block: 14px;
+  & + .data-access { border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent); }
+  svg { width: 23px; height: 23px; stroke-width: 1.7; }
+  svg:last-of-type { justify-self: end; width: 19px; height: 19px; }
+  strong { display: block; font-size: 18px; font-weight: 550; letter-spacing: -0.026em; }
+  small { display: block; margin-top: 3px; font-size: 14px; text-wrap: balance; color: hsl(var(--muted-foreground)); }
+
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -1px clamp(-14px, -1vw, -6px);
+    border-radius: var(--radius-panel);
+    background: hsl(var(--card));
+    box-shadow: var(--elevation-raised);
+    opacity: 0;
+    @media (prefers-reduced-motion: no-preference) { transition: opacity 160ms ease; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) { transition: border-color 160ms ease; }
+
+  &:is(:hover, :focus-visible):not(:disabled, [aria-disabled="true"], [data-state="inactive"]) {
+    color: hsl(var(--vermilion));
+    z-index: 1;
+    &::before { opacity: 1; }
+    /* The lines above and below a raised card go at once and fade back with it. */
+    &, & + .data-access { border-color: transparent; transition: none; }
+  }
+}
+
+@media (max-width: 970px) {
+  .data-access { gap: 13px; grid-template-columns: 23px 1fr 19px; }
+  .data-access strong { font-size: 17px; }
+  .data-access small { font-size: 13px; }
+}
+
+@media (max-width: 820px) {
+  .data-access { gap: 10px; }
+  .data-access svg { width: 20px; height: 20px; }
+  .data-access svg:last-of-type { width: 17px; height: 17px; }
+}
+
+@media (max-width: 700px) {
+  .data-access { gap: 13px; min-height: 72px; padding-block: 10px; }
+  .data-access strong { font-size: 16.5px; }
+  .data-access small { line-height: 1.36; }
+}
+
+@media (max-width: 380px) {
+  .data-access { gap: 9px; grid-template-columns: 22px 1fr 16px; }
+  .data-access strong { font-size: 16px; }
+}

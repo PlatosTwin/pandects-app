@@ -6,15 +6,19 @@ import { QueryClient } from "@tanstack/react-query";
  * during SSR the QueryClient is fresh per `renderPage()` call and any data
  * fetched is discarded, so a real network round-trip is wasted work — and
  * historically has hung the build when the upstream API is slow.
+ *
+ * A query switched off this way is `isPending` but not `isLoading`, while the
+ * browser's first render is both. A prerendered page must take its loading
+ * state from `isPending`, or its HTML will not match and hydration fails.
  */
 export const IS_SERVER_RENDER = typeof window === "undefined";
 
 /**
  * Creates a configured QueryClient.
  *
- * Defaults mirror the behavior of the hand-rolled hooks we are replacing:
- * - no automatic refetch on window focus (none of the legacy hooks did this)
- * - one retry on failure (legacy hooks logged + bailed; one retry is a mild improvement)
+ * Defaults:
+ * - no automatic refetch on window focus
+ * - one retry on failure
  * - 30s default staleTime so flipping between routes doesn't immediately refetch
  *
  * Per-query overrides should set staleTime explicitly when the data is known

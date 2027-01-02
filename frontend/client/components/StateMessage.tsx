@@ -4,6 +4,7 @@ import { AlertTriangle, Inbox, RotateCw } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
+import { returnFocusToSection } from "@/lib/restore-focus";
 import { cn } from "@/lib/utils";
 
 type IconType = LucideIcon;
@@ -47,7 +48,7 @@ export function describeError(error: ErrorLike): DescribedError {
       message,
     );
 
-  // A 403 with its own explanation (lockdown, unverified email) isn't a sign-in problem.
+  // A 403 with its own explanation (such as an unverified email) isn't a sign-in problem.
   if (
     status === 403 &&
     shape.serverMessage &&
@@ -206,7 +207,7 @@ export function ErrorState({
         </Button>
       ) : null}
       {onRetry && described.retryable ? (
-        <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+        <Button ref={returnFocusToSection} type="button" variant="outline" size="sm" onClick={onRetry}>
           <RotateCw aria-hidden="true" />
           Try again
         </Button>

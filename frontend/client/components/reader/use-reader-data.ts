@@ -1,8 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
-import { apiUrl } from "@/lib/api-config";
-import { authFetch } from "@/lib/auth-fetch";
+import { useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
+import type { SearchAccessTier } from "@/hooks/use-search";
+import { apiGet } from "@/lib/api/client";
+import { keys } from "@/lib/query-keys";
 import { originSearchParams, type AgreementOrigin } from "@/lib/agreement-links";
-import { KEYWORD_SEARCH_SUPPORT } from "@/lib/search-configs";
+import { KEYWORD_SEARCH_SUPPORT, MAX_KEYWORD_SEARCH_PAGE } from "@/lib/search-configs";
 import { KEYWORD_MATCH_URL_PARAM, KEYWORD_URL_PARAM } from "@/lib/url-params";
 import { parseTextMatchMode } from "@shared/search";
 
@@ -65,47 +66,53 @@ export function buildReaderMatchesQuery(
 
 interface MatchesResponse {
   results: Array<{ section_uuid?: string | null }>;
-  total_count?: number;
+  has_next: boolean;
+  access: { tier: SearchAccessTier };
 }
 
-export interface ReaderMatches {
-  /** Matched section uuids, deduped, in API order (the reader re-sorts by document order). */
+interface MatchPage {
   sectionUuids: string[];
-  /** Server-side total; can exceed `sectionUuids.length` when the page was capped. */
-  totalCount: number;
+  hasNext: boolean;
+  canPaginate: boolean;
+}
+
+// Tax clauses can share a section, even across pages. The API's total is a
+// count of rows, not a count of distinct sections in this document.
+function selectMatches({ pages }: InfiniteData<MatchPage>) {
+  return {
+    sectionUuids: [...new Set(pages.flatMap((page) => page.sectionUuids))],
+    hasMore: pages.at(-1)?.hasNext ?? false,
+  };
 }
 
 /**
- * Every match of the originating search inside this agreement, by re-running
+ * Page through matches of the originating search in this agreement by re-running
  * that search with `agreement_uuid` set. Disabled (data undefined) when the
  * origin isn't a section-level search.
  */
 export function useReaderMatches(origin: AgreementOrigin | null, agreementUuid: string) {
   const query = buildReaderMatchesQuery(origin, agreementUuid);
   const queryString = query ? `${query.endpoint}?${query.params.toString()}` : null;
-  return useQuery<ReaderMatches>({
-    queryKey: ["reader-matches", queryString],
+  return useInfiniteQuery({
+    queryKey: keys.reader.matches(queryString),
+    meta: { dependsOnAccess: true },
     enabled: queryString !== null,
     staleTime: 5 * 60 * 1000,
-    queryFn: async ({ signal }) => {
-      const response = await authFetch(apiUrl(`v1/${queryString}`), { signal });
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-      }
-      const payload = (await response.json()) as MatchesResponse;
-      const seen = new Set<string>();
-      const sectionUuids: string[] = [];
-      for (const result of payload.results ?? []) {
-        const uuid = result.section_uuid;
-        if (uuid && !seen.has(uuid)) {
-          seen.add(uuid);
-          sectionUuids.push(uuid);
-        }
-      }
+    initialPageParam: 1,
+    queryFn: async ({ signal, pageParam }): Promise<MatchPage> => {
+      const page = pageParam === 1 ? "" : `&page=${pageParam}`;
+      const payload = await apiGet<MatchesResponse>(`v1/${queryString}${page}`, undefined, { signal });
       return {
-        sectionUuids,
-        totalCount: Math.max(payload.total_count ?? 0, sectionUuids.length),
+        sectionUuids: payload.results.flatMap(({ section_uuid }) => section_uuid ? [section_uuid] : []),
+        hasNext: payload.has_next,
+        canPaginate: payload.access.tier !== "anonymous",
       };
     },
+    getNextPageParam: (last, _pages, page) => {
+      if (!last.hasNext || !last.canPaginate) return undefined;
+      if (query?.params.has("text_query") && page >= MAX_KEYWORD_SEARCH_PAGE) return undefined;
+      return page + 1;
+    },
+    select: selectMatches,
   });
 }

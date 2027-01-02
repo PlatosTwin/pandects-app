@@ -1,85 +1,125 @@
-import { Github } from "lucide-react";
-import { Link } from "react-router-dom";
-import { memo } from "react";
+import { memo, useEffect, useRef, useState } from "react";
+import { ArrowRight, ChevronUp } from "lucide-react";
 import {
   FOOTER_COLUMNS,
-  GITHUB_URL,
-  LEGAL_LINKS,
+  FOOTER_LINKS,
+  SOURCES_METHODS,
   linkKey,
 } from "@/components/navigation-links";
-import { NavItemLink, useShowLock } from "@/components/NavLinkParts";
+import { NavItemLink } from "@/components/NavLinkParts";
+import { NavBetaBadge } from "@/components/navigation/NavBetaBadge";
+import { cn } from "@/lib/utils";
 
-const focusRing =
-  "rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+const footerLink =
+  "inline-flex min-h-11 items-center gap-1 rounded-sm font-[450] transition-colors hover:text-primary hover:underline underline-offset-4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:min-h-8";
 
-function FooterComponent() {
-  // Same signal as the header menus: a lock on pages that need sign-in.
-  const showLock = useShowLock();
-  const currentYear = new Date().getFullYear();
+function MoreLinks() {
+  const menu = useRef<HTMLDetailsElement>(null);
+  const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    const details = menu.current;
+    if (!expanded || !details) return;
+
+    const dismiss = (event: Event) => {
+      const target = event.target;
+      // The beta notice uses a portal and returns focus to its button here.
+      if (
+        target instanceof Element &&
+        !details.contains(target) &&
+        !target.closest('[role="alertdialog"]')
+      ) {
+        details.open = false;
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        details.open = false;
+        details.querySelector("summary")?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    details.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+      details.removeEventListener("keydown", onKeyDown);
+    };
+  }, [expanded]);
 
   return (
-    <footer className="mt-auto border-t print:hidden border-border bg-background">
-      <div className="app-frame">
-        <nav
-          aria-label="Footer"
-          className="grid grid-cols-2 gap-x-6 gap-y-6 py-6 sm:grid-cols-4"
-        >
+    <details
+      ref={menu}
+      className="group relative"
+      onToggle={(event) => setExpanded(event.currentTarget.open)}
+    >
+      <summary
+        className={cn(footerLink, "cursor-pointer list-none [&::-webkit-details-marker]:hidden")}
+      >
+        More
+        <ChevronUp className="size-3.5 group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <div className="absolute right-0 bottom-full z-40 max-h-[min(70svh,100svh-8rem)] w-[min(87vw,44rem)] overflow-y-auto rounded-lg border border-border bg-popover p-4 text-sm text-popover-foreground shadow-overlay sm:p-5">
+        <div className="grid grid-cols-2 gap-4 min-[821px]:grid-cols-4">
           {FOOTER_COLUMNS.map((column) => (
             <div key={column.heading}>
-              <h2 className="text-xs font-semibold uppercase tracking-wide text-foreground">
+              <h2 className="mb-1 text-xs font-semibold text-muted-foreground">
                 {column.heading}
               </h2>
-              <ul role="list" className="mt-3 space-y-2">
+              <ul role="list">
                 {column.links.map((link) => (
                   <li key={linkKey(link)}>
                     <NavItemLink
                       link={link}
-                      locked={showLock(link)}
-                      className={`inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground ${focusRing}`}
+                      className={footerLink}
+                      onClick={() => {
+                        if (menu.current) menu.current.open = false;
+                      }}
                     />
+                    {link.dividerAfter && <hr className="my-1.5 border-border" />}
                   </li>
                 ))}
               </ul>
             </div>
           ))}
-        </nav>
-
-        <div className="flex flex-col gap-3 border-t border-border py-4 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            {/* The prerender bakes in the build year; after New Year the browser
-                renders the next one. Patch the text instead of failing hydration. */}
-            <span suppressHydrationWarning>
-              © {currentYear} Nikita Bogdanov
-            </span>
-            <ul
-              role="list"
-              aria-label="Legal"
-              className="flex flex-wrap items-center gap-x-4 gap-y-1"
-            >
-              {LEGAL_LINKS.map((link) => (
-                <li key={link.to}>
-                  <Link
-                    to={link.to}
-                    className={`transition-colors hover:text-foreground ${focusRing}`}
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <a
-            href={GITHUB_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`inline-flex self-start text-muted-foreground transition-colors hover:text-foreground sm:self-auto ${focusRing}`}
-            title="View source code on GitHub"
-            aria-label="View source code on GitHub"
-          >
-            <Github className="h-4 w-4" aria-hidden="true" />
-          </a>
+        </div>
+        <div className="mt-3 flex items-center justify-between gap-3 border-t border-border pt-3 text-xs text-muted-foreground">
+          <span suppressHydrationWarning>
+            © {new Date().getFullYear()} Nikita Bogdanov
+          </span>
+          <NavBetaBadge />
         </div>
       </div>
+    </details>
+  );
+}
+
+function FooterComponent() {
+  return (
+    <footer className="mt-auto bg-background print:hidden">
+      <nav
+        aria-label="Footer"
+        className="app-frame flex min-h-[59px] items-center justify-between gap-3 text-xs text-muted-foreground sm:text-[13px]"
+      >
+        <NavItemLink link={SOURCES_METHODS} className={footerLink}>
+          {SOURCES_METHODS.label}
+          <ArrowRight className="size-3.5" aria-hidden="true" />
+        </NavItemLink>
+        <div className="flex items-center gap-3 sm:gap-5">
+          {FOOTER_LINKS.map((link) => (
+            <NavItemLink
+              key={linkKey(link)}
+              link={link}
+              className={cn(
+                footerLink,
+                link.kind === "internal" ? "max-[410px]:hidden" : "max-[550px]:hidden",
+              )}
+            />
+          ))}
+          <MoreLinks />
+        </div>
+      </nav>
     </footer>
   );
 }

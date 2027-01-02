@@ -1,12 +1,28 @@
 import unittest
 from unittest.mock import patch
 
-from flask import Flask
+from flask import Flask, g
 
-from backend.core.caching import clear_all_ttl_caches, ttl_cached
+from backend.core.caching import TtlStore, clear_all_ttl_caches, current_dump_version_token, ttl_cached
 
 
 class TtlCachedTests(unittest.TestCase):
+    def test_unverified_requests_reuse_only_their_own_results_and_preserve_a_warm_release(self):
+        app = Flask(__name__)
+        calls: list[str] = []
+
+        @ttl_cached(60, max_keys=1, require_dump=True)
+        def payload(version: str) -> int:
+            calls.append(version)
+            return len(calls)
+
+        for marker, expected in (("a", 1), (None, 2), (None, 3), ("a", 1), ("b", 4)):
+            with app.test_request_context():
+                g.dump_version = {"hash": marker} if marker else None
+                self.assertEqual(payload(current_dump_version_token()), expected)
+                self.assertEqual(payload(current_dump_version_token()), expected)
+        self.assertEqual(calls, ["a", "none", "none", "b"])
+
     def test_caches_until_ttl_expires(self) -> None:
         calls: list[int] = []
 
@@ -116,6 +132,47 @@ class TtlCachedTests(unittest.TestCase):
             self.assertIsNone(fetch())
             self.assertIsNone(fetch())
         self.assertEqual(len(calls), 1)
+
+
+class TtlStoreTests(unittest.TestCase):
+    def test_value_is_fresh_until_ttl_expires(self) -> None:
+        store: TtlStore[str, int] = TtlStore(ttl_seconds=10, max_keys=4)
+        with patch("backend.core.caching.time.time", return_value=100.0):
+            self.assertIsNone(store.get("k"))
+            store.set("k", 1)
+        with patch("backend.core.caching.time.time", return_value=109.9):
+            self.assertEqual(store.get("k"), 1)
+        with patch("backend.core.caching.time.time", return_value=110.0):
+            self.assertIsNone(store.get("k"))
+
+    def test_set_drops_expired_then_oldest_entries(self) -> None:
+        store: TtlStore[str, int] = TtlStore(ttl_seconds=10, max_keys=3)
+        for stamp, key in ((0.0, "a"), (5.0, "b"), (6.0, "c")):
+            with patch("backend.core.caching.time.time", return_value=stamp):
+                store.set(key, int(stamp))
+        # "a" has expired at 12.0, so adding "d" keeps "b" and "c".
+        with patch("backend.core.caching.time.time", return_value=12.0):
+            store.set("d", 12)
+            self.assertEqual(len(store), 3)
+            self.assertIsNone(store.get("a"))
+            # Full with nothing expired: the oldest ("b") goes.
+            store.set("e", 12)
+            self.assertEqual(len(store), 3)
+            self.assertIsNone(store.get("b"))
+            self.assertEqual([store.get(k) for k in ("c", "d", "e")], [6, 12, 12])
+            # Setting a key already present replaces it without evicting another.
+            store.set("c", 7)
+            self.assertEqual([store.get(k) for k in ("c", "d", "e")], [7, 12, 12])
+
+    def test_stays_active_under_testing_and_is_cleared_with_the_ttl_caches(self) -> None:
+        store: TtlStore[str, int] = TtlStore(ttl_seconds=60, max_keys=4)
+        app = Flask(__name__)
+        app.testing = True
+        with app.app_context():
+            store.set("k", 1)
+            self.assertEqual(store.get("k"), 1)
+        clear_all_ttl_caches()
+        self.assertEqual(len(store), 0)
 
 
 if __name__ == "__main__":

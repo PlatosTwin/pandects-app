@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from typing import cast
+
+from backend.core.pagination import AUTHENTICATED_MAX_PAGE_SIZE, DEFAULT_PAGE_SIZE
 from backend.mcp.tools.constants import (
     _CLAUSE_CONFIDENCE_VALUES,
     _CLAUSE_COVERAGE_VALUES,
@@ -14,14 +17,42 @@ from backend.mcp.tools.constants import (
 )
 from backend.mcp.tools.schema_utils import (
     _array_of,
-    _filter_option_metadata,
     _object_schema,
     _pagination_response_properties,
 )
+from backend.schemas.labels import pe_flag_description
 
 
 def _empty_schema() -> dict[str, object]:
     return {"type": "object", "properties": {}, "additionalProperties": False}
+
+
+def _filing_url_schema() -> dict[str, object]:
+    return {
+        "type": ["string", "null"],
+        "description": "The SEC filing on EDGAR. For the page on pandects.org, see pandects_url.",
+    }
+
+
+def _pandects_url_schema(*, opens_at_section: bool = False) -> dict[str, object]:
+    return {
+        "type": ["string", "null"],
+        "description": (
+            "Page on pandects.org that opens the agreement at this section."
+            if opens_at_section
+            else "Page on pandects.org for this agreement."
+        ) + " A link to give the user. The SEC filing is a separate link.",
+    }
+
+
+def _outline_pandects_url_schema() -> dict[str, object]:
+    return {
+        "type": ["string", "null"],
+        "description": (
+            "Page on pandects.org for this agreement. To link to one of the sections "
+            "below, append ?focusSectionUuid=<section_uuid>."
+        ),
+    }
 
 
 def _access_schema() -> dict[str, object]:
@@ -35,6 +66,14 @@ def _access_schema() -> dict[str, object]:
     )
 
 
+def _dump_version_schema() -> dict[str, object]:
+    return _object_schema(
+        {"hash": {"type": "string"}, "dump_ts": {"type": "string"}},
+        required=["hash", "dump_ts"],
+        additional_properties=False,
+    )
+
+
 def _agreement_search_result_schema() -> dict[str, object]:
     return _object_schema(
         {
@@ -43,7 +82,8 @@ def _agreement_search_result_schema() -> dict[str, object]:
             "target": {"type": ["string", "null"]},
             "acquirer": {"type": ["string", "null"]},
             "filing_date": {"type": ["string", "null"]},
-            "url": {"type": ["string", "null"]},
+            "url": _filing_url_schema(),
+            "pandects_url": _pandects_url_schema(),
             "verified": {
                 "type": "boolean",
                 "description": (
@@ -54,19 +94,21 @@ def _agreement_search_result_schema() -> dict[str, object]:
                     "ungated agreements can appear with either value."
                 ),
             },
+            # The next two are present with sort_by=value, or when `fields` asks for them.
+            "transaction_price_total": {"type": ["number", "null"]},
+            "deal_status": {"type": ["string", "null"]},
             "section_count": {"type": ["integer", "null"]},
             "target_counsel": _array_of({"type": "string"}),
             "acquirer_counsel": _array_of({"type": "string"}),
         },
         # Only agreement_uuid is guaranteed: the `fields` projection parameter can trim
-        # a row to an arbitrary key subset, so no other field -- including `verified`,
-        # previously required -- is guaranteed present on every response.
+        # a row to any subset of keys.
         required=["agreement_uuid"],
     )
 
 
-def _agreement_list_result_schema(*, include_xml: bool = False) -> dict[str, object]:
-    properties: dict[str, object] = {
+def _agreement_metadata_properties() -> dict[str, object]:
+    return {
         "agreement_uuid": {"type": "string"},
         "year": {"type": ["integer", "null"]},
         "target": {"type": ["string", "null"]},
@@ -96,13 +138,18 @@ def _agreement_list_result_schema(*, include_xml: bool = False) -> dict[str, obj
         "attitude": {"type": ["string", "null"]},
         "deal_type": {"type": ["string", "null"]},
         "purpose": {"type": ["string", "null"]},
-        "target_pe": {"type": ["integer", "null"]},
-        "acquirer_pe": {"type": ["integer", "null"]},
-        "url": {"type": ["string", "null"]},
-        "section_count": {"type": ["integer", "null"]},
+        "target_pe": {"type": ["integer", "null"], "description": pe_flag_description("target")},
+        "acquirer_pe": {"type": ["integer", "null"], "description": pe_flag_description("acquirer")},
+        "url": _filing_url_schema(),
+        "pandects_url": _pandects_url_schema(),
         "target_counsel": _array_of({"type": "string"}),
         "acquirer_counsel": _array_of({"type": "string"}),
     }
+
+
+def _agreement_list_result_schema(*, include_xml: bool = False) -> dict[str, object]:
+    properties = _agreement_metadata_properties()
+    properties["section_count"] = {"type": ["integer", "null"]}
     if include_xml:
         properties["xml"] = {"type": ["string", "null"]}
     # Only agreement_uuid is required: the `fields` projection parameter can trim a row
@@ -117,6 +164,7 @@ def _section_result_schema() -> dict[str, object]:
         {
             "agreement_uuid": {"type": ["string", "null"]},
             "section_uuid": {"type": "string"},
+            "pandects_url": _pandects_url_schema(opens_at_section=True),
             "standard_id": _array_of({"type": "string"}),
             "xml": {"type": ["string", "null"]},
             "article_title": {"type": ["string", "null"]},
@@ -221,12 +269,37 @@ def _dropped_filter_interpretation_schema(*, id_field: str) -> dict[str, object]
     )
 
 
+def _taxonomy_filter_interpretation_schema(*, id_field: str) -> dict[str, object]:
+    """Interpretation block of a search that a taxonomy filter narrows.
+
+    Present on every filtered call, because the notes state what the labels cover. The
+    notes of a search also name filter values that match nothing.
+    ``id_field`` is present only when ids were dropped.
+    """
+    return _object_schema(
+        {
+            id_field: _array_of({"type": "string"}),
+            "notes": _array_of({"type": "string"}),
+        },
+        required=["notes"],
+        additional_properties=False,
+    )
+
+
 def _search_agreements_output_schema() -> dict[str, object]:
     properties = _pagination_response_properties()
     properties.update(
         {
             "returned_count": {"type": "integer"},
+            "labeled_agreement_count": {
+                "type": "integer",
+                "description": (
+                    "With standard_id: the agreements with clause-family labels that match all the other "
+                    "filters. total_count divided by it says how often the clause appears."
+                ),
+            },
             "results": _array_of(_agreement_search_result_schema()),
+            "dump_version": _dump_version_schema(),
             "count_metadata": _count_metadata_schema(),
             "interpretation": _interpretation_schema(),
         }
@@ -254,6 +327,7 @@ def _search_sections_output_schema() -> dict[str, object]:
     properties.update(
         {
             "results": _array_of(_section_result_schema()),
+            "dump_version": _dump_version_schema(),
             "page_unique_agreement_count": {
                 "type": "integer",
                 "description": "Distinct agreements represented on this result page only.",
@@ -265,9 +339,8 @@ def _search_sections_output_schema() -> dict[str, object]:
                     "Present only when count_mode=exact."
                 ),
             },
-            # Emitted on every response that returned taxonomy-tagged sections, but
-            # previously undeclared, so a schema-driven client could not see that the
-            # labels are already here and re-fetched get_clause_taxonomy to get them.
+            # Present on every response that returned taxonomy-tagged sections, so a
+            # client does not need get_clause_taxonomy for their labels.
             "standard_id_labels": {"type": "object", "additionalProperties": {"type": "string"}},
             "access": _access_schema(),
             "count_metadata": _count_metadata_schema(),
@@ -296,12 +369,13 @@ def _list_agreements_output_schema() -> dict[str, object]:
     return _object_schema(
         {
             "results": _array_of(_agreement_list_result_schema()),
+            "dump_version": _dump_version_schema(),
             "access": _access_schema(),
             "page_size": {"type": "integer"},
             "returned_count": {"type": "integer"},
             "has_next": {"type": "boolean"},
             "next_cursor": {"type": ["string", "null"]},
-            "interpretation": _dropped_filter_interpretation_schema(
+            "interpretation": _taxonomy_filter_interpretation_schema(
                 id_field="unrecognized_standard_ids"
             ),
         },
@@ -314,9 +388,13 @@ def _list_agreement_sections_output_schema() -> dict[str, object]:
     properties.update(
         {
             "agreement_uuid": {"type": "string"},
+            "pandects_url": _outline_pandects_url_schema(),
             "total_agreement_sections": {"type": "integer"},
             "results": _array_of(_list_section_result_schema()),
             "returned_count": {"type": "integer"},
+            "interpretation": _taxonomy_filter_interpretation_schema(
+                id_field="unrecognized_standard_ids"
+            ),
         }
     )
     return _object_schema(
@@ -329,6 +407,7 @@ def _batch_agreement_sections_output_schema() -> dict[str, object]:
     per_agreement_schema = _object_schema(
         {
             "agreement_uuid": {"type": "string"},
+            "pandects_url": _outline_pandects_url_schema(),
             "total_agreement_sections": {"type": "integer"},
             "sections": _array_of(_list_section_result_schema()),
             "section_count": {"type": "integer"},
@@ -350,8 +429,14 @@ def _batch_agreement_sections_output_schema() -> dict[str, object]:
             "returned_agreement_count": {"type": "integer"},
             "total_section_count": {"type": "integer"},
             "unresolved_agreement_uuids": _array_of({"type": "string"}),
-            "interpretation": _dropped_filter_interpretation_schema(
-                id_field="unresolved_agreement_uuids"
+            "interpretation": _object_schema(
+                {
+                    "unresolved_agreement_uuids": _array_of({"type": "string"}),
+                    "unrecognized_standard_ids": _array_of({"type": "string"}),
+                    "notes": _array_of({"type": "string"}),
+                },
+                required=["notes"],
+                additional_properties=False,
             ),
         },
         required=["results", "returned_agreement_count", "total_section_count"],
@@ -363,6 +448,7 @@ def _batch_section_snippet_output_schema() -> dict[str, object]:
         {
             "agreement_uuid": {"type": ["string", "null"]},
             "section_uuid": {"type": "string"},
+            "pandects_url": _pandects_url_schema(opens_at_section=True),
             "standard_id": _array_of({"type": "string"}),
             "article_title": {"type": ["string", "null"]},
             "section_title": {"type": ["string", "null"]},
@@ -394,6 +480,7 @@ def _batch_sections_output_schema() -> dict[str, object]:
         {
             "agreement_uuid": {"type": ["string", "null"]},
             "section_uuid": {"type": "string"},
+            "pandects_url": _pandects_url_schema(opens_at_section=True),
             "standard_id": _array_of({"type": "string"}),
             "article_title": {"type": ["string", "null"]},
             "section_title": {"type": ["string", "null"]},
@@ -426,42 +513,7 @@ def _batch_sections_output_schema() -> dict[str, object]:
 
 def _batch_agreement_result_schema() -> dict[str, object]:
     return _object_schema(
-        {
-            "agreement_uuid": {"type": "string"},
-            "year": {"type": ["integer", "null"]},
-            "target": {"type": ["string", "null"]},
-            "acquirer": {"type": ["string", "null"]},
-            "filing_date": {"type": ["string", "null"]},
-            "prob_filing": {"type": ["number", "null"]},
-            "filing_company_name": {"type": ["string", "null"]},
-            "filing_company_cik": {"type": ["string", "null"]},
-            "form_type": {"type": ["string", "null"]},
-            "exhibit_type": {"type": ["string", "null"]},
-            "transaction_price_total": {"type": ["number", "null"]},
-            "transaction_price_stock": {"type": ["number", "null"]},
-            "transaction_price_cash": {"type": ["number", "null"]},
-            "transaction_price_assets": {"type": ["number", "null"]},
-            "transaction_price_rollover": {"type": ["number", "null"]},
-            "transaction_price_buyer_owned": {"type": ["number", "null"]},
-            "transaction_consideration": {"type": ["string", "null"]},
-            "target_type": {"type": ["string", "null"]},
-            "acquirer_type": {"type": ["string", "null"]},
-            "target_industry": {"type": ["string", "null"]},
-            "acquirer_industry": {"type": ["string", "null"]},
-            "target_industry_label": {"type": ["string", "null"]},
-            "acquirer_industry_label": {"type": ["string", "null"]},
-            "announce_date": {"type": ["string", "null"]},
-            "close_date": {"type": ["string", "null"]},
-            "deal_status": {"type": ["string", "null"]},
-            "attitude": {"type": ["string", "null"]},
-            "deal_type": {"type": ["string", "null"]},
-            "purpose": {"type": ["string", "null"]},
-            "target_pe": {"type": ["integer", "null"]},
-            "acquirer_pe": {"type": ["integer", "null"]},
-            "url": {"type": ["string", "null"]},
-            "target_counsel": _array_of({"type": "string"}),
-            "acquirer_counsel": _array_of({"type": "string"}),
-        },
+        _agreement_metadata_properties(),
         # get_agreements_batch has no field projection, so every metadata key on a
         # resolved row -- including the two industry labels -- is always present, null
         # when the underlying code is absent or undecodable.
@@ -487,41 +539,37 @@ def _batch_agreements_output_schema() -> dict[str, object]:
 def _get_agreement_output_schema() -> dict[str, object]:
     return _object_schema(
         {
-            "agreement_uuid": {"type": "string"},
-            "year": {"type": ["integer", "null"]},
-            "target": {"type": ["string", "null"]},
-            "acquirer": {"type": ["string", "null"]},
-            "filing_date": {"type": ["string", "null"]},
-            "prob_filing": {"type": ["number", "null"]},
-            "filing_company_name": {"type": ["string", "null"]},
-            "filing_company_cik": {"type": ["string", "null"]},
-            "form_type": {"type": ["string", "null"]},
-            "exhibit_type": {"type": ["string", "null"]},
-            "transaction_price_total": {"type": ["number", "null"]},
-            "transaction_price_stock": {"type": ["number", "null"]},
-            "transaction_price_cash": {"type": ["number", "null"]},
-            "transaction_price_assets": {"type": ["number", "null"]},
-            "transaction_price_rollover": {"type": ["number", "null"]},
-            "transaction_price_buyer_owned": {"type": ["number", "null"]},
-            "transaction_consideration": {"type": ["string", "null"]},
-            "target_type": {"type": ["string", "null"]},
-            "acquirer_type": {"type": ["string", "null"]},
-            "target_industry": {"type": ["string", "null"]},
-            "acquirer_industry": {"type": ["string", "null"]},
-            "target_industry_label": {"type": ["string", "null"]},
-            "acquirer_industry_label": {"type": ["string", "null"]},
-            "announce_date": {"type": ["string", "null"]},
-            "close_date": {"type": ["string", "null"]},
-            "deal_status": {"type": ["string", "null"]},
-            "attitude": {"type": ["string", "null"]},
-            "deal_type": {"type": ["string", "null"]},
-            "purpose": {"type": ["string", "null"]},
-            "target_pe": {"type": ["integer", "null"]},
-            "acquirer_pe": {"type": ["integer", "null"]},
-            "url": {"type": ["string", "null"]},
+            **_agreement_metadata_properties(),
             "xml_included": {"type": "boolean"},
             "xml": {"type": ["string", "null"]},
             "is_redacted": {"type": "boolean"},
+            # Present only when include_sources is requested.
+            "sources": _array_of(
+                _object_schema(
+                    {
+                        "field": {
+                            "type": "string",
+                            "description": "Name of the response field that the source is about. That field can be null even when it has a source.",
+                        },
+                        "url": {"type": "string"},
+                        "published_at": {"type": ["string", "null"]},
+                        "locator": {"type": ["string", "null"]},
+                        "quote": {
+                            "type": ["string", "null"],
+                            "description": "Supporting text, as recorded. It can be shortened or paraphrased, or be a comment, so check it against the link before you quote it.",
+                        },
+                        "model": {
+                            "type": ["string", "null"],
+                            "description": "AI model that recorded the source. Null when it was not recorded.",
+                        },
+                    },
+                    required=["field", "url", "published_at", "locator", "quote", "model"],
+                )
+            ),
+            "uncited_fields": {
+                **_array_of({"type": "string"}),
+                "description": "Deal details that have a value but no source. deal_type is usually here, and transaction_price_total can be here when its parts have sources.",
+            },
         },
         # get_agreement has no field projection, so every metadata key -- including the
         # two industry labels -- is always present, null when the underlying code is
@@ -535,6 +583,7 @@ def _get_section_output_schema() -> dict[str, object]:
         {
             "agreement_uuid": {"type": ["string", "null"]},
             "section_uuid": {"type": "string"},
+            "pandects_url": _pandects_url_schema(opens_at_section=True),
             "standard_id": _array_of({"type": "string"}),
             "xml": {"type": ["string", "null"]},
             "article_title": {"type": ["string", "null"]},
@@ -609,6 +658,7 @@ def _section_snippet_output_schema() -> dict[str, object]:
         {
             "agreement_uuid": {"type": ["string", "null"]},
             "section_uuid": {"type": "string"},
+            "pandects_url": _pandects_url_schema(opens_at_section=True),
             "standard_id": _array_of({"type": "string"}),
             "article_title": {"type": ["string", "null"]},
             "section_title": {"type": ["string", "null"]},
@@ -663,6 +713,7 @@ def _tax_clause_result_schema() -> dict[str, object]:
             "clause_uuid": {"type": "string"},
             "agreement_uuid": {"type": ["string", "null"]},
             "section_uuid": {"type": ["string", "null"]},
+            "pandects_url": _pandects_url_schema(opens_at_section=True),
             "article_title": {"type": ["string", "null"]},
             "section_title": {"type": ["string", "null"]},
             "anchor_label": {"type": ["string", "null"]},
@@ -717,6 +768,7 @@ def _tax_clause_search_result_schema() -> dict[str, object]:
             "clause_uuid": {"type": "string"},
             "agreement_uuid": {"type": ["string", "null"]},
             "section_uuid": {"type": ["string", "null"]},
+            "pandects_url": _pandects_url_schema(opens_at_section=True),
             "clause_text": {"type": ["string", "null"]},
             "anchor_label": {"type": ["string", "null"]},
             "context_type": {"type": ["string", "null"]},
@@ -744,7 +796,7 @@ def _search_tax_clauses_output_schema() -> dict[str, object]:
             "results": _array_of(_tax_clause_search_result_schema()),
             "access": _access_schema(),
             "count_metadata": _count_metadata_schema(),
-            "interpretation": _dropped_filter_interpretation_schema(
+            "interpretation": _taxonomy_filter_interpretation_schema(
                 id_field="unrecognized_tax_standard_ids"
             ),
         }
@@ -824,6 +876,11 @@ def _list_filter_options_output_schema() -> dict[str, object]:
         "retrieval_parameter_map": {"type": "object", "additionalProperties": {"type": "string"}},
         "field_metadata": {"type": "object", "additionalProperties": _filter_option_metadata_schema()},
         "industry_labels": {"type": "object", "additionalProperties": {"type": "string"}},
+        "omitted_fields": {
+            "type": "object",
+            "additionalProperties": {"type": "integer"},
+            "description": "Name lists that a call without fields leaves out, with the number of values in each.",
+        },
     }
     for field_name in _FILTER_OPTIONS_FIELDS:
         properties[field_name] = _array_of({"type": "string"})
@@ -868,7 +925,10 @@ def _counsel_catalog_output_schema() -> dict[str, object]:
                     required=["counsel_id", "canonical_name"],
                     additional_properties=False,
                 )
-            )
+            ),
+            "interpretation": _object_schema(
+                {"notes": _array_of({"type": "string"})}, required=["notes"], additional_properties=False
+            ),
         },
         required=["counsel"],
         additional_properties=False,
@@ -910,10 +970,14 @@ def _agreements_summary_output_schema() -> dict[str, object]:
     return _object_schema(
         {
             "agreements": {"type": "integer"},
+            "agreements_with_clause_labels": {"type": "integer"},
+            "agreements_with_tax_clause_labels": {"type": "integer"},
             "sections": {"type": "integer"},
             "pages": {"type": "integer"},
         },
-        required=["agreements", "sections", "pages"],
+        required=[
+            "agreements", "agreements_with_clause_labels", "agreements_with_tax_clause_labels", "sections", "pages",
+        ],
         additional_properties=False,
     )
 
@@ -994,6 +1058,11 @@ def _agreement_trends_output_schema() -> dict[str, object]:
     return _object_schema(
         {
             "sections_returned": _array_of({"type": "string"}),
+            "omitted_sections": {
+                "type": "object",
+                "additionalProperties": {"type": "integer"},
+                "description": "Sections that a call without sections leaves out, with the number of rows in each.",
+            },
             "year_filter": _object_schema(
                 {
                     "year_min": {"type": ["integer", "null"]},
@@ -1067,12 +1136,13 @@ def _submit_feedback_output_schema() -> dict[str, object]:
     )
 
 
-def _tool_limits_for_pagination(pagination: str) -> dict[str, object]:
+def _tool_limits_for_pagination(pagination: str, input_schema: dict[str, object]) -> dict[str, object]:
     if pagination in {"page", "cursor"}:
+        fields = cast(dict[str, dict[str, object]], input_schema["properties"])
         return {
             "mode": pagination,
-            "default_page_size": 25,
-            "max_page_size": 100,
+            "default_page_size": DEFAULT_PAGE_SIZE,
+            "max_page_size": fields["page_size"].get("maximum", AUTHENTICATED_MAX_PAGE_SIZE),
         }
     return {"mode": "none"}
 
@@ -1172,10 +1242,15 @@ def _field_inventory_item_schema() -> dict[str, object]:
         {
             "name": {"type": "string"},
             "applies_to_tools": _array_of({"type": "string"}),
+            "accepted_by_tools": _array_of({"type": "string"}),
+            "returned_by_tools": _array_of({"type": "string"}),
             "source_table_or_surface": {"type": "string"},
             "representation": {"type": "string", "enum": list(_FIELD_REPRESENTATION_VALUES)},
         },
-        required=["name", "applies_to_tools", "source_table_or_surface", "representation"],
+        required=[
+            "name", "applies_to_tools", "accepted_by_tools", "returned_by_tools",
+            "source_table_or_surface", "representation",
+        ],
         additional_properties=False,
     )
 
@@ -1269,6 +1344,7 @@ def _server_capabilities_output_schema() -> dict[str, object]:
                     "latest_version": {"type": ["string", "null"]},
                     "latest_released": {"type": ["string", "null"]},
                     "breaking_changes_in_latest": {"type": ["boolean", "null"]},
+                    "latest_changes": {"type": ["array", "null"], "items": {"type": "string"}},
                     "url": {"type": "string"},
                     "api_route": {"type": "string"},
                     "note": {"type": "string"},
@@ -1277,6 +1353,7 @@ def _server_capabilities_output_schema() -> dict[str, object]:
                     "latest_version",
                     "latest_released",
                     "breaking_changes_in_latest",
+                    "latest_changes",
                     "url",
                     "api_route",
                     "note",
@@ -1298,29 +1375,3 @@ def _server_capabilities_output_schema() -> dict[str, object]:
         additional_properties=False,
     )
 
-
-_ANY_COUNSEL_OVERRIDE: dict[str, object] = {
-    "type": "array",
-    "items": {"type": "string"},
-    "description": "Filter to agreements where the firm appears on either side (target or acquirer). Use instead of target_counsel + acquirer_counsel when side is unknown.",
-}
-_YEAR_RANGE_OVERRIDES: dict[str, dict[str, object]] = {
-    "year_min": {
-        "type": ["integer", "null"],
-        "description": "Earliest filing year to include (inclusive). Use with year_max for a range; use year for specific individual years.",
-    },
-    "year_max": {
-        "type": ["integer", "null"],
-        "description": "Latest filing year to include (inclusive). Use with year_min for a range.",
-    },
-    "filed_after": {
-        "type": ["string", "null"],
-        "description": "Include only agreements with filing_date >= this date (ISO 8601: YYYY-MM-DD). Provides sub-year precision over year_min.",
-        "examples": ["2022-06-01"],
-    },
-    "filed_before": {
-        "type": ["string", "null"],
-        "description": "Include only agreements with filing_date < this date (ISO 8601: YYYY-MM-DD). Provides sub-year precision over year_max.",
-        "examples": ["2024-01-01"],
-    },
-}

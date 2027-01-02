@@ -1,4 +1,4 @@
-// The smart reader's view of the reader index (docs/plans/smart-reader.md,
+// The smart reader's view of the reader index (design/smart-reader.md,
 // Sections 6.3 and 6.5): stand-off anchors into the agreement XML for the
 // outline, defined terms and cross-references.
 //
@@ -7,10 +7,11 @@
 // ordinal in that container. Spans are UTF-16 offsets into the element's text
 // after entity decoding, with the non-breaking spaces the reader replaces. The
 // walk below has to match the enricher's `_collect_texts`
-// (etl/src/etl/domain/reader_index.py) exactly; reader-index.spec.ts pins both
+// (etl/src/etl/domain/reader_index/) exactly; reader-index.spec.ts pins both
 // against the same fixture.
 
 import type { components } from "@shared/api.gen";
+import { endsSentence } from "@/lib/sentences";
 import { decodeXmlEntities } from "@/lib/text-utils";
 import type { XMLNode } from "@/lib/xml-parser";
 
@@ -88,7 +89,7 @@ export type OverlayRange =
 export interface ReaderOverlay {
   index: ReaderIndex;
   termsById: Map<number, ReaderTerm>;
-  /** Number of validated uses per term id. */
+  /** Uses in the whole agreement per term id, also where some of its text is hidden. */
   useCounts: Map<number, number>;
   outlineById: Map<string, ReaderOutlineNode>;
   /** Outline id -> ids of its ancestors, outermost first. */
@@ -108,10 +109,10 @@ export interface ReaderOverlay {
 }
 
 // Uses include plurals, possessives and singulars of plural terms
-// ("Subsidiaries" for Subsidiary, "Company’s"), so a use counts as aligned
-// when it shares all but the last couple of characters with the term.
+// ("Subsidiaries" for Subsidiary, "Party’s" for Parties), so a use counts as
+// aligned when it shares all but the last couple of characters with the term.
 function spanMatchesTerm(slice: string, term: string): boolean {
-  const a = slice.toLowerCase();
+  const a = slice.toLowerCase().replace(/['’]s?$/, "");
   const b = term.toLowerCase();
   if (a === b) return true;
   let common = 0;
@@ -119,15 +120,39 @@ function spanMatchesTerm(slice: string, term: string): boolean {
   return common >= 3 && common >= Math.min(a.length, b.length) - 2;
 }
 
-function indexOutline(nodes: ReaderOutlineNode[], overlay: ReaderOverlay, parents: string[]) {
-  for (const node of nodes) {
+const PRINTED_NUMBER_RE = /^\s*(?:Section|Sec\.|§)?\s*(\d+[A-Z]?(?:\.\d+[A-Z]?)+)/i;
+
+/**
+ * The number as the filing prints it: "8.01" for the label "8.1", and "8.01(b)"
+ * below it. The index drops the zeros, so that references in either form match.
+ */
+function printedLabel({ label, title, inferred }: ReaderOutlineNode, parent?: { label: string; printed: string }) {
+  const own = inferred ? undefined : PRINTED_NUMBER_RE.exec(title)?.[1];
+  if (own?.replace(/(^|\.)0+(?=\d)/g, "$1") === label) return own;
+  const rest = parent && label.startsWith(parent.label) ? label.slice(parent.label.length) : "";
+  return /^[(.]/.test(rest) ? parent!.printed + rest : label;
+}
+
+/** Copies of the nodes, labeled as the filing prints them, entered in the overlay's maps. */
+function indexOutline(
+  nodes: ReaderOutlineNode[],
+  overlay: ReaderOverlay,
+  parents: string[],
+  parent?: { label: string; printed: string },
+): ReaderOutlineNode[] {
+  return nodes.map((source) => {
+    const printed = printedLabel(source, parent);
+    const node = { ...source, label: printed };
     overlay.outlineById.set(node.id, node);
     overlay.outlinePath.set(node.id, parents);
     if (node.anchor.t == null && !overlay.outlineByUuid.has(node.anchor.s)) {
       overlay.outlineByUuid.set(node.anchor.s, node);
     }
-    if (node.children) indexOutline(node.children, overlay, [...parents, node.id]);
-  }
+    if (source.children) {
+      node.children = indexOutline(source.children, overlay, [...parents, node.id], { label: source.label, printed });
+    }
+    return node;
+  });
 }
 
 /**
@@ -193,6 +218,11 @@ export function buildReaderOverlay(index: ReaderIndex, anchors: TextAnchors): Re
     }
   }
 
+  // A redacted index lists only the uses in visible text, and gives the total apart.
+  for (const { id, use_count: total } of index.terms) {
+    if (total !== undefined) overlay.useCounts.set(id, total);
+  }
+
   // Cross-references win over term uses they overlap.
   for (const [key, ranges] of raw) {
     ranges.sort((a, b) => a.start - b.start || (a.kind === "xref" ? -1 : 1));
@@ -234,15 +264,26 @@ export function buildReaderOverlay(index: ReaderIndex, anchors: TextAnchors): Re
 
 const REGION_LABELS: Record<string, string> = {
   frontMatter: "the front matter",
+  tableOfContents: "the table of contents",
   body: "the preamble",
   backMatter: "the back matter",
   sigPages: "the signature pages",
 };
 
 /** "Section 1.1", or a readable name for a region (`body` is text before Article I). */
-export function declLocation(decl: ReaderTermDecl): string | null {
+export function declLocation(decl: ReaderTermDecl, overlay: ReaderOverlay): string | null {
   const where = decl.redacted ? decl.label : decl.in;
   if (!where) return null;
+  const number = /^Section (.+)$/.exec(where)?.[1];
+  if (number) {
+    const label = normalizeOutlineLabel(number);
+    const printed = new Set<string>();
+    for (const node of overlay.outlineById.values()) {
+      if (node.kind === "section" && node.label && normalizeOutlineLabel(node.label) === label) printed.add(node.label);
+    }
+    // Sections that share a number print it the same way, or the number stays as it is.
+    if (printed.size === 1) return `Section ${[...printed][0]}`;
+  }
   return REGION_LABELS[where] ?? where;
 }
 
@@ -250,7 +291,9 @@ const EXCERPT_LIMIT = 600;
 
 /**
  * Up to ~600 characters of `text` starting at the sentence that contains
- * `from`, for previews. `truncated` says whether anything was cut at the end.
+ * `from`, for previews. When that sentence starts too far back, the text starts
+ * at a word. An ellipsis marks a start inside the sentence. `truncated` says
+ * whether anything was cut at the end.
  */
 export function excerpt(
   text: string,
@@ -258,15 +301,40 @@ export function excerpt(
   limit = EXCERPT_LIMIT,
 ): { text: string; truncated: boolean } {
   let start = 0;
+  let mark = "";
   if (from > 0) {
-    const before = text.slice(Math.max(0, from - 300), from);
-    const boundary = Math.max(before.lastIndexOf(". "), before.lastIndexOf("; "), before.lastIndexOf("\n"));
-    start = boundary === -1 ? Math.max(0, from - 300) : from - before.length + boundary + 1;
+    const first = Math.max(0, from - 300);
+    const boundary = [...text.slice(first, from).matchAll(/[.;](?= )|\n/g)]
+      .filter(({ 0: sign, index }) => sign !== "." || endsSentence(text, first + index))
+      .at(-1);
+    if (boundary) {
+      start = first + boundary.index + 1;
+      if (boundary[0] === ";") mark = "…";
+    } else if (from > 300) {
+      const space = text.slice(from - 301, from).search(/\s/);
+      start = space === -1 ? from : from - 300 + space;
+      mark = "…";
+    }
   }
   const body = text.slice(start).replace(/\s+/g, " ").trim();
-  if (body.length <= limit) return { text: body, truncated: false };
+  if (body.length <= limit) return { text: mark + body, truncated: false };
   const cut = body.lastIndexOf(" ", limit);
-  return { text: body.slice(0, cut > limit / 2 ? cut : limit), truncated: true };
+  return { text: mark + body.slice(0, cut > limit / 2 ? cut : limit), truncated: true };
+}
+
+/**
+ * Whether the paragraph at `anchor` breaks off inside a sentence that the next
+ * one goes on with, as at the end of a page.
+ */
+export function breaksOff({ textByKey }: ReaderOverlay, anchor: ReaderAnchor): boolean {
+  const text = textByKey.get(anchorKey(anchor))?.trimEnd();
+  const next = textByKey.get(anchorKey({ ...anchor, t: (anchor.t ?? 0) + 1 }))?.trimStart();
+  // A quotation mark opens the next definition: this one only lacks its period.
+  // A footnote number can follow the end of the sentence.
+  if (!text || !next || /^["“]/.test(next) || /[.;:!?]["”’')\]]*(?:\s+\d{1,2})?$/.test(text)) return false;
+  // A lowercase word goes on with the sentence. "a." and "ii)" are list labels.
+  if (/^\p{Ll}+(?![\p{L}.)])/u.test(next)) return true;
+  return /[\p{L}\p{N},-]$/u.test(text) && !/(?:^|\s)(?:and|or|and\/or)$/i.test(text);
 }
 
 /** "Article IV › 4.3 › 4.3(b)" pieces for an outline id. */
@@ -300,6 +368,9 @@ const TOC_ARTICLE_RE = new RegExp(
 // the match may not stop in front of another ".1".
 const TOC_SECTION_RE =
   /^(?:Section\s+)?(\d+(?:\.\d+)*)(?!\.\d)(?=[.\s:)\u2013\u2014-]|$)[\s.:)\u2013\u2014-]*/i;
+const ATTACHMENT_ENTRY_RE = /^(?:Annex|Appendix|Exhibit|Schedule)\s+(?:[A-Z]|\d\S*)(?:\s|$)/i;
+const INDEX_REFERENCE_RE =
+  /\s(?:Section\s+(?<section>\d+(?:\.\d+)+)(?:\s?\([a-z\d]+\))*|Article\s+(?<article>[IVXLCDM]+|\d+))[.;]?$/i;
 
 function romanToInt(roman: string): number {
   let total = 0;
@@ -400,5 +471,11 @@ export function tocEntryOutlineId(overlay: ReaderOverlay, entryText: string): st
       return accept(lookup.byLabel.get(`article:${label}`));
     }
   }
-  return lookup.byHeading.get(normalizeHeading(text))?.id ?? null;
+  const heading = lookup.byHeading.get(normalizeHeading(text));
+  if (heading) return heading.id;
+  // "Balance Sheet Date Section 4.7(a)" in an index of defined terms.
+  const reference = section || ATTACHMENT_ENTRY_RE.test(text) ? null : INDEX_REFERENCE_RE.exec(text)?.groups;
+  if (!reference) return null;
+  const kind = reference.section ? "section" : "article";
+  return lookup.byLabel.get(`${kind}:${normalizeOutlineLabel(reference[kind])}`)?.id ?? null;
 }

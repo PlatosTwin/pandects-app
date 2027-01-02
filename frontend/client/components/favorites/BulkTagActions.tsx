@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Plus, Tag as TagIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import { Input } from "@/components/ui/input";
 import {
   Popover,
@@ -11,7 +12,10 @@ import {
 import { ColorPicker } from "@/components/favorites/ColorPicker";
 import { TagPill } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
+import { CatalogStatus } from "./CatalogStatus";
+import { isNameSubmitKey, MAX_TAG_NAME_LENGTH } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/api/client";
 import { type TagColor } from "@/lib/favorites-api";
 
 export function BulkTagActions({
@@ -24,7 +28,9 @@ export function BulkTagActions({
   const { toast } = useToast();
   const { tags, ensureTagsLoaded, createTag } = useFavorites();
   const [open, setOpen] = useState(false);
-  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+  const [chosenTagIds, setSelectedTagIds] = useState<string[]>([]);
+  // Another device can remove a chosen tag.
+  const selectedTagIds = chosenTagIds.filter((id) => tags.some((tag) => tag.id === id));
   const [newName, setNewName] = useState("");
   const [newColor, setNewColor] = useState<TagColor>("blue");
   const [busy, setBusy] = useState(false);
@@ -52,10 +58,10 @@ export function BulkTagActions({
         prev.includes(tag.id) ? prev : [...prev, tag.id],
       );
       setNewName("");
-    } catch {
+    } catch (error) {
       toast({
         title: "Couldn't create tag",
-        description: "Please try again.",
+        description: errorMessage(error, "Please try again."),
         variant: "destructive",
       });
     } finally {
@@ -95,13 +101,15 @@ export function BulkTagActions({
         align="start"
         sideOffset={8}
         aria-label="Edit tags for selected favorites"
-        className="w-[min(20rem,calc(100vw-2rem))] space-y-3"
+        collisionPadding={8}
+        className="max-h-[var(--radix-popover-content-available-height)] w-[min(20rem,calc(100vw-2rem))] space-y-3 overflow-y-auto overscroll-contain"
       >
         <div className="space-y-2">
           <div className="text-xs font-medium text-muted-foreground">
             Bulk tags
           </div>
-          {tags.length > 0 ? (
+          <CatalogStatus name="tags" empty="No tags yet." />
+          {tags.length > 0 && (
             <div className="max-h-40 space-y-1 overflow-y-auto pr-1">
               {tags.map((tag) => (
                 <TagPill
@@ -114,8 +122,6 @@ export function BulkTagActions({
                 />
               ))}
             </div>
-          ) : (
-            <div className="text-xs text-muted-foreground">No tags yet.</div>
           )}
         </div>
 
@@ -125,14 +131,15 @@ export function BulkTagActions({
             aria-label="New bulk tag name"
             placeholder="Tag name"
             value={newName}
+            maxLength={MAX_TAG_NAME_LENGTH}
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") {
+              if (isNameSubmitKey(e)) {
                 e.preventDefault();
                 if (!creating) void handleCreate();
               }
             }}
-            className="h-11 text-sm sm:h-8"
+            className="h-11 sm:h-8"
           />
           <div className="flex flex-wrap items-center gap-1.5">
             <ColorPicker
@@ -140,39 +147,39 @@ export function BulkTagActions({
               onChange={setNewColor}
               buttonClassName="sm:h-5 sm:w-5"
             />
-            <Button
+            <FocusableButton
               type="button"
               size="sm"
               className="ml-auto h-11 gap-1 px-3 text-xs sm:h-7 sm:px-2"
               onClick={() => void handleCreate()}
-              disabled={creating || !newName.trim()}
+              inactive={creating || !newName.trim()}
             >
               <Plus className="h-3 w-3" />
               Create
-            </Button>
+            </FocusableButton>
           </div>
         </div>
 
         <div className="flex justify-end gap-2 border-t pt-2">
-          <Button
+          <FocusableButton
             type="button"
             variant="outline"
             size="sm"
             className="h-11 sm:h-8"
-            disabled={busy || selectedTagIds.length === 0}
+            inactive={busy || selectedTagIds.length === 0}
             onClick={() => void handleSubmit("remove")}
           >
             Remove
-          </Button>
-          <Button
+          </FocusableButton>
+          <FocusableButton
             type="button"
             size="sm"
             className="h-11 sm:h-8"
-            disabled={busy || selectedTagIds.length === 0}
+            inactive={busy || selectedTagIds.length === 0}
             onClick={() => void handleSubmit("add")}
           >
             Apply
-          </Button>
+          </FocusableButton>
         </div>
       </PopoverContent>
     </Popover>

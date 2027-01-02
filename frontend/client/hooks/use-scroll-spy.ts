@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 
+import { READER_JUMP_GAP } from "@/lib/scroll";
+
 // DOM contract with XMLRenderer: article/section containers carry
 // data-section-uuid; region wrappers carry data-reader-region and an
 // id of `agreement-region-<region>`.
 const SPY_SELECTOR = "[data-section-uuid], [data-reader-region]";
 
-// The spy line sits just below where click-jumps land (sticky header bottom +
-// 16px padding), so a jumped-to section immediately spans it.
-const LINE_OFFSET_PX = 24;
+const LINE_OFFSET_PX = READER_JUMP_GAP + 8;
 // Initial grace covers scrollToSection's expand-retry loop (up to 5 x 80ms)
 // before the jump scroll even starts emitting scroll events.
 const JUMP_START_GRACE_MS = 600;
@@ -172,12 +172,29 @@ export function useScrollSpy({
     };
   }, [handleJumpScroll]);
 
+  // While disabled there is no current section. Cleared again whenever the
+  // inputs that rebuild the observer change, as the observer effect does.
+  const [clearedFor, setClearedFor] = useState<{ contentKey: unknown; topOffset: number } | null>(
+    null,
+  );
+  if (!enabled) {
+    if (
+      clearedFor === null ||
+      clearedFor.contentKey !== contentKey ||
+      clearedFor.topOffset !== topOffset
+    ) {
+      setClearedFor({ contentKey, topOffset });
+      setActiveId(null);
+    }
+  } else if (clearedFor !== null) {
+    setClearedFor(null);
+  }
+
   useEffect(() => {
     if (!enabled) {
       orderedElementsRef.current = [];
       intersectingRef.current = new Set();
       activeElementRef.current = null;
-      setActiveId(null);
       return;
     }
     const container = containerRef.current;

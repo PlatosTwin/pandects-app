@@ -12,23 +12,31 @@ setting the taxonomy routes use for ``Cache-Control``).
 
 from __future__ import annotations
 
-import os
+import logging
 import threading
-import time
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import Any, Literal, TypeVar, cast
 
-from flask import current_app
-from sqlalchemy import Select, and_, distinct, func, not_, select, union_all
+from sqlalchemy import Column, MetaData, Select, String, Table, and_, distinct, func, select, tuple_, union_all
+from sqlalchemy.exc import SQLAlchemyError
 
+from backend.core.caching import TtlStore, request_cached, ttl_cached, unverified_dump_request
 from backend.extensions import db
-from backend.filtering import agreement_is_public_eligible_expr
+from backend.services.filtering import (
+    agreement_is_public_eligible_expr,
+    ineligible_agreement_uuids_query,
+    join_indexed_label_sections,
+)
 from backend.models.main_db import (
+    MAIN_SCHEMA_TOKEN,
+    TAXONOMY_TTL_SECONDS,
     XML,
     Agreements,
     Clauses,
+    LatestSectionsSearch,
     LatestSectionsSearchStandardId,
+    Sections,
     TaxClauseAssignment,
     TaxClauseTaxonomyL1,
     TaxClauseTaxonomyL2,
@@ -36,12 +44,118 @@ from backend.models.main_db import (
     TaxonomyL1,
     TaxonomyL2,
     TaxonomyL3,
+    agreement_latest_xml_join_condition,
+    clause_section_join_condition,
+    database_cache_scope,
     xml_latest_ok_filter,
 )
 
+logger = logging.getLogger(__name__)
+
 TaxonomyKind = Literal["clauses", "tax_clauses"]
 
-TAXONOMY_TTL_SECONDS = int(os.environ.get("TAXONOMY_TTL_SECONDS", "21600"))
+# The branch of the tax taxonomy that holds the tax representations.
+_TAX_REPRESENTATIONS_ID = "tax.nav.reps"
+
+def _labeled_agreements_key(kind: TaxonomyKind, /) -> tuple[str, ...]:
+    return (*database_cache_scope(), kind)
+
+
+@ttl_cached(3600, key=_labeled_agreements_key, max_keys=4, require_dump=True)
+def labeled_agreement_uuids(kind: TaxonomyKind, /) -> frozenset[str]:
+    """The served agreements that a filter on this taxonomy can return.
+
+    The two taxonomies differ by the labeled agreements that have no tax clause.
+    """
+    # GROUP BY reads one index entry per agreement. EXISTS would read all 900,000 labels.
+    if kind == "tax_clauses":
+        labeled = (
+            db.session.query(Clauses.agreement_uuid, Clauses.xml_version)
+            .filter(Clauses.module == "tax")
+            .group_by(Clauses.agreement_uuid, Clauses.xml_version)
+            .subquery()
+        )
+        matches = and_(labeled.c.agreement_uuid == Agreements.agreement_uuid, labeled.c.xml_version == XML.version)
+    else:
+        labels = LatestSectionsSearchStandardId
+        labeled = db.session.query(labels.agreement_uuid).group_by(labels.agreement_uuid).subquery()
+        matches = labeled.c.agreement_uuid == Agreements.agreement_uuid
+    rows = (
+        db.session.query(Agreements.agreement_uuid)
+        .join(XML, agreement_latest_xml_join_condition())
+        .join(labeled, matches)
+        .filter(agreement_is_public_eligible_expr(cast(Any, Agreements)))
+        .all()
+    )
+    return frozenset(cast(str, agreement_uuid) for (agreement_uuid,) in rows)
+
+
+TAXONOMY_COVERAGE_NOTE = (
+    "Taxonomy labels cover part of the agreements. A taxonomy filter returns only labeled "
+    "agreements, so a missing result does not mean that the clause is absent."
+)
+TAXONOMY_PROXY_NOTE = (
+    "Taxonomy filters reflect clause-family assignments and may act as proxies for broader legal concepts."
+)
+
+
+def taxonomy_total_note(kind: TaxonomyKind = "clauses") -> str:
+    """The coverage note of a search whose total counts sections or tax clauses."""
+    labels, records = ("tax clause", "tax clauses") if kind == "tax_clauses" else ("clause-family", "sections")
+    note = (
+        f"{TAXONOMY_COVERAGE_NOTE} Over all years and deals, {len(labeled_agreement_uuids(kind)):,} searchable "
+        f"agreements have {labels} labels. total_count counts {records}, not agreements, so do not divide "
+        "it by that number."
+    )
+    if kind == "tax_clauses":
+        # No search counts the agreements of a tax label.
+        note += (
+            " To say how often a tax clause appears, read every page, count the different agreement_uuid values, "
+            "and divide by that number. With other filters, divide by the labeled_agreement_count of "
+            "search_agreements with the same filters and any standard_id."
+        )
+    return note
+
+
+_SECTION_LABELS = Table(
+    "section_taxonomy_labels",
+    MetaData(),
+    Column("section_uuid", String),
+    Column("concept_id", String),
+    Column("quote", String),
+    Column("superseded_by", String),
+    schema=MAIN_SCHEMA_TOKEN,
+)
+
+
+def label_quotes(section_uuids: Collection[str], standard_ids: Collection[str]) -> dict[str, list[str]]:
+    """The words of each section that its labels rest on, for the labels in ``standard_ids``.
+
+    The words only place an excerpt, so a failed or slow read gives no words and does not raise.
+    """
+    if not section_uuids or not standard_ids:
+        return {}
+    labels = _SECTION_LABELS.c
+    query = (
+        select(labels.section_uuid, labels.quote)
+        .where(
+            labels.section_uuid.in_(section_uuids),
+            labels.concept_id.in_(standard_ids),
+            labels.superseded_by.is_(None),
+            labels.quote.is_not(None),
+        )
+    )
+    quotes: dict[str, list[str]] = defaultdict(list)
+    try:
+        for section_uuid, quote in db.session.execute(query, execution_options={"max_statement_time": 2.0}):
+            quotes[section_uuid].append(quote)
+    except SQLAlchemyError:
+        # The failed statement leaves the session unusable, and the search still needs it.
+        db.session.rollback()
+        logger.warning("label_quotes_failed", exc_info=True)
+        return {}
+    return dict(quotes)
+
 
 _T = TypeVar("_T")
 
@@ -135,44 +249,38 @@ def iter_taxonomy_nodes(
 # ---------------------------------------------------------------------------
 
 _cache_lock = threading.Lock()
-_cache: dict[tuple[str, str, str], tuple[float, object]] = {}
-_build_locks: dict[tuple[str, str, str], threading.Lock] = {}
-
-
-def _cache_scope() -> tuple[str, str]:
-    # Keyed by database so two apps in one process (the test suite) never share
-    # entries.
-    schema = current_app.config.get("MAIN_DB_SCHEMA", "")
-    return str(db.engine.url), schema if isinstance(schema, str) else ""
+_cache: TtlStore[tuple[str, str, str, str], object] = TtlStore(
+    ttl_seconds=TAXONOMY_TTL_SECONDS, max_keys=64
+)
+# Lock only by fixed payload name so retired versions never accumulate locks.
+_build_locks: dict[str, threading.Lock] = {}
 
 
 def cached_reference_value(name: str, build: Callable[[], _T]) -> _T:
-    """Return ``build()``, cached for ``TAXONOMY_TTL_SECONDS`` per database.
+    """Return ``build()``, cached for ``TAXONOMY_TTL_SECONDS`` per database and release.
 
     Concurrent misses on one key wait for a single build rather than each
     running the (possibly expensive) query.
     """
-    key = (*_cache_scope(), name)
+    key = (*database_cache_scope(), name)
+    if unverified_dump_request():
+        return request_cached(key, build)
+    entry = _cache.get(key)
+    if entry is not None:
+        return cast(_T, entry)
     with _cache_lock:
-        entry = _cache.get(key)
-        build_lock = _build_locks.setdefault(key, threading.Lock())
-    if entry is not None and time.monotonic() - entry[0] < TAXONOMY_TTL_SECONDS:
-        return cast(_T, entry[1])
+        build_lock = _build_locks.setdefault(name, threading.Lock())
     with build_lock:
-        with _cache_lock:
-            entry = _cache.get(key)
-        if entry is not None and time.monotonic() - entry[0] < TAXONOMY_TTL_SECONDS:
-            return cast(_T, entry[1])
-        now = time.monotonic()
+        entry = _cache.get(key)
+        if entry is not None:
+            return cast(_T, entry)
         value = build()
-        with _cache_lock:
-            _cache[key] = (now, value)
+        _cache.set(key, value)
         return value
 
 
 def clear_reference_caches() -> None:
-    with _cache_lock:
-        _cache.clear()
+    _cache.clear()
 
 
 # ---------------------------------------------------------------------------
@@ -243,28 +351,30 @@ def _section_counts_query(*, agreement_uuids: list[str] | None = None) -> Select
         select(TaxonomyL2.standard_id, TaxonomyL2.parent_id),
         select(TaxonomyL1.standard_id, TaxonomyL1.standard_id),
     ).subquery("node_map")
+    # Materialize just the missing pairs. Joining the wide index after
+    # expanding each label into its ancestors repeats millions of lookups.
+    pairs = select(assignments.section_uuid, assignments.agreement_uuid).correlate(None)
+    if any(idx.name == "idx_lsssi_agreement_uuid" for idx in assignments.__table__.indexes):
+        pairs = pairs.with_hint(assignments, "FORCE INDEX (idx_lsssi_agreement_uuid)", dialect_name="mysql")
+    missing = join_indexed_label_sections(
+        pairs, assignments, LatestSectionsSearch, isouter=True
+    ).where(LatestSectionsSearch.section_uuid.is_(None))
     query = select(
         node_map.c.node_id,
         func.count(distinct(assignments.section_uuid)).label("section_count"),
     ).join(node_map, node_map.c.standard_id == assignments.standard_id)
+    query = query.where(tuple_(assignments.section_uuid, assignments.agreement_uuid).not_in(missing))
     if agreement_uuids is not None:
         query = query.where(assignments.agreement_uuid.in_(agreement_uuids))
     return query.group_by(node_map.c.node_id)
 
 
 def _ineligible_agreements_with_sections() -> list[str]:
-    """Gated, unverified agreements that still have rows in the standard-id map."""
-    assignments = LatestSectionsSearchStandardId
-    if Agreements.__table__.c.get("gated") is None:
-        return []
-    ineligible = select(Agreements.agreement_uuid).where(
-        not_(agreement_is_public_eligible_expr(cast(Any, Agreements)))
+    """Ineligible agreements that still have rows in the standard-id map."""
+    ineligible = ineligible_agreement_uuids_query(
+        LatestSectionsSearchStandardId.agreement_uuid, cast(Any, Agreements)
     )
-    rows = db.session.execute(
-        select(assignments.agreement_uuid)
-        .where(assignments.agreement_uuid.in_(ineligible))
-        .distinct()
-    ).all()
+    rows = db.session.execute(ineligible).all()
     return [value for (value,) in rows if isinstance(value, str)]
 
 
@@ -273,10 +383,9 @@ def taxonomy_section_counts() -> dict[str, int]:
 
     Search expands a parent id to its descendants, so a parent's count is the number
     of distinct sections tagged with it or any descendant. Search also excludes
-    sections of gated, unverified agreements. Filtering every assignment row by
+    sections of ineligible agreements. Filtering every assignment row by
     eligibility costs seconds, so the ineligible agreements that have assignments
-    are found first (a semi-join over the small gated set; normally none, because
-    the map is built from eligible agreements) and their sections are counted
+    are found first and their sections are counted
     separately and subtracted. A section belongs to one agreement, so the two
     distinct counts are disjoint and the difference is exact.
     """
@@ -298,12 +407,21 @@ def taxonomy_section_counts() -> dict[str, int]:
     return cached_reference_value("taxonomy_section_counts", _build)
 
 
-def tax_clause_taxonomy_clause_counts() -> dict[str, int]:
-    """Tax clauses per tax-taxonomy node, as ``/v1/tax-clauses`` counts them by default.
+def names_tax_representation(standard_ids: list[str]) -> bool:
+    """Whether an id is the tax representations branch or sits below it in the tree."""
+    selected = {value for value in standard_ids if value}
+    return bool(selected) and any(
+        standard_id in selected and _TAX_REPRESENTATIONS_ID in (standard_id, *ancestors)
+        for standard_id, _, ancestors in iter_taxonomy_nodes(taxonomy_tree("tax_clauses"))
+    )
 
-    Same gates as the default tax-clause search: tax module, eligible agreement,
-    latest valid XML, rep-and-warranty context excluded. A parent counts the
-    distinct clauses tagged with it or any descendant.
+
+def tax_clause_taxonomy_clause_counts() -> dict[str, int]:
+    """Tax clauses per tax-taxonomy node, clauses inside representations included.
+
+    Same gates as ``/v1/tax-clauses`` with ``include_rep_warranty=true``: tax
+    module, eligible agreement, parent section in the latest valid XML. A parent counts the distinct
+    clauses tagged with it or any descendant.
     """
 
     def _build() -> dict[str, int]:
@@ -314,6 +432,7 @@ def tax_clause_taxonomy_clause_counts() -> dict[str, int]:
         rows = db.session.execute(
             select(TaxClauseAssignment.clause_uuid, TaxClauseAssignment.standard_id)
             .join(Clauses, Clauses.clause_uuid == TaxClauseAssignment.clause_uuid)
+            .join(Sections, clause_section_join_condition(Clauses, Sections))
             .join(Agreements, Agreements.agreement_uuid == Clauses.agreement_uuid)
             .join(
                 XML,
@@ -325,7 +444,6 @@ def tax_clause_taxonomy_clause_counts() -> dict[str, int]:
             )
             .where(
                 Clauses.module == "tax",
-                Clauses.context_type != "rep_warranty",
                 agreement_is_public_eligible_expr(cast(Any, Agreements)),
             )
         ).all()
@@ -346,10 +464,16 @@ def tax_clause_taxonomy_clause_counts() -> dict[str, int]:
 __all__ = [
     "TAXONOMY_TTL_SECONDS",
     "TaxonomyKind",
+    "TAXONOMY_COVERAGE_NOTE",
+    "TAXONOMY_PROXY_NOTE",
+    "labeled_agreement_uuids",
+    "taxonomy_total_note",
     "build_taxonomy_tree",
     "cached_reference_value",
     "clear_reference_caches",
     "iter_taxonomy_nodes",
+    "label_quotes",
+    "names_tax_representation",
     "standard_id_labels",
     "tax_clause_taxonomy_clause_counts",
     "taxonomy_label_by_id",

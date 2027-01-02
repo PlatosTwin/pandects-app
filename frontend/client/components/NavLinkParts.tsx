@@ -1,17 +1,11 @@
 import { forwardRef, useContext, type ComponentPropsWithoutRef } from "react";
-import { Link, matchPath } from "react-router-dom";
-import { ExternalLink, Lock } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ArrowUpRight } from "lucide-react";
 import { AuthContext } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
-import {
-  LOCKDOWN_ACTIVE,
-  isGatedLink,
-  type NavLinkItem,
-} from "@/components/navigation-links";
-import { ACCESS_GATED_PATHS } from "@/lib/lockdown";
+import type { NavLinkItem } from "@/components/navigation-links";
 
-// Reads auth state the way <AccessGate> does, but tolerates a missing
-// provider (static renders, tests) by treating it as still loading.
+// Static renders without a provider use the loading state.
 export function useNavAuth() {
   const ctx = useContext(AuthContext);
   return {
@@ -21,57 +15,14 @@ export function useNavAuth() {
   };
 }
 
-// True when a link would land a signed-out visitor on the lockdown notice.
-// Hidden while auth is resolving so the glyph does not flash for members.
-export function useShowLock(): (link: NavLinkItem) => boolean {
-  const { status } = useNavAuth();
-  const locked = LOCKDOWN_ACTIVE && status === "anonymous";
-  return (link) => locked && isGatedLink(link);
-}
-
-// True when `to` would show this visitor the lockdown notice. For browse
-// links and calls to action, which are hidden rather than marked with a lock.
-// "Still resolving" counts as locked out: prerendered pages render that way,
-// so a signed-out visitor never sees a link appear and then vanish, and a
-// member sees it appear once their account is confirmed.
-export function useIsLockedOut(): (to: string) => boolean {
-  const { status } = useNavAuth();
-  const locked = LOCKDOWN_ACTIVE && status !== "authenticated";
-  return (to) => locked && isGatedPath(to);
-}
-
-/** Whether a URL ("/agreements/abc?from=/") opens a gated route pattern. */
-export function isGatedPath(to: string): boolean {
-  const pathname = to.split(/[?#]/)[0] || "/";
-  return [...ACCESS_GATED_PATHS].some(
-    (pattern) => matchPath({ path: pattern, end: true }, pathname) !== null,
-  );
-}
-
-export function NavLinkContent({
-  link,
-  locked = false,
-}: {
-  link: NavLinkItem;
-  locked?: boolean;
-}) {
+export function NavLinkContent({ link }: { link: NavLinkItem }) {
   return (
     <>
       <span>{link.label}</span>
-      {locked && (
-        <>
-          <Lock
-            className="h-3 w-3 shrink-0 text-muted-foreground"
-            aria-hidden="true"
-            data-testid="nav-lock"
-          />
-          <span className="sr-only">(sign-in required)</span>
-        </>
-      )}
       {link.kind === "external" && (
         <>
-          <ExternalLink
-            className="h-3 w-3 shrink-0 text-muted-foreground"
+          <ArrowUpRight
+            className="size-3.5 shrink-0"
             aria-hidden="true"
           />
           <span className="sr-only">(opens in a new tab)</span>
@@ -84,17 +35,16 @@ export function NavLinkContent({
 type NavItemLinkProps = Omit<ComponentPropsWithoutRef<"a">, "href"> & {
   link: NavLinkItem;
   active?: boolean;
-  locked?: boolean;
 };
 
 // Renders an internal route as <Link> and an external URL as a new-tab <a>.
 // Forwards refs and props so it works under Radix `asChild` slots.
 export const NavItemLink = forwardRef<HTMLAnchorElement, NavItemLinkProps>(
   function NavItemLink(
-    { link, active = false, locked = false, children, ...rest },
+    { link, active = false, children, ...rest },
     ref,
   ) {
-    const content = children ?? <NavLinkContent link={link} locked={locked} />;
+    const content = children ?? <NavLinkContent link={link} />;
     if (link.kind === "external") {
       return (
         <a
@@ -139,7 +89,7 @@ export function AvatarInitial({
     <span
       aria-hidden="true"
       className={cn(
-        "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary ring-1 ring-inset ring-primary/20",
+        "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold text-foreground ring-1 ring-inset ring-border",
         className,
       )}
     >

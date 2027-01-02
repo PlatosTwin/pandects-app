@@ -1,11 +1,11 @@
-import importlib.util
+import importlib
 import sys
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
-from backend.redaction import redact_agreement_xml, redact_reader_index
+from backend.services.redaction import redact_agreement_xml, redact_reader_index
 
 
 class TestXmlRedaction(unittest.TestCase):
@@ -112,11 +112,52 @@ class TestReaderIndexRedaction(unittest.TestCase):
             "xrefs": [],
         }
 
+    def test_focus_accepts_either_case_and_preserves_stored_anchors(self) -> None:
+        for stored in ("e091cd8f-d5b6-5294-ba17-f5f136107cf1", "ABCDEF1234567890"):
+            with self.subTest(stored=stored):
+                xml = self.XML.replace('uuid="s1"', f'uuid="{stored}"')
+                payload = self._payload()
+                payload["uses"][f"{stored}/0"] = payload["uses"].pop("s1/0")
+                focus = stored.swapcase()
+                visible = redact_agreement_xml(xml, focus_section_uuid=focus, neighbor_sections=0)
+                self.assertIn("KEEP", visible)
+                self.assertNotIn("HIDE", visible)
+                self.assertNotIn("NESTED", visible)
+                index = redact_reader_index(payload, xml, focus_section_uuid=focus, neighbor_sections=0)
+                self.assertEqual(set(index["uses"]), {"backMatter/0", f"{stored}/0"})
+
+    def test_article_hit_keeps_its_own_text_and_index_but_not_its_children(self) -> None:
+        for neighbors in (0, 1):
+            with self.subTest(neighbors=neighbors):
+                xml = redact_agreement_xml(self.XML, focus_section_uuid="A1", neighbor_sections=neighbors)
+                index = redact_reader_index(self._payload(), self.XML, focus_section_uuid="A1", neighbor_sections=neighbors)
+                self.assertIn("Preamble", xml)
+                self.assertNotIn("HIDE", xml)
+                self.assertNotIn("NESTED", xml)
+                self.assertEqual("KEEP" in xml, bool(neighbors))
+                expected = {"backMatter/0", "a1/0"}
+                if neighbors:
+                    expected.add("s1/0")
+                self.assertEqual(set(index["uses"]), expected)
+
+    def test_article_without_an_indexed_body_does_not_open_a_window(self) -> None:
+        for source in (self.XML.replace("<text>Preamble</text>", ""), self.XML.replace("body>", "frontMatter>")):
+            xml = redact_agreement_xml(source, focus_section_uuid="a1", neighbor_sections=1)
+            self.assertNotIn("KEEP", xml)
+            self.assertNotIn("Preamble", xml)
+
     def test_items_outside_the_visible_text_are_dropped(self) -> None:
         out = redact_reader_index(self._payload(), self.XML, focus_section_uuid="s1", neighbor_sections=0)
         self.assertEqual(sorted(out["uses"]), ["backMatter/0", "s1/0"])
         self.assertEqual(out["terms"][0]["decls"][0]["in"], "Section 1.1")
         self.assertEqual(out["terms"][1]["decls"], [{"redacted": True, "label": "Section 1.2"}])
+
+    def test_terms_keep_the_count_of_all_their_uses(self) -> None:
+        # A visible use, or none at all, must not read as the total for the agreement.
+        for focus in (None, "s1", "s2n"):
+            with self.subTest(focus=focus):
+                out = redact_reader_index(self._payload(), self.XML, focus_section_uuid=focus, neighbor_sections=0)
+                self.assertEqual([term["use_count"] for term in out["terms"]], [3, 1])
 
     def test_a_nested_section_stays_hidden_with_its_parent(self) -> None:
         # s2n is within one of s1 in document order, but redact_agreement_xml drops it with s2
@@ -131,15 +172,12 @@ class TestReaderIndexRedaction(unittest.TestCase):
 
 
 def _load_enricher() -> Any:
-    # The ETL enricher is stdlib-only, so load it by path rather than installing the ETL package.
-    path = Path(__file__).resolve().parents[2] / "etl" / "src" / "etl" / "domain" / "reader_index.py"
-    spec = importlib.util.spec_from_file_location("reader_index_enricher", path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    # dataclasses look their module up in sys.modules while the class is built
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+    # The ETL enricher is stdlib-only, so import it from etl/src rather than installing the ETL package.
+    # `etl` and `etl.domain` have no __init__.py, so nothing else of the ETL package loads.
+    etl_src = str(Path(__file__).resolve().parents[2] / "etl" / "src")
+    if etl_src not in sys.path:
+        sys.path.append(etl_src)
+    return importlib.import_module("etl.domain.reader_index")
 
 
 class TestReaderIndexRedactionAgainstEnricher(unittest.TestCase):
@@ -184,7 +222,7 @@ class TestReaderIndexRedactionAgainstEnricher(unittest.TestCase):
         enricher = _load_enricher()
         payload = enricher.build_reader_index(self.XML)
         texts = {f"{n.s}/{n.t}": n.text.strip() for n in enricher._collect_texts(ET.fromstring(self.XML))[0]}
-        cases = [(None, 1), ("s11", 0), ("s12", 0), ("s21", 0), ("s11", 5)]
+        cases = [(None, 1), ("a1", 0), ("a1", 1), ("s11", 0), ("s12", 0), ("s21", 0), ("s11", 5)]
         for focus, neighbors in cases:
             with self.subTest(focus=focus, neighbors=neighbors):
                 visible = self._visible_texts(focus, neighbors)

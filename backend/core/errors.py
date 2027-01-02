@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import cast
+from typing import TypedDict, cast
 
 from flask import Flask, Response, current_app, jsonify, make_response, request
 from marshmallow import ValidationError
@@ -130,6 +130,19 @@ def handle_internal_server_error(err: InternalServerError):
     return err
 
 
+class _McpError(TypedDict):
+    code: int
+    message: str
+    data: dict[str, object]
+
+
+MCP_DATABASE_ERROR: _McpError = {
+    "code": -32004,
+    "message": "Database is unavailable.",
+    "data": {"category": "database", "status_code": 503, "retryable": True},
+}
+
+
 def handle_sqlalchemy_error(err: SQLAlchemyError):
     db.session.rollback()
     if request.path.startswith("/v1/"):
@@ -147,17 +160,7 @@ def handle_sqlalchemy_error(err: SQLAlchemyError):
             if isinstance(raw_payload, dict)
             else None
         )
-        resp = jsonify(
-            {
-                "jsonrpc": "2.0",
-                "id": request_id,
-                "error": {
-                    "code": -32004,
-                    "message": "Database is unavailable.",
-                    "data": {"category": "database", "status_code": 503},
-                },
-            }
-        )
+        resp = jsonify({"jsonrpc": "2.0", "id": request_id, "error": MCP_DATABASE_ERROR})
         resp.status_code = 503
         return resp
     raise err
@@ -168,6 +171,18 @@ def register_error_handlers(target_app: Flask) -> None:
     target_app.register_error_handler(InternalServerError, handle_internal_server_error)
     target_app.register_error_handler(SQLAlchemyError, handle_sqlalchemy_error)
     target_app.register_error_handler(ValidationError, handle_validation_error)
+
+
+# Attribute on an HTTPException raised for an identity-provider error. It keeps
+# the error id ZITADEL put at the end of its message (for example
+# "CODE-woT0xc"); the id is stripped from the description that clients see.
+REMOTE_ERROR_ID_ATTR = "remote_error_id"
+
+
+def remote_error_id(exc: BaseException) -> str | None:
+    """The ZITADEL error id carried by an exception from ``oauth_fetch_json``."""
+    value = cast(object, getattr(exc, REMOTE_ERROR_ID_ATTR, None))
+    return value if isinstance(value, str) else None
 
 
 def json_error(

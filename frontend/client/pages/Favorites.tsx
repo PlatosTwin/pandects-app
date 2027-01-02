@@ -1,19 +1,20 @@
 import {
   DndContext,
-  KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
+  type Announcements,
+  type CollisionDetection,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Star } from "lucide-react";
 
-import { PageShell } from "@/components/PageShell";
-import { Card } from "@/components/ui/card";
+import { AccountShell } from "./account/AccountShell";
+import { ErrorState } from "@/components/StateMessage";
 import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -26,13 +27,19 @@ import {
 } from "@/components/ui/select";
 import { BulkTagActions } from "@/components/favorites/BulkTagActions";
 import { FavoriteRow } from "@/components/favorites/FavoriteRow";
+import { returnNotesOfRemoved } from "@/components/favorites/use-note-draft";
+import { useSavedReturn } from "@/components/favorites/use-saved-return";
 import { FilterBar } from "@/components/favorites/FilterBar";
 import { ProjectSidebar } from "@/components/favorites/ProjectSidebar";
 import { TagsManager } from "@/components/favorites/TagsManager";
 import {
+  FAVORITES_BATCH_LIMIT,
+  batchStaleTime,
   fetchAgreementMetadataBatch,
   fetchSectionDetailsBatch,
 } from "@/components/favorites/api";
+import { refreshSavedIfGone } from "@/components/favorites/refresh-saved";
+import { belongsToProject, filterFavorites, hasActiveFilters, isFilter } from "@/components/favorites/helpers";
 import {
   EMPTY_FILTERS,
   type AgreementMetadata,
@@ -41,6 +48,7 @@ import {
   type SectionDetails,
 } from "@/components/favorites/types";
 import { useToast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/api/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import {
@@ -52,58 +60,111 @@ import {
   type FavoriteProject,
   type FavoriteTag,
 } from "@/lib/favorites-api";
+import { IS_SERVER_RENDER } from "@/lib/query-client";
+import { returnFocusTo } from "@/lib/restore-focus";
+import { updateFavoriteList } from "@/lib/update-favorite-list";
+import { keys } from "@/lib/query-keys";
 
-const EMPTY_AGREEMENTS: Record<string, AgreementMetadata | null> = {};
-const EMPTY_SECTIONS: Record<string, SectionDetails | null> = {};
+/**
+ * The project that shows under the pointer, behind the dragged row. The rules of
+ * dnd-kit compare boxes: they prefer a taller project, and they also find one
+ * that is scrolled out of the list.
+ */
+const projectUnderPointer: CollisionDetection = ({ droppableContainers, pointerCoordinates }) => {
+  if (!pointerCoordinates) return [];
+  const top = document
+    .elementsFromPoint(pointerCoordinates.x, pointerCoordinates.y)
+    .find((element) => !element.closest("[data-saved-row]"));
+  return droppableContainers.filter(({ node }) => top && node.current?.contains(top)).map(({ id }) => ({ id }));
+};
+
+const EMPTY_AGREEMENTS: Partial<Record<string, AgreementMetadata | null>> = {};
+const EMPTY_SECTIONS: Partial<Record<string, SectionDetails | null>> = {};
+const EMPTY_FAVORITES: Favorite[] = [];
+// Dragging is for a pointer only, and the default messages read out internal ids.
+// "Move to project" does the same job, and a toast reports each move.
+const NO_ANNOUNCEMENTS: Announcements = {
+  onDragStart: () => undefined,
+  onDragOver: () => undefined,
+  onDragEnd: () => undefined,
+  onDragCancel: () => undefined,
+};
+// The bulk bar goes away with the selection.
+const toCurrentTab = returnFocusTo(() => document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'));
 
 export default function FavoritesPage() {
+  const { user } = useAuth();
+  return <AccountFavorites key={user?.id} />;
+}
+
+function AccountFavorites() {
   const { status, user } = useAuth();
   const { toast } = useToast();
   const {
     projects,
     ensureProjectsLoaded,
-    reloadProjects,
     setFavoriteTagsCache,
+    savedReturns,
+    noteDrafts,
+    tags,
+    tagCatalog,
   } = useFavorites();
-  const [filter, setFilter] = useState<Filter>("all");
-  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
-  const [favorites, setFavorites] = useState<Favorite[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [filters, setFilters] = useState<FavoriteFilters>(EMPTY_FILTERS);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [bulkProjectId, setBulkProjectId] = useState("");
-  const [bulkCopyProjectId, setBulkCopyProjectId] = useState("");
+  // A choice counts only while its project exists: another device can remove it.
+  const [moveChoice, setBulkProjectId] = useState("");
+  const [copyChoice, setBulkCopyProjectId] = useState("");
+  const existing = (id: string) => projects.some((project) => project.id === id) ? id : "";
+  const bulkProjectId = existing(moveChoice);
+  const bulkCopyProjectId = existing(copyChoice);
+  const [bulkPending, setBulkPending] = useState(false);
+  // Account changes remount this page. Never send the next batch as another user.
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    }),
   );
 
+  const signedIn = status === "authenticated" && !!user;
   useEffect(() => {
-    if (status !== "authenticated" || !user) return;
-    ensureProjectsLoaded();
-    setLoading(true);
-    listFavorites()
-      .then((rows) => {
-        const normalized = rows.map((row) => ({
-          ...row,
-          project_ids:
-            row.project_ids.length > 0 ? row.project_ids : [row.project_id],
-        }));
-        setFavorites(normalized);
-        for (const fav of normalized) {
-          setFavoriteTagsCache(fav.id, fav.tags);
-        }
-      })
-      .catch(() => {
-        toast({
-          title: "Couldn't load favorites",
-          variant: "destructive",
-        });
-      })
-      .finally(() => setLoading(false));
-  }, [status, user, toast, ensureProjectsLoaded, setFavoriteTagsCache]);
+    if (signedIn) ensureProjectsLoaded();
+  }, [signedIn, ensureProjectsLoaded]);
+
+  const queryClient = useQueryClient();
+  const userId = user?.id ?? null;
+  const listKey = useMemo(() => keys.favorites.list(userId), [userId]);
+  const favoritesQuery = useQuery({
+    queryKey: listKey,
+    queryFn: async ({ signal }) => {
+      const rows = await listFavorites();
+      // A canceled refresh must not overwrite tags in the shared star cache.
+      signal.throwIfAborted();
+      returnNotesOfRemoved(noteDrafts, queryClient.getQueryData(listKey), rows);
+      const normalized = rows.map((row) => ({
+        ...row,
+        project_ids: row.project_ids.length > 0 ? row.project_ids : [row.project_id],
+      }));
+      for (const fav of normalized) {
+        setFavoriteTagsCache(fav.id, fav.tags);
+      }
+      return normalized;
+    },
+    enabled: signedIn && !IS_SERVER_RENDER,
+    // Refresh on visits and reconnects. Drop the list when the page closes.
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const favorites = favoritesQuery.data ?? EMPTY_FAVORITES;
+  const loading = favoritesQuery.isPending;
+  const setFavorites = useCallback(
+    (update: (prev: Favorite[]) => Favorite[]) =>
+      updateFavoriteList(queryClient, listKey, update),
+    [queryClient, listKey],
+  );
 
   // One batched request for agreement metadata (filtering + richer display)
   // instead of one request per favorite.
@@ -114,17 +175,21 @@ export default function FavoritesPage() {
     }
     return Array.from(unique).sort();
   }, [favorites]);
-  const { data: agreementByUuid = EMPTY_AGREEMENTS } = useQuery({
-    queryKey: ["favorites-agreement-metadata", agreementUuids],
+  const agreementQuery = useQuery({
+    queryKey: keys.favorites.agreementMetadata(agreementUuids),
     queryFn: () => fetchAgreementMetadataBatch(agreementUuids),
+    // Removing one favorite changes the query key. Keep the other rows
+    // visible and selected while their deal details refresh.
+    placeholderData: keepPreviousData,
     enabled:
       status === "authenticated" && !!user && agreementUuids.length > 0,
-    staleTime: 5 * 60 * 1000,
+    staleTime: batchStaleTime(agreementUuids),
   });
+  const agreementByUuid = agreementQuery.data ?? EMPTY_AGREEMENTS;
 
   // Same batching for section details: one request per 500 section favorites.
-  // While the query is in flight, lookups are undefined (= loading); after it
-  // settles, misses are null (= "Details unavailable").
+  // While the query is in flight, lookups are undefined (= loading). After it
+  // settles, a row without details shows "Details unavailable".
   const sectionUuids = useMemo(() => {
     const unique = new Set<string>();
     for (const fav of favorites) {
@@ -132,17 +197,38 @@ export default function FavoritesPage() {
     }
     return Array.from(unique).sort();
   }, [favorites]);
-  const { data: sectionByUuid = EMPTY_SECTIONS } = useQuery({
-    queryKey: ["favorites-section-details", sectionUuids],
+  const sectionQuery = useQuery({
+    queryKey: keys.favorites.sectionDetails(sectionUuids),
     queryFn: () => fetchSectionDetailsBatch(sectionUuids),
+    placeholderData: keepPreviousData,
     enabled: status === "authenticated" && !!user && sectionUuids.length > 0,
-    staleTime: 5 * 60 * 1000,
+    staleTime: batchStaleTime(sectionUuids),
   });
+
+  const sectionByUuid = sectionQuery.data ?? EMPTY_SECTIONS;
+  const sectionsSettled = sectionQuery.isSuccess && !sectionQuery.isPlaceholderData;
+
+  const { initial, remember, container } = useSavedReturn(
+    savedReturns.favorites, favoritesQuery.isSuccess && !agreementQuery.isLoading && !sectionQuery.isLoading,
+  );
+  const [filter, setFilter] = useState<Filter>(initial?.filter ?? "all");
+  const [openProjectId, setActiveProjectId] = useState<string | null>(initial?.activeProjectId ?? null);
+  const activeProjectId = openProjectId && projects.length > 0 ? existing(openProjectId) || null : openProjectId;
+  const [chosenFilters, setFilters] = useState<FavoriteFilters>(initial?.filters ?? EMPTY_FILTERS);
+  // The filter panel does not list a tag that another device removed, so nobody could clear it.
+  const filters = useMemo(() => tagCatalog.status !== "success" ? chosenFilters : {
+    ...chosenFilters,
+    tagIds: chosenFilters.tagIds.filter((id) => tags.some((tag) => tag.id === id)),
+  }, [chosenFilters, tagCatalog.status, tags]);
+  // A deal that is no longer available (null) is settled: a retry cannot find it.
+  const incompleteFilter = hasActiveFilters({ ...filters, tagIds: [] })
+    && agreementUuids.some(id => agreementByUuid[id] === undefined);
 
   const counts = useMemo(() => {
     const c: Record<Filter, number> = {
       all: favorites.length,
       section: 0,
+      excerpt: 0,
       agreement: 0,
       tax_clause: 0,
     };
@@ -162,98 +248,42 @@ export default function FavoritesPage() {
     return next;
   }, [favorites]);
 
-  const visible = useMemo(() => {
-    const yearMin = filters.yearMin.trim() ? Number(filters.yearMin) : null;
-    const yearMax = filters.yearMax.trim() ? Number(filters.yearMax) : null;
-    const sizeMin = filters.sizeMinUsd.trim()
-      ? Number(filters.sizeMinUsd)
-      : null;
-    const sizeMax = filters.sizeMaxUsd.trim()
-      ? Number(filters.sizeMaxUsd)
-      : null;
-    const targetQ = filters.target.trim().toLowerCase();
-    const acquirerQ = filters.acquirer.trim().toLowerCase();
+  const visible = useMemo(
+    () => filterFavorites(favorites, { activeProjectId, filter, filters, agreementByUuid }),
+    [activeProjectId, filter, filters, favorites, agreementByUuid],
+  );
 
-    return favorites.filter((fav) => {
-      if (
-        activeProjectId !== null &&
-        !fav.project_ids.includes(activeProjectId) &&
-        fav.project_id !== activeProjectId
-      ) {
-        return false;
-      }
-      if (filter !== "all" && fav.item_type !== filter) return false;
-      if (filters.tagIds.length > 0) {
-        const ids = new Set(fav.tags.map((t) => t.id));
-        if (!filters.tagIds.every((id) => ids.has(id))) return false;
-      }
-
-      const agreement = fav.agreement_uuid
-        ? (agreementByUuid[fav.agreement_uuid] ?? null)
-        : null;
-      const ctxTarget = (
-        agreement?.target ??
-        (typeof fav.context?.target === "string"
-          ? (fav.context.target as string)
-          : "")
-      )
-        .toString()
-        .toLowerCase();
-      const ctxAcquirer = (
-        agreement?.acquirer ??
-        (typeof fav.context?.acquirer === "string"
-          ? (fav.context.acquirer as string)
-          : "")
-      )
-        .toString()
-        .toLowerCase();
-
-      if (targetQ && !ctxTarget.includes(targetQ)) return false;
-      if (acquirerQ && !ctxAcquirer.includes(acquirerQ)) return false;
-
-      // Year + size filters require agreement metadata to be loaded; if it
-      // hasn't loaded yet, exclude when the user has set those filters.
-      if (yearMin !== null || yearMax !== null) {
-        const year = agreement?.year ?? null;
-        if (year === null) return false;
-        if (yearMin !== null && year < yearMin) return false;
-        if (yearMax !== null && year > yearMax) return false;
-      }
-      if (sizeMin !== null || sizeMax !== null) {
-        const size = agreement?.transaction_price_total ?? null;
-        if (size === null) return false;
-        if (sizeMin !== null && size < sizeMin) return false;
-        if (sizeMax !== null && size > sizeMax) return false;
-      }
-      return true;
-    });
-  }, [activeProjectId, filter, filters, favorites, agreementByUuid]);
-
-  useEffect(() => {
-    setSelectedIds((prev) => {
-      if (prev.size === 0) return prev;
+  // Drop selected favorites that a filter change hid (adjusting state while
+  // rendering, instead of in an effect).
+  const [selectionVisible, setSelectionVisible] = useState(visible);
+  if (!loading && selectionVisible !== visible) {
+    setSelectionVisible(visible);
+    if (selectedIds.size > 0) {
       const visibleIds = new Set(visible.map((fav) => fav.id));
-      const next = new Set(Array.from(prev).filter((id) => visibleIds.has(id)));
-      return next.size === prev.size ? prev : next;
-    });
-  }, [visible]);
+      const next = new Set(Array.from(selectedIds).filter((id) => visibleIds.has(id)));
+      if (next.size !== selectedIds.size) setSelectedIds(next);
+    }
+  }
 
   if (status === "loading" || !user) {
     return (
-      <PageShell layout="data" title="Favorites">
+      <AccountShell title="Favorites">
         <div className="text-sm text-muted-foreground">Loading…</div>
-      </PageShell>
+      </AccountShell>
     );
   }
+  const loadError = favoritesQuery.isError && (
+    <ErrorState
+      variant="inline"
+      title={favoritesQuery.isRefetchError ? "Couldn't refresh favorites" : "Couldn't load favorites"}
+      error={favoritesQuery.error}
+      onRetry={() => void favoritesQuery.refetch()}
+    />
+  );
+  if (favoritesQuery.isLoadingError) {
+    return <AccountShell title="Favorites">{loadError}</AccountShell>;
+  }
 
-  const handleUpdated = (next: Favorite) =>
-    setFavorites((prev) => prev.map((f) => (f.id === next.id ? next : f)));
-  const handleRemoved = (id: string) =>
-    setFavorites((prev) => prev.filter((f) => f.id !== id));
-  const handleTagsChanged = (id: string, tags: FavoriteTag[]) => {
-    setFavoriteTagsCache(id, tags);
-    setFavorites((prev) => prev.map((f) => (f.id === id ? { ...f, tags } : f)));
-  };
   const handleTagUpdated = (tag: FavoriteTag) => {
     setFavorites((prev) =>
       prev.map((f) => ({
@@ -308,120 +338,121 @@ export default function FavoritesPage() {
       return next;
     });
   };
-  const handleMoveFavorites = async (
-    favoriteIds: string[],
-    projectId: string,
+  const runBulk = async <T,>(
+    ids: string[],
+    failure: string,
+    send: (batch: string[]) => Promise<T>,
+    apply: (result: T) => void,
+    keepSelection = false,
   ) => {
-    if (favoriteIds.length === 0 || !projectId) return;
+    if (bulkPending || ids.length === 0) return false;
+    setBulkPending(true);
+    let completed = 0;
     try {
-      const result = await apiBulkMoveFavorites(favoriteIds, projectId);
-      const moved = new Set(result.favorite_ids);
-      setFavorites((prev) =>
-        prev.map((fav) =>
-          moved.has(fav.id)
-            ? {
-                ...fav,
-                project_id: result.project_id,
-                project_ids: [result.project_id],
-              }
-            : fav,
-        ),
-      );
-      setSelectedIds((prev) => {
-        const next = new Set(prev);
-        for (const id of moved) next.delete(id);
-        return next;
-      });
-      setBulkProjectId("");
-      const projectName =
-        projects.find((project) => project.id === result.project_id)?.name ??
-        "project";
-      toast({ title: `Moved ${moved.size} to ${projectName}` });
-    } catch {
-      toast({ title: "Couldn't move favorites", variant: "destructive" });
+      while (completed < ids.length) {
+        const batch = ids.slice(completed, completed + FAVORITES_BATCH_LIMIT);
+        const result = await send(batch);
+        // The same account may have reopened Favorites during this batch.
+        apply(result);
+        completed += batch.length;
+        if (!mounted.current) return false;
+      }
+      return true;
+    } catch (error) {
+      refreshSavedIfGone(queryClient, error);
+      if (mounted.current) {
+        const reason = errorMessage(error, "Please try again.");
+        toast({
+          title: failure,
+          description: completed
+            ? `${reason} Updated ${completed} of ${ids.length} favorites. Retry the remaining selection.`
+            : reason,
+          variant: "destructive",
+        });
+      }
+      return false;
+    } finally {
+      // A session check can hide this page without unmounting it. Finish
+      // local bookkeeping even when the next batch must not be sent.
+      if (completed && (!keepSelection || completed < ids.length)) {
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+          for (const id of ids.slice(0, completed)) next.delete(id);
+          return next;
+        });
+      }
+      setBulkPending(false);
     }
   };
-  const handleCopyFavorites = async (
+  const handleProjectAction = async (
+    action: "move" | "copy",
     favoriteIds: string[],
     projectId: string,
   ) => {
-    if (favoriteIds.length === 0 || !projectId) return;
-    try {
-      const result = await apiBulkCopyFavorites(favoriteIds, [projectId]);
-      const copied = new Set(result.favorite_ids);
-      setFavorites((prev) =>
-        prev.map((fav) =>
-          copied.has(fav.id)
-            ? {
-                ...fav,
-                project_ids: Array.from(
-                  new Set([...fav.project_ids, ...result.project_ids]),
-                ),
-              }
-            : fav,
-        ),
-      );
-      setSelectedIds((prev) => {
-        const next = new Set(prev);
-        for (const id of copied) next.delete(id);
-        return next;
-      });
-      setBulkCopyProjectId("");
-      const projectName =
-        projects.find((project) => project.id === projectId)?.name ?? "project";
-      toast({ title: `Copied ${copied.size} to ${projectName}` });
-    } catch {
-      toast({ title: "Couldn't copy favorites", variant: "destructive" });
-    }
+    if (!projectId) return;
+    const move = action === "move";
+    const success = await runBulk(
+      favoriteIds,
+      `Couldn't ${action} favorites`,
+      async (batch) => move
+        ? await apiBulkMoveFavorites(batch, projectId)
+        : await apiBulkCopyFavorites(batch, [projectId]),
+      (result) => {
+        const changed = new Set(result.favorite_ids);
+        setFavorites((prev) =>
+          prev.map((fav) => {
+            if (!changed.has(fav.id)) return fav;
+            return move
+              ? { ...fav, project_id: projectId, project_ids: [projectId] }
+              : { ...fav, project_ids: [...new Set([...fav.project_ids, projectId])] };
+          }),
+        );
+      },
+    );
+    if (!success) return;
+    if (move) setBulkProjectId("");
+    else setBulkCopyProjectId("");
+    const name = projects.find((project) => project.id === projectId)?.name ?? "project";
+    toast({ title: `${move ? "Moved" : "Copied"} ${favoriteIds.length} to ${name}` });
   };
   const handleBulkUpdateTags = async (
     tagIds: string[],
     action: "add" | "remove",
   ) => {
     if (selectedIds.size === 0 || tagIds.length === 0) return;
-    try {
-      const result = await apiBulkUpdateFavoriteTags(
-        Array.from(selectedIds),
-        tagIds,
-        action,
-      );
-      for (const [favoriteId, tags] of Object.entries(
-        result.tags_by_favorite,
-      )) {
-        setFavoriteTagsCache(favoriteId, tags);
-      }
-      setFavorites((prev) =>
-        prev.map((fav) => {
-          const freshTags = result.tags_by_favorite[fav.id];
-          if (!freshTags) return fav;
-          return { ...fav, tags: freshTags };
-        }),
-      );
-      toast({
-        title:
-          action === "add"
-            ? "Tags applied to selected favorites"
-            : "Tags removed from selected favorites",
-      });
-    } catch {
-      toast({ title: "Couldn't update tags", variant: "destructive" });
-      throw new Error("bulk tag update failed");
-    }
+    const success = await runBulk(
+      Array.from(selectedIds),
+      "Couldn't update tags",
+      (batch) => apiBulkUpdateFavoriteTags(batch, tagIds, action),
+      ({ tags_by_favorite }) => {
+        for (const [id, tags] of Object.entries(tags_by_favorite)) setFavoriteTagsCache(id, tags);
+        setFavorites((prev) =>
+          prev.map((fav) => {
+            const tags = tags_by_favorite[fav.id];
+            return tags ? { ...fav, tags } : fav;
+          }),
+        );
+      },
+      true,
+    );
+    if (!success) throw new Error("bulk tag update failed");
+    toast({
+      title: action === "add"
+        ? "Tags applied to selected favorites"
+        : "Tags removed from selected favorites",
+    });
   };
   const handleDragEnd = (event: DragEndEvent) => {
     const favoriteId = event.active.data.current?.favoriteId;
     const projectId = event.over?.data.current?.projectId;
     if (typeof favoriteId !== "string" || typeof projectId !== "string") return;
     const fav = favorites.find((row) => row.id === favoriteId);
-    if (!fav || fav.project_id === projectId) return;
-    void handleMoveFavorites([favoriteId], projectId);
+    // A move replaces all memberships, even when the destination already has a copy.
+    if (!fav || belongsToProject(fav, projectId)) return;
+    void handleProjectAction("move", [favoriteId], projectId);
   };
   const handleProjectCreated = (project: FavoriteProject) => {
-    void reloadProjects();
     setActiveProjectId(project.id);
-  };
-  const handleProjectUpdated = (_project: FavoriteProject) => {
-    void reloadProjects();
   };
   const handleProjectDeleted = (
     projectId: string,
@@ -429,7 +460,7 @@ export default function FavoritesPage() {
   ) => {
     setFavorites((prev) =>
       prev.map((fav) =>
-        fav.project_ids.includes(projectId) || fav.project_id === projectId
+        belongsToProject(fav, projectId)
           ? {
               ...fav,
               project_id:
@@ -450,23 +481,33 @@ export default function FavoritesPage() {
     if (activeProjectId === projectId) {
       setActiveProjectId(reassignProjectId);
     }
-    void reloadProjects();
   };
 
   return (
-    <PageShell
-      layout="data"
-      title="Favorites"
-      actions={
-        <span className="text-sm text-muted-foreground">
-          {visible.length} of {favorites.length} shown
-        </span>
-      }
-    >
-      <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+    <DndContext sensors={sensors} collisionDetection={projectUnderPointer} onDragEnd={handleDragEnd} accessibility={{ announcements: NO_ANNOUNCEMENTS }}>
+      <AccountShell
+        title="Favorites"
+        actions={
+          <span className="text-sm font-medium tabular-nums text-muted-foreground">
+            {incompleteFilter ? "Incomplete results" : `${visible.length} of ${favorites.length} shown`}
+          </span>
+        }
+        projects={
+          <ProjectSidebar
+            projects={projects}
+            activeProjectId={activeProjectId}
+            projectCounts={projectCounts}
+            total={counts.all}
+            onSelectProject={setActiveProjectId}
+            onProjectCreated={handleProjectCreated}
+            onProjectDeleted={handleProjectDeleted}
+          />
+        }
+      >
         <div className="w-full min-w-0">
-          <div className="rounded-xl border border-border bg-muted/20 px-4 py-2.5">
-            <div className="grid min-w-0 gap-2 xl:grid-cols-[18rem_minmax(0,1fr)]">
+          {loadError}
+          <div className="border-y border-border">
+            <div className="grid min-w-0 grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:divide-x sm:divide-y-0">
               <TagsManager
                 onTagUpdated={handleTagUpdated}
                 onTagDeleted={handleTagDeleted}
@@ -479,32 +520,24 @@ export default function FavoritesPage() {
             </div>
           </div>
 
-          <div className="mt-4 grid gap-4 xl:grid-cols-[18rem_minmax(0,1fr)]">
-            <ProjectSidebar
-              projects={projects}
-              activeProjectId={activeProjectId}
-              projectCounts={projectCounts}
-              onSelectProject={setActiveProjectId}
-              onProjectCreated={handleProjectCreated}
-              onProjectUpdated={handleProjectUpdated}
-              onProjectDeleted={handleProjectDeleted}
-            />
-
-            <div className="min-w-0 space-y-4">
+          <div>
+            <div className="min-w-0 space-y-4 pt-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center">
-                  <div className="shrink-0 text-sm font-semibold text-foreground">
+                <div className="flex min-w-0 flex-col gap-3 xl:flex-row xl:items-center">
+                  <h2 className="shrink-0 text-base font-semibold tracking-tight text-foreground">
                     Saved items
-                  </div>
+                  </h2>
                   <Tabs
                     value={filter}
-                    onValueChange={(value) => setFilter(value as Filter)}
+                    onValueChange={(value) => {
+                      if (isFilter(value)) setFilter(value);
+                    }}
                     className="min-w-0"
                   >
                     <div className="max-w-full overflow-x-auto">
                       {/* aria-controls overrides Radix's generated content ids:
-                          all four tabs filter the one shared items panel. */}
-                      <TabsList className="min-h-9 min-w-max border bg-background px-1 shadow-raised">
+                          all tabs filter the one shared items panel. */}
+                      <TabsList className="min-h-9 flex-wrap tabular-nums">
                         <TabsTrigger
                           className="px-3 text-sm"
                           value="all"
@@ -518,6 +551,13 @@ export default function FavoritesPage() {
                           aria-controls="favorites-items-panel"
                         >
                           Sections ({counts.section})
+                        </TabsTrigger>
+                        <TabsTrigger
+                          className="px-3 text-sm"
+                          value="excerpt"
+                          aria-controls="favorites-items-panel"
+                        >
+                          Excerpts ({counts.excerpt})
                         </TabsTrigger>
                         <TabsTrigger
                           className="px-3 text-sm"
@@ -537,7 +577,7 @@ export default function FavoritesPage() {
                     </div>
                   </Tabs>
                 </div>
-                <label className="flex min-h-9 items-center gap-2 rounded-md border bg-background px-3 text-sm font-medium text-foreground shadow-raised">
+                <label className="flex min-h-9 shrink-0 cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
                   <Checkbox
                     checked={
                       allVisibleSelected
@@ -549,7 +589,7 @@ export default function FavoritesPage() {
                     onCheckedChange={(checked) =>
                       handleToggleVisibleSelection(checked === true)
                     }
-                    disabled={visibleIds.length === 0}
+                    disabled={bulkPending || visibleIds.length === 0}
                     aria-label={
                       allVisibleSelected
                         ? "Deselect all visible favorites"
@@ -563,12 +603,13 @@ export default function FavoritesPage() {
               </div>
 
               {selectedIds.size > 0 ? (
-                <div className="sticky top-16 z-20 flex flex-col gap-2 rounded-lg border bg-background px-3 py-2 shadow-raised sm:flex-row sm:items-center">
-                  <span className="text-sm font-medium text-foreground">
+                <div ref={toCurrentTab} className="sticky top-16 z-20 [@media(height<32rem)]:static flex flex-col gap-2 border-y border-border bg-background py-3 sm:flex-row sm:items-center">
+                  <span className="shrink-0 text-sm font-medium tabular-nums text-vermilion">
                     {selectedIds.size} selected
                   </span>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:flex-wrap">
                     <Select
+                      disabled={bulkPending || projects.length === 0}
                       value={bulkProjectId}
                       onValueChange={setBulkProjectId}
                     >
@@ -586,21 +627,23 @@ export default function FavoritesPage() {
                         ))}
                       </SelectContent>
                     </Select>
-                    <Button
+                    <FocusableButton
                       type="button"
                       size="sm"
                       className="h-11 sm:h-8"
-                      disabled={!bulkProjectId}
+                      inactive={bulkPending || !bulkProjectId}
                       onClick={() =>
-                        void handleMoveFavorites(
+                        void handleProjectAction(
+                          "move",
                           Array.from(selectedIds),
                           bulkProjectId,
                         )
                       }
                     >
                       Move
-                    </Button>
+                    </FocusableButton>
                     <Select
+                      disabled={bulkPending || projects.length === 0}
                       value={bulkCopyProjectId}
                       onValueChange={setBulkCopyProjectId}
                     >
@@ -618,23 +661,24 @@ export default function FavoritesPage() {
                         ))}
                       </SelectContent>
                     </Select>
-                    <Button
+                    <FocusableButton
                       type="button"
                       size="sm"
                       variant="outline"
                       className="h-11 sm:h-8"
-                      disabled={!bulkCopyProjectId}
+                      inactive={bulkPending || !bulkCopyProjectId}
                       onClick={() =>
-                        void handleCopyFavorites(
+                        void handleProjectAction(
+                          "copy",
                           Array.from(selectedIds),
                           bulkCopyProjectId,
                         )
                       }
                     >
                       Copy
-                    </Button>
+                    </FocusableButton>
                     <BulkTagActions
-                      disabled={selectedIds.size === 0}
+                      disabled={bulkPending}
                       onSubmit={handleBulkUpdateTags}
                     />
                     <Button
@@ -642,6 +686,7 @@ export default function FavoritesPage() {
                       variant="ghost"
                       size="sm"
                       className="h-11 sm:h-8"
+                      disabled={bulkPending}
                       onClick={() => setSelectedIds(new Set())}
                     >
                       Clear
@@ -653,18 +698,32 @@ export default function FavoritesPage() {
               {/* Shared panel for all four filter tabs; the triggers point
                   their aria-controls here (there are no per-tab panels). */}
               <div
+                ref={container}
+                onClickCapture={event => remember(event, { filter, activeProjectId, filters })}
                 id="favorites-items-panel"
                 role="tabpanel"
                 aria-label="Saved items"
               >
+              {incompleteFilter && (
+                <div role="status" className="flex flex-wrap items-center gap-2 py-3 text-sm text-muted-foreground">
+                  {agreementQuery.isFetching ? "Loading deal details…" : (
+                    <>
+                      Some deal details are unavailable. Filters may omit matching favorites.
+                      <Button type="button" variant="outline" size="sm" onClick={() => void agreementQuery.refetch()}>
+                        Retry deal details
+                      </Button>
+                    </>
+                  )}
+                </div>
+              )}
               {loading ? (
                 <div className="space-y-2" aria-label="Loading favorites">
                   {Array.from({ length: 4 }, (_, index) => (
                     <Skeleton key={index} className="h-28 w-full rounded-lg" />
                   ))}
                 </div>
-              ) : visible.length === 0 ? (
-                <Card className="flex flex-col items-center gap-2 p-8 text-center">
+              ) : visible.length === 0 && incompleteFilter ? null : visible.length === 0 ? (
+                <div className="flex flex-col items-center gap-2 border-t border-border px-4 py-12 text-center">
                   <Star className="h-6 w-6 text-muted-foreground" />
                   <div className="text-sm font-medium">
                     {favorites.length === 0
@@ -673,31 +732,30 @@ export default function FavoritesPage() {
                   </div>
                   <div className="text-sm text-muted-foreground">
                     {favorites.length === 0
-                      ? "Click the star on any search result or agreement to save it here."
+                      ? "Star a search result or agreement, or select text in an agreement to save an excerpt."
                       : "Try clearing some filters."}
                   </div>
-                </Card>
+                </div>
               ) : (
-                <div className="space-y-2">
+                <div className="divide-y divide-border border-y border-border">
                   {visible.map((fav) => (
                     <FavoriteRow
                       key={fav.id}
+                      userId={user.id}
                       fav={fav}
                       agreement={
                         fav.agreement_uuid
-                          ? (agreementByUuid[fav.agreement_uuid] ?? null)
-                          : null
+                          ? agreementByUuid[fav.agreement_uuid]
+                          : undefined
                       }
                       sectionDetails={
                         fav.item_type === "section"
-                          ? sectionByUuid[fav.item_uuid]
+                          ? sectionByUuid[fav.item_uuid] ?? (sectionsSettled ? null : undefined)
                           : null
                       }
                       selected={selectedIds.has(fav.id)}
                       onSelectChange={handleSelectFavorite}
-                      onUpdated={handleUpdated}
-                      onRemoved={handleRemoved}
-                      onTagsChanged={handleTagsChanged}
+                      onTagsChanged={setFavoriteTagsCache}
                       onTagDeleted={handleTagDeleted}
                     />
                   ))}
@@ -707,7 +765,7 @@ export default function FavoritesPage() {
             </div>
           </div>
         </div>
-      </DndContext>
-    </PageShell>
+      </AccountShell>
+    </DndContext>
   );
 }

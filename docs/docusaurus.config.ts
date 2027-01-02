@@ -145,7 +145,10 @@ const config: Config = {
           ignorePatterns: ["/"],
         },
         theme: {
-          customCss: require.resolve("./src/css/custom.css"),
+          customCss: [
+            require.resolve("./src/css/custom.css"),
+            require.resolve("./src/css/openapi.css"),
+          ],
         },
       } satisfies Preset.Options,
     ],
@@ -182,9 +185,9 @@ const config: Config = {
         },
       ],
       navbar: {
-        title: "v1.0",
+        title: "Pandects Docs v1.0",
         logo: {
-          alt: "Pandects",
+          alt: "",
           src: "img/pandects-logo-128.png",
         },
         items: [
@@ -195,10 +198,11 @@ const config: Config = {
             label: "Guides",
           },
           {
-            type: "doc",
-            docId: "pandects/list-sections",
+            type: "docSidebar",
+            sidebarId: "openApiSidebar",
+            className: "navbar-api-reference",
             position: "left",
-            label: "API Reference",
+            label: "API reference",
           },
           {
             type: "doc",
@@ -209,7 +213,7 @@ const config: Config = {
           {
             label: "App",
             position: "right",
-            href: `${brandLinks.mainSiteUrl}/search`,
+            href: brandLinks.mainSiteUrl,
           },
         ],
       },

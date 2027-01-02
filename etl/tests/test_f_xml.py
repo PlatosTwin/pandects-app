@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 
 import pandas as pd
 
-from etl.domain import f_xml
+from etl.domain import f_xml, f_xml_signature, f_xml_toc
 
 
 class LeadingTocTailTests(unittest.TestCase):
@@ -17,7 +17,7 @@ class LeadingTocTailTests(unittest.TestCase):
     )
 
     def _lines(self, *pages: str) -> list[int]:
-        return f_xml.leading_toc_tail_lines(list(pages))
+        return f_xml_toc.leading_toc_tail_lines(list(pages))
 
     def test_moves_toc_lines_above_the_agreement_title(self) -> None:
         tail = (
@@ -103,7 +103,7 @@ class XMLGenerationTests(unittest.TestCase):
         </table>
         """
 
-        formatted = f_xml.format_toc_html_like_screen(raw_html, line_width=80)
+        formatted = f_xml_toc.format_toc_html_like_screen(raw_html, line_width=80)
 
         self.assertIn("TABLE OF CONTENTS\n\nPage", formatted)
         self.assertIn("ARTICLE I THE MERGER", formatted)
@@ -125,7 +125,7 @@ class XMLGenerationTests(unittest.TestCase):
         </table>
         """
 
-        formatted = f_xml.format_toc_html_like_screen(raw_html, line_width=80)
+        formatted = f_xml_toc.format_toc_html_like_screen(raw_html, line_width=80)
 
         self.assertEqual(formatted.count("The Closing"), 1)
         self.assertEqual(formatted.count("Effective Time"), 1)
@@ -147,7 +147,7 @@ class XMLGenerationTests(unittest.TestCase):
         </table>
         """
 
-        formatted = f_xml.format_toc_html_like_screen(raw_html, line_width=80)
+        formatted = f_xml_toc.format_toc_html_like_screen(raw_html, line_width=80)
 
         self.assertIn("1.1     The Merger", formatted)
         self.assertNotIn("hidden section", formatted)
@@ -269,7 +269,7 @@ class XMLGenerationTests(unittest.TestCase):
         /s/ Nathan Fagre
         """
 
-        formatted = f_xml.format_signature_text_like_screen(rendered_signature)
+        formatted = f_xml_signature.format_signature_text_like_screen(rendered_signature)
 
         self.assertIn("By: /s/ Donald Allan, Jr.", formatted)
         self.assertIn("Name: Donald Allan, Jr.", formatted)
@@ -294,7 +294,7 @@ class XMLGenerationTests(unittest.TestCase):
         (Please print. Please indicate name and capacity of person signing above)
         """
 
-        formatted = f_xml.format_signature_text_like_screen(rendered_signature)
+        formatted = f_xml_signature.format_signature_text_like_screen(rendered_signature)
 
         self.assertIn("By:\n\nName:\nTitle:", formatted)
         self.assertIn(
@@ -328,7 +328,7 @@ class XMLGenerationTests(unittest.TestCase):
         <div><font>[SIGNATURE PAGE TO AGREEMENT AND PLAN OF MERGER]</font></div>
         """
 
-        formatted = f_xml.format_signature_html_like_screen(raw_html)
+        formatted = f_xml_signature.format_signature_html_like_screen(raw_html)
 
         self.assertIn("PARENT:", formatted)
         self.assertIn("HawkEye 360, Inc.", formatted)
@@ -364,7 +364,7 @@ class XMLGenerationTests(unittest.TestCase):
         """
 
         lines = [
-            line for line in f_xml.format_signature_html_like_screen(raw_html).splitlines() if line
+            line for line in f_xml_signature.format_signature_html_like_screen(raw_html).splitlines() if line
         ]
 
         self.assertEqual(lines, ["PUBCO", "[___]", "By: /s/ Jane Doe", "Name: Jane Doe"])
@@ -379,7 +379,7 @@ class XMLGenerationTests(unittest.TestCase):
         """
 
         lines = [
-            line for line in f_xml.format_signature_html_like_screen(raw_html).splitlines() if line
+            line for line in f_xml_signature.format_signature_html_like_screen(raw_html).splitlines() if line
         ]
 
         self.assertEqual(lines, ["ACME CORP.", "By: /s/ Jane Doe"])
@@ -390,7 +390,7 @@ class XMLGenerationTests(unittest.TestCase):
         <div><font>[ SIGNATURE PAGE TO AGREEMENT AND PLAN OF MERGER ]</font></div>
         """
 
-        formatted = f_xml.format_signature_html_like_screen(raw_html)
+        formatted = f_xml_signature.format_signature_html_like_screen(raw_html)
 
         self.assertIn("(Signature Page)", formatted)
         self.assertIn("[SIGNATURE PAGE TO AGREEMENT AND PLAN OF MERGER]", formatted)
@@ -418,7 +418,7 @@ class XMLGenerationTests(unittest.TestCase):
         </div>
         """
 
-        lines = f_xml.format_signature_html_like_screen(raw_html).splitlines()
+        lines = f_xml_signature.format_signature_html_like_screen(raw_html).splitlines()
 
         self.assertEqual(
             lines[0],
@@ -440,7 +440,7 @@ class XMLGenerationTests(unittest.TestCase):
         <table><tr><td>MPI HOLDINGS, LLC</td></tr></table>
         """
 
-        lines = f_xml.format_signature_html_like_screen(raw_html).splitlines()
+        lines = f_xml_signature.format_signature_html_like_screen(raw_html).splitlines()
 
         self.assertEqual(
             [line for line in lines if line],
@@ -466,7 +466,7 @@ class XMLGenerationTests(unittest.TestCase):
         </table></div>
         """
 
-        formatted = f_xml.format_signature_html_like_screen(raw_html)
+        formatted = f_xml_signature.format_signature_html_like_screen(raw_html)
 
         self.assertIn(
             "IN WITNESS WHEREOF, the Parties hereto have executed this Agreement.",
@@ -494,7 +494,7 @@ class XMLGenerationTests(unittest.TestCase):
         </tr></table>
         """
 
-        lines = [line for line in f_xml.format_signature_html_like_screen(raw_html).splitlines() if line]
+        lines = [line for line in f_xml_signature.format_signature_html_like_screen(raw_html).splitlines() if line]
 
         self.assertEqual(lines, ["By /s/ Geoffrey T. Martin", "Name FDVE shares"])
 
@@ -513,7 +513,7 @@ class XMLGenerationTests(unittest.TestCase):
         </table>
         """
 
-        lines = [line for line in f_xml.format_signature_html_like_screen(raw_html).splitlines() if line]
+        lines = [line for line in f_xml_signature.format_signature_html_like_screen(raw_html).splitlines() if line]
 
         # 04db8f82: a "by" cell alone on its row still takes the "/s/" row below.
         self.assertEqual(
@@ -526,7 +526,7 @@ class XMLGenerationTests(unittest.TestCase):
         <table><tr><td>ACME CORP.</td></tr></table>
         """
 
-        formatted = f_xml.format_signature_html_like_screen(raw_html)
+        formatted = f_xml_signature.format_signature_html_like_screen(raw_html)
 
         self.assertEqual(
             [line for line in formatted.splitlines() if line],
@@ -545,7 +545,7 @@ class XMLGenerationTests(unittest.TestCase):
 
         lines = [
             line
-            for line in f_xml.format_signature_html_like_screen(raw_html).splitlines()
+            for line in f_xml_signature.format_signature_html_like_screen(raw_html).splitlines()
             if line
         ]
 
@@ -567,7 +567,7 @@ class XMLGenerationTests(unittest.TestCase):
         </tr></table>
         """
 
-        formatted = f_xml.format_signature_html_like_screen(raw_html)
+        formatted = f_xml_signature.format_signature_html_like_screen(raw_html)
 
         self.assertIn("ACME CORP. By: /s/ Jane Doe Jane Doe", formatted)
 
@@ -583,7 +583,7 @@ class XMLGenerationTests(unittest.TestCase):
 
         lines = [
             line
-            for line in f_xml.format_signature_html_like_screen(raw_html).splitlines()
+            for line in f_xml_signature.format_signature_html_like_screen(raw_html).splitlines()
             if line
         ]
 
@@ -602,7 +602,7 @@ class XMLGenerationTests(unittest.TestCase):
 
         lines = [
             line
-            for line in f_xml.format_signature_html_like_screen(raw_html).splitlines()
+            for line in f_xml_signature.format_signature_html_like_screen(raw_html).splitlines()
             if line
         ]
 
@@ -628,7 +628,7 @@ class XMLGenerationTests(unittest.TestCase):
 
         lines = [
             line
-            for line in f_xml.format_signature_html_like_screen(raw_html).splitlines()
+            for line in f_xml_signature.format_signature_html_like_screen(raw_html).splitlines()
             if line
         ]
 
@@ -662,7 +662,7 @@ class XMLGenerationTests(unittest.TestCase):
         )
 
         lines = [
-            line for line in f_xml.format_signature_text_like_screen(text).splitlines() if line
+            line for line in f_xml_signature.format_signature_text_like_screen(text).splitlines() if line
         ]
 
         self.assertEqual(
@@ -718,7 +718,7 @@ class XMLGenerationTests(unittest.TestCase):
         )
 
         lines = [
-            line for line in f_xml.format_signature_text_like_screen(text).splitlines() if line
+            line for line in f_xml_signature.format_signature_text_like_screen(text).splitlines() if line
         ]
 
         self.assertEqual(
@@ -747,7 +747,7 @@ class XMLGenerationTests(unittest.TestCase):
         )
 
         lines = [
-            line for line in f_xml.format_signature_text_like_screen(text).splitlines() if line
+            line for line in f_xml_signature.format_signature_text_like_screen(text).splitlines() if line
         ]
 
         self.assertEqual(
@@ -796,7 +796,7 @@ class XMLGenerationTests(unittest.TestCase):
         )
 
         lines = [
-            line for line in f_xml.format_signature_text_like_screen(text).splitlines() if line
+            line for line in f_xml_signature.format_signature_text_like_screen(text).splitlines() if line
         ]
 
         self.assertEqual(
@@ -832,7 +832,7 @@ class XMLGenerationTests(unittest.TestCase):
 
         lines = [
             line
-            for line in f_xml.format_signature_text_like_screen("\n".join(text_lines)).splitlines()
+            for line in f_xml_signature.format_signature_text_like_screen("\n".join(text_lines)).splitlines()
             if line
         ]
 
@@ -844,7 +844,7 @@ class XMLGenerationTests(unittest.TestCase):
     def test_format_signature_html_like_screen_keeps_gap_at_script_change(self) -> None:
         raw_html = "<p>By: /s/ Wang<font>王</font>小<font>明</font> Li<font>ly</font></p>"
 
-        formatted = f_xml.format_signature_html_like_screen(raw_html)
+        formatted = f_xml_signature.format_signature_html_like_screen(raw_html)
 
         self.assertEqual(formatted, "By: /s/ Wang 王小明 Lily")
 
@@ -873,7 +873,7 @@ class XMLGenerationTests(unittest.TestCase):
         )
 
         lines = [
-            line for line in f_xml.format_signature_text_like_screen(text).splitlines() if line
+            line for line in f_xml_signature.format_signature_text_like_screen(text).splitlines() if line
         ]
 
         self.assertEqual(

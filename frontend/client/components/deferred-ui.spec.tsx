@@ -9,7 +9,7 @@ import { useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AppProviders } from "@/components/AppProviders";
-import { NavBetaBadge } from "@/components/NavBetaBadge";
+import { NavBetaBadge } from "@/components/navigation/NavBetaBadge";
 import { toast } from "@/hooks/use-toast";
 import { createQueryClient } from "@/lib/query-client";
 
@@ -25,7 +25,7 @@ describe("NavBetaBadge", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Read beta notice" }));
     const dialog = await screen.findByRole("alertdialog");
-    expect(dialog.textContent).toContain("Beta Notice");
+    expect(dialog.textContent).toContain("Beta notice");
 
     fireEvent.click(screen.getByRole("button", { name: "Got it" }));
     await vi.waitFor(() => {

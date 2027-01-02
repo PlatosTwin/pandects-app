@@ -1,20 +1,20 @@
 import fs from "node:fs";
 import path from "node:path";
 import { SITEMAP_ROUTES } from "../shared/route-manifest.mjs";
+import { PUBLIC_ORIGIN } from "./public-origin.mjs";
+import dumps from "./published-dumps.json" with { type: "json" };
 
-const DEFAULT_ORIGIN = "https://pandects.org";
-const origin = (process.env.PUBLIC_ORIGIN || DEFAULT_ORIGIN).replace(/\/+$/, "");
-
-const now = new Date();
-const lastmod = now.toISOString();
+// Pages built from the dataset change with each release. The others get no
+// date, because a build date would claim a change that did not happen.
+const releaseDate = dumps[0].timestamp.slice(7, 17);
 
 const urls = SITEMAP_ROUTES
   .map((route) => {
-    const loc = route.pathname === "/" ? `${origin}/` : `${origin}${route.pathname}`;
+    const loc = route.pathname === "/" ? `${PUBLIC_ORIGIN}/` : `${PUBLIC_ORIGIN}${route.pathname}`;
     return [
       "  <url>",
       `    <loc>${escapeXml(loc)}</loc>`,
-      `    <lastmod>${escapeXml(lastmod)}</lastmod>`,
+      ...(route.releaseData ? [`    <lastmod>${releaseDate}</lastmod>`] : []),
       `    <changefreq>${route.changefreq}</changefreq>`,
       `    <priority>${route.priority}</priority>`,
       "  </url>",

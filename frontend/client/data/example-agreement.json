@@ -1,0 +1,322 @@
+{
+ "agreementUuid": "0fda38e0-7c88-50ad-ae06-b69ce29d868e",
+ "opening": "7.3",
+ "sections": [
+  {
+   "number": "1.8",
+   "uuid": "4bdef534-165d-57b3-80b2-16b1ff93ade5",
+   "title": "Effect on Company Capital Stock, Unvested Company Shares, Company Options, Company RSUs and Company PSUs",
+   "article": "I",
+   "firstTopic": "ma.consideration.merger_consideration",
+   "topics": [
+    {
+     "id": "ma.consideration.merger_consideration",
+     "label": "Merger Consideration; Conversion of Shares",
+     "quotes": [
+      "shall be automatically converted into the right to receive, subject to and in accordance with Section 1.9, an amount of cash"
+     ]
+    },
+    {
+     "id": "ma.equity.awards",
+     "label": "Treatment of Equity Awards",
+     "quotes": [
+      "each Vested Company PSU that is outstanding and has not yet been settled as of immediately prior to the Effective Time shall terminate"
+     ]
+    },
+    {
+     "id": "ma.consideration.anti_dilution",
+     "label": "Adjustments to Prevent Dilution",
+     "quotes": [
+      "shall be equitably adjusted to the extent necessary to provide the parties hereto the same economic effect as contemplated by this Agreement"
+     ]
+    },
+    {
+     "id": "ma.exchange.dissenting_shares",
+     "label": "Dissenting Shares; Appraisal Rights",
+     "quotes": [
+      "will not be converted into, or represent the right to receive, the merger consideration pursuant to Section 1.8(a)"
+     ]
+    }
+   ]
+  },
+  {
+   "number": "5.6",
+   "uuid": "fa9961e2-2b32-532a-b962-48fcdd8fc3d0",
+   "title": "Regulatory Approvals",
+   "article": "V",
+   "firstTopic": "ma.efforts.general",
+   "topics": [
+    {
+     "id": "ma.efforts.general",
+     "label": "Efforts to Consummate",
+     "quotes": [
+      "use its respective reasonable best efforts to obtain, all consents, waiting period expirations or terminations, waivers and approvals"
+     ]
+    },
+    {
+     "id": "ma.regulatory.antitrust_filings",
+     "label": "Antitrust Filings and Cooperation",
+     "quotes": [
+      "each of Parent and the Company shall make any filings required under the HSR Act"
+     ]
+    },
+    {
+     "id": "ma.regulatory.cfius",
+     "label": "CFIUS and Foreign Investment Review",
+     "quotes": [
+      "and foreign investment filings required by the Foreign Investment Laws of the jurisdictions set forth in Schedule 6.1(b)"
+     ]
+    },
+    {
+     "id": "ma.regulatory.remedies",
+     "label": "Antitrust Remedies; Divestitures",
+     "quotes": [
+      "Parent shall timely make proposals, execute or carry out agreements or submit to Orders providing for (A) the sale, divestiture, license or other disposition"
+     ]
+    },
+    {
+     "id": "ma.regulatory.litigation",
+     "label": "Duty to Litigate Regulatory Challenges",
+     "quotes": [
+      "engage in litigation to contest or resist any action instituted (or threatened to be instituted) challenging the Merger as in violation of any Antitrust Law"
+     ]
+    },
+    {
+     "id": "ma.regulatory.strategy_control",
+     "label": "Control of Regulatory Strategy",
+     "quotes": [
+      "Parent shall control the strategy related to obtaining and/or satisfying all consents, waiting period expirations or terminations, waivers and approvals"
+     ]
+    }
+   ]
+  },
+  {
+   "number": "6.1",
+   "uuid": "95f841b1-bd44-57d7-8f98-df41bba62abf",
+   "title": "Conditions to Obligations of Each Party to Effect the Merger",
+   "article": "VI",
+   "firstTopic": "ma.condition.stockholder_approval",
+   "topics": [
+    {
+     "id": "ma.condition.stockholder_approval",
+     "label": "Stockholder Approval Condition",
+     "quotes": [
+      "The Company Stockholder Approval shall have been obtained."
+     ]
+    },
+    {
+     "id": "ma.condition.regulatory_approval",
+     "label": "Regulatory Approval Condition",
+     "quotes": [
+      "All applicable waiting periods (and any extensions thereof) applicable to the Merger under the HSR Act"
+     ]
+    },
+    {
+     "id": "ma.condition.no_legal_restraint",
+     "label": "No Legal Restraint Condition",
+     "quotes": [
+      "No Order issued by any Governmental Entity of competent jurisdiction or other legal or regulatory restraint or prohibition"
+     ]
+    }
+   ]
+  },
+  {
+   "number": "7.1",
+   "uuid": "a0e328ee-8162-5970-a99a-f1d7f409448c",
+   "title": "Termination",
+   "article": "VII",
+   "firstTopic": "ma.termination.right.mutual_consent",
+   "topics": [
+    {
+     "id": "ma.termination.right.mutual_consent",
+     "label": "Termination by Mutual Consent",
+     "quotes": [
+      "(a) by mutual written agreement of the Company and Parent;"
+     ]
+    },
+    {
+     "id": "ma.termination.outside_date",
+     "label": "Outside Date",
+     "quotes": [
+      "if the Closing shall not have occurred on or before 11:59 p.m. (Pacific time) on March 20, 2025"
+     ]
+    },
+    {
+     "id": "ma.termination.right.legal_restraint",
+     "label": "Termination for a Final Legal Restraint",
+     "quotes": [
+      "having the effect of permanently restraining, enjoining or otherwise prohibiting the Merger, which Order or other action is final and non-appealable"
+     ]
+    },
+    {
+     "id": "ma.termination.right.vote_failure",
+     "label": "Termination for Failure of the Stockholder Vote",
+     "quotes": [
+      "if the Company Stockholder Approval shall not have been obtained by reason of the failure to obtain the required vote"
+     ]
+    },
+    {
+     "id": "ma.termination.right.breach",
+     "label": "Termination for Breach",
+     "quotes": [
+      "by the Company, if Parent breaches or fails to perform any of its representations, warranties, covenants or agreements set forth in this Agreement",
+      "by Parent, if the Company breaches or fails to perform any of its representations, warranties, covenants or agreement set forth in this Agreement"
+     ]
+    },
+    {
+     "id": "ma.termination.right.recommendation_change",
+     "label": "Termination for a Change of Recommendation",
+     "quotes": [
+      "by Parent, at any time prior to receiving the Company Stockholder Approval, if a Triggering Event shall have occurred"
+     ]
+    },
+    {
+     "id": "ma.termination.right.superior_proposal",
+     "label": "Termination to Accept a Superior Proposal",
+     "quotes": [
+      "if the Company Board has determined to enter into a definitive agreement to accept a Superior Proposal pursuant to Section 5.3(d)"
+     ]
+    }
+   ]
+  },
+  {
+   "number": "7.3",
+   "uuid": "062c57c1-f2aa-59d8-9e67-10211ffac76b",
+   "title": "Expenses and Termination Fees",
+   "article": "VII",
+   "firstTopic": "ma.termination.fee.target",
+   "topics": [
+    {
+     "id": "ma.expenses",
+     "label": "Fees and Expenses",
+     "quotes": [
+      "all fees and expenses incurred in connection with this Agreement and the Transactions shall be paid by the party incurring such fees"
+     ]
+    },
+    {
+     "id": "ma.termination.fee.target",
+     "label": "Target Termination Fee",
+     "quotes": [
+      "The Company shall pay to Parent a cash amount equal to $1,000,000,000 (the “Company Termination Fee”)"
+     ]
+    },
+    {
+     "id": "ma.termination.collection_costs",
+     "label": "Collection Costs and Interest on Unpaid Fees",
+     "quotes": [
+      "the Company shall pay to Parent its reasonable costs and expenses (including reasonable attorneys’ fees and expenses) in connection with such Legal Proceeding"
+     ]
+    },
+    {
+     "id": "ma.termination.fee.reverse",
+     "label": "Reverse Termination Fee",
+     "quotes": [
+      "Parent shall pay to the Company a cash amount equal to $1,478,000,000 (the “Parent Termination Fee”)"
+     ]
+    }
+   ]
+  },
+  {
+   "number": "8.9",
+   "uuid": "d46593f3-1981-5101-a1da-0df9cfd424a1",
+   "title": "Governing Law",
+   "article": "VIII",
+   "firstTopic": "ma.governing_law",
+   "topics": [
+    {
+     "id": "ma.governing_law",
+     "label": "Governing Law",
+     "quotes": [
+      "This Agreement shall be governed by and construed in accordance with the laws of the State of Delaware"
+     ]
+    },
+    {
+     "id": "ma.forum_selection",
+     "label": "Forum Selection; Submission to Jurisdiction",
+     "quotes": [
+      "hereby irrevocably submit to the exclusive jurisdiction of the Court of Chancery of the State of Delaware"
+     ]
+    }
+   ]
+  }
+ ],
+ "references": {
+  "1.8": "4bdef534-165d-57b3-80b2-16b1ff93ade5",
+  "1.9": "193807ae-32b4-5278-acb0-8421b29b4a4d",
+  "5.2": "40b2d62c-29a5-51b0-b293-e224ea00a286",
+  "5.3": "6c5f4de5-d93c-5e13-a409-915a021328ef",
+  "5.6": "fa9961e2-2b32-532a-b962-48fcdd8fc3d0",
+  "6.1": "95f841b1-bd44-57d7-8f98-df41bba62abf",
+  "6.2": "9d059f05-8790-5cd4-86e7-7f5d8192bfc0",
+  "6.3": "fc307c58-b640-58d2-b4c2-dbe28d506c31",
+  "7.1": "a0e328ee-8162-5970-a99a-f1d7f409448c",
+  "7.3": "062c57c1-f2aa-59d8-9e67-10211ffac76b",
+  "8.2": "b33bf860-a41b-5f18-a38c-1d2e637eef9a"
+ },
+ "openingText": {
+  "attributes": [
+   [
+    "title",
+    "7.3. Expenses and Termination Fees."
+   ],
+   [
+    "uuid",
+    "062c57c1-f2aa-59d8-9e67-10211ffac76b"
+   ],
+   [
+    "order",
+    "3"
+   ],
+   [
+    "standardId",
+    "[\"ma.expenses\", \"ma.termination.collection_costs\", \"ma.termination.fee.reverse\", \"ma.termination.fee.target\"]"
+   ],
+   [
+    "pageUUID",
+    "424a6528-20dc-11f1-ac97-be44a5e954c8"
+   ]
+  ],
+  "children": [
+   [
+    "text",
+    "(a) General. Except as set forth in this Section 7.3, all fees and expenses incurred in connection with this Agreement and the Transactions shall be paid by the party incurring such fees and expenses whether or not the Merger is consummated."
+   ],
+   [
+    "text",
+    "(b) Company Termination Fee. The Company shall pay to Parent a cash amount equal to $1,000,000,000 (the “Company Termination Fee”) in the event that this Agreement is terminated: (i) pursuant to Section 7.1(g), (ii) pursuant to Section 7.1(h) or (iii) pursuant to either Section 7.1(b) (prior to the Company receiving the Company Stockholder Approval) or Section 7.1(d) or Section 7.1(f) and, in the case of this clause (iii), (A) prior to such termination, either an Acquisition Proposal with respect to the Company was publicly disclosed and not publicly withdrawn (or, in the case of Section 7.1(b), an Acquisition Proposal shall otherwise exist and shall not have been withdrawn) and (B) within 12 months of the termination of this Agreement, either an Acquisition Transaction with respect to the Company is consummated or the Company enters into a definitive agreement providing for an Acquisition Transaction. The Company shall pay to Parent the Company Termination Fee by wire transfer of immediately available funds to an account designated by Parent promptly but in no event later than: (x) for a termination described in clause (i), within one (1) Business Day after the date of such termination, (y) for a termination described in clause (ii), prior to or concurrently with such termination or (z) for a termination described in clause (iii), within one (1) Business Day after the earlier of the consummation of such Acquisition Transaction or the entry into such definitive agreement providing for an Acquisition Transaction. For purposes of this Section 7.3(b), all references to “15%” in the definition of “Acquisition Transaction” will be deemed to be references to “50%.”"
+   ],
+   [
+    "page",
+    "91"
+   ],
+   [
+    "pageUUID",
+    "424a6528-20dc-11f1-ac97-be44a5e954c8"
+   ],
+   [
+    "text",
+    "(c) The Company acknowledges that (i) the agreements contained in Section 7.3(b) are an integral part of the Transactions, (ii) the amount of, and the basis for payment of, the fees and expenses described therein is reasonable and appropriate in all respects and (iii) without this agreement, Parent would not enter into this Agreement. Accordingly, if the Company fails to pay in a timely manner the Company Termination Fee due pursuant to Section 7.3(b), and, in order to obtain such payment, Parent commences a Legal Proceeding that results in a judgment for the amount set forth in Section 7.3(b) or any portion thereof, the Company shall pay to Parent its reasonable costs and expenses (including reasonable attorneys’ fees and expenses) in connection with such Legal Proceeding, together with interest on the amount set forth in Section 7.3(b) or portion thereof at the prime rate of Bank of America, N.A. in effect from time to time, or a lesser rate that is the maximum rate permitted by Applicable Legal Requirements, from the date such payment was required to be made hereunder through the date that such payment or portion thereof is actually received. Payment of the fees and expenses described in Section 7.3(b) shall not be in lieu of damages incurred in the event of breach of this Agreement. All payments due to Parent under this Section 7.3 shall be made by wire transfer of immediately available funds to an account designated by Parent."
+   ],
+   [
+    "text",
+    "(d) Parent Termination Fee. Parent shall pay to the Company a cash amount equal to $1,478,000,000 (the “Parent Termination Fee”) in the event that this Agreement is terminated: (i) pursuant to Section 7.1(c) due to an Order or any other action, in any case having the effect of permanently restraining, enjoining or otherwise prohibiting the Merger, arising solely in connection with any applicable Antitrust Law in the jurisdictions set forth on Schedule 6.1(b) of the Company Disclosure Schedules or (ii) pursuant to Section 7.1(b) and all conditions to this Agreement are satisfied (other than conditions that by their terms are to be satisfied at the Closing) or waived (where permissible pursuant to Applicable Legal Requirements), other than those conditions set forth in Section 6.1(b) and Section 6.1(c) (solely in connection with any applicable Antitrust Law in the jurisdictions set forth on Schedule 6.1(b) of the Company Disclosure Schedules), then Parent shall pay to the Company the Parent Termination Fee by wire transfer of immediately available funds to an account designated by the Company promptly but in no event later than one (1) Business Day after the date of such termination."
+   ],
+   [
+    "text",
+    "(e) Parent acknowledges that (i) the agreements contained in Section 7.3(d) are an integral part of the Transactions, (ii) the amount of, and the basis for payment of, the fees and expenses described therein is reasonable and appropriate in all respects and (iii) without this agreement, the Company would not enter into this Agreement. Accordingly, if Parent fails to pay in a timely manner the Parent Termination Fee due pursuant to Section 7.3(d), and, in order to obtain such payment, the Company commences a Legal Proceeding that results in a judgment for the amount set forth in Section 7.3(d) or any portion thereof, Parent shall pay to the Company its reasonable costs and expenses (including reasonable attorneys’ fees and expenses) in connection with such Legal Proceeding, together with interest on the amount set forth in Section 7.3(d) or portion thereof at the prime rate of Bank of America, N.A. in effect from time to time, or a lesser rate that is the maximum rate permitted by Applicable Legal Requirements, from the date such payment was required to be made hereunder through the date that such payment or portion thereof is actually received. Payment of the fees and expenses described in Section 7.3(d) shall not be in lieu of damages incurred in the event of breach of this Agreement. All payments due to the Company under this Section 7.3 shall be made by wire transfer of immediately available funds to an account designated by the Company."
+   ],
+   [
+    "page",
+    "92"
+   ],
+   [
+    "pageUUID",
+    "424a6dca-20dc-11f1-ac97-be44a5e954c8"
+   ],
+   [
+    "text",
+    "(f) The parties hereto acknowledge and agree that in no event shall the Company or Parent be required to pay the Company Termination Fee or the Parent Termination Fee, as applicable, on more than one occasion, whether or not the Company Termination Fee or the Parent Termination Fee, as applicable, may be payable under more than one provision of this Agreement at the same or at different time and the occurrence of different events."
+   ]
+  ]
+ }
+}

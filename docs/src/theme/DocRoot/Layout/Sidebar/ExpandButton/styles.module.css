@@ -12,20 +12,20 @@
     justify-content: center;
     border: 0;
     transition: background-color var(--ifm-transition-fast) ease;
-    background-color: var(--docusaurus-collapse-button-bg);
+    background-color: var(--brand-sidebar-bg);
     cursor: pointer;
   }
 
   .expandButton:hover,
   .expandButton:focus-visible {
-    background-color: var(--docusaurus-collapse-button-bg-hover);
+    background-color: var(--brand-surface);
   }
 
   .expandButtonIcon {
     display: block;
     width: 17px;
     height: 17px;
-    color: #64748b;
+    color: var(--brand-muted-text);
     transform: rotate(0deg);
     transform-origin: center;
   }

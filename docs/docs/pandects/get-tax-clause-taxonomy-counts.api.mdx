@@ -1,11 +1,11 @@
 ---
 id: get-tax-clause-taxonomy-counts
 title: "Tax-clause counts per tax-clause-taxonomy node"
-description: "Returns, for every tax-clause-taxonomy node, how many clauses `GET /v1/tax-clauses?tax_standard_id=<id>` matches with default options (rep-and-warranty clauses excluded): a parent node counts the distinct clauses tagged with it or any descendant. Nodes with no clauses are omitted."
+description: "Returns, for every tax-clause-taxonomy node, how many clauses `GET /v1/tax-clauses?tax_standard_id=<id>&include_rep_warranty=true` matches: a parent node counts the distinct clauses tagged with it or any descendant. Nodes with no clauses are omitted."
 sidebar_label: "Tax-clause counts per tax-clause-taxonomy node"
 hide_title: true
 hide_table_of_contents: true
-api: eJztVUtv20YQ/iuDObUAJcYtemGbFEFipEaL1kjdk2FI490RufFyd7M7lEUI/O/Frig/Ivdx6LEniZzXN998M9xj5BS8S5yw2eM3r17lH81JRRPEeIcN/vYzVqi8E3aSrRSCNYqytf6Usssek+q4p/xPxsDYoL/9xEqwwhB94CjmUED5wUl6ye95zXfZDwJHENp55/sRnNdcwR2PrOF2hCTkNEUNF++XWCFpbXIs2ctnBecyxgm3HHGapgojfx5MZI3N9RHQzV9l2JBNXKEYsTnP1Yym4EsfZ+5y2im3sKHByimD7w8G4Bh9hCPj/x2rJe8TtyTRuPaE1N+Fbi1DcnTHK0WJoSfVGcegCrcbH4F31AfLsHZeVhs/OL2uYL0la3TBtiq11hX4COtIwitreiOs13kKczQ2+BCOU4U9p0Qt/zPCn4ae3CIy6YKUd8GSK3W/h3sftXEt9DSC6si1vMQvp3kg4rHgvx3reYmbDmMUalNOJrRbKEtD4sVRhDlhTlIgXWhssGW5ot274vZcHCfNfWQZokszz1uOI7xQYtZ55++hJzfCwZxg/eH8CurtWf0Yk34U2q2Oi7Ay+vUPRr9ZQ0+iOk5wb6SDWZTgC4wEX0UOC3J6cU8xkpPHCrxTdtCsv26AIFBkJwUMHHYEpGPQJolxSh6ChNqW9aGUkayKDDo3zk6TkyX86vURi/MPcRQZfG9EWC/LwKTzM59Z3iQdNji3W3h52netjgwnjluOeVx7HKLFBjuRkJq6pmCWgZxmJWnp46nWLqPXg8oP8PbyAqfqaYamrq1XZDufpPnu7Ozbk/Bfshk0b9n60GeuSpabCo3b+CL1WVyXM4riUGHGe0ixPcvLEXySnsq+O+rnIzN3eqR+PoQvauVLZPvHq/K/5P5GcvMlEt5JHSwZl4dRFLCf9XedJ5Tvwbz81ZOTkMr1Pn47skyy/35/S4n/iHaa8uvPA8cRm+ubCrcUTb5p+WmqsGPSHIts73jEBt8qxSFLf0t2yLhOvgdZWg9r8uH8CqfpT0X0wKA=
+api: eJzlVU2P2zYQ/SsDHnqS7WyLXtSmxSJZpIsUrZFsgQLBwp4lxxKzFMmQI68dQ/+9GEr2fhbtobeebGm+37w3OqhEOQafKav6oL599Up+DGWdbGQbvKrV7+9VpXTwTJ7FijE6q1Gsi89ZXA4q65Y6lH+8j6RqFW4+k2ZVqZhCpMR2LKBD7zm/5Pe45hvxg0gJGHfBh24PPhiq4Jb2ZOBmD5nRG0wGLt/OVaXQGCux6JaPCk5lrGdqKKlhGCqV6EtvExlVfzo2dP13GTboMlWKLTvJczV1U/rLHybsJO0gI2ywd/wcwbejASilkOCI+H+Hasn7wC1zsr55BupHxhtHkD3e0kpjJuhQt9YT6ILtJiSgHXbREax94NUm9N6sK1hv0VlTeluVWusKQoJ1QqaVs51lMmvZwhStanUKV0OlOsoZG/rnDn/pO/SzRGhKp7SLDn2p+wPchWSsb6DDPegWfUNz9XSbIxD3Bf/tWi9K3DCukbHJkoxxN9MO+0yzIwkloSQpLV0aVauG+Ap3b4rbY3I8G+4DcZ98nnDeUtrDCyUmnrfhDjr0exjNGdbvLq5gsT1b3Mfknxl3q6MQVta8/tGan76xXrve0CpRXN1hSuh5/5pTT2vokHVLuQaEiIk8l2owigC4JTA2s/WaT3UZm4YM3FluwbKsXbqSycgb9DyH34KhPDr4cIrDRBA6y0xmXjbCbZgAE/4it6pW0zxl8IeDLfQRwkxpS0n2cVB9cqpWLXPM9WKB0c4jekOa8zyk52RapmB6LQ9wvrxUQ/UwQ71YuKDRtSFz/f3Z2XfPwn8VMxjakguxE6xKlmvpSffJ8l6akqzn0b4nebp+aP0o4h31eXQ40R/HF5WyUqklNCS09diJ9c/Z+fJyNjo8OcVxpPIczstQcg5hk0IH+9AnWE5wAOoCICS0ZYctQcSGINuvBOgNiHKhKDePzyM3YdM7B9gkojIx045HlVm/CWWASTGnUgJKpWRHY4vbM1F8DJk7LEdsGurqtN0j3abr/qIAnk5+uD+V/28dTQSSxSyiQ+sF7ULrwySqT7ICuWLTyaoeHLJcvjnHL55wX/wPhxvM9EdywyCvv/SUCpsrtcVk5RIXbldHoooWb4XP6lxriqLnLbp+JPaTr5go4qT9dxdXahj+AmUw/4o=
 sidebar_class_name: "get api-method"
 info_path: docs/pandects/pandects-api
 custom_edit_url: null
@@ -37,7 +37,7 @@ import Translate from "@docusaurus/Translate";
 
 
 
-Returns, for every tax-clause-taxonomy node, how many clauses `GET /v1/tax-clauses?tax_standard_id=<id>` matches with default options (rep-and-warranty clauses excluded): a parent node counts the distinct clauses tagged with it or any descendant. Nodes with no clauses are omitted.
+Returns, for every tax-clause-taxonomy node, how many clauses `GET /v1/tax-clauses?tax_standard_id=<id>&include_rep_warranty=true` matches: a parent node counts the distinct clauses tagged with it or any descendant. Nodes with no clauses are omitted.
 
 <ParamsDetails
   parameters={undefined}

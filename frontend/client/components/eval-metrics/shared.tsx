@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 export const formatEvalMetric = (value: number) => `${(value * 100).toFixed(2)}%`;
 
-/** Badge pill shown next to a model title (e.g. "Binary Classifier"). */
+/** Badge pill shown next to a model title (e.g. "Binary classifier"). */
 export function EvalBadge({ children }: { children: ReactNode }) {
   return (
     <Badge
@@ -98,23 +98,15 @@ export function EvalPanel({
 /** Single summary metric tile (label over large value). */
 export function EvalSummaryTile({
   label,
-  muted = false,
   value,
 }: {
   label: string;
-  muted?: boolean;
   value: string;
 }) {
   return (
     <div className="text-center sm:text-left">
-      <div
-        className={cn(
-          "text-[11px] font-semibold uppercase tracking-wide",
-          muted
-            ? "text-muted-foreground"
-            : "text-success",
-        )}
-      >
+      {/* Green text this small is too faint on the green strip. */}
+      <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
         {label}
       </div>
       <div className="mt-1 text-2xl font-semibold text-foreground">{value}</div>
@@ -150,6 +142,31 @@ export function EvalSummaryGrid({
   );
 }
 
+/** Box around a wide table. It takes focus, so that the arrow keys can scroll it. */
+export function TableScrollBox({
+  children,
+  className,
+  label,
+}: {
+  children: ReactNode;
+  className?: string;
+  label: string;
+}) {
+  return (
+    <div
+      role="region"
+      aria-label={label}
+      tabIndex={0}
+      className={cn(
+        "w-full overflow-x-auto focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
 /** Confusion matrix panel; `labels` name both axes in matrix order. */
 export function ConfusionMatrixPanel({
   caption,
@@ -163,12 +180,12 @@ export function ConfusionMatrixPanel({
   minTableWidthClass: string;
 }) {
   return (
-    <EvalPanel title="Confusion Matrix">
+    <EvalPanel title="Confusion matrix">
       <div className="mt-3 space-y-2">
         <div className="text-center text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
           Predicted
         </div>
-        <div className="w-full max-w-full overflow-x-auto">
+        <TableScrollBox label={caption} className="max-w-full">
           <div className="flex items-stretch gap-0">
             <div className="relative w-0">
               <span className="absolute right-1 top-1/2 -translate-y-1/2 -rotate-90 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -249,34 +266,24 @@ export function ConfusionMatrixPanel({
               </tbody>
             </table>
           </div>
-        </div>
+        </TableScrollBox>
       </div>
     </EvalPanel>
   );
 }
 
-export type PerClassMetricRow = {
-  /** Stable row key (the raw class label). */
-  id: string;
-  /** Display label shown in the Class column. */
-  label: string;
-  acc: number;
-  p: number;
-  r: number;
-  f1: number;
-};
-
-/** Per-class Acc/P/R/F1 table with F1-status dots. */
 export function PerClassMetricsPanel({
   caption,
-  rows,
+  labels,
+  matrix,
 }: {
   caption: string;
-  rows: PerClassMetricRow[];
+  labels: string[];
+  matrix: number[][];
 }) {
   return (
-    <EvalPanel title="Per-class Metrics">
-      <div className="mt-3 w-full overflow-x-auto">
+    <EvalPanel title="Per-class metrics">
+      <TableScrollBox label={caption} className="mt-3">
         <table className="w-full min-w-[320px] text-xs">
           <caption className="sr-only">{caption}</caption>
           <thead>
@@ -285,13 +292,13 @@ export function PerClassMetricsPanel({
                 Class
               </th>
               <th scope="col" className="pb-2 pr-3 text-right">
-                Acc
+                Actual
               </th>
               <th scope="col" className="pb-2 pr-3 text-right">
-                P
+                Precision
               </th>
               <th scope="col" className="pb-2 pr-3 text-right">
-                R
+                Recall
               </th>
               <th scope="col" className="pb-2 text-right">
                 F1
@@ -299,15 +306,19 @@ export function PerClassMetricsPanel({
             </tr>
           </thead>
           <tbody className="font-mono text-muted-foreground">
-            {rows.map((row) => {
+            {matrix.map((row, index) => {
+              const actual = row.reduce((sum, count) => sum + count, 0);
+              const predicted = matrix.reduce((sum, counts) => sum + counts[index], 0);
+              const correct = row[index];
+              const f1 = actual || predicted ? (2 * correct) / (actual + predicted) : null;
               const statusClass =
-                row.f1 >= 0.95
+                f1 !== null && f1 >= 0.95
                   ? "bg-success"
-                  : row.f1 < 0.9
+                  : f1 !== null && f1 < 0.9
                     ? "bg-warning"
                     : "bg-muted-foreground/40";
               return (
-                <tr key={row.id} className="border-b border-border/50">
+                <tr key={labels[index]} className="border-b border-border/50">
                   <th
                     scope="row"
                     className="py-2 pr-3 text-left text-foreground font-normal"
@@ -315,24 +326,24 @@ export function PerClassMetricsPanel({
                     <span
                       className={`mr-2 inline-flex h-2 w-2 rounded-full ${statusClass}`}
                     />
-                    {row.label}
+                    {labels[index]}
                   </th>
                   <td className="py-2 pr-3 text-right">
-                    {formatEvalMetric(row.acc)}
+                    {actual.toLocaleString("en-US")}
                   </td>
                   <td className="py-2 pr-3 text-right">
-                    {formatEvalMetric(row.p)}
+                    {predicted ? formatEvalMetric(correct / predicted) : "—"}
                   </td>
                   <td className="py-2 pr-3 text-right">
-                    {formatEvalMetric(row.r)}
+                    {actual ? formatEvalMetric(correct / actual) : "—"}
                   </td>
-                  <td className="py-2 text-right">{formatEvalMetric(row.f1)}</td>
+                  <td className="py-2 text-right">{f1 === null ? "—" : formatEvalMetric(f1)}</td>
                 </tr>
               );
             })}
           </tbody>
         </table>
-      </div>
+      </TableScrollBox>
     </EvalPanel>
   );
 }

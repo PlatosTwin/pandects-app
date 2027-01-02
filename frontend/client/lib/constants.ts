@@ -7,12 +7,7 @@ export const DEFAULT_PAGE_SIZE = 25;
 export const DEFAULT_PAGE = 1;
 
 // UI Constants
-export const DROPDOWN_ANIMATION_DELAY = 100;
-export const SIDEBAR_ANIMATION_DELAY = 320;
 export const TEXT_TRUNCATION_LENGTH = 40;
-
-// Search Configuration
-export const SEARCH_DEBOUNCE_DELAY = 300;
 
 export const FIRST_FILTERABLE_YEAR = 2000;
 export const CURRENT_YEAR = new Date().getFullYear();
@@ -62,25 +57,3 @@ export const TRANSACTION_PRICE_OPTIONS = [
   "10B - 20B",
   "20B+",
 ];
-
-// Text truncation constants
-export const DEFAULT_TRUNCATION_LENGTH = 75;
-export const LONG_TRUNCATION_LENGTH = 120;
-
-// Breakpoint constants (matching Tailwind defaults)
-export const BREAKPOINT_SM = 640; // sm
-export const BREAKPOINT_MD = 768; // md
-export const BREAKPOINT_LG = 1024; // lg
-export const BREAKPOINT_XL = 1280; // xl
-export const BREAKPOINT_2XL = 1536; // 2xl
-
-// Icon size constants
-export const ICON_SIZE_SM = "h-4 w-4"; // Inline with text
-export const ICON_SIZE_MD = "h-5 w-5"; // Buttons
-export const ICON_SIZE_LG = "h-6 w-6"; // Headings
-
-// Spacing scale constants (gap/padding)
-export const SPACING_TIGHT = "gap-2"; // 0.5rem / 8px
-export const SPACING_DEFAULT = "gap-4"; // 1rem / 16px
-export const SPACING_COMFORTABLE = "gap-6"; // 1.5rem / 24px
-export const SPACING_SPACIOUS = "gap-8"; // 2rem / 32px

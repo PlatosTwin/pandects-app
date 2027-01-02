@@ -1,10 +1,14 @@
 import unittest
+import xml.etree.ElementTree as ET
+from datetime import date
 from typing import cast
 
+from etl.domain.f_xml import convert_to_xml
 from etl.domain.g_sections import (
     build_section_search_text,
     extract_sections_from_xml,
     normalize_section_search_text,
+    parse_section_standard_ids,
     section_plain_text_from_xml,
 )
 
@@ -132,6 +136,40 @@ class PreArticleDefinitionsRowTests(unittest.TestCase):
 
 
 class ExtractSectionsFromXmlTests(unittest.TestCase):
+    def test_page_break_after_article_heading_keeps_only_the_printed_sections(self) -> None:
+        xml = convert_to_xml(
+            """<article>ARTICLE I MERGER</article>
+            <page>1</page><pageUUID>page-1</pageUUID>
+            <section>Section 1.1 Parties</section>Buyer shall pay Seller.
+            <section>Section 1.2 Reserved</section><pageUUID>page-2</pageUUID>""",
+            "agreement-1",
+            date(2025, 1, 1),
+            "https://example.invalid/filing.htm",
+            "html",
+        )
+        rows = extract_sections_from_xml(xml)
+        printed = ET.fromstring(xml).findall("./body/article/section")
+        self.assertEqual([row["section_uuid"] for row in rows], [section.attrib["uuid"] for section in printed])
+        self.assertEqual([row["section_order"] for row in rows], [1, 2])
+        self.assertEqual(
+            [section_plain_text_from_xml(cast(str, row["xml_content"])) for row in rows],
+            ["Buyer shall pay Seller.", ""],
+        )
+
+    def test_article_and_section_mixed_text_is_escaped_and_counted_once(self) -> None:
+        xml = """
+        <document><body><article uuid="article-1">
+          Buyer &amp; Seller <page>2</page> agree that <text>payment</text> is due
+          <section uuid="section-1">Cash &amp; stock</section> if fees &lt; $2.
+        </article></body></document>
+        """
+        rows = extract_sections_from_xml(xml)
+        self.assertEqual([row["section_uuid"] for row in rows], ["article-1", "section-1"])
+        self.assertEqual(
+            [section_plain_text_from_xml(cast(str, row["xml_content"])) for row in rows],
+            ["Buyer & Seller agree that payment is due if fees < $2.", "Cash & stock"],
+        )
+
     def test_section_plain_text_decodes_entities_and_omits_page_metadata(self) -> None:
         fragment = (
             "<text>Buyer &amp; Seller shall use</text>"
@@ -235,6 +273,48 @@ class ExtractSectionsFromXmlTests(unittest.TestCase):
         self.assertNotIn("Section 2.2 Second", cast(str, sections[0]["xml_content"]))
         self.assertEqual(sections[1]["section_uuid"], "section-21")
         self.assertEqual(sections[2]["section_uuid"], "section-22")
+
+
+class ParseSectionStandardIdsTests(unittest.TestCase):
+    def test_empty_values_parse_to_no_ids(self) -> None:
+        for raw in (None, "", "   ", "[]", []):
+            self.assertEqual(parse_section_standard_ids(raw), [], raw)
+
+    def test_bare_scalar_id_is_one_id(self) -> None:
+        self.assertEqual(parse_section_standard_ids(" tax "), ["tax"])
+        self.assertEqual(parse_section_standard_ids("12"), ["12"])
+
+    def test_json_string_is_one_id(self) -> None:
+        self.assertEqual(parse_section_standard_ids('"tax"'), ["tax"])
+
+    def test_json_list_is_stripped_and_deduped_in_order(self) -> None:
+        self.assertEqual(
+            parse_section_standard_ids('["ip", " tax ", "", "ip", "tax"]'),
+            ["ip", "tax"],
+        )
+
+    def test_python_list_is_accepted(self) -> None:
+        self.assertEqual(parse_section_standard_ids(["tax", "tax", " ip "]), ["tax", "ip"])
+
+    def test_numeric_list_items_become_ids(self) -> None:
+        self.assertEqual(parse_section_standard_ids('["a", 1]'), ["a", "1"])
+
+    def test_non_id_list_items_raise(self) -> None:
+        for raw in ("[null]", '[["a"]]', '[{"a": 1}]', "[true]", [None], [["a"]]):
+            with self.assertRaises(ValueError, msg=repr(raw)):
+                _ = parse_section_standard_ids(raw)
+
+    def test_malformed_json_raises(self) -> None:
+        for raw in ('["a",', '{"a": 1'):
+            with self.assertRaises(ValueError, msg=raw):
+                _ = parse_section_standard_ids(raw)
+
+    def test_other_json_values_and_types_raise(self) -> None:
+        for raw in ("null", "true", '{"a": 1}'):
+            with self.assertRaises(ValueError, msg=raw):
+                _ = parse_section_standard_ids(raw)
+        with self.assertRaises(TypeError):
+            _ = parse_section_standard_ids(5)
 
 
 if __name__ == "__main__":

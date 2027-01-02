@@ -35,6 +35,9 @@ from pathlib import Path
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT / "bulk"))
+from table_lists import read_row_filters, read_table_list  # pyright: ignore[reportMissingImports]
+
 CHANGELOG_PATH = REPO_ROOT / "bulk" / "changelog" / "changelog.yml"
 ALLOWLIST_PATH = REPO_ROOT / "bulk" / "public_tables.txt"
 ROW_FILTERS_PATH = REPO_ROOT / "bulk" / "dump_row_filters.txt"
@@ -68,11 +71,7 @@ def _fail(message: str) -> None:
 
 
 def load_allowlist() -> list[str]:
-    tables: list[str] = []
-    for raw_line in ALLOWLIST_PATH.read_text().splitlines():
-        entry = raw_line.split("#", 1)[0].strip()
-        if entry:
-            tables.append(entry)
+    tables = read_table_list(ALLOWLIST_PATH)
     if not tables:
         _fail(f"no tables found in {ALLOWLIST_PATH}")
     return tables
@@ -80,12 +79,7 @@ def load_allowlist() -> list[str]:
 
 def load_row_filters() -> dict[str, str]:
     """Table -> WHERE condition the dumps apply (bulk/dump_row_filters.txt)."""
-    filters: dict[str, str] = {}
-    for raw_line in ROW_FILTERS_PATH.read_text().splitlines():
-        parts = raw_line.split("#", 1)[0].strip().split(None, 1)
-        if len(parts) == 2:
-            filters[parts[0]] = parts[1].strip()
-    return filters
+    return read_row_filters(ROW_FILTERS_PATH)
 
 
 def load_changelog(path: Path | None = None) -> dict[str, object]:
@@ -471,10 +465,9 @@ def render_docs_guide(data: dict[str, object]) -> str:
         "# Changelog",
         "",
         "Change history for the public Pandects database dumps, the REST API, and the",
-        "MCP surface. Each release corresponds to one published bulk dump; the",
-        "`SHA-256` line matches the `X-Pandects-Dump-Hash` header the API returns on",
-        "every response, so you can tell exactly which changes the data you are",
-        "querying includes.",
+        "MCP server. Each release corresponds to one published bulk dump. Match its",
+        "`SHA-256` to the API's `X-Pandects-Dump-Hash` response header to identify",
+        "the release. The API can omit this header if the manifest is unavailable.",
         "",
         "Machine-readable formats:",
         "",

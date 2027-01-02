@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatIndustry } from "@/lib/naics";
+import { PE_LABELS } from "@/lib/private-equity";
 import { formatFilterOption } from "@/lib/text-utils";
 import type { SearchMode, SearchQueryFilters } from "@shared/search";
 import {
@@ -26,8 +27,8 @@ const LIST_FIELDS: ReadonlyArray<readonly [FacetField, string]> = [
   ["acquirer_type", "Acquirer type"],
   ["target_industry", "Target industry"],
   ["acquirer_industry", "Acquirer industry"],
-  ["target_pe", "Target PE"],
-  ["acquirer_pe", "Acquirer PE"],
+  ["target_pe", PE_LABELS.target_pe],
+  ["acquirer_pe", PE_LABELS.acquirer_pe],
   ["target_counsel", "Target counsel"],
   ["acquirer_counsel", "Acquirer counsel"],
 ];
@@ -150,10 +151,10 @@ export function useActiveChips(
   if (filters.section_uuid) {
     chips.push({ key: "section_uuid", label: "Section", value: filters.section_uuid, remove: { section_uuid: undefined } });
   }
-  if (mode === "tax" && filters.include_rep_warranty) {
+  if (mode === "tax" && filters.include_rep_warranty !== undefined) {
     chips.push({
       key: "include_rep_warranty",
-      label: "Includes",
+      label: filters.include_rep_warranty ? "Includes" : "Excludes",
       value: "Reps & warranties",
       remove: { include_rep_warranty: undefined },
     });
@@ -178,7 +179,7 @@ export function groupChips(chips: ActiveChip[]): ChipRun[] {
 }
 
 const CHIP_CLASS =
-  "inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-background py-0.5 pl-2 pr-0.5 text-xs shadow-raised";
+  "inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-muted/60 py-0.5 pl-2 pr-0.5 text-xs";
 const CHIP_REMOVE_CLASS =
   "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring";
 
@@ -283,8 +284,10 @@ export function SearchActiveFilters({
   useEffect(() => {
     const target = pendingFocus.current;
     if (!target) return;
-    pendingFocus.current = null;
     const frame = requestAnimationFrame(() => {
+      // Updating the search URL can cancel and reschedule this frame.
+      if (pendingFocus.current !== target) return;
+      pendingFocus.current = null;
       const pick = (nodes: NodeListOf<HTMLElement> | undefined, index: number) =>
         nodes && nodes.length > 0 ? nodes[Math.min(index, nodes.length - 1)] : null;
       const next =

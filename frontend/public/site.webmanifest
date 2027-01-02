@@ -1,11 +1,11 @@
 {
-  "name": "Pandects - Open-Source M&A Agreement Search & Data",
+  "name": "Pandects - Free M&A database",
   "short_name": "Pandects",
-  "description": "Search and download structured M&A agreements from SEC EDGAR. Tag clauses, extract terms, and export CSVs.",
+  "description": "Access SEC merger agreements, deal terms, and counsel via MCP, the REST API, or a MariaDB download.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#ffffff",
+  "background_color": "#fdfdfb",
+  "theme_color": "#fdfdfb",
   "icons": [
     {
       "src": "/favicon.ico",

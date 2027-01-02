@@ -226,6 +226,20 @@ def load_all_signatures(conn: Connection, schema: str) -> list[StoredSignature]:
     return stored
 
 
+def select_pending_review_uuids(conn: Connection, schema: str) -> set[str]:
+    """Both sides of every open comparison must remain available for review."""
+    rows = conn.execute(
+        text(
+            f"""
+            SELECT new_agreement_uuid, existing_agreement_uuid
+            FROM {schema}.{REVIEW_TABLE}
+            WHERE resolved = 0
+            """
+        )
+    )
+    return {str(uuid) for pair in rows for uuid in pair}
+
+
 def select_unreconciled_uuids(conn: Connection, schema: str) -> set[str]:
     """Signatures not yet scanned by a reconciliation pass.
 

@@ -1,8 +1,11 @@
 import type { SearchFilters } from "@shared/sections";
 import {
+  KEYWORD_SEARCH_SUPPORT,
+  parseSearchMode,
   parseTextMatchMode,
   type SearchMode,
   type SearchQueryFilters,
+  type SortField,
 } from "@shared/search";
 import { DEFAULT_PAGE, DEFAULT_PAGE_SIZE } from "@/lib/constants";
 
@@ -136,8 +139,9 @@ export function buildTaxClauseParams(
   const params = buildSearchParams(filters, includePagination);
   params.delete("standard_id");
   filters.clauseType?.forEach((id) => params.append("tax_standard_id", id));
-  if (filters.include_rep_warranty) {
-    params.set("include_rep_warranty", "true");
+  // Omission follows the selected taxonomy branch. False always excludes reps.
+  if (filters.include_rep_warranty !== undefined) {
+    params.set("include_rep_warranty", String(filters.include_rep_warranty));
   }
   return params;
 }
@@ -159,12 +163,24 @@ function upgradeLegacyPriceBuckets(values: string[]): string[] {
   );
 }
 
+/** The API refuses other values, and a filter chip would show them as "0" or "No". */
+const VALUE_FORMATS: { [K in ArrayFilterField]?: RegExp } = {
+  year: /^\d{4}$/,
+  target_pe: /^(true|false)$/,
+  acquirer_pe: /^(true|false)$/,
+};
+
 export function parseSearchFilters(
   params: URLSearchParams,
 ): ParsedSearchFilters {
   const filters: ParsedSearchFilters = {};
   ARRAY_FILTER_FIELDS.forEach((entry) => {
-    const values = params.getAll(entry.param);
+    const format = VALUE_FORMATS[entry.field] ?? /\S/;
+    const values = params.getAll(entry.param).filter((value) => format.test(value));
+    if (entry.field === "clauseType") {
+      filters.clauseType = [...new Set(values.map((id) => id.trim().toLowerCase()))];
+      return;
+    }
     filters[entry.field] = entry.param.startsWith("transaction_price_")
       ? upgradeLegacyPriceBuckets(values)
       : values;
@@ -172,20 +188,23 @@ export function parseSearchFilters(
 
   const agreementUuid = params.get("agreement_uuid");
   const sectionUuid = params.get("section_uuid");
-  const page = params.get("page");
-  const pageSize = params.get("page_size");
+  const page = Number(params.get("page"));
+  const pageSize = Number(params.get("page_size"));
 
   if (agreementUuid) filters.agreement_uuid = agreementUuid;
   if (sectionUuid) filters.section_uuid = sectionUuid;
-  if (page) filters.page = Number(page);
-  if (pageSize) filters.page_size = Number(pageSize);
-  if (params.get("include_rep_warranty") === "true") {
-    filters.include_rep_warranty = true;
+  if (Number.isSafeInteger(page) && page > 0) filters.page = page;
+  if (Number.isSafeInteger(pageSize) && pageSize > 0) filters.page_size = pageSize;
+  // Older reader return links can carry inactive fields from a different account.
+  const mode = parseSearchMode(params.get("mode"));
+  const includeReps = params.get("include_rep_warranty");
+  if (mode === "tax" && (includeReps === "true" || includeReps === "false")) {
+    filters.include_rep_warranty = includeReps === "true";
   }
-  // Keyword search: `q` (the landing page links to /search?q=<text>) and
+  // Keyword search: `q` (for direct links such as /search?q=<text>) and
   // `match` (phrase is the default and is left out of the URL).
   const keyword = params.get("q")?.trim();
-  if (keyword) {
+  if (keyword && KEYWORD_SEARCH_SUPPORT[mode]) {
     filters.text_query = keyword;
     const match = params.get("match");
     if (match) filters.text_match_mode = parseTextMatchMode(match);
@@ -204,11 +223,11 @@ export function buildSearchStateParams({
   mode,
   sortBy,
   sortDirection,
-  taxIncludeRepWarranty,
+  taxIncludeRepWarranty = filters.include_rep_warranty,
 }: {
   filters: SearchQueryFilters;
   mode: SearchMode;
-  sortBy: "year" | "target" | "acquirer" | null;
+  sortBy: SortField | null;
   sortDirection: "asc" | "desc";
   taxIncludeRepWarranty?: boolean;
 }): URLSearchParams {
@@ -218,14 +237,14 @@ export function buildSearchStateParams({
     params.delete("page_size");
   }
   if (mode !== "sections") params.set("mode", mode);
-  if (mode === "tax" && taxIncludeRepWarranty) {
-    params.set("include_rep_warranty", "true");
+  if (mode === "tax" && taxIncludeRepWarranty !== undefined) {
+    params.set("include_rep_warranty", String(taxIncludeRepWarranty));
   }
   if (sortBy && sortBy !== "year") params.set("sort_by", sortBy);
   if (sortDirection !== "desc") params.set("sort_direction", sortDirection);
   // Appended last so URLs without a keyword keep their exact format.
   const keyword = filters.text_query?.trim();
-  if (keyword) {
+  if (keyword && KEYWORD_SEARCH_SUPPORT[mode]) {
     params.set(KEYWORD_URL_PARAM, keyword);
     const match = filters.text_match_mode;
     if (match && match !== "phrase") params.set(KEYWORD_MATCH_URL_PARAM, match);

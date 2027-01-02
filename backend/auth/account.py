@@ -12,7 +12,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any, cast
 
-from backend.routes.deps import AuthDeps
+from backend.core.deps import AuthDeps
+from backend.core.runtime_utils import STORABLE_TEXT_RE, utc_isoformat
 
 # Server-side password policy. Zitadel enforces its own complexity rules;
 # these bounds are defense-in-depth: a floor for new credentials and a cap
@@ -23,6 +24,8 @@ PASSWORD_LENGTH_MESSAGE = (
     f"Password must be between {PASSWORD_MIN_LENGTH} and {PASSWORD_MAX_LENGTH} characters."
 )
 PASSWORD_MAX_LENGTH_MESSAGE = f"Password must be at most {PASSWORD_MAX_LENGTH} characters."
+
+_API_KEY_NAME_MAX_LENGTH = 120
 
 USAGE_PERIOD_CUTOFF_DAYS: dict[str, int | None] = {
     "1w": 6,
@@ -56,9 +59,9 @@ def api_key_summary(key: Any) -> dict[str, object]:
         "id": key.id,
         "name": key.name,
         "prefix": key.prefix,
-        "created_at": key.created_at.isoformat(),
-        "last_used_at": key.last_used_at.isoformat() if key.last_used_at else None,
-        "revoked_at": key.revoked_at.isoformat() if key.revoked_at else None,
+        "created_at": utc_isoformat(key.created_at),
+        "last_used_at": utc_isoformat(key.last_used_at) if key.last_used_at else None,
+        "revoked_at": utc_isoformat(key.revoked_at) if key.revoked_at else None,
     }
 
 
@@ -68,7 +71,7 @@ def created_api_key_payload(key: Any, plaintext: str) -> dict[str, object]:
             "id": key.id,
             "name": key.name,
             "prefix": key.prefix,
-            "created_at": key.created_at.isoformat(),
+            "created_at": utc_isoformat(key.created_at),
         },
         "api_key_plaintext": plaintext,
     }
@@ -79,8 +82,10 @@ def normalize_api_key_name(name: object) -> str | None:
         raise AccountInputError("Key name must be a string.")
     if isinstance(name, str):
         stripped = name.strip() or None
-        if stripped is not None and len(stripped) > 120:
-            raise AccountInputError("Key name is too long.")
+        if stripped is not None and len(stripped) > _API_KEY_NAME_MAX_LENGTH:
+            raise AccountInputError(f"Key name must be at most {_API_KEY_NAME_MAX_LENGTH} characters.")
+        if stripped is not None and STORABLE_TEXT_RE.match(stripped) is None:
+            raise AccountInputError("Key name has an invalid character.")
         return stripped
     return None
 
@@ -183,6 +188,8 @@ def parse_flag_report(data: dict[str, object]) -> FlagReport:
     agreement_uuid = agreement_uuid_raw.strip() if isinstance(agreement_uuid_raw, str) else ""
     raw_message = data.get("message")
     message = raw_message.strip() if isinstance(raw_message, str) else None
+    if message is not None and STORABLE_TEXT_RE.match(message) is None:
+        raise AccountInputError("Message has an invalid character.")
     section_uuid_raw = data.get("section_uuid")
     section_uuid = section_uuid_raw.strip() if isinstance(section_uuid_raw, str) else None
     request_follow_up = data.get("request_follow_up")

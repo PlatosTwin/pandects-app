@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { buildAccountPathWithNext } from "@/lib/auth-next";
+import { buildLoginPathWithNext } from "@/lib/auth-next";
 import { decodeXmlEntities } from "@/lib/text-utils";
+import { focusInText } from "./jump-focus";
 import {
   anchorKey,
+  breaksOff,
   declLocation,
   excerpt,
   inferredNumberNote,
@@ -17,7 +19,8 @@ import {
 } from "@/lib/reader-index";
 
 /** Hover intent before a preview opens, and grace before it closes. */
-const OPEN_DELAY_MS = 300;
+const TERM_OPEN_DELAY_MS = 750;
+const XREF_OPEN_DELAY_MS = 300;
 const CLOSE_DELAY_MS = 200;
 const MAX_DECLS = 3;
 const REDACTED_TEXT = "[REDACTED]";
@@ -26,8 +29,19 @@ const REDACTED_TEXT = "[REDACTED]";
 // than closing when the pointer leaves.
 type Active = (
   | { kind: "term"; termId: number; element: HTMLElement }
-  | { kind: "xref"; index: number; element: HTMLElement }
-) & { pinned?: boolean };
+  | { kind: "xref"; xref: ReaderXref | undefined; element: HTMLElement }
+) & { pinned?: boolean; keyboard?: boolean };
+
+// One tab stop per agreement. Keep the instruction out of the text nodes
+// used to copy, find and save passages.
+function moveTermStop(previous: HTMLElement | null, next: HTMLElement) {
+  if (previous) {
+    previous.tabIndex = -1;
+    previous.removeAttribute("aria-description");
+  }
+  next.tabIndex = 0;
+  next.setAttribute("aria-description", "Arrow keys move between terms. Enter or Space opens the definition.");
+}
 
 interface ReaderOverlayLayerProps {
   overlay: ReaderOverlay;
@@ -37,13 +51,19 @@ interface ReaderOverlayLayerProps {
   onFollowXref: (xref: ReaderXref, source: HTMLElement) => void;
   /** Jump to an outline node by id (an entry of the printed table of contents). */
   onFollowOutline: (outlineId: string, source: HTMLElement) => void;
-  /** Jump to a `<text>` element by anchor key ("Go to definition"). */
-  onGoToAnchor: (key: string, revealUuid: string) => void;
+  /** Jump to a `<text>` element by anchor key ("Go to definition"), recording where it came from. */
+  onGoToAnchor: (key: string, revealUuid: string, source: HTMLElement) => void;
+  /** Leaves focus where a jump put it. True when there was one. */
+  claimFocus: (event: Event) => boolean;
 }
 
 export function outlineNodeName(node: ReaderOutlineNode): string {
   if (node.kind === "article") return `Article ${node.label}`;
-  if (node.kind === "attachment") return node.label;
+  if (node.kind === "attachment") {
+    // The title is the printed heading. It is blank when it is hidden from a signed-out reader.
+    const [, first, rest] = /^\s*([a-z])([a-z]+)/i.exec(node.title) ?? /^x-([a-z])([a-z]+)/.exec(node.id)!;
+    return `${first.toUpperCase()}${rest.toLowerCase()} ${node.label}`;
+  }
   return `Section ${node.label}`;
 }
 
@@ -59,14 +79,20 @@ export function ReaderOverlayLayer({
   onFollowXref,
   onFollowOutline,
   onGoToAnchor,
+  claimFocus,
 }: ReaderOverlayLayerProps) {
   const [active, setActive] = useState<Active | null>(null);
   const openTimer = useRef<number | null>(null);
   const closeTimer = useRef<number | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  /** The term that gets focus back when its card closes. */
+  const origin = useRef<{ term: HTMLElement; keyboard: boolean } | null>(null);
   const activeRef = useRef(active);
   useEffect(() => {
     activeRef.current = active;
+    // A hover can leave the card mounted before Enter. Radix only
+    // auto-focuses on mount, so move focus into that card here as well.
+    if (active?.keyboard) cardRef.current?.focus({ preventScroll: true });
   }, [active]);
 
   const clearTimers = useCallback(() => {
@@ -80,6 +106,58 @@ export function ReaderOverlayLayer({
     clearTimers();
     setActive(null);
   }, [clearTimers]);
+
+  const restoreFocus = (event: Event) => {
+    event.preventDefault();
+    const from = origin.current;
+    origin.current = null;
+    if (claimFocus(event)) return;
+    if (from?.term.isConnected && document.activeElement === document.body) focusInText(from.term, from.keyboard);
+  };
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    let stop: HTMLElement | null = null;
+    // Find, collapse and reading preferences can replace the selected term.
+    const sync = () => {
+      if (stop && container.contains(stop)) return;
+      stop = container.querySelector<HTMLElement>("[data-term-id]");
+      if (stop) moveTermStop(null, stop);
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(container, { childList: true, subtree: true });
+    sync();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      const term = event.target;
+      if (!(term instanceof HTMLElement) || term.dataset.termId === undefined) return;
+      const forward = event.key === "ArrowRight" || event.key === "ArrowDown";
+      if (forward || event.key === "ArrowLeft" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const walker = document.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, node =>
+          (node as Element).hasAttribute("data-term-id") ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+        );
+        walker.currentNode = term;
+        const neighbor = forward ? walker.nextNode() : walker.previousNode();
+        if (neighbor instanceof HTMLElement) {
+          moveTermStop(stop, neighbor);
+          stop = neighbor;
+          neighbor.focus();
+        }
+      } else if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        clearTimers();
+        origin.current = { term, keyboard: true };
+        setActive({ kind: "term", termId: Number(term.dataset.termId), element: term, pinned: true, keyboard: true });
+      }
+    };
+    container.addEventListener("keydown", onKeyDown);
+    return () => {
+      observer.disconnect();
+      container.removeEventListener("keydown", onKeyDown);
+    };
+  }, [containerRef, clearTimers]);
 
   const scheduleClose = useCallback(() => {
     if (openTimer.current !== null) window.clearTimeout(openTimer.current);
@@ -103,21 +181,27 @@ export function ReaderOverlayLayer({
       if (element.dataset.termId !== undefined) {
         return { kind: "term", termId: Number(element.dataset.termId), element };
       }
-      return { kind: "xref", index: Number(element.dataset.xrefIndex), element };
+      return { kind: "xref", xref: overlay.index.xrefs[Number(element.dataset.xrefIndex)], element };
     };
 
     // Hover previews are for fine pointers; on phones a card opens on tap,
     // as a sheet whose backdrop would otherwise read as the pointer leaving.
     const onPointerOver = (event: PointerEvent) => {
-      if (isMobile || event.pointerType === "touch") return;
+      if (isMobile || event.pointerType === "touch" || event.buttons || selectingText()) return;
       const target = targetOf(event);
       if (!target) return;
-      if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
-      closeTimer.current = null;
       // A card opened by a click stays put until dismissed.
-      if (activeRef.current?.pinned || activeRef.current?.element === target.element) return;
+      if (activeRef.current?.pinned) return;
+      // Crossing a different term should let the old preview close during the delay.
+      if (activeRef.current?.element === target.element) {
+        clearTimers();
+        return;
+      }
       if (openTimer.current !== null) window.clearTimeout(openTimer.current);
-      openTimer.current = window.setTimeout(() => setActive(target), OPEN_DELAY_MS);
+      openTimer.current = window.setTimeout(() => {
+        openTimer.current = null;
+        setActive(target);
+      }, target.kind === "term" ? TERM_OPEN_DELAY_MS : XREF_OPEN_DELAY_MS);
     };
 
     const onPointerOut = (event: PointerEvent) => {
@@ -128,7 +212,18 @@ export function ReaderOverlayLayer({
       scheduleClose();
     };
 
+    const selectingText = () => {
+      const selection = window.getSelection();
+      return selection && !selection.isCollapsed && container.contains(selection.anchorNode);
+    };
+    const onSelectionChange = () => {
+      if (selectingText() && (openTimer.current !== null || activeRef.current)) close();
+    };
     const onClick = (event: MouseEvent) => {
+      if (event.detail && selectingText()) {
+        event.preventDefault();
+        return;
+      }
       // Cmd/Ctrl/Shift-click keeps the browser's own link handling (new tab).
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
         return;
@@ -146,12 +241,13 @@ export function ReaderOverlayLayer({
       if (!target) return;
       event.preventDefault();
       if (target.kind === "xref") {
-        const xref = overlay.index.xrefs[target.index];
         close();
-        if (xref) onFollowXref(xref, target.element);
+        if (target.xref) onFollowXref(target.xref, target.element);
         return;
       }
       clearTimers();
+      // The phone's sheet takes focus away from the text. The popover does not.
+      if (isMobile) origin.current = { term: target.element, keyboard: false };
       setActive((current) =>
         current?.element === target.element && current.pinned ? null : { ...target, pinned: true },
       );
@@ -170,11 +266,13 @@ export function ReaderOverlayLayer({
     container.addEventListener("pointerout", onPointerOut);
     container.addEventListener("click", onClick);
     container.addEventListener("focusin", onFocusIn);
+    document.addEventListener("selectionchange", onSelectionChange);
     return () => {
       container.removeEventListener("pointerover", onPointerOver);
       container.removeEventListener("pointerout", onPointerOut);
       container.removeEventListener("click", onClick);
       container.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("selectionchange", onSelectionChange);
       clearTimers();
     };
   }, [
@@ -210,19 +308,17 @@ export function ReaderOverlayLayer({
         inSheet={isMobile}
         onGoToAnchor={(key, uuid) => {
           close();
-          onGoToAnchor(key, uuid);
+          onGoToAnchor(key, uuid, active.element);
         }}
       />
     ) : (
       <XrefCard
         overlay={overlay}
-        xref={overlay.index.xrefs[active.index]}
+        xref={active.xref}
         inSheet={isMobile}
         onFollow={() => {
-          const element = active.element;
-          const xref = overlay.index.xrefs[active.index];
           close();
-          if (xref) onFollowXref(xref, element);
+          if (active.xref) onFollowXref(active.xref, active.element);
         }}
       />
     )
@@ -231,7 +327,7 @@ export function ReaderOverlayLayer({
   if (isMobile) {
     return (
       <Sheet open={open} onOpenChange={(open) => (open ? null : close())}>
-        <SheetContent side="bottom" className="max-h-[70vh] overflow-y-auto">
+        <SheetContent side="bottom" className="max-h-[70vh] overflow-y-auto" onCloseAutoFocus={restoreFocus}>
           {body}
         </SheetContent>
       </Sheet>
@@ -243,18 +339,18 @@ export function ReaderOverlayLayer({
       <PopoverAnchor virtualRef={virtualRef as RefObject<HTMLElement>} />
       <PopoverContent
         ref={cardRef}
+        aria-label={active?.kind === "term" ? overlay.termsById.get(active.termId)?.term : undefined}
         side="bottom"
         align="start"
         collisionPadding={12}
         className="w-[min(26rem,calc(100vw-2rem))] p-4 text-sm"
         // A hover preview must not pull focus out of the text.
-        onOpenAutoFocus={(event) => event.preventDefault()}
-        // A click on the open card's own term toggles it closed in onClick;
-        // treating it as an outside click would close and then reopen it.
-        onPointerDownOutside={(event) => {
+        onOpenAutoFocus={(event) => { if (!active?.keyboard) event.preventDefault(); }}
+        // Focusing or pressing the open card's term must leave the toggle to onClick.
+        onInteractOutside={(event) => {
           if (active?.element.contains(event.target as Node)) event.preventDefault();
         }}
-        onCloseAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={restoreFocus}
         onPointerEnter={() => {
           if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
           closeTimer.current = null;
@@ -268,10 +364,11 @@ export function ReaderOverlayLayer({
 }
 
 function SignInHint() {
+  const location = useLocation();
   return (
     <Link
-      to={buildAccountPathWithNext(
-        `${window.location.pathname}${window.location.search}${window.location.hash}`,
+      to={buildLoginPathWithNext(
+        `${location.pathname}${location.search}${location.hash}`,
       )}
       className="font-medium text-primary underline underline-offset-2"
     >
@@ -302,7 +399,7 @@ function TermCard({
         <p className="text-muted-foreground">No definition was found for this term.</p>
       ) : null}
       {decls.map((decl, i) => {
-        const where = declLocation(decl);
+        const where = declLocation(decl, overlay);
         if (decl.redacted || !decl.anchor) {
           return (
             <p key={i} className="text-muted-foreground">
@@ -325,7 +422,7 @@ function TermCard({
             {preview ? (
               <p className="leading-relaxed text-foreground">
                 {preview.text}
-                {preview.truncated ? "…" : null}
+                {preview.truncated || breaksOff(overlay, decl.anchor) ? "…" : null}
               </p>
             ) : null}
             {aligned ? (
@@ -381,7 +478,7 @@ function XrefCard({
       <CardHeading inSheet={inSheet}>{heading}</CardHeading>
       {xref.status === "section_fallback" ? (
         <p className="text-xs text-muted-foreground">
-          {`${xref.text} was not found as its own subsection; this links to ${outlineNodeName(node).replace(/\.+$/, "")}.`}
+          {`${xref.text} was not found as its own subsection; this links to ${outlineNodeName(node)}.`}
         </p>
       ) : null}
       {node.inferred ? (

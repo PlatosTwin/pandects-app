@@ -11,20 +11,22 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/use-auth";
+import { useDraftOwner } from "@/hooks/use-draft-owner";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { flagAsInaccurate, type FlagInaccurateSource } from "@/lib/auth-api";
 import { useToast } from "@/hooks/use-toast";
-import { buildAccountPathWithNext } from "@/lib/auth-next";
-
-const TOOLTIP_REST =
-  " Click here to report an issue with this section or agreement; we'll look into it and correct the formatting or taxonomy classification by hand if something is amiss.";
+import { buildLoginPathWithNext } from "@/lib/auth-next";
+import type { AuthUser } from "@/lib/auth-types";
+import { errorMessage, isApiError } from "@/lib/api/client";
 
 const ISSUE_OPTIONS = [
   "Incorrect tagging (Article/Section)",
@@ -34,6 +36,8 @@ const ISSUE_OPTIONS = [
   "Not an M&A agreement",
   "Something else",
 ] as const;
+
+const MAX_MESSAGE_LENGTH = 2000;
 
 interface FlagAsInaccurateButtonProps {
   source: FlagInaccurateSource;
@@ -46,36 +50,58 @@ interface FlagAsInaccurateButtonProps {
   label?: string;
 }
 
-export function FlagAsInaccurateButton({
+interface ReportDraft {
+  message: string;
+  requestFollowUp: boolean;
+  issues: string[];
+}
+
+const EMPTY_DRAFT: ReportDraft = { message: "", requestFollowUp: false, issues: [] };
+
+// Unsent reports in this tab, by item. They outlive the button, which unmounts
+// when a phone menu closes or the results change. The signed-in session's user
+// object holds them: another account has its own object, and the browser frees
+// the drafts with the session.
+const drafts = new WeakMap<AuthUser, Map<string, ReportDraft>>();
+
+export function FlagAsInaccurateButton(props: FlagAsInaccurateButtonProps) {
+  const owner = useDraftOwner();
+  const item = [props.source, props.agreement_uuid, props.section_uuid].join(":");
+  return <IssueReport key={`${owner}:${item}`} item={item} {...props} />;
+}
+
+function IssueReport({
   source,
   agreement_uuid,
   section_uuid,
   className,
   tooltipSide = "bottom",
   label = "Report an issue",
-}: FlagAsInaccurateButtonProps) {
-  const { status } = useAuth();
+  item,
+}: FlagAsInaccurateButtonProps & { item: string }) {
+  const { status, user, retrySession } = useAuth();
   const location = useLocation();
   const { toast } = useToast();
   const isMobile = useIsMobile();
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<{ message: string; signIn: boolean } | null>(null);
   const [isOpen, setIsOpen] = useState(false);
-  const [message, setMessage] = useState("");
-  const [request_follow_up, setRequestFollowUp] = useState(false);
-  const [issueSelections, setIssueSelections] = useState<string[]>([]);
+  const [draft, setDraft] = useState(EMPTY_DRAFT);
   const textareaId = useId();
   const isLoggedIn = status === "authenticated";
-  const signInPath = buildAccountPathWithNext(
+  const signInPath = buildLoginPathWithNext(
     `${location.pathname}${location.search}${location.hash}`,
   );
-  const canSubmit = isLoggedIn && issueSelections.length > 0 && !submitting;
+  const canSubmit = isLoggedIn && draft.issues.length > 0 && !submitting;
+  const editDraft = (patch: Partial<ReportDraft>) => {
+    const next = { ...draft, ...patch };
+    if (user) drafts.set(user, (drafts.get(user) ?? new Map<string, ReportDraft>()).set(item, next));
+    setDraft(next);
+  };
   const handleOpenChange = (nextOpen: boolean) => {
     setIsOpen(nextOpen);
-    if (!nextOpen) {
-      setMessage("");
-      setRequestFollowUp(false);
-      setIssueSelections([]);
-    }
+    if (nextOpen) setDraft((user && drafts.get(user)?.get(item)) ?? EMPTY_DRAFT);
+    else setSubmitError(null);
   };
 
   const payload = {
@@ -90,74 +116,92 @@ export function FlagAsInaccurateButton({
     event.preventDefault();
     if (!canSubmit) return;
     setSubmitting(true);
+    setSubmitError(null);
     try {
       await flagAsInaccurate({
         ...payload,
-        message: message.trim() || undefined,
-        request_follow_up,
-        issue_types: issueSelections,
+        message: draft.message.trim() || undefined,
+        request_follow_up: draft.requestFollowUp,
+        issue_types: draft.issues,
       });
+      if (user) drafts.get(user)?.delete(item);
       toast({
         title: "Flag submitted",
         description:
           "Thanks for reporting. We'll look into it and correct any issues.",
       });
-      setIsOpen(false);
-      setMessage("");
-      setRequestFollowUp(false);
-      setIssueSelections([]);
+      handleOpenChange(false);
     } catch (e) {
-      toast({
-        title: "Could not submit flag",
-        description: e instanceof Error ? e.message : "Please try again later.",
-        variant: "destructive",
+      setSubmitError({
+        message: errorMessage(e, "We couldn’t submit the report. Please try again later."),
+        signIn: isApiError(e) && e.status === 401,
       });
     } finally {
       setSubmitting(false);
     }
   };
 
-  const icon = (
-    <Flag
-      className={cn(
-        "h-4 w-4 shrink-0 text-muted-foreground",
-        submitting && "opacity-50",
-      )}
-      aria-hidden="true"
-    />
-  );
-
-  const triggerClassName = cn(
-    "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground sm:h-8 sm:w-8",
-    className,
-  );
-
-  const activeButton = (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      onClick={() => setIsOpen(true)}
-      disabled={submitting}
-      className={cn(triggerClassName, "hover:text-foreground")}
-      aria-label={label}
-      aria-haspopup="dialog"
-    >
-      {icon}
-    </Button>
-  );
-
-  const trigger = activeButton;
   const issueGroupId = `${textareaId}-issues`;
+  const trigger = (
+    <DialogTrigger asChild>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        disabled={submitting}
+        className={cn(
+          "h-9 w-9 shrink-0 rounded-md text-muted-foreground hover:text-foreground sm:h-8 sm:w-8",
+          className,
+        )}
+        aria-label={label}
+      >
+        <Flag aria-hidden="true" />
+      </Button>
+    </DialogTrigger>
+  );
 
-  if (isMobile) {
-    return (
-      <Dialog open={isOpen} onOpenChange={handleOpenChange}>
-        {trigger}
-        <DialogContent className="sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>Report an issue</DialogTitle>
-          </DialogHeader>
+  return (
+    <Dialog open={isOpen} onOpenChange={handleOpenChange}>
+      {isMobile ? (
+        trigger
+      ) : (
+        <Tooltip>
+          <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+          <TooltipContent
+            side={tooltipSide}
+            align={tooltipSide === "left" ? "start" : undefined}
+            sideOffset={8}
+          >
+            Report an issue
+          </TooltipContent>
+        </Tooltip>
+      )}
+      <DialogContent className="sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>Report an issue</DialogTitle>
+          {status === "loading" ? (
+            <DialogDescription role="status">Checking sign-in…</DialogDescription>
+          ) : status === "unavailable" ? (
+            <DialogDescription role="alert">We couldn’t check your session.</DialogDescription>
+          ) : isLoggedIn ? (
+            <DialogDescription className="sr-only">
+              Select one or more issues to report.
+            </DialogDescription>
+          ) : (
+            <DialogDescription>
+              Sign in to report a problem with this {section_uuid ? "section" : "agreement"}.
+            </DialogDescription>
+          )}
+        </DialogHeader>
+        {status === "unavailable" && (
+          <Button onClick={() => void retrySession()}>Retry session check</Button>
+        )}
+        {status === "anonymous" && (
+          <Button asChild className="justify-self-center sm:justify-self-start">
+            <Link to={signInPath}>Sign in to continue</Link>
+          </Button>
+        )}
+        {isLoggedIn && (
           <form className="grid gap-4" onSubmit={handleSubmit}>
             <div className="grid gap-2">
               <span id={issueGroupId} className="text-sm font-medium">
@@ -173,31 +217,22 @@ export function FlagAsInaccurateButton({
               >
                 {ISSUE_OPTIONS.map((option) => {
                   const optionId = `${textareaId}-${option.replace(/\s+/g, "-").toLowerCase()}`;
-                  const isChecked = issueSelections.includes(option);
+                  const isChecked = draft.issues.includes(option);
                   return (
                     <div key={option} className="flex items-center gap-2">
                       <Checkbox
                         id={optionId}
+                        disabled={submitting}
                         checked={isChecked}
                         onCheckedChange={(value) => {
-                          setIssueSelections((prev) => {
-                            const next = new Set(prev);
-                            if (value) {
-                              next.add(option);
-                            } else {
-                              next.delete(option);
-                            }
-                            return Array.from(next);
+                          editDraft({
+                            issues: value === true
+                              ? [...draft.issues, option]
+                              : draft.issues.filter((issue) => issue !== option),
                           });
                         }}
                       />
-                      <Label
-                        htmlFor={optionId}
-                        className={cn(
-                          option === "Incorrect tagging (Article/Section)" &&
-                            "whitespace-nowrap",
-                        )}
-                      >
+                      <Label htmlFor={optionId} className="leading-snug">
                         {option}
                       </Label>
                     </div>
@@ -207,7 +242,7 @@ export function FlagAsInaccurateButton({
             </div>
             <div className="grid gap-2">
               <span className="text-sm font-medium">
-                Additional details.{" "}
+                Additional details{" "}
                 <span className="font-normal text-muted-foreground">
                   (Optional)
                 </span>
@@ -215,156 +250,51 @@ export function FlagAsInaccurateButton({
               <Label htmlFor={textareaId} className="sr-only">
                 Issue description
               </Label>
-              <Textarea
-                id={textareaId}
-                placeholder="Describe the issue..."
-                value={message}
-                onChange={(event) => setMessage(event.target.value)}
-              />
+              <div>
+                <Textarea
+                  id={textareaId}
+                  disabled={submitting}
+                  placeholder="Describe the issue..."
+                  value={draft.message}
+                  maxLength={MAX_MESSAGE_LENGTH}
+                  onChange={(event) => editDraft({ message: event.target.value })}
+                />
+                {/* The browser cuts a long paste without a word. */}
+                <div role="status" className="text-sm text-muted-foreground">
+                  {draft.message.length >= MAX_MESSAGE_LENGTH && (
+                    <p className="mt-2">This field holds 2,000 characters. Longer text is cut.</p>
+                  )}
+                </div>
+              </div>
             </div>
             <div className="flex items-center gap-2">
               <Checkbox
                 id={`${textareaId}-followup`}
-                checked={request_follow_up}
-                onCheckedChange={(value) =>
-                  setRequestFollowUp(Boolean(value))
-                }
+                disabled={submitting}
+                checked={draft.requestFollowUp}
+                onCheckedChange={(value) => editDraft({ requestFollowUp: Boolean(value) })}
               />
               <Label htmlFor={`${textareaId}-followup`}>
                 Request follow-up
               </Label>
             </div>
+            {submitError && (
+              <p role="alert" className="text-sm text-destructive">
+                {submitError.message}
+                {submitError.signIn && (
+                  <> <Link className="underline" to={signInPath} target="_blank" rel="noopener noreferrer">
+                    Sign in again (opens in a new tab)
+                  </Link></>
+                )}
+              </p>
+            )}
             <div className="flex justify-center">
               <Button type="submit" disabled={!canSubmit}>
-                Submit
+                {submitting ? "Submitting…" : submitError ? "Try again" : "Submit"}
               </Button>
             </div>
-            {!isLoggedIn && (
-              <div className="grid justify-items-center gap-2">
-                <p className="text-center text-sm text-muted-foreground">
-                  You must be signed in to submit.
-                </p>
-                <Button asChild variant="outline" size="sm">
-                  <Link to={signInPath}>Sign in to continue</Link>
-                </Button>
-              </div>
-            )}
           </form>
-        </DialogContent>
-      </Dialog>
-    );
-  }
-
-  return (
-    <Dialog open={isOpen} onOpenChange={handleOpenChange}>
-      <Tooltip>
-        <TooltipTrigger asChild>{trigger}</TooltipTrigger>
-        <TooltipContent
-          side={tooltipSide}
-          align={tooltipSide === "left" ? "start" : undefined}
-          className="max-w-sm overflow-visible"
-          sideOffset={8}
-        >
-          <p className="whitespace-normal wrap-break-word text-left">
-            <strong>Report an issue.</strong>
-            {TOOLTIP_REST}
-          </p>
-        </TooltipContent>
-      </Tooltip>
-      <DialogContent className="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Report an issue</DialogTitle>
-        </DialogHeader>
-        <form className="grid gap-4" onSubmit={handleSubmit}>
-          <div className="grid gap-2">
-            <span id={issueGroupId} className="text-sm font-medium">
-              What&apos;s wrong?{" "}
-              <span className="font-normal text-muted-foreground">
-                (Required)
-              </span>
-            </span>
-            <div
-              className="grid gap-2 rounded-md border border-border p-3 text-sm sm:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]"
-              role="group"
-              aria-labelledby={issueGroupId}
-            >
-              {ISSUE_OPTIONS.map((option) => {
-                const optionId = `${textareaId}-${option.replace(/\s+/g, "-").toLowerCase()}`;
-                const isChecked = issueSelections.includes(option);
-                return (
-                  <div key={option} className="flex items-center gap-2">
-                    <Checkbox
-                      id={optionId}
-                      checked={isChecked}
-                      onCheckedChange={(value) => {
-                        setIssueSelections((prev) => {
-                          const next = new Set(prev);
-                          if (value) {
-                            next.add(option);
-                          } else {
-                            next.delete(option);
-                          }
-                          return Array.from(next);
-                        });
-                      }}
-                    />
-                    <Label
-                      htmlFor={optionId}
-                      className={cn(
-                        option === "Incorrect tagging (Article/Section)" &&
-                          "whitespace-nowrap",
-                      )}
-                    >
-                      {option}
-                    </Label>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-          <div className="grid gap-2">
-            <span className="text-sm font-medium">
-              Additional details.{" "}
-              <span className="font-normal text-muted-foreground">
-                (Optional)
-              </span>
-            </span>
-            <Label htmlFor={textareaId} className="sr-only">
-              Issue description
-            </Label>
-            <Textarea
-              id={textareaId}
-              placeholder="Describe the issue..."
-              value={message}
-              onChange={(event) => setMessage(event.target.value)}
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id={`${textareaId}-followup`}
-              checked={request_follow_up}
-              onCheckedChange={(value) => setRequestFollowUp(Boolean(value))}
-            />
-            <Label htmlFor={`${textareaId}-followup`}>
-              Request follow-up
-            </Label>
-          </div>
-          <div className="flex justify-center">
-            <Button type="submit" disabled={!canSubmit}>
-              Submit
-            </Button>
-          </div>
-          {!isLoggedIn && (
-            <div className="grid justify-items-center gap-2">
-              <p className="text-center text-sm text-muted-foreground">
-                You must be signed in to submit.
-              </p>
-              <Button asChild variant="outline" size="sm">
-                <Link to={signInPath}>Sign in to continue</Link>
-              </Button>
-            </div>
-          )}
-        </form>
+        )}
       </DialogContent>
     </Dialog>
   );

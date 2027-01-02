@@ -1,0 +1,30 @@
+/* Shared by the app, its first paint and the documentation site. */
+:root {
+  --radius: 9px;
+  --radius-panel: 15px;
+  --radius-feature: clamp(18px, 6vw, 26px);
+  --surface-mist: #f1f4f8;
+  --surface-light: linear-gradient(140deg, #fff8, transparent 52%, #50729b08);
+  --elevation-raised: 0 1px 2px #112b4a10, 0 3px 9px -2px #183b641d;
+  --elevation-lifted: inset 0 1px #ffffff30, 0 1px 2px #09295212, 0 4px 9px -3px #102e5617, 0 12px 24px -12px #0b29552a;
+  --elevation-overlay: 0 16px 40px -12px hsl(222 30% 12% / 0.24), 0 4px 10px -2px hsl(222 30% 12% / 0.08);
+}
+
+@media not print {
+  :root.dark, :root[data-theme="dark"] {
+    --surface-mist: #20262e;
+    --surface-light: linear-gradient(145deg, #ffffff07, transparent 65%);
+    --elevation-raised: 0 2px 5px #0003;
+    --elevation-lifted: inset 0 1px #ffffff15, 0 1px 3px #0004, 0 8px 18px -7px #0007;
+    --elevation-overlay: 0 18px 44px -12px hsl(0 0% 0% / 0.7), 0 0 0 1px hsl(0 0% 100% / 0.05);
+  }
+}
+
+@media print {
+  :root {
+    --surface-light: none;
+    --elevation-raised: 0 0 transparent;
+    --elevation-lifted: 0 0 transparent;
+    --elevation-overlay: 0 0 transparent;
+  }
+}

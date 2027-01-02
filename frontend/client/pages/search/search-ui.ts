@@ -5,10 +5,11 @@
  */
 import type { SearchResult } from "@shared/sections";
 import type { SearchMode, SearchQueryFilters } from "@shared/search";
-import type { ClauseTypeNode, ClauseTypeTree } from "@/lib/clause-types";
 import { AVAILABLE_YEARS, TRANSACTION_PRICE_OPTIONS } from "@/lib/constants";
 import { KEYWORD_SEARCH_SUPPORT } from "@/lib/search-configs";
-import { decodeXmlEntities } from "@/lib/text-utils";
+import { sectionXmlToPlainText } from "@/lib/section-plain-text";
+import { readSessionStorage, removeLocalStorage, writeSessionStorage } from "@/lib/storage";
+import { KEYWORD_MATCH_URL_PARAM, KEYWORD_URL_PARAM } from "@/lib/url-params";
 
 // ---------------------------------------------------------------------------
 // Facet groups
@@ -65,7 +66,8 @@ export function countFieldActive(filters: SearchQueryFilters, field: FacetField)
     return RANGE_FIELDS.has(field) ? 1 : value.length;
   }
   if (typeof value === "string") return value.trim() ? 1 : 0;
-  if (typeof value === "boolean") return value ? 1 : 0;
+  // Explicit inclusion and exclusion both override the tax search default.
+  if (typeof value === "boolean") return 1;
   return 0;
 }
 
@@ -110,8 +112,7 @@ export function resetFieldsPatch(fields: readonly FacetField[]): Partial<SearchQ
 
 /**
  * The keyword this mode actually searches, or "". Modes without keyword
- * support keep it in the draft (and URL) so switching back restores it, but
- * it is not an active filter there.
+ * support keep it only in the current owner's draft so switching back restores it.
  */
 export function activeKeyword(filters: SearchQueryFilters, mode: SearchMode): string {
   return KEYWORD_SEARCH_SUPPORT[mode] ? (filters.text_query?.trim() ?? "") : "";
@@ -190,34 +191,17 @@ export function summarizeBucketRange(buckets: readonly string[]): RangeSummary {
   };
 }
 
-/** "$100M – $1B", "$20B+", "$0 – $100M". */
+/** "$100M to under $1B", "$20B+". A bucket holds its lower limit but not its upper one. */
 export function formatBucketRange(from: string, to: string): string {
   const lower = from.split(" - ")[0];
   const upper = to.includes("+") ? null : to.split(" - ")[1];
   const money = (value: string) => (value === "0" ? "$0" : `$${value}`);
-  return upper ? `${money(lower)} – ${money(upper)}` : `${money(lower.replace("+", ""))}+`;
+  return upper ? `${money(lower)} to under ${money(upper)}` : `${money(lower.replace("+", ""))}+`;
 }
 
 // ---------------------------------------------------------------------------
 // Section text and taxonomy paths
 // ---------------------------------------------------------------------------
-
-/** Section XML to plain paragraphs: drops page markers, keeps text/definition blocks. */
-export function sectionXmlToPlainText(xml: string | null | undefined): string {
-  if (!xml) return "";
-  const withoutPages = xml
-    .replace(/<pageUUID>[\s\S]*?<\/pageUUID>/g, " ")
-    .replace(/<page>[\s\S]*?<\/page>/g, " ");
-  return withoutPages
-    .split(/<\/(?:text|definition)>/i)
-    .map((chunk) =>
-      decodeXmlEntities(chunk.replace(/<[^>]+>/g, " "))
-        .replace(/\s+/g, " ")
-        .trim(),
-    )
-    .filter(Boolean)
-    .join("\n");
-}
 
 const PAGE_MARKER_RE =
   /(?:\b\d{1,4}\s+)?\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
@@ -268,7 +252,7 @@ export interface SectionResultItem {
 export interface SectionResultGroup {
   key: string;
   agreementUuid: string;
-  /** First section with text; null when every section in the run is empty. */
+  /** First heading hit or first section with text. */
   lead: SectionResultItem | null;
   /** Further sections with text from the same agreement. */
   more: SectionResultItem[];
@@ -276,15 +260,13 @@ export interface SectionResultGroup {
   empty: SectionResultItem[];
 }
 
-/**
- * Groups consecutive hits from the same agreement into one card, and pulls
- * sections with no stored text out of the main flow.
- */
+/** Preserve API positions and the first occurrence of each agreement on this page. */
 export function groupSectionResults(
   results: readonly SearchResult[],
   startPosition = 1,
+  headingPattern?: RegExp | null,
 ): SectionResultGroup[] {
-  const groups: SectionResultGroup[] = [];
+  const groups = new Map<string, SectionResultGroup>();
   results.forEach((result, index) => {
     const redacted = isRedactedSectionXml(result.xml);
     const text = redacted ? "" : sectionXmlToPlainText(result.xml);
@@ -295,66 +277,47 @@ export function groupSectionResults(
       redacted,
       empty: !redacted && isEmptySectionText(text),
     };
-    const last = groups[groups.length - 1];
-    const group =
-      last && last.agreementUuid === result.agreement_uuid
-        ? last
-        : (() => {
-            const created: SectionResultGroup = {
-              key: result.id,
-              agreementUuid: result.agreement_uuid,
-              lead: null,
-              more: [],
-              empty: [],
-            };
-            groups.push(created);
-            return created;
-          })();
+    let group = groups.get(result.agreement_uuid);
+    if (!group) {
+      group = { key: result.id, agreementUuid: result.agreement_uuid, lead: null, more: [], empty: [] };
+      groups.set(result.agreement_uuid, group);
+    }
     if (item.empty) group.empty.push(item);
-    else if (!group.lead) group.lead = item;
     else group.more.push(item);
   });
-  return groups;
+  for (const group of groups.values()) {
+    if (headingPattern) {
+      const hit = ({ result }: SectionResultItem) =>
+        Number((result.section_title?.trim() || result.article_title || "").search(headingPattern) !== -1);
+      group.more.sort((a, b) => hit(b) - hit(a));
+    }
+    group.lead = group.more.shift() ?? null;
+  }
+  return [...groups.values()];
 }
 
 // ---------------------------------------------------------------------------
 // Taxonomy lookups
 // ---------------------------------------------------------------------------
 
-type TreeValue = ClauseTypeTree[string];
-
-function isNode(value: TreeValue): value is ClauseTypeNode {
-  return typeof value === "object" && value !== null && Object.prototype.hasOwnProperty.call(value, "id");
-}
-
 /**
- * Ids of taxonomy entries whose label matches `pattern`, leaves first. Used
- * to find starter-query clause types by label instead of hardcoding ids.
+ * What to say about the clause-type filter when a search finds nothing. An id that
+ * the loaded tree does not hold comes from a link made before taxonomy 2026.2.
  */
-export function findClauseTypeIds(tree: ClauseTypeTree, pattern: RegExp): string[] {
-  const leaves: string[] = [];
-  const branches: string[] = [];
-  const visit = (node: ClauseTypeTree) => {
-    for (const [label, value] of Object.entries(node)) {
-      if (typeof value === "string") {
-        if (pattern.test(label)) leaves.push(value);
-        continue;
-      }
-      if (isNode(value)) {
-        const hasChildren = Boolean(value.children && Object.keys(value.children).length > 0);
-        if (pattern.test(label)) (hasChildren ? branches : leaves).push(value.id);
-        if (value.children) visit(value.children);
-        continue;
-      }
-      visit(value);
-    }
-  };
-  visit(tree);
-  return [...leaves, ...branches];
+export function describeEmptyClauseTypeSearch(
+  selectedIds: readonly string[],
+  labelById: Record<string, string>,
+): string | null {
+  if (selectedIds.length === 0) return null;
+  const isTreeLoaded = Object.keys(labelById).length > 0;
+  if (isTreeLoaded && selectedIds.some((id) => !(id in labelById))) {
+    return "A clause type in this search comes from an earlier taxonomy and no longer matches anything. Remove it and pick a current one.";
+  }
+  return "Labels cover part of the agreements, so a missing result does not mean that the clause is absent.";
 }
 
 // ---------------------------------------------------------------------------
-// Recent searches (per-browser convenience; storage may be unavailable)
+// Recent searches (one account in this tab, or the guest session)
 // ---------------------------------------------------------------------------
 
 export interface RecentSearch {
@@ -364,7 +327,16 @@ export interface RecentSearch {
   mode: SearchMode;
 }
 
-export const RECENT_SEARCHES_KEY = "pandects.recentSearches.v1";
+export function clearUnscopedSearches() {
+  // The old entries have no owner. Never import them into a signed-in history.
+  removeLocalStorage("pandects.recentSearches.v1");
+  removeLocalStorage("pandects.recentSearches.v2");
+}
+
+function historyKey(userId: string | null) {
+  return userId === null ? "pandects.recentSearches.guest" : `pandects.recentSearches.user.${userId}`;
+}
+
 export const MAX_RECENT_SEARCHES = 5;
 
 function isRecentSearch(value: unknown): value is RecentSearch {
@@ -377,12 +349,21 @@ function isRecentSearch(value: unknown): value is RecentSearch {
   );
 }
 
-export function loadRecentSearches(): RecentSearch[] {
+// Older clients stored inactive keywords in Tax links.
+function activeRecentSearch(entry: RecentSearch): RecentSearch {
+  if (KEYWORD_SEARCH_SUPPORT[entry.mode]) return entry;
+  const params = new URLSearchParams(entry.search);
+  params.delete(KEYWORD_URL_PARAM);
+  params.delete(KEYWORD_MATCH_URL_PARAM);
+  return { ...entry, search: params.toString() };
+}
+
+export function loadRecentSearches(userId: string | null): RecentSearch[] {
+  const raw = readSessionStorage(historyKey(userId));
+  if (!raw) return [];
   try {
-    const raw = window.localStorage.getItem(RECENT_SEARCHES_KEY);
-    if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(isRecentSearch).slice(0, MAX_RECENT_SEARCHES) : [];
+    return Array.isArray(parsed) ? parsed.filter(isRecentSearch).slice(0, MAX_RECENT_SEARCHES).map(activeRecentSearch) : [];
   } catch {
     return [];
   }
@@ -394,23 +375,22 @@ export function loadRecentSearches(): RecentSearch[] {
  * facet tweaks is one search being refined, not five searches.
  */
 export function saveRecentSearch(
-  entry: RecentSearch,
+  userId: string | null,
+  search: RecentSearch,
   { replaceNewest = false }: { replaceNewest?: boolean } = {},
 ): RecentSearch[] {
-  const existing = loadRecentSearches();
+  const entry = activeRecentSearch(search);
+  const existing = loadRecentSearches(userId);
   const rest = (replaceNewest ? existing.slice(1) : existing).filter((item) => item.search !== entry.search);
   const next = [entry, ...rest].slice(0, MAX_RECENT_SEARCHES);
-  try {
-    window.localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next));
-  } catch {
-    // Storage unavailable (private mode, blocked): the list just isn't kept.
-  }
+  writeSessionStorage(historyKey(userId), JSON.stringify(next));
   return next;
 }
 
 export const MODE_NOUNS: Record<SearchMode, { one: string; many: string; title: string }> = {
   sections: { one: "section", many: "sections", title: "Sections" },
-  transactions: { one: "deal", many: "deals", title: "Deals" },
+  // The Deals tab lists agreements. Several can cover the same transaction.
+  transactions: { one: "agreement", many: "agreements", title: "Deals" },
   tax: { one: "tax clause", many: "tax clauses", title: "Tax" },
 };
 
@@ -430,6 +410,6 @@ export function describeSearch(
   }
   const railCount = countRailFilters(filters, mode);
   if (railCount > 0) parts.push(railCount === 1 ? "1 filter" : `${railCount} filters`);
-  if (parts.length === 1) parts.push(mode === "transactions" ? "All deals" : "No filters");
+  if (parts.length === 1) return mode === "transactions" ? "All deals" : `${parts[0]} · No filters`;
   return parts.join(" · ");
 }

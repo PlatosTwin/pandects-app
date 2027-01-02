@@ -1,0 +1,32 @@
+[
+  {
+    "field": "transaction_consideration",
+    "url": "https://www.sec.gov/Archives/edgar/data/858877/000119312523239165/d464532dex21.htm",
+    "published_at": "2023-09-21",
+    "quote": "“Per Share Cash Amount” means $157.00 in cash per share of Company Common Stock."
+  },
+  {
+    "field": "transaction_price_cash",
+    "url": "https://newsroom.cisco.com/c/r/newsroom/en/us/a/y2023/m09/cisco-to-acquire-splunk-to-help-make-organizations-more-secure-and-resilient-in-an-ai-powered-world.html",
+    "published_at": "2023-09-21",
+    "quote": "Cisco intends to acquire Splunk for $157 per share in cash, representing approximately $28 billion in equity value."
+  },
+  {
+    "field": "target_type",
+    "url": "https://newsroom.cisco.com/c/r/newsroom/en/us/a/y2023/m09/cisco-to-acquire-splunk-to-help-make-organizations-more-secure-and-resilient-in-an-ai-powered-world.html",
+    "published_at": "2023-09-21",
+    "quote": "Cisco (NASDAQ: CSCO) and Splunk (NASDAQ: SPLK) ... announced a definitive agreement under which Cisco intends to acquire Splunk for $157 per share in cash..."
+  },
+  {
+    "field": "announce_date",
+    "url": "https://newsroom.cisco.com/c/r/newsroom/en/us/a/y2023/m09/cisco-to-acquire-splunk-to-help-make-organizations-more-secure-and-resilient-in-an-ai-powered-world.html",
+    "published_at": "2023-09-21",
+    "quote": "San Jose and San Francisco, Calif., September 21, 2023 — Cisco and Splunk ... announced a definitive agreement..."
+  },
+  {
+    "field": "close_date",
+    "url": "https://investor.cisco.com/news/news-details/2024/Cisco-Completes-Acquisition-of-Splunk/",
+    "published_at": "2024-03-18",
+    "quote": "March 18, 2024 — Cisco today announced it completed the acquisition of Splunk..."
+  }
+]

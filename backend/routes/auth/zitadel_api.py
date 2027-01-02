@@ -13,8 +13,8 @@ import secrets
 import time
 import uuid
 
-from flask import abort
-from werkzeug.exceptions import BadRequest
+from flask import abort, current_app
+from werkzeug.exceptions import BadRequest, HTTPException, ServiceUnavailable
 
 from backend.auth.mcp_runtime import ExternalIdentity, mcp_oidc_issuer
 from backend.routes.auth.zitadel_config import (
@@ -26,7 +26,8 @@ from backend.routes.auth.zitadel_config import (
     _zitadel_project_id,
     _zitadel_token_endpoint,
 )
-from backend.routes.deps import AuthDeps
+from backend.core.deps import AuthDeps
+from backend.core.errors import remote_error_id
 
 # Module-level cache so tests can clear it between cases without reaching into
 # the client instance owned by the blueprint closure.
@@ -49,6 +50,27 @@ class ZitadelEmailVerificationRequiredError(BadRequest):
     """Password sign-in reached an account whose email is not yet verified."""
 
     description = "Verify your email before signing in."
+
+
+class AccountSetupError(ServiceUnavailable):
+    """A provider user is in the way and stays. The person gets plain words; the log has the rest."""
+
+    description = "We could not finish setting up this account. Please try again later."
+
+
+def user_is_missing(exc: HTTPException) -> bool:
+    """Whether ZITADEL answered that the user does not exist.
+
+    A 404 alone does not say so: ZITADEL also answers 404 ("membership not
+    found", AUTHZ-cdgFk) when the service account has no role.
+    """
+    description = exc.description if isinstance(exc.description, str) else ""
+    return exc.code == 404 and "user could not be found" in description.lower()
+
+
+def user_already_exists(exc: HTTPException) -> bool:
+    description = exc.description if isinstance(exc.description, str) else ""
+    return exc.code == 409 and "already exists" in description.lower()
 
 
 class ZitadelApiClient:
@@ -130,10 +152,27 @@ class ZitadelApiClient:
         method: str,
         json_body: dict[str, object] | None = None,
     ) -> dict[str, object]:
+        return self.request_with_token(
+            path=path, method=method, json_body=json_body, token=self.access_token()
+        )
+
+    def request_with_token(
+        self,
+        *,
+        path: str,
+        method: str,
+        json_body: dict[str, object] | None,
+        token: str,
+    ) -> dict[str, object]:
+        """Call the API with a token the caller already holds.
+
+        For callers that must tell a failed service-token fetch apart from
+        ZITADEL's answer to the call itself.
+        """
         return self._deps._oidc_fetch_json(
             f"{mcp_oidc_issuer()}{path}",
             json_body=json_body,
-            headers={"Authorization": f"Bearer {self.access_token()}"},
+            headers={"Authorization": f"Bearer {token}"},
             method=method,
         )
 
@@ -186,7 +225,6 @@ class ZitadelApiClient:
         first_name: str | None = None,
         last_name: str | None = None,
         email_is_verified: bool,
-        verify_url_template: str | None = None,
     ) -> dict[str, object]:
         display_name = " ".join(
             part.strip() for part in (first_name, last_name) if isinstance(part, str) and part.strip()
@@ -198,18 +236,11 @@ class ZitadelApiClient:
             profile["givenName"] = first_name.strip()
         if isinstance(last_name, str) and last_name.strip():
             profile["familyName"] = last_name.strip()
-        email_payload: dict[str, object] = {
-            "email": email,
-        }
-        if isinstance(verify_url_template, str) and verify_url_template.strip():
-            email_payload["sendCode"] = {"urlTemplate": verify_url_template.strip()}
-        else:
-            email_payload["isVerified"] = email_is_verified
         return {
             "userId": str(uuid.uuid4()),
             "username": email,
             "profile": profile,
-            "email": email_payload,
+            "email": {"email": email, "isVerified": email_is_verified},
             "password": {
                 "password": password,
                 "changeRequired": False,
@@ -283,7 +314,6 @@ class ZitadelApiClient:
         first_name: str | None = None,
         last_name: str | None = None,
         email_is_verified: bool,
-        verify_url_template: str | None = None,
     ) -> ExternalIdentity:
         created = self.json(
             path="/v2/users/human",
@@ -293,7 +323,6 @@ class ZitadelApiClient:
                 first_name=first_name,
                 last_name=last_name,
                 email_is_verified=email_is_verified,
-                verify_url_template=verify_url_template,
             ),
         )
         user_id = created.get("userId") or created.get("user_id")
@@ -351,6 +380,24 @@ class ZitadelApiClient:
         except ZitadelUnverifiedEmailError:
             raise ZitadelEmailVerificationRequiredError()
 
+    def user_email(self, *, user_id: str) -> tuple[str | None, bool]:
+        """The user's address, normalized, and whether it is verified. ``(None, False)`` if missing."""
+        try:
+            payload = self.request(path=f"/v2/users/{user_id}", method="GET")
+        except HTTPException as exc:
+            if user_is_missing(exc):
+                return None, False
+            raise
+        user_payload = payload.get("user")
+        human = user_payload.get("human") if isinstance(user_payload, dict) else None
+        email_payload = human.get("email") if isinstance(human, dict) else None
+        if not isinstance(email_payload, dict):
+            abort(502, description="ZITADEL did not return the user email.")
+        email = email_payload.get("email")
+        if not isinstance(email, str) or not email.strip():
+            return None, False
+        return self._deps._normalize_email(email), email_payload.get("isVerified") is True
+
     def user_identity(self, *, user_id: str) -> ExternalIdentity:
         payload = self.request(
             path=f"/v2/users/{user_id}",
@@ -384,24 +431,20 @@ class ZitadelApiClient:
             picture=avatar_url if isinstance(avatar_url, str) else None,
         )
 
-    def user_email_matches(self, *, user_id: str, email: str) -> bool:
-        payload = self.request(
-            path=f"/v2/users/{user_id}",
-            method="GET",
-        )
-        user_payload = payload.get("user")
-        if not isinstance(user_payload, dict):
-            return False
-        human = user_payload.get("human")
-        if not isinstance(human, dict):
-            return False
-        email_payload = human.get("email")
-        if not isinstance(email_payload, dict):
-            return False
-        remote_email = email_payload.get("email")
-        if not isinstance(remote_email, str) or not remote_email.strip():
-            return False
-        return self._deps._normalize_email(remote_email) == email
+    def delete_user(self, *, user_id: str) -> None:
+        """Delete a user with its password, sessions and linked identities. A missing user is fine."""
+        try:
+            _ = self.request(path=f"/v2/users/{user_id}", method="DELETE")
+        except HTTPException as exc:
+            if user_is_missing(exc):
+                return
+            current_app.logger.error(
+                "zitadel_user_delete_refused zitadel_subject=%s status=%s error_id=%s",
+                user_id,
+                exc.code,
+                remote_error_id(exc),
+            )
+            raise AccountSetupError() from exc
 
     def send_email_verification(self, *, user_id: str, url_template: str) -> None:
         self.json(

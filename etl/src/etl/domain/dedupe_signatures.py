@@ -20,11 +20,9 @@ Design notes (from the 2026-08-05 duplicate audit of 176 known dupe pairs):
   can sign genuinely different agreements (terminated-then-re-signed deals,
   the same target courting two different SPACs). Party match only forces a
   content comparison.
-- The near-perfect identity signal is the cover page's "dated as of <date>".
-  Two copies of the same signed agreement always share it. Content hit plus
-  matching dated-as-of auto-dedupes; a content hit without it is flagged for
-  review instead of auto-deleted, unless the newer document explicitly amends
-  and restates (in which case the most recent copy is kept).
+- A buyer can sign several agreements on the same day using the same template.
+  Similarity flags candidates for review. To merge same-day wrappers we
+  must also find the complete smaller agreement, including its numbers.
 """
 
 from __future__ import annotations
@@ -53,13 +51,13 @@ LSH_INDEX_THRESHOLD: Final[float] = 0.2
 
 # Validated on the labeled pairs in dedupe_plan_20260805 (171 true-dupe pairs,
 # 5 non-dupe pairs including 4 distinct-deal traps) via
-# etl/src/etl/utils/eval_dedupe_similarity.py.
+# etl/src/etl/tools/eval_dedupe_similarity.py.
 #
 # Two tiers:
 # - "content hit" (the lower pair): the pair is copies-or-near-copies and at
 #   minimum must be flagged for review.
-# - "strong" (the higher pair): high enough that, combined with a matching
-#   dated-as-of, auto-dedupe is safe. The strong tier exists because an
+# - "strong" (the higher pair): eligible for further identity checks.
+#   The strong tier exists because an
 #   AMENDED agreement keeps the original cover date and can score j~0.89
 #   against the original (measured: KushCo/Greenlane pair, j=0.891 c=0.942,
 #   labeled non-dupe) -- moderate similarity plus a matching date must only
@@ -102,6 +100,9 @@ class DocumentSignature:
     shingle_count: int
     char_count: int
     page_count: int
+    # Only available while comparing newly rendered filings. The persistent
+    # MinHash loses word order, digits and punctuation, so cannot prove a copy.
+    comparison_text: str | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True)
@@ -141,14 +142,17 @@ class DuplicateDecision:
     scores: SimilarityScores
 
 
+def _comparison_text(rendered_text: str) -> str:
+    return re.sub(r"\s+", " ", rendered_text.lower()).strip()
+
+
 def compute_content_fingerprint(rendered_text: str) -> str:
     """Stable fingerprint for exact duplicate detection.
 
     Normalizes case and collapses whitespace so filings that differ only in SEC
     wrapper formatting still collapse deterministically.
     """
-    normalized = re.sub(r"\s+", " ", rendered_text.lower()).strip()
-    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+    return hashlib.sha256(_comparison_text(rendered_text).encode("utf-8")).hexdigest()
 
 
 def normalized_shingles(rendered_text: str) -> set[str]:
@@ -174,8 +178,10 @@ def compute_document_signature(rendered_text: str, *, page_count: int) -> Docume
     minhash = MinHash(num_perm=MINHASH_NUM_PERM)
     if shingles:
         minhash.update_batch([shingle.encode("utf-8") for shingle in shingles])
+    normalized = _comparison_text(rendered_text)
     return DocumentSignature(
-        content_fingerprint=compute_content_fingerprint(rendered_text),
+        content_fingerprint=hashlib.sha256(normalized.encode("utf-8")).hexdigest(),
+        comparison_text=normalized,
         minhash=minhash,
         shingle_count=len(shingles),
         char_count=len(rendered_text),
@@ -196,16 +202,6 @@ def similarity_scores(left: DocumentSignature, right: DocumentSignature) -> Simi
     estimated_intersection = jaccard / (1.0 + jaccard) * (left.shingle_count + right.shingle_count)
     containment = min(1.0, estimated_intersection / smaller)
     return SimilarityScores(jaccard=jaccard, containment=containment)
-
-
-def is_content_duplicate(left: DocumentSignature, right: DocumentSignature) -> bool:
-    if left.content_fingerprint == right.content_fingerprint:
-        return True
-    scores = similarity_scores(left, right)
-    return (
-        scores.jaccard >= JACCARD_DUPLICATE_THRESHOLD
-        or scores.containment >= CONTAINMENT_DUPLICATE_THRESHOLD
-    )
 
 
 # --- Cover identity extraction -------------------------------------------------
@@ -309,9 +305,20 @@ _CORP_SUFFIX_PATTERN: Final[str] = "|".join(
     for word in sorted(_CORP_SUFFIX_WORDS, key=len, reverse=True)
 )
 
+# Digits distinguish counterparties such as Solar Farm 1 and Solar Farm 2
+# even though the similarity index ignores them.
+# Stop at lead-ins and sentence boundaries, except periods in initials.
+_PARTY_WORD: Final[str] = (
+    r"(?!(?i:among|between|and)\b)(?:(?:[A-Z]\.)+|(?i:no)\.(?=\s+\d)|#?\d+|[A-Z0-9][A-Za-z0-9&'’\-.]*(?<!\.))"
+)
+_LEGAL_DESCRIPTION: Final[re.Pattern[str]] = re.compile(
+    r",\s+an?\s+(?:[\w.-]+\s+){1,5}?"
+    r"(?:limited liability company|limited partnership|corporation|company|limited|LLC|LP)\b",
+    re.IGNORECASE,
+)
 _PARTY_RE: Final[re.Pattern[str]] = re.compile(
-    r"\b([A-Z][A-Za-z0-9&'’\-\.]*(?:\s+(?:[A-Z][A-Za-z0-9&'’\-\.]*|&|and|of|the)){0,6}?)"
-    rf",?\s+({_CORP_SUFFIX_PATTERN})\.?(?=[\s,.;:)”\"]|$)"
+    rf"\b({_PARTY_WORD}(?:\s+(?:{_PARTY_WORD}|&|and|of|the)){{0,6}}?)"
+    + rf",?\s+({_CORP_SUFFIX_PATTERN})\.?(?=[\s,.;:)”\"]|$)"
 )
 
 _SUFFIX_TOKENS: Final[frozenset[str]] = frozenset(
@@ -413,6 +420,8 @@ def extract_party_tokens(
 ) -> frozenset[str]:
     """Extract normalized corporate entity names from the cover pages."""
     window = re.sub(r"\s+", " ", rendered_text[:window_chars])
+    # "Atlas, Inc., a Delaware Limited Liability Company" names one party.
+    window = _LEGAL_DESCRIPTION.sub(",", window)
     tokens: set[str] = set()
     for match in _PARTY_RE.finditer(window):
         normalized = normalize_party_name(match.group(1))
@@ -441,10 +450,6 @@ def extract_cover_identity(
     )
 
 
-def party_tokens_overlap(left: CoverIdentity, right: CoverIdentity) -> bool:
-    return bool(left.party_tokens & right.party_tokens)
-
-
 def same_edgar_accession(left_url: str, right_url: str) -> bool:
     """Whether two exhibit URLs belong to the same EDGAR filing (accession).
 
@@ -465,20 +470,20 @@ def same_edgar_accession(left_url: str, right_url: str) -> bool:
 
 
 def party_names_conflict(left_name: str | None, right_name: str | None) -> bool:
-    """Whether two recorded party names materially disagree.
-
-    Lenient by design: normalized equality, containment, or ANY shared token
-    counts as agreement (tolerating merger-sub-vs-parent and long/short name
-    variance). Only fully disjoint names conflict — that is what defeats
-    same-day sibling template deals with different parties.
-    """
+    """Compare names recorded for the same role, allowing acquisition vehicle aliases."""
     if not left_name or not right_name:
         return False
-    left_tokens = set(normalize_party_name(left_name).split())
-    right_tokens = set(normalize_party_name(right_name).split())
-    if not left_tokens or not right_tokens:
+    left = normalize_party_name(left_name)
+    right = normalize_party_name(right_name)
+    if not left or not right or left == right:
         return False
-    return not (left_tokens & right_tokens)
+    # The same sponsor can appear as "X Acquisition" and "X Merger Sub".
+    # Neither "Holdings" nor a shared sponsor name alone identifies a party.
+    return not any(
+        acquisition.endswith(" ACQUISITION")
+        and merger_sub == acquisition.removesuffix(" ACQUISITION") + " MERGER SUB"
+        for acquisition, merger_sub in ((left, right), (right, left))
+    )
 
 
 def party_metadata_conflict(
@@ -493,63 +498,77 @@ def party_metadata_conflict(
     )
 
 
-# Words that sibling entity names share without making them the same family
-# ("X Merger Sub" vs "Y Merger Sub"), so a shared one of these proves nothing.
-_COVER_GENERIC_PARTY_WORDS: Final[frozenset[str]] = frozenset(
-    """
-    MERGER SUB SUBS ACQUISITION ACQUISITIONS HOLDINGS HOLDING HOLDCO TOPCO MIDCO
-    BIDCO PARENT COMPANY GROUP INTERNATIONAL GLOBAL ARTICLE SECTION
-    REPRESENTATIONS WARRANTIES COVENANTS BY AMONG BETWEEN AGREEMENT PLAN
-    PURCHASE SALE SURVIVING CORPORATION ENTITY FIRST SECOND NEW
-    I II III IV V VI VII VIII IX X
-    """.split()
+# A renderer can join a title or a previous party's suffix to the next name.
+_COVER_LEAD_IN: Final[re.Pattern[str]] = re.compile(
+    r"(?:(?:AGREEMENT|PLAN|MERGER|PURCHASE|SALE|BY)*(?:AMONG|BETWEEN)|(?:LLC|INC|CORP|LP)AND)"
 )
 
 
 def _same_cover_entity(left: str, right: str) -> bool:
-    """Whether two cover party tokens name the same entity.
-
-    Word containment covers long/short variants ("IES HOLDINGS" vs
-    "HOLDINGS"); the suffix test covers rendering that glues words together
-    ("AGREEMENT PLAN MERGERAMONGPERMIAN RESOURCES" vs "PERMIAN RESOURCES").
-    """
-    left_words, right_words = set(left.split()), set(right.split())
-    if left_words <= right_words or right_words <= left_words:
+    """Allow known rendering artifacts without treating arbitrary suffixes as aliases."""
+    if left == right:
         return True
-    left_compact, right_compact = left.replace(" ", ""), right.replace(" ", "")
-    return left_compact.endswith(right_compact) or right_compact.endswith(left_compact)
+    short, long = sorted((left.replace(" ", ""), right.replace(" ", "")), key=len)
+    if not long.endswith(short):
+        return False
+    prefix = long.removesuffix(short)
+    return not prefix or _COVER_LEAD_IN.fullmatch(prefix) is not None
 
 
 def cover_party_conflict(left: CoverIdentity, right: CoverIdentity) -> bool:
-    """Whether the two covers name different members of one entity family.
+    """Flag two distinct counterparties even if the covers share a buyer and date.
 
-    Fires when each side has a party the other side lacks and the two share a
-    distinctive word: "ENBRIDGE ELEPHANT HOLDINGS" vs "ENBRIDGE QUAIL
-    HOLDINGS", "COTTONWOOD MULTIFAMILY REIT I" vs "... REIT II". That is the
-    signature of same-day sibling template deals, which otherwise clear every
-    content and dated-as-of test. Staging rows carry no curated
-    (target, acquirer) metadata, so `party_metadata_conflict` cannot catch
-    them; this reads the covers instead. One-sided extras (a merger sub only
-    one copy's cover window reached) never conflict.
+    One copy's cover window may reach more names than the other. Require
+    unmatched names on both sides. A bare "HOLDINGS" can be a clipped name.
     """
-    left_only = [
-        token
-        for token in left.party_tokens
-        if not any(_same_cover_entity(token, other) for other in right.party_tokens)
-    ]
-    right_only = [
-        token
-        for token in right.party_tokens
-        if not any(_same_cover_entity(token, other) for other in left.party_tokens)
-    ]
-    return any(
-        (set(left_token.split()) & set(right_token.split())) - _COVER_GENERIC_PARTY_WORDS
-        for left_token in left_only
-        for right_token in right_only
-    )
+
+    def has_unmatched_party(source: CoverIdentity, other: CoverIdentity) -> bool:
+        for name in source.party_tokens:
+            if name == "HOLDINGS" and any(candidate.endswith(" HOLDINGS") for candidate in other.party_tokens):
+                continue
+            if not any(_same_cover_entity(name, candidate) for candidate in other.party_tokens):
+                return True
+        return False
+
+    return has_unmatched_party(left, right) and has_unmatched_party(right, left)
 
 
 # --- Duplicate decision --------------------------------------------------------
+
+
+# The cover window sometimes reaches headings or clipped names. These
+# fragments cannot establish a second party, even when both copies have them.
+_NON_IDENTIFYING_NAMES: Final = frozenset({
+    "ACQUISITION", "BUYER", "CONVERSION", "HOLDINGS", "LIABILITY", "MERGER SUB",
+    "PARENT", "PURCHASER", "SELLER", "STANDING", "TARGET",
+})
+
+
+def _confirmed_cover_parties(left: CoverIdentity, right: CoverIdentity) -> bool:
+    """Require two distinct shared names before deleting a non-identical copy."""
+    shared: set[str] = set()
+    for name in left.party_tokens & right.party_tokens:
+        # A cover and preamble can name the same buyer twice. Older signatures
+        # may still include a lead-in or the preceding party's suffix.
+        name = re.split(r"\b(?:AMONG|BETWEEN)\s+", name)[-1]
+        name = re.sub(r"^(?:LLC|INC|CORP|LP) ", "", name)
+        if name in _NON_IDENTIFYING_NAMES or name.isdigit():
+            continue
+        compact = name.replace(" ", "")
+        if not _COVER_LEAD_IN.match(compact):
+            shared.add(compact)
+    return len(shared) >= 2
+
+
+def _confirmed_wrapper(left: DocumentSignature, right: DocumentSignature) -> bool:
+    """Only merge a wrapped copy if we can verify the full text directly."""
+    if not left.comparison_text or not right.comparison_text:
+        return False
+    inner, outer = sorted((left.comparison_text, right.comparison_text), key=len)
+    # A clipped amount such as "$1" could be the start of "$1 million".
+    if inner[-1].isdigit():
+        return False
+    return f" {inner} " in f" {outer} "
 
 
 def _ar_supersedes(
@@ -559,7 +578,7 @@ def _ar_supersedes(
 
     Requires ALL of: strong content tier, a title-level A&R flag on the newer
     document, an explicit recital reference to the older document's exact
-    dated-as-of, and party-token overlap. A loose "newer doc says A&R" rule
+    dated-as-of, and two shared parties. A loose "newer doc says A&R" rule
     was audit-tested at 10/11 false (SPAC boilerplate pairing unrelated
     deals), so every leg is mandatory.
     """
@@ -568,7 +587,7 @@ def _ar_supersedes(
         and newer_cover.amends_and_restates
         and older_cover.dated_as_of is not None
         and older_cover.dated_as_of in newer_cover.ar_reference_dates
-        and party_tokens_overlap(newer_cover, older_cover)
+        and _confirmed_cover_parties(newer_cover, older_cover)
     )
 
 
@@ -589,10 +608,9 @@ def decide_duplicate(
     it NEVER suffices on its own (the same parties can sign genuinely different
     agreements). `party_conflict=True` means both sides carry curated
     (target, acquirer) metadata that materially disagrees — such pairs never
-    auto-dedupe. Covers that name different members of one entity family
-    (`cover_party_conflict`) likewise never auto-dedupe. `same_accession=True`
-    means both URLs belong to the same EDGAR filing: sibling exhibits are never
-    duplicates, hard-block.
+    auto-dedupe. Covers with conflicting parties likewise never auto-dedupe.
+    `same_accession=True` means both URLs belong to the same EDGAR filing.
+    Sibling exhibits are never duplicates.
     """
     fingerprint_match = newer_signature.content_fingerprint == older_signature.content_fingerprint
     scores = similarity_scores(newer_signature, older_signature)
@@ -648,6 +666,20 @@ def decide_duplicate(
     if newer_cover.dated_as_of is not None and older_cover.dated_as_of is not None:
         if newer_cover.dated_as_of == older_cover.dated_as_of:
             if strong_hit:
+                if not _confirmed_cover_parties(newer_cover, older_cover):
+                    return DuplicateDecision(
+                        action=DuplicateAction.REVIEW,
+                        reason="insufficient_cover_parties",
+                        fingerprint_match=False,
+                        scores=scores,
+                    )
+                if not _confirmed_wrapper(newer_signature, older_signature):
+                    return DuplicateDecision(
+                        action=DuplicateAction.REVIEW,
+                        reason="unconfirmed_copy",
+                        fingerprint_match=False,
+                        scores=scores,
+                    )
                 return DuplicateDecision(
                     action=DuplicateAction.AUTO_DEDUPE,
                     reason="content_and_dated_as_of",

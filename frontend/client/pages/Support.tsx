@@ -1,147 +1,93 @@
+import { Archive, Bot, Coffee, Database, MessageSquareWarning, Server, Star } from "lucide-react";
+import { ActionLink } from "@/components/ActionLink";
+import { GITHUB_URL } from "@/components/navigation-links";
+import { PageHeader } from "@/components/PageHeader";
 import { PageShell } from "@/components/PageShell";
 import { SectionHeader } from "@/components/SectionHeader";
-import { Button } from "@/components/ui/button";
-import { FactCard } from "@/components/FactCard";
-import { Eyebrow } from "@/components/ui/eyebrow";
-import {
-  Heart,
-  Coffee,
-  ExternalLink,
-  Server,
-  Database,
-  Workflow,
-  GitBranch,
-  Star,
-  MessageSquareWarning,
-} from "lucide-react";
+import { SplitIntro } from "@/components/SplitIntro";
 import { trackEvent } from "@/lib/analytics";
+
+const coffeeUrl = "https://www.buymeacoffee.com/nmbogdan";
 
 const moneyItems = [
   {
     icon: Server,
-    title: "Fly.io hosting",
-    description: "Frontend, API, MCP server, and auth database.",
+    title: "Hosting",
+    description: "Website, API, MCP server, docs, and domain.",
   },
   {
     icon: Database,
-    title: "Database & backups",
-    description: "MariaDB primary, daily snapshots, R2 archives.",
+    title: "Databases",
+    description: "MariaDB for agreements and Postgres for accounts.",
   },
   {
-    icon: Workflow,
-    title: "OpenAI API",
-    description: "ETL classification, extraction, and enrichment calls.",
+    icon: Archive,
+    title: "Storage & backups",
+    description: "Daily database snapshots, plus every data release on Cloudflare R2.",
   },
   {
-    icon: GitBranch,
-    title: "CI/CD",
-    description: "Test, build, and deploy automation.",
+    icon: Bot,
+    title: "AI agents & models",
+    description: "Page classification, taxonomy labels, deal details, and text repair.",
   },
 ];
 
 export default function Support() {
   return (
-    <PageShell layout="docs" title="Support">
-      <article>
-        <section
-          id="support-development"
-          className="scroll-mt-24"
-          aria-labelledby="support-development-heading"
-        >
-          <SectionHeader
-            title="Support development"
-            id="support-development-heading"
-          />
-
-          <p className="prose-copy mt-4">
-            Pandects is free to use, but the infrastructure behind the corpus
-            has ongoing costs. Contributions help keep the site reliable,
-            current, and open.
-          </p>
-
-          <div className="mt-6 rounded-xl border border-border bg-card shadow-raised p-5">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0">
-                <Eyebrow className="flex items-center gap-2">
-                  <Heart className="h-4 w-4 text-primary" aria-hidden="true" />
-                  Buy Me a Coffee
-                </Eyebrow>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  A lightweight way to help cover operating expenses and
-                  ongoing development.
-                </p>
-              </div>
-              <Button asChild size="lg" className="w-fit shrink-0 gap-2 px-6">
-                <a
-                  href="https://www.buymeacoffee.com/nmbogdan"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Buy Me a Coffee (opens in a new tab)"
-                  onClick={() =>
-                    trackEvent("buy_me_a_coffee_click", {
-                      href: "https://www.buymeacoffee.com/nmbogdan",
-                    })
-                  }
-                >
-                  <Coffee className="h-4 w-4" aria-hidden="true" />
-                  Buy Me a Coffee
-                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                </a>
-              </Button>
-            </div>
-            <p className="mt-4 text-xs italic text-muted-foreground">
-              Pandects is not a registered nonprofit, so contributions are not
-              tax-deductible.
+    <>
+      <section id="support-development" className="scroll-mt-24" aria-labelledby="support-development-heading">
+        <SplitIntro>
+          <div>
+            <PageHeader
+              title="Support"
+              titleId="support-development-heading"
+              className="mb-5 sm:mb-5"
+              description="Pandects is free to use. Contributions help pay for hosting, data processing, and ongoing development."
+            />
+            <p className="text-sm text-muted-foreground">
+              Pandects is not a registered nonprofit, so contributions are not tax-deductible.
             </p>
           </div>
-        </section>
-
-        <section
-          id="operating-costs"
-          className="scroll-mt-24 pt-12"
-          aria-labelledby="operating-costs-heading"
-        >
-          <SectionHeader
-            title="Operating costs"
-            id="operating-costs-heading"
-          />
-          <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {moneyItems.map(({ icon, title, description }) => (
-              <FactCard
-                key={title}
-                icon={icon}
-                title={title}
-                description={description}
-              />
-            ))}
-          </div>
-        </section>
-
-        <section
-          id="other-ways"
-          className="scroll-mt-24 pt-12"
-          aria-labelledby="other-ways-heading"
-        >
-          <SectionHeader
-            title="Other ways to help"
-            id="other-ways-heading"
-          />
-          <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <FactCard
+          <nav id="other-ways" className="scroll-mt-24" aria-labelledby="other-ways-heading">
+            <h2 id="other-ways-heading" className="sr-only">Ways to help</h2>
+            <ActionLink
+              icon={Coffee}
+              title="Buy Me a Coffee"
+              description="Help cover operating costs"
+              href={coffeeUrl}
+              onClick={() => trackEvent("buy_me_a_coffee_click", { href: coffeeUrl })}
+            />
+            <ActionLink
               icon={Star}
               title="Star on GitHub"
-              description="Help the project's visibility."
-              href="https://github.com/PlatosTwin/pandects-app"
+              description="Help others discover Pandects"
+              href={GITHUB_URL}
             />
-            <FactCard
+            <ActionLink
               icon={MessageSquareWarning}
               title="Open an issue"
-              description="Report a bug or request a feature."
-              href="https://github.com/PlatosTwin/pandects-app/issues"
+              description="Report a bug or request a feature on GitHub"
+              href={`${GITHUB_URL}/issues`}
             />
-          </div>
+          </nav>
+        </SplitIntro>
+      </section>
+      <PageShell layout="data">
+        <section id="operating-costs" className="scroll-mt-24" aria-labelledby="operating-costs-heading">
+          <SectionHeader title="Operating costs" id="operating-costs-heading" />
+          <dl className="split-pair mt-4 gap-y-0">
+            {moneyItems.map(({ icon: Icon, title, description }) => (
+              <div key={title} className="border-t py-4">
+                <dt className="flex items-center gap-4 font-[550] tracking-tight">
+                  <Icon className="size-5" strokeWidth={1.7} aria-hidden="true" />
+                  {title}
+                </dt>
+                <dd className="mt-1 pl-9 text-sm text-muted-foreground">{description}</dd>
+              </div>
+            ))}
+          </dl>
         </section>
-      </article>
-    </PageShell>
+      </PageShell>
+    </>
   );
 }

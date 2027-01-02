@@ -1,21 +1,38 @@
 from __future__ import annotations
 
 import re
+import sys
 import unittest
 from pathlib import Path
 
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
+# bulk/ is not a package; its scripts import table_lists from their own folder.
+if str(_REPO_ROOT / "bulk") not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT / "bulk"))
+
+from table_lists import read_table_list  # noqa: E402  # pyright: ignore[reportMissingImports]
+
 _PUBLIC_TABLES_PATH = _REPO_ROOT / "bulk" / "public_tables.txt"
 _PRIVATE_RESTORE_TABLES_PATH = _REPO_ROOT / "bulk" / "private_restore_tables.txt"
 _EXPECTED_PRIVATE_API_TABLES = {"section_text_search"}
+# In the public dump for its users only: the full taxonomy and its labels. The API reads the
+# level tables and section ids that `etl.agent taxonomy publish` derives from them.
+_PUBLIC_DATA_ONLY_TABLES = {
+    "section_taxonomy_labels",
+    "taxonomy_labeled_agreements",
+    "taxonomy_nodes",
+}
 _MAIN_DB_MODELS_PATH = _REPO_ROOT / "backend" / "models" / "main_db.py"
 _PUBLIC_API_SOURCE_PATHS = (
     _REPO_ROOT / "backend" / "routes" / "agreements" / "__init__.py",
-    _REPO_ROOT / "backend" / "routes" / "agreements" / "helpers.py",
     _REPO_ROOT / "backend" / "routes" / "reference_data.py",
-    _REPO_ROOT / "backend" / "services" / "agreements_service.py",
+    _REPO_ROOT / "backend" / "services" / "reference_data_service.py",
+    *sorted((_REPO_ROOT / "backend" / "services" / "agreements").glob("*.py")),
+    _REPO_ROOT / "backend" / "services" / "tax_clauses_service.py",
     _REPO_ROOT / "backend" / "services" / "sections_service.py",
+    _REPO_ROOT / "backend" / "services" / "search_counts.py",
+    _REPO_ROOT / "backend" / "services" / "text_search_plans.py",
 )
 # Reference-data services read the models directly (cached, no deps), so the tables
 # they touch are the models they import from backend.models.main_db.
@@ -50,19 +67,11 @@ _ORM_DEP_PATTERN = re.compile(
     r"deps\.(" + "|".join(sorted(_ORM_DEP_TO_TABLE.keys(), key=len, reverse=True)) + r")\b"
 )
 _SQL_TABLE_PATTERNS = (
+    re.compile(r"""\bTable\(\s*["']([a-z_]+)["']\s*,"""),
     re.compile(r"\{deps\._schema_prefix\(\)\}([a-z_]+)"),
     re.compile(r"\{schema_prefix\}([a-z_]+)"),
     re.compile(r"TABLE_NAME = '([a-z_]+)'"),
 )
-
-
-def _parse_table_file(path: Path) -> list[str]:
-    tables: list[str] = []
-    for raw_line in path.read_text().splitlines():
-        entry = raw_line.split("#", 1)[0].strip()
-        if entry:
-            tables.append(entry)
-    return tables
 
 
 def _derive_expected_api_tables() -> set[str]:
@@ -102,25 +111,26 @@ class R2AllowlistTests(unittest.TestCase):
         self.assertNotIn("plain_text", ddl)
 
     def test_restore_allowlist_matches_api_route_table_set(self) -> None:
-        public_tables = _parse_table_file(_PUBLIC_TABLES_PATH)
-        private_restore_tables = _parse_table_file(_PRIVATE_RESTORE_TABLES_PATH)
+        public_tables = read_table_list(_PUBLIC_TABLES_PATH)
+        private_restore_tables = read_table_list(_PRIVATE_RESTORE_TABLES_PATH)
         self.assertTrue(public_tables)
         expected_api_tables = _derive_expected_api_tables()
         self.assertEqual(set(private_restore_tables), _EXPECTED_PRIVATE_API_TABLES)
         self.assertEqual(
             set(public_tables),
-            expected_api_tables - _EXPECTED_PRIVATE_API_TABLES,
+            (expected_api_tables - _EXPECTED_PRIVATE_API_TABLES) | _PUBLIC_DATA_ONLY_TABLES,
         )
+        self.assertTrue(_PUBLIC_DATA_ONLY_TABLES.isdisjoint(expected_api_tables))
 
     def test_private_serving_tables_are_not_in_public_dump(self) -> None:
-        public_tables = set(_parse_table_file(_PUBLIC_TABLES_PATH))
-        private_restore_tables = set(_parse_table_file(_PRIVATE_RESTORE_TABLES_PATH))
+        public_tables = set(read_table_list(_PUBLIC_TABLES_PATH))
+        private_restore_tables = set(read_table_list(_PRIVATE_RESTORE_TABLES_PATH))
         self.assertTrue(private_restore_tables)
         self.assertTrue(public_tables.isdisjoint(private_restore_tables))
 
     def test_push_to_r2_allowlists_have_no_duplicates(self) -> None:
         for path in (_PUBLIC_TABLES_PATH, _PRIVATE_RESTORE_TABLES_PATH):
-            tables = _parse_table_file(path)
+            tables = read_table_list(path)
             self.assertEqual(len(tables), len(set(tables)), path)
 
 

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ChevronRight, Search } from "lucide-react";
 
@@ -13,14 +13,16 @@ import {
   useTaxonomyNodeExample,
   type TaxonomyKind,
 } from "@/hooks/use-taxonomy";
+import { UNLABELED_GROUP_IDS } from "@/lib/clause-type-index";
 import { cn } from "@/lib/utils";
+import { wrapTaxonomyId } from "./wrap-id";
 import {
-  TAXONOMY_LEVEL_NAMES,
   countNoun,
-  formatCount,
+  formatNodeCount,
   indexTaxonomyNodes,
   plainTextFromXml,
   sectionReaderHref,
+  taxonomyLevelName,
   taxonomySearchHref,
   truncateAtWord,
 } from "@/components/taxonomy/taxonomy-nodes";
@@ -40,6 +42,8 @@ export interface TaxonomyNodePanelProps {
   titleAs?: "h2" | "h3";
   /** Id for the title element, e.g. for `aria-labelledby`. */
   titleId?: string;
+  /** Small text under the count and the id. */
+  note?: ReactNode;
   className?: string;
 }
 
@@ -55,6 +59,7 @@ export function TaxonomyNodePanel({
   onSelectNode,
   titleAs: TitleTag = "h2",
   titleId,
+  note,
   className,
 }: TaxonomyNodePanelProps) {
   const {
@@ -94,7 +99,7 @@ export function TaxonomyNodePanel({
       <EmptyState
         variant="inline"
         title="Unknown taxonomy ID"
-        body={<span className="font-mono">{standardId}</span>}
+        body={<span className="wrap-anywhere font-mono">{wrapTaxonomyId(standardId)}</span>}
         className={className}
       />
     );
@@ -114,12 +119,12 @@ export function TaxonomyNodePanel({
     );
 
   return (
-    <div className={cn("space-y-5 text-sm", className)}>
+    <div className={cn("space-y-5 wrap-anywhere text-sm", className)}>
       <div className="space-y-1.5">
-        <Eyebrow>{TAXONOMY_LEVEL_NAMES[kind][node.level]}</Eyebrow>
+        <Eyebrow>{taxonomyLevelName(kind, node)}</Eyebrow>
         <TitleTag
           id={titleId}
-          className="text-lg font-semibold leading-snug text-foreground"
+          className="text-xl font-semibold leading-snug tracking-tight text-foreground"
         >
           {node.label}
         </TitleTag>
@@ -145,21 +150,21 @@ export function TaxonomyNodePanel({
         ) : null}
       </div>
 
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2">
-        <dt className="text-muted-foreground">In corpus</dt>
+      <dl className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-y border-border py-3 last:border-b-0">
+        <dt className="text-muted-foreground">Labeled</dt>
         <dd className="font-medium tabular-nums text-foreground">
           {isCountsLoading ? (
             <Skeleton className="h-4 w-24" />
           ) : count === null ? (
             "Unavailable"
           ) : (
-            `${formatCount(count)} ${countNoun(kind, count)}`
+            `${formatNodeCount(count)} ${countNoun(kind, count)}`
           )}
         </dd>
-        <dt className="text-muted-foreground">Standard ID</dt>
-        <dd className="flex min-w-0 items-center gap-1">
-          <span className="truncate font-mono text-xs text-foreground">
-            {node.id}
+        <dt className="col-span-2 mt-2 text-muted-foreground">Standard ID</dt>
+        <dd className="col-span-2 flex min-w-0 items-center justify-between gap-2">
+          <span className="min-w-0 text-balance font-mono text-xs text-foreground">
+            {wrapTaxonomyId(node.id)}
           </span>
           <CopyButton
             value={node.id}
@@ -169,26 +174,30 @@ export function TaxonomyNodePanel({
         </dd>
       </dl>
 
-      <Button asChild size="sm" className="w-full sm:w-auto">
-        <Link to={taxonomySearchHref(kind, node.id)}>
-          <Search aria-hidden="true" />
-          Find in search
-        </Link>
-      </Button>
+      {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
+
+      {UNLABELED_GROUP_IDS.has(node.id) ? null : (
+        <Button asChild size="sm" className="w-full sm:w-auto">
+          <Link to={taxonomySearchHref(kind, node.id)}>
+            <Search aria-hidden="true" />
+            Find in search
+          </Link>
+        </Button>
+      )}
 
       {node.children.length > 0 ? (
         <section aria-label="Contains" className="space-y-2">
           <Eyebrow>Contains</Eyebrow>
-          <ul className="space-y-1">
+          <ul className="divide-y divide-border">
             {node.children.map((child) => (
               <li
                 key={child.id}
-                className="flex items-baseline justify-between gap-3"
+                className="flex items-baseline justify-between gap-3 py-1.5"
               >
                 {nodeLink(child.id, child.label)}
                 {counts ? (
                   <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                    {formatCount(counts[child.id] ?? 0)}
+                    {formatNodeCount(counts[child.id] ?? 0)}
                   </span>
                 ) : null}
               </li>
@@ -237,7 +246,7 @@ function NodeExample({
       EXAMPLE_MAX_CHARS,
     );
     body = (
-      <figure className="space-y-2 rounded-xl border border-border bg-card shadow-raised p-4">
+      <figure className="space-y-2 border-t border-border pt-3">
         <figcaption className="space-y-0.5">
           <p className="font-medium text-foreground">
             {example.target} / {example.acquirer}

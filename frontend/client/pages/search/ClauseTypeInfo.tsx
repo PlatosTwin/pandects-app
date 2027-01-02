@@ -40,9 +40,10 @@ export function ClauseTypeInfo({ kind, standardId, label }: ClauseTypeInfoProps)
         onSelectNode={setViewingId}
         titleAs="h3"
         titleId={titleId}
+        note="Labels cover part of the agreements, so a missing result does not mean that the clause is absent."
       />
       <ReferenceLink
-        to="/taxonomy"
+        to={`/taxonomy?${kind === "tax" ? "tab=tax&" : ""}node=${encodeURIComponent(viewingId)}`}
         className="mt-4 inline-block text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
       >
         Open the Taxonomy page

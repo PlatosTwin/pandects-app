@@ -1,15 +1,56 @@
 from sqlalchemy.engine import Connection
 from sqlalchemy import bindparam, text
-from collections.abc import Sequence, Mapping
-from typing import Protocol
+from collections.abc import Iterator, Sequence, Mapping
+from typing import Protocol, TypeVar
 import json
+
+_WRITE_BATCH_SIZE = 250
+
+_RowT = TypeVar("_RowT")
+
+_PAGE_INSERT_COLS = [
+    "agreement_uuid",
+    "page_order",
+    "raw_page_content",
+    "processed_page_content",
+    "source_is_txt",
+    "source_is_html",
+    "source_page_type",
+    "page_type_prob_front_matter",
+    "page_type_prob_toc",
+    "page_type_prob_body",
+    "page_type_prob_sig",
+    "page_type_prob_back_matter",
+    "postprocess_modified",
+    "review_flag",
+    "validation_priority",
+]
+
+_PAGE_UPDATE_COLS = [
+    "page_uuid",
+    "processed_page_content",
+    "source_page_type",
+    "page_type_prob_front_matter",
+    "page_type_prob_toc",
+    "page_type_prob_body",
+    "page_type_prob_sig",
+    "page_type_prob_back_matter",
+    "postprocess_modified",
+    "review_flag",
+    "validation_priority",
+]
+
+
+def _batches(rows: Sequence[_RowT]) -> Iterator[Sequence[_RowT]]:
+    for i in range(0, len(rows), _WRITE_BATCH_SIZE):
+        yield rows[i : i + _WRITE_BATCH_SIZE]
 
 
 class AgreementRow(Protocol):
     agreement_uuid: str
     url: str
     filing_date: object | None
-    # Optional fields (DMA corpus flow)
+    # Optional fields
     target: str | None
     acquirer: str | None
     announce_date: object | None  # Deal announcement date
@@ -54,28 +95,6 @@ class XmlRow(Protocol):
     agreement_uuid: str
     xml: str
     version: int
-
-
-class ClauseRow(Protocol):
-    clause_uuid: str
-    agreement_uuid: str
-    section_uuid: str
-    xml_version: int | None
-    module: str
-    clause_order: int
-    anchor_label: str | None
-    start_char: int
-    end_char: int
-    clause_text: str
-    source_method: str
-    context_type: str
-
-
-class ClauseAssignmentRow(Protocol):
-    clause_uuid: str
-    standard_id: str
-    is_gold_label: int
-    model_name: str | None
 
 
 def upsert_agreements(
@@ -167,9 +186,7 @@ def upsert_agreements(
         """
     ).bindparams(bindparam("uuids", expanding=True))
 
-    count = len(staged_agreements)
-    # HARDCODED: source value is set to "edgar" for all agreements during staging
-    # To change this value, update the "source" field below
+    # Staging writes every agreement with source "edgar".
     rows: list[dict[str, object]] = [
         {
             "agreement_uuid": f.agreement_uuid,
@@ -186,16 +203,12 @@ def upsert_agreements(
             "secondary_filing_url": f.secondary_filing_url,
             "status": "verified" if f.auto_status_verified else None,
             "auto_status_verified": f.auto_status_verified,
-            "source": "edgar",  # HARDCODED: Change this value to update the source
+            "source": "edgar",
         }
         for f in staged_agreements
     ]
 
-    # execute in batches of 250
-    for i in range(0, count, 250):
-        batch = rows[i : i + 250]
-        if not batch:
-            continue
+    for batch in _batches(rows):
         deduped_batch_by_uuid: dict[object, dict[str, object]] = {}
         for row in batch:
             deduped_batch_by_uuid[row["agreement_uuid"]] = row
@@ -212,68 +225,31 @@ def upsert_agreements(
             _ = conn.execute(update_sql, rows_update)
 
 
-def upsert_pages(
+def insert_or_update_pages_by_order(
     staged_pages: Sequence[PageRow],
-    operation_type: str,
     schema: str,
     conn: Connection,
 ) -> None:
     """
-    Upserts a batch of PageMetadata objects into the pdx.pages table.
-    Args:
-        staged_pages (Sequence): List of PageMetadata or dicts.
-        conn (Connection): SQLAlchemy connection.
+    Insert pages into the pages table of `schema`, or update them in place.
+
+    Rows are matched on (agreement_uuid, page_order). A batch whose rows all
+    lack an agreement_uuid is skipped.
     """
-    insert_cols = [
-        "agreement_uuid",
-        "page_order",
-        "raw_page_content",
-        "processed_page_content",
-        "source_is_txt",
-        "source_is_html",
-        "source_page_type",
-        "page_type_prob_front_matter",
-        "page_type_prob_toc",
-        "page_type_prob_body",
-        "page_type_prob_sig",
-        "page_type_prob_back_matter",
-        "postprocess_modified",
-        "review_flag",
-        "validation_priority",
-    ]
-
-    update_cols = [
-        "page_uuid",
-        "processed_page_content",
-        "source_page_type",
-        "page_type_prob_front_matter",
-        "page_type_prob_toc",
-        "page_type_prob_body",
-        "page_type_prob_sig",
-        "page_type_prob_back_matter",
-        "postprocess_modified",
-        "review_flag",
-        "validation_priority",
-    ]
-
     pages_table = f"{schema}.pages"
-
-    if operation_type == "insert":
-        operation_cols = insert_cols
-
-        cols = ",\n    ".join(insert_cols)
-        value_placeholders = ",\n    ".join(f":{c}" for c in insert_cols)
-        insert_sql = text(
-            f"""
+    cols = ",\n    ".join(_PAGE_INSERT_COLS)
+    value_placeholders = ",\n    ".join(f":{c}" for c in _PAGE_INSERT_COLS)
+    insert_sql = text(
+        f"""
         INSERT INTO {pages_table} (
             {cols}
         ) VALUES (
             {value_placeholders}
         )
         """
-        )
-        update_sql = text(
-            f"""
+    )
+    update_sql = text(
+        f"""
             UPDATE {pages_table}
             SET
                 raw_page_content = :raw_page_content,
@@ -307,184 +283,84 @@ def upsert_pages(
                 OR NOT (validation_priority <=> :validation_priority)
               )
             """
-        )
-        select_existing_sql = text(
-            f"""
+    )
+    select_existing_sql = text(
+        f"""
             SELECT agreement_uuid, page_order
             FROM {pages_table}
             WHERE agreement_uuid IN :agreement_uuids
             """
-        ).bindparams(bindparam("agreement_uuids", expanding=True))
+    ).bindparams(bindparam("agreement_uuids", expanding=True))
 
-        rows: list[dict[str, object]] = [
-            {col: getattr(page, col) for col in operation_cols} for page in staged_pages
-        ]
-        for i in range(0, len(rows), 250):
-            batch = rows[i : i + 250]
-            if not batch:
-                continue
-            deduped_batch_by_key: dict[tuple[object, object], dict[str, object]] = {}
-            for row in batch:
-                deduped_batch_by_key[(row["agreement_uuid"], row["page_order"])] = row
-            batch = list(deduped_batch_by_key.values())
-            agreement_uuids = sorted(
-                {
-                    str(row["agreement_uuid"])
-                    for row in batch
-                    if row["agreement_uuid"] is not None
-                }
-            )
-            if not agreement_uuids:
-                continue
-            existing_rows = conn.execute(
-                select_existing_sql,
-                {"agreement_uuids": agreement_uuids},
-            ).mappings().fetchall()
-            existing_keys = {
-                (row["agreement_uuid"], row["page_order"]) for row in existing_rows
+    rows: list[dict[str, object]] = [
+        {col: getattr(page, col) for col in _PAGE_INSERT_COLS} for page in staged_pages
+    ]
+    for batch in _batches(rows):
+        deduped_batch_by_key: dict[tuple[object, object], dict[str, object]] = {}
+        for row in batch:
+            deduped_batch_by_key[(row["agreement_uuid"], row["page_order"])] = row
+        batch = list(deduped_batch_by_key.values())
+        agreement_uuids = sorted(
+            {
+                str(row["agreement_uuid"])
+                for row in batch
+                if row["agreement_uuid"] is not None
             }
-            rows_insert = [
-                row
-                for row in batch
-                if (row["agreement_uuid"], row["page_order"]) not in existing_keys
-            ]
-            rows_update = [
-                row
-                for row in batch
-                if (row["agreement_uuid"], row["page_order"]) in existing_keys
-            ]
-            if rows_insert:
-                _ = conn.execute(insert_sql, rows_insert)
-            if rows_update:
-                _ = conn.execute(update_sql, rows_update)
-        return
-
-    elif operation_type == "update":
-        operation_cols = update_cols
-
-        # build a SET clause for all cols except the pk
-        set_clause = ",\n    ".join(
-            f"{c} = :{c}" for c in update_cols if c != "page_uuid"
         )
-        where_changed = " OR ".join(
-            f"NOT ({c} <=> :{c})" for c in update_cols if c != "page_uuid"
-        )
+        if not agreement_uuids:
+            continue
+        existing_rows = conn.execute(
+            select_existing_sql,
+            {"agreement_uuids": agreement_uuids},
+        ).mappings().fetchall()
+        existing_keys = {
+            (row["agreement_uuid"], row["page_order"]) for row in existing_rows
+        }
+        rows_insert = [
+            row
+            for row in batch
+            if (row["agreement_uuid"], row["page_order"]) not in existing_keys
+        ]
+        rows_update = [
+            row
+            for row in batch
+            if (row["agreement_uuid"], row["page_order"]) in existing_keys
+        ]
+        if rows_insert:
+            _ = conn.execute(insert_sql, rows_insert)
+        if rows_update:
+            _ = conn.execute(update_sql, rows_update)
 
-        update_sql = text(
-            f"""
+
+def update_pages_by_uuid(
+    staged_pages: Sequence[PageRow],
+    schema: str,
+    conn: Connection,
+) -> None:
+    """Update the classification columns of existing pages, matched on page_uuid."""
+    pages_table = f"{schema}.pages"
+    # build a SET clause for all cols except the pk
+    set_clause = ",\n    ".join(
+        f"{c} = :{c}" for c in _PAGE_UPDATE_COLS if c != "page_uuid"
+    )
+    where_changed = " OR ".join(
+        f"NOT ({c} <=> :{c})" for c in _PAGE_UPDATE_COLS if c != "page_uuid"
+    )
+
+    update_sql = text(
+        f"""
         UPDATE {pages_table}
         SET
             {set_clause}
         WHERE page_uuid = :page_uuid
           AND ({where_changed})
         """
-        )
-        rows = [
-            {col: getattr(page, col) for col in operation_cols} for page in staged_pages
-        ]
-        for i in range(0, len(rows), 250):
-            batch = rows[i : i + 250]
-            if not batch:
-                continue
-            _ = conn.execute(update_sql, batch)
-        return
-
-    raise RuntimeError(
-        f"Unknown value provided for 'operation_type': {operation_type}"
     )
-
-
-def upsert_tags(
-    staged_tags: Sequence[TagRow],
-    schema: str,
-    conn: Connection,
-) -> None:
-    """
-    Upserts a batch of TagData objects into the pdx.tagged_outputs table.
-    Args:
-        staged_tags (Sequence): List of TagData or dicts with keys
-            page_uuid, tagged_text, low_count, spans, tokens.
-        conn (Connection): SQLAlchemy connection.
-    """
-    tagged_outputs_table = f"{schema}.tagged_outputs"
-    insert_sql_tags = text(
-        f"""
-        INSERT INTO {tagged_outputs_table} (
-            page_uuid,
-            tagged_text,
-            low_count,
-            spans,
-            tokens,
-            created_date
-        ) VALUES (
-            :page_uuid,
-            :tagged_text,
-            :low_count,
-            :spans,
-            :tokens,
-            DEFAULT
-        )
-        """
-    )
-    update_sql_tags = text(
-        f"""
-        UPDATE {tagged_outputs_table}
-        SET
-            tagged_text = :tagged_text,
-            low_count = :low_count,
-            spans = :spans,
-            tokens = :tokens
-        WHERE page_uuid = :page_uuid
-          AND (
-            NOT (tagged_text <=> :tagged_text)
-            OR NOT (low_count <=> :low_count)
-            OR NOT (spans <=> :spans)
-            OR NOT (tokens <=> :tokens)
-          )
-        """
-    )
-    select_existing_sql = text(
-        f"""
-        SELECT page_uuid
-        FROM {tagged_outputs_table}
-        WHERE page_uuid IN :pids
-        """
-    ).bindparams(bindparam("pids", expanding=True))
-
-    rows_tags: list[dict[str, object]] = [
-        {
-            "page_uuid": tag.page_uuid,
-            "tagged_text": tag.tagged_text,
-            "low_count": tag.low_count,
-            "spans": json.dumps(tag.spans),
-            "tokens": json.dumps(tag.tokens),
-        }
-        for tag in staged_tags
+    rows = [
+        {col: getattr(page, col) for col in _PAGE_UPDATE_COLS} for page in staged_pages
     ]
-
-    # execute in batches of 250
-    for i in range(0, len(rows_tags), 250):
-        batch_tags = rows_tags[i : i + 250]
-        if not batch_tags:
-            continue
-        deduped_batch_by_pid: dict[object, dict[str, object]] = {}
-        for row in batch_tags:
-            deduped_batch_by_pid[row["page_uuid"]] = row
-        batch_tags = list(deduped_batch_by_pid.values())
-        page_uuids = [str(row["page_uuid"]) for row in batch_tags]
-        existing_page_uuids = set(
-            conn.execute(select_existing_sql, {"pids": page_uuids}).scalars().all()
-        )
-        rows_insert = [
-            row for row in batch_tags if row["page_uuid"] not in existing_page_uuids
-        ]
-        rows_update = [
-            row for row in batch_tags if row["page_uuid"] in existing_page_uuids
-        ]
-        if rows_insert:
-            _ = conn.execute(insert_sql_tags, rows_insert)
-        if rows_update:
-            _ = conn.execute(update_sql_tags, rows_update)
+    for batch in _batches(rows):
+        _ = conn.execute(update_sql, batch)
 
 
 def insert_new_tags(
@@ -534,10 +410,7 @@ def insert_new_tags(
         for tag in staged_tags
     ]
 
-    for i in range(0, len(rows_tags), 250):
-        batch_tags = rows_tags[i : i + 250]
-        if not batch_tags:
-            continue
+    for batch_tags in _batches(rows_tags):
         deduped_batch_by_pid: dict[object, dict[str, object]] = {}
         for row in batch_tags:
             deduped_batch_by_pid[row["page_uuid"]] = row
@@ -550,7 +423,7 @@ def upsert_xml(
     conn: Connection,
 ) -> None:
     """
-    Upserts a batch of XML objects into the pdx.xml table.
+    Upserts a batch of XML objects into the xml table of `schema`.
     
     Uses the version provided in staged_xml (no auto-increment).
     Only the xml_asset should create new versions; taxonomy and other
@@ -589,9 +462,8 @@ def upsert_xml(
             }
         )
 
-    for i in range(0, len(rows_xmls), 250):
-        batch_tags = rows_xmls[i : i + 250]
-        _ = conn.execute(upsert_sql_xml, batch_tags)
+    for batch in _batches(rows_xmls):
+        _ = conn.execute(upsert_sql_xml, batch)
 
 
 def upsert_sections(
@@ -600,7 +472,7 @@ def upsert_sections(
     conn: Connection,
 ) -> None:
     """
-    Upsert section rows into pdx.sections.
+    Upsert section rows into the sections table of `schema`.
 
     Each item in staged_sections must be a dict with keys:
       agreement_uuid, section_uuid, article_title, article_title_normed,
@@ -645,8 +517,7 @@ def upsert_sections(
     )
 
     rows: list[Mapping[str, object]] = list(staged_sections)
-    for i in range(0, len(rows), 250):
-        batch = rows[i : i + 250]
+    for batch in _batches(rows):
         _ = conn.execute(upsert_sql, batch)
 
 
@@ -708,111 +579,3 @@ def delete_stale_sections(
         _ = conn.execute(delete_clauses_sql, p)
         deleted += int(conn.execute(delete_sections_sql, p).rowcount or 0)
     return deleted
-
-
-def replace_module_clauses(
-    staged_clauses: Sequence[Mapping[str, object]],
-    *,
-    agreement_uuids: Sequence[str],
-    module: str,
-    schema: str,
-    conn: Connection,
-) -> None:
-    if not agreement_uuids:
-        return
-
-    clauses_table = f"{schema}.clauses"
-    assignments_table = f"{schema}.tax_clause_assignments"
-    delete_assignments_sql = text(
-        f"""
-        DELETE a
-        FROM {assignments_table} a
-        JOIN {clauses_table} c
-          ON c.clause_uuid = a.clause_uuid
-        WHERE c.agreement_uuid IN :agreement_uuids
-          AND c.module = :module
-        """
-    ).bindparams(bindparam("agreement_uuids", expanding=True))
-    delete_clauses_sql = text(
-        f"""
-        DELETE FROM {clauses_table}
-        WHERE agreement_uuid IN :agreement_uuids
-          AND module = :module
-        """
-    ).bindparams(bindparam("agreement_uuids", expanding=True))
-    insert_sql = text(
-        f"""
-        INSERT INTO {clauses_table} (
-            clause_uuid,
-            agreement_uuid,
-            section_uuid,
-            xml_version,
-            module,
-            clause_order,
-            anchor_label,
-            start_char,
-            end_char,
-            clause_text,
-            source_method,
-            context_type
-        ) VALUES (
-            :clause_uuid,
-            :agreement_uuid,
-            :section_uuid,
-            :xml_version,
-            :module,
-            :clause_order,
-            :anchor_label,
-            :start_char,
-            :end_char,
-            :clause_text,
-            :source_method,
-            :context_type
-        )
-        """
-    )
-
-    params = {"agreement_uuids": tuple(agreement_uuids), "module": module}
-    _ = conn.execute(delete_assignments_sql, params)
-    _ = conn.execute(delete_clauses_sql, params)
-
-    rows: list[Mapping[str, object]] = list(staged_clauses)
-    for i in range(0, len(rows), 250):
-        batch = rows[i : i + 250]
-        if batch:
-            _ = conn.execute(insert_sql, batch)
-
-
-def upsert_tax_clause_assignments(
-    staged_assignments: Sequence[Mapping[str, object]],
-    *,
-    schema: str,
-    conn: Connection,
-) -> None:
-    assignments_table = f"{schema}.tax_clause_assignments"
-    upsert_sql = text(
-        f"""
-        INSERT INTO {assignments_table} (
-            clause_uuid,
-            standard_id,
-            is_gold_label,
-            model_name,
-            assigned_at
-        ) VALUES (
-            :clause_uuid,
-            :standard_id,
-            :is_gold_label,
-            :model_name,
-            UTC_TIMESTAMP()
-        )
-        ON DUPLICATE KEY UPDATE
-            is_gold_label = VALUES(is_gold_label),
-            model_name = VALUES(model_name),
-            assigned_at = UTC_TIMESTAMP()
-        """
-    )
-    rows: list[Mapping[str, object]] = list(staged_assignments)
-    for i in range(0, len(rows), 250):
-        batch = rows[i : i + 250]
-        if batch:
-            _ = conn.execute(upsert_sql, batch)

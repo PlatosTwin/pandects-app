@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BadgeCheck } from "lucide-react";
+import { BadgeCheck, ChevronDown } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { sourceMatches } from "@/lib/normalized-matches";
+import type { SavedSpan } from "./saved-passages";
 import { Highlight } from "./Highlight";
 
-/** "Target ← Acquirer", with the relationship spelled out for screen readers. */
+/** "Target ← Acquirer", with the party role spelled out for screen readers. */
 export function Parties({ target, acquirer }: { target?: string | null; acquirer?: string | null }) {
   const t = target?.trim() || "Unknown target";
   const a = acquirer?.trim() || "Unknown acquirer";
   return (
-    <span className="min-w-0 max-w-full truncate" title={`${t}, acquired by ${a}`}>
+    <span className="min-w-0 max-w-full wrap-anywhere" title={`${t}, Acquirer: ${a}`}>
       <span className="font-medium text-foreground">{t}</span>
-      <span aria-hidden="true"> ← </span>
-      <span className="sr-only">, acquired by </span>
+      <span aria-hidden="true"> ←</span>
+      <span className="sr-only">, Acquirer:</span>{" "}
       <span>{a}</span>
     </span>
   );
@@ -49,22 +51,19 @@ export function VerifiedBadge() {
   );
 }
 
-/**
- * Where to start a collapsed preview so the first keyword match is visible:
- * the paragraph holding the match, or a nearby sentence start when the match
- * sits deep in a long paragraph. 0 when the match is already near the top.
- */
-export function previewStart(text: string, pattern: RegExp | null | undefined, lead = 320): number {
+/** Keep a little context before the first hit without cutting through a word. */
+export function previewStart(text: string, pattern: RegExp | null | undefined, lead = 72): number {
   if (!pattern) return 0;
-  const re = new RegExp(pattern.source, pattern.flags.replace("g", ""));
-  const index = text.search(re);
-  if (index < lead) return 0;
-  const paragraph = text.lastIndexOf("\n", index);
-  const paragraphStart = paragraph < 0 ? 0 : paragraph + 1;
-  if (index - paragraphStart < lead) return paragraphStart;
-  const window = text.slice(index - 200, index);
-  const sentence = window.search(/[.;:]\s+[^.;:]*$/);
-  return sentence >= 0 ? index - 200 + sentence + 2 : index - 120;
+  const index = sourceMatches(text, pattern).next().value?.index ?? -1;
+  if (index <= lead) return 0;
+  const start = index - lead;
+  const prefix = text.slice(start, index);
+  const paragraph = prefix.lastIndexOf("\n");
+  if (paragraph >= 0) return start + paragraph + 1;
+  const sentence = prefix.search(/[.;:]\s+[^.;:]*$/);
+  if (sentence >= 0) return start + sentence + 1;
+  const space = prefix.search(/\s/);
+  return space < 0 ? index : start + space + 1;
 }
 
 /**
@@ -74,53 +73,72 @@ export function previewStart(text: string, pattern: RegExp | null | undefined, l
 export function ClampedText({
   text,
   pattern,
+  saved,
+  expansionKey,
+  initialExpanded,
   lines = 6,
   moreLabel = "Show full section",
   className,
 }: {
   text: string;
   pattern?: RegExp | null;
+  saved?: readonly SavedSpan[];
+  expansionKey?: string;
+  initialExpanded?: boolean;
   lines?: 3 | 4 | 6;
   moreLabel?: string;
   className?: string;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(initialExpanded ?? false);
   const [overflowing, setOverflowing] = useState(false);
 
   useEffect(() => {
     const node = ref.current;
-    if (!node || typeof ResizeObserver === "undefined") return;
+    if (!node || typeof ResizeObserver === "undefined" || expanded) return;
+    const hit = node.querySelector("mark");
     const observer = new ResizeObserver(() => {
+      if (hit) {
+        // Keep the ellipsis off the last word, even in compact mode or at high zoom.
+        const bottom = hit.getBoundingClientRect().bottom - node.getBoundingClientRect().top;
+        const lineHeight = parseFloat(getComputedStyle(node).lineHeight);
+        const throughHit = Math.ceil(bottom / lineHeight) + 1;
+        node.style.webkitLineClamp = String(Math.max(lines, throughHit));
+      }
       setOverflowing(node.scrollHeight > node.clientHeight + 1);
     });
     observer.observe(node);
-    return () => observer.disconnect();
-  }, [text, lines]);
+    return () => {
+      observer.disconnect();
+      node.style.webkitLineClamp = "";
+    };
+  }, [text, pattern, lines, expanded, saved]);
 
   const clampClass = lines === 3 ? "line-clamp-3" : lines === 4 ? "line-clamp-4" : "line-clamp-6";
-  // Collapsed, start at the first keyword match (with a leading ellipsis).
-  const start = expanded ? 0 : previewStart(text, pattern);
-  const shown = start > 0 ? `… ${text.slice(start).trimStart()}` : text;
+  const start = expanded ? 0 : previewStart(text, pattern, lines === 3 ? 36 : 72);
+  const shown = start > 0 ? text.slice(start).trimStart() : text;
   return (
     <div className={className}>
       <div
         ref={ref}
         className={cn(
-          "whitespace-pre-line text-sm leading-relaxed text-foreground/90",
+          "whitespace-pre-line wrap-anywhere text-sm leading-relaxed text-foreground",
           !expanded && clampClass,
         )}
       >
-        <Highlight text={shown} pattern={pattern ?? null} />
+        {start > 0 && "… "}
+        <Highlight text={shown} pattern={pattern ?? null} saved={saved} offset={text.length - shown.length} />
       </div>
       {overflowing || expanded || start > 0 ? (
         <button
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
           aria-expanded={expanded}
-          className="mt-1 text-sm font-medium text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          data-expanded-result={expanded ? expansionKey : undefined}
+          className="mt-1 inline-flex min-h-8 items-center gap-1 text-sm font-medium text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           {expanded ? "Show less" : moreLabel}
+          <ChevronDown className={cn("size-3.5", expanded && "rotate-180")} aria-hidden="true" />
         </button>
       ) : null}
     </div>

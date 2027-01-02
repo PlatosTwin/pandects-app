@@ -13,7 +13,9 @@ describe("dump timestamps", () => {
   });
 
   it("orders latest first, then newest first, unknown formats last", () => {
-    const dump = (timestamp: string) => ({ timestamp }) as DumpInfo;
+    const dump = (timestamp: string): DumpInfo => ({
+      timestamp, sql: "/dump.sql.gz", manifest: "/manifest.json", sha256_url: "/sum",
+    });
     const { dumps } = organizeDumps([
       dump("public_2026-08-01_10-00-00"),
       dump("odd"),

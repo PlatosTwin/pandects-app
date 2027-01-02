@@ -1,0 +1,109 @@
+{
+  "schema_version": 2,
+  "agreement_uuid": "283d6182-6b97-5290-945d-9bb707b58342",
+  "structure_type": "stock_purchase",
+  "features": [],
+  "summary": "Purchaser buys from the Seller all of the Company Shares, which are 100% of the issued and outstanding common stock of the Company, for cash in the Share Purchase. After the Closing, Purchaser holds all of the Company Common Stock.",
+  "entities": [
+    {
+      "id": "seller",
+      "name": "The AssuredPartners Group LP",
+      "term": "Seller",
+      "role": "seller",
+      "entity_type": "limited_partnership",
+      "jurisdiction": "Delaware",
+      "note": null,
+      "formed_in": null,
+      "ceases_in": "share_purchase"
+    },
+    {
+      "id": "purchaser",
+      "name": "Arthur J. Gallagher & Co.",
+      "term": "Purchaser",
+      "role": "acquirer",
+      "entity_type": "corporation",
+      "jurisdiction": "Delaware",
+      "note": null,
+      "formed_in": null,
+      "ceases_in": null
+    },
+    {
+      "id": "company",
+      "name": "Dolphin TopCo, Inc.",
+      "term": "Company",
+      "role": "target",
+      "entity_type": "corporation",
+      "jurisdiction": "Delaware",
+      "note": null,
+      "formed_in": null,
+      "ceases_in": null
+    }
+  ],
+  "steps": [
+    {
+      "id": "share_purchase",
+      "order": 1,
+      "title": "The Share Purchase",
+      "description": "At the Closing, the Seller sells, conveys, assigns and transfers the Company Shares to Purchaser, free and clear of all Encumbrances. Purchaser pays the Seller the Estimated Purchase Price minus the Escrow Amount and deposits the Escrow Amount with the Escrow Agent. At the same time, Purchaser pays the Company Transaction Expenses and causes the Closing Date Repayment Amount to be paid on behalf of the Company and its Subsidiaries.",
+      "timing": "Closing",
+      "sections": [
+        "6e240771-010d-5966-aca6-b53762118e42",
+        "325a483c-e5c3-54f8-9e09-7c48871faa0a",
+        "0e475379-8f20-5376-957a-146813bb61a2",
+        "a6e5246f-daec-5394-b97a-bc947eea76d1",
+        "69c1d8ce-08ea-5c8b-a2ab-9fea24bf1be8",
+        "f4faebc4-cc1c-5c20-8510-d648db6a18c7"
+      ]
+    }
+  ],
+  "ownership": [
+    {
+      "parent": "seller",
+      "child": "company",
+      "label": "100% of Company Common Stock",
+      "from_step": null,
+      "until_step": "share_purchase"
+    },
+    {
+      "parent": "purchaser",
+      "child": "company",
+      "label": "100% of Company Common Stock",
+      "from_step": "share_purchase",
+      "until_step": null
+    }
+  ],
+  "actions": [
+    {
+      "step": "share_purchase",
+      "kind": "share_transfer",
+      "from": "seller",
+      "to": "purchaser",
+      "label": "The Seller sells the Company Shares to Purchaser (the Share Purchase)",
+      "survivor_term": null
+    }
+  ],
+  "consideration": [
+    {
+      "step": "share_purchase",
+      "kind": "cash",
+      "from": "purchaser",
+      "to": "seller",
+      "label": "Estimated Purchase Price (from a Base Purchase Price of $13,450,000,000) minus the Escrow Amount, in cash"
+    }
+  ],
+  "notes": [
+    "The Estimated Purchase Price adjusts the Base Purchase Price for Estimated Indebtedness, Estimated Company Transaction Expenses, Estimated Cash, Working Capital and the Permitted Acquisition Amount. It is trued up after the Closing under Section 3.5.",
+    "The Escrow Amount, which includes the $35,000,000 Adjustment Escrow Amount, is deposited with the Escrow Agent.",
+    "The Closing Date Repayment Amount includes the repayment of the Credit Documents, the Existing Notes Redemption Amount and the Preferred Shares Redemption Amount.",
+    "The Seller must effect a Pre-Closing Reorganization under Schedule 7.25 before the Closing, and its completion is a condition to Purchaser's obligations."
+  ],
+  "uncertainty": [
+    "The Pre-Closing Reorganization is described only in Schedule 7.25, which is not in the text. Its effect on the structure below the Company is not known.",
+    "The Company also has Preferred Shares, owned as set forth in the Company Disclosure Schedule. The text provides for a Preferred Shares Redemption Amount but the packet does not show the redemption terms, so the chart does not draw the Preferred Shares holders."
+  ],
+  "provenance": {
+    "generator": "claude-code-subagent",
+    "brief_version": "2026-12-12",
+    "generated_at": "2026-12-13"
+  }
+}

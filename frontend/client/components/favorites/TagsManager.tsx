@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Pencil, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import { Input } from "@/components/ui/input";
 import {
   Popover,
@@ -13,7 +15,12 @@ import { ColorPicker } from "@/components/favorites/ColorPicker";
 import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog";
 import { TagPill } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
+import { CatalogStatus } from "./CatalogStatus";
+import { refreshSavedIfGone } from "./refresh-saved";
+import { restoreFocus } from "@/lib/restore-focus";
+import { changedLabel, isNameSubmitKey, MAX_TAG_NAME_LENGTH } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/api/client";
 import { type FavoriteTag, type TagColor } from "@/lib/favorites-api";
 
 export function TagsManager({
@@ -24,9 +31,10 @@ export function TagsManager({
   onTagDeleted: (tagId: string) => void;
 }) {
   const { toast } = useToast();
-  const { tags, ensureTagsLoaded, updateTag, removeTag } = useFavorites();
+  const client = useQueryClient();
+  const { tags, tagCatalog, ensureTagsLoaded, updateTag, removeTag } = useFavorites();
   const [open, setOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingTag, setEditingTag] = useState<FavoriteTag | null>(null);
   const [draftName, setDraftName] = useState("");
   const [draftColor, setDraftColor] = useState<TagColor>("blue");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -38,28 +46,34 @@ export function TagsManager({
     ensureTagsLoaded();
   }, [ensureTagsLoaded]);
 
+  const trigger = useRef<HTMLButtonElement>(null);
+
   const beginEdit = (tag: FavoriteTag) => {
-    setEditingId(tag.id);
+    setEditingTag(tag);
     setDraftName(tag.name);
     setDraftColor(tag.color);
   };
 
   const cancelEdit = () => {
-    setEditingId(null);
+    if (editingTag) restoreFocus(() => document.getElementById(`edit-${editingTag.id}`));
+    setEditingTag(null);
     setDraftName("");
     setDraftColor("blue");
   };
 
-  const handleSave = async (tag: FavoriteTag) => {
+  const handleSave = async () => {
     const name = draftName.trim();
-    if (!name) return;
-    setBusyId(tag.id);
+    if (!name || !editingTag) return;
+    const patch = changedLabel(editingTag, { name, color: draftColor });
+    if (!Object.keys(patch).length) return cancelEdit();
+    setBusyId(editingTag.id);
     try {
-      const updated = await updateTag(tag.id, { name, color: draftColor });
+      const updated = await updateTag(editingTag.id, patch);
       onTagUpdated(updated);
       cancelEdit();
-    } catch {
-      toast({ title: "Couldn't update tag", variant: "destructive" });
+    } catch (error) {
+      refreshSavedIfGone(client, error);
+      toast({ title: "Couldn't update tag", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setBusyId(null);
     }
@@ -72,10 +86,11 @@ export function TagsManager({
     try {
       await removeTag(tag.id);
       onTagDeleted(tag.id);
-      if (editingId === tag.id) cancelEdit();
+      if (editingTag?.id === tag.id) cancelEdit();
       setTagPendingDelete(null);
-    } catch {
-      toast({ title: "Couldn't delete tag", variant: "destructive" });
+    } catch (error) {
+      refreshSavedIfGone(client, error);
+      toast({ title: "Couldn't delete tag", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setBusyId(null);
     }
@@ -85,15 +100,18 @@ export function TagsManager({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
+          ref={trigger}
           type="button"
-          className="grid min-h-12 w-full grid-cols-[1fr_auto] items-center gap-2 rounded-lg border border-border bg-background/80 px-3 py-2 text-left shadow-raised transition-colors hover:bg-background focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          className="grid min-h-12 w-full grid-cols-[1fr_auto] items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[state=open]:bg-muted"
           aria-label={open ? "Close tag manager" : "Open tag manager"}
         >
-          <span className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          <span className="flex items-center gap-1.5 text-sm font-medium text-foreground">
             Tags
-            <Badge variant="muted" className="px-1.5 text-[10px]">
-              {tags.length}
-            </Badge>
+            {(tags.length > 0 || tagCatalog.status === "success") && (
+              <Badge variant="muted" className="px-1.5 text-xs tabular-nums">
+                {tags.length}
+              </Badge>
+            )}
           </span>
           <span className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground">
             <ChevronDown
@@ -108,15 +126,14 @@ export function TagsManager({
         align="start"
         sideOffset={8}
         aria-label="Manage tags"
-        className="w-[min(calc(100vw-2rem),42rem)] p-0"
+        className="max-h-[var(--radix-popover-content-available-height)] w-[min(calc(100vw-2rem),42rem)] overflow-y-auto p-0"
       >
         <div className="p-3">
-          {tags.length === 0 ? (
-            <div className="text-sm text-muted-foreground">No tags yet.</div>
-          ) : (
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <CatalogStatus name="tags" empty="No tags yet." />
+          {tags.length > 0 && (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {tags.map((tag) => {
-                const editing = editingId === tag.id;
+                const editing = editingTag?.id === tag.id;
                 const busy = busyId === tag.id;
                 return (
                   <div
@@ -128,14 +145,15 @@ export function TagsManager({
                         <Input
                           aria-label={`Tag name for ${tag.name}`}
                           value={draftName}
+                          maxLength={MAX_TAG_NAME_LENGTH}
                           onChange={(e) => setDraftName(e.target.value)}
                           onKeyDown={(e) => {
-                            if (e.key === "Enter" && !busy) {
+                            if (isNameSubmitKey(e) && !busy) {
                               e.preventDefault();
-                              void handleSave(tag);
+                              void handleSave();
                             }
                           }}
-                          className="h-11 text-sm sm:h-8"
+                          className="h-11 sm:h-8"
                           autoFocus
                         />
                         <div className="flex flex-wrap gap-1.5">
@@ -155,15 +173,15 @@ export function TagsManager({
                           >
                             Cancel
                           </Button>
-                          <Button
+                          <FocusableButton
                             type="button"
                             size="sm"
                             className="h-11 px-3 text-xs sm:h-7 sm:px-2"
-                            onClick={() => void handleSave(tag)}
-                            disabled={busy || !draftName.trim()}
+                            onClick={() => void handleSave()}
+                            inactive={busy || !draftName.trim()}
                           >
                             {busy ? "Saving..." : "Save"}
-                          </Button>
+                          </FocusableButton>
                         </div>
                       </div>
                     ) : (
@@ -175,6 +193,7 @@ export function TagsManager({
                             variant="ghost"
                             size="icon"
                             className="h-11 w-11 sm:h-7 sm:w-7"
+                            id={`edit-${tag.id}`}
                             aria-label={`Edit tag ${tag.name}`}
                             title={`Edit tag ${tag.name}`}
                             onClick={() => beginEdit(tag)}
@@ -218,6 +237,7 @@ export function TagsManager({
         confirmLabel="Delete tag"
         pending={busyId !== null}
         onConfirm={() => void handleConfirmDelete()}
+        returnFocus={() => trigger.current}
       />
     </Popover>
   );

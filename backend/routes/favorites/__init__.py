@@ -1,4 +1,4 @@
-"""Favorites + projects routes (Phase A).
+"""Favorites + projects routes.
 
 Surfaces /v1/me/favorites and /v1/me/favorite-projects. All endpoints
 require an authenticated, verified user via cookie or bearer session.
@@ -17,7 +17,7 @@ from typing import TypeVar, cast
 from flask import Blueprint, Flask, Response, abort, jsonify, make_response, request
 from sqlalchemy.exc import SQLAlchemyError
 
-from backend.routes.deps import UserLikeProtocol
+from backend.core.deps import UserLikeProtocol
 from backend.schemas.favorites import (
     ITEM_TYPES,
     TAG_COLORS,
@@ -38,7 +38,7 @@ from backend.schemas.favorites import (
     TagUpdateSchema,
 )
 from backend.services import favorites_service as svc
-from backend.services.favorites_service import FavoritesDeps, FavoritesError
+from backend.services.favorites_service import FavoritesDeps, FavoritesError, NoteConflictError
 
 __all__ = ["FavoritesDeps", "register_favorites_routes"]
 
@@ -74,6 +74,10 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
         user, ctx = deps._require_verified_user()
         if ctx.tier != "user":
             abort(403, description="Favorites require a signed-in user session.")
+        # The request schemas check the body. PostgreSQL cannot look up a NUL either.
+        url_values = [*(request.view_args or {}).values(), *request.args.values()]
+        if any("\x00" in str(value) for value in url_values):
+            abort(400, description="Invalid text.")
         return user
 
     def _run(operation: Callable[[], T], *, unavailable: str = _UNAVAILABLE_MESSAGE) -> T:
@@ -135,6 +139,9 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
         item_type = request.args.get("item_type")
         if item_type is not None and item_type not in ITEM_TYPES:
             abort(400, description="Invalid item_type filter.")
+        excerpt_agreement_uuid = request.args.get("excerpt_agreement_uuid")
+        if excerpt_agreement_uuid is not None and (item_type != "excerpt" or not excerpt_agreement_uuid):
+            abort(400, description="An excerpt agreement filter requires item_type=excerpt and an agreement ID.")
         project_id = request.args.get("project_id")
         tag_ids = _csv_arg("tag_ids")
         favorites = _run(
@@ -142,6 +149,7 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
                 deps,
                 user_id=user.id,
                 item_type=item_type,
+                excerpt_agreement_uuid=excerpt_agreement_uuid,
                 project_id=project_id,
                 tag_ids=tag_ids,
             )
@@ -246,9 +254,19 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
     def update_favorite(favorite_id: str):
         user = _favorites_user()
         data = deps._load_json(FavoriteUpdateSchema())
-        fav = _run(
-            lambda: svc.update_favorite(deps, user_id=user.id, favorite_id=favorite_id, data=data)
-        )
+        try:
+            fav = _run(
+                lambda: svc.update_favorite(deps, user_id=user.id, favorite_id=favorite_id, data=data)
+            )
+        except NoteConflictError as exc:
+            return _no_store(
+                {
+                    "error": "note_conflict",
+                    "message": str(exc),
+                    "favorite": svc.favorite_payloads(deps, [exc.favorite])[0],
+                },
+                status=409,
+            )
         return _no_store({"favorite": svc.favorite_payloads(deps, [fav])[0]})
 
     @favorites_blp.route("/favorites/bulk-move", methods=["POST"])

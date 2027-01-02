@@ -1,6 +1,7 @@
-import { FactCard } from "@/components/FactCard";
-import { PageShell } from "@/components/PageShell";
-import { SectionHeader } from "@/components/SectionHeader";
+import { ActionLink } from "@/components/ActionLink";
+import { GITHUB_URL } from "@/components/navigation-links";
+import { PageHeader } from "@/components/PageHeader";
+import { SplitIntro } from "@/components/SplitIntro";
 import { trackEvent } from "@/lib/analytics";
 import { useEffect, useRef } from "react";
 import { Bug, GitPullRequest, MessageSquare } from "lucide-react";
@@ -18,43 +19,35 @@ export default function Feedback() {
   }, []);
 
   return (
-    <PageShell layout="docs" title="Feedback">
-      <section
-        id="channels"
-        className="scroll-mt-24"
-        aria-labelledby="channels-heading"
-      >
-        <SectionHeader title="Channels" id="channels-heading" />
-
-        <p className="prose-copy mt-4">
-          Questions, bug reports, and feature requests are welcome. Choose the
-          path that matches the shape of the feedback.
-        </p>
-
-        <div className="mt-6 grid gap-3 sm:grid-cols-3">
-          <FactCard
-            icon={MessageSquare}
-            eyebrow="Feedback"
-            title="Use the form"
-            description="Best for quick notes, questions, and product suggestions."
-            href={generalFeedbackUrl}
-          />
-          <FactCard
-            icon={Bug}
-            eyebrow="GitHub"
-            title="Open an issue"
-            description="Best for reproducible bugs and scoped feature requests."
-            href="https://github.com/PlatosTwin/pandects-app/issues"
-          />
-          <FactCard
-            icon={GitPullRequest}
-            eyebrow="Contributions"
-            title="Open a PR"
-            description="Best when the fix or improvement is already in code."
-            href="https://github.com/PlatosTwin/pandects-app/compare"
-          />
-        </div>
-      </section>
-    </PageShell>
+    <SplitIntro standalone>
+      <div>
+        <PageHeader
+          title="Feedback"
+          titleId="channels-heading"
+          className="mb-0 sm:mb-0"
+          description="If you spot an error in the data, include the agreement link and the section or field we should check."
+        />
+      </div>
+      <nav id="channels" className="scroll-mt-24" aria-label="Feedback channels">
+        <ActionLink
+          icon={MessageSquare}
+          title="Send feedback"
+          description="Ask a question or suggest a correction"
+          href={generalFeedbackUrl}
+        />
+        <ActionLink
+          icon={Bug}
+          title="Open an issue"
+          description="Report a bug or request a feature on GitHub"
+          href={`${GITHUB_URL}/issues`}
+        />
+        <ActionLink
+          icon={GitPullRequest}
+          title="Contribute code"
+          description="Read the contribution guide on GitHub"
+          href={`${GITHUB_URL}/blob/main/CONTRIBUTING.md`}
+        />
+      </nav>
+    </SplitIntro>
   );
 }

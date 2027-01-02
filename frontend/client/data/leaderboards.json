@@ -1,0 +1,175 @@
+{
+  "sha256": "c6bb780060dce0ce4c6564ced53f1672fcd27480626c6b7276db1d1051f5088e",
+  "buy_side": {
+    "years": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022
+    ],
+    "top_by_count": [
+      {
+        "counsel": "Kirkland & Ellis",
+        "deal_count": 542,
+        "total_transaction_value": 1464040874843.61
+      },
+      {
+        "counsel": "Latham & Watkins",
+        "deal_count": 464,
+        "total_transaction_value": 1253768379700.59
+      },
+      {
+        "counsel": "Skadden, Arps, Slate, Meagher & Flom",
+        "deal_count": 457,
+        "total_transaction_value": 1361118717103.2
+      },
+      {
+        "counsel": "Wachtell, Lipton, Rosen & Katz",
+        "deal_count": 399,
+        "total_transaction_value": 2311339235475.95
+      },
+      {
+        "counsel": "Simpson Thacher & Bartlett",
+        "deal_count": 326,
+        "total_transaction_value": 1288604308138.12
+      },
+      {
+        "counsel": "Sullivan & Cromwell",
+        "deal_count": 272,
+        "total_transaction_value": 1292306242413.4
+      },
+      {
+        "counsel": "Gibson, Dunn & Crutcher",
+        "deal_count": 245,
+        "total_transaction_value": 356998680487
+      },
+      {
+        "counsel": "Weil, Gotshal & Manges",
+        "deal_count": 242,
+        "total_transaction_value": 671195502566.79
+      },
+      {
+        "counsel": "Davis Polk & Wardwell",
+        "deal_count": 229,
+        "total_transaction_value": 994485447490.23
+      },
+      {
+        "counsel": "Sidley Austin",
+        "deal_count": 215,
+        "total_transaction_value": 343129593265.49
+      },
+      {
+        "counsel": "Wilson Sonsini Goodrich & Rosati",
+        "deal_count": 191,
+        "total_transaction_value": 292968875470.4
+      },
+      {
+        "counsel": "Paul, Weiss, Rifkind, Wharton & Garrison",
+        "deal_count": 188,
+        "total_transaction_value": 710226114838.25
+      },
+      {
+        "counsel": "Jones Day",
+        "deal_count": 188,
+        "total_transaction_value": 407940780839.39
+      },
+      {
+        "counsel": "Cravath, Swaine & Moore",
+        "deal_count": 186,
+        "total_transaction_value": 908607630040.28
+      },
+      {
+        "counsel": "Goodwin Procter",
+        "deal_count": 179,
+        "total_transaction_value": 163976160649.02
+      }
+    ]
+  },
+  "sell_side": {
+    "years": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022
+    ],
+    "top_by_count": [
+      {
+        "counsel": "Latham & Watkins",
+        "deal_count": 552,
+        "total_transaction_value": 1191310774779
+      },
+      {
+        "counsel": "Skadden, Arps, Slate, Meagher & Flom",
+        "deal_count": 503,
+        "total_transaction_value": 2138518778952.65
+      },
+      {
+        "counsel": "Kirkland & Ellis",
+        "deal_count": 439,
+        "total_transaction_value": 919179844095.48
+      },
+      {
+        "counsel": "Wachtell, Lipton, Rosen & Katz",
+        "deal_count": 390,
+        "total_transaction_value": 2922073205494.35
+      },
+      {
+        "counsel": "Goodwin Procter",
+        "deal_count": 278,
+        "total_transaction_value": 411948930168.81
+      },
+      {
+        "counsel": "Wilson Sonsini Goodrich & Rosati",
+        "deal_count": 262,
+        "total_transaction_value": 506543800058.67
+      },
+      {
+        "counsel": "Cooley",
+        "deal_count": 261,
+        "total_transaction_value": 293078031278.61
+      },
+      {
+        "counsel": "Simpson Thacher & Bartlett",
+        "deal_count": 229,
+        "total_transaction_value": 926213491905.74
+      },
+      {
+        "counsel": "Gibson, Dunn & Crutcher",
+        "deal_count": 212,
+        "total_transaction_value": 447458684409.21
+      },
+      {
+        "counsel": "Sullivan & Cromwell",
+        "deal_count": 208,
+        "total_transaction_value": 1013700420457.17
+      },
+      {
+        "counsel": "Davis Polk & Wardwell",
+        "deal_count": 208,
+        "total_transaction_value": 825636281490.94
+      },
+      {
+        "counsel": "Sidley Austin",
+        "deal_count": 195,
+        "total_transaction_value": 428481780496.69
+      },
+      {
+        "counsel": "Weil, Gotshal & Manges",
+        "deal_count": 193,
+        "total_transaction_value": 449231671713
+      },
+      {
+        "counsel": "Vinson & Elkins",
+        "deal_count": 183,
+        "total_transaction_value": 374385368596.28
+      },
+      {
+        "counsel": "Cravath, Swaine & Moore",
+        "deal_count": 181,
+        "total_transaction_value": 922001483991.78
+      }
+    ]
+  }
+}

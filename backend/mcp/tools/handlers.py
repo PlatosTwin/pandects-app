@@ -1,54 +1,67 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import time
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from threading import Lock
 from typing import Any, cast
 
 from flask import abort
-from marshmallow import Schema, fields as ma_fields, validate
-from sqlalchemy import asc, desc, func, or_, text
+from sqlalchemy import asc, desc, func, or_
 
 from backend.auth.mcp_runtime import McpPrincipal
 from backend.extensions import db
-from backend.filtering import agreement_filter_predicates, agreement_is_public_eligible_expr
+from backend.services.filtering import (
+    AGREEMENT_LIST_FILTER_FIELDS,
+    INDUSTRY_FILTER_FIELDS,
+    agreement_filter_predicates,
+    agreement_is_public_eligible_expr,
+    is_filing_year_query,
+)
 from backend.mcp.tools.args_schemas import (
     McpAgreementArgsSchema,
     McpAgreementTaxClausesArgsSchema,
     McpAgreementTrendsArgsSchema,
     McpBatchAgreementSectionsArgsSchema,
     McpBatchAgreementsArgsSchema,
+    McpBatchSectionSnippetsArgsSchema,
+    McpBatchSectionsArgsSchema,
+    McpCounselCatalogArgsSchema,
     McpFilterOptionsArgsSchema,
     McpListAgreementSectionsArgsSchema,
-    McpListAgreementsExtraArgsSchema,
-    McpSearchAgreementsExtraArgsSchema,
-    McpSearchAgreementsFieldsArgsSchema,
     McpSectionArgsSchema,
+    McpSectionSnippetArgsSchema,
     McpSectionsArgsSchema,
     McpSectionTaxClausesArgsSchema,
     McpSubmitFeedbackArgsSchema,
+    McpSuggestClauseFamiliesArgsSchema,
+    list_agreements_args_schema,
+    search_agreements_args_schema,
 )
 from backend.mcp.tools.constants import (
+    _FILTER_OPTION_PARAMETERS,
     _FILTER_OPTIONS_FIELDS,
+    _FILTER_OPTIONS_NAME_FIELDS,
     _TRANSACTION_PRICE_BUCKET_OPTIONS,
+    _TRENDS_SECTIONS_ALL,
     _TRENDS_SECTIONS_DEFAULT,
 )
-from backend.mcp.tools.dispatch import McpToolResult, _require_scope, _validate_payload
+from backend.mcp.tools.dispatch import McpMissingScopeError, McpToolResult, _require_scope, _validate_payload
 from backend.mcp.tools.schema_utils import (
     _filter_option_metadata,
-    _merge_schema_instances,
-    _schema_from_fields,
 )
 from backend.mcp.tools.shared import (
+    _BROADER_LABEL_NOTE,
     _abort_invalid_argument,
     _agreement_filter_interpretation,
     _agreement_trends_payload,
     _agreements_summary_payload,
     _build_taxonomy_tree,
     _count_metadata_payload,
-    _counsel_names_by_agreement,
+    _attach_counsel,
+    _attach_pandects_urls,
     _counsel_payload,
     _decode_list_agreements_cursor,
     _decorate_industry_labels,
@@ -59,140 +72,278 @@ from backend.mcp.tools.shared import (
     _json_compatible_value,
     _keyset_order_by,
     _keyset_pagination_filter,
-    _naics_label_map,
     _naics_payload,
     _normalized_page,
     _normalized_page_size,
+    _pandects_url,
     _project_result_fields,
     _ranked_taxonomy_matches,
     _taxonomy_coverage,
+    company_query_note,
+    cursor_filters_digest,
+    empty_range_notes,
+    replaced_taxonomy_id_note,
+    unrecognized_standard_ids_note,
 )
 from backend.models import McpFeedback
-from backend.models.main_db import XML_LATEST_OK_SQL
 from backend.routes.deps import AgreementsDeps, ReferenceDataDeps, SectionsServiceDeps
 from backend.schemas.public_api import (
-    AgreementArgsPayload,
-    AgreementArgsSchema,
+    AgreementReadArgsPayload,
     AgreementsBulkArgsPayload,
-    AgreementsBulkArgsSchema,
-    AgreementsIndexArgsSchema,
 )
 from backend.schemas.sections import SectionsArgsPayload
 from backend.schemas.tax_clauses import TaxClausesArgsPayload, TaxClausesArgsSchema
+from backend.services.agreements.listing import section_exists_filter, served_agreements_query
 from backend.services.agreements_service import (
     agreement_metadata_columns,
     get_agreement_row,
     get_section,
     row_to_agreement_metadata,
+)
+from backend.services.agreements.filter_options import (
+    COUNSEL_FILTER_FIELDS,
+    MAX_CHECKED_FILTER_VALUES,
+    filter_option_counts,
+    live_filter_options,
+    unknown_filter_values,
+)
+from backend.services.agreements.metadata import to_float_or_none
+from backend.services.agreements.search import order_agreements
+from backend.services.agreements.sources import agreement_sources
+from backend.services.company_names import matching_company_names
+from backend.services.dumps import with_dump_version
+from backend.services.reference_labels import (
+    industry_labels_for,
+    naics_label_by_code,
+    split_sector_codes,
+    with_sector_codes,
+)
+from backend.services.redaction import redact_agreement_xml
+from backend.services.sections_service import SectionIndexUnavailable, run_sections
+from backend.services.snippets import quoted_snippet, text_match_patterns, text_match_snippet
+from backend.services.taxonomy_service import (
+    TAXONOMY_COVERAGE_NOTE,
+    label_quotes,
+    labeled_agreement_uuids,
+    names_tax_representation,
+    taxonomy_total_note,
+)
+from backend.services.tax_clauses_service import (
+    TaxClausesServiceDeps,
+    record_has_clause_labels,
+    run_tax_clauses,
     tax_clause_count,
     tax_clause_rows,
+    tax_record_is_served,
 )
-from backend.services.reference_labels import industry_labels_from
-from backend.services.sections_service import run_sections
-from backend.text_search import text_query_focus_terms
-from backend.services.tax_clauses_service import TaxClausesServiceDeps, run_tax_clauses
+from backend.models.main_db import (
+    agreement_year_expr,
+    coalesced_section_standard_ids,
+    expand_taxonomy_standard_ids_cached,
+    parse_section_standard_ids,
+    section_latest_xml_join_condition,
+    standard_id_agreement_filter_expr,
+    year_from_filing_date_value,
+)
+from backend.core.runtime_utils import (
+    STORABLE_TEXT_RE,
+    pagination_metadata,
+    row_mapping_as_dict,
+    to_int,
+    utc_isoformat,
+)
+from backend.core.ids import SECTION_ID_RE, UUID_RE
+
+
+def _partition_known_ids(db: Any, models: tuple[Any, ...], ids: list[str]) -> tuple[list[str], list[str]]:
+    """Split ids into (recognized, unrecognized) lists, in input order without repeats.
+
+    An id is recognized only if it is a ``standard_id`` in one of the taxonomy
+    ``models``. Taxonomy expansion echoes the raw input back, so membership is
+    checked against the taxonomy tables to detect ids that match nothing.
+    """
+    unique_ids = {value for value in ids if value}
+    if not unique_ids:
+        return [], []
+    known: set[str] = set()
+    for model in models:
+        rows = cast(
+            list[tuple[object]],
+            db.session.query(model.standard_id).filter(model.standard_id.in_(unique_ids)).all(),
+        )
+        known.update(value for (value,) in rows if isinstance(value, str))
+    recognized: list[str] = []
+    unrecognized: list[str] = []
+    seen: set[str] = set()
+    for sid in ids:
+        if not sid or sid in seen:
+            continue
+        seen.add(sid)
+        (recognized if sid in known else unrecognized).append(sid)
+    return recognized, unrecognized
 
 
 def _partition_known_standard_ids(
     agreements_deps: AgreementsDeps, standard_ids: list[str]
 ) -> tuple[list[str], list[str]]:
-    """Split provided standard_ids into (recognized, unrecognized) order-preserving lists.
-
-    A standard_id is recognized only if it exists as a node in the L1/L2/L3 clause
-    taxonomy. Taxonomy expansion always echoes the raw input back, so membership must
-    be checked against the taxonomy tables directly to detect ids that silently match
-    nothing.
-    """
-    if not standard_ids:
-        return [], []
-    unique_ids = {value for value in standard_ids if value}
-    if not unique_ids:
-        return [], []
-    db = agreements_deps.db
-    known: set[str] = set()
-    for model in (agreements_deps.TaxonomyL1, agreements_deps.TaxonomyL2, agreements_deps.TaxonomyL3):
-        rows = cast(
-            list[tuple[object]],
-            db.session.query(cast(Any, model).standard_id)
-            .filter(cast(Any, model).standard_id.in_(unique_ids))
-            .all(),
-        )
-        known.update(value for (value,) in rows if isinstance(value, str))
-    recognized: list[str] = []
-    unrecognized: list[str] = []
-    seen: set[str] = set()
-    for sid in standard_ids:
-        if not sid or sid in seen:
-            continue
-        seen.add(sid)
-        (recognized if sid in known else unrecognized).append(sid)
-    return recognized, unrecognized
-
-
-_CLAUSE_FAMILY_ID_RE = re.compile(r"^[0-9a-f]{16}$")
+    """``_partition_known_ids`` over the L1/L2/L3 clause taxonomy."""
+    return _partition_known_ids(
+        agreements_deps.db,
+        (agreements_deps.TaxonomyL1, agreements_deps.TaxonomyL2, agreements_deps.TaxonomyL3),
+        standard_ids,
+    )
 
 
 def _partition_known_tax_standard_ids(
     deps: AgreementsDeps | TaxClausesServiceDeps, tax_standard_ids: list[str]
 ) -> tuple[list[str], list[str]]:
-    """Tax-taxonomy counterpart to _partition_known_standard_ids.
+    """``_partition_known_ids`` over the L1/L2/L3 tax-clause taxonomy.
 
-    The two taxonomies use different id shapes (16-hex clause-family vs dotted
-    ``tax.*``), so passing an id from the wrong namespace matches nothing. Without
-    this check the filter is dropped silently and the empty result is indistinguishable
-    from a genuine absence of tax clauses.
+    The two taxonomies use different id prefixes (clause-family ``ma.*`` vs
+    ``tax.*``), so an id from the wrong namespace matches nothing. This check
+    reports such an id instead of dropping the filter without a word.
     """
-    if not tax_standard_ids:
-        return [], []
-    unique_ids = {value for value in tax_standard_ids if value}
-    if not unique_ids:
-        return [], []
-    db = deps.db
-    known: set[str] = set()
-    for model in (
-        deps.TaxClauseTaxonomyL1,
-        deps.TaxClauseTaxonomyL2,
-        deps.TaxClauseTaxonomyL3,
-    ):
-        rows = cast(
-            list[tuple[object]],
-            db.session.query(cast(Any, model).standard_id)
-            .filter(cast(Any, model).standard_id.in_(unique_ids))
-            .all(),
-        )
-        known.update(value for (value,) in rows if isinstance(value, str))
-    recognized: list[str] = []
-    unrecognized: list[str] = []
-    seen: set[str] = set()
-    for sid in tax_standard_ids:
-        if not sid or sid in seen:
-            continue
-        seen.add(sid)
-        (recognized if sid in known else unrecognized).append(sid)
-    return recognized, unrecognized
+    return _partition_known_ids(
+        deps.db,
+        (deps.TaxClauseTaxonomyL1, deps.TaxClauseTaxonomyL2, deps.TaxClauseTaxonomyL3),
+        tax_standard_ids,
+    )
 
 
 def _tax_interpretation(unrecognized: list[str]) -> dict[str, object] | None:
-    """Build the interpretation block warning that tax_standard_id values were dropped."""
+    """Explain why a filter with no recognized tax IDs yields an empty result."""
     if not unrecognized:
         return None
-    looks_like_clause_family = [sid for sid in unrecognized if _CLAUSE_FAMILY_ID_RE.match(sid)]
+    clause_family_ids = [sid for sid in unrecognized if sid.startswith("ma.")]
     note = (
-        "Ignored unrecognized tax_standard_id(s): "
-        + ", ".join(unrecognized)
-        + ". Use get_tax_clause_taxonomy or suggest_clause_families(taxonomy='tax_clauses') "
-        "to obtain valid dotted tax.* IDs."
+        f"Unrecognized tax_standard_id values match no clauses. Check {', '.join(unrecognized)}. "
+        + "Use get_tax_clause_taxonomy or suggest_clause_families(taxonomy='tax_clauses') to obtain tax.* IDs."
+        + replaced_taxonomy_id_note(unrecognized)
     )
     notes = [note]
-    if looks_like_clause_family:
+    if clause_family_ids:
         notes.append(
-            "The ignored id(s) "
-            + ", ".join(looks_like_clause_family)
-            + " look like clause-family standard_id values (16-character hex). Those belong to "
-            "the section taxonomy used by search_sections/search_agreements, not the tax "
-            "taxonomy. Results below are NOT filtered by the intended concept."
+            f"Use clause-family IDs ({', '.join(clause_family_ids)}) with search_sections or search_agreements."
         )
     return {"unrecognized_tax_standard_ids": unrecognized, "notes": notes}
+
+
+def _tax_search_interpretation(
+    *, tax_standard_ids: list[str], unrecognized: list[str]
+) -> dict[str, object] | None:
+    """The interpretation block of a corpus-wide search filtered by tax_standard_id."""
+    if not tax_standard_ids:
+        return None
+    interpretation = _tax_interpretation(unrecognized) or {"notes": []}
+    cast(list[str], interpretation["notes"]).append(taxonomy_total_note("tax_clauses"))
+    return interpretation
+
+
+def _standard_id_interpretation(deps: AgreementsDeps, standard_ids: list[str]) -> dict[str, object]:
+    """The unrecognized ids and the limits of the labels, so an empty page is not read as an absence."""
+    _, unrecognized = _partition_known_standard_ids(deps, standard_ids)
+    if not unrecognized:
+        return {"notes": [TAXONOMY_COVERAGE_NOTE]}
+    return {
+        "notes": [unrecognized_standard_ids_note(unrecognized), TAXONOMY_COVERAGE_NOTE],
+        "unrecognized_standard_ids": unrecognized,
+    }
+
+
+def _split_sector_notes(field: str, codes: list[str]) -> list[str]:
+    """Say that a code such as 33 is only a part of Manufacturing (31, 32, and 33)."""
+    notes: dict[str, str] = {}
+    for code in codes:
+        sector_codes = split_sector_codes(code)
+        missing = [other for other in sector_codes if other not in codes]
+        if missing:
+            notes[sector_codes[0]] = (
+                f"{field} {code} is one part of the NAICS sector {naics_label_by_code()[code]}, which has the "
+                f"codes {', '.join(sector_codes)}. Add {', '.join(missing)} for the whole sector."
+            )
+    return list(notes.values())
+
+
+def _unknown_id_notes(deps: AgreementsDeps, parsed_args: dict[str, object]) -> list[str]:
+    """Name an agreement or a section ID that no search can return."""
+    notes: list[str] = []
+    for field, record, source in (
+        ("agreement_uuid", "agreement", "search_agreements or list_agreements"),
+        ("section_uuid", "section", "search_sections or list_agreement_sections"),
+    ):
+        value = cast("str | None", parsed_args.get(field))
+        if value and not tax_record_is_served(deps, **{field: value}):
+            notes.append(
+                f"Unknown {field}, so it matches nothing: {json.dumps(value, ensure_ascii=False)}. "
+                f"No searchable {record} has this ID. Find it with {source}."
+            )
+    return notes
+
+
+def _filter_value_notes(deps: AgreementsDeps, parsed_args: dict[str, object]) -> list[str]:
+    """Name each filter value that finds less than the caller may expect.
+
+    That is a value or an ID that no record has, with the tool that lists valid ones,
+    or one code of an industry sector that has several.
+    """
+    values_by_field = {
+        field: list(dict.fromkeys(cast(list[str], parsed_args.get(field) or [])))
+        for field in (*AGREEMENT_LIST_FILTER_FIELDS, *COUNSEL_FILTER_FIELDS)
+    }
+    unknown = unknown_filter_values(deps, values_by_field)
+
+    notes = empty_range_notes(parsed_args)
+    for field, missing in unknown.items():
+        names = ", ".join(json.dumps(value, ensure_ascii=False) for value in missing)
+        if field in COUNSEL_FILTER_FIELDS:
+            source = "Find the exact firm name with get_counsel_catalog(query=...)."
+        elif field in ("target", "acquirer"):
+            source = "The filter needs the full name. Find it with search_agreements(query=...), which matches the start of any word in a name."
+        else:
+            option_field = next(key for key, parameter in _FILTER_OPTION_PARAMETERS.items() if parameter == field)
+            source = f'See the valid values with list_filter_options(fields=["{option_field}"]).'
+        notes.append(f"Unknown {field} value, so it matches nothing: {names}. {source}")
+    notes.extend(
+        f"Only the first {MAX_CHECKED_FILTER_VALUES} {field} values were checked."
+        for field, values in values_by_field.items()
+        if len(values) > MAX_CHECKED_FILTER_VALUES
+    )
+    notes.extend(_unknown_id_notes(deps, parsed_args))
+    for field in INDUSTRY_FILTER_FIELDS:
+        notes.extend(_split_sector_notes(field, values_by_field[field]))
+    return notes
+
+
+def _section_count_column(deps: AgreementsDeps) -> Any:
+    """The agreement's latest section count, as a labeled column for an agreements query."""
+    sections = deps.Sections
+    return (
+        deps.db.session.query(func.count(sections.section_uuid))
+        .filter(
+            sections.agreement_uuid == deps.Agreements.agreement_uuid,
+            sections.xml_version == deps.XML.version,
+        )
+        .correlate(deps.Agreements, deps.XML)
+        .scalar_subquery()
+    ).label("section_count")
+
+
+def _needs_counsel(requested_fields: list[str]) -> bool:
+    return not requested_fields or "target_counsel" in requested_fields or "acquirer_counsel" in requested_fields
+
+
+def _agreement_label_query(
+    deps: AgreementsDeps, query: Any, expanded: list[str], section_uuid: str | None
+) -> Any:
+    # As in REST, check the served XML only for page rows. A stale hit
+    # makes that page retryable and leaves the index-only count intact.
+    indexed = standard_id_agreement_filter_expr(
+        deps.Agreements.agreement_uuid, expanded, section_uuid=section_uuid
+    )
+    current = standard_id_agreement_filter_expr(
+        deps.Agreements.agreement_uuid, expanded, section_uuid=section_uuid, xml_version_column=deps.XML.version
+    )
+    return query.filter(indexed).add_columns(current.label("current_match"))
 
 
 def _list_agreements(
@@ -204,14 +355,7 @@ def _list_agreements(
     _require_scope(principal, "agreements:search")
     parsed_args = cast(
         AgreementsBulkArgsPayload,
-        cast(object, _validate_payload(
-            _merge_schema_instances(
-                AgreementsBulkArgsSchema(),
-                McpSearchAgreementsExtraArgsSchema(),
-                McpListAgreementsExtraArgsSchema(),
-            ),
-            payload,
-        )),
+        cast(object, _validate_payload(list_agreements_args_schema(), payload)),
     )
     parsed_args_raw = cast(dict[str, object], cast(object, parsed_args))
     include_xml = parsed_args["include_xml"]
@@ -221,63 +365,38 @@ def _list_agreements(
     sort_by = cast(str, parsed_args_raw["sort_by"])
     sort_dir = cast(str, parsed_args_raw["sort_dir"])
     requested_fields = cast(list[str], parsed_args_raw.get("fields", []))
+    # XML has its own opt-in and scope check. Only metadata goes in fields.
+    if include_xml and requested_fields:
+        requested_fields = [*requested_fields, "xml"]
+    filters = cursor_filters_digest(parsed_args_raw)
     cursor_position = _decode_list_agreements_cursor(
-        cast(str | None, parsed_args["cursor"]), sort_by=sort_by, sort_dir=sort_dir
+        cast(str | None, parsed_args["cursor"]), sort_by=sort_by, sort_dir=sort_dir, filters=filters
     )
 
-    page_size = _normalized_page_size(parsed_args["page_size"])
+    page_size = _normalized_page_size(parsed_args["page_size"], include_xml=include_xml)
     agreements = deps.Agreements
-    agreement_counsel = deps.AgreementCounsel
-    counsel = deps.Counsel
-    xml = deps.XML
-    sections = deps.Sections
-    latest_sections = deps.LatestSectionsSearch
-    db = deps.db
-    year_expr = deps._agreement_year_expr().label("year")
-    section_count_subquery = (
-        db.session.query(func.count(latest_sections.section_uuid))
-        .filter(latest_sections.agreement_uuid == agreements.agreement_uuid)
-        .correlate(agreements)
-        .scalar_subquery()
-    ).label("section_count")
-    q = (
-        db.session.query(*agreement_metadata_columns(deps), section_count_subquery)
-        .join(xml, deps._agreement_latest_xml_join_condition())
-        .filter(agreement_is_public_eligible_expr(agreements))
-    )
+    year_expr = agreement_year_expr().label("year")
+    q = served_agreements_query(deps, *agreement_metadata_columns(deps), _section_count_column(deps))
 
     if include_xml:
-        q = q.add_columns(xml.xml.label("xml"))
+        q = q.add_columns(deps.XML.xml.label("xml"))
 
     for predicate in agreement_filter_predicates(
         agreements,
         parsed_args_raw,
-        agreement_counsel=agreement_counsel,
-        counsel=counsel,
+        agreement_counsel=deps.AgreementCounsel,
+        counsel=deps.Counsel,
     ):
         q = q.filter(predicate)
 
     section_uuid = parsed_args["section_uuid"]
-    if section_uuid and section_uuid.strip():
-        section_exists = (
-            db.session.query(sections.section_uuid)
-            .filter(
-                sections.agreement_uuid == agreements.agreement_uuid,
-                sections.section_uuid == section_uuid.strip(),
-                sections.xml_version == xml.version,
-            )
-            .exists()
-        )
-        q = q.filter(section_exists)
-
     standard_ids = [v for v in cast(list[str], parsed_args["standard_id"]) if v]
-    unrecognized_standard_ids: list[str] = []
     if standard_ids:
-        _, unrecognized_standard_ids = _partition_known_standard_ids(deps, standard_ids)
         standard_ids_key = tuple(sorted(set(standard_ids)))
-        expanded = list(deps._expand_taxonomy_standard_ids_cached(standard_ids_key))
-        if expanded:
-            q = q.filter(deps._standard_id_agreement_filter_expr(agreements.agreement_uuid, expanded))
+        expanded = list(expand_taxonomy_standard_ids_cached(standard_ids_key))
+        q = _agreement_label_query(deps, q, expanded, section_uuid)
+    elif section_uuid:
+        q = q.filter(section_exists_filter(deps, section_uuid.strip()))
 
     sort_column_map = {
         "agreement_uuid": agreements.agreement_uuid,
@@ -303,51 +422,34 @@ def _list_agreements(
     rows = cast(list[object], q.order_by(*order_by_clauses).limit(page_size + 1).all())
     has_next = len(rows) > page_size
     page_rows = rows[:page_size]
-    naics_label_by_code = _naics_label_map(db=db, schema_prefix=deps._schema_prefix())
+    label_by_code = naics_label_by_code()
 
-    need_counsel = (
-        not requested_fields or "target_counsel" in requested_fields or "acquirer_counsel" in requested_fields
-    )
-    counsel_by_agreement: dict[str, dict[str, list[str]]] = {}
-    if need_counsel:
-        page_agreement_uuids = [
-            uuid
-            for uuid in (
-                cast(str | None, deps._row_mapping_as_dict(row).get("agreement_uuid")) for row in page_rows
-            )
-            if isinstance(uuid, str)
-        ]
-        counsel_by_agreement = _counsel_names_by_agreement(
-            db=db,
-            agreement_counsel=agreement_counsel,
-            counsel=counsel,
-            agreement_uuids=page_agreement_uuids,
-        )
-
-    results: list[dict[str, object]] = []
+    items: list[dict[str, object]] = []
     for row in page_rows:
-        row_map = deps._row_mapping_as_dict(row)
-        row_agreement_uuid = row_map.get("agreement_uuid")
+        row_map = row_mapping_as_dict(row)
+        if standard_ids and not row_map["current_match"]:
+            raise SectionIndexUnavailable()
         item = row_to_agreement_metadata(row_map, convert=_json_compatible_value)
         item["section_count"] = _json_compatible_value(row_map.get("section_count"))
-        _decorate_industry_labels(item, label_by_code=naics_label_by_code)
+        _decorate_industry_labels(item, label_by_code=label_by_code)
         if include_xml:
             item["xml"] = _json_compatible_value(row_map.get("xml"))
-        if need_counsel:
-            sides = counsel_by_agreement.get(cast(str, row_agreement_uuid), {"target": [], "acquirer": []})
-            item["target_counsel"] = list(sides.get("target", []))
-            item["acquirer_counsel"] = list(sides.get("acquirer", []))
-        results.append(_project_result_fields(item, requested_fields=requested_fields))
+        items.append(item)
+    _attach_pandects_urls(items)
+    if _needs_counsel(requested_fields):
+        _attach_counsel(items, deps=deps)
+    results = [_project_result_fields(item, requested_fields=requested_fields) for item in items]
 
     next_cursor: str | None = None
     if has_next:
-        last_row = deps._row_mapping_as_dict(page_rows[-1])
+        last_row = row_mapping_as_dict(page_rows[-1])
         last_agreement_uuid = last_row.get("agreement_uuid")
         if not isinstance(last_agreement_uuid, str) or not last_agreement_uuid:
             raise RuntimeError("Agreements list query returned a row without agreement_uuid.")
         next_cursor = _encode_list_agreements_cursor(
             sort_by=sort_by,
             sort_dir=sort_dir,
+            filters=filters,
             last_sort_value=last_row.get(sort_by),
             last_agreement_uuid=last_agreement_uuid,
         )
@@ -360,20 +462,18 @@ def _list_agreements(
         "has_next": has_next,
         "next_cursor": next_cursor,
     }
-    # standard_id documents that unrecognized ids are surfaced here. Without this the
-    # filter is silently dropped and an empty page reads as a real corpus absence.
-    if unrecognized_standard_ids:
-        response["interpretation"] = {
-            "unrecognized_standard_ids": unrecognized_standard_ids,
-            "notes": [
-                "Ignored unrecognized standard_id(s): "
-                + ", ".join(unrecognized_standard_ids)
-                + ". Use get_clause_taxonomy or suggest_clause_families to obtain valid taxonomy IDs."
-            ],
-        }
+    value_notes = _filter_value_notes(deps, parsed_args_raw)
+    if standard_ids or value_notes:
+        interpretation = _standard_id_interpretation(deps, standard_ids) if standard_ids else {"notes": []}
+        if standard_ids:
+            cast(list[str], interpretation["notes"]).append(
+                "To say how often a clause appears, use search_agreements. It counts the matches and the labeled agreements."
+            )
+        cast(list[str], interpretation["notes"]).extend(value_notes)
+        response["interpretation"] = interpretation
     return McpToolResult(
         text=f"Returned {len(results)} agreement(s).",
-        structured_content=response,
+        structured_content=with_dump_version(response, parsed_args_raw),
     )
 
 
@@ -399,6 +499,8 @@ def _prune_search_rate_limit_state(now: float) -> None:
 
 
 def _check_search_rate_limit(principal: McpPrincipal, *, text_query: bool = False) -> None:
+    # The counters live in this process's memory, so each gunicorn worker (and each
+    # machine) keeps its own count: an account can reach the limit once per worker.
     buckets: list[tuple[str, int, str]] = []
     if text_query:
         buckets.append(("text_query", _TEXT_QUERY_RATE_LIMIT_PER_MINUTE, "search_sections calls with text_query"))
@@ -417,10 +519,18 @@ def _check_search_rate_limit(principal: McpPrincipal, *, text_query: bool = Fals
             state["count"] = count
             if count <= per_minute:
                 continue
-            retry_after = max(1, int(window - (now - float(state["ts"]))))
+            retry_after = max(1, math.ceil(window - (now - float(state["ts"]))))
             _abort_invalid_argument(
                 f"Search rate limit reached ({per_minute} {label} per minute per account). "
-                f"Retry in {retry_after} seconds."
+                f"Retry in {retry_after} seconds.",
+                data={
+                    "category": "rate_limited",
+                    "limit": bucket,
+                    "limit_per_minute": per_minute,
+                    "window_seconds": int(window),
+                    "retry_after_seconds": retry_after,
+                    "retryable": True,
+                },
             )
 
 
@@ -431,15 +541,7 @@ def _search_agreements(
     payload: dict[str, object],
 ) -> McpToolResult:
     _require_scope(principal, "agreements:search")
-    parsed_args = _validate_payload(
-        _merge_schema_instances(
-            AgreementsIndexArgsSchema(),
-            AgreementsBulkArgsSchema(),
-            McpSearchAgreementsExtraArgsSchema(),
-            McpSearchAgreementsFieldsArgsSchema(),
-        ),
-        payload,
-    )
+    parsed_args = _validate_payload(search_agreements_args_schema(), payload)
     _check_search_rate_limit(principal)
     page = _normalized_page(cast(int, parsed_args["page"]))
     page_size = _normalized_page_size(cast(int, parsed_args["page_size"]))
@@ -449,80 +551,57 @@ def _search_agreements(
     requested_fields = cast(list[str], parsed_args.get("fields", []))
 
     agreements = deps.Agreements
-    agreement_counsel = deps.AgreementCounsel
-    counsel = deps.Counsel
-    xml = deps.XML
-    sections = deps.Sections
-    latest_sections = deps.LatestSectionsSearch
-    db = deps.db
-    year_expr = deps._agreement_year_expr()
-    sort_map = {"year": year_expr, "target": agreements.target, "acquirer": agreements.acquirer}
-    sort_column = sort_map.get(sort_by, year_expr)
-    order_by = sort_column.desc() if sort_dir == "desc" else sort_column.asc()
-    section_count_subquery = (
-        db.session.query(func.count(latest_sections.section_uuid))
-        .filter(latest_sections.agreement_uuid == agreements.agreement_uuid)
-        .correlate(agreements)
-        .scalar_subquery()
-    ).label("section_count")
+    year_expr = agreement_year_expr()
 
-    q = (
-        db.session.query(
-            agreements.agreement_uuid,
-            year_expr.label("year"),
-            agreements.target,
-            agreements.acquirer,
-            agreements.filing_date,
-            agreements.url,
-            agreements.verified,
-            section_count_subquery,
-        )
-        .join(xml, deps._agreement_latest_xml_join_condition())
-        .filter(agreement_is_public_eligible_expr(agreements))
-    )
-    count_q = (
-        db.session.query(func.count(agreements.agreement_uuid))
-        .select_from(agreements)
-        .join(xml, deps._agreement_latest_xml_join_condition())
-        .filter(agreement_is_public_eligible_expr(agreements))
+    q = served_agreements_query(
+        deps,
+        agreements.agreement_uuid,
+        year_expr.label("year"),
+        agreements.target,
+        agreements.acquirer,
+        agreements.filing_date,
+        agreements.url,
+        agreements.verified,
+        agreements.transaction_price_total,
+        agreements.deal_status,
+        _section_count_column(deps),
     )
 
     for predicate in agreement_filter_predicates(
         agreements,
         parsed_args,
-        agreement_counsel=agreement_counsel,
-        counsel=counsel,
+        agreement_counsel=deps.AgreementCounsel,
+        counsel=deps.Counsel,
     ):
         q = q.filter(predicate)
-        count_q = count_q.filter(predicate)
+
+    company_names: set[str] | None = None
+    if query:
+        if is_filing_year_query(query):
+            q = q.filter(year_expr == int(query))
+        else:
+            targets = matching_company_names(deps, "targets", query)
+            acquirers = matching_company_names(deps, "acquirers", query)
+            company_names = {*targets, *acquirers}
+            q = q.filter(or_(agreements.target.in_(targets), agreements.acquirer.in_(acquirers)))
 
     section_uuid = cast(str | None, parsed_args["section_uuid"])
-    if section_uuid and section_uuid.strip():
-        section_exists = (
-            db.session.query(sections.section_uuid)
-            .filter(
-                sections.agreement_uuid == agreements.agreement_uuid,
-                sections.section_uuid == section_uuid.strip(),
-                sections.xml_version == xml.version,
-            )
-            .exists()
-        )
-        q = q.filter(section_exists)
-        count_q = count_q.filter(section_exists)
-
     standard_ids = [v for v in cast(list[str], parsed_args["standard_id"]) if v]
     standard_ids_expanded = False
     taxonomy_filters: list[dict[str, str]] = []
     unrecognized_standard_ids: list[str] = []
+    labeled_agreement_count = 0
     if standard_ids:
+        # The matching IDs and a cached set cost less than a second query over the labels.
+        labeled = labeled_agreement_uuids("clauses")
+        unlabeled_q = q.filter(section_exists_filter(deps, section_uuid.strip())) if section_uuid else q
+        matching = cast(list[tuple[str]], unlabeled_q.with_entities(agreements.agreement_uuid).all())
+        labeled_agreement_count = sum(agreement_uuid in labeled for (agreement_uuid,) in matching)
         _, unrecognized_standard_ids = _partition_known_standard_ids(deps, standard_ids)
         standard_ids_key = tuple(sorted(set(standard_ids)))
-        expanded = list(deps._expand_taxonomy_standard_ids_cached(standard_ids_key))
+        expanded = list(expand_taxonomy_standard_ids_cached(standard_ids_key))
         standard_ids_expanded = set(expanded) != set(standard_ids_key)
-        if expanded:
-            std_id_clause = deps._standard_id_agreement_filter_expr(agreements.agreement_uuid, expanded)
-            q = q.filter(std_id_clause)
-            count_q = count_q.filter(std_id_clause)
+        q = _agreement_label_query(deps, q, expanded, section_uuid)
         seen_taxonomy: set[str] = set()
         for sid in standard_ids:
             if sid in seen_taxonomy:
@@ -534,51 +613,23 @@ def _search_agreements(
                     "match_mode": "expanded_descendants" if standard_ids_expanded else "exact_node",
                 }
             )
+    elif section_uuid:
+        q = q.filter(section_exists_filter(deps, section_uuid.strip()))
 
-    if query:
-        if query.isdigit():
-            year_value = int(query)
-            q = q.filter(year_expr == year_value)
-            count_q = count_q.filter(year_expr == year_value)
-        else:
-            like = f"{query}%"
-            filters = or_(agreements.target.ilike(like), agreements.acquirer.ilike(like))
-            q = q.filter(filters)
-            count_q = count_q.filter(filters)
-
-    q = q.order_by(order_by, agreements.agreement_uuid)
-    total_count = deps._to_int(cast(object, count_q.scalar()))
+    total_count = to_int(cast(object, q.with_entities(func.count(agreements.agreement_uuid)).scalar()))
+    q = order_agreements(q, agreements=agreements, sort_by=sort_by, sort_direction=sort_dir)
     offset = (page - 1) * page_size
     items = cast(list[object], q.offset(offset).limit(page_size).all())
-    meta = deps._pagination_metadata(total_count=total_count, page=page, page_size=page_size)
+    meta = pagination_metadata(total_count=total_count, page=page, page_size=page_size)
 
-    need_counsel = (
-        not requested_fields or "target_counsel" in requested_fields or "acquirer_counsel" in requested_fields
-    )
-    counsel_by_agreement: dict[str, dict[str, list[str]]] = {}
-    if need_counsel:
-        page_agreement_uuids = [
-            uuid
-            for uuid in (
-                cast(str | None, deps._row_mapping_as_dict(cast(object, row)).get("agreement_uuid"))
-                for row in items
-            )
-            if isinstance(uuid, str)
-        ]
-        counsel_by_agreement = _counsel_names_by_agreement(
-            db=db,
-            agreement_counsel=agreement_counsel,
-            counsel=counsel,
-            agreement_uuids=page_agreement_uuids,
-        )
-
-    results: list[dict[str, object]] = []
+    page_items: list[dict[str, object]] = []
     for row in items:
-        row_map = deps._row_mapping_as_dict(cast(object, row))
+        row_map = row_mapping_as_dict(cast(object, row))
+        if standard_ids and not row_map["current_match"]:
+            raise SectionIndexUnavailable()
         verified_value = row_map.get("verified")
-        row_agreement_uuid = row_map.get("agreement_uuid")
         item: dict[str, object] = {
-            "agreement_uuid": _json_compatible_value(row_agreement_uuid),
+            "agreement_uuid": _json_compatible_value(row_map.get("agreement_uuid")),
             "year": _json_compatible_value(row_map.get("year")),
             "target": _json_compatible_value(row_map.get("target")),
             "acquirer": _json_compatible_value(row_map.get("acquirer")),
@@ -587,12 +638,33 @@ def _search_agreements(
             "verified": bool(verified_value) if verified_value is not None else False,
             "section_count": _json_compatible_value(row_map.get("section_count")),
         }
-        if need_counsel:
-            sides = counsel_by_agreement.get(cast(str, row_agreement_uuid), {"target": [], "acquirer": []})
-            item["target_counsel"] = list(sides.get("target", []))
-            item["acquirer_counsel"] = list(sides.get("acquirer", []))
-        results.append(_project_result_fields(item, requested_fields=requested_fields))
+        if sort_by == "value" or "transaction_price_total" in requested_fields:
+            item["transaction_price_total"] = to_float_or_none(row_map.get("transaction_price_total"))
+        if sort_by == "value" or "deal_status" in requested_fields:
+            item["deal_status"] = _json_compatible_value(row_map.get("deal_status"))
+        page_items.append(item)
+    _attach_pandects_urls(page_items)
+    if _needs_counsel(requested_fields):
+        _attach_counsel(page_items, deps=deps)
+    results = [_project_result_fields(item, requested_fields=requested_fields) for item in page_items]
 
+    interpretation = _agreement_filter_interpretation(
+        parsed_args,
+        query=query,
+        query_note=(
+            None
+            if company_names is None
+            else company_query_note(query, name_count=len(company_names), total_count=total_count)
+        ),
+        taxonomy_filters=taxonomy_filters,
+        unrecognized_standard_ids=unrecognized_standard_ids,
+    )
+    if sort_by == "value" and not parsed_args["deal_status"]:
+        cast(list[str], interpretation["notes"]).append(
+            "Pending and cancelled deals are included. Filter with deal_status, or "
+            + ("see it in each row." if not requested_fields or "deal_status" in requested_fields else "add it to fields.")
+        )
+    cast(list[str], interpretation["notes"]).extend(_filter_value_notes(deps, parsed_args))
     response = {
         "results": results,
         "returned_count": len(results),
@@ -602,17 +674,14 @@ def _search_agreements(
             planning_reliability="high",
             exact_count_requested=False,
         ),
-        "interpretation": _agreement_filter_interpretation(
-            cast(AgreementsBulkArgsPayload, cast(object, parsed_args)),
-            query=query,
-            taxonomy_filters=taxonomy_filters,
-            unrecognized_standard_ids=unrecognized_standard_ids,
-        ),
+        "interpretation": interpretation,
         **meta,
     }
+    if standard_ids:
+        response["labeled_agreement_count"] = labeled_agreement_count
     return McpToolResult(
         text=f"Found {len(results)} agreement(s) on page {page}.",
-        structured_content=response,
+        structured_content=with_dump_version(response, parsed_args),
     )
 
 
@@ -624,28 +693,32 @@ def _get_agreement(
 ) -> McpToolResult:
     _require_scope(principal, "agreements:read")
     validated_args = _validate_payload(McpAgreementArgsSchema(), payload)
-    parsed_args = cast(AgreementArgsPayload, cast(object, validated_args))
+    parsed_args = cast(AgreementReadArgsPayload, cast(object, validated_args))
     include_xml = bool(validated_args.get("include_xml", False))
-    agreement_uuid = cast(str, payload["agreement_uuid"]).strip()
+    agreement_uuid = cast(str, validated_args["agreement_uuid"]).strip()
     focus_section_uuid = parsed_args.get("focus_section_uuid")
     if focus_section_uuid is not None:
         focus_section_uuid = focus_section_uuid.strip()
-        if not deps._SECTION_ID_RE.match(focus_section_uuid):
+        if not SECTION_ID_RE.match(focus_section_uuid):
             _abort_invalid_argument("Invalid focus_section_uuid.")
     neighbor_sections_int = parsed_args["neighbor_sections"]
     allow_fulltext = "agreements:read_fulltext" in principal.scopes
 
-    db = deps.db
     # Same eligibility gate as the REST getAgreement: a gated, unverified agreement 404s.
-    row_map = get_agreement_row(deps, agreement_uuid, include_xml=include_xml)
+    include_sources = parsed_args["include_sources"]
+    row_map = get_agreement_row(
+        deps, agreement_uuid, include_xml=include_xml, include_sources=include_sources
+    )
     if row_map is None:
         abort(404)
 
     response = row_to_agreement_metadata(row_map, convert=_json_compatible_value)
     response["xml_included"] = include_xml
-    _decorate_industry_labels(
-        response, label_by_code=_naics_label_map(db=db, schema_prefix=deps._schema_prefix())
-    )
+    _decorate_industry_labels(response, label_by_code=naics_label_by_code())
+    _attach_pandects_urls([response])
+    _attach_counsel([response], deps=deps)
+    if include_sources:
+        response.update(agreement_sources(row_map.get("metadata_sources"), response))
     if include_xml:
         xml_content_obj = row_map.get("xml")
         xml_content = xml_content_obj if isinstance(xml_content_obj, str) else ""
@@ -653,16 +726,46 @@ def _get_agreement(
             response["xml"] = xml_content
             response["is_redacted"] = False
         else:
-            response["xml"] = deps._redact_agreement_xml(
-                xml_content,
-                focus_section_uuid=focus_section_uuid,
-                neighbor_sections=neighbor_sections_int,
-            )
+            try:
+                response["xml"] = redact_agreement_xml(
+                    xml_content,
+                    focus_section_uuid=focus_section_uuid,
+                    neighbor_sections=neighbor_sections_int,
+                )
+            except ValueError as exc:
+                # A plain BadRequest keeps the generic invalid-params message.
+                abort(400, description=str(exc))
             response["is_redacted"] = True
     return McpToolResult(
         text=f"Fetched agreement {agreement_uuid}.",
         structured_content=response,
     )
+
+
+def _agreement_key(value: str) -> str:
+    return value.lower() if UUID_RE.fullmatch(value) else value
+
+
+def _batch_agreement_ids(values: list[str]) -> list[str]:
+    # Match the database keys before deduplicating in first-request order.
+    ids = list(dict.fromkeys(_agreement_key(value.strip()) for value in values if value.strip()))
+    if not ids:
+        _abort_invalid_argument("No valid agreement_uuids provided.")
+    return ids
+
+
+def _batch_section_ids(values: list[str]) -> list[str]:
+    ids: dict[str, None] = {}
+    for value in values:
+        section_id = value.strip()
+        if not section_id:
+            continue
+        if not SECTION_ID_RE.fullmatch(section_id):
+            _abort_invalid_argument(f"Invalid section_uuid: {section_id}")
+        ids[section_id.lower()] = None
+    if not ids:
+        _abort_invalid_argument("No valid section_uuids provided.")
+    return list(ids)
 
 
 def _get_agreements_batch(
@@ -673,54 +776,32 @@ def _get_agreements_batch(
 ) -> McpToolResult:
     _require_scope(principal, "agreements:read")
     parsed_args = _validate_payload(McpBatchAgreementsArgsSchema(), payload)
-    # Deduped for the same reason as the other batch tools: a repeated uuid would
-    # otherwise produce two identical result entries and double-count returned_count.
-    agreement_uuids = list(
-        dict.fromkeys(u.strip() for u in cast(list[str], parsed_args["agreement_uuids"]) if u.strip())
-    )
-    if not agreement_uuids:
-        _abort_invalid_argument("No valid agreement_uuids provided.")
+    agreement_uuids = _batch_agreement_ids(cast(list[str], parsed_args["agreement_uuids"]))
 
-    agreements = deps.Agreements
-    agreement_counsel = deps.AgreementCounsel
-    counsel = deps.Counsel
-    xml = deps.XML
-    db = deps.db
-    columns = agreement_metadata_columns(deps)
     rows = cast(
         list[object],
-        db.session.query(*columns)
-        .join(xml, deps._agreement_latest_xml_join_condition())
-        .filter(agreement_is_public_eligible_expr(agreements))
-        .filter(agreements.agreement_uuid.in_(agreement_uuids))
+        served_agreements_query(deps, *agreement_metadata_columns(deps))
+        .filter(deps.Agreements.agreement_uuid.in_(agreement_uuids))
         .all(),
     )
     row_by_uuid: dict[str, dict[str, object]] = {}
     for row in rows:
-        row_map = deps._row_mapping_as_dict(cast(object, row))
+        row_map = row_mapping_as_dict(cast(object, row))
         uuid = row_map.get("agreement_uuid")
         if isinstance(uuid, str):
-            row_by_uuid[uuid] = row_map
+            row_by_uuid[_agreement_key(uuid)] = row_map
 
     resolved_uuids = [uuid for uuid in agreement_uuids if uuid in row_by_uuid]
     unresolved_uuids = [uuid for uuid in agreement_uuids if uuid not in row_by_uuid]
-    naics_label_by_code = _naics_label_map(db=db, schema_prefix=deps._schema_prefix())
-    counsel_by_agreement = _counsel_names_by_agreement(
-        db=db,
-        agreement_counsel=agreement_counsel,
-        counsel=counsel,
-        agreement_uuids=resolved_uuids,
-    )
+    label_by_code = naics_label_by_code()
 
     results: list[dict[str, object]] = []
     for uuid in resolved_uuids:
-        row_map = row_by_uuid[uuid]
-        item = row_to_agreement_metadata(row_map, convert=_json_compatible_value)
-        _decorate_industry_labels(item, label_by_code=naics_label_by_code)
-        sides = counsel_by_agreement.get(uuid, {"target": [], "acquirer": []})
-        item["target_counsel"] = list(sides.get("target", []))
-        item["acquirer_counsel"] = list(sides.get("acquirer", []))
+        item = row_to_agreement_metadata(row_by_uuid[uuid], convert=_json_compatible_value)
+        _decorate_industry_labels(item, label_by_code=label_by_code)
         results.append(item)
+    _attach_pandects_urls(results)
+    _attach_counsel(results, deps=deps)
 
     response: dict[str, object] = {
         "results": results,
@@ -756,7 +837,7 @@ def _get_section(
     _require_scope(principal, "sections:search")
     parsed_args = _validate_payload(McpSectionArgsSchema(), payload)
     section_uuid = cast(str, parsed_args["section_uuid"]).strip()
-    if not deps._SECTION_ID_RE.match(section_uuid):
+    if not SECTION_ID_RE.match(section_uuid):
         _abort_invalid_argument("Invalid section_uuid.")
 
     # Same lookup (and eligibility gate) as the REST getSection.
@@ -764,6 +845,7 @@ def _get_section(
     if section is None:
         abort(404)
     response = {key: value for key, value in section.items() if key != "section_standard_id"}
+    _attach_pandects_urls([response])
     return McpToolResult(
         text=f"Fetched section {section_uuid}.",
         structured_content=response,
@@ -777,22 +859,24 @@ def _suggest_clause_families(
     payload: dict[str, object],
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
-    parsed_args = _validate_payload(
-        _schema_from_fields(
-            "McpSuggestClauseFamiliesArgs",
-            {
-                "concept": ma_fields.Str(required=True, validate=validate.Length(min=1)),
-                "taxonomy": ma_fields.Str(load_default="clauses", validate=validate.OneOf(["clauses", "tax_clauses"])),
-                "top_k": ma_fields.Int(load_default=5, validate=validate.Range(min=1, max=10)),
-            },
-        ),
-        payload,
-    )
+    parsed_args = _validate_payload(McpSuggestClauseFamiliesArgsSchema(), payload)
     concept = cast(str, parsed_args["concept"]).strip()
     taxonomy = cast(str, parsed_args["taxonomy"])
     top_k = cast(int, parsed_args["top_k"])
     matches = _ranked_taxonomy_matches(deps=deps, concept=concept, taxonomy=taxonomy, top_k=top_k)
     coverage, coverage_note = _taxonomy_coverage(matches)
+    if coverage != "canonical":
+        # Tax concepts and deal concepts are separate trees; a caller who asked the
+        # wrong one would otherwise read a tax topic as missing from the corpus.
+        other = "clauses" if taxonomy == "tax_clauses" else "tax_clauses"
+        elsewhere = _ranked_taxonomy_matches(deps=deps, concept=concept, taxonomy=other, top_k=1)
+        if elsewhere and (
+            elsewhere[0]["fit"] == "canonical" or elsewhere[0]["scope_note"] == _BROADER_LABEL_NOTE
+        ):
+            coverage_note += (
+                f" The other taxonomy names this concept: call again with taxonomy='{other}' "
+                f"({elsewhere[0]['label']}, {elsewhere[0]['standard_id']})."
+            )
     response = {
         "concept": concept,
         "taxonomy": taxonomy,
@@ -814,19 +898,9 @@ def _get_section_snippet(
     payload: dict[str, object],
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
-    parsed_args = _validate_payload(
-        _schema_from_fields(
-            "McpSectionSnippetArgs",
-            {
-                "section_uuid": ma_fields.Str(required=True, validate=validate.Length(min=1)),
-                "focus_terms": ma_fields.List(ma_fields.Str(), load_default=[]),
-                "max_chars": ma_fields.Int(load_default=400, validate=validate.Range(min=120, max=1200)),
-            },
-        ),
-        payload,
-    )
-    section_uuid = cast(str, parsed_args["section_uuid"]).strip()
-    if not deps._SECTION_ID_RE.match(section_uuid):
+    parsed_args = _validate_payload(McpSectionSnippetArgsSchema(), payload)
+    section_uuid = cast(str, parsed_args["section_uuid"]).strip().lower()
+    if not SECTION_ID_RE.match(section_uuid):
         _abort_invalid_argument("Invalid section_uuid.")
     row = (
         deps.db.session.query(
@@ -834,10 +908,10 @@ def _get_section_snippet(
             deps.Sections.section_uuid.label("section_uuid"),
             deps.Sections.article_title.label("article_title"),
             deps.Sections.section_title.label("section_title"),
-            deps._coalesced_section_standard_ids().label("section_standard_ids"),
+            coalesced_section_standard_ids().label("section_standard_ids"),
             deps.Sections.xml_content.label("xml_content"),
         )
-        .join(deps.XML, deps._section_latest_xml_join_condition())
+        .join(deps.XML, section_latest_xml_join_condition())
         .join(deps.Agreements, deps.Agreements.agreement_uuid == deps.Sections.agreement_uuid)
         .filter(
             deps.Sections.section_uuid == section_uuid,
@@ -848,7 +922,7 @@ def _get_section_snippet(
     if row is None:
         abort(404)
 
-    row_map = deps._row_mapping_as_dict(cast(object, row))
+    row_map = row_mapping_as_dict(cast(object, row))
     xml_text = _extract_text_from_xml(row_map.get("xml_content"))
     monetary_values, monetary_values_truncated = _extract_monetary_values_with_truncation(xml_text)
     focus_terms = [term for term in cast(list[str], parsed_args["focus_terms"]) if term.strip()]
@@ -860,7 +934,7 @@ def _get_section_snippet(
     response = {
         "agreement_uuid": row_map.get("agreement_uuid"),
         "section_uuid": section_uuid,
-        "standard_id": deps._parse_section_standard_ids(row_map.get("section_standard_ids")),
+        "standard_id": parse_section_standard_ids(row_map.get("section_standard_ids")),
         "article_title": row_map.get("article_title"),
         "section_title": row_map.get("section_title"),
         "snippet": snippet,
@@ -869,6 +943,7 @@ def _get_section_snippet(
         "monetary_values": monetary_values,
         "monetary_values_truncated": monetary_values_truncated,
     }
+    _attach_pandects_urls([response])
     return McpToolResult(
         text=f"Returned a focused snippet for section {section_uuid}.",
         structured_content=response,
@@ -882,29 +957,8 @@ def _get_section_snippets_batch(
     payload: dict[str, object],
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
-    parsed_args = _validate_payload(
-        _schema_from_fields(
-            "McpBatchSectionSnippetsArgs",
-            {
-                "section_uuids": ma_fields.List(
-                    ma_fields.Str(),
-                    required=True,
-                    validate=validate.Length(min=1, max=20),
-                ),
-                "focus_terms": ma_fields.List(ma_fields.Str(), load_default=[]),
-                "max_chars": ma_fields.Int(load_default=400, validate=validate.Range(min=120, max=1200)),
-            },
-        ),
-        payload,
-    )
-    # dict.fromkeys dedupes while preserving request order: a repeated uuid otherwise
-    # emitted the same section twice and double-counted returned_count.
-    section_uuids = list(dict.fromkeys(s.strip() for s in cast(list[str], parsed_args["section_uuids"]) if s.strip()))
-    if not section_uuids:
-        _abort_invalid_argument("No valid section_uuids provided.")
-    for suuid in section_uuids:
-        if not deps._SECTION_ID_RE.match(suuid):
-            _abort_invalid_argument(f"Invalid section_uuid: {suuid}")
+    parsed_args = _validate_payload(McpBatchSectionSnippetsArgsSchema(), payload)
+    section_uuids = _batch_section_ids(cast(list[str], parsed_args["section_uuids"]))
     focus_terms = [t for t in cast(list[str], parsed_args["focus_terms"]) if t.strip()]
     max_chars = cast(int, parsed_args["max_chars"])
 
@@ -915,10 +969,10 @@ def _get_section_snippets_batch(
             deps.Sections.section_uuid.label("section_uuid"),
             deps.Sections.article_title.label("article_title"),
             deps.Sections.section_title.label("section_title"),
-            deps._coalesced_section_standard_ids().label("section_standard_ids"),
+            coalesced_section_standard_ids().label("section_standard_ids"),
             deps.Sections.xml_content.label("xml_content"),
         )
-        .join(deps.XML, deps._section_latest_xml_join_condition())
+        .join(deps.XML, section_latest_xml_join_condition())
         .join(deps.Agreements, deps.Agreements.agreement_uuid == deps.Sections.agreement_uuid)
         .filter(
             deps.Sections.section_uuid.in_(section_uuids),
@@ -928,10 +982,10 @@ def _get_section_snippets_batch(
     )
     row_by_uuid: dict[str, dict[str, object]] = {}
     for row in rows:
-        row_map = deps._row_mapping_as_dict(cast(object, row))
+        row_map = row_mapping_as_dict(cast(object, row))
         suuid = row_map.get("section_uuid")
         if isinstance(suuid, str):
-            row_by_uuid[suuid] = row_map
+            row_by_uuid[suuid.lower()] = row_map
 
     results: list[dict[str, object]] = []
     unresolved_section_uuids: list[str] = []
@@ -947,7 +1001,7 @@ def _get_section_snippets_batch(
             {
                 "agreement_uuid": row_map.get("agreement_uuid"),
                 "section_uuid": suuid,
-                "standard_id": deps._parse_section_standard_ids(row_map.get("section_standard_ids")),
+                "standard_id": parse_section_standard_ids(row_map.get("section_standard_ids")),
                 "article_title": row_map.get("article_title"),
                 "section_title": row_map.get("section_title"),
                 "snippet": snippet,
@@ -957,6 +1011,7 @@ def _get_section_snippets_batch(
                 "monetary_values_truncated": monetary_values_truncated,
             }
         )
+    _attach_pandects_urls(results)
 
     response: dict[str, object] = {
         "results": results,
@@ -986,41 +1041,21 @@ def _get_sections_batch(
     payload: dict[str, object],
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
-    parsed_args = _validate_payload(
-        _schema_from_fields(
-            "McpBatchSectionsArgs",
-            {
-                "section_uuids": ma_fields.List(
-                    ma_fields.Str(),
-                    required=True,
-                    validate=validate.Length(min=1, max=10),
-                ),
-                "max_xml_chars": ma_fields.Int(load_default=10000, allow_none=True, validate=validate.Range(min=500, max=20000)),
-            },
-        ),
-        payload,
-    )
-    # dict.fromkeys dedupes while preserving request order: a repeated uuid otherwise
-    # emitted the same section twice and double-counted returned_count.
-    section_uuids = list(dict.fromkeys(s.strip() for s in cast(list[str], parsed_args["section_uuids"]) if s.strip()))
-    if not section_uuids:
-        _abort_invalid_argument("No valid section_uuids provided.")
-    for suuid in section_uuids:
-        if not deps._SECTION_ID_RE.match(suuid):
-            _abort_invalid_argument(f"Invalid section_uuid: {suuid}")
+    parsed_args = _validate_payload(McpBatchSectionsArgsSchema(), payload)
+    section_uuids = _batch_section_ids(cast(list[str], parsed_args["section_uuids"]))
 
     sections = deps.Sections
     xml = deps.XML
     agreements = deps.Agreements
     db = deps.db
-    year_expr = deps._agreement_year_expr().label("year")
+    year_expr = agreement_year_expr().label("year")
 
     rows = cast(
         list[object],
         db.session.query(
             sections.agreement_uuid.label("agreement_uuid"),
             sections.section_uuid.label("section_uuid"),
-            deps._coalesced_section_standard_ids().label("section_standard_ids"),
+            coalesced_section_standard_ids().label("section_standard_ids"),
             sections.article_title.label("article_title"),
             sections.section_title.label("section_title"),
             sections.xml_content.label("xml_content"),
@@ -1030,7 +1065,7 @@ def _get_sections_batch(
             agreements.filing_date.label("filing_date"),
             agreements.transaction_price_total.label("transaction_price_total"),
         )
-        .join(xml, deps._section_latest_xml_join_condition())
+        .join(xml, section_latest_xml_join_condition())
         .join(agreements, agreements.agreement_uuid == sections.agreement_uuid)
         .filter(
             sections.section_uuid.in_(section_uuids),
@@ -1043,10 +1078,10 @@ def _get_sections_batch(
 
     row_by_uuid: dict[str, dict[str, object]] = {}
     for row in rows:
-        row_map = deps._row_mapping_as_dict(cast(object, row))
+        row_map = row_mapping_as_dict(cast(object, row))
         suuid = row_map.get("section_uuid")
         if isinstance(suuid, str):
-            row_by_uuid[suuid] = row_map
+            row_by_uuid[suuid.lower()] = row_map
 
     results: list[dict[str, object]] = []
     unresolved_section_uuids: list[str] = []
@@ -1066,7 +1101,7 @@ def _get_sections_batch(
             {
                 "agreement_uuid": row_map.get("agreement_uuid"),
                 "section_uuid": suuid,
-                "standard_id": deps._parse_section_standard_ids(row_map.get("section_standard_ids")),
+                "standard_id": parse_section_standard_ids(row_map.get("section_standard_ids")),
                 "article_title": row_map.get("article_title"),
                 "section_title": row_map.get("section_title"),
                 "xml": xml_content,
@@ -1080,14 +1115,14 @@ def _get_sections_batch(
                 "monetary_values_truncated": monetary_values_truncated,
             }
         )
+    _attach_pandects_urls(results)
 
     response: dict[str, object] = {
         "results": results,
         "returned_count": len(results),
     }
-    # A uuid that resolves to no row was silently omitted, so a caller that batched 10 and
-    # got 7 back had to diff the two lists to notice -- and reading the short list as the
-    # answer turns missing data into a real absence. Name the ones that dropped out.
+    # Name each uuid that resolves to no row, so a shorter result list is not read as
+    # a real absence.
     if unresolved_section_uuids:
         response["unresolved_section_uuids"] = unresolved_section_uuids
         response["interpretation"] = {
@@ -1105,108 +1140,125 @@ def _get_sections_batch(
     )
 
 
+def _section_listing_query(
+    deps: AgreementsDeps, agreement_uuids: list[str], parsed_args: dict[str, object]
+) -> tuple[Any, dict[str, int]]:
+    """Ordered headings and unfiltered counts for the same XML served by get_section."""
+    sections, agreements = deps.Sections, deps.Agreements
+    query = (
+        deps.db.session.query(
+            sections.section_uuid,
+            sections.agreement_uuid,
+            coalesced_section_standard_ids().label("section_standard_ids"),
+            sections.article_title,
+            sections.section_title,
+            agreements.target,
+            agreements.acquirer,
+            agreements.filing_date,
+            agreements.verified,
+        )
+        .join(deps.XML, section_latest_xml_join_condition())
+        .join(agreements, agreements.agreement_uuid == sections.agreement_uuid)
+        .filter(
+            sections.agreement_uuid.in_(agreement_uuids),
+            agreement_is_public_eligible_expr(agreements),
+        )
+    )
+    # Count from the served agreements so an empty outline still resolves its UUID.
+    counts = (
+        served_agreements_query(deps, agreements.agreement_uuid, _section_count_column(deps))
+        .filter(agreements.agreement_uuid.in_(agreement_uuids))
+        .all()
+    )
+
+    keys = {
+        "document_order": (sections.article_order, sections.section_order),
+        "article_title": (sections.article_title,),
+        "section_title": (sections.section_title,),
+        "section_uuid": (),
+    }[cast(str, parsed_args["sort_by"])]
+    direction = desc if parsed_args["sort_direction"] == "desc" else asc
+    order = [direction(column) for column in (*keys, sections.section_uuid)]
+    return query.order_by(sections.agreement_uuid, *order), dict(counts)
+
+
+def _filtered_headings(query: Any, standard_ids: list[str]) -> list[object]:
+    rows = cast(list[object], query.all())
+    if not standard_ids:
+        return rows
+    # Only the requested agreements' headings are in scope. Their displayed
+    # labels can change before the separate search index is rebuilt.
+    labels = set(expand_taxonomy_standard_ids_cached(tuple(sorted(set(standard_ids)))))
+    return [
+        row for row in rows
+        if not labels.isdisjoint(parse_section_standard_ids(row_mapping_as_dict(row)["section_standard_ids"]))
+    ]
+
+
+def _section_listing_entry(row: object, *, include_standard_ids: bool) -> dict[str, object]:
+    data = row_mapping_as_dict(row)
+    entry = {
+        "agreement_uuid": data.get("agreement_uuid"),
+        "section_uuid": data.get("section_uuid"),
+        "article_title": data.get("article_title"),
+        "section_title": data.get("section_title"),
+        "target": data.get("target"),
+        "acquirer": data.get("acquirer"),
+        "year": year_from_filing_date_value(data.get("filing_date")),
+        "verified": bool(data.get("verified")),
+    }
+    if include_standard_ids:
+        entry["standard_id"] = parse_section_standard_ids(data.get("section_standard_ids"))
+    return entry
+
+
 def _list_agreement_sections(
-    deps: SectionsServiceDeps,
+    deps: AgreementsDeps,
     *,
     principal: McpPrincipal,
     payload: dict[str, object],
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
     parsed_args = _validate_payload(McpListAgreementSectionsArgsSchema(), payload)
-    agreement_uuid = cast(str, parsed_args["agreement_uuid"]).strip()
+    agreement_uuid = _agreement_key(cast(str, parsed_args["agreement_uuid"]).strip())
     if agreement_uuid == "":
         _abort_invalid_argument("Invalid agreement_uuid.")
 
     page = _normalized_page(cast(int, parsed_args["page"]))
     page_size = _normalized_page_size(cast(int, parsed_args["page_size"]))
-    standard_ids = [value for value in cast(list[str], parsed_args["standard_id"]) if value]
     include_standard_ids = cast(bool, parsed_args["include_standard_ids"])
-    sort_by = cast(str, parsed_args["sort_by"])
-    sort_direction = cast(str, parsed_args["sort_direction"])
-
-    latest = deps.LatestSectionsSearch
-    db = deps.db
-    q = db.session.query(
-        latest.section_uuid.label("section_uuid"),
-        latest.agreement_uuid.label("agreement_uuid"),
-        latest.section_standard_ids.label("section_standard_ids"),
-        latest.article_title.label("article_title"),
-        latest.section_title.label("section_title"),
-        latest.target.label("target"),
-        latest.acquirer.label("acquirer"),
-        latest.filing_date.label("filing_date"),
-        latest.verified.label("verified"),
-    ).filter(latest.agreement_uuid == agreement_uuid)
-
-    if standard_ids:
-        standard_ids_key = tuple(sorted(set(standard_ids)))
-        expanded_standard_ids = list(deps._expand_taxonomy_standard_ids_cached(standard_ids_key))
-        if expanded_standard_ids:
-            q = q.filter(deps._standard_id_filter_expr(expanded_standard_ids))
-
-    if sort_by == "document_order":
-        sections_model = deps.Sections
-        q = q.join(sections_model, sections_model.section_uuid == latest.section_uuid)
-        if sort_direction == "desc":
-            q = q.order_by(desc(sections_model.article_order), desc(sections_model.section_order), desc(latest.section_uuid))
-        else:
-            q = q.order_by(asc(sections_model.article_order), asc(sections_model.section_order), asc(latest.section_uuid))
-    else:
-        sort_column_map = {
-            "article_title": latest.article_title,
-            "section_title": latest.section_title,
-            "section_uuid": latest.section_uuid,
-        }
-        primary_sort = sort_column_map[sort_by]
-        if sort_direction == "desc":
-            q = q.order_by(desc(primary_sort), desc(latest.section_uuid))
-        else:
-            q = q.order_by(asc(primary_sort), asc(latest.section_uuid))
-
-    total_agreement_sections = deps._to_int(
-        cast(
-            object,
-            deps.db.session.query(func.count(latest.section_uuid))
-            .filter(latest.agreement_uuid == agreement_uuid)
-            .scalar(),
-        )
-    )
-    # Every retrievable agreement has at least one section, so an unfiltered count of zero
-    # means the uuid is unknown or not retrievable. Returning an empty page for it claims
-    # the agreement exists and has no sections; 404 matches get_agreement, which is what a
-    # caller gets for the same uuid. The standard_id filter is applied to `q` only, so a
-    # legitimately empty filtered page still returns 200.
-    if total_agreement_sections == 0:
+    q, counts = _section_listing_query(deps, [agreement_uuid], parsed_args)
+    if not counts:
         abort(404)
-    total_count = deps._to_int(cast(object, q.order_by(None).count()))
+    served_agreement_uuid, total_agreement_sections = next(iter(counts.items()))
     offset = (page - 1) * page_size
-    rows = cast(list[object], q.offset(offset).limit(page_size).all())
-    meta = deps._pagination_metadata(total_count=total_count, page=page, page_size=page_size)
+    standard_ids = cast(list[str], parsed_args["standard_id"])
+    if standard_ids:
+        matched = _filtered_headings(q, standard_ids)
+        total_count = len(matched)
+        rows = matched[offset:offset + page_size]
+    else:
+        total_count = total_agreement_sections
+        rows = cast(list[object], q.offset(offset).limit(page_size).all())
+    meta = pagination_metadata(total_count=total_count, page=page, page_size=page_size)
 
-    results: list[dict[str, object]] = []
-    for row in rows:
-        row_map = deps._row_mapping_as_dict(cast(object, row))
-        entry: dict[str, object] = {
-            "agreement_uuid": row_map.get("agreement_uuid"),
-            "section_uuid": row_map.get("section_uuid"),
-            "article_title": row_map.get("article_title"),
-            "section_title": row_map.get("section_title"),
-            "target": row_map.get("target"),
-            "acquirer": row_map.get("acquirer"),
-            "year": deps._year_from_filing_date_value(row_map.get("filing_date")),
-            "verified": bool(row_map.get("verified")) if row_map.get("verified") is not None else False,
-        }
-        if include_standard_ids:
-            entry["standard_id"] = deps._parse_section_standard_ids(row_map.get("section_standard_ids"))
-        results.append(entry)
+    results = [
+        _section_listing_entry(row, include_standard_ids=include_standard_ids)
+        for row in rows
+    ]
 
-    response = {
+    response: dict[str, object] = {
         "agreement_uuid": agreement_uuid,
+        # One link for the outline. A copy on every heading would repeat the agreement's
+        # URL up to several hundred times.
+        "pandects_url": _pandects_url(served_agreement_uuid),
         "total_agreement_sections": total_agreement_sections,
         "results": results,
         "returned_count": len(results),
         **meta,
     }
+    if any(standard_ids):
+        response["interpretation"] = _standard_id_interpretation(deps, standard_ids)
     return McpToolResult(
         text=f"Returned {len(results)} section(s) for agreement {agreement_uuid}.",
         structured_content=response,
@@ -1214,116 +1266,33 @@ def _list_agreement_sections(
 
 
 def _list_agreement_sections_batch(
-    deps: SectionsServiceDeps,
+    deps: AgreementsDeps,
     *,
     principal: McpPrincipal,
     payload: dict[str, object],
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
     parsed_args = _validate_payload(McpBatchAgreementSectionsArgsSchema(), payload)
-    # Deduped for the same reason: a repeated uuid produced two identical result
-    # entries and doubled total_section_count.
-    agreement_uuids = list(dict.fromkeys(u.strip() for u in cast(list[str], parsed_args["agreement_uuids"]) if u.strip()))
-    if not agreement_uuids:
-        _abort_invalid_argument("No valid agreement_uuids provided.")
+    agreement_uuids = _batch_agreement_ids(cast(list[str], parsed_args["agreement_uuids"]))
 
-    standard_ids = [value for value in cast(list[str], parsed_args["standard_id"]) if value]
     include_standard_ids = cast(bool, parsed_args["include_standard_ids"])
-    sort_by = cast(str, parsed_args["sort_by"])
-    sort_direction = cast(str, parsed_args["sort_direction"])
     max_sections_per_agreement = cast(int, parsed_args["max_sections_per_agreement"])
-
-    latest = deps.LatestSectionsSearch
-    db = deps.db
-    q = db.session.query(
-        latest.section_uuid.label("section_uuid"),
-        latest.agreement_uuid.label("agreement_uuid"),
-        latest.section_standard_ids.label("section_standard_ids"),
-        latest.article_title.label("article_title"),
-        latest.section_title.label("section_title"),
-        latest.target.label("target"),
-        latest.acquirer.label("acquirer"),
-        latest.filing_date.label("filing_date"),
-        latest.verified.label("verified"),
-    ).filter(latest.agreement_uuid.in_(agreement_uuids))
-
-    if standard_ids:
-        standard_ids_key = tuple(sorted(set(standard_ids)))
-        expanded_standard_ids = list(deps._expand_taxonomy_standard_ids_cached(standard_ids_key))
-        if expanded_standard_ids:
-            q = q.filter(deps._standard_id_filter_expr(expanded_standard_ids))
-
-    if sort_by == "document_order":
-        sections_model = deps.Sections
-        q = q.join(sections_model, sections_model.section_uuid == latest.section_uuid)
-        if sort_direction == "desc":
-            q = q.order_by(desc(latest.agreement_uuid), desc(sections_model.article_order), desc(sections_model.section_order))
-        else:
-            q = q.order_by(asc(latest.agreement_uuid), asc(sections_model.article_order), asc(sections_model.section_order))
-    else:
-        sort_column_map = {
-            "article_title": latest.article_title,
-            "section_title": latest.section_title,
-            "section_uuid": latest.section_uuid,
-        }
-        primary_sort = sort_column_map[sort_by]
-        if sort_direction == "desc":
-            q = q.order_by(desc(latest.agreement_uuid), desc(primary_sort), desc(latest.section_uuid))
-        else:
-            q = q.order_by(asc(latest.agreement_uuid), asc(primary_sort), asc(latest.section_uuid))
-
-    rows = cast(list[object], q.all())
-
-    # unfiltered total sections per agreement (independent of standard_id filter)
-    unfiltered_rows = cast(
-        list[object],
-        deps.db.session.query(
-            latest.agreement_uuid.label("agreement_uuid"),
-            func.count(latest.section_uuid).label("total_count"),
-        )
-        .filter(latest.agreement_uuid.in_(agreement_uuids))
-        .group_by(latest.agreement_uuid)
-        .all(),
-    )
-    unfiltered_counts: dict[str, int] = {
-        cast(str, deps._row_mapping_as_dict(cast(object, r)).get("agreement_uuid")): deps._to_int(
-            cast(object, deps._row_mapping_as_dict(cast(object, r)).get("total_count"))
-        )
-        for r in unfiltered_rows
-    }
-
-    # latest_sections_search holds exactly the agreements the retrieval tools can serve,
-    # and every one of them has at least one section, so absence from the unfiltered count
-    # means the uuid is unknown or not retrievable -- never "a real agreement with zero
-    # sections". Separating the two is the whole point: the old code seeded an empty list
-    # for every requested uuid and defaulted the count to 0, so an unknown uuid came back
-    # as `section_count: 0`, which reads as a verified absence rather than a bad lookup.
+    q, counts = _section_listing_query(deps, agreement_uuids, parsed_args)
+    unfiltered_counts = {_agreement_key(uuid): count for uuid, count in counts.items()}
+    standard_ids = cast(list[str], parsed_args["standard_id"])
+    rows = _filtered_headings(q, standard_ids)
     resolved_uuids = [uuid for uuid in agreement_uuids if uuid in unfiltered_counts]
     unresolved_uuids = [uuid for uuid in agreement_uuids if uuid not in unfiltered_counts]
 
     grouped: dict[str, list[dict[str, object]]] = {uuid: [] for uuid in resolved_uuids}
     for row in rows:
-        row_map = deps._row_mapping_as_dict(cast(object, row))
-        uuid = row_map.get("agreement_uuid")
-        if isinstance(uuid, str) and uuid in grouped:
-            entry: dict[str, object] = {
-                "section_uuid": row_map.get("section_uuid"),
-                "agreement_uuid": uuid,
-                "article_title": row_map.get("article_title"),
-                "section_title": row_map.get("section_title"),
-                "target": row_map.get("target"),
-                "acquirer": row_map.get("acquirer"),
-                "year": deps._year_from_filing_date_value(row_map.get("filing_date")),
-                "verified": bool(row_map.get("verified")) if row_map.get("verified") is not None else False,
-            }
-            if include_standard_ids:
-                entry["standard_id"] = deps._parse_section_standard_ids(row_map.get("section_standard_ids"))
-            grouped[uuid].append(entry)
+        entry = _section_listing_entry(row, include_standard_ids=include_standard_ids)
+        uuid = entry["agreement_uuid"]
+        if isinstance(uuid, str):
+            key = _agreement_key(uuid)
+            if key in grouped:
+                grouped[key].append(entry)
 
-    # 20 agreements x up to 530 sections each is ~6 400 rows in one uncapped response.
-    # Every sibling batch tool bounds its payload (get_sections_batch caps max_xml_chars);
-    # this one bounded only the agreement count, so the per-agreement cap closes the gap
-    # and sections_truncated says when it bit.
     per_agreement: list[dict[str, object]] = []
     for uuid in resolved_uuids:
         entries = grouped[uuid]
@@ -1331,6 +1300,7 @@ def _list_agreement_sections_batch(
         per_agreement.append(
             {
                 "agreement_uuid": uuid,
+                "pandects_url": _pandects_url(uuid),
                 "total_agreement_sections": unfiltered_counts[uuid],
                 "sections": entries[:max_sections_per_agreement],
                 "section_count": min(len(entries), max_sections_per_agreement),
@@ -1344,17 +1314,19 @@ def _list_agreement_sections_batch(
         "returned_agreement_count": len(per_agreement),
         "total_section_count": total_sections,
     }
+    interpretation = _standard_id_interpretation(deps, standard_ids) if any(standard_ids) else {"notes": []}
     if unresolved_uuids:
         response["unresolved_agreement_uuids"] = unresolved_uuids
-        response["interpretation"] = {
-            "notes": [
-                "No retrievable agreement was found for agreement_uuid(s): "
-                + ", ".join(unresolved_uuids)
-                + ". These are omitted from results; they are not agreements with zero "
-                "sections. Verify the UUID with search_agreements or list_agreements."
-            ],
-            "unresolved_agreement_uuids": unresolved_uuids,
-        }
+        interpretation["unresolved_agreement_uuids"] = unresolved_uuids
+        cast(list[str], interpretation["notes"]).insert(
+            0,
+            "No retrievable agreement was found for agreement_uuid(s): "
+            + ", ".join(unresolved_uuids)
+            + ". These are omitted from results; they are not agreements with zero "
+            "sections. Verify the UUID with search_agreements or list_agreements.",
+        )
+    if interpretation["notes"]:
+        response["interpretation"] = interpretation
     return McpToolResult(
         text=f"Returned sections for {len(per_agreement)} agreement(s), {total_sections} section(s) total.",
         structured_content=response,
@@ -1381,9 +1353,6 @@ def _search_sections(
     snippet_focus_terms = [
         term for term in cast("list[str]", validated["snippet_focus_terms"]) if term.strip()
     ]
-    if include_snippet and not snippet_focus_terms and text_query:
-        text_match_mode = cast(str, validated.get("text_match_mode", "phrase"))
-        snippet_focus_terms = text_query_focus_terms(text_query, text_match_mode)
     snippet_max_chars = cast(int, validated["snippet_max_chars"])
     response = run_sections(
         deps,
@@ -1393,28 +1362,55 @@ def _search_sections(
     )
     results = cast(list[dict[str, object]], response.get("results", []))
 
+    interpretation = cast(dict[str, object], response["interpretation"])
+    notes = cast(list[str], interpretation["notes"])
+    requested_standard_ids = [v for v in cast(list[str], parsed_args["standard_id"]) if v]
+
     # Snippets require source XML; derive them before optional XML is dropped.
     if include_snippet:
+        patterns = (
+            text_match_patterns(text_query, parsed_args["text_match_mode"])
+            if text_query and not snippet_focus_terms else None
+        )
+        quotes: dict[str, list[str]] | None = None
+        if requested_standard_ids and patterns is None and not snippet_focus_terms:
+            found = {sid for item in results for sid in cast(list[str], item["standard_id"])}
+            quotes = label_quotes(
+                [cast(str, item["section_uuid"]) for item in results],
+                found.intersection(expand_taxonomy_standard_ids_cached(tuple(sorted(set(requested_standard_ids))))),
+            )
         for item in results:
             xml_text = _extract_text_from_xml(item.get("xml"))
-            snippet, matched_terms = _focused_snippet(
-                xml_text,
-                focus_terms=snippet_focus_terms,
-                max_chars=snippet_max_chars,
-            )
+            if patterns is not None:
+                snippet, matched_terms = text_match_snippet(
+                    xml_text, patterns=patterns, max_chars=snippet_max_chars
+                )
+            elif quotes is not None:
+                snippet, matched_terms = quoted_snippet(
+                    xml_text, quotes=quotes.get(cast(str, item["section_uuid"]), []), max_chars=snippet_max_chars
+                )
+            else:
+                snippet, matched_terms = _focused_snippet(
+                    xml_text, focus_terms=snippet_focus_terms, max_chars=snippet_max_chars
+                )
             item["snippet"] = snippet
             item["matched_terms"] = matched_terms
             item["source_length"] = len(xml_text)
             monetary_values, monetary_values_truncated = _extract_monetary_values_with_truncation(xml_text)
             item["monetary_values"] = monetary_values
             item["monetary_values_truncated"] = monetary_values_truncated
+        if quotes is not None and any(not item["matched_terms"] for item in results):
+            notes.append(
+                "A snippet with empty matched_terms is the start of its section: the words that the label rests "
+                "on were not found there. Pass snippet_focus_terms to see another part."
+            )
 
     if not include_xml:
         for item in results:
             item.pop("xml", None)
 
-    # `id` is a verbatim copy of `section_uuid` kept for the web client's list keys; it is
-    # pure duplication for a model reading the payload.
+    _attach_pandects_urls(results)
+    # `id` copies `section_uuid` for the web client's list keys; MCP results omit it.
     for item in results:
         item.pop("id", None)
         # transaction_price_total is always emitted top-level, so echoing it inside the
@@ -1431,21 +1427,26 @@ def _search_sections(
     if "unique_agreement_count" in response:
         response["page_unique_agreement_count"] = response.pop("unique_agreement_count")
 
-    requested_standard_ids = [v for v in cast(list[str], parsed_args["standard_id"]) if v]
     if requested_standard_ids:
         _, unrecognized_standard_ids = _partition_known_standard_ids(
             agreements_deps, requested_standard_ids
         )
-        interpretation = response.get("interpretation")
-        if unrecognized_standard_ids and isinstance(interpretation, dict):
+        if unrecognized_standard_ids:
             interpretation["unrecognized_standard_ids"] = unrecognized_standard_ids
-            notes = interpretation.get("notes")
-            if isinstance(notes, list):
-                notes.append(
-                    "Ignored unrecognized standard_id(s): "
-                    + ", ".join(unrecognized_standard_ids)
-                    + ". Use get_clause_taxonomy or suggest_clause_families to obtain valid taxonomy IDs."
-                )
+            notes.append(unrecognized_standard_ids_note(unrecognized_standard_ids))
+    notes.extend(_filter_value_notes(agreements_deps, validated))
+    if text_query:
+        notes.append(
+            "text_query searched section bodies, not headings, so a section with these words only in its "
+            "heading does not match."
+            + (
+                ""
+                if requested_standard_ids
+                else " To find a clause by its subject, call suggest_clause_families and filter by "
+                "standard_id. Only part of the agreements have labels, so neither search proves "
+                "that a clause is absent."
+            )
+        )
 
     all_standard_ids: set[str] = set()
     for item in results:
@@ -1456,24 +1457,13 @@ def _search_sections(
         db = deps.db
         label_rows = cast(
             list[tuple[object, object]],
-            db.session.query(
-                cast(Any, agreements_deps.TaxonomyL1).standard_id,
-                cast(Any, agreements_deps.TaxonomyL1).label,
-            )
-            .filter(cast(Any, agreements_deps.TaxonomyL1).standard_id.in_(all_standard_ids))
-            .all()
-            + db.session.query(
-                cast(Any, agreements_deps.TaxonomyL2).standard_id,
-                cast(Any, agreements_deps.TaxonomyL2).label,
-            )
-            .filter(cast(Any, agreements_deps.TaxonomyL2).standard_id.in_(all_standard_ids))
-            .all()
-            + db.session.query(
-                cast(Any, agreements_deps.TaxonomyL3).standard_id,
-                cast(Any, agreements_deps.TaxonomyL3).label,
-            )
-            .filter(cast(Any, agreements_deps.TaxonomyL3).standard_id.in_(all_standard_ids))
-            .all(),
+            [
+                row
+                for model in (agreements_deps.TaxonomyL1, agreements_deps.TaxonomyL2, agreements_deps.TaxonomyL3)
+                for row in db.session.query(model.standard_id, model.label)
+                .filter(model.standard_id.in_(all_standard_ids))
+                .all()
+            ],
         )
         standard_id_labels: dict[str, str] = {
             sid: label
@@ -1489,16 +1479,14 @@ def _search_sections(
         if isinstance(metadata, dict) and ("target_industry" in metadata or "acquirer_industry" in metadata)
     ]
     if metadata_dicts:
-        naics_label_by_code = _naics_label_map(
-            db=deps.db, schema_prefix=agreements_deps._schema_prefix()
-        )
+        label_by_code = naics_label_by_code()
         for metadata in metadata_dicts:
-            _decorate_industry_labels(cast(dict[str, object], metadata), label_by_code=naics_label_by_code)
+            _decorate_industry_labels(cast(dict[str, object], metadata), label_by_code=label_by_code)
 
     count = len(results)
     return McpToolResult(
         text=f"Returned {count} section(s).",
-        structured_content=response,
+        structured_content=with_dump_version(response, validated),
     )
 
 
@@ -1507,6 +1495,7 @@ def _search_tax_clauses(
     *,
     principal: McpPrincipal,
     payload: dict[str, object],
+    agreements_deps: AgreementsDeps,
 ) -> McpToolResult:
     _require_scope(principal, "agreements:read")
     parsed_args = cast(
@@ -1516,16 +1505,30 @@ def _search_tax_clauses(
     _check_search_rate_limit(principal)
     response = run_tax_clauses(deps, ctx=principal.access_context, parsed_args=parsed_args)
     results = cast(list[dict[str, object]], response.get("results", []))
-    _, unrecognized_tax_standard_ids = _partition_known_tax_standard_ids(
-        deps, [v for v in cast(list[str], parsed_args["tax_standard_id"]) if v]
+    tax_standard_ids = [v for v in parsed_args["tax_standard_id"] if v]
+    _, unrecognized_tax_standard_ids = _partition_known_tax_standard_ids(deps, tax_standard_ids)
+    interpretation = _tax_search_interpretation(
+        tax_standard_ids=tax_standard_ids,
+        unrecognized=unrecognized_tax_standard_ids,
     )
-    interpretation = _tax_interpretation(unrecognized_tax_standard_ids)
+    value_notes = _filter_value_notes(
+        agreements_deps, cast(dict[str, object], cast(object, parsed_args))
+    )
+    if parsed_args["include_rep_warranty"] is None and not names_tax_representation(tax_standard_ids):
+        value_notes.append(
+            "Clauses inside representations and warranties are left out. "
+            "Set include_rep_warranty to true to include them."
+        )
+    if value_notes:
+        interpretation = interpretation or {"notes": []}
+        cast(list[str], interpretation["notes"]).extend(value_notes)
     if interpretation is not None:
         response["interpretation"] = interpretation
-    # clause_uuid already identifies the row; `id` duplicated it verbatim, as
-    # search_sections' `id` duplicated section_uuid before it was dropped.
+    # clause_uuid identifies the row; `id` is a verbatim copy of it, so MCP results
+    # omit it, as search_sections omits its copy of section_uuid.
     for result in results:
         _ = result.pop("id", None)
+    _attach_pandects_urls(results)
     return McpToolResult(
         text=f"Returned {len(results)} tax clause(s).",
         structured_content=response,
@@ -1535,8 +1538,8 @@ def _search_tax_clauses(
 _TAX_EXTRACTION_NOTES = {
     "found": "Tax-module clauses were extracted here.",
     "no_tax_clauses": (
-        "Clause extraction ran (non-tax clauses exist), but no tax-module clauses were "
-        "found; treat the empty result as a genuine absence of extracted tax provisions."
+        "This record was labeled, and no tax clauses were found; treat the empty result as "
+        "a genuine absence of extracted tax provisions."
     ),
     "not_extracted": (
         "No extracted clauses of any module exist here, so clause extraction has likely "
@@ -1556,18 +1559,16 @@ def _tax_extraction_status(
     """Classify an empty tax-clause result so callers can tell absence from non-coverage.
 
     An empty ``clauses`` list is ambiguous: the record may genuinely have no tax
-    provisions, or clause extraction may simply never have run for it. Presence of
-    any non-tax clause proves extraction ran, which disambiguates the two.
+    provisions, or clause extraction may simply never have run for it. One labeling
+    pass assigns both the clause-family (``ma.*``) and the tax labels, so a
+    clause-family label, or a non-tax clause, proves that it ran.
     """
     if has_tax_clauses:
         return "found", _TAX_EXTRACTION_NOTES["found"]
-    query = deps.db.session.query(deps.Clauses.clause_uuid)
-    if agreement_uuid is not None:
-        query = query.filter(deps.Clauses.agreement_uuid == agreement_uuid)
-    if section_uuid is not None:
-        query = query.filter(deps.Clauses.section_uuid == section_uuid)
-    any_clause_exists = query.first() is not None
-    status = "no_tax_clauses" if any_clause_exists else "not_extracted"
+    was_labeled = record_has_clause_labels(
+        deps, agreement_uuid=agreement_uuid, section_uuid=section_uuid
+    )
+    status = "no_tax_clauses" if was_labeled else "not_extracted"
     return status, _TAX_EXTRACTION_NOTES[status]
 
 
@@ -1579,46 +1580,10 @@ def _get_agreement_tax_clauses(
 ) -> McpToolResult:
     _require_scope(principal, "agreements:read")
     parsed_args = _validate_payload(McpAgreementTaxClausesArgsSchema(), payload)
-    agreement_uuid = cast(str, parsed_args["agreement_uuid"]).strip()
+    agreement_uuid = _agreement_key(cast(str, parsed_args["agreement_uuid"]).strip())
     if agreement_uuid == "":
         _abort_invalid_argument("Invalid agreement_uuid.")
-    tax_standard_id = cast(list[str], parsed_args["tax_standard_id"])
-    _, unrecognized_tax_standard_ids = _partition_known_tax_standard_ids(deps, tax_standard_id)
-    page = cast(int, parsed_args["page"])
-    page_size = cast(int, parsed_args["page_size"])
-    clauses = tax_clause_rows(
-        deps,
-        agreement_uuid=agreement_uuid,
-        tax_standard_id=tax_standard_id,
-        limit=page_size,
-        offset=(page - 1) * page_size,
-    )
-    total = tax_clause_count(
-        deps, agreement_uuid=agreement_uuid, tax_standard_id=tax_standard_id
-    )
-    # extraction_status describes the record, not the filter, so an empty filtered page
-    # must not be reported as "extraction never ran".
-    unfiltered_total = (
-        tax_clause_count(deps, agreement_uuid=agreement_uuid) if tax_standard_id else total
-    )
-    extraction_status, extraction_note = _tax_extraction_status(
-        deps, agreement_uuid=agreement_uuid, has_tax_clauses=unfiltered_total > 0
-    )
-    response = {
-        "agreement_uuid": agreement_uuid,
-        "clauses": clauses,
-        "returned_count": len(clauses),
-        "extraction_status": extraction_status,
-        "extraction_note": extraction_note,
-        **deps._pagination_metadata(total_count=total, page=page, page_size=page_size),
-    }
-    interpretation = _tax_interpretation(unrecognized_tax_standard_ids)
-    if interpretation is not None:
-        response["interpretation"] = interpretation
-    return McpToolResult(
-        text=f"Returned {len(clauses)} of {total} tax clause(s) for agreement {agreement_uuid}.",
-        structured_content=response,
-    )
+    return _tax_clause_page(deps, parsed_args, agreement_uuid=agreement_uuid)
 
 
 def _get_section_tax_clauses(
@@ -1629,44 +1594,68 @@ def _get_section_tax_clauses(
 ) -> McpToolResult:
     _require_scope(principal, "agreements:read")
     parsed_args = _validate_payload(McpSectionTaxClausesArgsSchema(), payload)
-    section_uuid = cast(str, parsed_args["section_uuid"]).strip()
-    if not deps._SECTION_ID_RE.match(section_uuid):
+    section_uuid = cast(str, parsed_args["section_uuid"]).strip().lower()
+    if not SECTION_ID_RE.match(section_uuid):
         _abort_invalid_argument("Invalid section_uuid.")
+    return _tax_clause_page(deps, parsed_args, section_uuid=section_uuid)
+
+
+def _tax_clause_page(
+    deps: AgreementsDeps,
+    parsed_args: dict[str, object],
+    *,
+    agreement_uuid: str | None = None,
+    section_uuid: str | None = None,
+) -> McpToolResult:
     tax_standard_id = cast(list[str], parsed_args["tax_standard_id"])
-    _, unrecognized_tax_standard_ids = _partition_known_tax_standard_ids(deps, tax_standard_id)
+    _, unrecognized = _partition_known_tax_standard_ids(deps, tax_standard_id)
     page = cast(int, parsed_args["page"])
     page_size = cast(int, parsed_args["page_size"])
+    record = {"agreement_uuid": agreement_uuid} if agreement_uuid else {"section_uuid": section_uuid}
     clauses = tax_clause_rows(
-        deps,
-        section_uuid=section_uuid,
-        tax_standard_id=tax_standard_id,
-        limit=page_size,
-        offset=(page - 1) * page_size,
+        deps, **record, tax_standard_id=tax_standard_id, limit=page_size, offset=(page - 1) * page_size
     )
-    total = tax_clause_count(
-        deps, section_uuid=section_uuid, tax_standard_id=tax_standard_id
-    )
-    unfiltered_total = (
-        tax_clause_count(deps, section_uuid=section_uuid) if tax_standard_id else total
-    )
+    _attach_pandects_urls(clauses)
+    total = tax_clause_count(deps, **record, tax_standard_id=tax_standard_id)
+    if total == 0 and not tax_record_is_served(deps, **record):
+        abort(404)
+    # Extraction describes the entire record, even for a filter that matches nothing.
+    has_tax_clauses = total > 0
+    if tax_standard_id and not has_tax_clauses:
+        has_tax_clauses = tax_clause_count(
+            deps, agreement_uuid=agreement_uuid, section_uuid=section_uuid
+        ) > 0
     extraction_status, extraction_note = _tax_extraction_status(
-        deps, section_uuid=section_uuid, has_tax_clauses=unfiltered_total > 0
+        deps, **record, has_tax_clauses=has_tax_clauses
     )
     response = {
-        "section_uuid": section_uuid,
+        **record,
         "clauses": clauses,
         "returned_count": len(clauses),
         "extraction_status": extraction_status,
         "extraction_note": extraction_note,
-        **deps._pagination_metadata(total_count=total, page=page, page_size=page_size),
+        **pagination_metadata(total_count=total, page=page, page_size=page_size),
     }
-    interpretation = _tax_interpretation(unrecognized_tax_standard_ids)
+    interpretation = _tax_interpretation(unrecognized)
     if interpretation is not None:
         response["interpretation"] = interpretation
+    label = f"agreement {agreement_uuid}" if agreement_uuid else f"section {section_uuid}"
     return McpToolResult(
-        text=f"Returned {len(clauses)} of {total} tax clause(s) for section {section_uuid}.",
+        text=f"Returned {len(clauses)} of {total} tax clause(s) for {label}.",
         structured_content=response,
     )
+
+
+_TRANSACTION_PRICE_BUCKET_FIELDS = frozenset(
+    {
+        "transaction_price_totals",
+        "transaction_price_stocks",
+        "transaction_price_cashes",
+        "transaction_price_assets",
+        "transaction_price_rollovers",
+        "transaction_price_buyer_owned",
+    }
+)
 
 
 def _list_filter_options(
@@ -1677,329 +1666,36 @@ def _list_filter_options(
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
     requested_fields = cast(list[str], _validate_payload(McpFilterOptionsArgsSchema(), payload)["fields"])
-    selected_fields = tuple(requested_fields) if requested_fields else _FILTER_OPTIONS_FIELDS
-    db = deps.db
-    agreements = deps.Agreements
-    schema_prefix = deps._schema_prefix
-    xml_eligible = (
-        "EXISTS ("
-        "  SELECT 1 FROM {t}xml x "
-        "  WHERE x.agreement_uuid = a.agreement_uuid "
-        "    AND {xml_ok}"
-        ")"
-    ).format(t=schema_prefix(), xml_ok=XML_LATEST_OK_SQL.format(alias="x"))
-    has_sections = (
-        "EXISTS ("
-        "  SELECT 1 FROM {t}sections s "
-        "  WHERE s.agreement_uuid = a.agreement_uuid"
-        ")"
-    ).format(t=schema_prefix())
-    is_public_eligible = (
-        "NOT (COALESCE(a.gated, 0) = 1 AND COALESCE(a.verified, 0) = 0)"
-        if "gated" in agreements.__table__.c
-        else "1 = 1"
+    selected_fields = tuple(requested_fields) or tuple(
+        field for field in _FILTER_OPTIONS_FIELDS if field not in _FILTER_OPTIONS_NAME_FIELDS
     )
-
     payload_out: dict[str, object] = {}
-    if "targets" in selected_fields:
-        payload_out["targets"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT a.target
-                    FROM {schema_prefix()}agreements a
-                    WHERE a.target IS NOT NULL
-                      AND a.target <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY a.target
-                    """
-                )
-            ).fetchall()
-        ]
-    if "acquirers" in selected_fields:
-        payload_out["acquirers"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT a.acquirer
-                    FROM {schema_prefix()}agreements a
-                    WHERE a.acquirer IS NOT NULL
-                      AND a.acquirer <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY a.acquirer
-                    """
-                )
-            ).fetchall()
-        ]
-    if "transaction_price_totals" in selected_fields:
-        payload_out["transaction_price_totals"] = list(_TRANSACTION_PRICE_BUCKET_OPTIONS)
-    if "transaction_price_stocks" in selected_fields:
-        payload_out["transaction_price_stocks"] = list(_TRANSACTION_PRICE_BUCKET_OPTIONS)
-    if "transaction_price_cashes" in selected_fields:
-        payload_out["transaction_price_cashes"] = list(_TRANSACTION_PRICE_BUCKET_OPTIONS)
-    if "transaction_price_assets" in selected_fields:
-        payload_out["transaction_price_assets"] = list(_TRANSACTION_PRICE_BUCKET_OPTIONS)
-    if "transaction_price_rollovers" in selected_fields:
-        payload_out["transaction_price_rollovers"] = list(_TRANSACTION_PRICE_BUCKET_OPTIONS)
-    if "transaction_price_buyer_owned" in selected_fields:
-        payload_out["transaction_price_buyer_owned"] = list(_TRANSACTION_PRICE_BUCKET_OPTIONS)
-    if "transaction_considerations" in selected_fields:
-        payload_out["transaction_considerations"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT a.transaction_consideration
-                    FROM {schema_prefix()}agreements a
-                    WHERE a.transaction_consideration IS NOT NULL
-                      AND a.transaction_consideration <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY a.transaction_consideration
-                    """
-                )
-            ).fetchall()
-        ]
-    if "target_types" in selected_fields:
-        payload_out["target_types"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT a.target_type
-                    FROM {schema_prefix()}agreements a
-                    WHERE a.target_type IS NOT NULL
-                      AND a.target_type <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY a.target_type
-                    """
-                )
-            ).fetchall()
-        ]
-    if "acquirer_types" in selected_fields:
-        payload_out["acquirer_types"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT a.acquirer_type
-                    FROM {schema_prefix()}agreements a
-                    WHERE a.acquirer_type IS NOT NULL
-                      AND a.acquirer_type <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY a.acquirer_type
-                    """
-                )
-            ).fetchall()
-        ]
-    if "target_counsels" in selected_fields:
-        payload_out["target_counsels"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT c.canonical_name
-                    FROM {schema_prefix()}agreement_counsel ac
-                    JOIN {schema_prefix()}counsel c
-                      ON c.counsel_id = ac.counsel_id
-                    JOIN {schema_prefix()}agreements a
-                      ON a.agreement_uuid = ac.agreement_uuid
-                    WHERE ac.side = 'target'
-                      AND c.canonical_name IS NOT NULL
-                      AND c.canonical_name <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY c.canonical_name
-                    """
-                )
-            ).fetchall()
-        ]
-    if "acquirer_counsels" in selected_fields:
-        payload_out["acquirer_counsels"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT c.canonical_name
-                    FROM {schema_prefix()}agreement_counsel ac
-                    JOIN {schema_prefix()}counsel c
-                      ON c.counsel_id = ac.counsel_id
-                    JOIN {schema_prefix()}agreements a
-                      ON a.agreement_uuid = ac.agreement_uuid
-                    WHERE ac.side = 'acquirer'
-                      AND c.canonical_name IS NOT NULL
-                      AND c.canonical_name <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY c.canonical_name
-                    """
-                )
-            ).fetchall()
-        ]
-    if "target_industries" in selected_fields:
-        payload_out["target_industries"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT a.target_industry
-                    FROM {schema_prefix()}agreements a
-                    WHERE a.target_industry IS NOT NULL
-                      AND a.target_industry <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY a.target_industry
-                    """
-                )
-            ).fetchall()
-        ]
-    if "acquirer_industries" in selected_fields:
-        payload_out["acquirer_industries"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT a.acquirer_industry
-                    FROM {schema_prefix()}agreements a
-                    WHERE a.acquirer_industry IS NOT NULL
-                      AND a.acquirer_industry <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY a.acquirer_industry
-                    """
-                )
-            ).fetchall()
-        ]
-    if "deal_statuses" in selected_fields:
-        payload_out["deal_statuses"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT a.deal_status
-                    FROM {schema_prefix()}agreements a
-                    WHERE a.deal_status IS NOT NULL
-                      AND a.deal_status <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY a.deal_status
-                    """
-                )
-            ).fetchall()
-        ]
-    if "attitudes" in selected_fields:
-        payload_out["attitudes"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT a.attitude
-                    FROM {schema_prefix()}agreements a
-                    WHERE a.attitude IS NOT NULL
-                      AND a.attitude <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY a.attitude
-                    """
-                )
-            ).fetchall()
-        ]
-    if "deal_types" in selected_fields:
-        payload_out["deal_types"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT a.deal_type
-                    FROM {schema_prefix()}agreements a
-                    WHERE a.deal_type IS NOT NULL
-                      AND a.deal_type <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY a.deal_type
-                    """
-                )
-            ).fetchall()
-        ]
-    if "purposes" in selected_fields:
-        payload_out["purposes"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT a.purpose
-                    FROM {schema_prefix()}agreements a
-                    WHERE a.purpose IS NOT NULL
-                      AND a.purpose <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY a.purpose
-                    """
-                )
-            ).fetchall()
-        ]
-    if "target_pes" in selected_fields:
-        payload_out["target_pes"] = ["true", "false"]
-    if "acquirer_pes" in selected_fields:
-        payload_out["acquirer_pes"] = ["true", "false"]
+    if not requested_fields:
+        payload_out["omitted_fields"] = filter_option_counts(deps, _FILTER_OPTIONS_NAME_FIELDS)
+    live_fields: list[str] = []
+    for field_name in _FILTER_OPTIONS_FIELDS:
+        if field_name not in selected_fields:
+            continue
+        if field_name in _TRANSACTION_PRICE_BUCKET_FIELDS:
+            payload_out[field_name] = list(_TRANSACTION_PRICE_BUCKET_OPTIONS)
+        elif field_name in ("target_pes", "acquirer_pes"):
+            payload_out[field_name] = ["true", "false"]
+        else:
+            live_fields.append(field_name)
+    payload_out.update(live_filter_options(deps, tuple(live_fields)))
 
-    industry_fields_present = {"target_industries", "acquirer_industries"} & set(selected_fields)
-    if industry_fields_present:
-        all_industry_codes: set[str] = set()
-        for _field_key in industry_fields_present:
-            all_industry_codes.update(cast(list[str], payload_out.get(_field_key, [])))
-        if all_industry_codes:
-            # Same rollup as REST /v1/filter-options: an unlisted code gets its sector's label.
-            payload_out["industry_labels"] = industry_labels_from(
-                sorted(all_industry_codes),
-                _naics_label_map(db=db, schema_prefix=schema_prefix()),
-            )
+    industry_fields = [field for field in ("target_industries", "acquirer_industries") if field in payload_out]
+    # Same sector codes and labels as REST /v1/filter-options.
+    for field in industry_fields:
+        payload_out[field] = with_sector_codes(cast(list[str], payload_out[field]))
+    industry_codes = {code for field in industry_fields for code in cast(list[str], payload_out[field])}
+    if industry_codes:
+        payload_out["industry_labels"] = industry_labels_for(sorted(industry_codes))
 
     filter_metadata = _filter_option_metadata()
     response = {
         "fields": list(selected_fields),
-        "retrieval_parameter_map": {
-            "targets": "target",
-            "acquirers": "acquirer",
-            "transaction_price_totals": "transaction_price_total",
-            "transaction_price_stocks": "transaction_price_stock",
-            "transaction_price_cashes": "transaction_price_cash",
-            "transaction_price_assets": "transaction_price_assets",
-            "transaction_price_rollovers": "transaction_price_rollover",
-            "transaction_price_buyer_owned": "transaction_price_buyer_owned",
-            "transaction_considerations": "transaction_consideration",
-            "target_types": "target_type",
-            "acquirer_types": "acquirer_type",
-            "target_counsels": "target_counsel",
-            "acquirer_counsels": "acquirer_counsel",
-            "target_industries": "target_industry",
-            "acquirer_industries": "acquirer_industry",
-            "deal_statuses": "deal_status",
-            "attitudes": "attitude",
-            "deal_types": "deal_type",
-            "purposes": "purpose",
-            "target_pes": "target_pe",
-            "acquirer_pes": "acquirer_pe",
-        },
+        "retrieval_parameter_map": dict(_FILTER_OPTION_PARAMETERS),
         "field_metadata": {
             field_name: filter_metadata[field_name]
             for field_name in selected_fields
@@ -2056,16 +1752,15 @@ def _get_counsel_catalog(
     payload: dict[str, object],
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
-    query = payload.get("query")
-    limit = payload.get("limit")
+    parsed_args = _validate_payload(McpCounselCatalogArgsSchema(), payload)
     response = _counsel_payload(
         deps,
-        query=query if isinstance(query, str) else None,
-        limit=limit if isinstance(limit, int) else None,
+        query=cast("str | None", parsed_args["query"]),
+        limit=cast("int | None", parsed_args["limit"]),
     )
     counsel_rows = cast(list[object], response.get("counsel", []))
     return McpToolResult(
-        text=f"Returned {len(counsel_rows)} counsel entr{'' if len(counsel_rows) == 1 else 'ies'}.",
+        text=f"Returned {len(counsel_rows)} counsel entr{'y' if len(counsel_rows) == 1 else 'ies'}.",
         structured_content=response,
     )
 
@@ -2107,12 +1802,15 @@ def _get_agreement_trends(
     _require_scope(principal, "agreements:search")
     parsed_args = _validate_payload(McpAgreementTrendsArgsSchema(), payload)
     sections: list[str] = [s for s in cast(list[str], parsed_args["sections"]) if s]
-    if not sections:
+    omitted_sections: tuple[str, ...] = ()
+    if not payload.get("sections"):
         sections = list(_TRENDS_SECTIONS_DEFAULT)
+        omitted_sections = tuple(name for name in _TRENDS_SECTIONS_ALL if name not in sections)
     response = _agreement_trends_payload(
         deps,
         reference_data_deps=reference_data_deps,
         sections=sections,
+        omitted_sections=omitted_sections,
         year_min=cast("int | None", parsed_args.get("year_min")),
         year_max=cast("int | None", parsed_args.get("year_max")),
     )
@@ -2147,7 +1845,7 @@ def _submit_feedback(
     # Any authenticated scope suffices (same policy as get_server_capabilities):
     # the channel must be open to every existing token or it collects nothing.
     if not principal.scopes:
-        raise PermissionError("Missing required scope: agreements:search")
+        raise McpMissingScopeError("agreements:search")
     parsed_args = _validate_payload(McpSubmitFeedbackArgsSchema(), payload)
     summary = cast(str, parsed_args["summary"]).strip()
     detail = cast(str, parsed_args["detail"]).strip()
@@ -2155,6 +1853,10 @@ def _submit_feedback(
         _abort_invalid_argument("summary must contain non-whitespace text.")
     if not detail:
         _abort_invalid_argument("detail must contain non-whitespace text.")
+    suggestions = cast("str | None", parsed_args.get("suggestions"))
+    for field, value in (("summary", summary), ("detail", detail), ("suggestions", suggestions)):
+        if value is not None and STORABLE_TEXT_RE.match(value) is None:
+            _abort_invalid_argument(f"{field} has an invalid character.")
 
     tool_name = cast("str | None", parsed_args.get("tool_name"))
     if tool_name is not None and tool_name not in known_tool_names:
@@ -2164,12 +1866,16 @@ def _submit_feedback(
 
     context = cast("dict[str, object] | None", parsed_args.get("context"))
     if context is not None:
-        serialized_context = json.dumps(context, separators=(",", ":"), default=str)
+        try:
+            serialized_context = json.dumps(context, separators=(",", ":"), default=str, allow_nan=False)
+        except ValueError:
+            # JSON allows 1e999, but it reads as infinity, which JSON cannot store.
+            _abort_invalid_argument("context has a number that is too large.")
         if len(serialized_context) > _FEEDBACK_CONTEXT_MAX_CHARS:
             _abort_invalid_argument(
                 f"context exceeds {_FEEDBACK_CONTEXT_MAX_CHARS} characters when serialized; trim it to the arguments that reproduce the issue."
             )
-    for candidate in (summary, detail, parsed_args.get("suggestions"), context):
+    for candidate in (summary, detail, suggestions, context):
         if _feedback_contains_document_text(candidate):
             _abort_invalid_argument(
                 "Feedback must not include agreement XML or document body text. "
@@ -2201,7 +1907,7 @@ def _submit_feedback(
     row.tool_name = tool_name
     row.summary = summary
     row.detail = detail
-    row.suggestions = cast("str | None", parsed_args.get("suggestions"))
+    row.suggestions = suggestions
     row.context = context
     row.created_at = now
     db.session.add(row)
@@ -2211,7 +1917,7 @@ def _submit_feedback(
         text=f"Feedback recorded ({row.id}).",
         structured_content={
             "feedback_id": row.id,
-            "recorded_at": row.created_at.isoformat(),
+            "recorded_at": utc_isoformat(row.created_at),
             "category": row.category,
             "message": (
                 "Feedback recorded — thank you. Keep filing observations as you hit "

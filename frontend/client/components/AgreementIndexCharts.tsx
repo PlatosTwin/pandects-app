@@ -1,21 +1,20 @@
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import {
   Bar,
   BarChart,
   CartesianGrid,
-  ReferenceLine,
   XAxis,
   YAxis,
 } from "recharts";
 
+import { formatCount, formatPercent } from "@/lib/format-utils";
 import { cn } from "@/lib/utils";
+import { PROCESSING_STATUS_COLORS } from "@/lib/chart-palette";
 import {
-  CHART_MARKER_FILL,
-  CHART_MARKER_STROKE,
-  CHART_MARKER_TEXT_FILL,
-  CHART_REFERENCE_LINE_STROKE,
-  PROCESSING_STATUS_COLORS,
-} from "@/lib/chart-palette";
+  SourceSplitLine,
+  sourceSplitChartLabel,
+  sourceSplitChartMargin,
+} from "@/components/SourceSplitLine";
 import {
   type ChartConfig,
   ChartContainer,
@@ -56,7 +55,6 @@ type ProcessingStatusChartProps = {
   className?: string;
   data: ProcessingStatusRow[];
   describedBy: string;
-  isMobile: boolean;
   showSourceSplit: boolean;
   tableId: string;
   yearRange: YearRange;
@@ -67,7 +65,6 @@ type DealTypesChartProps = {
   className?: string;
   data: DealTypeChartRow[];
   describedBy: string;
-  isMobile: boolean;
   mode: DealTypeChartMode;
   series: DealTypeSeries[];
   showSourceSplit: boolean;
@@ -78,48 +75,23 @@ type DealTypesChartProps = {
 
 const PERCENT_AXIS_TICKS = [0, 25, 50, 75, 100];
 
-function SplitMarkerLabel({
-  isMobile,
-  viewBox,
-}: {
-  isMobile: boolean;
-  viewBox?: { x: number; y: number } | null;
+function TooltipRow({ color, name, value, detail }: {
+  color?: string;
+  name: ReactNode;
+  value: string;
+  detail: string;
 }) {
-  if (!viewBox) return null;
-
-  const text = isMobile ? "2020/21" : "2020/2021 split";
-  const paddingX = isMobile ? 6 : 4;
-  const rectHeight = isMobile ? 16 : 14;
-  const charWidth = isMobile ? 6.1 : 5.4;
-  const textWidth = text.length * charWidth;
-  const rectWidth = textWidth + paddingX * 2;
-  const rectX = viewBox.x - rectWidth - 8;
-  const rectY = viewBox.y + 8;
-  const textX = rectX + rectWidth / 2;
-  const textY = rectY + rectHeight / 2 + 0.5;
-
   return (
-    <g pointerEvents="none">
-      <rect
-        x={rectX}
-        y={rectY}
-        width={rectWidth}
-        height={rectHeight}
-        rx={4}
-        fill={CHART_MARKER_FILL}
-        stroke={CHART_MARKER_STROKE}
+    <div className="flex w-full items-center gap-3">
+      <span
+        className="inline-block h-2.5 w-2.5 shrink-0 rounded-[2px]"
+        style={color ? { backgroundColor: color } : undefined}
+        aria-hidden="true"
       />
-      <text
-        x={textX}
-        y={textY}
-        fill={CHART_MARKER_TEXT_FILL}
-        fontSize={10}
-        textAnchor="middle"
-        dominantBaseline="middle"
-      >
-        {text}
-      </text>
-    </g>
+      <span className="flex-1 text-left text-foreground">{name}</span>
+      <span className="font-medium tabular-nums text-foreground">{value}</span>
+      <span className="min-w-11 text-right tabular-nums text-muted-foreground">{detail}</span>
+    </div>
   );
 }
 
@@ -127,7 +99,6 @@ export function ProcessingStatusChart({
   className,
   data,
   describedBy,
-  isMobile,
   showSourceSplit,
   tableId,
   yearRange,
@@ -138,7 +109,7 @@ export function ProcessingStatusChart({
       className={cn("min-w-0", className)}
     >
       <ChartContainer
-        className="h-[240px] w-full min-w-0 aspect-auto sm:h-[300px] lg:h-[340px]"
+        className="h-[240px] w-full min-w-0 aspect-auto tabular-nums sm:h-[300px] lg:h-[340px]"
         config={{
           processed: {
             label: "Complete",
@@ -157,11 +128,13 @@ export function ProcessingStatusChart({
             color: PROCESSING_STATUS_COLORS.notPaginated,
           },
         }}
-        role="img"
-        aria-label="Stacked bar chart showing complete, staged, awaiting validation, and not paginated agreements by filing year."
+        aria-label={sourceSplitChartLabel(
+          "Stacked bar chart showing complete, staged, awaiting validation, and not paginated agreements by filing year.",
+          showSourceSplit,
+        )}
         aria-describedby={`${describedBy} ${tableId}`}
       >
-        <BarChart data={data} margin={{ top: 6, right: 24, left: 8, bottom: 0 }}>
+        <BarChart data={data} margin={sourceSplitChartMargin(showSourceSplit)}>
           <CartesianGrid vertical={false} />
           <XAxis
             dataKey="year"
@@ -207,29 +180,22 @@ export function ProcessingStatusChart({
                           : getPct(notPaginated);
 
                   return (
-                    <div className="grid grid-cols-[auto_minmax(0,4.5rem)_minmax(0,1fr)] items-center gap-x-3">
-                      <span
-                        className="inline-block h-2.5 w-2.5 shrink-0 rounded-[2px]"
-                        style={
-                          indicatorColor
-                            ? { backgroundColor: indicatorColor }
-                            : undefined
-                        }
-                        aria-hidden="true"
-                      />
-                      <span className="text-left font-mono font-medium tabular-nums text-foreground">
-                        {countValue.toLocaleString()}
-                      </span>
-                      <span className="text-right font-mono text-xs tabular-nums text-muted-foreground">
-                        {pct.toFixed(1)}%
-                      </span>
-                    </div>
+                    <TooltipRow
+                      color={indicatorColor}
+                      name={name}
+                      value={formatCount(countValue)}
+                      detail={formatPercent(pct)}
+                    />
                   );
                 }}
               />
             }
           />
-          <ChartLegend content={<ChartLegendContent />} />
+          <ChartLegend
+            content={
+              <ChartLegendContent className="flex-wrap justify-start gap-x-4 gap-y-1 sm:justify-center" />
+            }
+          />
           <Bar
             dataKey="processed"
             stackId="agreements"
@@ -262,21 +228,7 @@ export function ProcessingStatusChart({
             strokeWidth={1}
             name="Not paginated"
           />
-          {showSourceSplit ? (
-            <ReferenceLine
-              x={2020.5}
-              stroke={CHART_REFERENCE_LINE_STROKE}
-              strokeWidth={1.5}
-              strokeDasharray="4 4"
-              isFront
-              label={(props) => (
-                <SplitMarkerLabel
-                  isMobile={isMobile}
-                  viewBox={props.viewBox ?? null}
-                />
-              )}
-            />
-          ) : null}
+          {showSourceSplit ? <SourceSplitLine /> : null}
         </BarChart>
       </ChartContainer>
     </div>
@@ -287,7 +239,6 @@ export function DealTypesChart({
   className,
   data,
   describedBy,
-  isMobile,
   mode,
   series,
   showSourceSplit,
@@ -335,19 +286,19 @@ export function DealTypesChart({
       className={cn("min-w-0", className)}
     >
       <ChartContainer
-        className="h-[240px] w-full min-w-0 aspect-auto sm:h-[300px] lg:h-[340px]"
+        className="h-[240px] w-full min-w-0 aspect-auto tabular-nums sm:h-[300px] lg:h-[340px]"
         config={chartConfig}
-        role="img"
-        aria-label={
+        aria-label={sourceSplitChartLabel(
           mode === "percent"
             ? "100 percent stacked bar chart showing deal type share by filing year."
-            : "Stacked bar chart showing deal type counts by filing year."
-        }
+            : "Stacked bar chart showing deal type counts by filing year.",
+          showSourceSplit,
+        )}
         aria-describedby={`${describedBy} ${tableId}`}
       >
         <BarChart
           data={displayData}
-          margin={{ top: 6, right: 24, left: 8, bottom: 0 }}
+          margin={sourceSplitChartMargin(showSourceSplit)}
         >
           <CartesianGrid vertical={false} />
           <XAxis
@@ -385,7 +336,7 @@ export function DealTypesChart({
                   const year = payload?.[0]?.payload?.year;
                   return `Filing year ${year ?? "—"}`;
                 }}
-                formatter={(value, _name, item) => {
+                formatter={(value, name, item) => {
                   const indicatorColor = item?.payload?.fill || item?.color;
                   const payload = item?.payload as
                     | { year?: number }
@@ -411,31 +362,20 @@ export function DealTypesChart({
                   const valueNumber = Number(value);
                   const valueLabel =
                     mode === "percent"
-                      ? `${valueNumber.toFixed(1)}%`
-                      : rawCount.toLocaleString();
+                      ? formatPercent(valueNumber)
+                      : formatCount(rawCount);
                   const metaLabel =
                     mode === "percent"
-                      ? rawCount.toLocaleString()
-                      : `${rawPct.toFixed(1)}%`;
+                      ? formatCount(rawCount)
+                      : formatPercent(rawPct);
 
                   return (
-                    <div className="grid grid-cols-[auto_3rem_minmax(0,1fr)] items-center gap-x-3">
-                      <span
-                        className="inline-block h-2.5 w-2.5 shrink-0 rounded-[2px]"
-                        style={
-                          indicatorColor
-                            ? { backgroundColor: indicatorColor }
-                            : undefined
-                        }
-                        aria-hidden="true"
-                      />
-                      <span className="text-left font-mono font-medium tabular-nums text-foreground">
-                        {valueLabel}
-                      </span>
-                      <span className="text-right font-mono text-xs tabular-nums text-muted-foreground">
-                        {metaLabel}
-                      </span>
-                    </div>
+                    <TooltipRow
+                      color={indicatorColor}
+                      name={name}
+                      value={valueLabel}
+                      detail={metaLabel}
+                    />
                   );
                 }}
               />
@@ -457,21 +397,7 @@ export function DealTypesChart({
               name={item.label}
             />
           ))}
-          {showSourceSplit ? (
-            <ReferenceLine
-              x={2020.5}
-              stroke={CHART_REFERENCE_LINE_STROKE}
-              strokeWidth={1.5}
-              strokeDasharray="4 4"
-              isFront
-              label={(props) => (
-                <SplitMarkerLabel
-                  isMobile={isMobile}
-                  viewBox={props.viewBox ?? null}
-                />
-              )}
-            />
-          ) : null}
+          {showSourceSplit ? <SourceSplitLine /> : null}
         </BarChart>
       </ChartContainer>
     </div>

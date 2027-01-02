@@ -29,7 +29,7 @@ export const STATUS_FRAME =
   "flex min-h-[calc(100svh-4rem)] app-frame flex-1 flex-col justify-center py-16";
 
 /**
- * Full-page status message: 404, crash fallback, temporary lockdown. Centered
+ * Full-page status message: 404 or crash fallback. Centered
  * in the frame horizontally and vertically.
  */
 export function StatusPage({
@@ -47,7 +47,7 @@ export function StatusPage({
     <div role={role} className={cn(STATUS_FRAME, className)}>
       <div className="mx-auto w-full max-w-xl text-center">
         {code ? (
-          <p className="font-mono text-sm font-medium text-primary">{code}</p>
+          <p className="text-6xl font-[540] leading-none tracking-[-0.052em] text-vermilion">{code}</p>
         ) : null}
         {Icon ? (
           <Icon

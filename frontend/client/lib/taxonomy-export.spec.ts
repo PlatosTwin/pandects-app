@@ -10,8 +10,8 @@ const entries: TaxonomyLevel1[] = [
   {
     label: "Corporate",
     id: "L1-CORP",
-    l2Count: 2,
-    l3Count: 3,
+    groupCount: 2,
+    typeCount: 3,
     children: [
       {
         label: "Capital Structure",
@@ -31,8 +31,8 @@ const entries: TaxonomyLevel1[] = [
   {
     label: "Tax",
     id: "L1-TAX",
-    l2Count: 0,
-    l3Count: 0,
+    groupCount: 0,
+    typeCount: 0,
     children: [],
   },
 ];
@@ -45,7 +45,7 @@ describe("formatTaxonomyTreeText", () => {
         "├── Capital Structure [L2-CAP] (2 types)",
         "│   ├── Authorized Capital [L3-AUTH]",
         "│   └── Outstanding Shares [L3-OUT]",
-        "└── Subsidiaries [L2-SUB] (1 types)",
+        "└── Subsidiaries [L2-SUB] (1 type)",
         "    └── Subsidiary List [L3-LIST]",
         "Tax [L1-TAX] (0 groups, 0 types)",
       ].join("\n"),

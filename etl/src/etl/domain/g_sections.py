@@ -1,14 +1,15 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 import uuid
-from typing import Any, Dict, List
+from typing import Any, cast
 import xml.etree.ElementTree as ET
+from xml.sax.saxutils import escape
 
 
-_NUM_WORDS: List[str] = [
+_NUM_WORDS: list[str] = [
     "zero",
     "one",
     "two",
@@ -61,15 +62,66 @@ _PRE_ARTICLE_AGREEMENT_OPENING_RE = re.compile(
 )
 
 
+def parse_section_standard_ids(raw: object) -> list[str]:
+    """Parse a stored `section_standard_id` value into a list of taxonomy ids.
+
+    The column holds a JSON list of ids. A JSON string, a bare scalar id and a
+    Python list are also accepted. List items must be strings or
+    numbers; null, bool, list and dict items raise. Each id is stripped, and empty
+    ids and repeats are dropped, keeping the first occurrence: the same
+    normalization the writer applies. backend/models/main_db.py keeps its own
+    stricter parser for served data.
+    """
+    if raw is None:
+        return []
+    if isinstance(raw, list):
+        items: list[object] = list(cast("list[object]", raw))
+    elif isinstance(raw, str):
+        serialized = raw.strip()
+        if not serialized:
+            return []
+        try:
+            parsed = cast(object, json.loads(serialized))
+        except json.JSONDecodeError:
+            # A taxonomy id never starts with a bracket, so this is broken JSON.
+            if serialized[0] in "[{":
+                raise ValueError("section_standard_id holds malformed JSON.") from None
+            return [serialized]
+        if isinstance(parsed, list):
+            items = list(cast("list[object]", parsed))
+        elif isinstance(parsed, str):
+            items = [parsed]
+        elif isinstance(parsed, (int, float)) and not isinstance(parsed, bool):
+            return [serialized]
+        else:
+            raise ValueError(
+                "section_standard_id must be an id, a JSON string or a JSON list of ids."
+            )
+    else:
+        raise TypeError(f"Unsupported section_standard_id value: {type(raw)!r}")
+
+    ids: list[str] = []
+    seen: set[str] = set()
+    for item in items:
+        if isinstance(item, bool) or not isinstance(item, (str, int, float)):
+            raise ValueError("section_standard_id list items must be ids (strings or numbers).")
+        standard_id = str(item).strip()
+        if not standard_id or standard_id in seen:
+            continue
+        seen.add(standard_id)
+        ids.append(standard_id)
+    return ids
+
+
 def _local_tag_name(tag: str) -> str:
     return tag.rsplit("}", 1)[-1].casefold()
 
 
-def _visible_text_chunks(element: ET.Element) -> List[str]:
+def _visible_text_chunks(element: ET.Element) -> list[str]:
     if _local_tag_name(element.tag) in _NON_CONTENT_TAGS:
         return []
 
-    chunks: List[str] = []
+    chunks: list[str] = []
     if element.text:
         chunks.append(element.text)
     for child in element:
@@ -102,6 +154,7 @@ def section_plain_text_from_xml(xml_fragment: str) -> str:
 
 def normalize_section_search_text(plain_text: str) -> str:
     """Return the stable case-insensitive representation used for indexing."""
+    # Must match _normalized_query in backend/core/text_search.py, which normalizes search queries.
     normalized = unicodedata.normalize("NFKC", plain_text).casefold()
     return _WHITESPACE_RE.sub(" ", normalized).strip()
 
@@ -140,29 +193,25 @@ def clean_section_title(title: str) -> str:
 
 
 def get_inner_xml(elem: ET.Element) -> str:
-    parts: List[str] = []
+    parts: list[str] = []
     if elem.text:
-        parts.append(elem.text)
+        parts.append(escape(elem.text))
     for child in elem:
         parts.append(ET.tostring(child, encoding="unicode"))
     return "".join(parts)
 
 
 def get_article_level_xml_excluding_sections(article: ET.Element) -> str:
-    parts: List[str] = []
+    parts: list[str] = []
     if article.text:
-        parts.append(article.text)
+        parts.append(escape(article.text))
     for child in article:
         if child.tag != "section":
+            # ElementTree includes the tail when it serializes a child.
             parts.append(ET.tostring(child, encoding="unicode"))
-        if child.tail:
-            parts.append(child.tail)
+        elif child.tail:
+            parts.append(escape(child.tail))
     return "".join(parts)
-
-
-def has_meaningful_xml_text(xml_fragment: str) -> bool:
-    wrapped = ET.fromstring(f"<root>{xml_fragment}</root>")
-    return any(text.strip() for text in wrapped.itertext())
 
 
 def _element_text(element: ET.Element) -> str:
@@ -193,7 +242,7 @@ def _without_agreement_opening(element: ET.Element) -> ET.Element:
     return trimmed
 
 
-def _pre_article_definitions_row(root: ET.Element, body: ET.Element) -> Dict[str, Any] | None:
+def _pre_article_definitions_row(root: ET.Element, body: ET.Element) -> dict[str, Any] | None:  # pyright: ignore[reportExplicitAny]
     """The article-level row for a definitions block printed before Article 1, or None.
 
     Some agreements print their definitions between the recitals and Article 1.
@@ -262,10 +311,10 @@ def _pre_article_definitions_row(root: ET.Element, body: ET.Element) -> Dict[str
     }
 
 
-def extract_sections_from_xml(xml_str: str) -> List[Dict[str, Any]]:
+def extract_sections_from_xml(xml_str: str) -> list[dict[str, Any]]:  # pyright: ignore[reportExplicitAny]
     root = ET.fromstring(xml_str)
 
-    out: List[Dict[str, Any]] = []
+    out: list[dict[str, Any]] = []  # pyright: ignore[reportExplicitAny]
 
     body = root.find(".//body")
     if body is None:
@@ -288,7 +337,7 @@ def extract_sections_from_xml(xml_str: str) -> List[Dict[str, Any]]:
 
         article_sections = article.findall(".//section")
         article_level_xml = get_article_level_xml_excluding_sections(article)
-        if article_uuid and article_level_xml.strip() and has_meaningful_xml_text(article_level_xml):
+        if article_uuid and article_level_xml.strip() and section_plain_text_from_xml(article_level_xml):
             out.append(
                 {
                     "section_uuid": article_uuid,

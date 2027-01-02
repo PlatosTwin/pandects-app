@@ -3,22 +3,31 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 from dataclasses import dataclass
+from datetime import timezone
 from base64 import b64encode
 from collections.abc import Mapping
 from functools import lru_cache
+from http.client import HTTPException as HttpClientError
 from typing import Any, cast
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from flask import request
+from flask import g, request
 from sqlalchemy.exc import SQLAlchemyError
 
+from backend.auth.access import is_verified_account
 from backend.auth.mcp_oauth_runtime import decode_access_token, mcp_oauth_issuer, public_pem_from_private_pem
+from backend.auth.provider_calls import PROVIDER_TIMEOUT_SECONDS, ProviderBusy, provider_call
 from backend.auth.session_runtime import AccessContext
+from backend.auth.sign_outs import last_sign_out
+from backend.core.rate_limit import count_mcp_request, external_token_wait, record_external_token_failure
+from backend.core.runtime_utils import http_error_body
 from backend.extensions import db
 from backend.models import AuthExternalSubject, AuthOAuthSigningKey, AuthUser
+from backend.auth.mcp_scopes import DEFAULT_MCP_SCOPES, mcp_supported_scopes
 
 
 logger = logging.getLogger(__name__)
@@ -30,10 +39,11 @@ class McpAuthError(Exception):
         *,
         status_code: int,
         message: str,
-        www_authenticate: str,
+        www_authenticate: str | None = None,
         reason: str | None = None,
         action: str | None = None,
         client_message: str | None = None,
+        retry_after: int | None = None,
     ):
         super().__init__(message)
         self.status_code = status_code
@@ -42,6 +52,7 @@ class McpAuthError(Exception):
         self.reason = reason
         self.action = action
         self.client_message = client_message
+        self.retry_after = retry_after
 
 
 def _auth_error(
@@ -84,12 +95,6 @@ class ExternalIdentity:
     claims: dict[str, object]
 
 
-_DEFAULT_MCP_SCOPES = (
-    "sections:search",
-    "agreements:search",
-    "agreements:read",
-    "agreements:read_fulltext",
-)
 _DEFAULT_ZITADEL_ROLE_SCOPE_MAP = {
     "sections_search": "sections:search",
     "agreements_search": "agreements:search",
@@ -113,7 +118,7 @@ _mcp_identity_provider: "McpIdentityProvider | None" = None
 
 def mcp_protocol_version() -> str:
     raw = os.environ.get("MCP_PROTOCOL_VERSION", "").strip()
-    return raw or "2025-11-05"
+    return raw or "2025-06-18"
 
 
 def mcp_server_name() -> str:
@@ -176,13 +181,6 @@ def mcp_oidc_audiences() -> tuple[str, ...]:
     return tuple(part.strip() for part in raw.split(",") if part.strip())
 
 
-def mcp_supported_scopes() -> tuple[str, ...]:
-    raw = os.environ.get("MCP_SUPPORTED_SCOPES", "").strip()
-    if not raw:
-        return _DEFAULT_MCP_SCOPES
-    return tuple(part.strip() for part in raw.split(",") if part.strip())
-
-
 def mcp_jwt_algorithms() -> tuple[str, ...]:
     raw = os.environ.get("MCP_OIDC_SIGNING_ALGORITHMS", "").strip()
     if not raw:
@@ -197,7 +195,7 @@ def _oidc_discovery_document() -> dict[str, object]:
     try:
         with urlopen(discovery_url, timeout=5) as response:
             payload = json.loads(response.read().decode("utf-8"))
-    except (OSError, URLError, ValueError) as exc:
+    except (OSError, HttpClientError, ValueError) as exc:
         raise RuntimeError("Failed to load OIDC discovery document.") from exc
     if not isinstance(payload, dict):
         raise RuntimeError("OIDC discovery document was not a JSON object.")
@@ -243,7 +241,9 @@ def mcp_protected_resource_metadata() -> dict[str, object]:
     }
 
 
-def _bearer_challenge(*, error: str | None = None, description: str | None = None) -> str:
+def _bearer_challenge(
+    *, error: str | None = None, description: str | None = None, scope: str | None = None
+) -> str:
     attrs = [
         'realm="pandects-mcp"',
         f'resource_metadata="{mcp_resource_metadata_url()}"',
@@ -253,7 +253,49 @@ def _bearer_challenge(*, error: str | None = None, description: str | None = Non
     if description:
         safe = description.replace('"', "'")
         attrs.append(f'error_description="{safe}"')
+    if scope:
+        attrs.append(f'scope="{scope}"')
     return f"Bearer {', '.join(attrs)}"
+
+
+def insufficient_scope_challenge(principal: McpPrincipal, *, missing_scope: str) -> str:
+    """The challenge that lets a client ask the user for one more permission.
+
+    ``scope`` repeats the permissions that the token has, so that a client that signs in
+    again with this list does not lose them.
+    """
+    wanted = {*principal.scopes.intersection(mcp_supported_scopes()), missing_scope}
+    return _bearer_challenge(
+        error="insufficient_scope",
+        description=f"The token lacks the permission {missing_scope}.",
+        scope=" ".join(sorted(wanted)),
+    )
+
+
+def _invalid_or_expired_token_error() -> McpAuthError:
+    return _auth_error(
+        status_code=401,
+        message="Invalid bearer token.",
+        www_authenticate=_bearer_challenge(
+            error="invalid_token",
+            description="The bearer access token is invalid or expired.",
+        ),
+        reason="expired_token",
+        action="relogin",
+        client_message="Your access token is invalid or expired. Sign in again and retry.",
+    )
+
+
+def _rate_limited_error(retry_after: int) -> McpAuthError:
+    message = f"Too many requests. Retry in {retry_after} seconds."
+    return McpAuthError(
+        status_code=429,
+        message=message,
+        reason="rate_limited",
+        action="retry",
+        client_message=message,
+        retry_after=retry_after,
+    )
 
 
 def _authenticate_pandects_access_token(token: str) -> McpPrincipal | None:
@@ -263,13 +305,28 @@ def _authenticate_pandects_access_token(token: str) -> McpPrincipal | None:
         db.session.rollback()
         logger.exception("mcp_auth_signing_keys_unavailable")
         raise RuntimeError("Auth backend is unavailable right now.") from exc
-    for key in active_keys:
+    import jwt
+
+    try:
+        token_kid = jwt.get_unverified_header(token).get("kid")
+    except jwt.PyJWTError:
+        token_kid = None
+    # Try the key the token names first. The other keys stay as a fallback,
+    # so the same tokens are accepted and rejected as before.
+    ordered_keys = [key for key in active_keys if key.kid == token_kid] + [
+        key for key in active_keys if key.kid != token_kid
+    ]
+    for key in ordered_keys:
         try:
             payload = decode_access_token(
                 token=token,
                 public_key_pem=public_pem_from_private_pem(key.private_pem),
                 audience=mcp_resource_url(),
             )
+        except jwt.ExpiredSignatureError as exc:
+            # PyJWT checks the signature before the dates, so Pandects issued
+            # this token. The external provider has nothing to say about it.
+            raise _invalid_or_expired_token_error() from exc
         except Exception:
             continue
         subject = payload.get("sub")
@@ -287,7 +344,7 @@ def _authenticate_pandects_access_token(token: str) -> McpPrincipal | None:
             )
         scope_set = _scope_set(payload)
         user = db.session.get(AuthUser, subject.strip())
-        if user is None or user.email_verified_at is None:
+        if user is None or not is_verified_account(user):
             raise _auth_error(
                 status_code=401,
                 message="Linked Pandects account is not verified.",
@@ -352,7 +409,7 @@ def _scope_set(payload: Mapping[str, object]) -> frozenset[str]:
             mapped_scope = role_scope_map.get(normalized_role)
             if mapped_scope:
                 scopes.add(mapped_scope)
-            elif normalized_role in _DEFAULT_MCP_SCOPES:
+            elif normalized_role in DEFAULT_MCP_SCOPES:
                 scopes.add(normalized_role)
 
     for claim_key, claim_value in payload.items():
@@ -382,22 +439,52 @@ def _audience_set(payload: dict[str, object]) -> frozenset[str]:
     return frozenset()
 
 
-def _signing_key_from_token(token: str) -> object:
+# PyJWT lets one thread at a time look up a key, so a download must not take long, and
+# the threads behind a failed one must not each try it again.
+_KEY_SET_TIMEOUT_SECONDS = 4
+_KEY_SET_PAUSE_SECONDS = 5.0
+
+
+class NotAJwtError(Exception):
+    """The token has no JWT header, so it has no signature to check."""
+
+
+def signing_key_from_token(token: str) -> object:
     try:
         from jwt import PyJWKClient
-        from jwt.exceptions import PyJWKClientError
+        from jwt.exceptions import DecodeError, PyJWKClientConnectionError, PyJWKClientError
     except ImportError as exc:
         raise RuntimeError("PyJWT dependency is required for MCP auth.") from exc
+
+    class JwkClient(PyJWKClient):
+        failed_at: float | None = None
+
+        def fetch_data(self) -> Any:
+            if (
+                self.failed_at is not None
+                and time.monotonic() - self.failed_at < _KEY_SET_PAUSE_SECONDS
+            ):
+                raise PyJWKClientConnectionError("The last download failed a moment ago.")
+            try:
+                with provider_call():
+                    data = super().fetch_data()
+            except Exception:
+                self.failed_at = time.monotonic()
+                raise
+            self.failed_at = None
+            return data
 
     global _mcp_jwk_client
     client = _mcp_jwk_client
     if client is None:
-        client = PyJWKClient(mcp_jwks_url())
+        client = JwkClient(mcp_jwks_url(), timeout=_KEY_SET_TIMEOUT_SECONDS)
         _mcp_jwk_client = client
     client_obj = cast(Any, client)
     try:
         return client_obj.get_signing_key_from_jwt(token).key
-    except PyJWKClientError as exc:
+    except DecodeError as exc:
+        raise NotAJwtError() from exc
+    except (PyJWKClientError, ProviderBusy) as exc:
         raise RuntimeError("Unable to load JWT signing key.") from exc
 
 
@@ -408,7 +495,7 @@ def _decode_access_token(token: str) -> dict[str, object]:
     except ImportError as exc:
         raise RuntimeError("PyJWT dependency is required for MCP auth.") from exc
 
-    signing_key = cast(Any, _signing_key_from_token(token))
+    signing_key = cast(Any, signing_key_from_token(token))
     audiences = mcp_oidc_audiences()
     audience: str | list[str]
     audience_values = list(audiences)
@@ -425,17 +512,7 @@ def _decode_access_token(token: str) -> dict[str, object]:
             leeway=60,
         )
     except InvalidTokenError as exc:
-        raise _auth_error(
-            status_code=401,
-            message="Invalid bearer token.",
-            www_authenticate=_bearer_challenge(
-                error="invalid_token",
-                description="The bearer access token is invalid or expired.",
-            ),
-            reason="expired_token",
-            action="relogin",
-            client_message="Your access token is invalid or expired. Sign in again and retry.",
-        ) from exc
+        raise _invalid_or_expired_token_error() from exc
     if not isinstance(payload_obj, dict):
         raise _auth_error(
             status_code=401,
@@ -478,10 +555,10 @@ def _introspect_access_token(token: str) -> dict[str, object]:
         method="POST",
     )
     try:
-        with urlopen(req, timeout=15) as response:
+        with provider_call(), urlopen(req, timeout=PROVIDER_TIMEOUT_SECONDS) as response:
             payload_obj = json.loads(response.read().decode("utf-8"))
     except HTTPError as exc:
-        raw = exc.read().decode("utf-8", errors="replace")
+        raw = http_error_body(exc)
         try:
             err_payload_obj = json.loads(raw)
         except ValueError:
@@ -500,24 +577,14 @@ def _introspect_access_token(token: str) -> dict[str, object]:
                     f"MCP token introspection failed: {err_description.strip()}"
                 ) from exc
         raise RuntimeError("MCP token introspection failed.") from exc
-    except (OSError, URLError, ValueError) as exc:
+    except (OSError, HttpClientError, ValueError, ProviderBusy) as exc:
         raise RuntimeError("MCP token introspection failed.") from exc
 
     if not isinstance(payload_obj, dict):
         raise RuntimeError("MCP token introspection returned invalid data.")
     active = payload_obj.get("active")
     if active is not True:
-        raise _auth_error(
-            status_code=401,
-            message="Invalid bearer token.",
-            www_authenticate=_bearer_challenge(
-                error="invalid_token",
-                description="The bearer access token is invalid or expired.",
-            ),
-            reason="expired_token",
-            action="relogin",
-            client_message="Your access token is invalid or expired. Sign in again and retry.",
-        )
+        raise _invalid_or_expired_token_error()
     # Defense-in-depth: the JWT decode path validates `aud` via PyJWT; the
     # introspection path only sees what the AS returns, so re-check the
     # audience against the configured allowlist before trusting the payload.
@@ -582,14 +649,17 @@ class McpIdentityProvider:
 
 class OidcMcpIdentityProvider(McpIdentityProvider):
     def authenticate_access_token(self, token: str) -> ExternalIdentity:
-        payload = _decode_access_token(token)
+        try:
+            payload = _decode_access_token(token)
+        except NotAJwtError as exc:
+            raise _invalid_or_expired_token_error() from exc
         return _normalize_external_identity(payload)
 
 
-class ZitadelMcpIdentityProvider(OidcMcpIdentityProvider):
+class ZitadelMcpIdentityProvider(McpIdentityProvider):
     def authenticate_access_token(self, token: str) -> ExternalIdentity:
         try:
-            return super().authenticate_access_token(token)
+            return _normalize_external_identity(_decode_access_token(token))
         except McpAuthError:
             raise
         except Exception:
@@ -617,10 +687,14 @@ def register_mcp_identity_provider(
     return _PROVIDER_REGISTRY.register(name, provider_cls)
 
 
+class UnsupportedIdentityProviderError(RuntimeError):
+    """No MCP identity provider is registered under the requested name."""
+
+
 def _provider_by_name(provider_name: str) -> McpIdentityProvider:
     provider_cls = _PROVIDER_REGISTRY.get(provider_name)
     if provider_cls is None:
-        raise RuntimeError(f"Unsupported MCP identity provider: {provider_name}.")
+        raise UnsupportedIdentityProviderError(f"Unsupported MCP identity provider: {provider_name}.")
     return provider_cls()
 
 
@@ -667,7 +741,7 @@ def _linked_verified_user(*, issuer: str, subject: str) -> AuthUser:
     except SQLAlchemyError as exc:
         db.session.rollback()
         raise RuntimeError("Auth backend is unavailable right now.") from exc
-    if user is None or user.email_verified_at is None:
+    if user is None or not is_verified_account(user):
         raise _auth_error(
             status_code=401,
             message="Linked Pandects account is not verified.",
@@ -682,16 +756,57 @@ def _linked_verified_user(*, issuer: str, subject: str) -> AuthUser:
     return cast(AuthUser, user)
 
 
+def _refuse_token_older_than_sign_out(*, user: AuthUser, claims: Mapping[str, object]) -> None:
+    """Pandects cannot end a token of another issuer, so it compares the times."""
+    issued_at = claims.get("iat")
+    if not isinstance(issued_at, (int, float)):
+        return
+    try:
+        last = last_sign_out(user_id=user.id)
+    except SQLAlchemyError as exc:
+        db.session.rollback()
+        raise RuntimeError("Auth backend is unavailable right now.") from exc
+    # ``iat`` has whole seconds.
+    if last is not None and issued_at < int(last.occurred_at.replace(tzinfo=timezone.utc).timestamp()):
+        raise _invalid_or_expired_token_error()
+
+
+_AUTH_UNAVAILABLE_MESSAGE = "Authentication is temporarily unavailable."
+
+
+def _authenticate_request_token(token: str) -> ExternalIdentity:
+    """Check a token that Pandects did not issue, which can take a call to the provider."""
+    wait = external_token_wait()
+    if wait is not None:
+        raise _rate_limited_error(wait)
+    try:
+        return authenticate_external_identity(access_token=token)
+    except Exception:
+        record_external_token_failure()
+        raise
+
+
 def authenticate_mcp_request() -> McpPrincipal:
+    principal = _authenticate_mcp_caller()
+    g.mcp_caller = f"mcp:{principal.user_id}"
+    wait = count_mcp_request(principal.user_id)
+    if wait is not None:
+        raise _rate_limited_error(wait)
+    return principal
+
+
+def _authenticate_mcp_caller() -> McpPrincipal:
     try:
         _ = mcp_authorization_server_url()
     except RuntimeError as exc:
+        # The detail names config variables or repeats upstream error text:
+        # log it, and send unauthenticated callers a fixed message.
+        logger.warning("mcp_auth_unavailable: %s", exc, exc_info=exc)
         raise McpAuthError(
             status_code=503,
-            message=str(exc),
-            www_authenticate=_bearer_challenge(),
-            reason="invalid_token",
-            action="contact_support",
+            message=_AUTH_UNAVAILABLE_MESSAGE,
+            reason="auth_unavailable",
+            action="retry",
             client_message="Authentication is temporarily unavailable. Retry shortly or contact support if the issue persists.",
         ) from exc
 
@@ -727,20 +842,21 @@ def authenticate_mcp_request() -> McpPrincipal:
         pandects_principal = _authenticate_pandects_access_token(token)
         if pandects_principal is not None:
             return pandects_principal
-        external_identity = authenticate_external_identity(access_token=token)
+        external_identity = _authenticate_request_token(token)
         user = _linked_verified_user(
             issuer=external_identity.issuer,
             subject=external_identity.subject,
         )
+        _refuse_token_older_than_sign_out(user=user, claims=external_identity.claims)
     except McpAuthError:
         raise
     except RuntimeError as exc:
+        logger.warning("mcp_auth_unavailable: %s", exc, exc_info=exc)
         raise McpAuthError(
             status_code=503,
-            message=str(exc),
-            www_authenticate=_bearer_challenge(),
-            reason="invalid_token",
-            action="contact_support",
+            message=_AUTH_UNAVAILABLE_MESSAGE,
+            reason="auth_unavailable",
+            action="retry",
             client_message="Authentication is temporarily unavailable. Retry shortly or contact support if the issue persists.",
         ) from exc
 
@@ -767,8 +883,11 @@ __all__ = [
     "mcp_identity_provider_name",
     "register_mcp_identity_provider",
     "resolve_mcp_identity_provider_name",
+    "signing_key_from_token",
+    "NotAJwtError",
     "_normalize_external_identity",
     "authenticate_mcp_request",
+    "insufficient_scope_challenge",
     "mcp_protocol_version",
     "mcp_protected_resource_metadata",
     "mcp_server_name",

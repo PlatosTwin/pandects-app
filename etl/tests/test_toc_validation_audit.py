@@ -1,7 +1,12 @@
 # pyright: reportAny=false, reportPrivateUsage=false
+import os
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
-from etl.utils.toc_validation_audit import (
+from etl.tools.toc_validation_audit import (
+    _load_db,
     _categorize_section_non_sequential_miss,
     _consistent_non_sequential_articles,
     _toc_conflict_articles,
@@ -92,6 +97,30 @@ class TocValidationAuditTests(unittest.TestCase):
             ),
             [4],
         )
+
+
+class TocValidationAuditDbTests(unittest.TestCase):
+    def test_load_db_reads_backend_env_without_replacing_shell_values(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env_path = Path(tmp) / ".env"
+            _ = env_path.write_text(
+                "MARIADB_USER=file-user\nMARIADB_PASSWORD=p\nMARIADB_HOST=file-host\nMARIADB_DATABASE=pdx\n",
+                encoding="utf-8",
+            )
+            with (
+                patch("etl.tools.toc_validation_audit.BACKEND_ENV_PATH", env_path),
+                patch.dict(os.environ, {"MARIADB_HOST": "shell-host"}, clear=True),
+            ):
+                db = _load_db()
+        self.assertEqual((db.user, db.host, db.port, db.database), ("file-user", "shell-host", "3306", "pdx"))
+
+    def test_load_db_needs_the_backend_env_file(self) -> None:
+        with (
+            patch("etl.tools.toc_validation_audit.BACKEND_ENV_PATH", Path("/nonexistent/backend.env")),
+            patch.dict(os.environ, {}, clear=True),
+        ):
+            with self.assertRaises(FileNotFoundError):
+                _ = _load_db()
 
 
 if __name__ == "__main__":

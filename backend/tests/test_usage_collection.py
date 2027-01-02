@@ -3,51 +3,38 @@ dashboard: page views, MCP/web hourly rollups, logout signon events, signup
 attribution, coarse geo, and raw-event retention."""
 
 import os
-import tempfile
 import unittest
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from threading import Barrier
+from typing import Any
 from unittest.mock import patch
 
-from sqlalchemy import text
+from flask import Response
+from sqlalchemy import event
 from sqlalchemy.exc import IntegrityError
 
-
-def _set_default_env() -> None:
-    os.environ["SKIP_MAIN_DB_REFLECTION"] = "1"
-    os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "0"
-    os.environ["MARIADB_USER"] = "root"
-    os.environ["MARIADB_PASSWORD"] = "password"
-    os.environ["MARIADB_HOST"] = "127.0.0.1"
-    os.environ["MARIADB_DATABASE"] = "pdx"
-    os.environ["AUTH_SECRET_KEY"] = "test-auth-secret"
-    os.environ["PUBLIC_API_BASE_URL"] = "http://localhost:5000"
-    os.environ["PUBLIC_FRONTEND_BASE_URL"] = "http://localhost:8080"
-    os.environ["GOOGLE_OAUTH_CLIENT_ID"] = "test-google-client-id"
-    os.environ["GOOGLE_OAUTH_CLIENT_SECRET"] = "test-google-client-secret"
-    os.environ["MCP_ZITADEL_CLIENT_ID"] = "test-zitadel-client-id"
-    os.environ["MCP_OIDC_ISSUER"] = "https://pandects-test-zitadel.example.com"
-    os.environ["MCP_OIDC_AUDIENCE"] = "https://api.pandects.org/mcp"
-    os.environ["TURNSTILE_ENABLED"] = "0"
+_USAGE_ENV = {
+    "MCP_ZITADEL_CLIENT_ID": "test-zitadel-client-id",
+    "MCP_OIDC_ISSUER": "https://pandects-test-zitadel.example.com",
+    "MCP_OIDC_AUDIENCE": "https://api.pandects.org/mcp",
     # Exercise the synchronous (unbuffered) rollup path by default so tests
     # observe writes without racing a flush thread.
-    os.environ["USAGE_LOG_BUFFER_ENABLED"] = "0"
+    "USAGE_LOG_BUFFER_ENABLED": "0",
+}
+# Set before backend.app is imported: services/side_effects.py reads
+# USAGE_LOG_BUFFER_ENABLED once, at import.
+os.environ.update(_USAGE_ENV)
 
-
-_set_default_env()
-
-_AUTH_DB_TEMP = tempfile.NamedTemporaryFile(
-    prefix="pandects_usage_", suffix=".sqlite", delete=False
-)
-_AUTH_DB_TEMP.close()
-os.environ["AUTH_DATABASE_URI"] = f"sqlite:///{_AUTH_DB_TEMP.name}"
-
-
-from backend.app import create_test_app  # noqa: E402
+from backend.tests.support.app_case import AuthDbTestCase  # noqa: E402
 from backend.extensions import db  # noqa: E402
 from backend.models import (  # noqa: E402
     ApiKey,
     ApiRequestEvent,
+    ApiUsageDaily,
+    ApiUsageDailyIp,
+    ApiUsageHourly,
     AuthSignonEvent,
     AuthSignupAttribution,
     AuthUser,
@@ -59,48 +46,29 @@ from backend.auth.legal_runtime import record_signon_event  # noqa: E402
 from backend.auth.mcp_oauth_runtime import access_token_claims  # noqa: E402
 from backend.auth.mcp_runtime import McpPrincipal, _claim_client_id  # noqa: E402
 from backend.auth.session_runtime import AccessContext, issue_session_token  # noqa: E402
-import backend.services.usage as usage_module  # noqa: E402
+import backend.services.usage_rollups as usage_rollups  # noqa: E402
+from backend.services import side_effects  # noqa: E402
 from backend.services.usage import (  # noqa: E402
     LATENCY_BUCKET_BOUNDS_MS,
     HourlyRollupAggregate,
     HourlyRollupBuffer,
     UsageBuffer,
+    UsageEvent,
     _commit_rollup_pending,
     _init_latency_buckets,
+    _persist_usage_event,
     record_mcp_tool_usage,
     record_web_session_usage,
     request_country,
 )
-import backend.app as backend_app  # noqa: E402
 
 
-class UsageCollectionTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.app = create_test_app(
-            config_overrides={
-                "SQLALCHEMY_BINDS": {"auth": f"sqlite:///{_AUTH_DB_TEMP.name}"},
-            }
-        )
-        with cls.app.app_context():
-            db.create_all(bind_key="auth")
-
+class UsageCollectionTests(AuthDbTestCase):
     def setUp(self) -> None:
-        _set_default_env()
-        with self.app.app_context():
-            engine = db.engines["auth"]
-            with engine.begin() as conn:
-                conn.execute(text("DELETE FROM page_views"))
-                conn.execute(text("DELETE FROM mcp_usage_hourly"))
-                conn.execute(text("DELETE FROM web_usage_hourly"))
-                conn.execute(text("DELETE FROM api_request_events"))
-                conn.execute(text("DELETE FROM auth_signup_attributions"))
-                conn.execute(text("DELETE FROM auth_signon_events"))
-                conn.execute(text("DELETE FROM auth_sessions"))
-                conn.execute(text("DELETE FROM api_keys"))
-                conn.execute(text("DELETE FROM auth_users"))
-        backend_app._rate_limit_state.clear()
-        backend_app._endpoint_rate_limit_state.clear()
+        super().setUp()
+        self.enterContext(patch.dict(os.environ, _USAGE_ENV))
+        # Page views are written at once, not by the background thread.
+        self.enterContext(patch.object(side_effects, "ASYNC_SIDE_EFFECTS_ENABLED", False))
 
     def _create_user(self, *, verified: bool = True) -> str:
         with self.app.app_context():
@@ -163,22 +131,6 @@ class UsageCollectionTests(unittest.TestCase):
             self.assertEqual(rows[0].path, "/abc")
             self.assertIsNone(rows[0].referrer)
 
-    def test_page_view_allowed_while_temporary_lockdown_enabled(self) -> None:
-        # The anonymous-visitor pipeline is the point of this endpoint; it
-        # must stay open when the temporary access gate 403s the data API.
-        os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "1"
-        try:
-            client = self.app.test_client()
-            res = client.post("/v1/page-views", json={"path": "/pricing"})
-            self.assertEqual(res.status_code, 204)
-            # Control: other anonymous data-API requests are gated.
-            gated = client.get("/v1/not-a-real-route")
-            self.assertEqual(gated.status_code, 403)
-        finally:
-            os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "0"
-        with self.app.app_context():
-            self.assertEqual(PageView.query.count(), 1)
-
     # ── MCP tool-call rollups ───────────────────────────────────────────
 
     def test_mcp_tool_usage_rolls_up_by_user_client_tool_status(self) -> None:
@@ -227,7 +179,7 @@ class UsageCollectionTests(unittest.TestCase):
     def test_mcp_tools_call_dispatch_persists_usage_row(self) -> None:
         """End-to-end wiring: an authenticated POST /mcp tools/call must leave
         a mcp_usage_hourly row via the g.mcp_principal stash, even when the
-        tool name is unknown."""
+        tool name is unknown. The row does not take the name that the caller made up."""
         user_id = self._create_user()
         principal = McpPrincipal(
             access_context=AccessContext(tier="mcp", user_id=user_id),
@@ -256,7 +208,7 @@ class UsageCollectionTests(unittest.TestCase):
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0].user_id, user_id)
             self.assertEqual(rows[0].client_id, "client-e2e")
-            self.assertEqual(rows[0].tool_name, "definitely_not_a_tool")
+            self.assertEqual(rows[0].tool_name, "unknown_tool")
             self.assertEqual(rows[0].status, "unknown_tool")
             self.assertEqual(rows[0].count, 1)
 
@@ -280,7 +232,7 @@ class UsageCollectionTests(unittest.TestCase):
             rows = WebUsageHourly.query.all()
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0].user_id, user_id)
-            self.assertEqual(rows[0].route, "/v1/route-that-does-not-exist")
+            self.assertEqual(rows[0].route, "(unmatched)")
             self.assertEqual(rows[0].status_class, 4)
 
     def test_web_session_usage_recorded_for_user_tier(self) -> None:
@@ -357,6 +309,35 @@ class UsageCollectionTests(unittest.TestCase):
             self.assertEqual(rows[0].request_bytes, 35)
             self.assertEqual(sum(rows[0].latency_buckets), 3)
 
+    def test_rollup_failures_log_under_the_usage_module_logger(self) -> None:
+        ctx = AccessContext(tier="user", user_id="u1")
+        failing = patch.object(
+            usage_rollups, "_record_hourly_rollup", side_effect=RuntimeError("boom")
+        )
+        with (
+            self.app.test_request_context("/v1/sections"),
+            failing,
+            self.assertLogs(level="ERROR") as logs,
+        ):
+            record_mcp_tool_usage(
+                user_id="u1",
+                client_id=None,
+                tool_name="search_sections",
+                outcome="ok",
+                error_category=None,
+                latency_ms=1,
+            )
+            record_web_session_usage(
+                ctx=ctx, response=Response(), auth_is_mocked=lambda: False
+            )
+        self.assertEqual(
+            [(r.name, r.getMessage()) for r in logs.records],
+            [
+                ("backend.services.usage", "mcp_usage_rollup_failed"),
+                ("backend.services.usage", "web_usage_rollup_failed"),
+            ],
+        )
+
     def test_rollup_commit_retries_after_concurrent_insert_race(self) -> None:
         """If another worker wins the INSERT race, the losing flush must
         retry and merge instead of dropping its snapshot."""
@@ -375,7 +356,7 @@ class UsageCollectionTests(unittest.TestCase):
                 response_bytes=0,
             )
         }
-        real_flush = usage_module._flush_rollup_rows
+        real_flush = usage_rollups._flush_rollup_rows
         calls = {"n": 0}
 
         def racing_flush(**kwargs) -> None:
@@ -385,7 +366,7 @@ class UsageCollectionTests(unittest.TestCase):
             real_flush(**kwargs)
 
         with self.app.app_context():
-            with patch.object(usage_module, "_flush_rollup_rows", racing_flush):
+            with patch.object(usage_rollups, "_flush_rollup_rows", racing_flush):
                 _commit_rollup_pending(
                     db=db,
                     model=McpUsageHourly,
@@ -483,6 +464,87 @@ class UsageCollectionTests(unittest.TestCase):
         with self.app.test_request_context("/"):
             self.assertIsNone(request_country())
 
+    def test_concurrent_api_usage_writers_preserve_the_whole_batch(self) -> None:
+        user_id = self._create_user()
+        with self.app.app_context():
+            key = ApiKey()
+            key.user_id = user_id
+            key.prefix = "pdcts_concurrent"
+            key.key_hash = "hash"
+            db.session.add(key)
+            db.session.commit()
+            key_id = key.id
+            engine = db.engines["auth"]
+
+        models: dict[str, Any] = dict(
+            db=db,
+            ApiUsageDaily=ApiUsageDaily,
+            ApiUsageHourly=ApiUsageHourly,
+            ApiUsageDailyIp=ApiUsageDailyIp,
+            ApiRequestEvent=ApiRequestEvent,
+            latency_bucket_bounds=LATENCY_BUCKET_BOUNDS_MS,
+        )
+        buffers = [
+            UsageBuffer(app=self.app, flush_interval_seconds=3600, max_pending_events=1000, **models)
+            for _ in range(2)
+        ]
+        for buffer in buffers:
+            self.addCleanup(buffer._thread.join, 5)
+            self.addCleanup(buffer.stop)
+
+        def request(hour: datetime, latency: int) -> UsageEvent:
+            return UsageEvent(
+                api_key_id=key_id, day=hour.date(), hour=hour, occurred_at=hour,
+                route="/v1/agreements", method="GET", status_code=200, status_class=2,
+                latency_ms=latency, request_bytes=3, response_bytes=7,
+                ip_hash="shared", user_agent=None, include_request_event=True,
+            )
+
+        # Synchronize the two readers if a read-before-write path is reintroduced.
+        start = Barrier(2, timeout=10)
+        readers = Barrier(2, timeout=10)
+
+        def after_execute(_conn: Any, _cursor: Any, sql: str, *_args: Any) -> None:
+            if sql.startswith("SELECT") and "FROM api_usage_daily " in sql:
+                _ = readers.wait()
+
+        def write(worker: int, hour: datetime, count: int) -> None:
+            item = request(hour, 20 if worker == 0 else 60)
+            _ = start.wait()
+            if count == 1:
+                with self.app.app_context():
+                    _persist_usage_event(event=item, **models)
+            else:
+                for _ in range(count):
+                    buffers[worker].enqueue(item)
+                buffers[worker].flush()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            for day, (initial, left, right) in enumerate(((10, 3, 5), (0, 1, 4), (0, 1, 1)), start=1):
+                hour = datetime(2026, 1, day)
+                for _ in range(initial):
+                    buffers[0].enqueue(request(hour, 20))
+                buffers[0].flush()
+                event.listen(engine, "after_cursor_execute", after_execute)
+                try:
+                    a = pool.submit(write, 0, hour, left)
+                    b = pool.submit(write, 1, hour, right)
+                    a.result()
+                    b.result()
+                finally:
+                    event.remove(engine, "after_cursor_execute", after_execute)
+                total = initial + left + right
+                with self.app.app_context():
+                    self.assertEqual(ApiUsageDaily.query.filter_by(day=hour.date()).one().count, total)
+                    row = ApiUsageHourly.query.filter_by(hour=hour).one()
+                    self.assertEqual(row.count, total)
+                    self.assertEqual(row.total_ms, (initial + left) * 20 + right * 60)
+                    self.assertEqual(row.max_ms, 60)
+                    self.assertEqual(row.latency_buckets[:3], [initial + left, 0, right])
+                    self.assertEqual((row.request_bytes, row.response_bytes), (total * 3, total * 7))
+                    self.assertEqual(ApiUsageDailyIp.query.filter_by(day=hour.date()).count(), 1)
+                    self.assertEqual(ApiRequestEvent.query.filter_by(occurred_at=hour).count(), total)
+
     # ── raw event retention ─────────────────────────────────────────────
 
     def test_usage_buffer_prunes_old_request_events(self) -> None:
@@ -513,8 +575,6 @@ class UsageCollectionTests(unittest.TestCase):
             fresh_event.latency_ms = 10
             db.session.add_all([old_event, fresh_event])
             db.session.commit()
-
-        from backend.models import ApiUsageDaily, ApiUsageDailyIp, ApiUsageHourly
 
         buffer = UsageBuffer(
             app=self.app,
@@ -563,6 +623,7 @@ class UsageCollectionTests(unittest.TestCase):
         self.assertNotIn("client_id", legacy)
         self.assertIsNone(_claim_client_id(legacy))
         self.assertEqual(_claim_client_id({"azp": "zitadel-app"}), "zitadel-app")
+
 
 
 if __name__ == "__main__":

@@ -23,202 +23,1615 @@
 # minor = additive/cosmetic.
 
 unreleased:
-- type: data
+- type: api
   severity: notable
-  summary: 'reader_index rebuilt with enricher 0.10.0: 2,488,796 cross-references in the main agreement text now link to their target, 28,447 more than at 0.9.0.'
+  summary: 'GET /v1/counsel and the MCP get_counsel_catalog list only law firms named on a served agreement.'
   details: >
-    The reader index of every served agreement was rebuilt, and each row for a served
-    agreement's current XML now carries enricher_version 0.10.0 (0.7.0 in the previous
-    release). Enricher 0.8.0 stopped linking a bare "Section 8" to "ARTICLE VIII" when that
-    article holds sections 8.1, 8.2; this took the link from 11,351 references in 2,289
-    agreements, and in a sample about 1 in 10 of those links was right. Enricher 0.9.0 reads
-    "Section 1. 6(c)" as Section 1.6(c); 1,263 references in 271 agreements changed, and 932
-    of them gained a link. Enricher 0.10.0 makes the changes below.
+    Both used to list every stored firm name, including names that no served
+    agreement uses, such as ones left over from corrected values. Filtering by
+    such a name returned nothing. Firm IDs and names are otherwise unchanged, and the filter options
+    already worked this way.
+- type: pipeline
+  severity: notable
+  summary: 'Public SQL exports omit database triggers, routines, and events.'
+  details: >
+    Some triggers referred to the original database or its users and could
+    stop an import into a new database. For earlier downloads, use the
+    import command in the Bulk Data Schema guide to skip these triggers.
+    The tables and their rows are unchanged.
+- type: docs
+  severity: minor
+  summary: 'Clarify when the API returns the release hash.'
+  details: >
+    The API can omit X-Pandects-Dump-Hash and dump_version if the release
+    manifest is unavailable. This corrects the documentation. API behavior is unchanged.
+- type: api
+  severity: notable
+  summary: 'GET /v1/tax-clauses returns tax representations without a flag when tax_standard_id names them.'
+  details: >
+    The search still leaves out clauses inside representations and warranties by default. The
+    exception is new: when a value of tax_standard_id is the tax representations branch
+    (tax.nav.reps) or a type below it, the default includes them for the whole request. An
+    explicit include_rep_warranty=true or include_rep_warranty=false always applies.
+- type: api
+  severity: notable
+  summary: 'GET /v1/taxonomy/tax-clauses/counts now counts clauses inside representations and warranties.'
+  details: >
+    Each count equals the total of GET /v1/tax-clauses with the same tax_standard_id and
+    include_rep_warranty=true. Before, the counts left these clauses out.
+- type: mcp
+  severity: notable
+  summary: 'MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.'
+  details: >
+    The default is the same as in GET /v1/tax-clauses. When a value of tax_standard_id is
+    tax.nav.reps or a type below it, the search includes clauses inside representations and
+    warranties for the whole request. An explicit include_rep_warranty always applies.
+- type: mcp
+  severity: notable
+  summary: 'MCP list_agreements and search_tax_clauses return an interpretation block on every search with a taxonomy filter.'
+  details: >
+    Before, interpretation was present only when an ID was not recognized. Now it is present
+    whenever standard_id (list_agreements) or tax_standard_id (search_tax_clauses) is set, and
+    its notes say that labels cover part of the agreements. The keys unrecognized_standard_ids
+    and unrecognized_tax_standard_ids are present only when an ID was not recognized. A client
+    that read the presence of interpretation as an error must check these keys instead.
+- type: mcp
+  severity: minor
+  summary: 'MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.'
+  details: >
+    suggest_clause_families lists canonical matches before all others, so a match can come
+    before one with a higher score. It knows more common names, such as "choice of law", and
+    it names the other taxonomy when only that one has a direct match. It no longer suggests
+    ma.nav.covenants.tax (Tax Matters), which has no labels.
 
-    Main agreement text. The body is the main agreement text, including its front matter. Each
-    reference has a status: resolved (it links to a place in the outline, the list of
-    articles, sections and paragraphs), section_fallback (the exact clause has no place, so it links
-    to the section or to the nearest paragraph that has one), unresolved (it seems to cite this agreement, but no place was
-    found) or ambiguous (more than one place fits). The body holds 3,940,063 references.
-    2,488,796 have a link (2,394,234 resolved, 94,562 section_fallback), against 2,460,349 at
-    0.9.0, and 270,339 are unresolved or ambiguous, against 340,524. Against 0.9.0, 189,902
-    body references in 11,667 agreements changed: 30,960 gained a link, 2,513 lost one and
-    31,979 point to a different place. 30,373 of the last group keep the status
-    section_fallback, and most of them are citations with several paragraph levels: "Section 6.4(e)(ii)", where item (ii) has no place of its
-    own, used to link Section 6.4 and now links paragraph 6.4(e). The status stays
-    section_fallback and the linked text is the whole citation. Of the 94,562 body
-    section_fallback references, 44,034 now link a paragraph and 50,528 a section. Clause
-    references gained links: "clauses (i) through (xxi) of Section 6.3(b)" links to that
-    section's clauses, and "this clause (b)" inside paragraph (b) links to that paragraph.
-    Lost section numbers gained links (see below). Split or glued numbers gained links:
-    "Exhibit C-1" is now one label, and "Sections 7.16-17" links to 7.16 and 7.17. "Exhibit
-    L-1", where the filing has one heading "Exhibit L" whose title names the same document,
-    links that heading; 39 body references gained a link this way. Of the 2,513 lost links,
-    2,219 are now disclosure_schedule (a citation of a disclosure schedule, which the filing
-    does not include), such as "Section 5.03(s) of Seller's Disclosure Schedule", whose old
-    link pointed back at the citing sentence. 182 are now external (a citation of another
-    document, a statute or a rule), 87 are no longer references, 18 are unlocated_attachment
-    (an exhibit, annex or schedule that the filed text does not include) and 7 are unresolved.
-
-    Lost section numbers. In 135 agreements the filed text lost its section numbers: the
-    headings print "Section i.. Merger.", ".1 Consideration" or "Section 1.1" in every
-    article. The XML stays as filed. The reader infers each number from the agreement's own
-    "this Section N.M" citations and from position, and numbers a stretch only when the count
-    agrees. Outline nodes have a new optional boolean field, inferred. It is true on 6,094
-    sections and 146 articles, on the paragraphs under them and on the run-on paragraphs below
-    (11,420 paragraphs in 154 agreements in all), and absent on every other node. The labels
-    and link targets of these nodes use the inferred number.
-
-    Run-on paragraph letters. In 29 agreements the paragraph letters do not restart in each
-    section: Section 3.1 prints (a) to (c), Section 3.2 prints (d) to (g), and so on. The
-    drafters cite the real letters, so "Section 3.02(d)" means the fourth paragraph of Section
-    3.2. The reader now numbers the paragraphs of such sections by position: the paragraph
-    printed "(d)" is node 3.2(a), its text stays as filed, and the node carries inferred: true.
-    An agreement qualifies only when at least 3 sections continue the letters of the section
-    before, and nothing changes when its own citations fit the printed letters better. 10 of
-    the 29 agreements also have inferred section numbers; in the other 19, 1,797 paragraphs
-    now carry inferred: true. Against the same build without this rule, 1,618 body references
-    that linked only the section now link the cited paragraph, 52 move to another paragraph,
-    85 fall back to another paragraph, 14 gain a link, and 2 that linked a wrong paragraph now
-    link the section or nothing. A read of 96 of these changed references found 94 better, 2
-    the same and none worse. Among the 31,979 references above that point to a different
-    place, 29 keep the node id they had at 0.9.0 ("s3.2(d)"), which now names another
-    paragraph.
-
-    Statuses. References to another agreement, a statute or a rule that were unresolved are
-    now external, for example "Section 280G" in an agreement with no such section, or "Section
-    7.3 of Revenue Procedure 2004-53". 40,295 body references changed in this way. "Disclosure
-    Statement", "Schedule of Exceptions" and a possessive name ("Seller's Disclosure
-    Schedule") now count as a disclosure schedule. The parser no longer lists fragments of one
-    citation as separate references: "Section 1.1502-6(a)" is one reference, and "D&O" or
-    "U.S." is a name. 41,473 body references of 0.9.0 are gone, nearly all for this reason.
-
-    Attached material. Back matter is the text after the body: exhibits, annexes, schedules,
-    glossaries and indexes. The headings and contents lines of attached forms ("Section 9.1
-    Amendments.") are no longer references. The section numbers of an attachment with its own
-    numbering no longer link into the main agreement; these stay unlinked, because the outline
-    has no places for an attachment's own sections. A back-matter index of defined terms now
-    links to the main agreement. In back matter 69,707 links were removed and 23,657 added.
-    Most of the fall in n_xrefs comes from back matter.
-
-    Outline and defined terms. The outline changed in 691 agreements, which now hold 228,185
-    nodes against 214,678 at 0.9.0. In 439 of them only attachment nodes changed (1,811 ids
-    added, 955 removed): an attachment heading keeps its enumerators, so "SCHEDULE 3.3(a)" and
-    "SCHEDULE 3.3(b)" are two nodes, where 0.9.0 made one node "3.3". In 84 agreements only
-    article nodes were added (824): articles titled "VI. CONDITIONS" (678 in 70 agreements) or
-    "ARTICLE SEVEN" (146 in 14 agreements) had no node at 0.9.0. In 114 agreements section
-    nodes changed, with their paragraphs in 73 of them (net 3,200 more sections and 5,958 more
-    paragraphs). These are agreements with inferred section numbers: a section that had no
-    node, a repeated id such as "s1.6~2" or an id read from a broken number ("s5" for "5. 16")
-    now has its inferred number. The other 54 agreements combine these changes or have run-on paragraph letters, except 4 where
-    a paragraph that opens "Section 3.16.1 of the Company Disclosure Schedule" is no longer
-    read as a numbered paragraph. The ids of the changed nodes differ from the previous
-    release. Term uses do not change, and every agreement has as many defined terms as before.
-    In 91 agreements, all with inferred section numbers, 7,509 term entries change only the
-    name of the place of the definition, for example "body" at 0.9.0 and "Section 1.1" now.
-
-    Quality. One reviewer read a blind sample of body references from 200 agreements. 59 of 60
-    links were right, and all 30 references marked external, disclosure_schedule or
-    unlocated_attachment were right. Of 60 references without a link, 10 should have had one;
-    the sample was drawn before the last three clause rules, which target most of these. A
-    later read of 60 changed body references found 57 better, 2 worse and 1 the same; the 2
-    worse ones led to the "Exhibit L-1" rule above.
-
-    Totals over the 12,198 served agreements, against the previous release (0.7.0): n_xrefs
-    falls from 4,543,554 to 4,432,965, n_xrefs_resolved from 2,652,005 to 2,623,978 and
-    n_xrefs_unresolved from 717,094 to 630,397. 11,655 agreements have a changed count.
-    n_xrefs_resolved counts resolved and section_fallback references in the body and back
-    matter, and n_xrefs_unresolved counts unresolved, ambiguous and unlocated_attachment
-    references. The total of resolved references falls only because of back matter; body links
-    rise. n_terms and n_term_uses are the same in every agreement, and text_hash and
-    xml_version are unchanged; the terms of 91 agreements change as described above.
-  tables: [reader_index]
-  migration: >
-    No action is needed for most consumers. The reader-index endpoint's ETag includes the
-    enricher version, so a client that caches payloads fetches the new ones. A consumer that
-    checks outline nodes against a closed schema must allow the new optional boolean field
-    inferred. A consumer that stores outline node ids should read them again for the 691
-    agreements whose outline changed.
-  refs: ['#280', '#285', '#286', '#287', '#290']
+    In get_agreement_tax_clauses and get_section_tax_clauses, the extraction_status
+    no_tax_clauses now means that the agreement or section has clause-family labels or non-tax
+    clauses but no tax clauses. Before, only non-tax clauses counted.
+- type: mcp
+  severity: notable
+  summary: 'Tax clause counts and pages use the same verified XML as the returned clauses.'
+  details: >
+    get_agreement_tax_clauses and get_section_tax_clauses exclude older revisions before
+    counting and paging. An unknown tax_standard_id matches no clauses. When a filter
+    mixes valid and unknown IDs, the valid IDs can still match.
+- type: api
+  severity: notable
+  summary: 'The API identifies the verified database release when a new download becomes available.'
+  details: >
+    During a restore or when the release cannot be verified, the API omits
+    X-Pandects-Dump-Hash and dump_version. A download can become available before the
+    matching database is ready.
 - type: api
   severity: minor
-  summary: 'ReaderOutlineNode has a new optional boolean field, inferred, for outline numbers the filed text does not print.'
+  summary: 'Search marks a timed-out count with only a lower bound as low reliability.'
   details: >
-    The reader-index endpoint returns the outline of an agreement as nodes. A node now carries
-    inferred: true when the filed text does not print its number and the reader index took the
-    number from the agreement's own references and section order (see the reader_index entry
-    above). The field is absent on every other node, and on every node of a payload built
-    before enricher 0.10.0. The OpenAPI schema lists it as an optional property of
-    ReaderOutlineNode.
-  migration: >
-    No action is needed, unless a client rejects unknown properties on outline nodes. Such a
-    client must allow the optional field before the next data release.
-  refs: ['#288']
+    Check count_metadata.method before using total_count. For filtered_lower_bound,
+    use has_next to continue paging.
+- type: api
+  severity: notable
+  summary: 'REST and MCP reject invalid private equity filters instead of ignoring them.'
+  details: >
+    Use the strings "true" and "false" for target_pe and acquirer_pe. Omit a filter to
+    include every value.
+- type: mcp
+  severity: notable
+  summary: 'Company prefix searches recognize four-digit years and treat other digits as part of a name.'
+  details: >
+    In GET /v1/agreements-index and search_agreements, a query like 3 now looks for
+    names beginning with 3. These searches and get_counsel_catalog treat percent signs
+    and underscores as literal characters.
+- type: mcp
+  severity: notable
+  summary: 'Section outlines and counts follow the XML available for retrieval.'
+  details: >
+    Outline filters use the labels on the returned sections. Individual and
+    batch outlines now break ties by section UUID so a truncated
+    batch shows the same first headings as an individual request. Search notes
+    clarify that unrecognized standard_id values stay in the filter.
+- type: api
+  severity: notable
+  summary: 'REST and MCP searches no longer count skipped rows as matches on an empty page.'
+  details: >
+    A page beyond the last result no longer inflates the page count or the
+    minimum number of matches after a timeout. On a complete first page,
+    search_sections can give the exact section and agreement totals from the
+    results. Check count_metadata before citing a total if a count times out.
+- type: mcp
+  severity: notable
+  summary: 'Agreement searches check the taxonomy label on the specified section.'
+  details: >
+    When you pass section_uuid and standard_id together to search_agreements
+    or list_agreements, a label on another section no longer satisfies the filter.
+- type: api
+  severity: notable
+  summary: 'REST and MCP searches reject blank identifier filters.'
+  details: >
+    Omit unused IDs from a search. An empty or whitespace-only ID could
+    previously return results without the intended constraint. Party name
+    suggestions now treat percent signs and underscores as literal characters.
+- type: mcp
+  severity: notable
+  summary: 'Search results identify the serving release when available.'
+  details: >
+    search_agreements, list_agreements, and search_sections now honor
+    include_dump. The default response includes dump_version when the
+    serving manifest is available. Set include_dump to false to omit it.
+- type: mcp
+  severity: minor
+  summary: 'Batch lookups accept mixed-case UUIDs and hexadecimal section IDs.'
+  details: >
+    Each ID counts once, in the order of its first appearance. A difference
+    in letter case no longer marks a matching record as missing.
+- type: api
+  severity: notable
+  summary: 'REST and MCP refresh cached taxonomy matches and summaries when the serving release changes.'
+  details: >
+    A search by parent label could still use the previous release's list
+    of child labels. Server caches now distinguish verified releases.
+    Requests without a verified release do not share these results.
 - type: api
   severity: minor
-  summary: 'The API and the MCP tools serve an agreement only when its latest XML has passed validation.'
+  summary: 'GET /v1/search/agreements accepts sort_by=value to sort by total deal value.'
   details: >
-    The serving rule used to accept a latest XML with an empty validation status, which means
-    the XML has not been checked yet. It now requires the status "verified". The search tables
-    behind /v1/sections follow the same rule from their next build, and the MCP
-    list_filter_options tool now uses the shared rule, which also limits it to the latest XML
-    version. In the 2026-11-18 release no latest XML has an empty status and only latest
-    versions are published, so results do not change.
-  migration: null
-  refs: []
+    Results sort by the numeric transaction_price_total, largest first by default.
+    Set sort_direction=asc for the smallest first. Missing values come last in both directions.
 - type: data
   severity: notable
-  summary: 'Three more SEC lookups for transaction_price_buyer_owned filled 4 values and lowered 2 totals; 294 served agreements now hold a buyer-owned value, $281.39 billion in all.'
+  summary: 'The next dataset corrects M&A and tax tags in reviewed sections.'
   details: >
-    In the 2026-11-18 release, 7,250 served agreements had been screened for a prior stake
-    of the buyer but not read for it. Three lookups in SEC filings then covered more of them,
-    and readers read every agreement that a lookup flagged: a first reader, a second reader
-    for every proposed change, and a third reader where the two did not agree or both held a field open.
+    We added or corrected tags for secondary M&A concepts in these sections.
+    We removed broader tags when a narrower tag covered the same evidence.
 
-    First, an EDGAR full-text search of the acquirer's own 10-K, 10-Q, 8-K, 20-F and 6-K
-    filings, from 12 months before signing to 24 months after, for the target's name together
-    with step-acquisition and equity-method wording such as "previously held", "step
-    acquisition" or "equity method". It searched 5,054 of the 7,250. The other 2,196 were
-    not covered: on 1,062 the acquirer was not found in EDGAR, on 583 it does not file periodic
-    reports, on 418 its name matches more than one filer, 118 were signed before 2001 (full-text
-    search starts in 2001), 14 have no target name that can be searched, and 1 was not
-    searched. The search flagged 246 agreements.
-    Readers found a prior stake on 9 of them, and on 1 more they could not tell whether
-    the buyer side holds one. 2 values were filled: Mandarin Drilling / Vantage
-    Drilling $114.26 million (Vantage held 45% and paid $139.65 million for the other 55%)
-    and Ralph Lauren Media / Polo Ralph Lauren $175.00 million (50%, bought for $175.00 million).
-    On 6 no source gives an accepted size, for example Factiva / Dow Jones, where one price
-    covers three agreements. On Optichron / NetLogic the buyer held only warrants, so the
-    row has no buyer-owned value; its total and cash leg were lowered from $80.05 million
-    to $77.26 million, the price of the shares bought, which the signing release gives as
-    about $77 million. On the stored stakes that the search could cover, it flagged 79 of
-    150, so it does not find every stake.
+    We restored board recommendation and tax tags that stayed hidden after
+    we removed duplicate or narrower labels. We corrected which representations
+    concern buyers, merger subsidiaries, or targets. We also corrected the evidence for tax
+    tags and removed timing tags from statements about accounting methods
+    alone. In the reviewed sections, a reference to a definition alone no
+    longer supports a tag for a substantive tax provision.
+  tables: [taxonomy_labeled_agreements, section_taxonomy_labels, sections, latest_sections_search, latest_sections_search_standard_ids, xml, clauses, tax_clause_assignments]
 
-    Second, the deal documents outside the agreement (merger proxy, tender offer document,
-    Schedule 14D-9, S-4, signing 8-K and release) were fetched again for agreements where
-    sec.gov had refused them. Of the 7,250, the agreements with no document that the screen
-    could read fell from 490 to 220. The screen was then scored again with a lower cut (3
-    instead of 4.5) and flagged 73 more agreements, 2 of them because of a newly fetched
-    document. Readers found one stake: Gulf Island Fabrication / IES Holdings, 565,886 shares worth $6.79 million; the
-    total and cash leg, which had counted those shares as paid, were lowered from $192.00
-    million to $185.21 million and $185.19 million.
+- type: mcp
+  severity: notable
+  summary: 'MCP get_agreements_summary counts only sections visible to search.'
+  details: >
+    When an agreement becomes ineligible, section search and the summary now
+    exclude its indexed sections together. Cached totals follow the same
+    visibility changes even within a release.
+- type: api
+  severity: notable
+  summary: 'Section and agreement searches reject stale section previews.'
+  details: >
+    If the index points to a missing, unverified, or superseded section,
+    the affected page returns HTTP 503. MCP reports a retryable error.
+    Try the page again later. Bulk release checks also flag missing or stale
+    index entries.
+- type: mcp
+  severity: notable
+  summary: 'MCP section search centers excerpts on the matched wording.'
+  details: >
+    Without explicit snippet_focus_terms, search_sections now uses the same
+    word boundaries, punctuation, and prefix matching as REST. The matched_terms
+    field preserves the wording in the section, including completed prefixes.
 
-    Third, the stake of Taiho in Cullinan Pearl, which readers had found with no size, was
-    sized from Cullinan Oncology's 10-Q for the first quarter of 2022: Cullinan held 80% and
-    Taiho 20% on a fully diluted basis, and Taiho paid $275 million for Cullinan's 80%, so the stake is $68.75 million.
-    The total stays $275 million.
+- type: api
+  severity: breaking
+  summary: 'REST search reports misplaced filters and invalid calendar dates.'
+  details: >
+    Common filters copied from a different endpoint now return HTTP 422
+    with a suggested correction. Use sort_direction and page on search
+    endpoints and tax_standard_id on /v1/tax-clauses.
+    The OpenAPI reference also identifies nullable section fields and removes
+    unsupported agreement search parameters.
+  migration: >
+    Remove page from /v1/agreements. It used to return the first page again.
+    Pass next_cursor from each response as cursor on the next request.
+- type: mcp
+  severity: breaking
+  summary: 'MCP agreement search follows the REST filing date and tie order.'
+  details: >
+    Restart paged searches to avoid skipping or repeating agreements within
+    a filing year. Use page for search_agreements, cursor for list_agreements,
+    and include_xml on get_agreement. Misplaced search arguments, impossible
+    dates, and blank label IDs now return validation errors. Single agreement
+    metadata includes the same canonical counsel names as batch results.
+    Tool discovery now reports the enforced scopes and batch limits.
+  migration: >
+    Remove cursor and include_xml from search_agreements. Omit unused
+    taxonomy filters or pass an empty list instead of a blank string.
 
-    In all, 8 fields changed on 5 agreements: 4 buyer-owned values filled, 2 totals and 2
-    cash legs lowered. 294 served agreements now hold a buyer-owned value, $281.39 billion in
-    all, 2 of them with no total. Readers have now read the field on 5,267 of the 12,198
-    served agreements. On the other 6,931 no screen or lookup flagged the agreement and no
-    reader read the field: an empty value there means that no stake was found, not that the
-    buyer held none, and a total that is a headline for the whole company may still include
-    the buyer's stake.
-  tables: [agreements, latest_sections_search]
-  migration: null
-  refs: []
+- type: mcp
+  severity: minor
+  summary: 'Search examples now demonstrate counts and prefix matches on unlabeled sections.'
+  details: >
+    Compare section and agreement totals with the same two words in REST and MCP.
+    The sandbagging example includes unlabeled sections from filings since 2020.
+
+- type: mcp
+  severity: minor
+  summary: 'Repeat catalog and corpus lookups reuse results for up to one minute.'
+  details: >
+    The cache covers categorical filter values and the indexed section total.
+    A different or unverified release forces a fresh lookup. The section
+    total also tracks changes to the set of excluded agreements.
+
+- type: api
+  severity: notable
+  summary: 'REST and MCP searches check the full spelling of words with internal apostrophes.'
+  details: >
+    In all_terms and any_terms, a base word alone no longer matches a requested
+    possessive. Each term needs an indexed part. Use phrase mode with an indexed
+    word to search for short contractions in context.
+- type: mcp
+  severity: minor
+  summary: 'Search tool descriptions now include assets and unknown as consideration filters.'
+- type: docs
+  severity: minor
+  summary: 'The API and bulk data references use consistent punctuation in lists.'
+- type: api
+  severity: notable
+  summary: 'Guest reader links now accept uppercase and lowercase section IDs.'
+  details: >
+    Agreement XML and the reader index show the same focus section and
+    neighbors regardless of capitalization in focus_section_uuid.
+- type: api
+  severity: minor
+  summary: 'Agreement searches with both taxonomy and deal filters avoid a slow section scan.'
+  details: >
+    The search finds matching agreements first, then counts matching
+    sections and loads previews only for agreements on the requested page.
+- type: api
+  severity: notable
+  summary: 'REST rejects misplaced search parameters and blank counsel names.'
+  details: >
+    Search endpoints and the section and tax clause lists for individual
+    records return HTTP 422 when a filter or pagination option belongs to
+    another search endpoint. For filtered lists, use the search endpoints
+    with agreement_uuid or section_uuid. Omit unused counsel parameters.
+    Repeat the exact parameter name for lists. Bracketed filters and
+    website shortcuts such as q and match also return HTTP 422, as do
+    conflicting values for single-value parameters such as agreement_uuid.
+- type: mcp
+  severity: notable
+  summary: 'Agreement search reports any_counsel in its applied filters.'
+  details: >
+    The field inventory identifies the tools that support each counsel
+    filter. Omit unused filters or pass empty lists. A blank name in a
+    counsel list now returns a validation error.
+- type: api
+  severity: notable
+  summary: 'REST and MCP searches normalize taxonomy IDs to lowercase.'
+  details: >
+    Mixed-case IDs now select the same descendants and tax representations
+    as the IDs from the taxonomy. MCP recognizes them in its search notes.
+- type: mcp
+  severity: notable
+  summary: 'Agreement tools check taxonomy matches against the current XML.'
+  details: >
+    If a page includes an agreement whose matching labels have no section
+    in both the search index and the current XML, search_agreements and
+    list_agreements return a retryable error. Retry the page with the same filters.
+- type: api
+  severity: minor
+  summary: 'Agreement search checks all matched sections on the page, including those beyond the three previews.'
+  details: >
+    GET /v1/search/agreements returns HTTP 503 if a matched section is outdated,
+    missing from the search index, or linked to the wrong agreement.
+    Retry the page after the index refreshes.
+- type: api
+  severity: minor
+  summary: 'Tax search and taxonomy counts require a current parent section.'
+  details: >
+    GET /v1/tax-clauses, tax taxonomy counts, and MCP search_tax_clauses
+    exclude clauses whose parent section belongs to another agreement or
+    XML version, or is missing.
+
+- type: docs
+  severity: minor
+  summary: 'Trends and counsel rankings count agreements separately, including agreements for the same deal.'
+  details: >
+    The charts and bulk schema guide now explain that deal_count counts agreements.
+    A transaction price can appear more than once. Column names and data are unchanged.
+- type: pipeline
+  severity: minor
+  summary: 'Release checks reject section labels without a matching section and agreement in the search index.'
+- type: pipeline
+  severity: minor
+  summary: 'All-time buyer medians include positive prices even if the filing year is missing.'
+  details: >
+    The next summary refresh will use all reported positive prices in each
+    buyer and target group. Annual charts still require a filing year.
+- type: mcp
+  severity: minor
+  summary: 'Agreement outlines distinguish available agreements with zero sections from missing agreements.'
+  details: >
+    list_agreement_sections and list_agreement_sections_batch return an empty
+    list for an available agreement with no headings. The tax search reference
+    also specifies how to supply filing years.
+- type: api
+  severity: minor
+  summary: 'Section search and its exact totals require each label to match both the section and its agreement.'
+- type: api
+  severity: notable
+  summary: 'Industry charts combine codes that share a label.'
+  details: >
+    REST and MCP now add the agreement counts and transaction values for
+    each industry name within a year or an industry pairing. For example,
+    codes 22 and 221 both contribute to Utilities. As in agreement search,
+    a code missing from the catalog uses its two-digit sector when available.
+- type: api
+  severity: minor
+  summary: 'The agreement detail schema allows missing years and party names.'
+  details: >
+    The OpenAPI specification for GET /v1/agreements/{agreement_uuid} now
+    accepts null for year, target, and acquirer. These fields remain required.
+    The API response is unchanged.
+- type: mcp
+  severity: notable
+  summary: 'Agreement lists keep requested XML and section amounts preserve currency and scale.'
+  details: >
+    In list_agreements, selecting metadata fields no longer removes XML
+    requested with include_xml. Full text still requires the same scope.
+    Section tools distinguish amounts such as C$5 million and US$5 million
+    and retain abbreviated units such as mn.
+- type: api
+  severity: minor
+  summary: 'Article text found in section search opens in the agreement reader.'
+  details: >
+    REST and MCP now recognize focus_section_uuid for text indexed directly
+    under an article. The reader index follows the same window. Other
+    article introductions stay hidden in redacted responses.
+- type: api
+  severity: minor
+  summary: 'REST and MCP exclude agreements marked invalid even if a verified XML version remains.'
+- type: mcp
+  severity: minor
+  summary: 'The tool catalog labels response examples as excerpts. Use output_schema for required fields.'
+
+- type: mcp
+  severity: notable
+  summary: 'Section tools preserve amounts that start with a decimal point, such as $.50 million.'
+- type: docs
+  severity: minor
+  summary: 'Explain how to match API eligibility and industry grouping when analyzing the bulk tables.'
+  tables: [xml, latest_sections_search, agreement_index_summary, agreement_target_industry_summary, agreement_industry_pairing_summary]
+- type: pipeline
+  severity: notable
+  summary: 'Keep conflicting groups of similar filings for review during ingestion.'
+  details: >
+    Every pair in a proposed group must qualify as duplicates. A match to
+    a third filing no longer suffices to combine two distinct exhibits
+    from one SEC filing. The rule applies within a batch and when comparing
+    new filings with the existing corpus.
+    The import excludes invalid filings and manually retired copies from
+    automatic matching. It preserves both sides of open reviews and sends
+    proposed removals of verified or processed agreements to review.
+    Daily staging keeps each candidate until the full comparison. Filings
+    with existing secondary links also stay available for review.
+  tables: [agreements]
+- type: api
+  severity: notable
+  summary: 'The Agreement Index and its count check each filing against current eligibility.'
+  details: >
+    A filing can become ineligible between index refreshes. The API excludes
+    it immediately. Publication and restore checks now require the index
+    to contain exactly the eligible agreements with current verified XML.
+  tables: [agreement_index_summary, agreements, xml]
+- type: docs
+  severity: notable
+  summary: 'Distinguish sponsor control of a target from the role of a private equity buyer.'
+  details: >
+    The app, REST API, and MCP descriptions now distinguish the two flags.
+    A sponsor must own a majority of the target or control it for target_pe.
+    For acquirer_pe, the buyer must be a sponsor, its fund, or its acquisition
+    vehicle. A portfolio company buying in its own name has acquirer_pe set
+    to zero. This clarification leaves the data and filters unchanged.
+  tables: [agreements]
+- type: pipeline
+  severity: notable
+  summary: 'Keep new filings in the processing queue when regular ingestion resumes.'
+  details: >
+    Each day's filings, processing list, and progress date now commit
+    together. After a retry, processing includes surviving agreements
+    from earlier days even if no further SEC indexes remain to read.
+  tables: [agreements]
+- type: mcp
+  severity: notable
+  summary: 'Keep dollar amounts together across spaces and line breaks in section text.'
+  details: >
+    The monetary_values field keeps groups of three digits when a line
+    break interrupts an amount. It also recognizes Canadian dollar prefixes
+    such as Cdn.$. Earlier versions could report only the leading digits
+    or omit the currency prefix. Dates and separate share counts no
+    longer become part of the dollar amount.
+- type: api
+  severity: notable
+  summary: 'Exclude agreements without current verified XML before counting search results.'
+  details: >
+    REST and MCP searches check agreement eligibility before pagination.
+    This keeps a pending document on a later page from inflating the exact
+    total on the first page while the search index updates.
+  tables: [agreements, xml, latest_sections_search]
+- type: api
+  severity: minor
+  summary: 'Taxonomy counts use the same section and agreement checks as section search.'
+  details: >
+    While an index updates, a label with no matching section in that
+    agreement no longer inflates the totals for its category or its parents.
+- type: mcp
+  severity: minor
+  summary: 'Separate dollar amounts from nearby dates and share counts.'
+  details: >
+    For example, in “March 30, 150 million dollars” the monetary_values
+    field now returns “150 million dollars.”
+- type: pipeline
+  severity: notable
+  summary: 'Recognize more candidate agreements in SEC filing indexes.'
+  details: >
+    New scans read exhibit types even when descriptions only give a title.
+    They also distinguish company names from adjacent CIKs in fixed-width
+    form indexes. This change does not add filings to earlier releases.
+- type: mcp
+  severity: notable
+  summary: 'Keep percentages and share quantities separate from dollar amounts in MCP results.'
+  details: >
+    For example, “above $250,000, 100 percent” now yields $250,000.
+    The parser also checks the unit after a scale or issuer name before
+    treating a comma as a thousands separator.
+- type: mcp
+  severity: minor
+  summary: 'Report database failures to MCP clients that request progress events.'
+  details: >
+    If the database becomes unavailable after a progress event, the
+    response ends with JSON-RPC error -32004 and the original request ID.
+- type: pipeline
+  severity: minor
+  summary: 'Skip article rows that contain only page numbers or page identifiers.'
+  details: >
+    During section extraction, an article heading at the bottom of a page
+    no longer adds an empty section before the first numbered section.
+  tables: [sections]
+- type: pipeline
+  severity: notable
+  summary: 'Keep both filings for review when their covers identify different counterparties.'
+  details: >
+    A buyer can sign several agreements on one date using the same form.
+    When each cover names a party missing from the other, new scans flag
+    the pair for review even if the two parties have unrelated names.
+    This change does not restore or revise previous releases.
+  tables: [agreements]
+- type: mcp
+  severity: minor
+  summary: 'Recognize separate equity quantities with descriptive wording in MCP excerpts.'
+  details: >
+    For example, in “$1,000, 100 newly issued shares” the dollar amount
+    is $1,000. The check also covers quoted share classes, cash-settled
+    awards, and in-the-money options. Search, snippets, and full section
+    batches use the same check. They also keep all digits in a fee
+    split across lines, such as “$2, 500,000 termination fee”, and
+    retain the scale in “US$10-million”.
+- type: mcp
+  severity: minor
+  summary: 'Distinguish cash from other consideration without relying on a list of share classes.'
+  details: >
+    When a comma and space precede a second quantity, the section tools
+    check whether the wording continues the dollar amount. Check the
+    original text when punctuation or line breaks leave the amount unclear.
+- type: pipeline
+  severity: notable
+  summary: 'Keep numbers in company names when checking for duplicate agreements.'
+  details: >
+    When similar filings differ, the pipeline now requires evidence of
+    two shared parties before it removes a copy automatically. It sends
+    uncertain matches to review. Exact copies retain the existing checks.
+  tables: [agreements]
+
+- type: pipeline
+  severity: minor
+  summary: 'Check the full text before merging same-day copies of an agreement.'
+  details: >
+    The duplicate check sends a similar filing to review when the complete
+    text of the shorter copy cannot be confirmed inside the longer one.
+    A legal description such as “a Delaware Corporation” no longer supplies
+    a second party name.
+  tables: [agreements]
+- type: mcp
+  severity: minor
+  summary: 'Clarify what the corpus totals count and where section results report the transaction price.'
+  details: >
+    The section search tool explains which fields appear under metadata
+    and keeps its input descriptions short enough to display in Codex.
+- type: api
+  severity: minor
+  summary: 'List dated public downloads only after all three files are available.'
+  details: >
+    GET /v1/dumps waits for the SQL archive, checksum, and manifest before
+    listing a new public release. The latest entry links to the dated
+    files named by the release manifest. Cached responses keep the same
+    URLs and checksum together even when a new release goes live.
+    If the latest manifest is unavailable, choose a dated download.
+- type: mcp
+  severity: minor
+  summary: 'Distinguish input filters from returned fields in the MCP field inventory.'
+  details: >
+    The inventory includes tax clause search and batch results. Section
+    tools also preserve amounts split across lines before payment terms,
+    such as “solely in cash,” and distinguish share counts from dollar
+    amounts in consideration lists.
+- type: mcp
+  severity: minor
+  summary: 'Separate clause examples from counts in the MCP research prompts.'
+  details: >
+    Prompts distinguish labeled agreements from keyword examples and explain
+    how to confirm identifiers and count filtered filings. The initialization
+    header matches the negotiated version. Subsequent responses honor
+    supported version headers. Unknown versions get the server default.
+    JSON and event streams respect the quality weights in Accept.
+- type: docs
+  severity: minor
+  summary: 'Describe target and acquirer counsel fields as text in the bulk schema.'
+  details: >
+    The guide previously described these fields as JSON arrays. Use
+    agreement_counsel and counsel for individual firms. The guide also
+    identifies summary fields that require unpublished source tables.
+    The data is unchanged.
+- type: mcp
+  severity: notable
+  summary: 'Section excerpts preserve printed ligatures and handle more amounts split across pages.'
+  details: >
+    REST and MCP center excerpts on normalized matches while preserving the
+    source spelling. Excerpt limits include ellipses. MCP recognizes a dollar
+    amount split before a percentage explanation, such as "$1, 500,000
+    representing 5% of the price", an adjustment, or an individual limit.
+    It separates cash from security counts followed by a coupon rate or
+    "each of" in a share list. Check amounts against the original section.
+- type: mcp
+  severity: notable
+  summary: 'Deleting a Pandects account ends its MCP access.'
+  details: >
+    Existing connections, refresh tokens, and pending authorization codes
+    stop working. The same access checks cover previously deleted accounts.
+- type: pipeline
+  severity: notable
+  summary: 'New mixed-deal price calculations distinguish missing amounts from zero.'
+  details: >
+    A zero means a payment type is absent. It cannot complete a price when
+    another amount is unknown. New deal reviews require a value or a cited
+    zero for cash, stock, and assets before calculating a mixed price,
+    even if the reviewer leaves the payment type blank.
+    This change does not recalculate stored prices or earlier releases.
+  tables: [agreements]
+- type: mcp
+  severity: minor
+  summary: 'MCP results link to the agreement and section on pandects.org.'
+  details: >
+    The new pandects_url field opens the agreement on pandects.org. For a section or a
+    tax clause, it opens the agreement at that section. The url field is still the SEC
+    filing. The two section outline tools return one pandects_url per agreement. Append
+    ?focusSectionUuid=<section_uuid> to it to link to a section. In search_agreements and
+    list_agreements, pandects_url is also a value for fields. If your client reports an
+    unexpected field, reconnect so that it loads the current tool list.
+- type: api
+  severity: minor
+  summary: 'The API and MCP can return the sources of the deal details.'
+  details: >
+    Pass include_sources=true to GET /v1/agreements/{agreement_uuid} or to the MCP tool
+    get_agreement. The response then has sources, with a link, publication date,
+    location, and supporting text, and uncited_fields, the deal details that have a value
+    but no source. The text can be shortened or paraphrased, or be a comment, so check it
+    against the link before you quote it. The data comes from metadata_sources in the
+    agreements table, which the database download already has. Each source names a
+    response field: for example, purchase_price.cash in the table is
+    transaction_price_cash in sources. The model key is null when the model was not
+    recorded, as for most sources.
+- type: pipeline
+  severity: minor
+  summary: 'New deal detail citations name the AI model that wrote them.'
+  details: >
+    In agreements.metadata_sources, each new citation has a model key with the exact
+    model ID, for example claude-opus-5-6. Citations from before this change do not
+    have the key, because the model was not recorded.
+  tables: [agreements]
+- type: schema
+  severity: minor
+  summary: 'Taxonomy labels name the AI model that made them.'
+  details: >
+    section_taxonomy_labels has two new columns. model is the exact ID of the AI model that
+    made the label. fixed_by is the model whose review changed or added it, and is NULL for
+    the other labels. When a review changed the concept, fixed_by chose the current one and
+    model still names the first reader. The labels themselves did not change.
+  tables: [section_taxonomy_labels]
+- type: docs
+  severity: minor
+  summary: 'The bulk schema says what NULL means in the status columns.'
+  details: >
+    agreements.status is NULL in about half of the rows. These agreements come from the original
+    corpus, which did not need the check that the column records, and they are served like the
+    others. To select the agreements that the site and the API serve, join
+    agreement_index_summary. agreements.verified is NULL in every row, and the columns that
+    copy or count it are NULL or 0. The descriptions of paginated, gated, metadata,
+    deal_status, and the xml status columns also say what NULL means. The data did not change.
+  tables: [agreements, xml, latest_sections_search, summary_data, agreement_index_summary]
+- type: docs
+  severity: minor
+  summary: 'The bulk schema says that sections.embedding is empty.'
+  details: >
+    The schema described the column as an embedding used for semantic search. It is NULL in
+    every row, and no search in the app, the API, or MCP uses it. The column stays, and its
+    VECTOR type still needs MariaDB 11.7.1 or later. A release now stops if a column has no
+    value in any row and the schema does not say so. The data did not change.
+  tables: [sections]
+- type: data
+  severity: notable
+  summary: 'Deal details checked against their sources: 1,505 values changed in 1,284 agreements, and better sources in more than 4,000 others.'
+  details: >
+    We compared dates, prices and party details with the sources stored beside them and
+    reviewed the cases that did not agree or that had only the agreement or an old quote as a source.
+    We changed, filled or cleared 796 announcement dates, 88 closing dates, 503 price values (156 of
+    them were empty), 22 deal statuses, one target name, 70 industry codes, and 25 values for
+    purpose, private equity ownership, public status or type of consideration. Fifty-five of the
+    industry codes were not in the 2017 industry list that the dataset uses, for example 283, 459
+    and 513. No industry code is outside that list now.
+
+    We looked up the 58 deals announced from 2023 to 2025 that were marked as pending. Seven had
+    closed and four had ended without closing. The other 47 stay pending, because we found no
+    source that shows a final end. Nine pending deals announced in 2026 had also closed. We did not
+    check the status of the other 316.
+
+    A changed announcement date is the earliest day on which we found that a party disclosed the
+    signed agreement. When that disclosure was an SEC filing, it is the filing date, and a later
+    filing counts when we found no earlier disclosure. Most of these dates moved one to seven days
+    later, because the earlier value was the signing day. About 160 moved earlier,
+    often because the earlier value was the filing day. For an amended and restated agreement, the
+    date is the day that version was first disclosed. For a private target it can be later than the
+    closing date. Five closing dates are now empty: for three of them no source that we
+    found gives the day, one agreement was replaced by a later one that closed, and one was terminated.
+
+    For private targets, the cash part now includes assumed or repaid debt when the parties announced
+    a price that includes debt and a source prints each other part or rules it out. Where no source
+    does, the cash part stays as it was or empty, so the parts can add up to less than the total.
+    Some totals, mostly for public targets, changed from the equity value to the value including debt
+    that the parties announced. When the buyer already owned part of the target and the
+    sources give the full size of that stake, we subtracted it from the announced value. Other price
+    values changed for several reasons. Some held the amount
+    paid at closing and now hold the amount agreed at signing. Some used a wrong share count, for
+    example one that included shares that receive nothing. For some public targets, the cash part
+    included debt. In others, the amount that the parties printed replaced a computed one. The
+    parts can add up to as much as 4.5 percent more than the total, for example when the parties
+    announced a rounded total.
+
+    We also replaced about 2,200 older quotes for price values with a quote that prints the value, or
+    each number it is computed from; the locator then shows the arithmetic. We replaced or removed
+    sources that were about another deal or an earlier event, quotes that were not in the document,
+    and links that were not usable addresses. Each new source in metadata_sources names the AI model
+    that judged it.
+  tables: [agreements]
+- type: data
+  severity: notable
+  summary: 'Comments stored as source quotes are removed: 28,782 citations now have no quote, and 2,627 have a shorter one.'
+  details: >
+    In agreements.metadata_sources, the excerpt of a citation is shown as a quotation from the source.
+    Many excerpts were comments that an AI model wrote about the source, for example "no indication
+    that the buyer is a private equity fund". We removed the text of the excerpts that read like
+    such comments, in 8,561 agreements together with the shortened ones. These citations have no
+    excerpt key now. Their link and all other keys stay, and no deal detail value changed. Most of
+    them support private equity ownership, attitude, purpose, industry or public status.
+
+    Many of these excerpts held a quotation followed by a comment. When a saved copy of the source
+    contains a long enough part of the quotation word for word, we kept that part and removed the
+    rest. In the other cases we removed the whole text, including any quotation in it. We chose the
+    excerpts with a rule and tested it on random samples: about 1 in 15 of the other excerpts still
+    reads like a comment or holds one, and some excerpts that were only a quotation were removed.
+    An excerpt can still be shortened or paraphrased: check it against the link before you quote it.
+    In the API and the MCP tools, quote is null for a citation without an excerpt.
+  tables: [agreements]
+- type: api
+  severity: minor
+  summary: 'REST and MCP keyword searches no longer fail with 503 when they reach their time limit.'
+  details: >
+    MariaDB can report the limit in a different way when it ends the full-text part of a
+    search. The API then answered "Database is unavailable". It now returns the page with the
+    fallback total, tries the second search plan, or returns the documented 422.
+- type: api
+  severity: notable
+  summary: 'The default total of a phrase search is exact more often, and an upper bound is marked as low reliability.'
+  details: >
+    For text_match_mode=phrase, GET /v1/sections and the MCP tool search_sections could
+    report the number of sections that contain the words of the phrase in any order. For
+    "S&P 500" that total was 21,455, and only 12 sections contain the phrase. The total is
+    now exact for rare phrases. For common phrases, count_metadata.method is still
+    fulltext_candidate_count, but planning_reliability is now low, not medium. Report that
+    total as a maximum, or send count_mode=exact to count the phrase itself.
+    That count can time out for a very common phrase.
+- type: api
+  severity: notable
+  summary: 'Phrase searches ignore accents, as the other match modes already do.'
+  details: >
+    In GET /v1/sections, GET /v1/search/agreements, and the MCP tool search_sections,
+    "Société Générale" and "societe generale" now find the same sections in every
+    text_match_mode. Before, a phrase had to have the same accents as the filing. The
+    snippet is now centered on an accented match, and matched_terms holds its spelling in the
+    filing. Before, matched_terms was empty for such a match. The focus_terms of the MCP
+    snippet tools ignore accents too. Letters such as ø, æ, and ł are still separate letters.
+- type: api
+  severity: notable
+  summary: 'Tax clause reads answer 404 for an agreement or section that is not served.'
+  details: >
+    GET /v1/agreements/{agreement_uuid}/tax-clauses and
+    GET /v1/sections/{section_uuid}/tax-clauses answered 200 with an empty list for an
+    unknown ID. They now answer 404, like the other reads of one agreement or section. The
+    MCP tools get_agreement_tax_clauses and get_section_tax_clauses return the not-found
+    error, not extraction_status not_extracted. A served record without tax clauses still
+    returns an empty list.
+- type: api
+  severity: minor
+  summary: 'The largest page value is 10,000,000.'
+  details: >
+    Paged REST endpoints and MCP tools now refuse a larger page with their normal validation
+    error. Before, a page too large for a database integer gave 503. The same maximum applies
+    to limit in the MCP tool get_counsel_catalog. No search has that many pages.
+- type: mcp
+  severity: minor
+  summary: 'MCP monetary_values keeps a range such as $20–30 million together.'
+  details: >
+    A range whose two numbers share one scale is now one expression. Before, the list held
+    only $20. A count of cash awards after an amount, as in "$1,000, 100 cash awards", no
+    longer becomes part of the amount.
+- type: api
+  severity: minor
+  summary: 'A phrase search is faster when its sort changes from date to target, acquirer, or value.'
+  details: >
+    This applies to GET /v1/sections and GET /v1/search/agreements with a phrase in
+    text_query, and to the MCP tool search_sections. Agreement search is the only one with
+    a sort by value. Such a request can now return an exact total_count where it returned
+    an approximate one before. A very common phrase can still take long or return 422.
+- type: mcp
+  severity: minor
+  summary: 'MCP submit_feedback returns recorded_at with its time zone.'
+  details: >
+    recorded_at now ends in Z, because the time is in UTC, like the times in the API.
+    A summary, detail, or suggestions text with a character that cannot be stored,
+    such as NUL, now gets an invalid-arguments error. Before, the call failed with an
+    internal error.
+- type: api
+  severity: minor
+  summary: 'A clause type search with a deal filter returns its total much sooner, and a slow count no longer fails the page.'
+  details: >
+    GET /v1/sections with standard_id and another filter, such as year, could take most of a
+    minute to count its results, and then answer 503. The count now checks the filter once for
+    each agreement, not once for each section. The totals did not change. Every count in
+    /v1/sections, /v1/search/agreements, and /v1/tax-clauses, and in the MCP tools
+    search_sections and search_tax_clauses, now stops after 4 seconds. The page then returns
+    a minimum, with total_count_is_approximate true and count_metadata.method
+    filtered_lower_bound. This already applied to keyword searches. A tax clause search without
+    filters returns an estimate instead of a minimum, with the method table_estimate. The
+    server tries a count that timed out again after 2 minutes, not 15. With count_mode=exact,
+    a section search also uses a total that the server already holds after a count timed out.
+- type: api
+  severity: minor
+  summary: 'Error messages name the unknown ID, and the API reference gives the range of neighbor_sections.'
+  details: >
+    A read of an unknown agreement or section still answers 404 with the code not_found. Its
+    message now says that no agreement or section has this ID, not that the URL is wrong.
+    neighbor_sections accepts 0 to 5, and its error message now uses that name. The 422 for a
+    keyword search that is too broad now suggests a filing date range for a phrase, and rarer
+    words or a phrase search for all_terms and any_terms.
+- type: mcp
+  severity: minor
+  summary: 'A password reset disconnects the MCP apps of the account.'
+  details: >
+    After a password reset, an app must connect again and ask for consent again. An access
+    token that an app already holds works until it expires. API keys keep working.
+- type: mcp
+  severity: minor
+  summary: 'The MCP error for an unavailable database has data.retryable true.'
+  details: >
+    The error -32004 with data.category database now tells the client to retry, as the error
+    for a busy keyword search already did.
+- type: docs
+  severity: minor
+  summary: 'The bulk schema relates taxonomy labels to taxonomy_nodes.'
+  details: >
+    tax_clause_assignments.standard_id and latest_sections_search_standard_ids.standard_id were
+    related to the third taxonomy level only, but a label can be a node of another level. A
+    join on that relationship lost those rows. Both now relate to taxonomy_nodes.node_id. The
+    data did not change.
+  tables: [tax_clause_assignments, latest_sections_search_standard_ids]
+- type: api
+  severity: minor
+  summary: 'GET /v1/agreements/{agreement_uuid}/reader-index gives anonymous callers the use count of each term.'
+  details: >
+    When is_redacted is true, each term has a new field, use_count: how often the whole
+    agreement uses the term. The uses map still lists only the uses in visible text.
+- type: api
+  severity: notable
+  summary: 'A keyword prefix that also matches a common word finds all its sections.'
+  details: >
+    The text index leaves out common words such as "with" and "the". The phrase
+    "wit* prejudice" therefore missed sections with the words "with prejudice", and the total
+    could still say that it was exact. In phrase and all_terms, another word of the query now
+    finds the sections, and the prefix is checked in their text. This applies to
+    GET /v1/sections, GET /v1/search/agreements, and the MCP tool search_sections.
+
+    If no other word can carry the search, or in any_terms, such a prefix now gets the
+    documented 422 (an invalid-arguments error in MCP). The message names the common word.
+  migration: 'Use a longer prefix, such as withh* for withhold, or add another word.'
+- type: mcp
+  severity: minor
+  summary: 'The MCP server answers every notification with 202 and no body.'
+  details: >
+    Only notifications/initialized did. Other notifications, such as notifications/cancelled,
+    got HTTP 200 with a JSON-RPC error, which the protocol does not allow. A message without
+    an id is a notification, so a request must send one.
+- type: mcp
+  severity: minor
+  summary: 'MCP prompts/get returns an error if a required argument is missing.'
+  details: >
+    The error code is -32602, and the message names the arguments. Before, the prompt text held
+    "(unspecified)" in their place. An optional argument that is missing still does.
+- type: mcp
+  severity: minor
+  summary: 'MCP tool descriptions no longer state old counts.'
+  details: >
+    get_counsel_catalog said that the full catalog has about 1,300 firms, and it has more.
+    list_agreement_sections_batch named an old maximum of sections per agreement. The results
+    did not change.
+- type: mcp
+  severity: notable
+  summary: 'MCP suggest_clause_families says when a label is broader than the concept.'
+  details: >
+    The tool called some labels a direct fit for a concept that is only a part of them. For
+    "section 338(h)(10) election" it returned the label for all Section 338, 336, and similar
+    elections with fit canonical. Such a match still comes first, but its fit and the coverage
+    are now proxy, and scope_note and coverage_note say that the label is broader. Other
+    examples are "reasonable best efforts", "HSR", "stock options", and "Form W-9". The same is
+    true for one part of a combined label, such as "counterparts" in "Severability; Counterparts".
+    "FIRPTA certificate" now finds the label for tax forms, and "fiduciary termination right"
+    the label for termination to accept a superior proposal.
+    The labels and the searches that use them did not change.
+- type: mcp
+  severity: minor
+  summary: 'The MCP section outlines explain a standard_id filter.'
+  details: >
+    With standard_id, list_agreement_sections and list_agreement_sections_batch now return an
+    interpretation, as list_agreements does. Its notes say that labels cover part of the
+    agreements, and unrecognized_standard_ids names ids that are not in the taxonomy. In the
+    batch tool, an interpretation can now be present without unresolved_agreement_uuids.
+- type: mcp
+  severity: minor
+  summary: 'MCP searches name a filter value that matches nothing.'
+  details: >
+    For search_agreements, list_agreements, search_sections, and search_tax_clauses,
+    interpretation.notes now names an unknown company, firm, industry code, or category, such as
+    deal_status "completed", and the tool that finds the valid value. list_agreements and
+    search_tax_clauses can now return an interpretation without a taxonomy filter. The notes
+    cover the first 100 values of each filter. The results did not change.
+- type: mcp
+  severity: notable
+  summary: 'The default answers of MCP list_filter_options and get_agreement_trends are much smaller.'
+  details: >
+    Without fields, list_filter_options no longer returns the long name lists: targets,
+    acquirers, target_counsels, and acquirer_counsels. The new omitted_fields gives the number
+    of values in each. Without sections, get_agreement_trends returns ownership only, and no longer
+    target_industries. The new omitted_sections gives the number of rows in each section left
+    out. The default answers fell from about 750,000 and 426,000 characters to about 30,000 each.
+  migration: 'Name the lists or sections that you need in fields or sections, for example {"sections": ["ownership", "target_industries"]}.'
+- type: mcp
+  severity: minor
+  summary: 'The API and the MCP server say that a text search reads section bodies, not headings.'
+  details: >
+    text_query searches the body of a section and not its article or section heading, so a section
+    titled "Governing Law" matches only if its body has those words too. The search did not
+    change. The text_query descriptions in REST and MCP now say so, and MCP search_sections
+    adds a note to each text search. To find a clause by its subject, use
+    suggest_clause_families and standard_id. Only part of the agreements have labels.
+- type: api
+  severity: notable
+  summary: 'The industry filters of REST and MCP searches also match the subsectors of a two-digit NAICS code.'
+  details: >
+    target_industry=62 now finds agreements coded 62, 621, 622, 623, or 624. Before, it found only
+    the few agreements that store the code 62 itself. The same holds for acquirer_industry and for
+    the industry filters on the website. Manufacturing (31, 32, 33), Retail Trade (44, 45), and
+    Transportation and Warehousing (48, 49) need all their codes for the whole sector. Longer codes
+    match as before. GET /v1/filter-options and the MCP tool list_filter_options now also list the
+    sector of each code in use.
+- type: api
+  severity: notable
+  summary: 'Text searches match straight and curly apostrophes to each other.'
+  details: >
+    A search for arm's length with a straight apostrophe now also finds text printed with a curly
+    one, and the other way around. In agreements filed in 2024, both forms find 332 sections. Before,
+    the straight form found 15 and the curly form 317. REST, MCP, and the website use the same rule in
+    every match mode. Excerpts, matched_terms, and focus terms treat straight and curly apostrophes
+    and double quotes alike too.
+- type: api
+  severity: minor
+  summary: 'Search excerpts show the place where the most search words stand close together.'
+  details: >
+    In all_terms and any_terms, an excerpt could show the first "fee" of a section for the search
+    ticking fee, although the words "ticking fee" came later. The excerpts of REST, MCP, and the
+    website now show the first place with the most words of the query. If the words are always far
+    apart, the excerpt shows the word that the section uses least.
+- type: mcp
+  severity: notable
+  summary: 'get_counsel_catalog finds a law firm by the usual forms of its name.'
+  details: >
+    The query now ignores punctuation, accents, the difference between "and" and "&", and an ending
+    such as LLP. "Paul Weiss", "Latham and Watkins", and "O'Melveny" returned nothing before. An empty
+    answer now has a note that suggests one distinctive word of the name. The law firm filters on the
+    website follow the same rule.
+- type: mcp
+  severity: minor
+  summary: 'retry_after_seconds in the MCP search limit is now long enough.'
+  details: >
+    The value was rounded down, so a client that waited exactly that long could be refused again.
+- type: mcp
+  severity: notable
+  summary: 'get_agreements_summary gives the number of agreements that have taxonomy labels.'
+  details: >
+    agreements_with_clause_labels and agreements_with_tax_clause_labels count the agreements that a
+    standard_id or tax_standard_id filter can return, over all years and deals. With standard_id,
+    search_agreements also returns labeled_agreement_count: the labeled agreements that match the
+    other filters. Divide total_count by it to say how often a clause appears.
+- type: api
+  severity: minor
+  summary: 'The taxonomy note in search answers gives the number of labeled agreements.'
+  details: >
+    interpretation.notes of GET /v1/sections, search_sections, and search_tax_clauses with a taxonomy
+    filter now says how many agreements have labels of that taxonomy, and that the total counts
+    sections or tax clauses.
+- type: mcp
+  severity: notable
+  summary: 'suggest_clause_families marks fewer matches as canonical.'
+  details: >
+    A match is canonical only if the concept is most of the label or a known name of the node. Before,
+    one shared word was enough: "damages" was a direct fit for the waiver of consequential damages, and
+    "vote" for the force-the-vote provision. Such matches are now a proxy. The concept_notes of
+    get_server_capabilities agree with the tool on specific performance and antitrust efforts.
+- type: mcp
+  severity: minor
+  summary: 'A refused MCP call names the missing permission.'
+  details: >
+    The error has data.required_scope, and the WWW-Authenticate header has error="insufficient_scope"
+    with the scopes to ask for. No permission changed.
+- type: mcp
+  severity: minor
+  summary: 'An outage of the sign-in service answers with a retryable error.'
+  details: >
+    The error is now -32004 with retryable true and no sign-in challenge. Before, it was -32003 with
+    reason invalid_token, so a client could send the user to sign in again. The call is still refused.
+- type: mcp
+  severity: minor
+  summary: 'MCP answers explain more of what they leave out.'
+  details: >
+    search_agreements, list_agreements, search_sections, and search_tax_clauses name an agreement_uuid
+    or section_uuid that no search can return. search_tax_clauses says when it leaves out clauses
+    inside representations and warranties. If the count of agreements times out, the note no longer
+    says that all counts are exact. If an answer is too large to repeat as text, the advice fits the
+    tool.
+- type: mcp
+  severity: minor
+  summary: 'The changelog section of get_server_capabilities sums up the latest release.'
+  details: >
+    latest_changes lists the breaking and notable changes of the latest release, 20 at most.
+- type: mcp
+  severity: minor
+  summary: 'get_counsel_catalog and get_server_capabilities refuse unknown arguments.'
+  details: >
+    Both ignored an argument with a wrong name before. get_server_capabilities also refuses a request
+    that names only unknown sections.
+- type: mcp
+  severity: minor
+  summary: 'search_agreements can sort by deal value.'
+  details: >
+    sort_by=value sorts as GET /v1/search/agreements does, with missing values last in either
+    direction, and adds transaction_price_total to each row.
+- type: api
+  severity: minor
+  summary: 'The API reference and the MCP input schemas give examples that work together.'
+  details: >
+    The request form of each GET endpoint in the reference can now be sent as it is and
+    returns data. Before, GET /v1/agreements answered 400 and two searches found nothing,
+    because their examples contradicted each other. The input schemas of the MCP search tools
+    no longer give those examples. No endpoint, tool, or parameter changed.
+- type: docs
+  severity: minor
+  summary: 'The API reference describes every search filter.'
+  details: >
+    deal_type, deal_status, attitude, purpose, transaction_consideration, target_type, and
+    acquirer_type now list their values. The industry and law firm filters name the endpoint
+    that lists theirs. The text also says that an unknown value matches nothing and gives no
+    error. The endpoints did not change.
+- type: api
+  severity: minor
+  summary: 'The OpenAPI file names the optional X-API-Key header.'
+  details: >
+    A client that is generated from the file, and the request form of the API reference, can
+    now send an API key. A request without a key stays valid. The endpoints did not change.
+- type: api
+  severity: minor
+  summary: 'GET /v1/dumps and GET /v1/changelog answer 503 when the release files are unavailable.'
+  details: >
+    This happens only when the server has no earlier copy to serve. Before, /v1/dumps answered
+    500, and /v1/changelog answered 200 with an empty list, as if there were no releases.
+- type: mcp
+  severity: notable
+  summary: 'search_agreements finds a company by the start of any word in its name.'
+  details: >
+    query matched only the start of a target or acquirer name, so "Kroger" and "Boeing" returned
+    nothing for The Kroger Co. and The Boeing Co., and a buyer that was second in a list of names was
+    missed. The query now also ignores accents, punctuation, and the difference between "and" and "&",
+    "Company" and "Co.". Every earlier match stays. A note gives the number of matching names, and an
+    empty answer says that it does not prove that there is no such deal and what to try next.
+
+    Spaces do not matter (ExxonMobil finds Exxon Mobil Corp.), and the usual company endings
+    count as one: Microsoft Corporation finds Microsoft Corp. GET /v1/filter-options/target and
+    /v1/filter-options/acquirer match the same way, with the names that start with the query first.
+- type: mcp
+  severity: notable
+  summary: 'search_sections centers a snippet on the words that the label rests on.'
+  details: >
+    With standard_id, include_snippet=true, and no text_query or snippet_focus_terms, each snippet was
+    the start of its section, which often does not name the subject: no snippet of 50 for
+    ma.mae.definition named a material adverse effect. The snippet now shows the quoted words that
+    support the label, and matched_terms holds them. If a section does not have them, the snippet
+    stays the start of the section, and a note says so. An explicit snippet_focus_terms or a text_query
+    works as before.
+- type: mcp
+  severity: minor
+  summary: 'search_agreements returns deal_status, and tools without arguments refuse a filter.'
+  details: >
+    fields accepts deal_status. With sort_by=value, each row has deal_status unless fields leaves it
+    out, and a note says that pending and cancelled deals are included if there is no deal_status filter.
+
+    A tool that takes no arguments, such as get_agreements_summary, now refuses a search filter. Before,
+    get_agreements_summary with a year ignored it and answered for the whole dataset.
+- type: schema
+  severity: minor
+  summary: 'A citation in metadata_sources can have no quote, and new ones say whether the quote was checked.'
+  details: >
+    In agreements.metadata_sources, a citation can now have no excerpt. The link still supports the
+    value. New citations have quote_check: exact when the quote was found word for word in the saved
+    text of the agreement, or no saved copy when the source was not saved and the quote was not
+    checked.
+  tables: [agreements]
+- type: api
+  severity: notable
+  summary: 'GET /v1/agreements and the MCP list_agreements return at most 10 agreements per page with include_xml=true.'
+  details: >
+    A larger page_size is reduced to 10, and page_size in the response shows it. Code that
+    follows next_cursor while has_next is true still gets every agreement. Without include_xml
+    the limit is still 100.
+  migration: 'Follow next_cursor until has_next is false. Do not assume 100 results per page.'
+- type: api
+  severity: notable
+  summary: 'All API keys of one account now share one request limit.'
+  details: >
+    Each key used to have its own limit. The limits per minute are unchanged. An account can hold
+    25 active keys and make 50 a day. Without a key,
+    addresses in the same IPv6 /64 network share one limit. An ID filter longer than 128
+    characters is now an error.
+- type: mcp
+  severity: notable
+  summary: 'MCP requests have a limit per account, and very large arguments are refused.'
+  details: >
+    An account can send about 300 requests per minute. Above that, the answer is HTTP 429 with
+    a Retry-After header. A list argument takes up to 500 values. focus_terms and
+    snippet_focus_terms take up to 20 terms of 200 characters each, and the concept of
+    suggest_clause_families takes up to 300 characters.
+- type: api
+  severity: minor
+  summary: 'After several slow searches, a caller runs one at a time, with a shorter time limit.'
+  details: >
+    After several slow searches in five minutes, the same account or address can run one keyword
+    search at a time. Another one at the same time gets a 503 with Retry-After, and a search stops
+    after about 5 seconds with the usual advice to narrow it. A search for sections or tax
+    clauses in the order of target or acquirer follows the same rules. Without keywords, a page
+    that takes more than 20 seconds now gets a 422 that says how to get a faster one. Before, it
+    got a 503 after 55 seconds. The MCP search tools follow the same rules. A malformed cursor now
+    always gets a 400.
+- type: mcp
+  severity: minor
+  summary: 'MCP texts say how text_query matches words and how to count agreements with a tax clause.'
+  details: >
+    The description of text_query in search_sections says that it matches whole words, and that
+    pandemic* also finds "pandemics". A note in search_tax_clauses says how to find how common a tax
+    clause is. The searches work as before.
+- type: api
+  severity: notable
+  summary: 'The tax clauses of one agreement come in document order.'
+  details: >
+    GET /v1/agreements/{agreement_uuid}/tax-clauses and the MCP get_agreement_tax_clauses sorted the
+    sections by their ID, so a client read them out of order. They now follow the document, as the
+    section outline does. The clauses themselves are unchanged.
+- type: mcp
+  severity: minor
+  summary: 'list_agreements refuses a cursor with other filters, and a reversed range is named.'
+  details: >
+    A list_agreements cursor worked with other filters than those of its first page and then skipped
+    agreements. The call is now refused and says what to do. A cursor from before this change is
+    refused too: start again without it.
+
+    When year_min is later than year_max, or filed_after is not earlier than filed_before, the MCP
+    searches still return nothing, and a note now says why.
+- type: mcp
+  severity: minor
+  summary: 'MCP answers name a law firm filter that matches no agreement.'
+  details: >
+    A search filtered by a firm that the catalog does not list returned nothing without a reason if an
+    old row of the firm still existed. The note about unknown filter values now covers it. For a query
+    such as "LLP", get_counsel_catalog now says that a legal form is not the name of a law firm.
+- type: mcp
+  severity: minor
+  summary: 'MCP tools for one record return its stored ID, and suggest_clause_families knows more names.'
+  details: >
+    list_agreement_sections, get_agreement_tax_clauses, get_section_tax_clauses, and
+    get_section_snippet returned an ID as the caller typed it. They now return it in lowercase, as it
+    is stored.
+
+    "anti-assignment", "registration rights", "cap on indemnity", "rights agreement", and "cash on
+    hand" now rank the right clause family first.
+- type: api
+  severity: notable
+  summary: 'First-time keyword searches are faster, and searches for common words no longer get an automatic total.'
+  details: >
+    This applies to GET /v1/sections, GET /v1/search/agreements and the MCP tool
+    search_sections with text_query and the default count_mode=auto. If the words are
+    common, or if the search finds the page quickly by filing date, total_count is a
+    lower bound (filtered_lower_bound), where some of these searches used to wait for an
+    exact total. Rare words still get an exact total on most searches. Use
+    count_mode=exact to request a count. Searches no longer return the upper bound
+    fulltext_candidate_count. The results and their order are unchanged.
+
+    A search for common words with text_match_mode=all_terms or any_terms on
+    /v1/sections, sorted by year, can now return results where it used to time out with a 422.
+
 releases:
+- version: '2026-12-26'
+  released: '2026-12-27T05:50:22Z'
+  dump_sha256: c6bb780060dce0ce4c6564ced53f1672fcd27480626c6b7276db1d1051f5088e
+  dump_key: dumps/public_2026-12-26_21-31-56.sql.gz
+  schema_fingerprint: d5a7b1fa0a881b2d0f74a18363d1a00d6aa82b52b261fed685ff8b1cf57e37c8
+  stats:
+    row_counts:
+      agreement_counsel: 25091
+      agreement_buyer_type_matrix_summary: 6
+      agreement_counsel_leaderboard_summary: 9111
+      agreement_deal_type_summary: 135
+      agreement_filter_option_summary: 23491
+      agreement_industry_pairing_summary: 1035
+      agreement_overview_summary: 1
+      agreement_ownership_deal_size_summary: 54
+      agreement_ownership_mix_summary: 54
+      agreement_status_summary: 61
+      agreement_target_industry_summary: 1665
+      agreement_metadata_field_coverage_summary: 19
+      agreement_index_summary: 12332
+      agreements: 14424
+      clauses: 100588
+      counsel: 1932
+      latest_sections_search: 1210993
+      latest_sections_search_standard_ids: 724846
+      naics_sectors: 24
+      naics_sub_sectors: 93
+      reader_index: 34793
+      section_taxonomy_labels: 972122
+      sections: 1210993
+      summary_data: 1863
+      tax_clause_assignments: 157447
+      tax_clause_taxonomy_l1: 10
+      tax_clause_taxonomy_l2: 48
+      tax_clause_taxonomy_l3: 102
+      taxonomy_l1: 15
+      taxonomy_l2: 54
+      taxonomy_l3: 282
+      taxonomy_labeled_agreements: 4148
+      taxonomy_nodes: 511
+      xml: 12355
+  changes:
+  - type: data
+    severity: breaking
+    summary: 'A new taxonomy replaces the clause taxonomy and the tax clause taxonomy: every
+      standard_id changes, and only 4,148 agreements have labels so far.'
+    details: 'The clause taxonomy (taxonomy_l1, _l2, _l3) and the tax clause taxonomy (tax_clause_taxonomy_l1,
+      _l2, _l3) now hold a new provision taxonomy, release 2026.2. The tables keep their names
+      and columns. The clause taxonomy has 351 nodes (15 branches, 54 groups and 282 concepts)
+      instead of 172. The tax clause taxonomy has 160 nodes instead of 150. Every standard_id
+      is new: a 16-character code such as d75eeddb4839a607 is now a readable id such as ma.notices,
+      and a tax id such as tax.1.1.1 is now an id such as tax.rep.section_355. No old id is
+      valid any more. A search with an old id finds nothing.
+
+      The labels were written again from the text. A label now quotes the words that support
+      it, and a section can have several. The new labels cover 4,148 of the 12,332 served
+      agreements (34%), which is about 36% of the US agreements. The old labels were removed
+      from the other agreements, so a clause-type filter returns only labeled agreements,
+      and an agreement that is missing from the results can still contain the clause. taxonomy_labeled_agreements
+      lists the labeled agreements. More will be added in later releases.
+
+      392,595 sections have at least one id, against 458,562 with an old label. agreement_overview_summary.taxonomy_covered_sections
+      is now 392,595 and taxonomy_coverage_pct is 32.4 (37.9 before).
+
+      In sections, the ids moved: section_standard_id now holds them, as a JSON array, and
+      section_standard_id_gold_label and gold_label_model are NULL in every row. latest_sections_search.section_standard_ids,
+      latest_sections_search_standard_ids and the standardId attributes in xml.xml hold the
+      same ids. The attribute keeps its form: a JSON array, or <placeholder> for a section
+      with no label.
+
+      '
+    tables:
+    - taxonomy_l1
+    - taxonomy_l2
+    - taxonomy_l3
+    - tax_clause_taxonomy_l1
+    - tax_clause_taxonomy_l2
+    - tax_clause_taxonomy_l3
+    - sections
+    - latest_sections_search
+    - latest_sections_search_standard_ids
+    - xml
+    - agreement_overview_summary
+    migration: 'Replace every stored standard_id. To find the new ids, read GET /v1/taxonomy
+      and GET /v1/taxonomy/tax-clauses, or call MCP get_clause_taxonomy and get_tax_clause_taxonomy.
+      In the dump, search taxonomy_nodes by label and description, for example SELECT node_id,
+      label FROM taxonomy_nodes WHERE label LIKE ''%notice%''. There is no one-to-one map
+      from the old ids: many old categories are now split. In SQL, read sections.section_standard_id
+      instead of sections.section_standard_id_gold_label. To count how common a clause is,
+      divide by the agreements in taxonomy_labeled_agreements, not by all agreements.
+
+      '
+  - type: data
+    severity: notable
+    summary: 'Monthly load: 136 agreements filed 2026-10-13 to 2026-12-11 added, with 14,644
+      searchable sections.'
+    details: 'Served agreements go from 12,198 to 12,332: 136 were added and 2 are no longer
+      served. The newest served filing is 2026-12-11 (2026-10-09 in the previous release).
+      All 136 have the deal metadata, a reader index and labels from the new taxonomy. The
+      transaction price is empty where the filing and the public sources give none.
+
+      '
+    tables:
+    - agreements
+    - agreement_counsel
+    - counsel
+    - xml
+    - sections
+    - latest_sections_search
+    - reader_index
+  - type: data
+    severity: breaking
+    summary: 'Tax clauses are rebuilt from the new taxonomy: 100,588 clauses with 157,447
+      tax ids, against 27,776 clauses in 243 agreements before.'
+    details: 'clauses and tax_clause_assignments are rebuilt. A tax clause is now the paragraph
+      of a section that holds the quote of a tax label. If the quotes of several tax labels
+      are in one paragraph, that clause has all of their ids. For 12 clauses no single paragraph
+      holds the quote, so the clause text is the quote. The clauses come from the labeled
+      agreements only.
+
+      Every clause_uuid is new. source_method has two new values, taxonomy_paragraph and taxonomy_quote,
+      in place of paragraph_split, enumerated_split, section_title_match and whole_section_fallback.
+      context_type keeps its two values. It is rep_warranty when the clause is in an article
+      of representations and warranties, or when all its ids are tax representations, and
+      operative otherwise. In tax_clause_assignments, is_gold_label is 0 and model_name is
+      NULL in every row.
+
+      '
+    tables:
+    - clauses
+    - tax_clause_assignments
+  - type: schema
+    severity: notable
+    summary: 'Three new tables hold the taxonomy and its labels with their quotes: taxonomy_nodes,
+      section_taxonomy_labels and taxonomy_labeled_agreements.'
+    details: 'taxonomy_nodes has the 511 nodes of both parts of the taxonomy (ma for merger
+      agreement provisions, tax for tax provisions), each with a label, a description and
+      its parent. section_taxonomy_labels has 972,122 labels. Each points a concept at a section
+      and gives the quote, the party it is about and a confidence rating. 895,418 are current;
+      the others were replaced by a more specific label and have superseded_by set. taxonomy_labeled_agreements
+      has one row for each of the 4,148 labeled agreements.
+
+      Some columns are wider. standard_id and parent_id in taxonomy_l1, taxonomy_l2 and taxonomy_l3
+      go from CHAR(16) to CHAR(64). latest_sections_search.section_standard_ids goes from
+      VARCHAR(512) to VARCHAR(2048), and its index idx_lss_standard_id now covers the first
+      191 characters. sections.gold_label_model, which is now always NULL, allows one more
+      value, agent.
+
+      '
+    tables:
+    - taxonomy_nodes
+    - section_taxonomy_labels
+    - taxonomy_labeled_agreements
+    - taxonomy_l1
+    - taxonomy_l2
+    - taxonomy_l3
+    - latest_sections_search
+    - sections
+  - type: data
+    severity: minor
+    summary: 'Two law firms that were listed under several names are merged: Johnston Allison
+      & Hord and Wikborg Rein.'
+    details: 'The counsel table loses four rows. Johnston, Allison & Hord, P.A. and Johnston,
+      Allison & Hord, PA join Johnston Allison & Hord. Wikborg, Rein & Co. and Wikborg Rein
+      Advokatfirma AS join Wikborg Rein. agreement_counsel and the leaderboard and filter-option
+      summaries use the kept name. The counsel text printed in each agreement (raw_name) does
+      not change.
+
+      '
+    tables:
+    - counsel
+    - agreement_counsel
+    - agreement_counsel_leaderboard_summary
+    - agreement_filter_option_summary
+  - type: mcp
+    severity: notable
+    summary: MCP now reports protocol version 2025-06-18 by default, and a search rate-limit
+      error carries details in its JSON-RPC data field.
+    details: 'The default MCP protocol version changes from 2025-11-05, which is not a published
+      MCP revision, to 2025-06-18. Every /mcp response sends this value in the MCP-Protocol-Version
+      header, and initialize returns it when the client sends no protocolVersion. A client
+      that sends a protocolVersion still gets its own value back in initialize. The MCP_PROTOCOL_VERSION
+      environment variable still overrides the default.
+
+      A search call over the per-account rate limit still returns JSON-RPC -32602 with the
+      same message. The error now also has a data object: category "rate_limited", limit ("search"
+      for the 120 search calls per minute, "text_query" for the 30 search_sections calls with
+      a text_query per minute), limit_per_minute, window_seconds, retry_after_seconds and
+      retryable true. A client can use category to tell a rate limit from a bad argument.
+      Each server worker process counts calls on its own, so an account can make up to the
+      limit once per worker.
+
+      '
+  - type: mcp
+    severity: minor
+    summary: 'Internal cleanup: an unused import is removed from the MCP output schema module.
+      Tool names, arguments, results and errors do not change.'
+  - type: mcp
+    severity: minor
+    summary: Internal reorganization of the backend modules behind the MCP tools. Tool names,
+      arguments, results and errors do not change.
+    details: 'Shared backend helpers that the MCP tools use moved to new modules, and the
+      tools now import them directly. A differential snapshot of MCP tool calls and REST responses
+      is identical before and after the change.
+
+      '
+  - type: mcp
+    severity: minor
+    summary: MCP get_counsel_catalog rejects an invalid limit or query, tools/call answers
+      the same over JSON and SSE, and get_server_metrics counts its own call.
+    details: 'get_counsel_catalog now validates its arguments. A limit that is not a positive
+      integer (for example -1, 0, 2.0, true or "5") or a query that is not a string returns
+      a JSON-RPC -32602 error. Before, a negative or zero limit reached the SQL LIMIT, and
+      a value of the wrong type, such as 2.0, was ignored. Null values and unknown keys are
+      still accepted and ignored.
+
+      The JSON and streamed (SSE) tools/call paths now share one error mapping, so an error
+      has the same JSON-RPC code, message and data on both. A streamed get_server_metrics
+      call used to report the metrics as they were just before the call; it now includes the
+      call itself, as the JSON path always did.
+
+      NAICS industry labels in MCP results, in MCP get_agreement_trends and in REST /v1/agreement-trends
+      now come from one cached map. The map is cached for up to 6 hours (TAXONOMY_TTL_SECONDS),
+      so a change to the NAICS tables can take that long to show. In both trends responses,
+      a NAICS code whose description is empty now shows the raw code instead of an empty label.
+      All other labels are the same as before. Tool names, arguments, input schemas and result
+      shapes do not change.
+
+      '
+  - type: data
+    severity: notable
+    summary: 'reader_index rebuilt with enricher 0.10.0: 2,488,796 cross-references in the
+      main agreement text now link to their target, 28,447 more than at 0.9.0.'
+    details: 'The reader index of every served agreement was rebuilt, and each row for a served
+      agreement''s current XML now carries enricher_version 0.10.0 (0.7.0 in the previous
+      release). Enricher 0.8.0 stopped linking a bare "Section 8" to "ARTICLE VIII" when that
+      article holds sections 8.1, 8.2; this took the link from 11,351 references in 2,289
+      agreements, and in a sample about 1 in 10 of those links was right. Enricher 0.9.0 reads
+      "Section 1. 6(c)" as Section 1.6(c); 1,263 references in 271 agreements changed, and
+      932 of them gained a link. Enricher 0.10.0 makes the changes below.
+
+      Main agreement text. The body is the main agreement text, including its front matter.
+      Each reference has a status: resolved (it links to a place in the outline, the list
+      of articles, sections and paragraphs), section_fallback (the exact clause has no place,
+      so it links to the section or to the nearest paragraph that has one), unresolved (it
+      seems to cite this agreement, but no place was found) or ambiguous (more than one place
+      fits). The body holds 3,940,063 references. 2,488,796 have a link (2,394,234 resolved,
+      94,562 section_fallback), against 2,460,349 at 0.9.0, and 270,339 are unresolved or
+      ambiguous, against 340,524. Against 0.9.0, 189,902 body references in 11,667 agreements
+      changed: 30,960 gained a link, 2,513 lost one and 31,979 point to a different place.
+      30,373 of the last group keep the status section_fallback, and most of them are citations
+      with several paragraph levels: "Section 6.4(e)(ii)", where item (ii) has no place of
+      its own, used to link Section 6.4 and now links paragraph 6.4(e). The status stays section_fallback
+      and the linked text is the whole citation. Of the 94,562 body section_fallback references,
+      44,034 now link a paragraph and 50,528 a section. Clause references gained links: "clauses
+      (i) through (xxi) of Section 6.3(b)" links to that section''s clauses, and "this clause
+      (b)" inside paragraph (b) links to that paragraph. Lost section numbers gained links
+      (see below). Split or glued numbers gained links: "Exhibit C-1" is now one label, and
+      "Sections 7.16-17" links to 7.16 and 7.17. "Exhibit L-1", where the filing has one heading
+      "Exhibit L" whose title names the same document, links that heading; 39 body references
+      gained a link this way. Of the 2,513 lost links, 2,219 are now disclosure_schedule (a
+      citation of a disclosure schedule, which the filing does not include), such as "Section
+      5.03(s) of Seller''s Disclosure Schedule", whose old link pointed back at the citing
+      sentence. 182 are now external (a citation of another document, a statute or a rule),
+      87 are no longer references, 18 are unlocated_attachment (an exhibit, annex or schedule
+      that the filed text does not include) and 7 are unresolved.
+
+      Lost section numbers. In 135 agreements the filed text lost its section numbers: the
+      headings print "Section i.. Merger.", ".1 Consideration" or "Section 1.1" in every article.
+      The XML stays as filed. The reader infers each number from the agreement''s own "this
+      Section N.M" citations and from position, and numbers a stretch only when the count
+      agrees. Outline nodes have a new optional boolean field, inferred. It is true on 6,094
+      sections and 146 articles, on the paragraphs under them and on the run-on paragraphs
+      below (11,420 paragraphs in 154 agreements in all), and absent on every other node.
+      The labels and link targets of these nodes use the inferred number.
+
+      Run-on paragraph letters. In 29 agreements the paragraph letters do not restart in each
+      section: Section 3.1 prints (a) to (c), Section 3.2 prints (d) to (g), and so on. The
+      drafters cite the real letters, so "Section 3.02(d)" means the fourth paragraph of Section
+      3.2. The reader now numbers the paragraphs of such sections by position: the paragraph
+      printed "(d)" is node 3.2(a), its text stays as filed, and the node carries inferred:
+      true. An agreement qualifies only when at least 3 sections continue the letters of the
+      section before, and nothing changes when its own citations fit the printed letters better.
+      10 of the 29 agreements also have inferred section numbers; in the other 19, 1,797 paragraphs
+      now carry inferred: true. Against the same build without this rule, 1,618 body references
+      that linked only the section now link the cited paragraph, 52 move to another paragraph,
+      85 fall back to another paragraph, 14 gain a link, and 2 that linked a wrong paragraph
+      now link the section or nothing. A read of 96 of these changed references found 94 better,
+      2 the same and none worse. Among the 31,979 references above that point to a different
+      place, 29 keep the node id they had at 0.9.0 ("s3.2(d)"), which now names another paragraph.
+
+      Statuses. References to another agreement, a statute or a rule that were unresolved
+      are now external, for example "Section 280G" in an agreement with no such section, or
+      "Section 7.3 of Revenue Procedure 2004-53". 40,295 body references changed in this way.
+      "Disclosure Statement", "Schedule of Exceptions" and a possessive name ("Seller''s Disclosure
+      Schedule") now count as a disclosure schedule. The parser no longer lists fragments
+      of one citation as separate references: "Section 1.1502-6(a)" is one reference, and
+      "D&O" or "U.S." is a name. 41,473 body references of 0.9.0 are gone, nearly all for
+      this reason.
+
+      Attached material. Back matter is the text after the body: exhibits, annexes, schedules,
+      glossaries and indexes. The headings and contents lines of attached forms ("Section
+      9.1 Amendments.") are no longer references. The section numbers of an attachment with
+      its own numbering no longer link into the main agreement; these stay unlinked, because
+      the outline has no places for an attachment''s own sections. A back-matter index of
+      defined terms now links to the main agreement. In back matter 69,707 links were removed
+      and 23,657 added. Most of the fall in n_xrefs comes from back matter.
+
+      Outline and defined terms. The outline changed in 691 agreements, which now hold 228,185
+      nodes against 214,678 at 0.9.0. In 439 of them only attachment nodes changed (1,811
+      ids added, 955 removed): an attachment heading keeps its enumerators, so "SCHEDULE 3.3(a)"
+      and "SCHEDULE 3.3(b)" are two nodes, where 0.9.0 made one node "3.3". In 84 agreements
+      only article nodes were added (824): articles titled "VI. CONDITIONS" (678 in 70 agreements)
+      or "ARTICLE SEVEN" (146 in 14 agreements) had no node at 0.9.0. In 114 agreements section
+      nodes changed, with their paragraphs in 73 of them (net 3,200 more sections and 5,958
+      more paragraphs). These are agreements with inferred section numbers: a section that
+      had no node, a repeated id such as "s1.6~2" or an id read from a broken number ("s5"
+      for "5. 16") now has its inferred number. The other 54 agreements combine these changes
+      or have run-on paragraph letters, except 4 where a paragraph that opens "Section 3.16.1
+      of the Company Disclosure Schedule" is no longer read as a numbered paragraph. The ids
+      of the changed nodes differ from the previous release. Term uses do not change, and
+      every agreement has as many defined terms as before. In 91 agreements, all with inferred
+      section numbers, 7,509 term entries change only the name of the place of the definition,
+      for example "body" at 0.9.0 and "Section 1.1" now.
+
+      Quality. One reviewer read a blind sample of body references from 200 agreements. 59
+      of 60 links were right, and all 30 references marked external, disclosure_schedule or
+      unlocated_attachment were right. Of 60 references without a link, 10 should have had
+      one; the sample was drawn before the last three clause rules, which target most of these.
+      A later read of 60 changed body references found 57 better, 2 worse and 1 the same;
+      the 2 worse ones led to the "Exhibit L-1" rule above.
+
+      Totals over the 12,198 served agreements, against the previous release (0.7.0): n_xrefs
+      falls from 4,543,554 to 4,432,965, n_xrefs_resolved from 2,652,005 to 2,623,978 and
+      n_xrefs_unresolved from 717,094 to 630,397. 11,655 agreements have a changed count.
+      n_xrefs_resolved counts resolved and section_fallback references in the body and back
+      matter, and n_xrefs_unresolved counts unresolved, ambiguous and unlocated_attachment
+      references. The total of resolved references falls only because of back matter; body
+      links rise. n_terms and n_term_uses are the same in every agreement, and text_hash and
+      xml_version are unchanged; the terms of 91 agreements change as described above.
+
+      '
+    tables:
+    - reader_index
+    migration: 'No action is needed for most consumers. The reader-index endpoint''s ETag
+      includes the enricher version, so a client that caches payloads fetches the new ones.
+      A consumer that checks outline nodes against a closed schema must allow the new optional
+      boolean field inferred. A consumer that stores outline node ids should read them again
+      for the 691 agreements whose outline changed.
+
+      '
+    refs:
+    - '#280'
+    - '#285'
+    - '#286'
+    - '#287'
+    - '#290'
+  - type: api
+    severity: minor
+    summary: ReaderOutlineNode has a new optional boolean field, inferred, for outline numbers
+      the filed text does not print.
+    details: 'The reader-index endpoint returns the outline of an agreement as nodes. A node
+      now carries inferred: true when the filed text does not print its number and the reader
+      index took the number from the agreement''s own references and section order (see the
+      reader_index entry above). The field is absent on every other node, and on every node
+      of a payload built before enricher 0.10.0. The OpenAPI schema lists it as an optional
+      property of ReaderOutlineNode.
+
+      '
+    migration: 'No action is needed, unless a client rejects unknown properties on outline
+      nodes. Such a client must allow the optional field before the next data release.
+
+      '
+    refs:
+    - '#288'
+  - type: api
+    severity: minor
+    summary: The API and the MCP tools serve an agreement only when its latest XML has passed
+      validation.
+    details: 'The serving rule used to accept a latest XML with an empty validation status,
+      which means the XML has not been checked yet. It now requires the status "verified".
+      The search tables behind /v1/sections follow the same rule from their next build, and
+      the MCP list_filter_options tool now uses the shared rule, which also limits it to the
+      latest XML version. In the 2026-11-18 release no latest XML has an empty status and
+      only latest versions are published, so results do not change.
+
+      '
+    migration: null
+    refs: []
+  - type: data
+    severity: notable
+    summary: Three more SEC lookups for transaction_price_buyer_owned filled 4 values and
+      lowered 2 totals; 294 served agreements now hold a buyer-owned value, $281.39 billion
+      in all.
+    details: 'In the 2026-11-18 release, 7,250 served agreements had been screened for a prior
+      stake of the buyer but not read for it. Three lookups in SEC filings then covered more
+      of them, and readers read every agreement that a lookup flagged: a first reader, a second
+      reader for every proposed change, and a third reader where the two did not agree or
+      both held a field open.
+
+      First, an EDGAR full-text search of the acquirer''s own 10-K, 10-Q, 8-K, 20-F and 6-K
+      filings, from 12 months before signing to 24 months after, for the target''s name together
+      with step-acquisition and equity-method wording such as "previously held", "step acquisition"
+      or "equity method". It searched 5,054 of the 7,250. The other 2,196 were not covered:
+      on 1,062 the acquirer was not found in EDGAR, on 583 it does not file periodic reports,
+      on 418 its name matches more than one filer, 118 were signed before 2001 (full-text
+      search starts in 2001), 14 have no target name that can be searched, and 1 was not searched.
+      The search flagged 246 agreements. Readers found a prior stake on 9 of them, and on
+      1 more they could not tell whether the buyer side holds one. 2 values were filled: Mandarin
+      Drilling / Vantage Drilling $114.26 million (Vantage held 45% and paid $139.65 million
+      for the other 55%) and Ralph Lauren Media / Polo Ralph Lauren $175.00 million (50%,
+      bought for $175.00 million). On 6 no source gives an accepted size, for example Factiva
+      / Dow Jones, where one price covers three agreements. On Optichron / NetLogic the buyer
+      held only warrants, so the row has no buyer-owned value; its total and cash leg were
+      lowered from $80.05 million to $77.26 million, the price of the shares bought, which
+      the signing release gives as about $77 million. On the stored stakes that the search
+      could cover, it flagged 79 of 150, so it does not find every stake.
+
+      Second, the deal documents outside the agreement (merger proxy, tender offer document,
+      Schedule 14D-9, S-4, signing 8-K and release) were fetched again for agreements where
+      sec.gov had refused them. Of the 7,250, the agreements with no document that the screen
+      could read fell from 490 to 220. The screen was then scored again with a lower cut (3
+      instead of 4.5) and flagged 73 more agreements, 2 of them because of a newly fetched
+      document. Readers found one stake: Gulf Island Fabrication / IES Holdings, 565,886 shares
+      worth $6.79 million; the total and cash leg, which had counted those shares as paid,
+      were lowered from $192.00 million to $185.21 million and $185.19 million.
+
+      Third, the stake of Taiho in Cullinan Pearl, which readers had found with no size, was
+      sized from Cullinan Oncology''s 10-Q for the first quarter of 2022: Cullinan held 80%
+      and Taiho 20% on a fully diluted basis, and Taiho paid $275 million for Cullinan''s
+      80%, so the stake is $68.75 million. The total stays $275 million.
+
+      In all, 8 fields changed on 5 agreements: 4 buyer-owned values filled, 2 totals and
+      2 cash legs lowered. 294 served agreements now hold a buyer-owned value, $281.39 billion
+      in all, 2 of them with no total. Readers have now read the field on 5,267 of the 12,198
+      served agreements. On the other 6,931 no screen or lookup flagged the agreement and
+      no reader read the field: an empty value there means that no stake was found, not that
+      the buyer held none, and a total that is a headline for the whole company may still
+      include the buyer''s stake.
+
+      '
+    tables:
+    - agreements
+    - latest_sections_search
+    migration: null
+    refs: []
 - version: '2026-11-18'
   released: '2026-11-18T23:48:17Z'
   dump_sha256: 4e119c7e093537a66d271744d53c3d594aa4d4e7e3f41bbad60793840e29b27e

@@ -1,0 +1,54 @@
+@media screen {
+  ::highlight(reader-saved) {
+    background-color: hsl(var(--vermilion) / 0.12);
+  }
+
+  ::highlight(reader-bookmark),
+  ::highlight(reader-excerpt) {
+    background-color: hsl(var(--vermilion) / 0.23);
+  }
+
+  @media (forced-colors: active) {
+    ::highlight(reader-saved) {
+      text-decoration: underline;
+    }
+  }
+
+  .reader-parenthetical-fade {
+    color: hsl(var(--foreground) / 0.44);
+  }
+
+  .reader-parenthetical-accent {
+    background-color: hsl(var(--primary) / 0.12);
+  }
+
+  /* Keep the original foreground and highlight on search and Find hits. */
+  :where(mark) .reader-parenthetical-fade {
+    color: inherit;
+  }
+
+  mark .reader-parenthetical-accent {
+    background-color: transparent;
+  }
+
+  /* Keep the original period for selection, line breaks and copying. */
+  @media (forced-colors: none) {
+    .reader-period {
+      position: relative;
+      color: transparent;
+    }
+
+    .reader-period::after {
+      content: "";
+      position: absolute;
+      bottom: 0.17em;
+      left: 50%;
+      translate: -50% 0;
+      width: 0.31em;
+      height: 0.31em;
+      border-radius: 50%;
+      background: hsl(var(--vermilion));
+      pointer-events: none;
+    }
+  }
+}

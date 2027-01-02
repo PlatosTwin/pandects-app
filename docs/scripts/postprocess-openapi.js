@@ -1,61 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const taxonomyResponse = {
-  responses: {
-    200: {
-      description: "OK",
-      content: {
-        "application/json": {
-          schema: {
-            type: "object",
-            additionalProperties: {
-              type: "object",
-              required: ["id"],
-              properties: {
-                id: { type: "string" },
-                children: {
-                  type: "object",
-                  additionalProperties: { type: "object" },
-                },
-              },
-            },
-          },
-        },
-      },
-    },
-    default: {
-      description: "Default error response",
-      content: {
-        "application/json": {
-          schema: {
-            type: "object",
-            properties: {
-              code: { type: "integer", description: "Error code" },
-              status: { type: "string", description: "Error name" },
-              message: { type: "string", description: "Error message" },
-              errors: {
-                type: "object",
-                description: "Errors",
-                additionalProperties: {},
-              },
-            },
-            title: "Error",
-          },
-        },
-      },
-    },
-  },
-};
-
-for (const relativePath of [
-  "docs/pandects/get-taxonomy.StatusCodes.json",
-  "docs/pandects/get-tax-clause-taxonomy.StatusCodes.json",
-]) {
-  const filePath = path.join(__dirname, "..", relativePath);
-  fs.writeFileSync(filePath, JSON.stringify(taxonomyResponse));
-}
-
 // agreements_search has its own tag entry with a description, which causes
 // docusaurus-plugin-openapi-docs to generate a tag page. That page uses
 // useCurrentSidebarCategory(), which fails when the doc is a hidden sidebar
@@ -74,3 +19,15 @@ if (fs.existsSync(sidebarPath)) {
 
 const tagMdxPath = path.join(__dirname, "..", "docs/pandects/agreements-search.tag.mdx");
 if (fs.existsSync(tagMdxPath)) fs.unlinkSync(tagMdxPath);
+
+// Each tag page is only a list of links to its endpoints. The endpoint pages
+// hold the content, so keep the lists out of search results. Docusaurus also
+// leaves a noindex page out of the sitemap.
+const apiDir = path.join(__dirname, "..", "docs/pandects");
+const noindex = '<head><meta name="robots" content="noindex,follow" /></head>';
+for (const file of fs.readdirSync(apiDir).filter((name) => name.endsWith(".tag.mdx"))) {
+  const page = path.join(apiDir, file);
+  const original = fs.readFileSync(page, "utf8");
+  if (original.includes(noindex)) continue;
+  fs.writeFileSync(page, original.replace(/^---\n[\s\S]*?\n---\n/, (frontMatter) => `${frontMatter}\n${noindex}\n`));
+}

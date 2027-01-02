@@ -4,6 +4,12 @@ Allow: /
 User-agent: Bingbot
 Allow: /
 
+User-agent: OAI-SearchBot
+User-agent: Claude-SearchBot
+User-agent: PerplexityBot
+Allow: /
+Crawl-delay: 1
+
 User-agent: Twitterbot
 Allow: /
 
@@ -22,3 +28,4 @@ User-agent: __usage_ai-training
 Disallow: /
 
 Sitemap: https://pandects.org/sitemap.xml
+Sitemap: https://pandects.org/sitemap-agreements.xml

@@ -11,6 +11,8 @@ for types/keys/indexes, and writes two generated, checked-in artifacts:
 Fails if any dump table or column lacks a description, or if a description
 refers to a table/column that no longer exists — so schema changes cannot
 reach the public dump undocumented (bulk/push_to_r2.sh runs this script).
+Also fails if a column has no value in any dumped row and table_docs.yml does
+not say so, or if a column that it calls "Always NULL" has one.
 
 Deliberately excludes volatile data (row counts) so the outputs only change
 when the schema or the prose changes.
@@ -28,24 +30,47 @@ import pymysql
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT / "bulk"))
+from table_lists import read_row_filters, read_table_list  # pyright: ignore[reportMissingImports]
+
 ALLOWLIST_PATH = REPO_ROOT / "bulk" / "public_tables.txt"
+ROW_FILTERS_PATH = REPO_ROOT / "bulk" / "dump_row_filters.txt"
 TABLE_DOCS_PATH = REPO_ROOT / "bulk" / "schema_docs" / "table_docs.yml"
 DBML_OUT_PATH = REPO_ROOT / "bulk" / "schema_docs" / "pandects.dbml"
 MARKDOWN_OUT_PATH = REPO_ROOT / "docs" / "docs" / "guides" / "bulk-data-schema.md"
 BACKEND_ENV_PATH = REPO_ROOT / "backend" / ".env"
 
 DBDOCS_URL = "https://dbdocs.io/nmbogdan/Pandects"
-DUMP_URL = "https://bulk.pandects.org/dumps/latest.sql.gz"
-CHECKSUM_URL = "https://bulk.pandects.org/dumps/latest.sql.gz.sha256"
-MANIFEST_URL = "https://bulk.pandects.org/dumps/latest.json"
+DUMP_BASE = "https://bulk.pandects.org/dumps"
+DUMP_URL = f"{DUMP_BASE}/latest.sql.gz"
+CHECKSUM_URL = f"{DUMP_URL}.sha256"
+MANIFEST_URL = f"{DUMP_BASE}/latest.json"
+
+IMPORT_SCRIPT = rf"""bash <<'BASH'
+set -euo pipefail
+base={DUMP_BASE}
+curl -fsSLo latest.json "$base/latest.json"
+file=$(jq -er '.filename' latest.json)
+sha=$(jq -er '.sha256' latest.json)
+[[ $file =~ ^public_[0-9_-]+\.sql\.gz$ ]]
+[[ $sha =~ ^[a-f0-9]{{64}}$ ]]
+curl -fLO "$base/$file"
+
+if command -v sha256sum >/dev/null; then
+  printf '%s  %s\n' "$sha" "$file" | sha256sum -c -
+else
+  printf '%s  %s\n' "$sha" "$file" | shasum -a 256 -c -
+fi
+
+mariadb --protocol=socket -e "CREATE DATABASE pandects"
+gzip -dc "$file" |
+  LC_ALL=C sed '/^DELIMITER ;;$/,/^DELIMITER ;$/d' |
+  mariadb --protocol=socket pandects
+BASH"""
 
 
 def load_allowlist() -> list[str]:
-    tables: list[str] = []
-    for line in ALLOWLIST_PATH.read_text().splitlines():
-        line = line.strip()
-        if line and not line.startswith("#"):
-            tables.append(line)
+    tables = read_table_list(ALLOWLIST_PATH)
     if not tables:
         raise SystemExit(f"No tables found in {ALLOWLIST_PATH}")
     return tables
@@ -197,6 +222,11 @@ def apply_docs(schema: dict[str, Table], docs: dict[str, object], allowlist: lis
             if column_name not in table.columns:
                 errors.append(f"table_docs.yml documents `{name}.{column_name}`, which does not exist")
 
+    known_columns = {f"{table.name}.{name}" for table in schema.values() for name in table.columns}
+    for name in docs.get("columns_that_can_be_empty") or {}:
+        if name not in known_columns:
+            errors.append(f"columns_that_can_be_empty names `{name}`, which does not exist")
+
     groups = docs.get("groups")
     assert isinstance(groups, list)
     grouped_tables = [name for group in groups for name in group["tables"]]
@@ -215,6 +245,59 @@ def apply_docs(schema: dict[str, Table], docs: dict[str, object], allowlist: lis
             print(f"  - {error}", file=sys.stderr)
         raise SystemExit(1)
     return groups
+
+
+ALWAYS_NULL_RE = re.compile(r"\balways null\b", re.IGNORECASE)
+
+
+def find_misdocumented_columns(
+    conn: pymysql.connections.Connection,
+    schema: dict[str, Table],
+    docs: dict[str, object],
+    row_filters: dict[str, str],
+) -> tuple[list[str], list[str]]:
+    """Columns whose description is wrong about NULL: (empty, filled).
+
+    The first list holds columns without a value in the dump although
+    table_docs.yml promises one. The second holds columns with a value although
+    it says "Always NULL". A few rows settle most columns. The rest stop at the
+    first value. A column documented as empty is read in those few rows only,
+    because a scan of the largest table takes about 30 seconds.
+    """
+    can_be_empty = docs.get("columns_that_can_be_empty") or {}
+    assert isinstance(can_be_empty, dict)
+    empty: list[str] = []
+    filled: list[str] = []
+    with conn.cursor() as cur:
+        for table in schema.values():
+            open_columns = [
+                column
+                for column in table.columns.values()
+                if column.nullable and f"{table.name}.{column.name}" not in can_be_empty
+            ]
+            if not open_columns:
+                continue
+            row_filter = row_filters.get(table.name)
+            where = f" WHERE {row_filter}" if row_filter else ""
+            flags = ", ".join(f"`{column.name}` IS NOT NULL" for column in open_columns)
+            cur.execute(f"SELECT {flags} FROM `{table.name}`{where} LIMIT 200")
+            rows = cur.fetchall()
+            if not rows:
+                continue
+            for position, column in enumerate(open_columns):
+                name = column.name
+                has_value = any(row[position] for row in rows)
+                if ALWAYS_NULL_RE.search(column.description):
+                    if has_value:
+                        filled.append(f"{table.name}.{name}")
+                    continue
+                if has_value:
+                    continue
+                condition = f"`{name}` IS NOT NULL" + (f" AND ({row_filter})" if row_filter else "")
+                cur.execute(f"SELECT 1 FROM `{table.name}` WHERE {condition} LIMIT 1")
+                if cur.fetchone() is None:
+                    empty.append(f"{table.name}.{name}")
+    return empty, filled
 
 
 ENUM_RE = re.compile(r"^enum\((.*)\)$")
@@ -289,7 +372,7 @@ def render_dbml(
         "  Note: '''",
         "    Schema of the Pandects public bulk dump — every table in",
         f"    {DUMP_URL}.",
-        f"    Full column reference: https://pandects.org/docs (Bulk Data Schema guide).",
+        "    Guide to the tables: https://docs.pandects.org/docs/guides/bulk-data-schema",
         "  '''",
         "}",
         "",
@@ -373,8 +456,8 @@ def render_markdown(
     lines: list[str] = [
         "---",
         "id: bulk-data-schema",
-        "title: Bulk Data Schema",
-        "description: Table-by-table reference for the Pandects public database dump.",
+        "title: Bulk data schema",
+        "description: Download, verify, and import SEC-filed M&A agreements into MariaDB. Explore the tables and their relationships.",
         "sidebar_position: 4",
         "---",
         "",
@@ -382,34 +465,44 @@ def render_markdown(
         "    Built by bulk/schema_docs/generate_schema_docs.py from the live schema",
         "    plus bulk/schema_docs/table_docs.yml. Regenerated by bulk/push_to_r2.sh. */}",
         "",
-        "# Bulk Data Schema",
+        "# Bulk data schema",
         "",
-        "Pandects publishes its full public dataset as a MariaDB dump on Cloudflare R2.",
-        "This page documents every table in that dump. Schema and data changes between",
-        "dumps are recorded in the [Changelog](./changelog.md).",
+        "Pandects publishes SEC-filed M&A agreements as a compressed MariaDB dump.",
+        "Try the [CSV sample](https://pandects.org/bulk-data#sample) to inspect the data",
+        "without installing MariaDB.",
+        "",
+        "This guide covers every table in the dump. The [changelog](./changelog.md)",
+        f"tracks changes by release. The [interactive schema]({DBDOCS_URL}) shows",
+        "the columns, indexes, and relationships.",
         "",
         "## Getting the dump",
         "",
-        f"- **Dump**: [{DUMP_URL}]({DUMP_URL})",
-        f"- **Checksum**: [{CHECKSUM_URL}]({CHECKSUM_URL})",
-        f"- **Manifest** (size, SHA-256, timestamp): [{MANIFEST_URL}]({MANIFEST_URL})",
+        f"[Latest SQL dump]({DUMP_URL}) · [SHA-256 checksum]({CHECKSUM_URL}) · [Release manifest]({MANIFEST_URL})",
         "",
-        "Restore into a local MariaDB database:",
+        "We recommend MariaDB 11.8. The import needs MariaDB 11.7.1 or later, because",
+        "the `sections.embedding` column has the type",
+        "[`VECTOR`](https://mariadb.com/docs/server/reference/sql-structure/vectors/vector).",
+        "The column is empty.",
+        "",
+        "### Download, verify, and import",
+        "",
+        "Run this block in an empty folder on macOS or Linux. You need Bash, `curl`,",
+        "`jq`, `gzip`, `sed`, `sha256sum` or `shasum`, and the `mariadb` client. The client must",
+        "be able to connect through a local socket and create a database.",
+        "",
+        "The script verifies the dated download before it creates the `pandects`",
+        "database. It stops if the checksum fails or the database already exists.",
+        "Keep the `sed` step for existing downloads. It skips trigger definitions",
+        "that refer to the original database (`pdx`) or its users. Those triggers",
+        "are unnecessary for reading the data and can make the import fail.",
         "",
         "```bash",
-        f"curl -LO {DUMP_URL}",
-        "gunzip latest.sql.gz",
-        'mysql -e "CREATE DATABASE pandects"',
-        "mysql pandects < latest.sql",
+        IMPORT_SCRIPT,
         "```",
         "",
-        "The dump targets MariaDB 11+. `sections.embedding` uses the MariaDB",
-        "`VECTOR` type; on servers without vector support, load the dump with that",
-        "column's DDL adjusted or skip the `sections` table.",
-        "",
-        "This page describes each table and how the tables relate.",
-        f"**Column-level documentation lives in the interactive schema at [dbdocs.io]({DBDOCS_URL})**,",
-        "along with an ER diagram and index definitions.",
+        "Keep `latest.json` with the compressed file. It records the filename and",
+        "checksum for the release you imported. If the import fails partway through,",
+        "inspect the partial database before you retry.",
         "",
         "## Conventions",
         "",
@@ -461,10 +554,28 @@ def main() -> None:
     try:
         schema = introspect(conn, allowlist)
         enforced_refs = fetch_enforced_fk_refs(conn, allowlist)
+        groups = apply_docs(schema, docs, allowlist)
+        empty_columns, filled_columns = find_misdocumented_columns(
+            conn, schema, docs, read_row_filters(ROW_FILTERS_PATH)
+        )
     finally:
         conn.close()
-
-    groups = apply_docs(schema, docs, allowlist)
+    if empty_columns:
+        print("These columns are NULL in every dumped row, and table_docs.yml does not say so:", file=sys.stderr)
+        for name in empty_columns:
+            print(f"  - {name}", file=sys.stderr)
+        print(
+            'Fill the column, write "Always NULL" and the reason in its description, '
+            "or add it to columns_that_can_be_empty.",
+            file=sys.stderr,
+        )
+    if filled_columns:
+        print('table_docs.yml says "Always NULL" for these columns, but they have values:', file=sys.stderr)
+        for name in filled_columns:
+            print(f"  - {name}", file=sys.stderr)
+        print("Describe the values.", file=sys.stderr)
+    if empty_columns or filled_columns:
+        raise SystemExit(1)
 
     declared_refs = [str(ref) for ref in docs.get("relationships", [])]
     refs = list(dict.fromkeys(enforced_refs + declared_refs))

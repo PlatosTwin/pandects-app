@@ -7,10 +7,10 @@ vi.mock("@/lib/auth-fetch", () => ({
 
 const {
   ApiError,
-  apiFetchJson,
   apiGet,
   apiPost,
   buildApiUrl,
+  errorMessage,
 } = await import("./client");
 
 function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
@@ -27,6 +27,12 @@ describe("api client", () => {
   });
   afterEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("shows a readable message, never the name of an internal error", () => {
+    expect(errorMessage(new Error("Session changed."), "Try again.")).toBe("Session changed.");
+    expect(errorMessage(new Error("CancelledError"), "Try again.")).toBe("Try again.");
+    expect(errorMessage(new Error(" "), "Try again.")).toBe("Try again.");
   });
 
   it("builds URLs from relative paths and params (arrays repeat, nullish dropped)", () => {
@@ -72,7 +78,7 @@ describe("api client", () => {
       }),
     );
 
-    const error = await apiFetchJson("https://example.com/api").catch((e: unknown) => e);
+    const error = await apiGet("https://example.com/api").catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({
       name: "ApiError",

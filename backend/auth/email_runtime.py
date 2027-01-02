@@ -4,23 +4,42 @@ import hashlib
 import hmac
 import json
 import os
+import re
+import signal
 import subprocess
 import time
+import unicodedata
 import uuid
 from datetime import datetime, timedelta, timezone
+from html import escape
 from pathlib import Path
-from urllib.error import HTTPError, URLError
+from threading import Lock
+from http.client import HTTPException
+from urllib.error import HTTPError
 from urllib.request import Request
 
 from flask import abort, current_app
 
-from backend.core.runtime_utils import urlopen_read_bytes as _urlopen_read_bytes
+from backend.core.config import SUPPORT_CONTACT_EMAIL
+from backend.core.runtime_utils import (
+    constant_time_equal,
+    http_error_body,
+    urlopen_read_bytes as _urlopen_read_bytes,
+)
+
+
+def is_deleted_account_email(email: object) -> bool:
+    return (
+        isinstance(email, str)
+        and email.startswith("deleted+")
+        and email.endswith("@deleted.invalid")
+    )
 
 
 def is_email_like(value: str) -> bool:
     if not value or value.strip() != value:
         return False
-    if any(ch.isspace() for ch in value):
+    if is_deleted_account_email(value) or any(ch.isspace() for ch in value):
         return False
     if value.count("@") != 1:
         return False
@@ -38,12 +57,18 @@ def normalize_email(email: str) -> str:
     return email.strip().lower()
 
 
-def frontend_base_url() -> str:
+def configured_frontend_base_url() -> str | None:
+    """The web app's base URL without a trailing slash, or None when it is not set."""
     base = os.environ.get("PUBLIC_FRONTEND_BASE_URL", "").strip().rstrip("/")
     if base:
         return base
-    if current_app.debug:
-        return "http://localhost:8080"
+    return "http://localhost:8080" if current_app.debug else None
+
+
+def frontend_base_url() -> str:
+    base = configured_frontend_base_url()
+    if base:
+        return base
     abort(503, description="Google auth is not configured (missing PUBLIC_FRONTEND_BASE_URL).")
 
 
@@ -151,14 +176,57 @@ def verify_zitadel_signature(*, raw_body: bytes, signature_header: str | None) -
         signed_payload,
         hashlib.sha256,
     ).hexdigest()
-    return hmac.compare_digest(computed, signature)
+    return constant_time_equal(computed, signature)
+
+
+# Well under gunicorn's 60 s worker timeout, so a hung render frees its thread
+# with a 503 before the worker is killed.
+EMAIL_RENDER_TIMEOUT_SECONDS = 20
+# One render takes about 100 MB and several seconds of the machine's only CPU.
+_EMAIL_RENDER_WAIT_SECONDS = 10
+_render_turn = Lock()
+# The latest renders, without the links, by template and other values.
+_RENDERED_EMAILS_KEPT = 32
+_rendered_emails: dict[tuple[str, tuple[tuple[str, str], ...]], tuple[str, str]] = {}
 
 
 def _emails_workspace_dir() -> Path:
     return Path(__file__).resolve().parents[2] / "emails"
 
 
-def render_react_email_template(*, template_name: str, props: dict[str, str]) -> str:
+def render_react_email_template(
+    *, template_name: str, props: dict[str, str]
+) -> tuple[str, str]:
+    """Return the template's (html, plain text).
+
+    The link differs in every message and the other values rarely do. So the process
+    keeps each render with a marker in place of each link, and starts Node only once.
+    """
+    links = {name: value for name, value in props.items() if name.endswith("_URL")}
+    markers = {name: f"https://email-link.invalid/{name}" for name in links}
+    key = (template_name, tuple(sorted((k, v) for k, v in props.items() if k not in links)))
+    rendered = _rendered_emails.get(key)
+    if rendered is None:
+        if not _render_turn.acquire(timeout=_EMAIL_RENDER_WAIT_SECONDS):
+            abort(503, description="Email rendering is busy right now.")
+        try:
+            rendered = _rendered_emails.get(key)
+            if rendered is None:
+                rendered = _run_email_render(template_name, {**props, **markers})
+                while len(_rendered_emails) >= _RENDERED_EMAILS_KEPT:
+                    del _rendered_emails[next(iter(_rendered_emails))]
+                _rendered_emails[key] = rendered
+        finally:
+            _render_turn.release()
+    html, text = rendered
+    for name, link in links.items():
+        # React writes the same five characters as entities.
+        html = html.replace(markers[name], escape(link, quote=True))
+        text = text.replace(markers[name], link)
+    return html, text
+
+
+def _run_email_render(template_name: str, props: dict[str, str]) -> tuple[str, str]:
     emails_dir = _emails_workspace_dir()
     tsx_bin = emails_dir / "node_modules" / ".bin" / "tsx"
     script_path = emails_dir / "scripts" / "render-template.ts"
@@ -166,29 +234,55 @@ def render_react_email_template(*, template_name: str, props: dict[str, str]) ->
         abort(503, description="Email rendering is not configured on this server.")
 
     try:
-        proc = subprocess.run(
+        # tsx starts node, which starts an esbuild service. A new session puts
+        # them all in one process group, so a timeout can kill every one.
+        proc = subprocess.Popen(
             [str(tsx_bin), str(script_path), template_name],
             cwd=str(emails_dir),
-            input=json.dumps(props),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            capture_output=True,
-            check=False,
+            start_new_session=True,
         )
     except OSError:
         current_app.logger.exception("React Email render failed to start.")
+        abort(503, description="Email rendering is unavailable right now.")
+
+    try:
+        stdout, stderr = proc.communicate(
+            input=json.dumps(props), timeout=EMAIL_RENDER_TIMEOUT_SECONDS
+        )
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        _ = proc.communicate()
+        current_app.logger.error(
+            "React Email render timed out after %ss for %s.",
+            EMAIL_RENDER_TIMEOUT_SECONDS,
+            template_name,
+        )
         abort(503, description="Email rendering is unavailable right now.")
 
     if proc.returncode != 0:
         current_app.logger.error(
             "React Email render failed for %s: %s",
             template_name,
-            proc.stderr.strip(),
+            stderr.strip(),
         )
         abort(503, description="Email rendering is unavailable right now.")
-    html = proc.stdout.strip()
-    if not html:
+    try:
+        rendered = json.loads(stdout)
+    except ValueError:
+        rendered = None
+    html = rendered.get("html") if isinstance(rendered, dict) else None
+    text = rendered.get("text") if isinstance(rendered, dict) else None
+    if not isinstance(html, str) or not html.strip() or not isinstance(text, str):
+        current_app.logger.error("React Email render for %s returned unexpected output.", template_name)
         abort(503, description="Email rendering is unavailable right now.")
-    return html
+    return html.strip(), text.strip()
 
 
 def _send_resend_email(
@@ -200,19 +294,15 @@ def _send_resend_email(
     reply_to: str | None = None,
     scheduled_at: str | None = None,
     raise_on_error: bool,
-) -> None:
+) -> bool:
+    """Return whether the provider accepted the message. Background sends may ignore it."""
     api_key = resend_api_key()
     sender = resend_sender()
     if api_key is None or sender is None:
-        if current_app.testing:
-            return
         current_app.logger.warning(
             "Email send skipped (missing RESEND_API_KEY/RESEND_FROM_EMAIL)."
         )
-        return
-
-    if current_app.testing:
-        return
+        return False
 
     payload: dict[str, object] = {
         "from": sender,
@@ -243,24 +333,22 @@ def _send_resend_email(
     )
     try:
         _ = _urlopen_read_bytes(req, timeout=15)
+        return True
     except HTTPError as e:
-        try:
-            details = e.read().decode("utf-8", errors="replace")
-        except Exception:
-            details = ""
         current_app.logger.error(
-            "Resend email delivery failed (HTTP %s): %s", e.code, details
+            "Resend email delivery failed (HTTP %s): %s", e.code, http_error_body(e)
         )
         if raise_on_error:
             raise
-    except URLError as e:
+    except (OSError, HTTPException) as e:
         current_app.logger.error("Resend email delivery failed (network error): %s", e)
         if raise_on_error:
             raise
+    return False
 
 
-def send_resend_text_email(*, to_email: str, subject: str, text: str) -> None:
-    _send_resend_email(to_email=to_email, subject=subject, text=text, raise_on_error=False)
+def send_resend_text_email(*, to_email: str, subject: str, text: str) -> bool:
+    return _send_resend_email(to_email=to_email, subject=subject, text=text, raise_on_error=False)
 
 
 def send_resend_html_email(
@@ -293,30 +381,15 @@ def send_pandects_auth_email(
     year = str(time.gmtime().tm_year)
     if notification_type == "verify-email":
         subject = "Verify your email"
-        html = render_react_email_template(
+        html, text = render_react_email_template(
             template_name="verify-email",
             props={"VERIFY_URL": action_url, "YEAR": year},
         )
-        text = (
-            "Verify your email\n\n"
-            "Thanks for signing up. Verify your email to gain access to the API "
-            "and unlock full search results.\n\n"
-            f"Verify email: {action_url}\n\n"
-            "If you didn't request this email, you can safely ignore it.\n"
-            "Questions? Email nmbogdan@alumni.stanford.edu."
-        )
     elif notification_type == "reset-password":
         subject = "Reset your password"
-        html = render_react_email_template(
+        html, text = render_react_email_template(
             template_name="reset-password",
             props={"RESET_URL": action_url, "YEAR": year},
-        )
-        text = (
-            "Reset your password\n\n"
-            "We received a request to reset your password. Use the link below to choose a new one.\n\n"
-            f"Reset password: {action_url}\n\n"
-            "If you didn't request this email, you can safely ignore it.\n"
-            "Questions? Email nmbogdan@alumni.stanford.edu."
         )
     else:
         abort(400, description="Unsupported auth email notification.")
@@ -326,26 +399,78 @@ def send_pandects_auth_email(
     send_resend_html_email(to_email=to_email, subject=subject, html=html, text=text)
 
 
-_WELCOME_REPLY_TO = "nmbogdan@alumni.stanford.edu"
+def send_account_exists_email(*, to_email: str) -> None:
+    """Tell the owner of a verified account that a sign-up used its address."""
+    site = frontend_base_url()
+    html, text = render_react_email_template(
+        template_name="account-exists",
+        props={
+            "LOGIN_URL": f"{site}/login",
+            "RESET_URL": f"{site}/reset-password",
+            "YEAR": str(time.gmtime().tm_year),
+        },
+    )
+    send_resend_html_email(
+        to_email=to_email, subject="You already have an account", html=html, text=text
+    )
+
+
+def send_security_notice_email(*, to_email: str, title: str, message: str) -> None:
+    """Tell the owner of an account about a change that an intruder would make."""
+    html, text = render_react_email_template(
+        template_name="security-notice",
+        props={
+            "TITLE": title,
+            "MESSAGE": message,
+            "RESET_URL": f"{frontend_base_url()}/reset-password",
+            "YEAR": str(time.gmtime().tm_year),
+        },
+    )
+    send_resend_html_email(to_email=to_email, subject=title, html=html, text=text)
+
+
 _WELCOME_DELAY_MINUTES = 7
+_MAX_GREETING_NAME_LENGTH = 40
+
+
+# Apostrophes, hyphens, middle dots, and the two joiners of Persian and Indic text.
+_NAME_JOINERS = "'\u2018\u2019-\u2010\u2011\u00b7\u30fb\u200c\u200d"
+# A degree such as LL.M. or Ph.D. has one letter on a side of each dot.
+_ADDRESS = re.compile(r"[@/:]|[^\W_]{2}[.\u3002\uff0e\uff61][^\W_]{2}")
+
+
+def _is_letter(ch: str) -> bool:
+    return unicodedata.category(ch)[0] in "LM"
+
+
+def _is_first_name(word: str) -> bool:
+    """Letters, with joiners between them. A dot only ends the word or an initial."""
+    core = word.rstrip(".,")
+    if "." in core and any(len(part) != 1 for part in core.split(".")):
+        return False
+    if not core or not _is_letter(core[-1]) or core[0] in "\u200c\u200d":
+        return False
+    return all(_is_letter(ch) or ch == "." or ch in _NAME_JOINERS for ch in core)
+
+
+def _greeting_name(full_name: str | None) -> str | None:
+    """The first name, or None when the text is no plain name, such as a web address.
+
+    Anyone can type any text as a name at sign-up. The email prints only the first
+    word, so the other words, such as a degree or a nickname, need no strict check.
+    """
+    words = full_name.split() if full_name else []
+    if not words or len(words[0]) > _MAX_GREETING_NAME_LENGTH or not _is_first_name(words[0]):
+        return None
+    return None if any(_ADDRESS.search(word) for word in words) else words[0].rstrip(",")
 
 
 def send_welcome_email(*, to_email: str, name: str | None) -> None:
     year = str(datetime.now(timezone.utc).year)
-    display_name = (name.strip().split()[0] if isinstance(name, str) and name.strip() else None) or "there"
-    html = render_react_email_template(
+    display_name = _greeting_name(name) or "there"
+    html, text = render_react_email_template(
         template_name="welcome",
         props={"NAME": display_name, "YEAR": year},
-    )
-    text = (
-        f"Hi {display_name},\n\n"
-        "Thanks for signing up for an account with Pandects!\n\n"
-        "As you browse the platform, keep in mind that this is an open-source project, "
-        "meaning that if you've spotted a bug or would like to contribute a feature, "
-        "you can open an issue (https://github.com/PlatosTwin/pandects-app/issues) "
-        "or PR (https://github.com/PlatosTwin/pandects-app/pulls) on GitHub—or, "
-        "feel free to respond here, which is my personal email address.\n\n"
-        "All best,\n\nNikita\nKeeper of the Agreements"
     )
     scheduled_at = (
         datetime.now(timezone.utc) + timedelta(minutes=_WELCOME_DELAY_MINUTES)
@@ -355,6 +480,6 @@ def send_welcome_email(*, to_email: str, name: str | None) -> None:
         subject="Thanks for trying Pandects",
         html=html,
         text=text,
-        reply_to=_WELCOME_REPLY_TO,
+        reply_to=SUPPORT_CONTACT_EMAIL,
         scheduled_at=scheduled_at,
     )

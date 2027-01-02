@@ -7,19 +7,19 @@ import { Skeleton } from "@/components/ui/skeleton";
  */
 
 export const SearchPagination = lazy(() =>
-  import("@/components/SearchPagination").then((mod) => ({ default: mod.SearchPagination })),
+  import("@/components/search/SearchPagination").then((mod) => ({ default: mod.SearchPagination })),
 );
 export const SearchResultsTable = lazy(() =>
-  import("@/components/SearchResultsTable").then((mod) => ({ default: mod.SearchResultsTable })),
+  import("@/components/search/SearchResultsTable").then((mod) => ({ default: mod.SearchResultsTable })),
 );
 export const SearchSidebar = lazy(() =>
-  import("@/components/SearchSidebar").then((mod) => ({ default: mod.SearchSidebar })),
+  import("@/components/search/SearchSidebar").then((mod) => ({ default: mod.SearchSidebar })),
 );
 export const TransactionResultsList = lazy(() =>
-  import("@/components/TransactionResultsList").then((mod) => ({ default: mod.TransactionResultsList })),
+  import("@/components/search/TransactionResultsList").then((mod) => ({ default: mod.TransactionResultsList })),
 );
 export const TaxClauseResultsList = lazy(() =>
-  import("@/components/TaxClauseResultsList").then((mod) => ({ default: mod.TaxClauseResultsList })),
+  import("@/components/search/TaxClauseResultsList").then((mod) => ({ default: mod.TaxClauseResultsList })),
 );
 
 export function SearchSidebarFallback({ variant = "rail" }: { variant?: "rail" | "sheet" }) {
@@ -35,7 +35,7 @@ export function SearchSidebarFallback({ variant = "rail" }: { variant?: "rail" |
   );
   if (variant === "sheet") return content;
   return (
-    <div className="sticky top-[calc(4rem+var(--search-bar-h,0px))] hidden h-[calc(100vh-4rem-var(--search-bar-h,0px))] w-64 shrink-0 self-start border-r border-border bg-card lg:block xl:w-72 2xl:w-80">
+    <div className="search-rail hidden w-64 shrink-0 self-start surface-mist lg:block xl:w-72 2xl:w-80">
       {content}
     </div>
   );
@@ -52,10 +52,10 @@ export function SearchPaginationFallback() {
 
 export function SearchResultsTableFallback() {
   return (
-    <div className="space-y-3" aria-hidden="true">
+    <div className="divide-y divide-border" aria-hidden="true">
       {Array.from({ length: 4 }).map((_, index) => (
-        <div key={index} className="rounded-lg border border-border bg-card shadow-raised p-4">
-          <Skeleton className="h-4 w-64" />
+        <div key={index} className="py-5 pl-7">
+          <Skeleton className="h-4 w-64 max-w-full" />
           <Skeleton className="mt-3 h-5 w-80 max-w-full" />
           <Skeleton className="mt-3 h-4 w-full" />
           <Skeleton className="mt-2 h-4 w-11/12" />
@@ -68,7 +68,7 @@ export function SearchResultsTableFallback() {
 
 export function TransactionResultsFallback() {
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card shadow-raised" aria-hidden="true">
+    <div className="overflow-hidden border-b border-border" aria-hidden="true">
       <Skeleton className="h-9 w-full rounded-none" />
       {Array.from({ length: 8 }).map((_, index) => (
         <div key={index} className="flex gap-4 border-t border-border px-4 py-3">

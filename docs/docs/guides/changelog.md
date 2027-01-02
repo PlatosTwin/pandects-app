@@ -14,10 +14,9 @@ sidebar_position: 5
 # Changelog
 
 Change history for the public Pandects database dumps, the REST API, and the
-MCP surface. Each release corresponds to one published bulk dump; the
-`SHA-256` line matches the `X-Pandects-Dump-Hash` header the API returns on
-every response, so you can tell exactly which changes the data you are
-querying includes.
+MCP server. Each release corresponds to one published bulk dump. Match its
+`SHA-256` to the API's `X-Pandects-Dump-Hash` response header to identify
+the release. The API can omit this header if the manifest is unavailable.
 
 Machine-readable formats:
 
@@ -35,6 +34,177 @@ Each release groups its changes by severity:
 
 Open an entry to read its details, the tables it touches, and any
 migration note.
+
+## 2026-12-26 — released 2026-12-27
+
+- Dump: `dumps/public_2026-12-26_21-31-56.sql.gz`
+- SHA-256: `c6bb780060dce0ce4c6564ced53f1672fcd27480626c6b7276db1d1051f5088e`
+- Stats: 34 tables, 4,520,698 total rows (per-table counts in the machine-readable changelog)
+
+13 changes: 2 breaking, 5 notable, 6 minor.
+
+| Area | Breaking | Notable | Minor | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Schema | – | 1 | – | 1 |
+| Data | 2 | 3 | 1 | 6 |
+| API | – | – | 2 | 2 |
+| MCP | – | 1 | 3 | 4 |
+
+### Breaking (2) {/* #2026-12-26-breaking */}
+
+<details>
+<summary>**Data:** A new taxonomy replaces the clause taxonomy and the tax clause taxonomy: every standard_id changes, and only 4,148 agreements have labels so far.</summary>
+
+The clause taxonomy (taxonomy_l1, _l2, _l3) and the tax clause taxonomy (tax_clause_taxonomy_l1, _l2, _l3) now hold a new provision taxonomy, release 2026.2. The tables keep their names and columns. The clause taxonomy has 351 nodes (15 branches, 54 groups and 282 concepts) instead of 172. The tax clause taxonomy has 160 nodes instead of 150. Every standard_id is new: a 16-character code such as d75eeddb4839a607 is now a readable id such as ma.notices, and a tax id such as tax.1.1.1 is now an id such as tax.rep.section_355. No old id is valid any more. A search with an old id finds nothing.
+
+The labels were written again from the text. A label now quotes the words that support it, and a section can have several. The new labels cover 4,148 of the 12,332 served agreements (34%), which is about 36% of the US agreements. The old labels were removed from the other agreements, so a clause-type filter returns only labeled agreements, and an agreement that is missing from the results can still contain the clause. taxonomy_labeled_agreements lists the labeled agreements. More will be added in later releases.
+
+392,595 sections have at least one id, against 458,562 with an old label. agreement_overview_summary.taxonomy_covered_sections is now 392,595 and taxonomy_coverage_pct is 32.4 (37.9 before).
+
+In sections, the ids moved: section_standard_id now holds them, as a JSON array, and section_standard_id_gold_label and gold_label_model are NULL in every row. latest_sections_search.section_standard_ids, latest_sections_search_standard_ids and the standardId attributes in xml.xml hold the same ids. The attribute keeps its form: a JSON array, or &lt;placeholder> for a section with no label.
+
+**Tables:** `taxonomy_l1`, `taxonomy_l2`, `taxonomy_l3`, `tax_clause_taxonomy_l1`, `tax_clause_taxonomy_l2`, `tax_clause_taxonomy_l3`, `sections`, `latest_sections_search`, `latest_sections_search_standard_ids`, `xml`, `agreement_overview_summary`
+
+**Migration:** Replace every stored standard_id. To find the new ids, read GET /v1/taxonomy and GET /v1/taxonomy/tax-clauses, or call MCP get_clause_taxonomy and get_tax_clause_taxonomy. In the dump, search taxonomy_nodes by label and description, for example SELECT node_id, label FROM taxonomy_nodes WHERE label LIKE '%notice%'. There is no one-to-one map from the old ids: many old categories are now split. In SQL, read sections.section_standard_id instead of sections.section_standard_id_gold_label. To count how common a clause is, divide by the agreements in taxonomy_labeled_agreements, not by all agreements.
+
+</details>
+
+<details>
+<summary>**Data:** Tax clauses are rebuilt from the new taxonomy: 100,588 clauses with 157,447 tax ids, against 27,776 clauses in 243 agreements before.</summary>
+
+clauses and tax_clause_assignments are rebuilt. A tax clause is now the paragraph of a section that holds the quote of a tax label. If the quotes of several tax labels are in one paragraph, that clause has all of their ids. For 12 clauses no single paragraph holds the quote, so the clause text is the quote. The clauses come from the labeled agreements only.
+
+Every clause_uuid is new. source_method has two new values, taxonomy_paragraph and taxonomy_quote, in place of paragraph_split, enumerated_split, section_title_match and whole_section_fallback. context_type keeps its two values. It is rep_warranty when the clause is in an article of representations and warranties, or when all its ids are tax representations, and operative otherwise. In tax_clause_assignments, is_gold_label is 0 and model_name is NULL in every row.
+
+**Tables:** `clauses`, `tax_clause_assignments`
+
+</details>
+
+### Notable (5) {/* #2026-12-26-notable */}
+
+<details>
+<summary>**Schema:** Three new tables hold the taxonomy and its labels with their quotes: taxonomy_nodes, section_taxonomy_labels and taxonomy_labeled_agreements.</summary>
+
+taxonomy_nodes has the 511 nodes of both parts of the taxonomy (ma for merger agreement provisions, tax for tax provisions), each with a label, a description and its parent. section_taxonomy_labels has 972,122 labels. Each points a concept at a section and gives the quote, the party it is about and a confidence rating. 895,418 are current; the others were replaced by a more specific label and have superseded_by set. taxonomy_labeled_agreements has one row for each of the 4,148 labeled agreements.
+
+Some columns are wider. standard_id and parent_id in taxonomy_l1, taxonomy_l2 and taxonomy_l3 go from CHAR(16) to CHAR(64). latest_sections_search.section_standard_ids goes from VARCHAR(512) to VARCHAR(2048), and its index idx_lss_standard_id now covers the first 191 characters. sections.gold_label_model, which is now always NULL, allows one more value, agent.
+
+**Tables:** `taxonomy_nodes`, `section_taxonomy_labels`, `taxonomy_labeled_agreements`, `taxonomy_l1`, `taxonomy_l2`, `taxonomy_l3`, `latest_sections_search`, `sections`
+
+</details>
+
+<details>
+<summary>**Data:** Monthly load: 136 agreements filed 2026-10-13 to 2026-12-11 added, with 14,644 searchable sections.</summary>
+
+Served agreements go from 12,198 to 12,332: 136 were added and 2 are no longer served. The newest served filing is 2026-12-11 (2026-10-09 in the previous release). All 136 have the deal metadata, a reader index and labels from the new taxonomy. The transaction price is empty where the filing and the public sources give none.
+
+**Tables:** `agreements`, `agreement_counsel`, `counsel`, `xml`, `sections`, `latest_sections_search`, `reader_index`
+
+</details>
+
+<details>
+<summary>**Data:** reader_index rebuilt with enricher 0.10.0: 2,488,796 cross-references in the main agreement text now link to their target, 28,447 more than at 0.9.0.</summary>
+
+The reader index of every served agreement was rebuilt, and each row for a served agreement's current XML now carries enricher_version 0.10.0 (0.7.0 in the previous release). Enricher 0.8.0 stopped linking a bare "Section 8" to "ARTICLE VIII" when that article holds sections 8.1, 8.2; this took the link from 11,351 references in 2,289 agreements, and in a sample about 1 in 10 of those links was right. Enricher 0.9.0 reads "Section 1. 6(c)" as Section 1.6(c); 1,263 references in 271 agreements changed, and 932 of them gained a link. Enricher 0.10.0 makes the changes below.
+
+Main agreement text. The body is the main agreement text, including its front matter. Each reference has a status: resolved (it links to a place in the outline, the list of articles, sections and paragraphs), section_fallback (the exact clause has no place, so it links to the section or to the nearest paragraph that has one), unresolved (it seems to cite this agreement, but no place was found) or ambiguous (more than one place fits). The body holds 3,940,063 references. 2,488,796 have a link (2,394,234 resolved, 94,562 section_fallback), against 2,460,349 at 0.9.0, and 270,339 are unresolved or ambiguous, against 340,524. Against 0.9.0, 189,902 body references in 11,667 agreements changed: 30,960 gained a link, 2,513 lost one and 31,979 point to a different place. 30,373 of the last group keep the status section_fallback, and most of them are citations with several paragraph levels: "Section 6.4(e)(ii)", where item (ii) has no place of its own, used to link Section 6.4 and now links paragraph 6.4(e). The status stays section_fallback and the linked text is the whole citation. Of the 94,562 body section_fallback references, 44,034 now link a paragraph and 50,528 a section. Clause references gained links: "clauses (i) through (xxi) of Section 6.3(b)" links to that section's clauses, and "this clause (b)" inside paragraph (b) links to that paragraph. Lost section numbers gained links (see below). Split or glued numbers gained links: "Exhibit C-1" is now one label, and "Sections 7.16-17" links to 7.16 and 7.17. "Exhibit L-1", where the filing has one heading "Exhibit L" whose title names the same document, links that heading; 39 body references gained a link this way. Of the 2,513 lost links, 2,219 are now disclosure_schedule (a citation of a disclosure schedule, which the filing does not include), such as "Section 5.03(s) of Seller's Disclosure Schedule", whose old link pointed back at the citing sentence. 182 are now external (a citation of another document, a statute or a rule), 87 are no longer references, 18 are unlocated_attachment (an exhibit, annex or schedule that the filed text does not include) and 7 are unresolved.
+
+Lost section numbers. In 135 agreements the filed text lost its section numbers: the headings print "Section i.. Merger.", ".1 Consideration" or "Section 1.1" in every article. The XML stays as filed. The reader infers each number from the agreement's own "this Section N.M" citations and from position, and numbers a stretch only when the count agrees. Outline nodes have a new optional boolean field, inferred. It is true on 6,094 sections and 146 articles, on the paragraphs under them and on the run-on paragraphs below (11,420 paragraphs in 154 agreements in all), and absent on every other node. The labels and link targets of these nodes use the inferred number.
+
+Run-on paragraph letters. In 29 agreements the paragraph letters do not restart in each section: Section 3.1 prints (a) to (c), Section 3.2 prints (d) to (g), and so on. The drafters cite the real letters, so "Section 3.02(d)" means the fourth paragraph of Section 3.2. The reader now numbers the paragraphs of such sections by position: the paragraph printed "(d)" is node 3.2(a), its text stays as filed, and the node carries inferred: true. An agreement qualifies only when at least 3 sections continue the letters of the section before, and nothing changes when its own citations fit the printed letters better. 10 of the 29 agreements also have inferred section numbers; in the other 19, 1,797 paragraphs now carry inferred: true. Against the same build without this rule, 1,618 body references that linked only the section now link the cited paragraph, 52 move to another paragraph, 85 fall back to another paragraph, 14 gain a link, and 2 that linked a wrong paragraph now link the section or nothing. A read of 96 of these changed references found 94 better, 2 the same and none worse. Among the 31,979 references above that point to a different place, 29 keep the node id they had at 0.9.0 ("s3.2(d)"), which now names another paragraph.
+
+Statuses. References to another agreement, a statute or a rule that were unresolved are now external, for example "Section 280G" in an agreement with no such section, or "Section 7.3 of Revenue Procedure 2004-53". 40,295 body references changed in this way. "Disclosure Statement", "Schedule of Exceptions" and a possessive name ("Seller's Disclosure Schedule") now count as a disclosure schedule. The parser no longer lists fragments of one citation as separate references: "Section 1.1502-6(a)" is one reference, and "D&O" or "U.S." is a name. 41,473 body references of 0.9.0 are gone, nearly all for this reason.
+
+Attached material. Back matter is the text after the body: exhibits, annexes, schedules, glossaries and indexes. The headings and contents lines of attached forms ("Section 9.1 Amendments.") are no longer references. The section numbers of an attachment with its own numbering no longer link into the main agreement; these stay unlinked, because the outline has no places for an attachment's own sections. A back-matter index of defined terms now links to the main agreement. In back matter 69,707 links were removed and 23,657 added. Most of the fall in n_xrefs comes from back matter.
+
+Outline and defined terms. The outline changed in 691 agreements, which now hold 228,185 nodes against 214,678 at 0.9.0. In 439 of them only attachment nodes changed (1,811 ids added, 955 removed): an attachment heading keeps its enumerators, so "SCHEDULE 3.3(a)" and "SCHEDULE 3.3(b)" are two nodes, where 0.9.0 made one node "3.3". In 84 agreements only article nodes were added (824): articles titled "VI. CONDITIONS" (678 in 70 agreements) or "ARTICLE SEVEN" (146 in 14 agreements) had no node at 0.9.0. In 114 agreements section nodes changed, with their paragraphs in 73 of them (net 3,200 more sections and 5,958 more paragraphs). These are agreements with inferred section numbers: a section that had no node, a repeated id such as "s1.6~2" or an id read from a broken number ("s5" for "5. 16") now has its inferred number. The other 54 agreements combine these changes or have run-on paragraph letters, except 4 where a paragraph that opens "Section 3.16.1 of the Company Disclosure Schedule" is no longer read as a numbered paragraph. The ids of the changed nodes differ from the previous release. Term uses do not change, and every agreement has as many defined terms as before. In 91 agreements, all with inferred section numbers, 7,509 term entries change only the name of the place of the definition, for example "body" at 0.9.0 and "Section 1.1" now.
+
+Quality. One reviewer read a blind sample of body references from 200 agreements. 59 of 60 links were right, and all 30 references marked external, disclosure_schedule or unlocated_attachment were right. Of 60 references without a link, 10 should have had one; the sample was drawn before the last three clause rules, which target most of these. A later read of 60 changed body references found 57 better, 2 worse and 1 the same; the 2 worse ones led to the "Exhibit L-1" rule above.
+
+Totals over the 12,198 served agreements, against the previous release (0.7.0): n_xrefs falls from 4,543,554 to 4,432,965, n_xrefs_resolved from 2,652,005 to 2,623,978 and n_xrefs_unresolved from 717,094 to 630,397. 11,655 agreements have a changed count. n_xrefs_resolved counts resolved and section_fallback references in the body and back matter, and n_xrefs_unresolved counts unresolved, ambiguous and unlocated_attachment references. The total of resolved references falls only because of back matter; body links rise. n_terms and n_term_uses are the same in every agreement, and text_hash and xml_version are unchanged; the terms of 91 agreements change as described above.
+
+**Tables:** `reader_index`
+
+**Migration:** No action is needed for most consumers. The reader-index endpoint's ETag includes the enricher version, so a client that caches payloads fetches the new ones. A consumer that checks outline nodes against a closed schema must allow the new optional boolean field inferred. A consumer that stores outline node ids should read them again for the 691 agreements whose outline changed.
+
+**Refs:** #280, #285, #286, #287, #290
+
+</details>
+
+<details>
+<summary>**Data:** Three more SEC lookups for transaction_price_buyer_owned filled 4 values and lowered 2 totals; 294 served agreements now hold a buyer-owned value, $281.39 billion in all.</summary>
+
+In the 2026-11-18 release, 7,250 served agreements had been screened for a prior stake of the buyer but not read for it. Three lookups in SEC filings then covered more of them, and readers read every agreement that a lookup flagged: a first reader, a second reader for every proposed change, and a third reader where the two did not agree or both held a field open.
+
+First, an EDGAR full-text search of the acquirer's own 10-K, 10-Q, 8-K, 20-F and 6-K filings, from 12 months before signing to 24 months after, for the target's name together with step-acquisition and equity-method wording such as "previously held", "step acquisition" or "equity method". It searched 5,054 of the 7,250. The other 2,196 were not covered: on 1,062 the acquirer was not found in EDGAR, on 583 it does not file periodic reports, on 418 its name matches more than one filer, 118 were signed before 2001 (full-text search starts in 2001), 14 have no target name that can be searched, and 1 was not searched. The search flagged 246 agreements. Readers found a prior stake on 9 of them, and on 1 more they could not tell whether the buyer side holds one. 2 values were filled: Mandarin Drilling / Vantage Drilling $114.26 million (Vantage held 45% and paid $139.65 million for the other 55%) and Ralph Lauren Media / Polo Ralph Lauren $175.00 million (50%, bought for $175.00 million). On 6 no source gives an accepted size, for example Factiva / Dow Jones, where one price covers three agreements. On Optichron / NetLogic the buyer held only warrants, so the row has no buyer-owned value; its total and cash leg were lowered from $80.05 million to $77.26 million, the price of the shares bought, which the signing release gives as about $77 million. On the stored stakes that the search could cover, it flagged 79 of 150, so it does not find every stake.
+
+Second, the deal documents outside the agreement (merger proxy, tender offer document, Schedule 14D-9, S-4, signing 8-K and release) were fetched again for agreements where sec.gov had refused them. Of the 7,250, the agreements with no document that the screen could read fell from 490 to 220. The screen was then scored again with a lower cut (3 instead of 4.5) and flagged 73 more agreements, 2 of them because of a newly fetched document. Readers found one stake: Gulf Island Fabrication / IES Holdings, 565,886 shares worth $6.79 million; the total and cash leg, which had counted those shares as paid, were lowered from $192.00 million to $185.21 million and $185.19 million.
+
+Third, the stake of Taiho in Cullinan Pearl, which readers had found with no size, was sized from Cullinan Oncology's 10-Q for the first quarter of 2022: Cullinan held 80% and Taiho 20% on a fully diluted basis, and Taiho paid $275 million for Cullinan's 80%, so the stake is $68.75 million. The total stays $275 million.
+
+In all, 8 fields changed on 5 agreements: 4 buyer-owned values filled, 2 totals and 2 cash legs lowered. 294 served agreements now hold a buyer-owned value, $281.39 billion in all, 2 of them with no total. Readers have now read the field on 5,267 of the 12,198 served agreements. On the other 6,931 no screen or lookup flagged the agreement and no reader read the field: an empty value there means that no stake was found, not that the buyer held none, and a total that is a headline for the whole company may still include the buyer's stake.
+
+**Tables:** `agreements`, `latest_sections_search`
+
+</details>
+
+<details>
+<summary>**MCP:** MCP now reports protocol version 2025-06-18 by default, and a search rate-limit error carries details in its JSON-RPC data field.</summary>
+
+The default MCP protocol version changes from 2025-11-05, which is not a published MCP revision, to 2025-06-18. Every /mcp response sends this value in the MCP-Protocol-Version header, and initialize returns it when the client sends no protocolVersion. A client that sends a protocolVersion still gets its own value back in initialize. The MCP_PROTOCOL_VERSION environment variable still overrides the default.
+
+A search call over the per-account rate limit still returns JSON-RPC -32602 with the same message. The error now also has a data object: category "rate_limited", limit ("search" for the 120 search calls per minute, "text_query" for the 30 search_sections calls with a text_query per minute), limit_per_minute, window_seconds, retry_after_seconds and retryable true. A client can use category to tell a rate limit from a bad argument. Each server worker process counts calls on its own, so an account can make up to the limit once per worker.
+
+</details>
+
+### Minor (6) {/* #2026-12-26-minor */}
+
+<details>
+<summary>**Data:** Two law firms that were listed under several names are merged: Johnston Allison & Hord and Wikborg Rein.</summary>
+
+The counsel table loses four rows. Johnston, Allison & Hord, P.A. and Johnston, Allison & Hord, PA join Johnston Allison & Hord. Wikborg, Rein & Co. and Wikborg Rein Advokatfirma AS join Wikborg Rein. agreement_counsel and the leaderboard and filter-option summaries use the kept name. The counsel text printed in each agreement (raw_name) does not change.
+
+**Tables:** `counsel`, `agreement_counsel`, `agreement_counsel_leaderboard_summary`, `agreement_filter_option_summary`
+
+</details>
+
+<details>
+<summary>**API:** ReaderOutlineNode has a new optional boolean field, inferred, for outline numbers the filed text does not print.</summary>
+
+The reader-index endpoint returns the outline of an agreement as nodes. A node now carries inferred: true when the filed text does not print its number and the reader index took the number from the agreement's own references and section order (see the reader_index entry above). The field is absent on every other node, and on every node of a payload built before enricher 0.10.0. The OpenAPI schema lists it as an optional property of ReaderOutlineNode.
+
+**Migration:** No action is needed, unless a client rejects unknown properties on outline nodes. Such a client must allow the optional field before the next data release.
+
+**Refs:** #288
+
+</details>
+
+<details>
+<summary>**API:** The API and the MCP tools serve an agreement only when its latest XML has passed validation.</summary>
+
+The serving rule used to accept a latest XML with an empty validation status, which means the XML has not been checked yet. It now requires the status "verified". The search tables behind /v1/sections follow the same rule from their next build, and the MCP list_filter_options tool now uses the shared rule, which also limits it to the latest XML version. In the 2026-11-18 release no latest XML has an empty status and only latest versions are published, so results do not change.
+
+</details>
+
+**MCP:** Internal cleanup: an unused import is removed from the MCP output schema module. Tool names, arguments, results and errors do not change.
+
+<details>
+<summary>**MCP:** Internal reorganization of the backend modules behind the MCP tools. Tool names, arguments, results and errors do not change.</summary>
+
+Shared backend helpers that the MCP tools use moved to new modules, and the tools now import them directly. A differential snapshot of MCP tool calls and REST responses is identical before and after the change.
+
+</details>
+
+<details>
+<summary>**MCP:** MCP get_counsel_catalog rejects an invalid limit or query, tools/call answers the same over JSON and SSE, and get_server_metrics counts its own call.</summary>
+
+get_counsel_catalog now validates its arguments. A limit that is not a positive integer (for example -1, 0, 2.0, true or "5") or a query that is not a string returns a JSON-RPC -32602 error. Before, a negative or zero limit reached the SQL LIMIT, and a value of the wrong type, such as 2.0, was ignored. Null values and unknown keys are still accepted and ignored.
+
+The JSON and streamed (SSE) tools/call paths now share one error mapping, so an error has the same JSON-RPC code, message and data on both. A streamed get_server_metrics call used to report the metrics as they were just before the call; it now includes the call itself, as the JSON path always did.
+
+NAICS industry labels in MCP results, in MCP get_agreement_trends and in REST /v1/agreement-trends now come from one cached map. The map is cached for up to 6 hours (TAXONOMY_TTL_SECONDS), so a change to the NAICS tables can take that long to show. In both trends responses, a NAICS code whose description is empty now shows the raw code instead of an empty label. All other labels are the same as before. Tool names, arguments, input schemas and result shapes do not change.
+
+</details>
 
 ## 2026-11-18 — released 2026-11-18
 

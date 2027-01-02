@@ -1,0 +1,60 @@
+{
+  "description": "Full-text search normalization shared by the search query (backend/core/text_search.py, _normalized_query) and the indexed section text (etl/src/etl/domain/g_sections.py, normalize_section_search_text). Both must map each input to its expected output: NFKC, casefold, whitespace runs collapsed to one space, ends trimmed.",
+  "cases": [
+    {
+      "name": "ligature",
+      "input": "Con\ufb01dential In\ufb02uence",
+      "expected": "confidential influence"
+    },
+    {
+      "name": "full_width",
+      "input": "\uff21\uff23\uff2d\uff25 \uff11\uff12\uff13",
+      "expected": "acme 123"
+    },
+    {
+      "name": "sharp_s",
+      "input": "Kelvin Stra\u00dfe",
+      "expected": "kelvin strasse"
+    },
+    {
+      "name": "extra_whitespace",
+      "input": "  Merger \t Sub\n\nAgreement  ",
+      "expected": "merger sub agreement"
+    },
+    {
+      "name": "no_break_space",
+      "input": "Section\u00a05.1",
+      "expected": "section 5.1"
+    },
+    {
+      "name": "ideographic_space",
+      "input": "Merger\u3000Sub",
+      "expected": "merger sub"
+    },
+    {
+      "name": "roman_numeral_sign",
+      "input": "ARTICLE \u2167",
+      "expected": "article viii"
+    },
+    {
+      "name": "superscript_digit",
+      "input": "Section 1\u00b2",
+      "expected": "section 12"
+    },
+    {
+      "name": "final_sigma",
+      "input": "\u039f\u0394\u039f\u03a3",
+      "expected": "\u03bf\u03b4\u03bf\u03c3"
+    },
+    {
+      "name": "curly_apostrophe_kept",
+      "input": "Buyer\u2019s Parent",
+      "expected": "buyer\u2019s parent"
+    },
+    {
+      "name": "combining_accent",
+      "input": "Cafe\u0301 Soci\u00e9t\u00e9",
+      "expected": "caf\u00e9 soci\u00e9t\u00e9"
+    }
+  ]
+}

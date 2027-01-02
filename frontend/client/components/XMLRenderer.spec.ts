@@ -1,119 +1,18 @@
 // @vitest-environment jsdom
-import { createElement, Profiler, act } from "react";
-import type { ProfilerProps } from "react";
+import { createElement, act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import {
-  XMLRenderer,
-  normalizeAgreementTableOfContentsText,
-  normalizeXmlText,
-} from "./XMLRenderer";
+import { XMLRenderer } from "./XMLRenderer";
+import { excerptRange, locateExcerpt, pointSelector } from "./reader/excerpt-location";
+import type { FindTerm } from "./reader/find-highlight";
 
-describe("normalizeXmlText", () => {
-  it("replaces non-breaking and word-joining spaces with regular spaces", () => {
-    const input = "A\u00a0B\u2007C\u202fD\u2060E\ufeffF";
-    expect(normalizeXmlText(input)).toBe("A B C D E F");
-  });
-
-  it("leaves normal whitespace intact", () => {
-    const input = "Line 1\n  Line 2\tLine 3";
-    expect(normalizeXmlText(input)).toBe(input);
-  });
-});
-
-describe("normalizeAgreementTableOfContentsText", () => {
-  it("attaches split page-number lines to the preceding TOC entry", () => {
-    expect(
-      normalizeAgreementTableOfContentsText([
-        "TABLE OF CONTENTS",
-        "ARTICLE I THE MERGER",
-        "6",
-        "1.1 The Merger 6",
-        "1.2 The Closing 6",
-        "1.3 Effective Date and Time",
-        "6",
-        "1.4 Certificate of Formation and Bylaws of the Surviving Corporation",
-        "6",
-      ]),
-    ).toEqual([
-      { kind: "entry", text: "ARTICLE I THE MERGER", pageNumber: "6" },
-      { kind: "entry", text: "1.1 The Merger", pageNumber: "6" },
-      { kind: "entry", text: "1.2 The Closing", pageNumber: "6" },
-      {
-        kind: "entry",
-        text: "1.3 Effective Date and Time",
-        pageNumber: "6",
-      },
-      {
-        kind: "entry",
-        text: "1.4 Certificate of Formation and Bylaws of the Surviving Corporation",
-        pageNumber: "6",
-      },
-    ]);
-  });
-
-  it("splits OCR-flattened TOC runs into distinct rows", () => {
-    expect(
-      normalizeAgreementTableOfContentsText([
-        "Page ARTICLE I DEFINITIONS AND RULES OF CONSTRUCTION 2 Section 1.1 Defined Terms 2 Section 1.2 Certain References 2 ARTICLE II THE MERGER 3 Section 2.1 The Merger 3",
-      ]),
-    ).toEqual([
-      {
-        kind: "entry",
-        text: "ARTICLE I DEFINITIONS AND RULES OF CONSTRUCTION",
-        pageNumber: "2",
-      },
-      { kind: "entry", text: "Section 1.1 Defined Terms", pageNumber: "2" },
-      {
-        kind: "entry",
-        text: "Section 1.2 Certain References",
-        pageNumber: "2",
-      },
-      { kind: "entry", text: "ARTICLE II THE MERGER", pageNumber: "3" },
-      { kind: "entry", text: "Section 2.1 The Merger", pageNumber: "3" },
-    ]);
-  });
-
-  it("deduplicates repeated TOC heading rows", () => {
-    expect(
-      normalizeAgreementTableOfContentsText([
-        "TABLE OF SCHEDULES AND EXHIBITS",
-        "Schedule A - Definitions ix",
-        "TABLE OF SCHEDULES AND EXHIBITS",
-        "Exhibit B - Form of Certificate x",
-      ]),
-    ).toEqual([
-      { kind: "heading", text: "TABLE OF SCHEDULES AND EXHIBITS" },
-      { kind: "entry", text: "Schedule A - Definitions", pageNumber: "ix" },
-      {
-        kind: "entry",
-        text: "Exhibit B - Form of Certificate",
-        pageNumber: "x",
-      },
-    ]);
-  });
-
-  it("attaches standalone roman-numeral page lines to preceding entries", () => {
-    expect(
-      normalizeAgreementTableOfContentsText([
-        "ARTICLE I DEFINITIONS",
-        "iv",
-        "Section 1.1 Defined Terms",
-        "v",
-      ]),
-    ).toEqual([
-      { kind: "entry", text: "ARTICLE I DEFINITIONS", pageNumber: "iv" },
-      { kind: "entry", text: "Section 1.1 Defined Terms", pageNumber: "v" },
-    ]);
-  });
-});
+const findTerm = (query: string): FindTerm => ({ id: 1, query, color: "Gold" });
 
 describe("XMLRenderer table of contents rendering", () => {
-  it("normalizes TOC rows from nested text tags in agreement mode", () => {
+  it("normalizes TOC rows from nested text tags", () => {
     const markup = renderToStaticMarkup(
       createElement(XMLRenderer, {
-        mode: "agreement",
         xmlContent: `
           <document>
             <tableOfContents>
@@ -134,10 +33,35 @@ describe("XMLRenderer table of contents rendering", () => {
     expect(markup).not.toContain(">1.4     Certificate of Formation and Bylaws of the Surviving Corporation");
   });
 
+  it("shows the definitions that stand in the contents block, with a target for their links", () => {
+    const markup = renderToStaticMarkup(
+      createElement(XMLRenderer, {
+        xmlContent: `
+          <document>
+            <tableOfContents>
+              <text>16 Miscellaneous........ 53</text>
+              <pageUUID>6a93286e</pageUUID>
+              <text>INDEX OF DEFINITIONS</text>
+              <definition term="aktg">
+                <text>"AKTG" shall mean German Stock Corporation Act;</text>
+                <page>vi</page>
+                <text>"BGB" shall mean German Civil Code;</text>
+              </definition>
+            </tableOfContents>
+          </document>
+        `,
+      }),
+    );
+
+    expect(markup).toMatch(/data-anchor="tableOfContents\/2"[^>]*><span[^>]*>&quot;AKTG&quot; shall mean German Stock Corporation Act;</);
+    expect(markup).toMatch(/data-anchor="tableOfContents\/3"[^>]*><span[^>]*>&quot;BGB&quot; shall mean German Civil Code;</);
+    expect(markup).not.toContain("6a93286e");
+    expect(markup).not.toContain(">vi<");
+  });
+
   it("renders a deduplicated heading and aligned entry rows", () => {
     const markup = renderToStaticMarkup(
       createElement(XMLRenderer, {
-        mode: "agreement",
         xmlContent: `
           <document>
             <tableOfContents>
@@ -186,10 +110,9 @@ const AGREEMENT_FIXTURE = `<?xml version="1.0"?>
   <sigPages><text>Signatures here</text></sigPages>
 </document>`;
 
-describe("XMLRenderer agreement mode anchors and structure", () => {
+describe("XMLRenderer anchors and structure", () => {
   const markup = renderToStaticMarkup(
     createElement(XMLRenderer, {
-      mode: "agreement",
       xmlContent: AGREEMENT_FIXTURE,
     }),
   );
@@ -211,7 +134,10 @@ describe("XMLRenderer agreement mode anchors and structure", () => {
   it("decodes entities in article and section titles", () => {
     // Articles are h2 under the agreement's h1; their sections are h3.
     expect(markup).toContain("ARTICLE I &amp; THE MERGER</h2>");
-    expect(markup).toContain("Section 1.1 The Merger</h3>");
+    const heading = new DOMParser().parseFromString(markup, "text/html").querySelector("h3");
+    expect(heading?.getAttribute("aria-label")).toBe("Section 1.1 The Merger");
+    expect(heading?.querySelector("[aria-hidden]")?.textContent).toBe("§1.1");
+    expect(heading?.textContent).toContain("The Merger");
   });
 
   it("omits metadata content", () => {
@@ -225,7 +151,6 @@ describe("XMLRenderer agreement mode anchors and structure", () => {
   it("renders only body content when showBodyOnly is set", () => {
     const bodyOnly = renderToStaticMarkup(
       createElement(XMLRenderer, {
-        mode: "agreement",
         xmlContent: AGREEMENT_FIXTURE,
         showBodyOnly: true,
       }),
@@ -236,26 +161,10 @@ describe("XMLRenderer agreement mode anchors and structure", () => {
   });
 });
 
-describe("XMLRenderer search mode", () => {
-  it("renders tag markers and collapsible text content", () => {
-    const markup = renderToStaticMarkup(
-      createElement(XMLRenderer, {
-        mode: "search",
-        xmlContent:
-          "<result><text>Some snippet with a <definition>Defined Term</definition> inside.</text></result>",
-      }),
-    );
-    expect(markup).toContain("&lt;result&gt;");
-    expect(markup).toContain("&lt;definition&gt;");
-    expect(markup).toContain("Defined Term");
-    expect(markup).toContain('data-collapse-toggle="true"');
-  });
-});
-
 describe("XMLRenderer unparseable content fallback", () => {
   const expectFallback = (xmlContent: string) => {
     const markup = renderToStaticMarkup(
-      createElement(XMLRenderer, { mode: "agreement", xmlContent }),
+      createElement(XMLRenderer, { xmlContent }),
     );
     expect(markup).toContain("Unable to render this document");
     expect(markup).toContain('role="alert"');
@@ -275,10 +184,7 @@ describe("XMLRenderer unparseable content fallback", () => {
 
   it("still renders recoverable malformed content as text", () => {
     const markup = renderToStaticMarkup(
-      createElement(XMLRenderer, {
-        mode: "search",
-        xmlContent: "<text>abc",
-      }),
+      createElement(XMLRenderer, { xmlContent: "<text>abc" }),
     );
     expect(markup).not.toContain("Unable to render this document");
     expect(markup).toContain("&lt;text&gt;abc");
@@ -301,38 +207,39 @@ describe("XMLRenderer memoized subtree rendering", () => {
     document.body.appendChild(container);
     const root = createRoot(container);
 
-    const durations: number[] = [];
-    const onRender: ProfilerProps["onRender"] = (_id, _phase, actualDuration) => {
-      durations.push(actualDuration);
+    // A stable renderSectionActions runs once per section node render, so
+    // its calls count which section subtrees rendered.
+    const renderedSections: string[] = [];
+    const renderSectionActions = ({ uuid }: { uuid: string }) => {
+      renderedSections.push(uuid);
+      return null;
     };
     const render = (current: string | null, reveal?: { uuid: string; seq: number }) =>
       act(() => {
         root.render(
-          createElement(
-            Profiler,
-            { id: "xml", onRender },
-            createElement(XMLRenderer, {
-              mode: "agreement",
-              xmlContent: xml,
-              currentMatchUuid: current,
-              revealRequest: reveal ?? null,
-            }),
-          ),
+          createElement(XMLRenderer, {
+            xmlContent: xml,
+            currentMatchUuid: current,
+            revealRequest: reveal ?? null,
+            renderSectionActions,
+          }),
         );
       });
 
     render(null);
-    const mountDuration = durations[0];
-
-    durations.length = 0;
-    render("s-150");
-    expect(container.innerHTML).toContain("bg-primary/5");
-    const highlightDuration = Math.max(...durations);
+    expect(renderedSections).toHaveLength(300);
 
     // Memoized subtrees make a current-match change render only the path to
-    // that section, not the whole 300-section document (~68x cheaper
-    // when measured; assert a conservative 10x to avoid CI timing flakes).
-    expect(highlightDuration).toBeLessThan(mountDuration / 10);
+    // that section, not the whole 300-section document.
+    renderedSections.length = 0;
+    render("s-150");
+    expect(container.querySelector('[data-matched="current"]')?.getAttribute("data-section-uuid")).toBe("s-150");
+    expect(renderedSections).toEqual(["s-150"]);
+
+    // Moving the match renders only the old and the new section.
+    renderedSections.length = 0;
+    render("s-7");
+    expect(renderedSections.sort()).toEqual(["s-150", "s-7"]);
 
     // Collapse a section via its toggle and verify only it collapses.
     const target = container.querySelector('[data-section-uuid="s-10"]');
@@ -361,6 +268,75 @@ describe("XMLRenderer memoized subtree rendering", () => {
 });
 
 describe("XMLRenderer reader markers", () => {
+  it.each([false, true])("restores the selected heading prefix and caption across Find changes (mobile=%s)", (isMobile) => {
+    const render = (find: boolean, title = "Section 5.2 Expenses") => {
+      const root = document.createElement("div");
+      root.innerHTML = renderToStaticMarkup(createElement(XMLRenderer, {
+        xmlContent: `<document><body><section uuid="s52" title="${title}"><text>Section 5.2 Expenses</text></section></body></document>`,
+        isMobile, findTerms: find ? [findTerm("Section 5.2")] : [],
+      }));
+      return root;
+    };
+    const expanded = render(true);
+    const compact = render(false);
+    const select = (root: Element, offset: number, numberOnly = false) => {
+      const range = document.createRange();
+      const heading = root.querySelector("h3")!;
+      range.selectNodeContents(numberOnly ? heading.firstChild! : heading);
+      range.setStart(heading.firstChild!.firstChild!, offset);
+      return locateExcerpt(root, range, "body");
+    };
+    const restore = (root: Element, location: ReturnType<typeof select>, quote: string) => {
+      const range = excerptRange(root, root.querySelector(pointSelector(location.start))!, location, quote);
+      if (range) expect(root.querySelector("h3")!.contains(range.endContainer)).toBe(true);
+      return range?.toString();
+    };
+    const whole = select(expanded, 0);
+    expect(restore(compact, whole, "Section 5.2 Expenses")).toBe("§5.2Expenses");
+    expect(restore(compact, select(expanded, 8), "5.2 Expenses")).toBe("5.2Expenses");
+    expect(restore(compact, select(expanded, 0, true), "Section 5.2")).toBe("§5.2");
+    expect(restore(expanded, select(compact, 0), "§5.2Expenses")).toBe("Section 5.2 Expenses");
+    expect(restore(expanded, select(compact, 1), "5.2\nExpenses")).toBe("5.2 Expenses");
+    expect(restore(compact, select(compact, 0), "§5.2\nExpenses")).toBe("§5.2Expenses");
+    expect(restore(render(false, "Section 5.2 Payments"), whole, "Section 5.2 Expenses")).toBeUndefined();
+    expect(restore(render(false, "Section 5.3 Expenses"), whole, "Section 5.2 Expenses")).toBeUndefined();
+  });
+
+  it.each([false, true])("keeps a caption excerpt off identical body text with and without Find (mobile=%s)", (isMobile) => {
+    const xmlContent = '<document><body><section uuid="s52" title="Section 5.2 Expenses">' +
+      '<text>Expenses incurred by the parties.</text></section></body></document>';
+    const view = (term?: string) => {
+      const root = document.createElement("div");
+      root.innerHTML = renderToStaticMarkup(createElement(XMLRenderer, {
+        xmlContent, isMobile, findTerms: term ? [findTerm(term)] : [],
+      }));
+      return root;
+    };
+    const expanded = view("Section 5.2");
+    const range = document.createRange();
+    const caption = expanded.querySelector("h3")!.lastChild!;
+    range.selectNodeContents(caption);
+    expect(range.toString()).toBe(" Expenses");
+    const location = locateExcerpt(expanded, range, "body");
+    const point = { kind: "section" as const, key: "s52" };
+    expect(location).toEqual({ region: "body", start: { ...point, offset: 4 }, end: { ...point, offset: 12 } });
+    const prefix = expanded.querySelector("h3 mark")!.firstChild!;
+    range.setStart(prefix, "Section ".length);
+    range.setEnd(prefix, "Section 5.2".length);
+    const number = locateExcerpt(expanded, range, "body");
+    for (const root of [view(), view("Expenses"), expanded]) {
+      const block = root.querySelector(pointSelector(location.start))!;
+      const restored = excerptRange(root, block, location, "Expenses");
+      expect(restored?.toString()).toBe("Expenses");
+      expect(root.querySelector("h3")!.contains(restored!.startContainer)).toBe(true);
+      expect(excerptRange(root, block, number, "5.2")?.toString()).toBe("5.2");
+    }
+    // With a compact heading, these old section offsets fall on the first body word.
+    const compact = view();
+    const legacy = { region: "body", start: { ...point, offset: 12 }, end: { ...point, offset: 20 } };
+    expect(excerptRange(compact, compact.querySelector(pointSelector(legacy.start))!, legacy, "Expenses")).toBeNull();
+  });
+
   const xml =
     '<document><body><article title="ARTICLE I" uuid="a1">' +
     '<section title="1.1 First" uuid="s1"><text>Alpha text.</text></section>' +
@@ -372,7 +348,6 @@ describe("XMLRenderer reader markers", () => {
     const html = renderToStaticMarkup(
       createElement(XMLRenderer, {
         xmlContent: xml,
-        mode: "agreement",
         matchedSectionUuids: new Set(["s1", "s3"]),
         currentMatchUuid: "s3",
       }),
@@ -384,7 +359,60 @@ describe("XMLRenderer reader markers", () => {
     expect(marker("s2")).toBeNull();
     expect(marker("s3")).toBe("current");
     expect(doc.querySelectorAll("[data-matched]")).toHaveLength(2);
-    expect(html.match(/>Matched</g)).toHaveLength(2);
+    expect(doc.querySelector('[data-matched="true"] .sr-only')?.textContent).toBe("Matched");
+    expect(doc.querySelector('[data-matched="current"] .sr-only')?.textContent).toBe("Current match");
+    expect(doc.querySelector('[data-matched="current"] h3 span')?.className).toContain("before:bg-vermilion");
+  });
+
+  it("keeps a phrase marked across a page break only in the matching section", () => {
+    const markup = renderToStaticMarkup(
+      createElement(XMLRenderer, {
+        xmlContent:
+          '<document><body><section uuid="s1" title="1.1 Liability">' +
+          '<text>(a) Pay the reverse</text><pageUUID>p1</pageUUID><text>termination fee.</text>' +
+          '</section><section uuid="s2" title="1.2 Other"><text>reverse termination fee</text></section>' +
+          "</body></document>",
+        matchedSectionUuids: new Set(["s1"]),
+        searchPattern: /reverse\s+termination fee/gi,
+        isMobile: true,
+      }),
+    );
+    const doc = new DOMParser().parseFromString(markup, "text/html");
+    expect(Array.from(doc.querySelectorAll("mark.search-hit"), hit => hit.textContent)).toEqual([
+      "reverse", "termination fee",
+    ]);
+    const paragraphs = doc.querySelectorAll('[data-section-uuid="s1"] .agreement-children > div');
+    expect(paragraphs[0].className).toContain("-indent-");
+    expect(paragraphs[2].className).not.toContain("-indent-");
+  });
+
+  it("keeps the same spaces and line breaks while searching and using Find", () => {
+    const xmlContent = '<document><body><section uuid="s1" title="1.1 Test">' +
+      '<text>First\r\nSecond&#160;line.</text></section></body></document>';
+    for (const options of [{}, { searchPattern: /second line/gi }, { findTerms: [findTerm("second line")] }]) {
+      const html = renderToStaticMarkup(createElement(XMLRenderer, {
+        xmlContent,
+        matchedSectionUuids: new Set(["s1"]),
+        ...options,
+      }));
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      expect(doc.querySelector(".agreement-children")?.textContent).toBe("First\nSecond line.");
+      if (Object.keys(options).length) expect(doc.querySelector("mark")?.textContent).toBe("Second line");
+    }
+  });
+
+  it("keeps Find independent from the originating query, including the original heading", () => {
+    const html = renderToStaticMarkup(
+      createElement(XMLRenderer, {
+        xmlContent: AGREEMENT_FIXTURE,
+        matchedSectionUuids: new Set(["s-1"]),
+        searchPattern: /merger/gi,
+        findTerms: [findTerm("Section 1.1")],
+      }),
+    );
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    expect(doc.querySelector("mark.search-hit")).toBeNull();
+    expect(doc.querySelector("h3 mark[data-find-hit]")?.textContent).toBe("Section 1.1");
   });
 
   it("renders per-section actions only for sections", () => {
@@ -392,7 +420,6 @@ describe("XMLRenderer reader markers", () => {
     renderToStaticMarkup(
       createElement(XMLRenderer, {
         xmlContent: xml,
-        mode: "agreement",
         renderSectionActions: ({ uuid }) => {
           seen.push(uuid);
           return null;
@@ -404,7 +431,7 @@ describe("XMLRenderer reader markers", () => {
 
   it("highlights find hits only where the query occurs", () => {
     const html = renderToStaticMarkup(
-      createElement(XMLRenderer, { xmlContent: xml, mode: "agreement", findQuery: "beta" }),
+      createElement(XMLRenderer, { xmlContent: xml, findTerms: [findTerm("beta")] }),
     );
     expect(html.match(/<mark /g)).toHaveLength(1);
     expect(html).toContain(">Beta</mark>");

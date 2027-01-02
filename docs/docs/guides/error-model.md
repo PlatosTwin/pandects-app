@@ -1,13 +1,14 @@
 ---
 id: error-model
-title: Error Models
-description: The error envelope, its codes, and how to handle them.
+title: REST API errors and retries
+sidebar_label: Error models
+description: Interpret Pandects HTTP status codes, validation errors, rate limits, and OAuth failures. Learn when to retry a request.
 sidebar_position: 3
 ---
 
-# Error Models
+# REST API errors and retries
 
-Every non-`2xx` response from a `/v1` endpoint has the same JSON body:
+Error responses from the public data endpoints include an `error` code and a `message`. For example, a request with an invalid page size can return this JSON:
 
 ```json
 {
@@ -25,29 +26,32 @@ Every non-`2xx` response from a `/v1` endpoint has the same JSON body:
 | --- | --- | --- |
 | `400` | `bad_request` | The request is malformed or a parameter value is not allowed. |
 | `400` | `validation_error` | A JSON body or query string failed validation before it reached the endpoint. |
-| `401` | `unauthorized` | The endpoint needs a signed-in session or a valid API key. |
-| `403` | `forbidden` | The caller is authenticated but may not perform this action. |
+| `401` | `unauthorized` | An account endpoint needs a signed-in session. An API key does not work there. |
+| `403` | `forbidden` | The caller may not perform this action. For example, `GET /v1/agreements` with `include_xml=true` needs a valid API key or a signed-in session. |
 | `404` | `not_found` | The resource (for example an agreement or section UUID) does not exist or is not public. |
 | `405` | `method_not_allowed` | The path exists but not for this HTTP method. |
 | `409` | `conflict` | The request conflicts with existing state (for example a duplicate name). |
 | `422` | `validation_error` | At least one query or path parameter failed validation. `message` names the field. |
-| `429` | `rate_limited` | Too many requests. Wait for the `Retry-After` header (seconds) before retrying. |
+| `429` | `rate_limited` | Too many requests. Wait for the `Retry-After` header (seconds) before retrying. See [Request limits](./getting-started.md#request-limits). |
 | `500` | `internal_error` | Unexpected server error. |
 | `503` | `service_unavailable` | A backing service (usually the database) is temporarily unavailable. |
 
 Any other status uses the snake_case form of its HTTP reason phrase (for example `410` is `gone`).
 
+The data endpoints do not reject a missing or invalid API key with `401`. They treat the caller as anonymous. To confirm that your key works, check that `access.tier` is `api_key`, as in [Getting started](./getting-started.md#api-keys-and-access).
+
 Some endpoints return a more specific code for a condition the status alone does not describe:
 
-- Sign-in and account endpoints: `captcha_required`, `captcha_failed`, `legal_required`, `auth_failed`.
-- The OAuth authorization endpoint for MCP clients redirects with RFC 6749 codes in the redirect query (`invalid_request`, `invalid_scope`, `unsupported_response_type`). The OAuth token and client-registration endpoints use the generic codes above.
+- Sign-in and account endpoints: `captcha_required`, `captcha_failed`, `legal_required`, `auth_failed`, `sign_out_incomplete`.
+- The OAuth authorization endpoint can redirect with an error such as `invalid_request`, `invalid_scope`, or `unsupported_response_type`.
+- The OAuth token and client-registration endpoints use OAuth error codes such as `invalid_grant` and `invalid_client_metadata`. They include `error_description` alongside `error` and `message`.
 
-The MCP endpoint (`/mcp`) does not use this envelope; it returns JSON-RPC 2.0 error objects (see the MCP technical details).
+For JSON-RPC errors from `/mcp`, see [MCP tool error codes](../mcp/technical-details.md#tool-error-codes).
 
 ## Client recommendations
 
 - Validate parameter types before sending requests, and send repeated list parameters using repeated query keys (form style). Retry a `422` only after correcting input.
-- Retry `429`, `500`, and `503` with bounded backoff and jitter; honor `Retry-After` on `429`.
+- Retry `429`, `500`, and `503` with bounded backoff and jitter. Honor `Retry-After` when present.
 - Do not retry other `4xx` responses unchanged.
 - Log the endpoint, status, `error`, and `message`.
 - Fail closed for downstream writes if agreement or section payloads are incomplete.

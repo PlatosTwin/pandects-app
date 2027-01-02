@@ -1,0 +1,94 @@
+.about-bamboo {
+  --jade: #56745a;
+  --graphite: #4e4b40;
+  --leaf: url(#bamboo-leaf);
+  color: #1c392f;
+  fill: currentColor;
+  pointer-events: none;
+  user-select: none;
+  /* Stick to the viewport until the bottom of main meets the footer. */
+  position: sticky;
+  top: 100svh;
+  height: 0;
+
+  svg {
+    position: absolute;
+    /* Give the crown room to lift, but keep the cut stem inside the page. */
+    overflow: visible;
+    clip-path: inset(-10% -6px 0 0);
+    bottom: 0;
+    left: 0;
+    /* Only the lower spray extends beyond the narrow intro margin.
+       Keep it below the facts and inside the margin of the 1008px docs frame. */
+    --gutter: calc(6.15vw - 14px);
+    --docs: max(var(--gutter), 50vw - 526px);
+    --intro: max(var(--gutter), 50vw - 612px);
+    --reach: max(var(--intro), (100svh - 680px) * 1.6);
+    --width: min(252px, 30svh, var(--docs), 1.6 * var(--intro), var(--reach));
+    width: var(--width);
+    height: min(660px, 76svh, max(245px, 4.15 * var(--width)), max(62svh, 155svh - 675px));
+  }
+
+  .trace { stroke: currentColor; }
+  .pencil .trace {
+    stroke: url(#bamboo-graphite);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  mask .trace { stroke: white; }
+
+  .paper { fill: hsl(var(--background)); }
+  .shoot { color: #365836; --jade: #849b48; --leaf: url(#bamboo-shoot); }
+}
+
+.dark .about-bamboo {
+  color: #c7d7c7;
+  --jade: #84a988;
+  --graphite: #dad7c8;
+
+  .shoot { color: #d6e7b6; --jade: #acbd79; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .about-bamboo {
+    --pace: cubic-bezier(.32, .24, .64, .85);
+    .pencil { --pace: cubic-bezier(.26, .14, .48, .96); }
+    .outward { --pace: cubic-bezier(.41, .15, .59, .85); }
+    .inward { --pace: cubic-bezier(.37, .03, .37, .86); }
+    .lift { --pace: cubic-bezier(.23, .08, .47, .98); }
+
+    @supports (animation-timing-function: linear(0, 1)) {
+      /* The pencil checks the first joint midway up the stalk. At the
+         tips of the leaves it turns and comes back along the other edge. */
+      .climb { --pace: linear(0, .03, .12, .24, .36, .46, .5, .51, .56, .68, .83, .93, .98, 1); }
+      .blade { --pace: linear(0, .07, .24, .41, .46, .48, .59, .77, .89, 1); }
+      .loaded { --pace: linear(0, .038, .16, .34, .47, .52, .55, .64, .81, .94, 1); }
+    }
+
+    .trace {
+      stroke-dasharray: 1;
+      animation: bamboo-trace var(--duration) var(--pace) var(--start) backwards;
+    }
+
+    .wet { animation-name: bamboo-wash; }
+    &.invisible .trace { animation-play-state: paused; }
+  }
+}
+
+@keyframes bamboo-trace {
+  from { opacity: 0; stroke-dashoffset: var(--offset); }
+  14% { opacity: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+/* The tip leaves the paper before the pigment finishes spreading. */
+@keyframes bamboo-wash {
+  from { opacity: 0; stroke-width: calc(.12 * var(--spread)); stroke-dashoffset: var(--offset); }
+  24% { opacity: .65; stroke-width: calc(.45 * var(--spread)); }
+  68% { opacity: .9; stroke-width: calc(.81 * var(--spread)); stroke-dashoffset: 0; }
+  to { opacity: 1; stroke-width: var(--spread); stroke-dashoffset: 0; }
+}
+
+@media print {
+  .about-bamboo { display: none; }
+}

@@ -1,15 +1,15 @@
 """
-NER (Named Entity Recognition) models and datasets.
+NER model: the Lightning tagger, its loss and its constrained CRF decoder.
 
-This module contains PyTorch Lightning modules and datasets for NER tasks
-using transformer models with BIO tagging scheme.
+The pipeline loads `NERTagger` from the checkpoint through `ner_inference.py`.
+Datasets live in `ner_datasets.py`; BIOES helpers live in `bioes.py`.
 """
 
 # pyright: reportUnknownVariableType=false, reportUnknownMemberType=false, reportUnknownArgumentType=false, reportAny=false, reportUnnecessaryComparison=false
 
 # Standard library
+import logging
 import os
-import re
 from typing import Protocol, TYPE_CHECKING, TypedDict, cast
 import yaml
 from torch.optim import Optimizer
@@ -17,7 +17,6 @@ from lightning.pytorch.utilities.types import LRSchedulerConfig
 import numpy as np
 
 # Environment config
-os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
 # ML frameworks & utilities
@@ -25,25 +24,45 @@ import lightning.pytorch as pl
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from torch.utils.data import DataLoader, Dataset
 from torchmetrics import F1Score as F1
 
 torch.set_float32_matmul_precision("high")
 
 # Transformers
 from transformers import AutoModelForTokenClassification, AutoTokenizer
-from transformers.tokenization_utils_base import PreTrainedTokenizerBase
-from transformers.data.data_collator import DataCollatorForTokenClassification
 from transformers.optimization import get_linear_schedule_with_warmup
 
 if TYPE_CHECKING:
     from .ner_constants import SPECIAL_TOKENS_TO_ADD
+    from .bioes import (
+        build_bioes_constraints,
+        prf1_from_spans,
+        prf1_from_spans_lenient,
+        repair_stray_bioes,
+        tags_to_spans,
+    )
 else:
     try:
         from .ner_constants import SPECIAL_TOKENS_TO_ADD
+        from .bioes import (
+            build_bioes_constraints,
+            prf1_from_spans,
+            prf1_from_spans_lenient,
+            repair_stray_bioes,
+            tags_to_spans,
+        )
     except ImportError:  # pragma: no cover - supports running as a script
         from ner_constants import SPECIAL_TOKENS_TO_ADD
+        from bioes import (
+            build_bioes_constraints,
+            prf1_from_spans,
+            prf1_from_spans_lenient,
+            repair_stray_bioes,
+            tags_to_spans,
+        )
 
+
+logger = logging.getLogger(__name__)
 
 # ASCII-only, length-preserving lowercase (A-Z -> a-z)
 _ASCII_LOWER_TBL = str.maketrans({chr(i): chr(i + 32) for i in range(65, 91)})
@@ -81,296 +100,6 @@ def _upgrade_token_head(
             nn.Linear(mid, num_labels),
         )
     return model
-
-
-def _process_document(
-    raw: str,
-    tokenizer: PreTrainedTokenizerBase,
-    label2id: dict[str, int],
-    preserve_case: bool = False,
-) -> dict[str, object]:
-    tag_pattern = re.compile(r"<(section|article|page)>(.*?)</\1>", re.DOTALL)
-
-    # 1) Build cleaned_text while tracking spans in cleaned-text coordinates
-    parts: list[str] = []
-    spans: list[tuple[int, int, str]] = []  # (start_in_cleaned, end_in_cleaned, tag)
-    src_pos = 0
-    out_len = 0
-
-    for m in tag_pattern.finditer(raw):
-        # text before tag
-        pre = raw[src_pos : m.start()]
-        parts.append(pre)
-        out_len += len(pre)
-
-        tag = m.group(1)
-        content = m.group(2)
-
-        # record span in cleaned-text coords
-        span_start = out_len
-        parts.append(content)
-        out_len += len(content)
-        span_end = out_len
-        spans.append((span_start, span_end, tag))
-
-        src_pos = m.end()
-
-    # tail after last tag
-    parts.append(raw[src_pos:])
-    cleaned_text = "".join(parts)
-
-    # 2) Tokenize without specials using ASCII-only lowercase mirror; get offsets & word_ids
-    norm = cleaned_text if preserve_case else ascii_lower(cleaned_text)
-    encoding = tokenizer(
-        norm,
-        return_offsets_mapping=True,
-        truncation=False,
-        add_special_tokens=False,
-    )
-    offsets = cast(list[tuple[int, int]], encoding["offset_mapping"])
-    word_ids = encoding.word_ids()
-    if word_ids is None:
-        raise RuntimeError(
-            "Tokenizer did not return word_ids; ensure a fast tokenizer is used."
-        )
-
-    encoding_dict = cast(dict[str, object], cast(object, encoding))
-
-    # 3) Locate first token of each word (for word-level labeling & later span logic)
-    first_token_idx: list[int] = []
-    seen_words = set()
-    for i, wid in enumerate(word_ids):
-        if wid is None:
-            continue
-        if wid not in seen_words:
-            first_token_idx.append(i)
-            seen_words.add(wid)
-
-    # 4) Initialize labels to 'O'
-    o_id = label2id["O"]
-    labels = [o_id] * len(offsets)
-
-    # 5) Apply BIOES to the FIRST token of each word overlapping each char span
-    for c0, c1, tag in spans:
-        wid_to_first_tok: dict[int, int] = {}
-        for i, wid in enumerate(word_ids):
-            if wid is None:
-                continue
-            t0, t1 = offsets[i]
-            if max(t0, c0) < min(t1, c1):  # overlap
-                if wid not in wid_to_first_tok:
-                    wid_to_first_tok[wid] = i
-
-        if not wid_to_first_tok:
-            continue
-
-        ordered_first_toks = sorted(wid_to_first_tok.values())
-        if len(ordered_first_toks) == 1:
-            if tag in {"section", "article"}:
-                raise ValueError(
-                    f"Single-token {tag} span found; S-{tag.upper()} is not supported."
-                )
-            labels[ordered_first_toks[0]] = label2id[f"S-{tag.upper()}"]
-        else:
-            labels[ordered_first_toks[0]] = label2id[f"B-{tag.upper()}"]
-            labels[ordered_first_toks[-1]] = label2id[f"E-{tag.upper()}"]
-            for idx in ordered_first_toks[1:-1]:
-                labels[idx] = label2id[f"I-{tag.upper()}"]
-
-    # 6) Mask non-first-subword tokens as -100; keep track of first-token indices
-    final_labels: list[int] = []
-    last_wid = None
-    for i, wid in enumerate(word_ids):
-        if wid is None:
-            final_labels.append(-100)
-        elif wid != last_wid:
-            final_labels.append(labels[i])
-        else:
-            final_labels.append(-100)
-        last_wid = wid
-
-    encoding_dict["labels"] = final_labels
-    encoding_dict["cleaned_text"] = cleaned_text
-    encoding_dict["first_token_idx"] = first_token_idx
-    return encoding_dict
-
-
-def _singleton_tag(typ: str) -> str:
-    # We intentionally do NOT support S-ARTICLE / S-SECTION
-    if typ in {"ARTICLE", "SECTION"}:
-        return f"E-{typ}"  # close immediately
-    return f"S-{typ}"
-
-
-def repair_bioes(tags: list[str]) -> list[str]:
-    """
-    Make a best-effort repair of illegal BIOES sequences.
-    - Lone I-* without a preceding B-*: -> B-*
-    - E-* without open entity: -> S-*, unless Article or Section,
-        then E (ideally never happens)
-    - B-* followed directly by O or B-*: -> S-* (close immediately),
-        unless Article or Section, then E (ideally never happens)
-    - I-* followed by O/B-*: -> E-* (close)
-    """
-    repaired = tags[:]
-    open_type = None
-    for i, t in enumerate(repaired):
-        if t == "O":
-            if open_type is not None:
-                # close previous entity
-                repaired[i - 1] = f"E-{open_type}"
-                open_type = None
-            continue
-
-        pref = t[0]  # B/I/E/S
-        typ = t[2:] if len(t) > 2 else ""
-        if pref == "B":
-            if open_type is not None:
-                repaired[i - 1] = f"E-{open_type}"
-            # peek next
-            nxt = repaired[i + 1] if i + 1 < len(repaired) else "O"
-            if nxt.startswith(("O", "B", "S")):
-                repaired[i] = _singleton_tag(typ)
-                open_type = None
-            else:
-                open_type = typ
-
-        elif pref == "I":
-            if open_type is None or typ != open_type:
-                # convert to B
-                repaired[i] = f"B-{typ}"
-                # same logic as B for immediate close
-                nxt = repaired[i + 1] if i + 1 < len(repaired) else "O"
-                if nxt.startswith(("O", "B", "S")):
-                    repaired[i] = _singleton_tag(typ)
-                    open_type = None
-                else:
-                    open_type = typ
-            else:
-                # potentially close if next breaks
-                nxt = repaired[i + 1] if i + 1 < len(repaired) else "O"
-                if nxt.startswith(("O", "B", "S")):
-                    repaired[i] = f"E-{typ}"
-                    open_type = None
-
-        elif pref == "E":
-            if open_type is None or typ != open_type:
-                repaired[i] = _singleton_tag(typ)
-                open_type = None
-            else:
-                open_type = None
-
-        elif pref == "S":
-            if open_type is not None:
-                repaired[i - 1] = f"E-{open_type}"
-                open_type = None
-            # S-* is already a closed single, nothing to do
-        else:
-            repaired[i] = "O"
-
-    if open_type is not None:
-        # close trailing open entity
-        repaired[-1] = f"E-{open_type}"
-    return repaired
-
-
-def tags_to_spans(tags: list[str]) -> list[tuple[int, int, str]]:
-    """
-    Convert BIOES tags to spans as (start_idx, end_idx, type), inclusive.
-    Assumes tags have been repaired (legal BIOES).
-    """
-    spans = []
-    cur_start, cur_type = None, None
-    for i, t in enumerate(tags):
-        if t == "O":
-            continue
-        pref = t[0]
-        typ = t[2:]
-        if pref == "S":
-            spans.append((i, i, typ))
-        elif pref == "B":
-            cur_start, cur_type = i, typ
-        elif pref == "I":
-            # continuing
-            pass
-        elif pref == "E":
-            if cur_start is None or cur_type != typ:
-                # fallback: treat as single
-                spans.append((i, i, typ))
-            else:
-                spans.append((cur_start, i, typ))
-            cur_start, cur_type = None, None
-    return spans
-
-
-def spans_to_tags(spans: list[tuple[int, int, str]], length: int) -> list[str]:
-    """
-    Convert spans back into BIOES tags of the requested length.
-    """
-    tags = ["O"] * length
-    for start, end, typ in spans:
-        if start < 0 or end >= length or end < start:
-            raise ValueError("Span bounds are invalid for tag conversion.")
-        if start == end:
-            tags[start] = _singleton_tag(typ)
-            continue
-        tags[start] = f"B-{typ}"
-        for i in range(start + 1, end):
-            tags[i] = f"I-{typ}"
-        tags[end] = f"E-{typ}"
-    return tags
-
-
-def prf1_from_spans(
-    pred_spans: list[tuple[int, int, str]],
-    gold_spans: list[tuple[int, int, str]],
-) -> tuple[int, int, int]:
-    """
-    Exact-match micro: returns (tp, fp, fn).
-    """
-    pred_set = set(pred_spans)
-    gold_set = set(gold_spans)
-    tp = len(pred_set & gold_set)
-    fp = len(pred_set - gold_set)
-    fn = len(gold_set - pred_set)
-    return tp, fp, fn
-
-
-def prf1_from_spans_lenient(
-    pred_spans: list[tuple[int, int, str]],
-    gold_spans: list[tuple[int, int, str]],
-) -> tuple[int, int, int]:
-    """
-    Lenient micro: overlap match within same entity type, greedy 1-to-1.
-    """
-    pred_by_type: dict[str, list[tuple[int, int]]] = {}
-    gold_by_type: dict[str, list[tuple[int, int]]] = {}
-    for s, e, t in pred_spans:
-        pred_by_type.setdefault(t, []).append((s, e))
-    for s, e, t in gold_spans:
-        gold_by_type.setdefault(t, []).append((s, e))
-
-    def _overlaps(a: tuple[int, int], b: tuple[int, int]) -> bool:
-        return not (a[1] < b[0] or b[1] < a[0])
-
-    tp = fp = fn = 0
-    for ent_type in set(pred_by_type) | set(gold_by_type):
-        preds = pred_by_type.get(ent_type, [])
-        golds = gold_by_type.get(ent_type, [])
-        unmatched = golds[:]
-        for p in preds:
-            match_idx = None
-            for i, g in enumerate(unmatched):
-                if _overlaps(p, g):
-                    match_idx = i
-                    break
-            if match_idx is None:
-                fp += 1
-            else:
-                tp += 1
-                _ = unmatched.pop(match_idx)
-        fn += len(unmatched)
-    return tp, fp, fn
 
 
 def _bootstrap_entity_f1_ci(
@@ -444,590 +173,6 @@ def _bootstrap_entity_f1_ci(
             for t in sorted(all_types)
         },
     }
-
-
-def _parse_bioes(tag: str) -> tuple[str, str | None]:
-    # "O" -> ("O", None), "B-FOO" -> ("B","FOO"), etc.
-    if tag == "O":
-        return "O", None
-    if "-" not in tag:
-        return "O", None
-    p, t = tag.split("-", 1)
-    return p, t
-
-
-def _legal_bioes(
-    prev_tag: str, prev_type: str | None, curr_tag: str, curr_type: str | None
-) -> bool:
-    # BIOES legality with type agreement for inside segments
-    if prev_tag == "O":
-        return curr_tag in ("O", "B", "S")
-    if prev_tag == "B":
-        return (curr_tag, curr_type) in (("I", prev_type), ("E", prev_type))
-    if prev_tag == "I":
-        return (curr_tag, curr_type) in (("I", prev_type), ("E", prev_type))
-    if prev_tag == "E":
-        return curr_tag in ("O", "B", "S")
-    if prev_tag == "S":
-        return curr_tag in ("O", "B", "S")
-    return curr_tag in ("O", "B", "S")  # fallback
-
-
-def build_bioes_constraints(
-    id2label: dict[int, str],
-) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """
-    Returns (trans, start, end):
-      trans: [C,C] add to emissions[t] when transitioning prev->curr
-      start: [C]   add to emissions[0]
-      end:   [C]   add at the last step
-    Legal = 0.0, illegal = large negative (not -inf to avoid NaNs).
-    """
-    C = len(id2label)
-    NEG = -1e4
-    trans = torch.full((C, C), NEG)
-    start = torch.full((C,), NEG)
-    end = torch.full((C,), NEG)
-
-    # pre-parse
-    parts = {i: _parse_bioes(lbl) for i, lbl in id2label.items()}
-
-    # transitions
-    for i in range(C):
-        pi, ti = parts[i]
-        for j in range(C):
-            pj, tj = parts[j]
-            if _legal_bioes(pi, ti, pj, tj):
-                trans[i, j] = 0.0
-
-    # start: cannot start with I/E
-    for j in range(C):
-        pj, _ = parts[j]
-        if pj in ("O", "B", "S"):
-            start[j] = 0.0
-
-    # end: should not end on B/I (open entity)
-    for i in range(C):
-        pi, _ = parts[i]
-        if pi in ("O", "E", "S"):
-            end[i] = 0.0
-
-    return trans, start, end
-
-
-_ARTICLE_HEADING_PATTERNS = [
-    re.compile(r"^\s*ARTICLE\s+[IVXLCDM]+[\.,:;\-\u2014]?\s*(.*)?$", re.IGNORECASE),
-    re.compile(r"^\s*ARTICLE\s+\d+[\.,:;\-\u2014]?\s*(.*)?$", re.IGNORECASE),
-]
-_SECTION_HEADING_PATTERNS = [
-    re.compile(r"^\s*SECTION\s+\d+(?:\.\d+)*[\.,:;\-\u2014]?\s*(.*)?$", re.IGNORECASE),
-    re.compile(r"^\s*SECTION\s+[A-Z][\.,:;\-\u2014]?\s*(.*)?$", re.IGNORECASE),
-]
-
-
-def _window_bounds(center: int, window: int, num_tokens: int) -> tuple[int, int]:
-    if num_tokens <= window:
-        return 0, num_tokens
-    half = window // 2
-    start = max(0, min(center - half, num_tokens - window))
-    end = min(start + window, num_tokens)
-    return start, end
-
-
-def _sample_candidates(
-    rng: np.random.Generator,
-    candidates: list[tuple[int, int]],
-    count: int,
-) -> list[tuple[int, int]]:
-    if count <= 0 or not candidates:
-        return []
-    if len(candidates) <= count:
-        return candidates[:]
-    idx = rng.choice(len(candidates), size=count, replace=False)
-    return [candidates[int(i)] for i in idx]
-
-
-def _line_text_matches_heading(line_text: str) -> bool:
-    return any(p.match(line_text) for p in _ARTICLE_HEADING_PATTERNS) or any(
-        p.match(line_text) for p in _SECTION_HEADING_PATTERNS
-    )
-
-
-class TrainDataset(Dataset[dict[str, object]]):
-    """
-    Training dataset for NER with token-based sub-sampling strategies.
-    This version includes the fix for the off-by-one error in span collection.
-    """
-
-    def __init__(
-        self,
-        data: list[str],
-        tokenizer: PreTrainedTokenizerBase,
-        label2id: dict[str, int],
-        subsample_window: int,
-        sampling_mode: str = "boundary_mix",
-        seed: int = 42,
-        preserve_case: bool = False,
-    ):
-        self.tokenizer = tokenizer
-        self.label2id = label2id
-        self.id2label = {idx: label for label, idx in label2id.items()}
-        self.subsample_window = subsample_window
-        self.sampling_mode = sampling_mode
-        self.seed = seed
-        self.preserve_case = preserve_case
-        self.examples: list[dict[str, object]] = []
-
-        for doc_idx, raw in enumerate(data):
-            processed_doc = _process_document(
-                raw,
-                self.tokenizer,
-                self.label2id,
-                preserve_case=self.preserve_case,
-            )
-            rng = np.random.default_rng(seed + doc_idx)
-            self._create_samples_from_doc(processed_doc, rng)
-
-    def _entity_spans_for_doc(
-        self,
-        labels: list[int],
-        num_tokens: int,
-    ) -> list[tuple[int, int]]:
-        o_id = self.label2id["O"]
-        first_idxs = [i for i, lab in enumerate(labels) if lab != -100]
-        is_ent_word = [labels[i] != o_id for i in first_idxs]
-        entity_spans: list[tuple[int, int]] = []
-        open_k: int | None = None
-        for k, flag in enumerate(is_ent_word):
-            if flag and open_k is None:
-                open_k = k
-            elif (not flag) and (open_k is not None):
-                last_k = k - 1
-                start_tok = first_idxs[open_k]
-                end_tok = (
-                    (first_idxs[last_k + 1] - 1)
-                    if (last_k + 1 < len(first_idxs))
-                    else (num_tokens - 1)
-                )
-                entity_spans.append((start_tok, end_tok))
-                open_k = None
-        if open_k is not None:
-            entity_spans.append((first_idxs[open_k], num_tokens - 1))
-        return entity_spans
-
-    def _boundary_candidates(
-        self,
-        labels: list[int],
-        num_tokens: int,
-        rng: np.random.Generator,
-    ) -> list[tuple[int, int]]:
-        candidates: list[tuple[int, int]] = []
-        jitter_max = 64
-        target_prefixes = {
-            "B-ARTICLE",
-            "E-ARTICLE",
-            "B-SECTION",
-            "E-SECTION",
-        }
-        for idx, lab_id in enumerate(labels):
-            if lab_id == -100:
-                continue
-            label = self.id2label[lab_id]
-            if label not in target_prefixes:
-                continue
-            jitter = int(rng.integers(-jitter_max, jitter_max + 1))
-            start, end = _window_bounds(idx + jitter, self.subsample_window, num_tokens)
-            candidates.append((start, end))
-        return candidates
-
-    def _hard_negative_candidates(
-        self,
-        processed_doc: dict[str, object],
-        labels: list[int],
-        num_tokens: int,
-    ) -> list[tuple[int, int]]:
-        offsets = cast(list[tuple[int, int]], processed_doc["offset_mapping"])
-        cleaned_text = cast(str, processed_doc["cleaned_text"])
-        candidates: list[tuple[int, int]] = []
-        search_start = 0
-        for line in cleaned_text.splitlines():
-            if not _line_text_matches_heading(line):
-                search_start += len(line) + 1
-                continue
-            line_start = cleaned_text.find(line, search_start)
-            if line_start == -1:
-                search_start += len(line) + 1
-                continue
-            line_end = line_start + len(line)
-            search_start = line_end + 1
-            overlapping = [
-                i
-                for i, (start, end) in enumerate(offsets)
-                if start < line_end and end > line_start
-            ]
-            if not overlapping:
-                continue
-            center = overlapping[len(overlapping) // 2]
-            start, end = _window_bounds(center, self.subsample_window, num_tokens)
-            if any(label != self.label2id["O"] for label in labels[start:end] if label != -100):
-                continue
-            candidates.append((start, end))
-        return candidates
-
-    def _random_candidates(
-        self,
-        num_tokens: int,
-        rng: np.random.Generator,
-        count: int,
-    ) -> list[tuple[int, int]]:
-        if num_tokens <= 0 or count <= 0:
-            return []
-        max_start = max(1, num_tokens - self.subsample_window + 1)
-        starts = [int(rng.integers(0, max_start)) for _ in range(count)]
-        return [(start, min(start + self.subsample_window, num_tokens)) for start in starts]
-
-    def _store_unique_windows(
-        self,
-        input_ids: list[int],
-        labels: list[int],
-        windows: list[tuple[int, int]],
-    ) -> None:
-        seen: set[tuple[int, int]] = set()
-        for start, end in windows:
-            key = (max(0, start), min(end, len(input_ids)))
-            if key in seen or key[0] >= key[1]:
-                continue
-            seen.add(key)
-            self._store_chunk(input_ids[key[0] : key[1]], labels[key[0] : key[1]])
-
-    def _create_boundary_mix_samples(
-        self,
-        processed_doc: dict[str, object],
-        input_ids: list[int],
-        labels: list[int],
-        entity_spans: list[tuple[int, int]],
-        rng: np.random.Generator,
-    ) -> None:
-        num_tokens = len(input_ids)
-        entity_windows: list[tuple[int, int]] = []
-        for start, end in entity_spans:
-            center = (start + end) // 2
-            entity_windows.append(_window_bounds(center, self.subsample_window, num_tokens))
-
-        boundary_windows = self._boundary_candidates(labels, num_tokens, rng)
-        hard_negative_windows = self._hard_negative_candidates(processed_doc, labels, num_tokens)
-        random_windows = self._random_candidates(num_tokens, rng, count=2)
-
-        base_count = max(len(entity_windows), 1)
-        total_target = max(4, int(np.ceil(base_count / 0.4)))
-        entity_target = min(len(entity_windows), max(1, int(round(total_target * 0.4))))
-        boundary_target = max(1, int(round(total_target * 0.3)))
-        hard_negative_target = max(1, int(round(total_target * 0.2)))
-        random_target = max(1, total_target - entity_target - boundary_target - hard_negative_target)
-
-        windows = []
-        windows.extend(_sample_candidates(rng, entity_windows, entity_target))
-        windows.extend(_sample_candidates(rng, boundary_windows, boundary_target))
-        windows.extend(_sample_candidates(rng, hard_negative_windows, hard_negative_target))
-        windows.extend(_sample_candidates(rng, random_windows, random_target))
-
-        if not windows:
-            windows.extend(self._random_candidates(num_tokens, rng, count=2))
-
-        self._store_unique_windows(input_ids, labels, windows)
-
-    def _create_samples_from_doc(
-        self, processed_doc: dict[str, object], rng: np.random.Generator
-    ) -> None:
-        input_ids = cast(list[int], processed_doc["input_ids"])
-        labels = cast(list[int], processed_doc["labels"])
-        num_tokens = len(input_ids)
-        entity_spans = self._entity_spans_for_doc(labels, num_tokens)
-
-        if self.sampling_mode != "boundary_mix":
-            raise ValueError(f"Unsupported sampling_mode {self.sampling_mode!r}.")
-        self._create_boundary_mix_samples(
-            processed_doc, input_ids, labels, entity_spans, rng
-        )
-
-    def _store_chunk(self, id_chunk: list[int], label_chunk: list[int]) -> None:
-        """Adds special tokens and stores a training example."""
-        if self.tokenizer.cls_token_id is None or self.tokenizer.sep_token_id is None:
-            raise RuntimeError("Tokenizer is missing CLS/SEP token ids.")
-        input_ids = (
-            [self.tokenizer.cls_token_id] + id_chunk + [self.tokenizer.sep_token_id]
-        )
-        labels = [-100] + label_chunk + [-100]
-        attention_mask = [1] * len(input_ids)
-
-        self.examples.append(
-            {
-                "input_ids": input_ids,
-                "attention_mask": attention_mask,
-                "labels": labels,
-            }
-        )
-
-    def __len__(self) -> int:
-        return len(self.examples)
-
-    def __getitem__(self, idx: int) -> dict[str, object]:
-        return self.examples[idx]
-
-
-class ValWindowedDataset(Dataset[dict[str, object]]):
-    """
-    Sliding-window NER dataset for validation, operating on tokens.
-    """
-
-    def __init__(
-        self,
-        data: list[str],
-        tokenizer: PreTrainedTokenizerBase,
-        label2id: dict[str, int],
-        data_collator: DataCollatorForTokenClassification,
-        window: int = 510,
-        stride: int = 256,
-        preserve_case: bool = False,
-    ):
-        self.tokenizer = tokenizer
-        self.label2id = label2id
-        self.collator = data_collator
-        self.window = window
-        self.stride = stride
-        self.preserve_case = preserve_case
-        self.examples: list[dict[str, object]] = []
-
-        for doc_id, raw in enumerate(data):
-            processed_doc = _process_document(
-                raw,
-                self.tokenizer,
-                self.label2id,
-                preserve_case=self.preserve_case,
-            )
-
-            input_ids = cast(list[int], processed_doc["input_ids"])
-            labels = cast(list[int], processed_doc["labels"])
-            offset_mapping = cast(
-                list[tuple[int, int]], processed_doc["offset_mapping"]
-            )
-            cleaned_text = cast(str, processed_doc["cleaned_text"])
-            num_tokens = len(input_ids)
-
-            for start in range(0, num_tokens, self.stride):
-                end = min(start + self.window, num_tokens)
-
-                id_chunk = input_ids[start:end]
-                label_chunk = labels[start:end]
-                offset_chunk = offset_mapping[start:end]
-
-                if (
-                    self.tokenizer.cls_token_id is None
-                    or self.tokenizer.sep_token_id is None
-                ):
-                    raise RuntimeError("Tokenizer is missing CLS/SEP token ids.")
-                final_ids = (
-                    [self.tokenizer.cls_token_id]
-                    + id_chunk
-                    + [self.tokenizer.sep_token_id]
-                )
-                final_labels = [-100] + label_chunk + [-100]
-                final_offsets = [(0, 0)] + offset_chunk + [(0, 0)]
-
-                self.examples.append(
-                    {
-                        "doc_id": doc_id,
-                        "window_start": start,
-                        "input_ids": final_ids,
-                        "attention_mask": [1] * len(final_ids),
-                        "labels": final_labels,
-                        "offset_mapping": final_offsets,
-                        "raw": cleaned_text,
-                    }
-                )
-
-                if end == num_tokens:
-                    break
-
-    def __len__(self) -> int:
-        return len(self.examples)
-
-    def __getitem__(self, idx: int) -> dict[str, object]:
-        return dict(self.examples[idx])
-
-    def collate_fn(self, features: list[dict[str, object]]) -> dict[str, object]:
-        doc_ids = [f.pop("doc_id") for f in features]
-        starts = [f.pop("window_start") for f in features]
-        offsets = [f.pop("offset_mapping") for f in features]
-        raw = [f.pop("raw") for f in features]
-
-        batch = self.collator(features)
-
-        batch["doc_id"] = torch.tensor(doc_ids, dtype=torch.long)
-        batch["window_start"] = torch.tensor(starts, dtype=torch.long)
-        batch["offset_mapping"] = offsets
-        batch["raw"] = raw
-
-        return batch
-
-
-class NERDataModule(pl.LightningDataModule):
-    """
-    PyTorch Lightning DataModule for NER task.
-
-    Handles train/val dataset creation and dataloaders.
-    """
-
-    def __init__(
-        self,
-        train_data: list[str],
-        val_data: list[str],
-        test_data: list[str] | None,
-        tokenizer_name: str,
-        label_list: list[str],
-        batch_size: int,
-        train_subsample_window: int,
-        num_workers: int,
-        sampling_mode: str = "boundary_mix",
-        seed: int = 42,
-        val_window: int = 510,
-        val_stride: int = 256,
-        preserve_case: bool = False,
-    ):
-        """
-        Initialize the NER data module.
-
-        Args:
-            train_data: Training data strings
-            val_data: Validation data strings
-            tokenizer_name: HuggingFace tokenizer name
-            label_list: List of label names
-            batch_size: Batch size for training
-            train_subsample_window: Window size for training sub-sampling
-            num_workers: Number of data loading workers
-            val_window: Window size for validation
-            val_stride: Stride size for validation
-        """
-        super().__init__()
-        self.train_data = train_data
-        self.val_data = val_data
-        self.test_data = test_data
-        self.batch_size = batch_size
-        self.num_workers = num_workers
-        self.train_dataset: TrainDataset | None = None
-        self.val_dataset: ValWindowedDataset | None = None
-        self.test_dataset: ValWindowedDataset | None = None
-        self.pin_memory = torch.cuda.is_available()
-        self.persistent_workers = num_workers > 0
-
-        self.tokenizer = AutoTokenizer.from_pretrained(tokenizer_name, use_fast=True)
-        self.tokenizer.add_special_tokens(
-            {"additional_special_tokens": SPECIAL_TOKENS_TO_ADD}
-        )
-
-        self.train_subsample_window = train_subsample_window
-        self.sampling_mode = sampling_mode
-        self.seed = seed
-        self.val_window = val_window
-        self.val_stride = val_stride
-        self.preserve_case = preserve_case
-
-        self.label2id = {label: idx for idx, label in enumerate(label_list)}
-        self.id2label = {idx: label for label, idx in self.label2id.items()}
-
-        self.data_collator = DataCollatorForTokenClassification(
-            tokenizer=self.tokenizer, label_pad_token_id=-100
-        )
-
-    class _LoaderKwargs(TypedDict, total=False):
-        num_workers: int
-        pin_memory: bool
-        persistent_workers: bool
-        prefetch_factor: int
-
-    def _loader_kwargs(self) -> _LoaderKwargs:
-        kwargs: NERDataModule._LoaderKwargs = {
-            "num_workers": self.num_workers,
-            "pin_memory": self.pin_memory,
-            "persistent_workers": self.persistent_workers,
-        }
-        if self.num_workers > 0:
-            kwargs["prefetch_factor"] = 4 if self.num_workers >= 4 else 2
-        return kwargs
-
-    def setup(self, stage: str | None = None) -> None:
-        """
-        Set up datasets for training and validation.
-
-        Args:
-            stage: Lightning stage
-        """
-        self.train_dataset = TrainDataset(
-            data=self.train_data,
-            tokenizer=self.tokenizer,
-            label2id=self.label2id,
-            subsample_window=self.train_subsample_window,
-            sampling_mode=self.sampling_mode,
-            seed=self.seed,
-            preserve_case=self.preserve_case,
-        )
-        self.val_dataset = ValWindowedDataset(
-            data=self.val_data,
-            tokenizer=self.tokenizer,
-            label2id=self.label2id,
-            data_collator=self.data_collator,
-            window=self.val_window,
-            stride=self.val_stride,
-            preserve_case=self.preserve_case,
-        )
-        if self.test_data is not None:
-            self.test_dataset = ValWindowedDataset(
-                data=self.test_data,
-                tokenizer=self.tokenizer,
-                label2id=self.label2id,
-                data_collator=self.data_collator,
-                window=self.val_window,
-                stride=self.val_stride,
-                preserve_case=self.preserve_case,
-            )
-
-    def train_dataloader(self) -> DataLoader[dict[str, object]]:
-        """Returns DataLoader for training set."""
-        if self.train_dataset is None:
-            raise RuntimeError("Train dataset not initialized. Call setup() first.")
-        return DataLoader(
-            self.train_dataset,
-            batch_size=self.batch_size,
-            shuffle=True,
-            collate_fn=self.data_collator,
-            **self._loader_kwargs(),
-        )
-
-    def val_dataloader(self) -> DataLoader[dict[str, object]]:
-        """Returns DataLoader for validation set."""
-        if self.val_dataset is None:
-            raise RuntimeError(
-                "Validation dataset not initialized. Call setup() first."
-            )
-        return DataLoader(
-            self.val_dataset,
-            batch_size=self.batch_size,
-            shuffle=False,
-            collate_fn=self.val_dataset.collate_fn,
-            **self._loader_kwargs(),
-        )
-
-    def test_dataloader(self) -> DataLoader[dict[str, object]]:
-        """Returns DataLoader for test set."""
-        if self.test_dataset is None:
-            raise RuntimeError("Test dataset not initialized. Call setup() first.")
-        return DataLoader(
-            self.test_dataset,
-            batch_size=self.batch_size,
-            shuffle=False,
-            collate_fn=self.test_dataset.collate_fn,
-            **self._loader_kwargs(),
-        )
 
 
 class FocalLoss(torch.nn.Module):
@@ -1227,9 +372,12 @@ class NERTagger(pl.LightningModule):
         preserve_case: bool = False,
         metrics_output_dir: str | None = None,
         metrics_output_name: str = "ner_test_metrics.yaml",
+        local_files_only: bool = False,
     ):
         super().__init__()
-        self.save_hyperparameters()
+        # local_files_only describes how this process loads the base model, so the checkpoint
+        # does not keep it.
+        self.save_hyperparameters(ignore=["local_files_only"])
         self.learning_rate = float(learning_rate)
         self.weight_decay = float(weight_decay)
         self.warmup_steps_pct = float(warmup_steps_pct)
@@ -1246,7 +394,9 @@ class NERTagger(pl.LightningModule):
         self.preserve_case = bool(preserve_case)
         self.use_crf = self.decoder_mode == "crf"
 
-        self.tokenizer = AutoTokenizer.from_pretrained(model_name, use_fast=True)
+        self.tokenizer = AutoTokenizer.from_pretrained(
+            model_name, use_fast=True, local_files_only=local_files_only
+        )
         self.tokenizer.add_special_tokens(
             {"additional_special_tokens": SPECIAL_TOKENS_TO_ADD}
         )
@@ -1256,6 +406,7 @@ class NERTagger(pl.LightningModule):
             num_labels=self.num_labels,
             id2label=self.id2label,
             label2id=self.label2id,
+            local_files_only=local_files_only,
         )
         self.model.resize_token_embeddings(len(self.tokenizer))
         self.model.train()
@@ -1284,11 +435,9 @@ class NERTagger(pl.LightningModule):
             class_weight_map[label_name] = weight
             class_weights.append(weight)
         class_weight_tensor = torch.tensor(class_weights, dtype=torch.float32)
-        print(
-            "NER class weights: "
-            + ", ".join(
-                f"{label} -> {weight:g}" for label, weight in class_weight_map.items()
-            )
+        logger.info(
+            "NER class weights: %s",
+            ", ".join(f"{label} -> {weight:g}" for label, weight in class_weight_map.items()),
         )
         self.class_weight_map = class_weight_map
         self.focal_loss_fn = FocalLoss(
@@ -2167,7 +1316,8 @@ class NERTagger(pl.LightningModule):
 
             pred_tags = [self.id2label[i] for i in pred_ids]
             gold_tags = [self.id2label[i] for i in gold_ids]
-            pred_tags = repair_bioes(pred_tags)
+            # The same repair as NERInference, so the metrics score the rule the pipeline uses.
+            pred_tags = repair_stray_bioes(pred_tags, set(self.id2label.values()))
 
             offsets_full = self._tok_offsets.get(doc_id)
             if offsets_full is None:

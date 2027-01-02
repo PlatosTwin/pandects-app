@@ -4,6 +4,8 @@ from typing import TypedDict, cast
 
 from marshmallow import Schema, fields, validate
 
+from backend.core.pagination import MAX_PAGING_VALUE
+from backend.schemas.examples import EXAMPLE_SECTION_UUID
 from backend.schemas.labels import (
     IndustryLabelsSchema,
     StandardIdLabelsSchema,
@@ -13,7 +15,18 @@ from backend.schemas.labels import (
 from backend.schemas.sections import (
     AccessInfoSchema,
     DumpVersionInfoSchema,
+    SectionsArgsSchema,
+    company_list_field,
+    counsel_list_field,
+    deal_detail_list_field,
+    filing_date_field,
+    id_filter_field,
+    industry_list_field,
+    pe_filter_list_field,
     price_bucket_list_field,
+    taxonomy_id_field,
+    year_bound_field,
+    year_list_field,
 )
 
 
@@ -26,7 +39,7 @@ class AgreementArgsSchema(Schema):
                 "Optional section UUID used when redacting anonymous responses to keep a "
                 "focused neighborhood visible."
             ),
-            "example": "5e59453aaa9255c4",
+            "example": EXAMPLE_SECTION_UUID,
         },
     )
     neighbor_sections = fields.Int(
@@ -36,7 +49,60 @@ class AgreementArgsSchema(Schema):
                 "Number of neighboring sections to include around `focus_section_uuid` when "
                 "response XML is redacted."
             ),
+            "minimum": 0,
+            "maximum": 5,
             "example": 1,
+        },
+    )
+
+
+class AgreementReadArgsSchema(AgreementArgsSchema):
+    include_sources = fields.Bool(
+        load_default=False,
+        metadata={
+            "description": (
+                "When true, also return `sources`, the citations stored for the deal details "
+                "(link, publication date, location, and supporting text), and `uncited_fields`, "
+                "the deal details that have a value but no source. Defaults to false."
+            )
+        },
+    )
+
+
+class AgreementSourceSchema(Schema):
+    field = fields.Str(
+        required=True,
+        metadata={
+            "description": (
+                "Name of the response field that the source is about. That field can be null even "
+                "when it has a source."
+            )
+        },
+    )
+    url = fields.Str(required=True)
+    published_at = fields.Str(allow_none=True, required=True)
+    locator = fields.Str(
+        allow_none=True,
+        required=True,
+        metadata={"description": "Where in the source the support appears."},
+    )
+    quote = fields.Str(
+        allow_none=True,
+        required=True,
+        metadata={
+            "description": (
+                "Supporting text, as recorded. It can be shortened or paraphrased, or be a comment, "
+                "so check it against the link before you quote it."
+            )
+        },
+    )
+    model = fields.Str(
+        allow_none=True,
+        required=True,
+        metadata={
+            "description": (
+                "AI model that recorded the source. Null when it was not recorded."
+            )
         },
     )
 
@@ -53,77 +119,66 @@ class AgreementsBulkArgsSchema(Schema):
     )
     include_xml = fields.Bool(
         load_default=False,
-        metadata={"description": "When true, include full agreement XML for each result."},
+        metadata={
+            "description": "When true, include full agreement XML for each result, with at most 10 results per page."
+        },
     )
-    year = fields.List(fields.Int(), load_default=[])
-    year_min = fields.Int(
-        load_default=None,
-        allow_none=True,
-        validate=validate.Range(min=1900, max=2100),
-        metadata={"description": "Earliest filing year to include (inclusive)."},
-    )
-    year_max = fields.Int(
-        load_default=None,
-        allow_none=True,
-        validate=validate.Range(min=1900, max=2100),
-        metadata={"description": "Latest filing year to include (inclusive)."},
-    )
-    filed_after = fields.Str(
-        load_default=None,
-        allow_none=True,
-        validate=validate.Regexp(r"^\d{4}-\d{2}-\d{2}$"),
-        metadata={"description": "Only agreements filed on or after this date (YYYY-MM-DD)."},
-    )
-    filed_before = fields.Str(
-        load_default=None,
-        allow_none=True,
-        validate=validate.Regexp(r"^\d{4}-\d{2}-\d{2}$"),
-        metadata={"description": "Only agreements filed before this date (YYYY-MM-DD, exclusive)."},
-    )
-    target = fields.List(fields.Str(), load_default=[])
-    acquirer = fields.List(fields.Str(), load_default=[])
+    year = year_list_field()
+    year_min = year_bound_field("Earliest")
+    year_max = year_bound_field("Latest")
+    filed_after = filing_date_field(inclusive=True)
+    filed_before = filing_date_field(inclusive=False)
+    target = company_list_field("target")
+    acquirer = company_list_field("acquirer")
     transaction_price_total = price_bucket_list_field()
     transaction_price_stock = price_bucket_list_field()
     transaction_price_cash = price_bucket_list_field()
     transaction_price_assets = price_bucket_list_field()
     transaction_price_rollover = price_bucket_list_field()
     transaction_price_buyer_owned = price_bucket_list_field()
-    transaction_consideration = fields.List(fields.Str(), load_default=[])
-    target_type = fields.List(fields.Str(), load_default=[])
-    acquirer_type = fields.List(fields.Str(), load_default=[])
-    target_counsel = fields.List(fields.Str(), load_default=[])
-    acquirer_counsel = fields.List(fields.Str(), load_default=[])
-    target_industry = fields.List(fields.Str(), load_default=[])
-    acquirer_industry = fields.List(fields.Str(), load_default=[])
-    deal_status = fields.List(fields.Str(), load_default=[])
-    attitude = fields.List(fields.Str(), load_default=[])
-    deal_type = fields.List(fields.Str(), load_default=[])
-    purpose = fields.List(fields.Str(), load_default=[])
-    target_pe = fields.List(fields.Str(), load_default=[])
-    acquirer_pe = fields.List(fields.Str(), load_default=[])
-    agreement_uuid = fields.Str(load_default=None, allow_none=True)
-    section_uuid = fields.Str(load_default=None, allow_none=True)
+    transaction_consideration = deal_detail_list_field("transaction_consideration")
+    target_type = deal_detail_list_field("target_type")
+    acquirer_type = deal_detail_list_field("acquirer_type")
+    target_counsel = counsel_list_field("target")
+    acquirer_counsel = counsel_list_field("acquirer")
+    target_industry = industry_list_field("target")
+    acquirer_industry = industry_list_field("acquirer")
+    deal_status = deal_detail_list_field("deal_status")
+    attitude = deal_detail_list_field("attitude")
+    deal_type = deal_detail_list_field("deal_type")
+    purpose = deal_detail_list_field("purpose")
+    target_pe = pe_filter_list_field("target")
+    acquirer_pe = pe_filter_list_field("acquirer")
+    agreement_uuid = id_filter_field("agreement")
+    section_uuid = id_filter_field("section")
     include_dump = fields.Bool(
         load_default=True,
         metadata={
             "description": (
                 "When false, omit `dump_version` from the response body. "
-                "The `X-Pandects-Dump-Hash` response header is always included."
+                "The API still sends the `X-Pandects-Dump-Hash` header when the release manifest is available."
             ),
         },
     )
     standard_id = fields.List(
-        fields.Str(),
+        taxonomy_id_field(),
         load_default=[],
         metadata={
-            "description": "Filter to agreements that contain at least one section tagged with any of these taxonomy standard_ids. Accepts the same ids as search_sections: opaque 16-character hex node IDs from get_clause_taxonomy or suggest_clause_families (not dotted numbers). Unrecognized IDs are ignored and reported under interpretation.unrecognized_standard_ids.",
-            "example": ["4207f2e8f6698935"],
+            "description": (
+                "Taxonomy node IDs, such as `ma.termination.fee.target`. `GET /v1/agreements` "
+                "answers 400 when this filter is present: over REST, use "
+                "`GET /v1/search/agreements`. The MCP tools accept it."
+            ),
         },
     )
 
 
 class AgreementsIndexArgsSchema(Schema):
-    page = fields.Int(load_default=1, metadata={"description": "1-based page number.", "example": 1})
+    page = fields.Int(
+        load_default=1,
+        validate=validate.Range(max=MAX_PAGING_VALUE),
+        metadata={"description": "1-based page number.", "example": 1},
+    )
     page_size = fields.Int(
         load_default=25,
         metadata={"description": "Maximum number of agreements to return.", "example": 25},
@@ -176,6 +231,10 @@ class AgreementArgsPayload(TypedDict):
     neighbor_sections: int
 
 
+class AgreementReadArgsPayload(AgreementArgsPayload):
+    include_sources: bool
+
+
 class AgreementsBulkArgsPayload(TypedDict):
     cursor: str | None
     page_size: int
@@ -214,9 +273,9 @@ class AgreementsBulkArgsPayload(TypedDict):
 
 class AgreementResponseSchema(IndustryLabelsSchema):
     agreement_uuid = fields.Str(required=True)
-    year = fields.Int(required=True)
-    target = fields.Str(required=True)
-    acquirer = fields.Str(required=True)
+    year = fields.Int(allow_none=True, required=True)
+    target = fields.Str(allow_none=True, required=True)
+    acquirer = fields.Str(allow_none=True, required=True)
     filing_date = fields.Str(allow_none=True, required=True)
     prob_filing = fields.Float(allow_none=True, required=True)
     filing_company_name = fields.Str(allow_none=True, required=True)
@@ -240,11 +299,27 @@ class AgreementResponseSchema(IndustryLabelsSchema):
     attitude = fields.Str(allow_none=True, required=True)
     deal_type = fields.Str(allow_none=True, required=True)
     purpose = fields.Str(allow_none=True, required=True)
-    target_pe = pe_flag_field(required=True)
-    acquirer_pe = pe_flag_field(required=True)
+    target_pe = pe_flag_field("target", required=True)
+    acquirer_pe = pe_flag_field("acquirer", required=True)
     url = fields.Str(required=True)
     xml = fields.Str(required=True)
     is_redacted = fields.Bool(required=False)
+    sources = fields.List(
+        fields.Nested(AgreementSourceSchema),
+        required=False,
+        metadata={"description": "Present when `include_sources` is true. A field can have several sources."},
+    )
+    uncited_fields = fields.List(
+        fields.Str(),
+        required=False,
+        metadata={
+            "description": (
+                "Present when `include_sources` is true. Deal details that have a value but no source. "
+                "`deal_type` is usually here, and `transaction_price_total` can be "
+                "here when its parts have sources."
+            )
+        },
+    )
 
 
 class AgreementListItemSchema(IndustryLabelsSchema):
@@ -275,8 +350,8 @@ class AgreementListItemSchema(IndustryLabelsSchema):
     attitude = fields.Str(allow_none=True, required=True)
     deal_type = fields.Str(allow_none=True, required=True)
     purpose = fields.Str(allow_none=True, required=True)
-    target_pe = pe_flag_field(required=True)
-    acquirer_pe = pe_flag_field(required=True)
+    target_pe = pe_flag_field("target", required=True)
+    acquirer_pe = pe_flag_field("acquirer", required=True)
     url = fields.Str(allow_none=True, required=True)
     xml = fields.Str(allow_none=True, required=False)
 
@@ -295,6 +370,22 @@ class AgreementsListResponseSchema(Schema):
     has_next = fields.Bool(required=True)
     next_cursor = fields.Str(allow_none=True, required=True)
     dump_version = fields.Nested(DumpVersionInfoSchema, allow_none=True)
+
+
+class AgreementSearchArgsSchema(SectionsArgsSchema):
+    class Meta(SectionsArgsSchema.Meta):
+        exclude = ("metadata", "include_xml")
+
+    sort_by = fields.Str(
+        load_default="year",
+        validate=validate.OneOf(["year", "target", "acquirer", "value"]),
+        metadata={
+            "description": (
+                "Sort by `year`, `target`, `acquirer`, or `value`. Value sorts by the numeric "
+                "`transaction_price_total`, with missing values last in either direction."
+            ),
+        },
+    )
 
 
 class AgreementSearchMatchedSectionSchema(StandardIdLabelsSchema):
@@ -343,8 +434,8 @@ class AgreementSearchResultSchema(IndustryLabelsSchema):
     attitude = fields.Str(allow_none=True, required=True)
     deal_type = fields.Str(allow_none=True, required=True)
     purpose = fields.Str(allow_none=True, required=True)
-    target_pe = pe_flag_field(required=True)
-    acquirer_pe = pe_flag_field(required=True)
+    target_pe = pe_flag_field("target", required=True)
+    acquirer_pe = pe_flag_field("acquirer", required=True)
     url = fields.Str(allow_none=True, required=True)
     match_count = fields.Int(required=True)
     matched_sections = fields.List(
@@ -376,8 +467,8 @@ class AgreementSearchResponseSchema(Schema):
         metadata={
             "description": (
                 "How total_count was computed: `mode` (exact/estimated), `method`, "
-                "`planning_reliability`, `exact_count_requested`. With `text_query`, a total "
-                "too expensive to count in time is reported as a lower bound "
+                "`planning_reliability`, `exact_count_requested`. A total that takes too long "
+                "to count is reported as a lower bound "
                 "(`method: filtered_lower_bound`, `total_count_is_approximate: true`)."
             ),
         },
@@ -395,8 +486,8 @@ class SectionResponseSchema(StandardIdLabelsSchema):
         metadata={"description": "Deprecated alias of `standard_id`."},
     )
     xml = fields.Str(required=True)
-    article_title = fields.Str(required=True)
-    section_title = fields.Str(required=True)
+    article_title = fields.Str(required=True, allow_none=True)
+    section_title = fields.Str(required=True, allow_none=True)
 
 
 class TaxClauseSchema(TaxClauseStandardIdLabelsSchema):
@@ -574,8 +665,12 @@ class CounselResponseSchema(Schema):
 __all__ = [
     "AgreementArgsPayload",
     "AgreementArgsSchema",
+    "AgreementReadArgsPayload",
+    "AgreementReadArgsSchema",
+    "AgreementSourceSchema",
     "AgreementListItemSchema",
     "AgreementResponseSchema",
+    "AgreementSearchArgsSchema",
     "AgreementsBulkArgsPayload",
     "AgreementsBulkArgsSchema",
     "AgreementsIndexArgsSchema",
@@ -605,7 +700,7 @@ class ReaderAnchorSchema(Schema):
 
 class ReaderOutlineNodeSchema(Schema):
     id = fields.Str(required=True, metadata={"example": "s4.3(b)"})
-    kind = fields.Str(required=True, metadata={"description": "`article`, `section`, `sub` or `attachment`."})
+    kind = fields.Str(required=True, metadata={"description": "`article`, `section`, `sub`, or `attachment`."})
     label = fields.Str(required=True, metadata={"example": "4.3(b)"})
     title = fields.Str(required=True)
     anchor = fields.Nested(ReaderAnchorSchema, required=True)
@@ -623,7 +718,7 @@ class ReaderOutlineNodeSchema(Schema):
 class ReaderTermDeclSchema(Schema):
     anchor = fields.Nested(ReaderAnchorSchema)
     span = fields.List(fields.Int(), metadata={"description": "[start, end) in UTF-16 code units."})
-    kind = fields.Str(metadata={"description": "`means`, `paren` or `pointer`."})
+    kind = fields.Str(metadata={"description": "`means`, `paren`, or `pointer`."})
     in_ = fields.Str(data_key="in", metadata={"description": "Where the declaration sits, such as `Section 1.1`."})
     as_ = fields.Str(data_key="as", metadata={"description": "The printed spelling, when it differs from the term's."})
     pointer = fields.Str(metadata={"description": "Target of a `has the meaning set forth in` declaration."})
@@ -636,6 +731,9 @@ class ReaderTermSchema(Schema):
     term = fields.Str(required=True)
     decls = fields.List(fields.Nested(ReaderTermDeclSchema), required=True)
     confidence = fields.Str(required=True, metadata={"description": "`high`, or `low` for common words like \"Law\"."})
+    use_count = fields.Int(
+        metadata={"description": "With `is_redacted`: how often the whole agreement uses the term, hidden text included."}
+    )
 
 
 class ReaderXrefSchema(Schema):
@@ -647,7 +745,7 @@ class ReaderXrefSchema(Schema):
         metadata={
             "description": (
                 "`resolved`, `section_fallback`, `ambiguous`, `unlocated_attachment`, "
-                "`disclosure_schedule`, `external` or `unresolved`."
+                "`disclosure_schedule`, `external`, or `unresolved`."
             )
         },
     )

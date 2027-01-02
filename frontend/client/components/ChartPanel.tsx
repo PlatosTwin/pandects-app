@@ -26,7 +26,7 @@ export interface ChartPanelProps {
   className?: string;
 }
 
-/** Bordered panel for one chart: title, description, controls, chart, footnote. */
+/** One chart and its controls, description and footnote. */
 export function ChartPanel({
   title,
   description,
@@ -43,22 +43,22 @@ export function ChartPanel({
   return (
     <section
       aria-labelledby={id}
-      className={cn("rounded-xl border border-border bg-card shadow-raised p-4 sm:p-6", className)}
+      className={cn("chart-panel", className)}
     >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
         <div className="min-w-0">
-          <Title id={id} className="text-lg font-semibold tracking-tight text-foreground">
+          <Title id={id} className="text-xl font-[580] leading-tight tracking-[-0.035em]">
             {title}
           </Title>
           {description ? (
-            <div className="mt-1 text-sm text-muted-foreground">{description}</div>
+            <div className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{description}</div>
           ) : null}
         </div>
         {controls ? (
-          <div className="flex flex-wrap items-center gap-2 sm:justify-end">{controls}</div>
+          <div className="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">{controls}</div>
         ) : null}
       </div>
-      <div className="mt-4 min-w-0">{children}</div>
+      <div className="mt-5 min-w-0">{children}</div>
       {mobileExpand ? (
         <div className="mt-3 sm:hidden">
           <Button
@@ -77,7 +77,6 @@ export function ChartPanel({
             title={title}
             description={typeof description === "string" ? description : undefined}
           >
-            <h2 className="mb-4 text-lg font-semibold tracking-tight">{title}</h2>
             {typeof mobileExpand === "function" ? mobileExpand() : children}
           </MobileChartModal>
         </div>

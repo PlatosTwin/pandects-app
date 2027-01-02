@@ -1,34 +1,62 @@
 ---
 id: research-examples
-title: Covenant Market Check
-description: Real Pandects MCP research sessions, including the full agent trace from prompt to output.
-sidebar_label: Covenant Market Check
+title: Covenant market check
+description: Reproduce a Pandects MCP search and compare the ordinary course covenants in the Model N and Everbridge merger agreements.
+sidebar_label: Covenant market check
 sidebar_position: 1
 ---
 
-import {
-  ResearchExamplesIntro,
-  ResearchExamplesPrompt,
-  ResearchExamplesTrace,
-  ResearchExamplesOutput,
-} from "@site/src/components/ResearchExamples";
+# Covenant market check
 
-# Covenant Market Check
-
-<div className="research-examples">
-
-<ResearchExamplesIntro />
+An agreement can mention “efforts” in the same sentence as an ordinary course covenant. Which obligation does the phrase actually qualify?
 
 ## Prompt
 
-<ResearchExamplesPrompt />
+> Use Pandects to find ordinary course covenants in 2024 filings for public targets in NAICS 511 with private equity buyers and reported deal values between $1 billion and $5 billion. Show me what the efforts language modifies in each agreement. Link to the SEC exhibits and explain the limits of the sample.
 
-## Agent Trace
+## Agent trace
 
-<ResearchExamplesTrace />
+### 1. Identify the clause
+
+Call `suggest_clause_families` with `{"concept":"interim operating covenants","top_k":2}`. The first match in this run was **Ordinary Course Covenant**, with the ID `ma.conduct.ordinary_course`.
+
+### 2. Search the filings
+
+Pass these arguments to `search_sections`. The year is the SEC filing year. The industry code, private equity flag, and price buckets are Pandects filters. The focus terms center each excerpt on the relevant words without narrowing the search further.
+
+```json
+{
+  "year": [2024],
+  "target_type": ["public"],
+  "target_industry": ["511"],
+  "acquirer_pe": ["true"],
+  "transaction_price_total": ["1B - 2B", "2B - 5B"],
+  "standard_id": ["ma.conduct.ordinary_course"],
+  "include_snippet": true,
+  "snippet_focus_terms": ["ordinary course"],
+  "metadata": ["url", "filing_date"],
+  "page_size": 20
+}
+```
+
+### 3. Check the complete sections
+
+On December 28, 2026 (UTC), the search returned two sections with different `agreement_uuid` values. The response reported `count_metadata.mode` as `exact` and `has_next` as `false`.
+
+For each result, pass its `section_uuid` to `get_section`. Read the whole subsection, including exceptions, and check the exhibit at `metadata.url`. The `pandects_url` on each result opens the agreement on Pandects at that section.
 
 ## Output
 
-<ResearchExamplesOutput />
+**[Model N, Section 6.01(a)](https://www.sec.gov/Archives/edgar/data/1118417/000119312524089150/d766245dex21.htm)** · Filed April 8, 2024
 
-</div>
+Clause (i) requires ordinary course operations “in all material respects.” Clause (ii) applies “commercially reasonable efforts” to preserving goodwill and relationships. The two obligations have different qualifiers.
+
+**[Everbridge, Section 5.1(a)](https://www.sec.gov/Archives/edgar/data/1437352/000119312524054346/d746222dex21.htm)** · Filed March 1, 2024
+
+Here “reasonable best efforts” directly qualifies the duty to conduct business in the ordinary course. The next sentence lists exceptions.
+
+## What the sample tells us
+
+Both sections mention efforts. Only Everbridge applies that wording to ordinary course operations. A keyword tally alone would miss the difference.
+
+These are two examples from a filtered, labeled subset. The industry code covers more than software, and Pandects has yet to label some agreements. To look for missed examples, remove `standard_id`, add `"text_query": "ordinary course"`, and compare the agreement IDs. See [how to count results](../technical-details.md#counting-search-results) before reporting a percentage.

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from marshmallow import Schema, fields, validate
 
-from backend.schemas.public_api import AgreementsIndexQueryArgsSchema
+from backend.schemas.public_api import AgreementResponseSchema, AgreementsIndexQueryArgsSchema
 from backend.schemas.ui_auth import AUTH_OPERATIONS
 from backend.schemas.ui_favorites import FAVORITES_OPERATIONS
 from backend.schemas.ui_operations import UiOperation
@@ -44,6 +44,81 @@ class AgreementsSummaryResponseSchema(Schema):
     latest_filing_date = fields.Str(
         required=True, allow_none=True, metadata={"description": "ISO date (YYYY-MM-DD)."}
     )
+
+
+# ── /v1/agreement-pages ───────────────────────────────────────────────────
+class AgreementPagesQueryArgsSchema(Schema):
+    year = fields.Int(metadata={"description": "Filing year. Without it, only `years` is returned."})
+
+
+class AgreementPageYearSchema(Schema):
+    year = fields.Int(required=True)
+    count = fields.Int(required=True)
+
+
+class AgreementPageLinkSchema(Schema):
+    agreement_uuid = fields.Str(required=True)
+    target = fields.Str(required=True, allow_none=True)
+    acquirer = fields.Str(required=True, allow_none=True)
+    filing_date = fields.Str(required=True, allow_none=True)
+    announce_date = fields.Str(required=True, allow_none=True)
+    deal_type = fields.Str(required=True, allow_none=True)
+    transaction_price_total = fields.Float(required=True, allow_none=True)
+
+
+_INDEXABLE_FIELD = fields.Bool(
+    required=True,
+    metadata={
+        "description": "Both parties are known and the agreement has at least ten sections."
+    },
+)
+_MODIFIED_DATE_FIELD = fields.Str(
+    required=True,
+    allow_none=True,
+    metadata={"description": "ISO date of the last change to the deal details or the text."},
+)
+
+
+class AgreementPageListItemSchema(AgreementPageLinkSchema):
+    indexable = _INDEXABLE_FIELD
+    modified_date = _MODIFIED_DATE_FIELD
+
+
+class AgreementPagesResponseSchema(Schema):
+    years = fields.List(fields.Nested(AgreementPageYearSchema), required=True)
+    year = fields.Int()
+    results = fields.List(fields.Nested(AgreementPageListItemSchema))
+
+
+class AgreementPageCounselSchema(Schema):
+    target = fields.List(fields.Str(), required=True)
+    acquirer = fields.List(fields.Str(), required=True)
+
+
+class AgreementPageSectionSchema(Schema):
+    section_uuid = fields.Str(required=True, allow_none=True)
+    title = fields.Str(required=True, allow_none=True)
+
+
+class AgreementPageArticleSchema(Schema):
+    title = fields.Str(required=True, allow_none=True)
+    sections = fields.List(fields.Nested(AgreementPageSectionSchema), required=True)
+
+
+class AgreementPageResponseSchema(AgreementResponseSchema):
+    class Meta(Schema.Meta):
+        exclude = ("xml", "is_redacted", "sources", "uncited_fields")
+
+    indexable = _INDEXABLE_FIELD
+    modified_date = _MODIFIED_DATE_FIELD
+    counsel = fields.Nested(AgreementPageCounselSchema, required=True)
+    opening = fields.List(
+        fields.Str(),
+        required=True,
+        metadata={"description": "The first paragraphs of the body, before its first article."},
+    )
+    outline = fields.List(fields.Nested(AgreementPageArticleSchema), required=True)
+    related = fields.List(fields.Nested(AgreementPageLinkSchema), required=True)
 
 
 # ── /v1/agreements-index ──────────────────────────────────────────────────
@@ -233,8 +308,8 @@ class FilterOptionsResponseSchema(Schema):
     acquirers = _option_list("Distinct acquirer names.")
     target_counsels = _option_list("Distinct target counsel names.")
     acquirer_counsels = _option_list("Distinct acquirer counsel names.")
-    target_industries = _option_list("Distinct target NAICS codes.")
-    acquirer_industries = _option_list("Distinct acquirer NAICS codes.")
+    target_industries = _option_list("Distinct target NAICS codes, with the two-digit sector of each.")
+    acquirer_industries = _option_list("Distinct acquirer NAICS codes, with the two-digit sector of each.")
     industry_labels = fields.Dict(
         keys=fields.Str(),
         values=fields.Str(),
@@ -255,7 +330,7 @@ class FilterOptionsResponseSchema(Schema):
 
 
 class FilterOptionValuesQueryArgsSchema(Schema):
-    query = fields.Str(metadata={"description": "Case-insensitive prefix."})
+    query = fields.Str(metadata={"description": "The start of any word of the name. Names that start with it come first."})
     limit = fields.Int(
         metadata={"description": "Maximum values to return (clamped to 1-200; default 100)."}
     )
@@ -283,6 +358,23 @@ DATA_OPERATIONS: tuple[UiOperation, ...] = (
         tag=_DATA_TAG,
         summary="Corpus totals for the landing page",
         response=AgreementsSummaryResponseSchema,
+    ),
+    UiOperation(
+        path="/v1/agreement-pages",
+        method="get",
+        operation_id="getAgreementPages",
+        tag=_DATA_TAG,
+        summary="Agreements by filing year, for the list pages and the sitemaps",
+        response=AgreementPagesResponseSchema,
+        query=AgreementPagesQueryArgsSchema,
+    ),
+    UiOperation(
+        path="/v1/agreement-pages/{agreement_uuid}",
+        method="get",
+        operation_id="getAgreementPage",
+        tag=_DATA_TAG,
+        summary="What the page of one agreement shows without its full text",
+        response=AgreementPageResponseSchema,
     ),
     UiOperation(
         path="/v1/agreements-index",

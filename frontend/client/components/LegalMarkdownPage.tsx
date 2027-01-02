@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
 
+import { LegalDiffButton } from "@/components/legal/LegalDiffButton";
 import { PageShell } from "@/components/PageShell";
+import { formatLegalDate, latestLegalChange } from "@/lib/legal-history";
 import { prepareLegalMarkdownForPage, renderLegalMarkdownToHtml } from "@/lib/legal-markdown";
 
 // The two sibling core-legal pages each page cross-links, ahead of the
@@ -19,6 +21,8 @@ const RELATED_PAGE_LINKS = {
     { to: "/privacy-policy", label: "Privacy Policy" },
   ],
 } as const;
+
+const HISTORY_KEYS = { terms: "tos", privacy: "privacy", license: "license" } as const;
 
 type LegalPageKey = keyof typeof RELATED_PAGE_LINKS;
 
@@ -77,11 +81,24 @@ export function LegalMarkdownPage({
 
   const resolvedRelatedLinks = relatedLinks ?? defaultRelatedLinks;
 
+  const change = pageKey ? latestLegalChange(HISTORY_KEYS[pageKey]) : null;
+  const description = change?.previous ? (
+    <>
+      {prepared.subtitle}
+      <span className="mt-1 block text-sm">
+        Replaces the version of {formatLegalDate(change.previous.version)}.{" "}
+        <LegalDiffButton change={change} />
+      </span>
+    </>
+  ) : (
+    prepared.subtitle
+  );
+
   return (
-    <PageShell layout="docs" title={title} description={prepared?.subtitle}>
-      <div>
+    <PageShell layout="docs" title={title} description={description}>
+      <div className="wrap-anywhere">
           <div
-            className="prose prose-slate max-w-none dark:prose-invert prose-headings:tracking-tight prose-h2:scroll-mt-24 prose-h2:text-xl prose-h2:font-semibold prose-h2:mt-10 prose-h2:mb-3 prose-h3:text-base prose-h3:font-semibold prose-h3:mt-6 prose-h3:mb-2 prose-p:leading-relaxed [&_pre:focus-visible]:outline-hidden [&_pre:focus-visible]:ring-2 [&_pre:focus-visible]:ring-ring"
+            className="prose max-w-none dark:prose-invert prose-headings:text-foreground prose-headings:tracking-tight prose-h2:scroll-mt-24 prose-h2:text-xl prose-h2:font-semibold prose-h2:mt-10 prose-h2:mb-3 prose-h3:text-base prose-h3:font-semibold prose-h3:mt-6 prose-h3:mb-2 prose-p:leading-relaxed [&_pre:focus-visible]:outline-hidden [&_pre:focus-visible]:ring-2 [&_pre:focus-visible]:ring-ring"
             dangerouslySetInnerHTML={{ __html: html }}
           />
           {downloadHref && (
@@ -90,6 +107,7 @@ export function LegalMarkdownPage({
               <a
                 className="rounded-sm text-primary underline underline-offset-4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                 href={downloadHref}
+                download
                 aria-label={`Download ${title} as Markdown`}
               >
                 Markdown

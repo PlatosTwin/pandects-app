@@ -1934,7 +1934,7 @@ class DeclarationPatternTests(unittest.TestCase):
 
 
 class HeldoutV3FormTests(unittest.TestCase):
-    """Forms the held-out v3 gold found (docs/plans/smart-reader.md 10.6)."""
+    """Forms the held-out v3 gold found (design/smart-reader.md 10.6)."""
 
     def _decls(self, *texts: str) -> dict[str, str]:
         return DeclarationPatternTests._decls(self, *texts)  # pyright: ignore[reportArgumentType]
@@ -2056,7 +2056,7 @@ class HeldoutV3FormTests(unittest.TestCase):
         self.assertEqual(got["Section 1. 9"], ("unresolved", None))
 
     def test_other_documents_and_typed_numbers(self) -> None:
-        # found by the 0.4.0 corpus audit (docs/plans/smart-reader.md 10.7)
+        # found by the 0.4.0 corpus audit (design/smart-reader.md 10.7)
         from etl.domain.reader_index import _find_refs
 
         def refs(t: str) -> list[tuple[str, str]]:

@@ -1,10 +1,20 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
+from typing import Final
 
 from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
+
+SCHEMA_RE: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def validate_schema_name(schema: str) -> str:
+    """Return the name when it is safe to put in SQL text, else raise ValueError."""
+    if not SCHEMA_RE.fullmatch(schema):
+        raise ValueError(f"Invalid schema name: {schema!r}")
+    return schema
 
 
 def assert_tables_exist(conn: Connection, *, schema: str, table_names: Sequence[str]) -> None:

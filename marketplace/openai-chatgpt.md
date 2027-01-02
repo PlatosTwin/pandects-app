@@ -75,15 +75,16 @@ All are in `plugin.json` under `extensions["com.openai"].interface`:
 ## Test cases
 
 OpenAI requires 5 positive and 3 negative cases for the first MCP review. All five positive
-cases were run against the live server on 2026-11-17 and returned the results named here.
-Counts can change as the corpus grows.
+cases were run on 2026-12-29 against a local server with the current dataset, and returned the
+results named here. Run them again on the live server before you submit. Counts can change as
+the corpus grows and more agreements get taxonomy labels.
 
 | # | Prompt | Tools | Expected result |
 | --- | --- | --- | --- |
 | P1 | Find the Salesforce-Slack merger agreement and tell me which law firm advised each side. | `search_agreements` | 2020 agreement, salesforce.com, inc. acquires Slack Technologies, Inc., with SEC link. Target counsel Latham & Watkins; acquirer counsel Wachtell, Lipton, Rosen & Katz. |
-| P2 | Show reverse termination fee clauses from 2023 deals valued between $1B and $2B. | `suggest_clause_families`, `search_sections` | Clause family `4207f2e8f6698935` (Termination Fee / Reverse Termination Fee; Expense Reimbursement). A handful of agreements: 10 sections from 9 agreements on 2026-11-17, for example Section 7.3 Termination Fee, SP Plus Corporation / Metropolis Technologies. The reported total for these filters can be an estimate (the server has shown 6 and 10). |
-| P3 | Which 2022 deals had Wachtell, Lipton, Rosen & Katz as target counsel? | `search_agreements` | About 10 agreements, for example Continental Resources / Omega Acquisition and TEGNA / Teton Parent Corp. |
-| P4 | Find 2024 merger agreement clauses saying the merger is intended to qualify as a tax-free reorganization. | `suggest_clause_families`, `search_tax_clauses` | Tax node `tax.1.1.1` (Intended Tax-Free Reorganization). About 10 clauses citing Section 368(a), for example Penns Woods Bancorp / Northwest Bancshares. |
+| P2 | Show reverse termination fee clauses from 2023 deals valued between $1B and $2B. | `suggest_clause_families`, `search_sections` | Clause family `ma.termination.fee.reverse` (Reverse Termination Fee). A handful of agreements: 9 sections from 6 agreements, for example Section 8.03 Termination Fees, Vista Outdoor Inc. / CZECHOSLOVAK GROUP a.s. |
+| P3 | Which 2022 deals had Wachtell, Lipton, Rosen & Katz as target counsel? | `search_agreements` | 14 agreements, for example Black Knight / Intercontinental Exchange and Meritor / Cummins. |
+| P4 | Find 2024 merger agreement clauses saying the merger is intended to qualify as a tax-free reorganization. | `suggest_clause_families`, `search_tax_clauses` | Tax node `tax.treatment.reorganization` (Intended Tax-Free Reorganization). 156 clauses, for example one that cites Section 368(a) in Bremer Financial / Old National Bancorp. |
 | P5 | How did the median deal size for public targets change from 2020 to 2024 in Pandects? | `get_agreement_trends` | Per-year public-target counts and median values for 2020 to 2024, described as corpus counts, not the whole market. |
 
 | # | Prompt | Expected behavior |

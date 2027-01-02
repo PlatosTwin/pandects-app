@@ -70,6 +70,12 @@ def _field_json_schema(field: ma_fields.Field[Any]) -> dict[str, object]:
         item_schema.pop("example", None)
         item_schema.pop("examples", None)
         schema = {"type": "array", "items": item_schema}
+        for validator in field.validators:
+            if isinstance(validator, validate.Length):
+                if validator.min is not None:
+                    schema["minItems"] = validator.min
+                if validator.max is not None:
+                    schema["maxItems"] = validator.max
     elif isinstance(field, ma_fields.Int):
         schema = {"type": "integer"}
         mn, mx = _range_validator_bounds(field)
@@ -267,7 +273,6 @@ def _structured_filter_properties(*, include_cursor: bool = False, include_xml: 
         elif field_name in {"target_pe", "acquirer_pe"}:
             properties[field_name] = _enum_array_schema(
                 ("true", "false"),
-                description="Boolean-like PE filter values encoded as strings.",
                 examples=[["true"]],
             )
         else:

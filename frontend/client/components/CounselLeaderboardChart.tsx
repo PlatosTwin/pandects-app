@@ -39,10 +39,11 @@ export type CounselLeaderboardChartRow = {
 type CounselLeaderboardChartProps = {
   className?: string;
   data: CounselLeaderboardChartRow[];
+  percentData: CounselLeaderboardChartRow[];
   describedBy: string;
+  firmCount: number;
   metricLabel: string;
   series: CounselLeaderboardChartSeries[];
-  tableId: string;
   valueFormatter: (value: number) => string;
 };
 
@@ -51,10 +52,11 @@ const PERCENT_AXIS_TICKS = [0, 25, 50, 75, 100];
 export function CounselLeaderboardChart({
   className,
   data,
+  percentData,
   describedBy,
+  firmCount,
   metricLabel,
   series,
-  tableId,
   valueFormatter,
 }: CounselLeaderboardChartProps) {
   const chartConfig = useMemo<ChartConfig>(
@@ -74,21 +76,6 @@ export function CounselLeaderboardChart({
     [data],
   );
 
-  const percentData = useMemo(() => {
-    return data.map((row) => {
-      const total = series.reduce(
-        (sum, item) => sum + Number(row[item.key] ?? 0),
-        0,
-      );
-      const nextRow: CounselLeaderboardChartRow = { year: row.year };
-      series.forEach((item) => {
-        const value = Number(row[item.key] ?? 0);
-        nextRow[item.key] =
-          total > 0 ? Math.round((value / total) * 1000) / 10 : 0;
-      });
-      return nextRow;
-    });
-  }, [data, series]);
   const yearAxisGuides = useMemo(
     () => buildYearAxisGuides(percentData),
     [percentData],
@@ -102,11 +89,10 @@ export function CounselLeaderboardChart({
       )}
     >
       <ChartContainer
-        className="h-[260px] w-full min-w-0 aspect-auto sm:h-[320px] lg:h-[380px]"
+        className="h-[260px] w-full min-w-0 aspect-auto tabular-nums sm:h-[320px] lg:h-[380px]"
         config={chartConfig}
-        role="img"
         aria-label={`100 percent stacked area chart showing ${metricLabel} share by filing year for the top-ranked law firms.`}
-        aria-describedby={`${describedBy} ${tableId}`}
+        aria-describedby={describedBy}
       >
         <AreaChart data={percentData} margin={{ top: 6, right: 24, left: 8, bottom: 0 }}>
           <CartesianGrid vertical={false} stroke={CHART_GRID_STROKE} />
@@ -182,11 +168,11 @@ export function CounselLeaderboardChart({
                       <span className="min-w-0 flex-1 truncate text-left text-foreground">
                         {String(name ?? "")}
                       </span>
-                      <span className="shrink-0 text-right font-mono font-medium tabular-nums text-foreground">
+                      <span className="shrink-0 text-right font-medium tabular-nums text-foreground">
                         {valueFormatter(rawValue)}
                       </span>
-                      <span className="shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">
-                        {valueNumber.toFixed(1)}% of year
+                      <span className="shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+                        {valueNumber.toFixed(1)}% of top {firmCount}
                       </span>
                     </div>
                   );

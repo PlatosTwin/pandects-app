@@ -5,7 +5,7 @@ import {
   buildSectionsApiParams,
   buildTaxClausesApiParams,
 } from "@/lib/search-configs";
-import { GOLDEN } from "@/lib/search-params-golden";
+import { GOLDEN } from "@/lib/search-params.fixture";
 import {
   buildSearchStateParams,
   createEmptySearchFilters,
@@ -15,7 +15,7 @@ import {
 describe("keyword (q) and deal paging in the search URL", () => {
   const base = { mode: "sections", sortBy: "year", sortDirection: "desc" } as const;
 
-  it("reads ?q= (the landing page's link) as the keyword", () => {
+  it("reads ?q= (direct links) as the keyword", () => {
     const parsed = parseSearchFilters(new URLSearchParams("q=reverse+termination+fee"));
     expect(parsed.text_query).toBe("reverse termination fee");
     expect(parsed.text_match_mode).toBeUndefined();
@@ -38,6 +38,21 @@ describe("keyword (q) and deal paging in the search URL", () => {
 
   it("keeps golden links without a keyword unchanged", () => {
     expect(parseSearchFilters(new URLSearchParams(GOLDEN.urlSections)).text_query).toBeUndefined();
+  });
+
+  it("never stores an inactive keyword in a Tax link", () => {
+    const filters = { year: ["2024"], text_query: "private phrase", text_match_mode: "all_terms" as const };
+    expect(buildSearchStateParams({ ...base, mode: "tax", filters }).toString()).toBe("year=2024&mode=tax");
+  });
+
+  it("ignores hidden fields in old links while preserving active filters", () => {
+    const tax = parseSearchFilters(new URLSearchParams("mode=tax&q=private&match=all_terms&include_rep_warranty=false"));
+    expect(tax.text_query).toBeUndefined();
+    expect(tax.text_match_mode).toBeUndefined();
+    expect(tax.include_rep_warranty).toBe(false);
+    const deals = parseSearchFilters(new URLSearchParams("mode=transactions&q=fee&include_rep_warranty=true"));
+    expect(deals.text_query).toBe("fee");
+    expect(deals.include_rep_warranty).toBeUndefined();
   });
 
   it("deep-links the deals table page, page size and column sort", () => {
@@ -84,6 +99,15 @@ describe("keyword API params per mode", () => {
 
   it("never sends metadata to the deals endpoint (it answers 422)", () => {
     expect(buildDealsApiParams(snapshot).has("metadata")).toBe(false);
+  });
+
+  it("only sends a Value sort to the deals endpoint", () => {
+    const sorted = { ...snapshot, sortBy: "value", sortDirection: "asc" } as const;
+    expect(buildDealsApiParams(sorted).get("sort_by")).toBe("value");
+    for (const params of [buildSectionsApiParams(sorted), buildTaxClausesApiParams(sorted)]) {
+      expect(params.has("sort_by")).toBe(false);
+      expect(params.has("sort_direction")).toBe(false);
+    }
   });
 
   it("leaves phrase mode implicit and sends nothing for tax clauses", () => {

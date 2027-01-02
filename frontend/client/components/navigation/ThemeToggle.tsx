@@ -1,0 +1,115 @@
+import { Monitor, Moon, Sun } from "lucide-react";
+import { cloneElement, memo, useSyncExternalStore } from "react";
+import type { MenuProps } from "./DeferredMenu";
+import { cn } from "@/lib/utils";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  getThemePreference,
+  setThemePreference,
+  subscribeTheme,
+  type ThemePreference,
+} from "@/lib/theme";
+
+const THEME_OPTIONS = [
+  { value: "light", label: "Light", icon: Sun },
+  { value: "dark", label: "Dark", icon: Moon },
+  { value: "system", label: "System", icon: Monitor },
+] as const satisfies ReadonlyArray<{
+  value: ThemePreference;
+  label: string;
+  icon: typeof Sun;
+}>;
+
+function getServerSnapshot(): ThemePreference {
+  return "light";
+}
+
+function useThemePreference() {
+  return useSyncExternalStore(subscribeTheme, getThemePreference, getServerSnapshot);
+}
+
+function ThemeToggleComponent({ trigger, open, onOpenChange }: MenuProps) {
+  const preference = useThemePreference();
+
+  // The head script owns first paint. Reapplying the theme here can flip a
+  // fully rendered page if the browser changed its answer during navigation.
+  const current =
+    THEME_OPTIONS.find((option) => option.value === preference) ??
+    THEME_OPTIONS[0];
+
+  return (
+    <DropdownMenu modal={false} open={open} onOpenChange={onOpenChange}>
+      <DropdownMenuTrigger asChild>
+        {cloneElement(trigger, { "aria-label": `Theme: ${current.label}` })}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-36">
+        <DropdownMenuRadioGroup
+          value={preference}
+          onValueChange={(value) =>
+            setThemePreference(value as ThemePreference)
+          }
+        >
+          {THEME_OPTIONS.map(({ value, label, icon: Icon }) => (
+            <DropdownMenuRadioItem key={value} value={value}>
+              <Icon
+                className="mr-2 h-4 w-4 text-muted-foreground"
+                aria-hidden="true"
+              />
+              {label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+export const ThemeToggle = memo(ThemeToggleComponent);
+
+// Inline segmented variant for the mobile menu sheet, where a nested dropdown
+// is awkward to reach. Arrow keys are not wired: each option is a plain
+// toggle button reachable with Tab.
+function ThemeToggleInlineComponent({ className }: { className?: string }) {
+  const preference = useThemePreference();
+
+  return (
+    <div
+      role="group"
+      aria-label="Theme"
+      className={cn(
+        "inline-flex items-center gap-0.5 rounded-md border border-border bg-muted/40 p-0.5",
+        className,
+      )}
+    >
+      {THEME_OPTIONS.map(({ value, label, icon: Icon }) => {
+        const selected = preference === value;
+        return (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={selected}
+            aria-label={label}
+            title={label}
+            onClick={() => setThemePreference(value)}
+            className={cn(
+              "inline-flex h-8 w-9 items-center justify-center rounded-[5px] transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+              selected
+                ? "bg-background text-foreground shadow-raised"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Icon className="h-4 w-4" aria-hidden="true" />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export const ThemeToggleInline = memo(ThemeToggleInlineComponent);

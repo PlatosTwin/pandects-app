@@ -22,278 +22,875 @@
         "name": "year",
         "applies_to_tools": [
           "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
           "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
           "get_agreement",
-          "search_sections"
+          "get_agreements_batch",
+          "get_sections_batch"
         ],
         "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
+          "get_agreement",
+          "get_agreements_batch",
+          "get_sections_batch"
+        ]
       },
       {
         "name": "target",
         "applies_to_tools": [
           "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
           "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
           "get_agreement",
-          "search_sections"
+          "get_agreements_batch",
+          "get_sections_batch"
         ],
         "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
+          "get_agreement",
+          "get_agreements_batch",
+          "get_sections_batch"
+        ]
       },
       {
         "name": "acquirer",
         "applies_to_tools": [
           "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
           "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
           "get_agreement",
-          "search_sections"
+          "get_agreements_batch",
+          "get_sections_batch"
         ],
         "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
+          "get_agreement",
+          "get_agreements_batch",
+          "get_sections_batch"
+        ]
+      },
+      {
+        "name": "transaction_price_total",
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch",
+          "get_sections_batch"
+        ],
+        "source_table_or_surface": "agreements",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch",
+          "get_sections_batch"
+        ]
+      },
+      {
+        "name": "transaction_price_stock",
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
+      },
+      {
+        "name": "transaction_price_cash",
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
+      },
+      {
+        "name": "transaction_price_assets",
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
+      },
+      {
+        "name": "transaction_price_rollover",
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
+      },
+      {
+        "name": "transaction_price_buyer_owned",
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
       },
       {
         "name": "transaction_consideration",
         "applies_to_tools": [
           "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
           "list_agreements",
           "get_agreement",
-          "search_sections"
+          "get_agreements_batch"
         ],
         "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
       },
       {
         "name": "target_type",
         "applies_to_tools": [
           "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
           "list_agreements",
           "get_agreement",
-          "search_sections"
+          "get_agreements_batch"
         ],
         "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
       },
       {
         "name": "acquirer_type",
         "applies_to_tools": [
           "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
           "list_agreements",
           "get_agreement",
-          "search_sections"
+          "get_agreements_batch"
         ],
         "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "target_industry",
-        "applies_to_tools": [
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
           "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
           "list_agreements",
           "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "acquirer_industry",
-        "applies_to_tools": [
-          "search_agreements",
-          "list_agreements",
-          "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "deal_status",
-        "applies_to_tools": [
-          "search_agreements",
-          "list_agreements",
-          "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "attitude",
-        "applies_to_tools": [
-          "search_agreements",
-          "list_agreements",
-          "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "deal_type",
-        "applies_to_tools": [
-          "search_agreements",
-          "list_agreements",
-          "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "purpose",
-        "applies_to_tools": [
-          "search_agreements",
-          "list_agreements",
-          "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "target_pe",
-        "applies_to_tools": [
-          "search_agreements",
-          "list_agreements",
-          "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "acquirer_pe",
-        "applies_to_tools": [
-          "search_agreements",
-          "list_agreements",
-          "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "agreement_uuid",
-        "applies_to_tools": [
-          "search_agreements",
-          "list_agreements",
-          "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "filing_date",
-        "applies_to_tools": [
-          "search_agreements",
-          "list_agreements",
-          "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "announce_date",
-        "applies_to_tools": [
-          "search_agreements",
-          "list_agreements",
-          "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "close_date",
-        "applies_to_tools": [
-          "search_agreements",
-          "list_agreements",
-          "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "url",
-        "applies_to_tools": [
-          "search_agreements",
-          "list_agreements",
-          "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
+          "get_agreements_batch"
+        ]
       },
       {
         "name": "target_counsel",
         "applies_to_tools": [
           "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
           "list_agreements",
-          "get_agreements_batch",
-          "search_sections"
+          "get_agreement",
+          "get_agreements_batch"
         ],
         "source_table_or_surface": "agreement_counsel/counsel",
-        "representation": "first_class_agreement_field"
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_agreements",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
       },
       {
         "name": "acquirer_counsel",
         "applies_to_tools": [
           "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
           "list_agreements",
-          "get_agreements_batch",
-          "search_sections"
+          "get_agreement",
+          "get_agreements_batch"
         ],
         "source_table_or_surface": "agreement_counsel/counsel",
-        "representation": "first_class_agreement_field"
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_agreements",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
+      },
+      {
+        "name": "any_counsel",
+        "applies_to_tools": [
+          "search_agreements",
+          "list_agreements"
+        ],
+        "source_table_or_surface": "agreement_counsel/counsel",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "list_agreements"
+        ],
+        "returned_by_tools": []
+      },
+      {
+        "name": "target_industry",
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
+      },
+      {
+        "name": "acquirer_industry",
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
+      },
+      {
+        "name": "deal_status",
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
+      },
+      {
+        "name": "attitude",
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
+      },
+      {
+        "name": "deal_type",
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
+      },
+      {
+        "name": "purpose",
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
+      },
+      {
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "name": "target_pe",
+        "representation": "first_class_agreement_field",
+        "source_table_or_surface": "agreements",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
+      },
+      {
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "name": "acquirer_pe",
+        "representation": "first_class_agreement_field",
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements"
+      },
+      {
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "list_agreement_sections",
+          "get_agreement",
+          "get_agreement_tax_clauses"
+        ],
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
+          "get_agreement",
+          "get_agreements_batch",
+          "get_section",
+          "get_agreement_tax_clauses",
+          "get_section_tax_clauses",
+          "get_section_snippet",
+          "get_section_snippets_batch",
+          "get_sections_batch"
+        ],
+        "name": "agreement_uuid",
+        "representation": "first_class_agreement_field",
+        "returned_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
+          "get_agreement",
+          "get_agreements_batch",
+          "get_section",
+          "get_agreement_tax_clauses",
+          "get_section_tax_clauses",
+          "get_section_snippet",
+          "get_section_snippets_batch",
+          "get_sections_batch"
+        ],
+        "source_table_or_surface": "agreements"
+      },
+      {
+        "accepted_by_tools": [],
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch",
+          "get_sections_batch"
+        ],
+        "name": "filing_date",
+        "representation": "first_class_agreement_field",
+        "returned_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch",
+          "get_sections_batch"
+        ],
+        "source_table_or_surface": "agreements"
+      },
+      {
+        "accepted_by_tools": [],
+        "applies_to_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "name": "announce_date",
+        "representation": "first_class_agreement_field",
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements"
+      },
+      {
+        "accepted_by_tools": [],
+        "applies_to_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "name": "close_date",
+        "representation": "first_class_agreement_field",
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements"
+      },
+      {
+        "accepted_by_tools": [],
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "name": "url",
+        "representation": "first_class_agreement_field",
+        "returned_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements"
+      },
+      {
+        "accepted_by_tools": [],
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
+          "get_agreement",
+          "get_agreements_batch",
+          "get_section",
+          "get_agreement_tax_clauses",
+          "get_section_tax_clauses",
+          "get_section_snippet",
+          "get_section_snippets_batch",
+          "get_sections_batch"
+        ],
+        "name": "pandects_url",
+        "representation": "first_class_agreement_field",
+        "returned_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
+          "get_agreement",
+          "get_agreements_batch",
+          "get_section",
+          "get_agreement_tax_clauses",
+          "get_section_tax_clauses",
+          "get_section_snippet",
+          "get_section_snippets_batch",
+          "get_sections_batch"
+        ],
+        "source_table_or_surface": "pandects.org agreement page"
       }
     ],
     "section_fields": [
       {
         "name": "section_uuid",
         "applies_to_tools": [
+          "search_agreements",
           "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
           "get_section",
+          "get_agreement_tax_clauses",
+          "get_section_tax_clauses",
           "get_section_snippet",
-          "list_agreement_sections"
+          "get_section_snippets_batch",
+          "get_sections_batch"
         ],
         "source_table_or_surface": "sections/latest_sections_search",
-        "representation": "first_class_section_field"
+        "representation": "first_class_section_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_section",
+          "get_section_tax_clauses",
+          "get_section_snippet"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
+          "get_section",
+          "get_agreement_tax_clauses",
+          "get_section_tax_clauses",
+          "get_section_snippet",
+          "get_section_snippets_batch",
+          "get_sections_batch"
+        ]
       },
       {
         "name": "article_title",
         "applies_to_tools": [
           "search_sections",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
           "get_section",
+          "get_agreement_tax_clauses",
+          "get_section_tax_clauses",
           "get_section_snippet",
-          "list_agreement_sections"
+          "get_section_snippets_batch",
+          "get_sections_batch"
         ],
         "source_table_or_surface": "sections/latest_sections_search",
-        "representation": "first_class_section_field"
+        "representation": "first_class_section_field",
+        "accepted_by_tools": [],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
+          "get_section",
+          "get_agreement_tax_clauses",
+          "get_section_tax_clauses",
+          "get_section_snippet",
+          "get_section_snippets_batch",
+          "get_sections_batch"
+        ]
       },
       {
         "name": "section_title",
         "applies_to_tools": [
           "search_sections",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
           "get_section",
+          "get_agreement_tax_clauses",
+          "get_section_tax_clauses",
           "get_section_snippet",
-          "list_agreement_sections"
+          "get_section_snippets_batch",
+          "get_sections_batch"
         ],
         "source_table_or_surface": "sections/latest_sections_search",
-        "representation": "first_class_section_field"
+        "representation": "first_class_section_field",
+        "accepted_by_tools": [],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
+          "get_section",
+          "get_agreement_tax_clauses",
+          "get_section_tax_clauses",
+          "get_section_snippet",
+          "get_section_snippets_batch",
+          "get_sections_batch"
+        ]
       },
       {
         "name": "xml",
         "applies_to_tools": [
           "search_sections",
           "get_section",
-          "get_section_snippet",
-          "list_agreement_sections"
+          "get_sections_batch"
         ],
         "source_table_or_surface": "sections/latest_sections_search",
-        "representation": "first_class_section_field"
+        "representation": "first_class_section_field",
+        "accepted_by_tools": [],
+        "returned_by_tools": [
+          "search_sections",
+          "get_section",
+          "get_sections_batch"
+        ]
       },
       {
         "name": "text_query",
@@ -301,21 +898,49 @@
           "search_sections"
         ],
         "source_table_or_surface": "section_text_search",
-        "representation": "derived_from_text"
+        "representation": "derived_from_text",
+        "accepted_by_tools": [
+          "search_sections"
+        ],
+        "returned_by_tools": []
       }
     ],
     "taxonomy_assignment_fields": [
       {
         "name": "standard_id",
         "applies_to_tools": [
-          "search_sections",
           "search_agreements",
+          "search_sections",
+          "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
           "get_section",
           "suggest_clause_families",
+          "get_section_snippet",
+          "get_section_snippets_batch",
+          "get_sections_batch",
           "get_clause_taxonomy"
         ],
         "source_table_or_surface": "latest_sections_search_standard_ids",
-        "representation": "taxonomy_assignment"
+        "representation": "taxonomy_assignment",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
+          "get_section",
+          "suggest_clause_families",
+          "get_section_snippet",
+          "get_section_snippets_batch",
+          "get_sections_batch",
+          "get_clause_taxonomy"
+        ]
       },
       {
         "name": "tax_standard_id",
@@ -327,7 +952,19 @@
           "get_tax_clause_taxonomy"
         ],
         "source_table_or_surface": "tax_clause_assignments",
-        "representation": "taxonomy_assignment"
+        "representation": "taxonomy_assignment",
+        "accepted_by_tools": [
+          "search_tax_clauses",
+          "get_agreement_tax_clauses",
+          "get_section_tax_clauses"
+        ],
+        "returned_by_tools": [
+          "search_tax_clauses",
+          "get_agreement_tax_clauses",
+          "get_section_tax_clauses",
+          "suggest_clause_families",
+          "get_tax_clause_taxonomy"
+        ]
       }
     ]
   },
@@ -340,8 +977,8 @@
         "search_sections"
       ],
       "representation": "taxonomy_assignment",
-      "canonical_or_proxy": "proxy",
-      "scope_note": "No-shop style concepts are usually approached through clause-family taxonomy and section text rather than a dedicated normalized agreement field."
+      "canonical_or_proxy": "canonical",
+      "scope_note": "The taxonomy has separate nodes for the no-shop, the go-shop period, the exception for unsolicited proposals and the notice of competing proposals. There is no normalized agreement field for them."
     },
     {
       "concept": "fiduciary out",
@@ -362,8 +999,8 @@
         "get_section_snippet"
       ],
       "representation": "taxonomy_assignment",
-      "canonical_or_proxy": "proxy",
-      "scope_note": "MAE carveouts are often proxied by Material Adverse Effect taxonomy nodes plus section text, especially disproportionate-effects language."
+      "canonical_or_proxy": "canonical",
+      "scope_note": "The taxonomy has separate nodes for the Material Adverse Effect definition, its carve-outs and the disproportionate-effect exception."
     },
     {
       "concept": "disproportionate effects",
@@ -384,8 +1021,8 @@
         "get_section_snippet"
       ],
       "representation": "taxonomy_assignment",
-      "canonical_or_proxy": "canonical",
-      "scope_note": "Specific performance is typically represented through clause-family assignments and supporting section text."
+      "canonical_or_proxy": "proxy",
+      "scope_note": "One node covers specific performance and the clause that remedies are cumulative. Check the section text to tell them apart."
     },
     {
       "concept": "antitrust efforts",
@@ -396,7 +1033,7 @@
       ],
       "representation": "taxonomy_assignment",
       "canonical_or_proxy": "proxy",
-      "scope_note": "Antitrust-efforts concepts may span several nearby clause families and should be validated in the returned section text."
+      "scope_note": "The efforts standard, the antitrust filings, and the remedies that a buyer must accept have separate nodes. Check the section text."
     },
     {
       "canonical_or_proxy": "canonical",
@@ -446,7 +1083,7 @@
     {
       "name": "search_sections",
       "title": "Search clause sections",
-      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "required_scopes": [
         "sections:search"
       ],
@@ -456,7 +1093,7 @@
     {
       "name": "search_tax_clauses",
       "title": "Search tax clauses",
-      "use_when": "Use for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values are ignored and reported under interpretation.unrecognized_tax_standard_ids — check for that block before reading an empty result as a real absence.",
+      "use_when": "Use for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values match no clauses. Check interpretation.unrecognized_tax_standard_ids before drawing conclusions from an empty result.",
       "required_scopes": [
         "agreements:read"
       ],
@@ -518,7 +1155,7 @@
       "title": "Get section",
       "use_when": "Use when you already have a section UUID and want the exact section payload.",
       "required_scopes": [
-        "agreements:read"
+        "sections:search"
       ],
       "pagination": "none",
       "read_only": true
@@ -548,7 +1185,7 @@
       "title": "List filter values",
       "use_when": "Use first when you need canonical filter values or need to translate plural catalog groups into retrieval parameter names.",
       "required_scopes": [
-        "agreements:search"
+        "sections:search"
       ],
       "pagination": "none",
       "read_only": true
@@ -697,42 +1334,47 @@
     },
     {
       "tool": "search_sections",
-      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "do_not_use_for": "Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections."
     },
     {
       "tool": "search_sections",
-      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
+      "do_not_use_for": "Do not treat a missing taxonomy hit as proof that an agreement lacks the clause: labels cover part of the agreements. Check with text_query."
+    },
+    {
+      "tool": "search_sections",
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "do_not_use_for": "Do not assume taxonomy hits are always canonical for the user concept; inspect interpretation notes, and the concept_notes section of get_server_capabilities, first."
     },
     {
       "tool": "search_sections",
-      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "do_not_use_for": "Do not treat literal text search as semantic search: use suggest_clause_families for concepts and text_query for words or phrases that should actually appear in the clause."
     },
     {
       "tool": "search_sections",
-      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "do_not_use_for": "Do not pass raw boolean-search operators, leading wildcards, or infix wildcards. Choose text_match_mode and use only a trailing * for word-prefix matching."
     },
     {
       "tool": "search_sections",
-      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "do_not_use_for": "Do not follow this tool with get_section_snippets_batch for sections it just returned; pass include_snippet=true instead and save the round-trip."
     },
     {
       "tool": "search_sections",
-      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
-      "do_not_use_for": "Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for corpus-wide total_agreement_count alongside the exact matching-section total_count."
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
+      "do_not_use_for": "Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for the corpus-wide total_agreement_count. If the distinct count times out, this field can be absent even when total_count is exact."
     },
     {
       "tool": "search_tax_clauses",
-      "use_when": "Use for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values are ignored and reported under interpretation.unrecognized_tax_standard_ids — check for that block before reading an empty result as a real absence.",
-      "do_not_use_for": "Do not pass clause-family standard_id (16-hex) here; this tool filters on the tax taxonomy (dotted tax.* ids) via tax_standard_id."
+      "use_when": "Use for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values match no clauses. Check interpretation.unrecognized_tax_standard_ids before drawing conclusions from an empty result.",
+      "do_not_use_for": "Do not pass a clause-family standard_id (ma.*) here; this tool filters on the tax taxonomy (tax.* ids) via tax_standard_id."
     },
     {
       "tool": "search_tax_clauses",
-      "use_when": "Use for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values are ignored and reported under interpretation.unrecognized_tax_standard_ids — check for that block before reading an empty result as a real absence.",
+      "use_when": "Use for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values match no clauses. Check interpretation.unrecognized_tax_standard_ids before drawing conclusions from an empty result.",
       "do_not_use_for": "Do not use this tool as a source of normalized document-level facts; it returns extracted clause text and agreement metadata."
     },
     {
@@ -743,7 +1385,7 @@
     {
       "tool": "list_agreements",
       "use_when": "Use when filters are already known and you expect to paginate deeply or export exact result sets.",
-      "do_not_use_for": "Do not reuse a cursor after changing sort_by or sort_dir; it is rejected with an agent-visible error instead of silently producing a corrupted page sequence -- restart pagination without a cursor."
+      "do_not_use_for": "Do not reuse a cursor after changing a filter, sort_by, or sort_dir. The call is refused: start again without a cursor."
     },
     {
       "tool": "list_agreements",
@@ -813,7 +1455,7 @@
     {
       "tool": "get_agreement_tax_clauses",
       "use_when": "Use for agreement-level tax clause extraction once you know the agreement UUID.",
-      "do_not_use_for": "Do not treat every returned clause as taxonomy-classified: most extracted tax-module clauses have an empty standard_ids list. Pass tax_standard_id when you want only classified clauses."
+      "do_not_use_for": "Do not read an empty result as an absence of tax clauses unless extraction_status is no_tax_clauses."
     },
     {
       "tool": "get_agreement_tax_clauses",
@@ -823,7 +1465,7 @@
     {
       "tool": "get_section_tax_clauses",
       "use_when": "Use for section-level tax clause extraction when you already have a section UUID.",
-      "do_not_use_for": "Do not treat every returned clause as taxonomy-classified: most extracted tax-module clauses have an empty standard_ids list. Pass tax_standard_id when you want only classified clauses."
+      "do_not_use_for": "Do not read an empty result as an absence of tax clauses unless extraction_status is no_tax_clauses."
     },
     {
       "tool": "list_filter_options",
@@ -891,9 +1533,9 @@
       "do_not_use_for": "Do not include user personal data, credentials, or full document texts in feedback; tool names, arguments, and short excerpts are enough."
     },
     {
+      "do_not_use_for": "Do not file one submission per minor variation of the same issue; consolidate related observations into a single report.",
       "tool": "submit_feedback",
-      "use_when": "Use whenever you notice friction, gaps, wrong or missing data, or notably good behavior while researching, and for a session-end wrap-up of observations worth keeping.",
-      "do_not_use_for": "Do not file one submission per minor variation of the same issue; consolidate related observations into a single report."
+      "use_when": "Use whenever you notice friction, gaps, wrong or missing data, or notably good behavior while researching, and for a session-end wrap-up of observations worth keeping."
     }
   ],
   "tools": [
@@ -910,14 +1552,15 @@
       ],
       "response_examples": [
         {
-          "description": "Agreement discovery result page.",
+          "description": "Response excerpt. Agreement discovery result page.",
           "content": {
             "returned_count": 1,
             "results": [
               {
                 "agreement_uuid": "a1",
                 "target": "Target A",
-                "acquirer": "Acquirer A"
+                "acquirer": "Acquirer A",
+                "pandects_url": "https://pandects.org/agreements/a1"
               }
             ]
           }
@@ -940,7 +1583,8 @@
           "page": {
             "type": "integer",
             "description": "1-based page number.",
-            "example": 1
+            "example": 1,
+            "maximum": 10000000
           },
           "page_size": {
             "type": "integer",
@@ -952,9 +1596,10 @@
             "enum": [
               "year",
               "target",
-              "acquirer"
+              "acquirer",
+              "value"
             ],
-            "description": "Sort key. One of: `year`, `target`, `acquirer`."
+            "description": "`value` sorts by transaction_price_total, with missing values last in either direction, and adds that field and deal_status to each row."
           },
           "sort_dir": {
             "type": "string",
@@ -966,10 +1611,10 @@
           },
           "query": {
             "type": "string",
-            "description": "Optional prefix search over target and acquirer names, or a 4-digit year string.",
+            "description": "Company name or 4-digit filing year. A name matches the start of any word in the target or acquirer name. Case, accents, and punctuation do not matter.",
             "example": "Slack",
             "examples": [
-              "Slack",
+              "Kroger",
               "2020"
             ]
           },
@@ -1022,13 +1667,15 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`."
           },
           "acquirer": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`."
           },
           "transaction_price_total": {
             "type": "array",
@@ -1089,67 +1736,78 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error."
           },
           "target_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "acquirer_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "target_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "acquirer_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "target_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS codes of the target's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error."
           },
           "acquirer_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS codes of the acquirer's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error."
           },
           "deal_status": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error."
           },
           "attitude": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error."
           },
           "deal_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error."
           },
           "purpose": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error."
           },
           "target_pe": {
             "type": "array",
@@ -1160,7 +1818,7 @@
                 "false"
               ]
             },
-            "description": "Boolean-like PE filter values encoded as strings.",
+            "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Both \"true\" and \"false\" exclude unknown values.",
             "examples": [
               [
                 "true"
@@ -1176,7 +1834,7 @@
                 "false"
               ]
             },
-            "description": "Boolean-like PE filter values encoded as strings.",
+            "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Both \"true\" and \"false\" exclude unknown values.",
             "examples": [
               [
                 "true"
@@ -1199,17 +1857,14 @@
           },
           "include_dump": {
             "type": "boolean",
-            "description": "When false, omit `dump_version` from the response body. The `X-Pandects-Dump-Hash` response header is always included."
+            "description": "When false, omit `dump_version` from the response body. The API still sends the `X-Pandects-Dump-Hash` header when the release manifest is available."
           },
           "standard_id": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Filter to agreements that contain at least one section tagged with any of these taxonomy standard_ids. Accepts the same ids as search_sections: opaque 16-character hex node IDs from get_clause_taxonomy or suggest_clause_families (not dotted numbers). Unrecognized IDs are ignored and reported under interpretation.unrecognized_standard_ids.",
-            "example": [
-              "4207f2e8f6698935"
-            ]
+            "description": "Taxonomy node IDs, such as `ma.termination.fee.target`. `GET /v1/agreements` answers 400 when this filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it."
           },
           "any_counsel": {
             "type": "array",
@@ -1229,13 +1884,16 @@
                 "acquirer",
                 "filing_date",
                 "url",
+                "pandects_url",
                 "verified",
+                "transaction_price_total",
+                "deal_status",
                 "section_count",
                 "target_counsel",
                 "acquirer_counsel"
               ]
             },
-            "description": "Restrict each result row to only these keys (agreement_uuid is always included regardless). Omit for the full row. Use for bulk export or corpus-scale scans to keep responses small, e.g. fields=[\"agreement_uuid\", \"url\"] to fetch EDGAR URLs for out-of-band full-text analysis.",
+            "description": "Restrict each result row to only these keys (agreement_uuid is always included regardless). Omit for the full row. Use for bulk export or corpus-scale scans to keep responses small, e.g. fields=[\"agreement_uuid\", \"url\"] to fetch EDGAR URLs for out-of-band full-text analysis. url is the SEC filing; pandects_url is the page on pandects.org to link the user to.",
             "examples": [
               [
                 "agreement_uuid",
@@ -1321,7 +1979,8 @@
                   "type": [
                     "string",
                     "null"
-                  ]
+                  ],
+                  "description": "The SEC filing on EDGAR. For the page on pandects.org, see pandects_url."
                 },
                 "verified": {
                   "type": "boolean",
@@ -1344,6 +2003,25 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "pandects_url": {
+                  "description": "Page on pandects.org for this agreement. A link to give the user. The SEC filing is a separate link.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "transaction_price_total": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "deal_status": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "additionalProperties": true,
@@ -1473,6 +2151,26 @@
               "heuristics_used",
               "notes"
             ]
+          },
+          "dump_version": {
+            "additionalProperties": false,
+            "properties": {
+              "dump_ts": {
+                "type": "string"
+              },
+              "hash": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "hash",
+              "dump_ts"
+            ],
+            "type": "object"
+          },
+          "labeled_agreement_count": {
+            "description": "With standard_id: the agreements with clause-family labels that match all the other filters. total_count divided by it says how often the clause appears.",
+            "type": "integer"
           }
         },
         "additionalProperties": true,
@@ -1497,26 +2195,28 @@
         "sections:search"
       ],
       "pagination": "page",
-      "selection_hint": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "selection_hint": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "negative_guidance": [
         "Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections.",
+        "Do not treat a missing taxonomy hit as proof that an agreement lacks the clause: labels cover part of the agreements. Check with text_query.",
         "Do not assume taxonomy hits are always canonical for the user concept; inspect interpretation notes, and the concept_notes section of get_server_capabilities, first.",
         "Do not treat literal text search as semantic search: use suggest_clause_families for concepts and text_query for words or phrases that should actually appear in the clause.",
         "Do not pass raw boolean-search operators, leading wildcards, or infix wildcards. Choose text_match_mode and use only a trailing * for word-prefix matching.",
         "Do not follow this tool with get_section_snippets_batch for sections it just returned; pass include_snippet=true instead and save the round-trip.",
-        "Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for corpus-wide total_agreement_count alongside the exact matching-section total_count."
+        "Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for the corpus-wide total_agreement_count. If the distinct count times out, this field can be absent even when total_count is exact."
       ],
       "response_examples": [
         {
-          "description": "Section search result page.",
+          "description": "Response excerpt. Section search result page.",
           "content": {
             "results": [
               {
                 "section_uuid": "00000000-0000-0000-0000-000000000001",
                 "agreement_uuid": "a1",
                 "standard_id": [
-                  "5e59453aaa9255c4"
-                ]
+                  "ma.governing_law"
+                ],
+                "pandects_url": "https://pandects.org/agreements/a1?focusSectionUuid=00000000-0000-0000-0000-000000000001"
               }
             ],
             "access": {
@@ -1544,11 +2244,7 @@
             "items": {
               "type": "integer"
             },
-            "description": "Agreement filing years to include.",
-            "example": [
-              2022,
-              2023
-            ]
+            "description": "Agreement filing years to include."
           },
           "year_min": {
             "type": [
@@ -1593,30 +2289,23 @@
             "items": {
               "type": "string"
             },
-            "description": "Exact target company names to include.",
-            "example": [
-              "Slack Technologies, Inc."
-            ]
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`."
           },
           "acquirer": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Exact acquirer company names to include.",
-            "example": [
-              "salesforce.com, inc."
-            ]
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`."
           },
           "standard_id": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Clause type taxonomy standard IDs (Clause Type in the Search UI). These are opaque 16-character hex node IDs obtained from get_clause_taxonomy or suggest_clause_families — not dotted numbers. Parent IDs expand to include descendant taxonomy nodes. Unrecognized IDs are ignored and reported under interpretation.unrecognized_standard_ids.",
+            "description": "Clause type taxonomy standard IDs (Clause Type in the Search UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy and suggest_clause_families return the same IDs), such as `ma.governing_law`. Parent IDs expand to include descendant taxonomy nodes. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. An unrecognized ID matches nothing. The REST response does not report it; the MCP tools list it under interpretation.unrecognized_standard_ids.",
             "example": [
-              "4207f2e8f6698935",
-              "fe2f63338a1eaf30"
+              "ma.termination.fee.target"
             ]
           },
           "transaction_price_total": {
@@ -1678,67 +2367,78 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error."
           },
           "target_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "acquirer_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "target_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "acquirer_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "target_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS codes of the target's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error."
           },
           "acquirer_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS codes of the acquirer's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error."
           },
           "deal_status": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error."
           },
           "attitude": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error."
           },
           "deal_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error."
           },
           "purpose": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error."
           },
           "target_pe": {
             "type": "array",
@@ -1749,7 +2449,7 @@
                 "false"
               ]
             },
-            "description": "Boolean-like PE filter values encoded as strings.",
+            "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Both \"true\" and \"false\" exclude unknown values.",
             "examples": [
               [
                 "true"
@@ -1765,7 +2465,7 @@
                 "false"
               ]
             },
-            "description": "Boolean-like PE filter values encoded as strings.",
+            "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Both \"true\" and \"false\" exclude unknown values.",
             "examples": [
               [
                 "true"
@@ -1830,15 +2530,15 @@
               "null"
             ],
             "description": "Filter to one section UUID.",
-            "example": "5e59453aaa9255c4"
+            "example": "062c57c1-f2aa-59d8-9e67-10211ffac76b"
           },
           "text_query": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Case-insensitive literal section-text query (maximum 256 characters and 24 terms). Append `*` only to the end of a word for prefix matching; at most four prefix terms are allowed and each prefix stem must contain at least three characters. Boolean punctuation is treated as a separator.",
-            "example": "material adverse effect",
+            "description": "Literal section-text query that ignores case, accents, and quote style (maximum 256 characters and 24 terms). It searches the body of a section, not its heading. It matches whole words: `pandemic*` also finds \"pandemics\". Append `*` only to the end of a word; at most four prefix terms are allowed and each prefix stem must contain at least three characters. Boolean punctuation is treated as a separator.",
+            "example": "termination fee",
             "maxLength": 256,
             "examples": [
               "reasonable best efforts",
@@ -1861,7 +2561,7 @@
               "auto",
               "exact"
             ],
-            "description": "Count strategy for pagination planning. Use `exact` when planning depends on a guaranteed total count.",
+            "description": "Use `exact` to request a full count. If it times out, check count_metadata before planning pages.",
             "example": "auto",
             "examples": [
               "auto",
@@ -1888,7 +2588,8 @@
           "page": {
             "type": "integer",
             "description": "1-based page number.",
-            "example": 1
+            "example": 1,
+            "maximum": 10000000
           },
           "page_size": {
             "type": "integer",
@@ -1897,7 +2598,7 @@
           },
           "include_dump": {
             "type": "boolean",
-            "description": "When false, omit `dump_version` from the response body. The `X-Pandects-Dump-Hash` response header is always included."
+            "description": "When false, omit `dump_version` from the response body. The API still sends the `X-Pandects-Dump-Hash` header when the release manifest is available."
           },
           "include_xml": {
             "type": "boolean",
@@ -1912,7 +2613,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Terms used to centre each snippet, as in get_section_snippet. Only applies when include_snippet is true."
+            "description": "Terms to center each snippet on, as in get_section_snippet. Without them, a snippet centers on text_query, or with standard_id alone on the words that the label rests on. Only applies when include_snippet is true."
           },
           "snippet_max_chars": {
             "type": "integer",
@@ -2054,6 +2755,13 @@
                 },
                 "monetary_values_truncated": {
                   "type": "boolean"
+                },
+                "pandects_url": {
+                  "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "additionalProperties": true,
@@ -2218,6 +2926,22 @@
               "heuristics_used",
               "notes"
             ]
+          },
+          "dump_version": {
+            "additionalProperties": false,
+            "properties": {
+              "dump_ts": {
+                "type": "string"
+              },
+              "hash": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "hash",
+              "dump_ts"
+            ],
+            "type": "object"
           }
         },
         "additionalProperties": true,
@@ -2242,20 +2966,20 @@
         "agreements:read"
       ],
       "pagination": "page",
-      "selection_hint": "Use for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values are ignored and reported under interpretation.unrecognized_tax_standard_ids — check for that block before reading an empty result as a real absence.",
+      "selection_hint": "Use for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values match no clauses. Check interpretation.unrecognized_tax_standard_ids before drawing conclusions from an empty result.",
       "negative_guidance": [
-        "Do not pass clause-family standard_id (16-hex) here; this tool filters on the tax taxonomy (dotted tax.* ids) via tax_standard_id.",
+        "Do not pass a clause-family standard_id (ma.*) here; this tool filters on the tax taxonomy (tax.* ids) via tax_standard_id.",
         "Do not use this tool as a source of normalized document-level facts; it returns extracted clause text and agreement metadata."
       ],
       "response_examples": [
         {
-          "description": "Tax clause search result page.",
+          "description": "Response excerpt. Tax clause search result page.",
           "content": {
             "results": [
               {
                 "clause_uuid": "clause-a1-1",
                 "tax_standard_ids": [
-                  "tax.3.1.1"
+                  "tax.transfer.allocation"
                 ],
                 "clause_text": "Parent shall bear all transfer taxes.",
                 "target": "Target A",
@@ -2294,24 +3018,29 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`."
           },
           "acquirer": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`."
           },
           "tax_standard_id": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Tax-clause taxonomy standard IDs (dotted `tax.*` ids from get_tax_clause_taxonomy or suggest_clause_families with taxonomy='tax_clauses'). Parent ids expand to include their descendant tax nodes.",
+            "description": "Tax-clause taxonomy standard IDs (`tax.*` ids from get_tax_clause_taxonomy or suggest_clause_families with taxonomy='tax_clauses'). Parent ids expand to include their descendant tax nodes.",
             "examples": [
               [
-                "tax.1.1.1"
+                "tax.treatment.reorganization"
               ]
+            ],
+            "example": [
+              "tax.transfer.allocation"
             ]
           },
           "transaction_price_total": {
@@ -2373,67 +3102,78 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error."
           },
           "target_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "acquirer_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "target_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "acquirer_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "target_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS codes of the target's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error."
           },
           "acquirer_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS codes of the acquirer's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error."
           },
           "deal_status": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error."
           },
           "attitude": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error."
           },
           "deal_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error."
           },
           "purpose": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error."
           },
           "target_pe": {
             "type": "array",
@@ -2444,7 +3184,7 @@
                 "false"
               ]
             },
-            "description": "Boolean-like PE filter values encoded as strings.",
+            "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Both \"true\" and \"false\" exclude unknown values.",
             "examples": [
               [
                 "true"
@@ -2460,7 +3200,7 @@
                 "false"
               ]
             },
-            "description": "Boolean-like PE filter values encoded as strings.",
+            "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Both \"true\" and \"false\" exclude unknown values.",
             "examples": [
               [
                 "true"
@@ -2485,11 +3225,15 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Filter to one tax clause UUID."
           },
           "include_rep_warranty": {
-            "type": "boolean",
-            "description": "Include clauses found inside representations & warranties articles. Defaults to false so that operative drafting precedents are surfaced first."
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Include clauses found inside representations & warranties. When omitted, they are left out, unless `tax_standard_id` names the tax representations branch (`tax.nav.reps`) or a type below it. An explicit value always applies."
           },
           "count_mode": {
             "type": "string",
@@ -2497,7 +3241,7 @@
               "auto",
               "exact"
             ],
-            "description": "Count strategy for pagination planning. Use `exact` when planning depends on a guaranteed total count.",
+            "description": "Use `exact` to request a full count. If it times out, check count_metadata before planning pages.",
             "examples": [
               "auto",
               "exact"
@@ -2519,7 +3263,9 @@
             ]
           },
           "page": {
-            "type": "integer"
+            "type": "integer",
+            "maximum": 10000000,
+            "description": "1-based page number."
           },
           "page_size": {
             "type": "integer",
@@ -2670,6 +3416,13 @@
                     "string",
                     "null"
                   ]
+                },
+                "pandects_url": {
+                  "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "additionalProperties": true,
@@ -2756,7 +3509,6 @@
             },
             "additionalProperties": false,
             "required": [
-              "unrecognized_tax_standard_ids",
               "notes"
             ]
           }
@@ -2785,12 +3537,12 @@
       "selection_hint": "Use when filters are already known and you expect to paginate deeply or export exact result sets.",
       "negative_guidance": [
         "Do not use this tool for free-text exploration; prefer search_agreements when you are still discovering names or years.",
-        "Do not reuse a cursor after changing sort_by or sort_dir; it is rejected with an agent-visible error instead of silently producing a corrupted page sequence -- restart pagination without a cursor.",
+        "Do not reuse a cursor after changing a filter, sort_by, or sort_dir. The call is refused: start again without a cursor.",
         "Do not pull full agreement text through this tool at corpus scale; project fields=[\"agreement_uuid\", \"url\", ...] and fetch bodies from the returned EDGAR url out-of-band."
       ],
       "response_examples": [
         {
-          "description": "Cursor-based agreement page.",
+          "description": "Response excerpt. Cursor-based agreement page.",
           "content": {
             "returned_count": 1,
             "has_next": false,
@@ -2885,13 +3637,15 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`."
           },
           "acquirer": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`."
           },
           "transaction_price_total": {
             "type": "array",
@@ -2952,67 +3706,78 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error."
           },
           "target_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "acquirer_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "target_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "acquirer_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "target_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS codes of the target's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error."
           },
           "acquirer_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS codes of the acquirer's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error."
           },
           "deal_status": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error."
           },
           "attitude": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error."
           },
           "deal_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error."
           },
           "purpose": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error."
           },
           "target_pe": {
             "type": "array",
@@ -3023,7 +3788,7 @@
                 "false"
               ]
             },
-            "description": "Boolean-like PE filter values encoded as strings.",
+            "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Both \"true\" and \"false\" exclude unknown values.",
             "examples": [
               [
                 "true"
@@ -3039,7 +3804,7 @@
                 "false"
               ]
             },
-            "description": "Boolean-like PE filter values encoded as strings.",
+            "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Both \"true\" and \"false\" exclude unknown values.",
             "examples": [
               [
                 "true"
@@ -3062,17 +3827,14 @@
           },
           "include_dump": {
             "type": "boolean",
-            "description": "When false, omit `dump_version` from the response body. The `X-Pandects-Dump-Hash` response header is always included."
+            "description": "When false, omit `dump_version` from the response body. The API still sends the `X-Pandects-Dump-Hash` header when the release manifest is available."
           },
           "standard_id": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Filter to agreements that contain at least one section tagged with any of these taxonomy standard_ids. Accepts the same ids as search_sections: opaque 16-character hex node IDs from get_clause_taxonomy or suggest_clause_families (not dotted numbers). Unrecognized IDs are ignored and reported under interpretation.unrecognized_standard_ids.",
-            "example": [
-              "4207f2e8f6698935"
-            ]
+            "description": "Taxonomy node IDs, such as `ma.termination.fee.target`. `GET /v1/agreements` answers 400 when this filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it."
           },
           "any_counsel": {
             "type": "array",
@@ -3118,12 +3880,13 @@
                 "target_pe",
                 "acquirer_pe",
                 "url",
+                "pandects_url",
                 "section_count",
                 "target_counsel",
                 "acquirer_counsel"
               ]
             },
-            "description": "Restrict each result row to only these keys (agreement_uuid is always included regardless). Omit for the full row. Use for bulk export or corpus-scale scans to keep responses small, e.g. fields=[\"agreement_uuid\", \"url\"] to fetch EDGAR URLs for out-of-band full-text analysis.",
+            "description": "Restrict each result row to only these keys (agreement_uuid is always included regardless). Omit for the full row. Use for bulk export or corpus-scale scans to keep responses small, e.g. fields=[\"agreement_uuid\", \"url\"] to fetch EDGAR URLs for out-of-band full-text analysis. url is the SEC filing; pandects_url is the page on pandects.org to link the user to.",
             "examples": [
               [
                 "agreement_uuid",
@@ -3336,19 +4099,22 @@
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown."
                 },
                 "acquirer_pe": {
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown."
                 },
                 "url": {
                   "type": [
                     "string",
                     "null"
-                  ]
+                  ],
+                  "description": "The SEC filing on EDGAR. For the page on pandects.org, see pandects_url."
                 },
                 "section_count": {
                   "type": [
@@ -3367,6 +4133,13 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "pandects_url": {
+                  "description": "Page on pandects.org for this agreement. A link to give the user. The SEC filing is a separate link.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "additionalProperties": true,
@@ -3427,9 +4200,24 @@
             },
             "additionalProperties": false,
             "required": [
-              "unrecognized_standard_ids",
               "notes"
             ]
+          },
+          "dump_version": {
+            "additionalProperties": false,
+            "properties": {
+              "dump_ts": {
+                "type": "string"
+              },
+              "hash": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "hash",
+              "dump_ts"
+            ],
+            "type": "object"
           }
         },
         "additionalProperties": true,
@@ -3455,7 +4243,7 @@
       ],
       "response_examples": [
         {
-          "description": "Section listing for an agreement.",
+          "description": "Response excerpt. Section listing for an agreement.",
           "content": {
             "agreement_uuid": "a1",
             "returned_count": 2,
@@ -3495,7 +4283,8 @@
             "description": "When false, omit standard_id from each section entry to reduce response size. Default true."
           },
           "page": {
-            "type": "integer"
+            "type": "integer",
+            "maximum": 10000000
           },
           "page_size": {
             "type": "integer"
@@ -3628,6 +4417,34 @@
           },
           "returned_count": {
             "type": "integer"
+          },
+          "pandects_url": {
+            "description": "Page on pandects.org for this agreement. To link to one of the sections below, append ?focusSectionUuid=<section_uuid>.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "interpretation": {
+            "additionalProperties": false,
+            "properties": {
+              "notes": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "unrecognized_standard_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "notes"
+            ],
+            "type": "object"
           }
         },
         "additionalProperties": true,
@@ -3660,7 +4477,7 @@
       ],
       "response_examples": [
         {
-          "description": "Batch section listing.",
+          "description": "Response excerpt. Batch section listing.",
           "content": {
             "returned_agreement_count": 2,
             "total_section_count": 80,
@@ -3693,7 +4510,9 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "maxItems": 20,
+            "minItems": 1
           },
           "standard_id": {
             "type": "array",
@@ -3726,7 +4545,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000,
-            "description": "Maximum sections returned per agreement (1-1000, default 200). Agreements run up to 530 sections, so 20 of them uncapped is several thousand rows in one response. `sections_truncated` and `matched_section_count` report when the cap bit; use list_agreement_sections to page through a single long agreement."
+            "description": "Maximum sections returned per agreement (1-1000, default 200). An agreement can have several hundred sections, so 20 of them uncapped is several thousand rows in one response. `sections_truncated` and `matched_section_count` report when the cap bit; use list_agreement_sections to page through a single long agreement."
           }
         },
         "additionalProperties": false,
@@ -3817,6 +4636,13 @@
                 },
                 "sections_truncated": {
                   "type": "boolean"
+                },
+                "pandects_url": {
+                  "description": "Page on pandects.org for this agreement. To link to one of the sections below, append ?focusSectionUuid=<section_uuid>.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "additionalProperties": true,
@@ -3856,11 +4682,16 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "unrecognized_standard_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               }
             },
             "additionalProperties": false,
             "required": [
-              "unresolved_agreement_uuids",
               "notes"
             ]
           }
@@ -3888,7 +4719,7 @@
       ],
       "response_examples": [
         {
-          "description": "Metadata-only response (default).",
+          "description": "Response excerpt. Metadata-only response (default).",
           "content": {
             "target": "Target A",
             "acquirer": "Acquirer A",
@@ -3896,7 +4727,7 @@
           }
         },
         {
-          "description": "Redacted agreement response with include_xml=true and no fulltext scope.",
+          "description": "Response excerpt. Redacted agreement response with include_xml=true and no fulltext scope.",
           "content": {
             "target": "Target A",
             "acquirer": "Acquirer A",
@@ -3906,7 +4737,7 @@
           }
         },
         {
-          "description": "Full agreement response with include_xml=true and fulltext scope.",
+          "description": "Response excerpt. Full agreement response with include_xml=true and fulltext scope.",
           "content": {
             "target": "Target A",
             "acquirer": "Acquirer A",
@@ -3934,7 +4765,7 @@
               "null"
             ],
             "description": "Optional section UUID used when redacting anonymous responses to keep a focused neighborhood visible.",
-            "example": "5e59453aaa9255c4"
+            "example": "062c57c1-f2aa-59d8-9e67-10211ffac76b"
           },
           "neighbor_sections": {
             "type": "integer",
@@ -3947,6 +4778,10 @@
           "include_xml": {
             "type": "boolean",
             "description": "When true, include the agreement XML (redacted to headings/structure unless the caller holds the agreements:read_fulltext scope). Defaults to false: metadata only, which keeps the response small. focus_section_uuid and neighbor_sections only take effect when include_xml is true and the response is redacted."
+          },
+          "include_sources": {
+            "description": "When true, also return `sources`, the citations stored for the deal details (link, publication date, location, and supporting text), and `uncited_fields`, the deal details that have a value but no source. Defaults to false.",
+            "type": "boolean"
           }
         },
         "additionalProperties": false,
@@ -4132,19 +4967,22 @@
             "type": [
               "integer",
               "null"
-            ]
+            ],
+            "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown."
           },
           "acquirer_pe": {
             "type": [
               "integer",
               "null"
-            ]
+            ],
+            "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown."
           },
           "url": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The SEC filing on EDGAR. For the page on pandects.org, see pandects_url."
           },
           "xml_included": {
             "type": "boolean"
@@ -4157,6 +4995,82 @@
           },
           "is_redacted": {
             "type": "boolean"
+          },
+          "acquirer_counsel": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "target_counsel": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pandects_url": {
+            "description": "Page on pandects.org for this agreement. A link to give the user. The SEC filing is a separate link.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sources": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "description": "Name of the response field that the source is about. That field can be null even when it has a source."
+                },
+                "locator": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "model": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "AI model that recorded the source. Null when it was not recorded."
+                },
+                "published_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "quote": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Supporting text, as recorded. It can be shortened or paraphrased, or be a comment, so check it against the link before you quote it."
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "field",
+                "url",
+                "published_at",
+                "locator",
+                "quote",
+                "model"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "uncited_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "description": "Deal details that have a value but no source. deal_type is usually here, and transaction_price_total can be here when its parts have sources."
           }
         },
         "additionalProperties": true,
@@ -4183,7 +5097,7 @@
       ],
       "response_examples": [
         {
-          "description": "Batch agreement metadata result.",
+          "description": "Response excerpt. Batch agreement metadata result.",
           "content": {
             "returned_count": 2,
             "results": [
@@ -4217,7 +5131,9 @@
             "items": {
               "type": "string"
             },
-            "description": "Known agreement UUIDs to fetch metadata for (1-25 per call)."
+            "description": "Known agreement UUIDs to fetch metadata for (1-25 per call).",
+            "maxItems": 25,
+            "minItems": 1
           }
         },
         "additionalProperties": false,
@@ -4408,19 +5324,22 @@
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown."
                 },
                 "acquirer_pe": {
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown."
                 },
                 "url": {
                   "type": [
                     "string",
                     "null"
-                  ]
+                  ],
+                  "description": "The SEC filing on EDGAR. For the page on pandects.org, see pandects_url."
                 },
                 "target_counsel": {
                   "type": "array",
@@ -4433,6 +5352,13 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "pandects_url": {
+                  "description": "Page on pandects.org for this agreement. A link to give the user. The SEC filing is a separate link.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "additionalProperties": true,
@@ -4485,20 +5411,21 @@
     {
       "name": "get_section",
       "required_scopes": [
-        "agreements:read"
+        "sections:search"
       ],
       "pagination": "none",
       "selection_hint": "Use when you already have a section UUID and want the exact section payload.",
       "negative_guidance": [],
       "response_examples": [
         {
-          "description": "Exact section payload.",
+          "description": "Response excerpt. Exact section payload.",
           "content": {
             "section_uuid": "00000000-0000-0000-0000-000000000001",
             "agreement_uuid": "a1",
             "standard_id": [
-              "5e59453aaa9255c4"
-            ]
+              "ma.governing_law"
+            ],
+            "pandects_url": "https://pandects.org/agreements/a1?focusSectionUuid=00000000-0000-0000-0000-000000000001"
           }
         }
       ],
@@ -4558,6 +5485,13 @@
               "string",
               "null"
             ]
+          },
+          "pandects_url": {
+            "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": true,
@@ -4575,22 +5509,22 @@
       "pagination": "page",
       "selection_hint": "Use for agreement-level tax clause extraction once you know the agreement UUID.",
       "negative_guidance": [
-        "Do not treat every returned clause as taxonomy-classified: most extracted tax-module clauses have an empty standard_ids list. Pass tax_standard_id when you want only classified clauses.",
+        "Do not read an empty result as an absence of tax clauses unless extraction_status is no_tax_clauses.",
         "Do not page through this tool to survey tax structure across many agreements; use search_tax_clauses, which filters the whole corpus in one call."
       ],
       "response_examples": [
         {
-          "description": "Agreement tax clause list.",
+          "description": "Response excerpt. Agreement tax clause list.",
           "content": {
             "agreement_uuid": "a1",
-            "returned_count": 2,
+            "returned_count": 1,
             "extraction_status": "found",
             "extraction_note": "Tax-module clauses were extracted here.",
             "clauses": [
               {
                 "clause_uuid": "clause-a1-1",
                 "standard_ids": [
-                  "tax_transfer"
+                  "tax.transfer.allocation"
                 ]
               }
             ]
@@ -4606,7 +5540,7 @@
       "limits": {
         "mode": "page",
         "default_page_size": 25,
-        "max_page_size": 100
+        "max_page_size": 200
       },
       "input_schema": {
         "type": "object",
@@ -4619,11 +5553,12 @@
             "items": {
               "type": "string"
             },
-            "description": "Tax clause taxonomy standard IDs (dotted tax.* ids from get_tax_clause_taxonomy or suggest_clause_families with taxonomy='tax_clauses'). Parent IDs expand to descendants. Omit to return every extracted tax-module clause, most of which carry no taxonomy assignment."
+            "description": "Tax clause taxonomy standard IDs (tax.* ids from get_tax_clause_taxonomy or suggest_clause_families with taxonomy='tax_clauses'). Parent IDs expand to descendants. Omit to return every extracted tax-module clause."
           },
           "page": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "maximum": 10000000
           },
           "page_size": {
             "type": "integer",
@@ -4742,6 +5677,13 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "pandects_url": {
+                  "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "additionalProperties": false,
@@ -4813,21 +5755,21 @@
       "pagination": "page",
       "selection_hint": "Use for section-level tax clause extraction when you already have a section UUID.",
       "negative_guidance": [
-        "Do not treat every returned clause as taxonomy-classified: most extracted tax-module clauses have an empty standard_ids list. Pass tax_standard_id when you want only classified clauses."
+        "Do not read an empty result as an absence of tax clauses unless extraction_status is no_tax_clauses."
       ],
       "response_examples": [
         {
-          "description": "Section tax clause list.",
+          "description": "Response excerpt. Section tax clause list.",
           "content": {
             "section_uuid": "00000000-0000-0000-0000-000000000001",
-            "returned_count": 2,
+            "returned_count": 1,
             "extraction_status": "found",
             "extraction_note": "Tax-module clauses were extracted here.",
             "clauses": [
               {
                 "clause_uuid": "clause-a1-1",
                 "standard_ids": [
-                  "tax_transfer"
+                  "tax.transfer.allocation"
                 ]
               }
             ]
@@ -4843,7 +5785,7 @@
       "limits": {
         "mode": "page",
         "default_page_size": 25,
-        "max_page_size": 100
+        "max_page_size": 200
       },
       "input_schema": {
         "type": "object",
@@ -4856,11 +5798,12 @@
             "items": {
               "type": "string"
             },
-            "description": "Tax clause taxonomy standard IDs (dotted tax.* ids from get_tax_clause_taxonomy or suggest_clause_families with taxonomy='tax_clauses'). Parent IDs expand to descendants. Omit to return every extracted tax-module clause, most of which carry no taxonomy assignment."
+            "description": "Tax clause taxonomy standard IDs (tax.* ids from get_tax_clause_taxonomy or suggest_clause_families with taxonomy='tax_clauses'). Parent IDs expand to descendants. Omit to return every extracted tax-module clause."
           },
           "page": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "maximum": 10000000
           },
           "page_size": {
             "type": "integer",
@@ -4979,6 +5922,13 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "pandects_url": {
+                  "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "additionalProperties": false,
@@ -5045,7 +5995,7 @@
     {
       "name": "list_filter_options",
       "required_scopes": [
-        "agreements:search"
+        "sections:search"
       ],
       "pagination": "none",
       "selection_hint": "Use first when you need canonical filter values or need to translate plural catalog groups into retrieval parameter names.",
@@ -5054,7 +6004,7 @@
       ],
       "response_examples": [
         {
-          "description": "Filter catalog response with mapping metadata.",
+          "description": "Response excerpt. Filter catalog response with mapping metadata.",
           "content": {
             "fields": [
               "target_counsels"
@@ -5107,7 +6057,8 @@
                 "target_pes",
                 "acquirer_pes"
               ]
-            }
+            },
+            "description": "Groups to return. Omit for every group except the long name lists (targets, acquirers, target_counsels, acquirer_counsels), which you request by name."
           }
         },
         "additionalProperties": false
@@ -5334,6 +6285,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "omitted_fields": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Name lists that a call without fields leaves out, with the number of values in each.",
+            "type": "object"
           }
         },
         "additionalProperties": false,
@@ -5357,28 +6315,28 @@
       ],
       "response_examples": [
         {
-          "description": "Ranked taxonomy suggestions for a concept.",
+          "description": "Response excerpt. Ranked taxonomy suggestions for a concept.",
           "content": {
             "concept": "MAE carveouts",
             "taxonomy": "clauses",
             "returned_count": 1,
-            "coverage": "proxy",
-            "coverage_note": "No exact node exists, but a reasonable proxy is available. Confirm the returned clause text matches your concept before relying on the filter.",
+            "coverage": "canonical",
+            "coverage_note": "A close canonical taxonomy node exists for this concept; the top match is a direct fit.",
             "matches": [
               {
-                "standard_id": "2.1",
-                "label": "Material Adverse Effect",
+                "standard_id": "ma.mae.carveout",
+                "label": "MAE Carve-Out",
                 "path": [
-                  "Definitions",
-                  "Material Adverse Effect"
+                  "Definitions and Interpretation",
+                  "Key Defined Terms",
+                  "MAE Carve-Out"
                 ],
-                "score": 0.93,
+                "score": 1.0,
                 "matched_terms": [
-                  "MAE",
-                  "disproportionate effects"
+                  "mae carveouts"
                 ],
-                "fit": "proxy",
-                "scope_note": "This taxonomy node is a reasonable proxy and may be broader or narrower than the requested concept.",
+                "fit": "canonical",
+                "scope_note": "This taxonomy node is a close canonical match for the concept.",
                 "confidence": "high",
                 "reason": "Matched concept tokens and clause-family synonyms."
               }
@@ -5408,7 +6366,7 @@
               "clauses",
               "tax_clauses"
             ],
-            "description": "`clauses` (default) returns 16-hex standard_id nodes for search_sections; `tax_clauses` returns dotted tax.* ids for search_tax_clauses."
+            "description": "`clauses` (default) returns ma.* standard_id nodes for search_sections; `tax_clauses` returns tax.* ids for search_tax_clauses."
           },
           "top_k": {
             "type": "integer",
@@ -5547,12 +6505,12 @@
       ],
       "response_examples": [
         {
-          "description": "Focused section snippet.",
+          "description": "Response excerpt. Focused section snippet.",
           "content": {
             "agreement_uuid": "a1",
             "section_uuid": "00000000-0000-0000-0000-000000000001",
             "standard_id": [
-              "1314b4b7cda311c9"
+              "ma.mae.definition"
             ],
             "article_title": "ARTICLE I",
             "section_title": "Material Adverse Effect",
@@ -5646,6 +6604,13 @@
           },
           "monetary_values_truncated": {
             "type": "boolean"
+          },
+          "pandects_url": {
+            "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
@@ -5675,7 +6640,7 @@
       ],
       "response_examples": [
         {
-          "description": "Batch snippet result.",
+          "description": "Response excerpt. Batch snippet result.",
           "content": {
             "returned_count": 2,
             "results": [
@@ -5706,7 +6671,9 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "maxItems": 20,
+            "minItems": 1
           },
           "focus_terms": {
             "type": "array",
@@ -5780,6 +6747,13 @@
                 },
                 "monetary_values_truncated": {
                   "type": "boolean"
+                },
+                "pandects_url": {
+                  "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "additionalProperties": false,
@@ -5849,7 +6823,7 @@
       ],
       "response_examples": [
         {
-          "description": "Batch full-section result.",
+          "description": "Response excerpt. Batch full-section result.",
           "content": {
             "returned_count": 2,
             "results": [
@@ -5885,7 +6859,9 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "maxItems": 10,
+            "minItems": 1
           },
           "max_xml_chars": {
             "type": [
@@ -5983,6 +6959,13 @@
                 },
                 "monetary_values_truncated": {
                   "type": "boolean"
+                },
+                "pandects_url": {
+                  "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "additionalProperties": false,
@@ -6043,7 +7026,7 @@
       "negative_guidance": [],
       "response_examples": [
         {
-          "description": "Metrics snapshot with one recorded tool.",
+          "description": "Response excerpt. Metrics snapshot with one recorded tool.",
           "content": {
             "latency_bucket_bounds_ms": [
               50,
@@ -6152,7 +7135,7 @@
       ],
       "response_examples": [
         {
-          "description": "Capabilities payload with default sections.",
+          "description": "Response excerpt. Capabilities payload with default sections.",
           "content": {
             "server": {
               "name": "pandects-mcp",
@@ -6332,6 +7315,15 @@
               },
               "note": {
                 "type": "string"
+              },
+              "latest_changes": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
               }
             },
             "additionalProperties": false,
@@ -6339,6 +7331,7 @@
               "latest_version",
               "latest_released",
               "breaking_changes_in_latest",
+              "latest_changes",
               "url",
               "api_route",
               "note"
@@ -6373,12 +7366,26 @@
                         "derived_from_text",
                         "not_represented"
                       ]
+                    },
+                    "accepted_by_tools": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "returned_by_tools": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
                     }
                   },
                   "additionalProperties": false,
                   "required": [
                     "name",
                     "applies_to_tools",
+                    "accepted_by_tools",
+                    "returned_by_tools",
                     "source_table_or_surface",
                     "representation"
                   ]
@@ -6410,12 +7417,26 @@
                         "derived_from_text",
                         "not_represented"
                       ]
+                    },
+                    "accepted_by_tools": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "returned_by_tools": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
                     }
                   },
                   "additionalProperties": false,
                   "required": [
                     "name",
                     "applies_to_tools",
+                    "accepted_by_tools",
+                    "returned_by_tools",
                     "source_table_or_surface",
                     "representation"
                   ]
@@ -6447,12 +7468,26 @@
                         "derived_from_text",
                         "not_represented"
                       ]
+                    },
+                    "accepted_by_tools": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "returned_by_tools": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
                     }
                   },
                   "additionalProperties": false,
                   "required": [
                     "name",
                     "applies_to_tools",
+                    "accepted_by_tools",
+                    "returned_by_tools",
                     "source_table_or_surface",
                     "representation"
                   ]
@@ -6794,11 +7829,11 @@
       "negative_guidance": [],
       "response_examples": [
         {
-          "description": "Clause taxonomy tree.",
+          "description": "Response excerpt. Clause taxonomy tree.",
           "content": {
-            "Deal Protection": {
-              "id": "1",
-              "children": {}
+            "Termination": {
+              "children": {},
+              "id": "ma.nav.termination"
             }
           }
         }
@@ -6875,11 +7910,11 @@
       "negative_guidance": [],
       "response_examples": [
         {
-          "description": "Tax clause taxonomy tree.",
+          "description": "Response excerpt. Tax clause taxonomy tree.",
           "content": {
-            "Tax": {
-              "id": "tax",
-              "children": {}
+            "Tax Representations": {
+              "children": {},
+              "id": "tax.nav.reps"
             }
           }
         }
@@ -6956,7 +7991,7 @@
       "negative_guidance": [],
       "response_examples": [
         {
-          "description": "Filtered result for query='Kirkland'.",
+          "description": "Response excerpt. Filtered result for query='Kirkland'.",
           "content": {
             "counsel": [
               {
@@ -6981,11 +8016,12 @@
         "properties": {
           "query": {
             "type": "string",
-            "description": "Case-insensitive substring filter on canonical_name. Omit to return all entries."
+            "description": "Part of the firm name. Punctuation, accents, and endings such as LLP do not matter. Omit to return all entries."
           },
           "limit": {
             "type": "integer",
-            "description": "Maximum number of entries to return. Omit for no limit."
+            "description": "Maximum number of entries to return. Omit for no limit.",
+            "maximum": 10000000
           }
         },
         "additionalProperties": false
@@ -7011,6 +8047,21 @@
                 "canonical_name"
               ]
             }
+          },
+          "interpretation": {
+            "additionalProperties": false,
+            "properties": {
+              "notes": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "notes"
+            ],
+            "type": "object"
           }
         },
         "additionalProperties": false,
@@ -7029,7 +8080,7 @@
       "negative_guidance": [],
       "response_examples": [
         {
-          "description": "NAICS sector catalog.",
+          "description": "Response excerpt. NAICS sector catalog.",
           "content": {
             "sectors": [
               {
@@ -7125,11 +8176,13 @@
       "negative_guidance": [],
       "response_examples": [
         {
-          "description": "Corpus count summary.",
+          "description": "Response excerpt. Corpus count summary.",
           "content": {
-            "agreements": 9902,
-            "sections": 967121,
-            "pages": 943587
+            "agreements": 12332,
+            "sections": 1210993,
+            "pages": 1125912,
+            "agreements_with_clause_labels": 4648,
+            "agreements_with_tax_clause_labels": 4644
           }
         }
       ],
@@ -7158,11 +8211,19 @@
           },
           "pages": {
             "type": "integer"
+          },
+          "agreements_with_clause_labels": {
+            "type": "integer"
+          },
+          "agreements_with_tax_clause_labels": {
+            "type": "integer"
           }
         },
         "additionalProperties": false,
         "required": [
           "agreements",
+          "agreements_with_clause_labels",
+          "agreements_with_tax_clause_labels",
           "sections",
           "pages"
         ]
@@ -7178,7 +8239,7 @@
       "negative_guidance": [],
       "response_examples": [
         {
-          "description": "Aggregated trend payload.",
+          "description": "Response excerpt. Aggregated trend payload.",
           "content": {
             "ownership": {
               "mix_by_year": [
@@ -7222,7 +8283,7 @@
                 "naics_catalog"
               ]
             },
-            "description": "Subset of trend sections to return. Valid values: ownership, target_industries, pairings, naics_catalog. Defaults to [ownership, target_industries]. pairings (every industry-by-industry cell) and naics_catalog (the full NAICS hierarchy) are large; request them explicitly, or call get_naics_catalog for the catalog."
+            "description": "Trend sections to return: ownership (the default), target_industries, pairings (every industry-by-industry cell), and naics_catalog (the full NAICS hierarchy, as in get_naics_catalog). target_industries and pairings have over a thousand rows of 100 to 200 characters each. Narrow target_industries with year_min and year_max."
           },
           "year_min": {
             "type": [
@@ -7555,6 +8616,13 @@
             "required": [
               "naics"
             ]
+          },
+          "omitted_sections": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Sections that a call without sections leaves out, with the number of rows in each.",
+            "type": "object"
           }
         },
         "additionalProperties": false,
@@ -7577,10 +8645,10 @@
       ],
       "response_examples": [
         {
-          "description": "Acknowledgment with the stored feedback id.",
+          "description": "Response excerpt. Acknowledgment with the stored feedback id.",
           "content": {
             "feedback_id": "0d9c1f7e-0000-0000-0000-000000000000",
-            "recorded_at": "2026-08-04T12:00:00",
+            "recorded_at": "2026-08-04T12:00:00Z",
             "category": "missing_capability",
             "message": "Feedback recorded — thank you. Keep filing observations as you hit them; a short wrap-up submission at the end of a session is also welcome."
           }
@@ -7656,7 +8724,7 @@
                 "tool": "search_sections",
                 "arguments": {
                   "standard_id": [
-                    "1a7aeab47932d0d4"
+                    "ma.nav.deal_protection.no_shop"
                   ]
                 }
               }
@@ -7708,7 +8776,7 @@
     {
       "name": "discover agreements by counsel",
       "steps": [
-        "list_filter_options",
+        "get_counsel_catalog",
         "search_agreements",
         "get_agreement"
       ]

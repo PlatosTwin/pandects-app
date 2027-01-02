@@ -16,13 +16,13 @@
     border-bottom: 0;
     border-left: 0;
     box-shadow: none;
-    background-color: var(--docs-sidebar-bg);
+    background-color: var(--brand-sidebar-bg);
     line-height: 0;
   }
 
   .collapseSidebarButton:hover,
   .collapseSidebarButton:focus-visible {
-    background-color: #f1f4f9;
+    background-color: var(--brand-surface);
   }
 
   .collapseSidebarButtonIcon {
@@ -30,7 +30,7 @@
     width: 17px;
     height: 17px;
     margin: 0;
-    color: #64748b;
+    color: var(--brand-muted-text);
     transform: rotate(180deg);
     transform-origin: center;
   }

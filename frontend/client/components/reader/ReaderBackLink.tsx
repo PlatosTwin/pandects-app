@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { AgreementOrigin } from "@/lib/agreement-links";
@@ -16,6 +16,7 @@ export function ReaderBackLink({
   /** Icon-only on narrow screens. */
   compact: boolean;
 }) {
+  const location = useLocation();
   if (origin) {
     return (
       <Button
@@ -24,7 +25,12 @@ export function ReaderBackLink({
         size="sm"
         className="-ml-2 h-10 shrink-0 gap-1.5 px-2 text-muted-foreground hover:text-foreground"
       >
-        <Link to={origin.href} aria-label={compact ? origin.label : undefined}>
+        <Link
+          to={origin.href}
+          state={["search", "favorites", "excerpts"].includes(origin.kind)
+            ? { fromReader: location.pathname + location.search } : undefined}
+          aria-label={compact ? origin.label : undefined}
+        >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           {compact ? null : <span>{origin.label}</span>}
         </Link>
@@ -41,7 +47,7 @@ export function ReaderBackLink({
               asChild
               variant="ghost"
               size="icon"
-              className="-ml-2 h-10 w-10 text-muted-foreground hover:text-foreground"
+              className="-ml-2 h-10 w-10 max-[359px]:w-8 text-muted-foreground hover:text-foreground"
             >
               <Link to="/search" aria-label="Search">
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />

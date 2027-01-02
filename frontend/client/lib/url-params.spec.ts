@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { parseSearchMode } from "@shared/search";
 import {
   buildSearchParams,
   buildSearchStateParams,
+  buildTaxClauseParams,
   createEmptySearchFilters,
   parseSearchFilters,
 } from "./url-params";
-import { FULL_FILTERS, GOLDEN } from "./search-params-golden";
+import { FULL_FILTERS, GOLDEN } from "./search-params.fixture";
 
 describe("buildSearchStateParams", () => {
   it("omits default search state from the public search URL", () => {
@@ -135,6 +137,39 @@ describe("search URL format", () => {
     void _page;
     void _pageSize;
     expect(parsed).toEqual(emptyArrays);
+  });
+
+  it("reads mode=deals as Deals, with its keyword", () => {
+    expect(["deals", "transactions", "tax", "sections", "", null].map(parseSearchMode))
+      .toEqual(["transactions", "transactions", "tax", "sections", "sections", "sections"]);
+    expect(parseSearchFilters(new URLSearchParams("mode=deals&q=ticking+fee")).text_query).toBe("ticking fee");
+  });
+
+  it("ignores blank values, and a year or yes/no value that the API refuses", () => {
+    const parsed = parseSearchFilters(new URLSearchParams(
+      "year=&year=abc&year=2024&target_pe=yes&target_pe=true&acquirer_pe=yes&target=&acquirer=+&target=Acme&deal_status=&standard_id=",
+    ));
+    expect(parsed).toMatchObject({
+      year: ["2024"], target_pe: ["true"], acquirer_pe: [], target: ["Acme"], acquirer: [], deal_status: [], clauseType: [],
+    });
+  });
+
+  it.each(["MA.Governing_Law", "Tax.Nav.Reps"])("normalizes %s once without changing party names", (id) => {
+    const params = new URLSearchParams({ standard_id: id, target: "Acme Corp." });
+    params.append("standard_id", id.toLowerCase());
+    const parsed = parseSearchFilters(params);
+    expect(parsed.clauseType).toEqual([id.toLowerCase()]);
+    expect(parsed.target).toEqual(["Acme Corp."]);
+  });
+
+  it.each([true, false, undefined])("preserves the tax representation setting %s in links and requests", (flag) => {
+    const filters = { clauseType: ["tax.nav.reps"], include_rep_warranty: flag };
+    const state = { filters, sortBy: null, sortDirection: "desc" } as const;
+    const link = buildSearchStateParams({ ...state, mode: "tax" });
+    const restored = parseSearchFilters(link);
+    expect(restored.include_rep_warranty).toBe(flag);
+    expect(buildTaxClauseParams(restored).get("include_rep_warranty")).toBe(flag === undefined ? null : String(flag));
+    expect(buildSearchStateParams({ ...state, mode: "transactions" }).has("include_rep_warranty")).toBe(false);
   });
 
   it("buildSearchParams can leave out paging", () => {

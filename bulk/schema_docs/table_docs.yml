@@ -3,14 +3,17 @@
 # bulk/schema_docs/generate_schema_docs.py merges this file with the live
 # MariaDB schema (types, keys, indexes come from the database; prose comes from
 # here) and fails if any dump table or column is missing a description, or if a
-# description refers to a table/column that no longer exists.
+# description refers to a table/column that no longer exists. It also fails if a
+# column holds no value in any row and its description does not say so with the
+# words "Always NULL". Put a column that can be empty for now, but is filled when
+# there is something to record, in `columns_that_can_be_empty` instead.
 #
 # Groups control the order and section structure of the generated docs.
 
 groups:
   - name: Agreements and documents
     description: >-
-      The corpus itself: one row per merger agreement, plus the versioned XML
+      The corpus itself: one row per filing, plus the versioned XML
       conversions, the per-section breakdown of the latest XML, and the
       clause-level spans carved out of sections.
     tables: [agreements, xml, sections, clauses]
@@ -20,23 +23,34 @@ groups:
       A derived index of each agreement's XML that powers the smart reader:
       the outline, defined terms with their declarations and uses, and
       cross-references with their resolved targets. It is stand-off markup:
-      every item points into the XML by container uuid, text ordinal and
+      every item points into the XML by container uuid, text ordinal, and
       character span, and the XML itself is unchanged.
     tables: [reader_index]
 
+  - name: Taxonomy labels
+    description: >-
+      The provision taxonomy and the labels that place it in the agreements.
+      The taxonomy has two packs: `ma` (merger agreement provisions) and `tax`
+      (tax provisions). A label points a concept at a section and quotes the
+      words it rests on. These three tables are the source; the section
+      taxonomy, the clause taxonomy, and the search tables below hold the same
+      content in the form that the app and API read.
+    tables: [taxonomy_nodes, section_taxonomy_labels, taxonomy_labeled_agreements]
+
   - name: Section taxonomy
     description: >-
-      A three-level taxonomy of merger-agreement section types. Sections are
-      labeled with these `standard_id`s via
-      `sections.section_standard_id_gold_label` and, in exploded form, via
-      `latest_sections_search_standard_ids`.
+      The `ma` pack of the taxonomy as three tables, one per level of its
+      browse tree. Sections carry these `standard_id`s in
+      `sections.section_standard_id` and, in exploded form, in
+      `latest_sections_search_standard_ids`. Only agreements in
+      `taxonomy_labeled_agreements` have labels.
     tables: [taxonomy_l1, taxonomy_l2, taxonomy_l3]
 
   - name: Clause taxonomy (tax module)
     description: >-
-      A separate, deeper taxonomy applied at the clause level, organized into
-      modules. The first module, `tax`, covers tax provisions; its nodes use
-      dotted identifiers (`tax.1`, `tax.1.1`, `tax.1.1.1`).
+      The `tax` pack of the taxonomy as three tables, one per level of its
+      browse tree, applied at the clause level. Its nodes use dotted
+      identifiers (`tax.nav.reps`, `tax.rep.section_355`).
       `tax_clause_assignments` links clauses to these nodes.
     tables:
       [
@@ -48,10 +62,9 @@ groups:
 
   - name: Search denormalizations
     description: >-
-      Precomputed tables that power section search in the app and API. They
-      duplicate agreement metadata per section so searches can filter without
-      joins; if you are doing your own analysis, prefer joining the source
-      tables directly.
+      These tables power section search in the app and API. To count searchable
+      sections, join `latest_sections_search` to `agreement_index_summary`
+      on `agreement_uuid`. The section table alone can include ineligible agreements.
     tables: [latest_sections_search, latest_sections_search_standard_ids]
 
   - name: Counsel
@@ -66,9 +79,9 @@ groups:
 
   - name: Analytics summaries
     description: >-
-      Pre-aggregated statistics that power the public data/analytics pages.
-      Everything here is derivable from the core tables; these exist so the
-      app can serve charts without heavy queries.
+      These tables supply the charts and statistics on Pandects. Use the
+      published summaries for page counts and processing status. The source
+      tables for those fields are outside the public download.
     tables:
       [
         summary_data,
@@ -86,13 +99,23 @@ groups:
         agreement_counsel_leaderboard_summary,
       ]
 
+# Columns that can hold no value in any row of a release, with the reason.
+columns_that_can_be_empty:
+  taxonomy_nodes.deprecated_in: No node is retired yet.
+  taxonomy_nodes.replaced_by: No node is retired yet.
+  xml.status_reason_code: A release can hold no invalid or retired XML.
+  xml.status_reason_detail: A release can hold no invalid or retired XML.
+
 tables:
   agreements:
     description: >-
-      One row per merger agreement. Rows are discovered from SEC EDGAR filings
-      (or the original DMA seed corpus) and enriched with AI-extracted deal
-      metadata. This is the root table: nearly every other table references
-      `agreement_uuid`.
+      One row per filing that was taken in as a merger agreement. Rows are
+      discovered from SEC EDGAR filings (or the original DMA seed corpus) and
+      enriched with AI-extracted deal metadata. This is the root table: nearly
+      every other table references `agreement_uuid`. It also holds rejected
+      filings and filings without verified XML. To select the agreements that
+      the site and the API serve, join `agreement_index_summary` on
+      `agreement_uuid`. `status` alone does not select them.
     columns:
       agreement_uuid: Primary key (UUID).
       url: EDGAR URL of the filing exhibit the agreement was ingested from.
@@ -114,7 +137,7 @@ tables:
       transaction_price_total: >-
         Total transaction value, in USD. On many public targets this is the value announced at
         signing, which may include assumed debt, so it need not equal the sum of
-        the cash, stock and asset legs.
+        the cash, stock, and asset legs.
       transaction_price_stock: Stock component of the transaction value, in USD.
       transaction_price_cash: Cash component of the transaction value, in USD.
       transaction_price_assets: Asset component of the transaction value, in USD.
@@ -123,49 +146,66 @@ tables:
       transaction_consideration: Form of consideration paid to target holders.
       target_type: Whether the target is a public or private company.
       acquirer_type: Whether the acquirer is a public or private company.
-      target_industry: Industry label for the target.
-      acquirer_industry: Industry label for the acquirer.
+      target_industry: NAICS industry code for the target.
+      acquirer_industry: NAICS industry code for the acquirer.
       announce_date: Date the deal was publicly announced.
       close_date: Date the deal closed, if it completed.
-      deal_status: Deal outcome to date.
+      deal_status: Deal outcome to date. NULL when it was not found.
       attitude: Deal attitude (friendly, hostile, or unsolicited).
       deal_type: Transaction structure.
       purpose: Whether the acquisition is strategic or financial.
-      target_pe: 1 if a named buyout-style private equity sponsor owns or controls the target. Venture-capital, hedge, distressed and credit funds do not count, though some unclear cases remain at 1 (see the changelog).
-      acquirer_pe: 1 if the stored acquirer is a private equity sponsor, its fund or its acquisition vehicle. A portfolio company buying in its own name is 0.
+      target_pe: 1 if a named buyout-style private equity sponsor owns or controls the target. Venture-capital, hedge, distressed, and credit funds do not count, though some unclear cases remain at 1 (see the changelog).
+      acquirer_pe: 1 if the stored acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name is 0.
       metadata_sources: >-
         JSON blob of per-field citations backing the extracted deal metadata
-        (field, source URL, supporting quote).
-      metadata: 1 once AI deal-metadata extraction has completed for this agreement.
-      verified: 1 if the agreement has passed validation.
+        (field, source URL, supporting quote in `excerpt`). A citation can have
+        no `excerpt`: the link then supports the value without a quote. New
+        citations also have `model`, the ID of the AI model that wrote them.
+        Citations from before 2026-12-29 do not have this key, because the model
+        was not recorded. The newest citations also have `quote_check`: `exact`
+        means that the quote was found word for word in the saved text of the
+        agreement, and `no saved copy` means that the source was not saved, so
+        the quote was not checked.
+      metadata: 1 once AI deal-metadata extraction has completed for this agreement. NULL when it has not run.
+      verified: >-
+        Always NULL. It is reserved for a review of the deal metadata by hand,
+        and no such review is recorded. It says nothing about `status` or about
+        whether an agreement is served.
       seed: Internal flag marking rows from the original seed corpus.
       status: >-
-        Validation status. verified means the document is a well-formed merger
-        agreement; invalid means it was rejected during validation.
+        Result of the check that the filing is a merger agreement in scope.
+        verified means it was accepted. invalid means it was rejected, and the
+        site and the API never serve it. NULL means that no result was recorded.
+        This is normal when `source` is dma: those agreements come from the
+        original corpus and did not need the check, and they are served on the
+        same terms as verified ones. When `source` is edgar, NULL means that the
+        filing still waits for the check and has no XML yet.
       paginated: >-
         1 once the source document has been split into pages by the
         pre-processing pipeline (the page-level tables are internal and not
-        part of the public dump).
+        part of the public dump). 0 when it could not be split into usable
+        pages, so it has no XML. NULL when no result was recorded, as for some
+        dma agreements that do have XML and for filings rejected before this step.
       source: >-
         Where the record originated: dma (original seed corpus) or edgar
         (ongoing SEC EDGAR discovery).
       ingested_date: When the row was first ingested (UTC).
       updated_date: When the row was last updated (UTC).
       gated: >-
-        1 holds the agreement out of public app/API surfaces until it is
-        verified. Gated, unverified agreements are excluded from API results.
+        1 while an EDGAR filing waits for the `status` check. The site and the
+        API leave such filings out. Otherwise 0.
       validation_priority: >-
         Score used to order agreements in the internal validation queue.
       metadata_uncited_fields: >-
         JSON list of extracted metadata fields that lack a supporting citation.
       target_counsel: >-
-        JSON array of law-firm names advising the target, as extracted from
-        the agreement. Normalized form lives in `counsel` /
-        `agreement_counsel`.
+        Raw text naming the target's counsel. Multiple firms can be
+        separated by semicolons. For individual firms, join
+        `agreement_counsel` to `counsel`.
       acquirer_counsel: >-
-        JSON array of law-firm names advising the acquirer, as extracted from
-        the agreement. Normalized form lives in `counsel` /
-        `agreement_counsel`.
+        Raw text naming the acquirer's counsel. Multiple firms can be
+        separated by semicolons. For individual firms, join
+        `agreement_counsel` to `counsel`.
       utils_abandoned: >-
         Internal flag hiding the agreement from the maintainer review UI. No
         public meaning.
@@ -189,8 +229,8 @@ tables:
         in place after the row was built.
       payload_gz: >-
         Gzip-compressed UTF-8 JSON: `outline` (articles, sections,
-        subsections and attachments with anchors), `terms` (each with its
-        declarations), `uses` (term uses grouped by text node) and `xrefs`
+        subsections, and attachments with anchors), `terms` (each with its
+        declarations), `uses` (term uses grouped by text node), and `xrefs`
         (each mention with a status such as `resolved`, `external` or
         `disclosure_schedule`, and a target outline id). Anchors are
         `{"s": container uuid or region, "t": text ordinal}`, and spans are
@@ -213,15 +253,24 @@ tables:
       filing into structured XML (articles, sections, sub-clauses); re-runs
       produce new versions rather than overwriting. The bulk dump holds only
       each agreement's latest version (`latest = 1`), whether verified or not;
-      superseded versions are not included. Filter on `status = 'verified'`
-      for the current public text of an agreement.
+      superseded versions are not included. To select the text available
+      through the API, join `xml` to `agreement_index_summary` on
+      `agreement_uuid`. XML verification alone does not establish eligibility.
     columns:
       agreement_uuid: Agreement this XML conversion belongs to (composite PK with `version`).
-      xml: Full agreement text as structured Pandects XML.
+      xml: >-
+        Full agreement text as structured Pandects XML. The `standardId`
+        attribute of a section holds the same JSON array as
+        `sections.section_standard_id`, or `<placeholder>` when the section has
+        no label.
       version: >-
         Version number of the conversion for this agreement (composite PK with
         `agreement_uuid`).
-      status: Validation status of this XML version.
+      status: >-
+        Validation status of this XML version. verified means it passed the
+        checks. invalid means it failed them, or a reviewer retired it, for
+        example as a duplicate. NULL means it has not been checked yet. The site
+        and the API serve verified XML only.
       status_source: >-
         How the status was assigned: asset (automated pipeline validation) or
         manual (human review).
@@ -229,11 +278,14 @@ tables:
       latest: >-
         1 for the newest XML version of each agreement. Always 1 in the bulk
         dump, which leaves out superseded versions.
-      gated: 1 if this XML version is gated out of public serving.
+      gated: >-
+        Internal flag. 1 when the XML waits for repair or review. NULL when the
+        flag was not computed. Use `status` to tell whether the XML is served.
       validation_priority: Internal review-queue priority flag.
       status_reason_code: >-
         Machine-readable reason an XML version was marked invalid (e.g.
-        section_article_mismatch, too_few_articles, llm_invalid).
+        section_article_mismatch, too_few_articles, llm_invalid) or retired by a
+        reviewer (e.g. superseded_version). NULL for other versions.
       status_reason_detail: Free-text detail accompanying `status_reason_code`.
       ai_repair_attempted: 1 if the AI-repair stage attempted to fix this XML version.
 
@@ -241,7 +293,7 @@ tables:
     description: >-
       One row per section of each agreement's XML, in document order. This is
       the main unit of retrieval in the app and API: sections carry the
-      section text, taxonomy labels, and a vector embedding.
+      section text and taxonomy labels.
     columns:
       section_uuid: Primary key (UUID).
       agreement_uuid: Agreement the section belongs to.
@@ -255,115 +307,205 @@ tables:
       section_order: Position of the section within its article.
       xml_content: XML markup of the section body.
       section_standard_id: >-
-        Legacy single-value section-taxonomy assignment. Currently
-        unpopulated; use `section_standard_id_gold_label`.
+        JSON array of the section-taxonomy `standard_id`s of this section, for
+        example `["ma.mae.definition", "ma.rep.no_conflict"]`: the distinct
+        `ma.*` concepts of its current labels, sorted by id.
+        NULL when the section has no label.
       section_standard_id_gold_label: >-
-        JSON array of section-taxonomy `standard_id`s (nodes of `taxonomy_l2`
-        / `taxonomy_l3`) assigned to this section.
+        Always NULL. It held the labels of the retired taxonomy; use
+        `section_standard_id`.
       xml_version: The `xml.version` this section was extracted from.
       embedding: >-
-        1024-dimension MariaDB VECTOR embedding of the section text, used for
-        semantic search.
-      gold_label_model: Model that produced `section_standard_id_gold_label`.
+        Always NULL. The column is reserved for a 1024-dimension MariaDB VECTOR
+        embedding of the section text. Pandects does not compute these
+        embeddings, and search in the app, API, and MCP does not use them.
+      gold_label_model: Always NULL. It named the model behind `section_standard_id_gold_label`.
 
   clauses:
     description: >-
       Clause-level spans carved out of sections for clause-taxonomy modules.
-      Each row is a contiguous span of a section's text. Only sections
-      relevant to a module are carved; currently the only module is `tax`.
+      The only module is `tax`: each row is a paragraph of a section that holds
+      the quote of at least one current `tax.*` label in
+      `section_taxonomy_labels`. Only labeled agreements have clauses.
     columns:
-      clause_uuid: Primary key (UUID).
+      clause_uuid: >-
+        Primary key (UUID). It is derived from the section, the position, and the
+        text, so it stays the same while those do.
       agreement_uuid: Agreement the clause belongs to.
       section_uuid: Section the clause was carved from.
       xml_version: >-
-        XML version of the parent section at extraction time. It can name a
-        superseded version, which the bulk dump's `xml` table does not hold.
+        XML version of the parent section.
       module: Clause-taxonomy module the clause was extracted for. Currently always tax.
       clause_order: Order of the clause within its section.
       anchor_label: 'Subsection anchor the clause starts at (e.g. (a), (h)), when present.'
-      start_char: Start character offset of the clause span within the section text.
-      end_char: End character offset (exclusive) of the clause span within the section text.
-      clause_text: Plain text of the clause span.
+      start_char: Start character offset of the clause within `sections.xml_content`.
+      end_char: End character offset (exclusive) of the clause within `sections.xml_content`.
+      clause_text: Plain text of the clause.
       source_method: >-
-        How the span was carved: paragraph_split, enumerated_split,
-        section_title_match, or whole_section_fallback.
+        How the clause was made: taxonomy_paragraph (the paragraph that holds
+        the label's quote), or taxonomy_quote (the quote itself, when no single
+        paragraph holds it; the offsets then cover the whole section).
       context_type: >-
-        Where the clause sits in the agreement: operative provisions or
-        rep_warranty (representations and warranties).
+        rep_warranty when the clause sits in an article of representations and
+        warranties or all its taxonomy ids are tax representations; otherwise
+        operative.
       created_at: Row creation time (UTC).
       updated_at: Row last-update time (UTC).
 
+  taxonomy_nodes:
+    description: >-
+      Every node of the provision taxonomy, both packs in one table. An id never
+      changes after it is released, and it does not state where the node sits:
+      read `nav_parent` for that.
+    columns:
+      node_id: Primary key; dotted identifier with the pack prefix (e.g. `ma.governing_law`).
+      pack: The part of the taxonomy the node belongs to. ma or tax.
+      label: Human-readable name.
+      kind: >-
+        branch or group (places in the browse tree), or provision, component (a
+        part of a provision), definition, or modifier (concepts).
+      description: What the node covers, in one or two sentences.
+      nav_parent: The node above this one in the browse tree; NULL for a branch.
+      concept_parent: The concept that a component or modifier is a part of; otherwise NULL.
+      wave: >-
+        Labeling pass of an `ma` concept: 1 for section-level topics, 2 for
+        clause-level ones. NULL for browse-tree nodes and for the `tax` pack.
+      assignable: 1 if a label can point at the node. All concepts, all `tax` nodes, and some `ma` groups.
+      party_role: >-
+        The role of the party that `section_taxonomy_labels.party` names for this
+        concept: maker, obligor, tested_party, holder, indemnitor, or subject.
+      tier: value when a schema for extracting values was piloted for the concept, otherwise label.
+      derived: 1 for a concept that is built from other concepts and has no labels of its own.
+      sort_order: Position of the node among the nodes with the same nav_parent.
+      also_listed_under: JSON array of other browse-tree nodes where the node also belongs.
+      introduced_in: Taxonomy release that added the node.
+      deprecated_in: Taxonomy release that retired the node; NULL while it is in use.
+      replaced_by: JSON array of the ids that replace a retired node; NULL while the node is in use.
+      release: Taxonomy release that this row was written from.
+      synced_at: When the row was last written (UTC).
+
+  section_taxonomy_labels:
+    description: >-
+      One row per label: a taxonomy concept, a section, and the words of the
+      section that support it. AI agents wrote the labels. A section can hold
+      several rows for one concept, one per quote or party, so count with
+      COUNT(DISTINCT ...). For the current labels, filter on
+      `superseded_by IS NULL`.
+    columns:
+      label_id: Primary key; surrogate number that can change between dumps.
+      agreement_uuid: Agreement the section belongs to.
+      section_uuid: The labeled section.
+      label_seq: Position of the label in the agreement's label file (unique within the agreement).
+      concept_id: The `taxonomy_nodes.node_id` that applies.
+      party: >-
+        Party the label is about, in the role that `taxonomy_nodes.party_role`
+        gives: target, buyer, seller, merger_sub, sponsor, or mutual. NULL when
+        no party is recorded.
+      quote: Words of the section that the label rests on.
+      quote_ok: 1 if the quote was found in the section's text by an automated check.
+      confidence: The agent's own rating. high, medium, or low.
+      source: Labeling pass that produced the label (e.g. first_read, second_read, tax_pass, wave2_read).
+      superseded_by: >-
+        NULL for a current label. Otherwise the pass that replaced it with a
+        more specific one (wave2, tax_pass, or tax_middle_read).
+      model: >-
+        ID of the AI model that made the label (for example claude-sonnet-5-6),
+        or script when a script made it. NULL when it was not recorded.
+      fixed_by: >-
+        ID of the AI model whose review changed or added the label. Two IDs are
+        joined by |. When the review changed the concept, this model chose it,
+        and `model` still names the first reader. Otherwise NULL.
+
+  taxonomy_labeled_agreements:
+    description: >-
+      One row per agreement whose labels are loaded. An agreement that is not
+      here has no labels yet, so the absence of a concept says nothing about its
+      text.
+    columns:
+      agreement_uuid: Primary key; the labeled agreement.
+      taxonomy_release: Taxonomy release of the labels.
+      taxonomy_sha: Git commit of the taxonomy files the labels were made with.
+      run_set: Name of the batch the agreement was labeled in.
+      built_at: When the agreement's label file was completed.
+      loaded_at: When the labels were loaded into the database (UTC).
+      xml_version: The `xml.version` that was served when the labels were loaded.
+      section_count: Number of sections the agreement had at that time.
+      label_count: Number of label rows, superseded ones included.
+      sections_sha256: Hash of the section uuids at load time; shows when the sections have changed since.
+      file_sha256: Hash of the agreement's label file.
+
   taxonomy_l1:
     description: >-
-      Top level of the section taxonomy — broad categories such as
-      "Definitions and Interpretation" or "Representations and Warranties
-      (Company/Seller)".
+      Top level of the section taxonomy: the branches of the `ma` pack.
     columns:
-      standard_id: Primary key; 16-character hex identifier.
+      standard_id: Primary key; the `taxonomy_nodes.node_id` of the branch (e.g. `ma.nav.termination`).
       label: Human-readable category name.
       parent_id: Always NULL at the top level.
 
   taxonomy_l2:
-    description: Middle level of the section taxonomy.
+    description: Middle level of the section taxonomy, the groups of the `ma` pack.
     columns:
-      standard_id: Primary key; 16-character hex identifier.
+      standard_id: Primary key; the `taxonomy_nodes.node_id` of the group (e.g. `ma.nav.termination.rights`).
       label: Human-readable category name.
       parent_id: The `taxonomy_l1.standard_id` this node belongs to.
 
   taxonomy_l3:
     description: >-
-      Leaf level of the section taxonomy — the most specific section types
-      (e.g. "Termination Events; Outside Date; Extensions").
+      Leaf level of the section taxonomy, the concepts of the `ma` pack:
+      provisions, their parts, definitions, and modifiers (e.g.
+      `ma.governing_law`).
     columns:
-      standard_id: Primary key; 16-character hex identifier.
+      standard_id: Primary key; the `taxonomy_nodes.node_id` of the concept.
       label: Human-readable category name.
       parent_id: The `taxonomy_l2.standard_id` this node belongs to.
 
   tax_clause_taxonomy_l1:
     description: >-
-      Top level of the tax-module clause taxonomy (e.g. tax.1 "Intended Tax
-      Treatment, Elections, and Purchase Price Allocation").
+      Top level of the tax-module clause taxonomy: the branches of the `tax`
+      pack (e.g. `tax.nav.deal`, "Intended Tax Treatment, Elections, and
+      Purchase Price Allocation").
     columns:
-      standard_id: Primary key; dotted identifier (`tax.N`).
+      standard_id: Primary key; the `taxonomy_nodes.node_id` of the branch.
       label: Human-readable category name.
 
   tax_clause_taxonomy_l2:
-    description: Middle level of the tax-module clause taxonomy.
+    description: >-
+      Middle level of the tax-module clause taxonomy: the groups of the `tax`
+      pack, and the concepts that sit directly under a branch (e.g.
+      `tax.def.tax`).
     columns:
-      standard_id: Primary key; dotted identifier (`tax.N.N`).
+      standard_id: Primary key; the `taxonomy_nodes.node_id` of the group or concept.
       label: Human-readable category name.
       parent_id: The `tax_clause_taxonomy_l1.standard_id` this node belongs to.
 
   tax_clause_taxonomy_l3:
     description: >-
-      Leaf level of the tax-module clause taxonomy (e.g. tax.1.1.1 "Intended
-      Tax-Free Reorganization").
+      Leaf level of the tax-module clause taxonomy: the concepts of the `tax`
+      pack that sit under a group (e.g. `tax.rep.section_355`).
     columns:
-      standard_id: Primary key; dotted identifier (`tax.N.N.N`).
+      standard_id: Primary key; the `taxonomy_nodes.node_id` of the concept.
       label: Human-readable category name.
       parent_id: The `tax_clause_taxonomy_l2.standard_id` this node belongs to.
 
   tax_clause_assignments:
     description: >-
-      Assignments of clauses to clause-taxonomy nodes. `standard_id` may point
-      at an L2 or an L3 node — clauses are labeled at the most specific level
-      the model supports for that branch.
+      Taxonomy ids of the tax clauses. A clause has one row for each `tax.*`
+      concept whose quote falls in its text. `standard_id` can be a node of any
+      of the three levels.
     columns:
       clause_uuid: The `clauses.clause_uuid` being labeled (composite PK with `standard_id`).
       standard_id: >-
-        The assigned taxonomy node — a `tax_clause_taxonomy_l2` or
-        `tax_clause_taxonomy_l3` `standard_id` (composite PK with
-        `clause_uuid`).
-      is_gold_label: 1 if the assignment is a curated gold label rather than a raw model output.
-      model_name: Model that produced the assignment, when model-generated.
-      assigned_at: When the assignment was made (UTC).
+        The assigned taxonomy node: a `standard_id` of `tax_clause_taxonomy_l1`,
+        `_l2` or `_l3` (composite PK with `clause_uuid`).
+      is_gold_label: Always 0. It marked curated labels of the retired tax taxonomy.
+      model_name: Always NULL. It named the model behind a label of the retired tax taxonomy.
+      assigned_at: When the assignment was written (UTC).
 
   latest_sections_search:
     description: >-
-      Denormalized search index: one row per section of the latest verified
-      XML of each public agreement, with the deal metadata from `agreements`
-      copied onto every row so searches can filter without joins. Metadata
-      columns have the same meaning as their `agreements` counterparts.
+      One row per section when the latest XML is verified, with deal metadata
+      copied from `agreements`. Join to `agreement_index_summary` on
+      `agreement_uuid` to apply the API's agreement eligibility rules.
     columns:
       section_uuid: Primary key; the `sections.section_uuid` this row mirrors.
       agreement_uuid: Agreement the section belongs to.
@@ -396,11 +538,11 @@ tables:
       purpose: Copied from `agreements.purpose`.
       target_pe: Copied from `agreements.target_pe`.
       acquirer_pe: Copied from `agreements.acquirer_pe`.
-      verified: Copied from `agreements.verified`.
+      verified: Always NULL, like `agreements.verified`.
       url: Copied from `agreements.url`.
       section_standard_ids: >-
         JSON array of section-taxonomy `standard_id`s; mirrors
-        `sections.section_standard_id_gold_label`.
+        `sections.section_standard_id`.
       article_title: Copied from `sections.article_title`.
       section_title: Copied from `sections.section_title`.
 
@@ -411,8 +553,8 @@ tables:
       filtering.
     columns:
       standard_id: >-
-        A section-taxonomy node (`taxonomy_l2` or `taxonomy_l3`
-        `standard_id`) assigned to the section (composite PK with
+        A section-taxonomy node (a `standard_id` of `taxonomy_l2` or
+        `taxonomy_l3`) assigned to the section (composite PK with
         `section_uuid`).
       section_uuid: The labeled section (composite PK with `standard_id`).
       agreement_uuid: Agreement the section belongs to.
@@ -429,7 +571,9 @@ tables:
   agreement_counsel:
     description: >-
       Law firms advising each side of each agreement, in the order they were
-      listed. Join through `counsel` for canonical firm names.
+      listed. Join through `counsel` for canonical firm names. The original
+      `agreements.target_counsel` and `agreements.acquirer_counsel` fields
+      contain text and can list multiple firms separated by semicolons.
     columns:
       agreement_uuid: The agreement (composite PK with `side` and `position`).
       side: Which party the firm advised (target or acquirer).
@@ -473,8 +617,8 @@ tables:
       count_sections: Number of sections across those agreements.
       count_distinct_acquirer: Distinct acquirer names in this bucket.
       count_distinct_target: Distinct target names in this bucket.
-      sum_transaction_value_total: Sum of total transaction values, in USD.
-      count_verified: Number of verified agreements in this bucket.
+      sum_transaction_value_total: Sum of reported values in USD. Several agreements can report the same deal value.
+      count_verified: Always 0. It counts `agreements.verified`, which is always NULL.
 
   agreement_overview_summary:
     description: Single-row headline statistics for the data overview page.
@@ -487,13 +631,16 @@ tables:
       taxonomy_covered_sections: Number of sections with taxonomy labels.
 
   agreement_index_summary:
-    description: One row per public agreement, powering the agreement browse/index pages.
+    description: >-
+      One row per searchable agreement. The latest XML must be verified.
+      The index excludes invalid agreements and gated agreements that have
+      not passed agreement verification.
     columns:
       agreement_uuid: Primary key; the agreement.
       year: Filing year.
       target: Target company name.
       acquirer: Acquirer company name.
-      verified: 1 if the agreement is verified.
+      verified: Always 0, because `agreements.verified` is always NULL. Every agreement in this table has verified XML.
 
   agreement_filter_option_summary:
     description: >-
@@ -534,43 +681,47 @@ tables:
       count: Number of agreements at this stage for this year.
 
   agreement_deal_type_summary:
-    description: Deal counts by filing year and transaction structure.
+    description: Agreement counts by filing year and transaction structure.
     columns:
       year: Filing year.
       deal_type: Transaction structure.
       count: Number of agreements.
 
   agreement_target_industry_summary:
-    description: Deal count and total transaction value by filing year and target industry.
+    description: >-
+      Agreement counts and total reported values by filing year and target
+      industry code. The trends API combines codes with the same display
+      label within each year.
     columns:
       year: Filing year.
-      industry: Target industry label.
+      industry: Target NAICS code or Unspecified when missing.
       deal_count: Number of agreements.
-      total_transaction_value: Sum of total transaction values, in USD.
+      total_transaction_value: Sum of reported values in USD. Several agreements can report the same deal value.
 
   agreement_industry_pairing_summary:
     description: >-
-      Deal count and total transaction value for each (target industry,
-      acquirer industry) pairing.
+      Agreement counts and total reported values by target and acquirer
+      industry code. The trends API combines pairs with the same display labels.
     columns:
-      target_industry: Target industry label.
-      acquirer_industry: Acquirer industry label.
+      target_industry: Target NAICS code or Unspecified when missing.
+      acquirer_industry: Acquirer NAICS code or Unspecified when missing.
       deal_count: Number of agreements.
-      total_transaction_value: Sum of total transaction values, in USD.
+      total_transaction_value: Sum of reported values in USD. Several agreements can report the same deal value.
 
   agreement_ownership_mix_summary:
     description: >-
-      Deal count and total transaction value by filing year and target
+      Agreement count and total reported value by filing year and target
       ownership bucket.
     columns:
       year: Filing year.
       target_bucket: Target ownership bucket (public or private).
       deal_count: Number of agreements.
-      total_transaction_value: Sum of total transaction values, in USD.
+      total_transaction_value: Sum of reported values in USD. Several agreements can report the same deal value.
 
   agreement_ownership_deal_size_summary:
     description: >-
-      Transaction-value quartiles by filing year and target ownership bucket.
+      Quartiles of positive reported prices by filing year and target ownership
+      bucket. Counts include agreements without a reported price.
     columns:
       year: Filing year.
       target_bucket: Target ownership bucket (public or private).
@@ -581,7 +732,7 @@ tables:
 
   agreement_buyer_type_matrix_summary:
     description: >-
-      Deal count and median transaction value for each target ownership bucket
+      Agreement count and median positive transaction value for each target ownership bucket
       x buyer type cell.
     columns:
       target_bucket: Target ownership bucket (public or private).
@@ -591,15 +742,15 @@ tables:
 
   agreement_counsel_leaderboard_summary:
     description: >-
-      Counsel league table: deal count and total transaction value per law
-      firm, by side and filing year.
+      Agreement count and total reported value per law firm, by side and filing
+      year. Each firm gets full credit for an agreement it shares with other firms.
     columns:
       side: buy_side or sell_side.
       counsel_key: Normalized firm key (composite PK with `side` and `year`).
       counsel: Display name of the firm.
       year: Filing year.
-      deal_count: Number of deals the firm advised on.
-      total_transaction_value: Sum of total transaction values, in USD.
+      deal_count: Number of agreements the firm advised on.
+      total_transaction_value: Sum of reported values in USD. Several agreements can report the same deal value.
 
 # Documented relationships rendered as refs in the DBML / ER diagram.
 # Format: "child_table.column > parent_table.column" (many-to-one),
@@ -615,11 +766,15 @@ relationships:
   - taxonomy_l3.parent_id > taxonomy_l2.standard_id
   - tax_clause_taxonomy_l2.parent_id > tax_clause_taxonomy_l1.standard_id
   - tax_clause_taxonomy_l3.parent_id > tax_clause_taxonomy_l2.standard_id
+  - section_taxonomy_labels.agreement_uuid > agreements.agreement_uuid
+  - section_taxonomy_labels.section_uuid > sections.section_uuid
+  - section_taxonomy_labels.concept_id > taxonomy_nodes.node_id
+  - taxonomy_labeled_agreements.agreement_uuid - agreements.agreement_uuid
   - tax_clause_assignments.clause_uuid > clauses.clause_uuid
-  - tax_clause_assignments.standard_id > tax_clause_taxonomy_l3.standard_id
+  - tax_clause_assignments.standard_id > taxonomy_nodes.node_id
   - latest_sections_search.section_uuid - sections.section_uuid
   - latest_sections_search.agreement_uuid > agreements.agreement_uuid
   - latest_sections_search_standard_ids.section_uuid > latest_sections_search.section_uuid
-  - latest_sections_search_standard_ids.standard_id > taxonomy_l3.standard_id
+  - latest_sections_search_standard_ids.standard_id > taxonomy_nodes.node_id
   - naics_sub_sectors.sector_code > naics_sectors.sector_code
   - agreement_index_summary.agreement_uuid - agreements.agreement_uuid

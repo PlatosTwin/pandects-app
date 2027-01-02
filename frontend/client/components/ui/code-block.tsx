@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
 export interface CodeBlockProps {
   /** The code shown and copied. */
   code: string;
+  /** The same code with colored parts. Copying still uses `code`. */
+  highlighted?: React.ReactNode;
   /** Optional caption above the code (e.g. "bash", "Python"). */
   label?: React.ReactNode;
   /** Accessible name for the copy button. Defaults to "Copy code". */
@@ -22,6 +24,7 @@ export interface CodeBlockProps {
 /** Monospace block with a copy button; scrolls horizontally on overflow. */
 export function CodeBlock({
   code,
+  highlighted,
   label,
   copyLabel = "Copy code",
   copyDisabled = false,
@@ -38,7 +41,7 @@ export function CodeBlock({
   return (
     <div
       className={cn(
-        "relative overflow-hidden rounded-lg border border-border bg-muted/50",
+        "relative overflow-hidden rounded-xl border border-border bg-muted/50 shadow-raised",
         className,
       )}
     >
@@ -59,7 +62,7 @@ export function CodeBlock({
             wrap && "whitespace-pre-wrap break-all",
           )}
         >
-          <code>{code}</code>
+          <code>{highlighted ?? code}</code>
         </pre>
         <div className="shrink-0 p-1">
           <CopyButton

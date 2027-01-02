@@ -28,7 +28,9 @@ vi.mock("@/lib/logger", () => ({
 
 import { authFetch } from "@/lib/auth-fetch";
 import { trackEvent } from "@/lib/analytics";
-import { useSearch } from "@/hooks/use-search";
+import { describeSearchError, isSearchTimeout, useSearch } from "@/hooks/use-search";
+import { ApiError } from "@/lib/api/client";
+import * as csvExport from "@/lib/csv-export";
 import {
   DEALS_SEARCH_CONFIG,
   SECTIONS_SEARCH_CONFIG,
@@ -176,8 +178,8 @@ function errorResponse(
 }
 
 
-function createWrapper() {
-  const queryClient = new QueryClient({
+function createWrapper(
+  queryClient = new QueryClient({
     defaultOptions: {
       // The hooks set their own `retry` predicate; retryDelay: 0 keeps the
       // built-in single retry from stalling waitFor in the error tests.
@@ -188,7 +190,8 @@ function createWrapper() {
         staleTime: 0,
       },
     },
-  });
+  }),
+) {
   return function Wrapper({ children }: { children: ReactNode }) {
     return createElement(
       QueryClientProvider,
@@ -216,7 +219,64 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+describe.each([
+  { endpoint: "v1/sections", useMode: useSections, empty: sectionsResponse([]), loaded: "sections_results_loaded" },
+  { endpoint: "v1/tax-clauses", useMode: useTaxClauses, empty: taxClausesResponse([]), loaded: "tax_clauses_results_loaded" },
+])("$endpoint collection errors", ({ endpoint, useMode, empty, loaded }) => {
+  it("surfaces a 404 inline and recognizes a successful empty search on resubmission", async () => {
+    mockAuthFetch.mockResolvedValueOnce(errorResponse(404, "Not Found")).mockResolvedValueOnce(okResponse(empty));
+    const { result } = renderHook(() => useMode(), { wrapper: createWrapper() });
+    await act(async () => {
+      await result.current.actions.performSearch({ resetPage: true });
+    });
+    await waitFor(() => expect(result.current.error).toMatchObject({ status: 404 }));
+    expect(describeSearchError(result.current.error)).toMatch(/search service could not be found/i);
+    expect(result.current.showErrorModal).toBe(false);
+    expect(mockAuthFetch).toHaveBeenCalledTimes(1);
+    expect(eventsNamed("api_error")).toEqual([]);
+    expect(eventsNamed(loaded)).toEqual([]);
+
+    await act(async () => {
+      await result.current.actions.performSearch({ resetPage: true });
+    });
+    await waitFor(() => expect(eventsNamed(loaded)).toHaveLength(1));
+    expect(result.current.error).toBeNull();
+    expect(result.current.results).toEqual([]);
+    expect(result.current.totalCount).toBe(0);
+  });
+
+  it("still reports HTTP and terminal failure events for a server error", async () => {
+    mockAuthFetch.mockResolvedValue(errorResponse(500, "Internal Server Error"));
+    const { result } = renderHook(() => useMode(), { wrapper: createWrapper() });
+    await act(async () => {
+      await result.current.actions.performSearch({ resetPage: true });
+    });
+    await waitFor(() => expect(result.current.showErrorModal).toBe(true));
+    expect(eventsNamed("api_error")).toEqual([
+      ["api_error", { endpoint, status: 500, status_text: "Internal Server Error" }],
+      ["api_error", { endpoint, kind: "unknown" }],
+    ]);
+  });
+});
+
 describe("useSearch (sections)", () => {
+  it.each([
+    ["filtered_lower_bound", 2, true],
+    ["fulltext_candidate_count", 500, true],
+    ["table_estimate", 1, true],
+    ["table_estimate", 500, false],
+  ] as const)("checks whether %s with %i rows can be displayed", async (method, total, unavailable) => {
+    mockAuthFetch.mockResolvedValue(okResponse(sectionsResponse([sectionResult()], {
+      total_count: total, total_count_is_approximate: true, count_metadata: { method }, has_next: true,
+    })));
+    const { result } = renderHook(() => useSections(), { wrapper: createWrapper() });
+    await act(async () => {
+      await result.current.actions.performSearch({ resetPage: true });
+    });
+    await waitFor(() => expect(result.current.results).toHaveLength(1));
+    expect(result.current.totalUnavailable).toBe(unavailable);
+  });
+
   it("does not fetch until a search is committed; commit fetches and exposes results", async () => {
     mockAuthFetch.mockResolvedValue(
       okResponse(sectionsResponse([sectionResult()])),
@@ -427,22 +487,20 @@ describe("useSearch (sections)", () => {
     ]);
   });
 
-  it("keeps 404 responses silent (no error modal)", async () => {
-    mockAuthFetch.mockResolvedValue(errorResponse(404, "Not Found"));
-    const { result } = renderHook(() => useSections(), {
-      wrapper: createWrapper(),
-    });
-
+  it("reports the fetched page and total when a link opens past the last match", async () => {
+    mockAuthFetch.mockResolvedValue(okResponse(sectionsResponse([], {
+      page: 4, total_pages: 2, total_count: 17, has_prev: true,
+    })));
+    const { result } = renderHook(() => useSections(), { wrapper: createWrapper() });
     await act(async () => {
-      await result.current.actions.performSearch({ resetPage: true });
+      await result.current.actions.performSearch({ filters: { page: 4 } });
     });
-    await waitFor(() => expect(result.current.isSearching).toBe(false));
-    expect(result.current.showErrorModal).toBe(false);
-    expect(result.current.error).toBeNull();
-    expect(result.current.results).toEqual([]);
+    await waitFor(() => expect(result.current.currentPage).toBe(4));
+    expect(result.current.totalUnavailable).toBe(false);
+    expect(result.current.totalCount).toBe(17);
   });
 
-  it("paginates via goToPage and mirrors the fetched page into the draft", async () => {
+  it("paginates via goToPage and reports the fetched page", async () => {
     mockAuthFetch.mockResolvedValueOnce(
       okResponse(
         sectionsResponse([sectionResult()], {
@@ -632,6 +690,10 @@ describe("useSearch (tax clauses)", () => {
     act(() => {
       result.current.actions.setIncludeRepWarranty(false);
     });
+    expect(result.current.filters.include_rep_warranty).toBe(false);
+    act(() => {
+      result.current.actions.setIncludeRepWarranty(undefined);
+    });
     expect(result.current.filters.include_rep_warranty).toBeUndefined();
   });
 
@@ -662,6 +724,96 @@ describe("useSearch (tax clauses)", () => {
 });
 
 describe("useSearch (deals)", () => {
+  it.each([
+    ["user", "anonymous", 100, 10],
+    ["anonymous", "user", 10, 100],
+  ] as const)("rejects a CSV when %s access changes to %s", async (start, end, firstSize, secondSize) => {
+    const page = (number: number, pageSize: number, tier: string) => ({
+      ...transactionsResponse(Array.from(
+        { length: pageSize },
+        (_, i) => String((number - 1) * pageSize + i),
+      )),
+      page: number,
+      page_size: pageSize,
+      access: { tier },
+      total_count: 200,
+      has_next: number * pageSize < 200,
+    });
+    mockAuthFetch
+      .mockResolvedValueOnce(okResponse(page(1, firstSize, start)))
+      .mockResolvedValueOnce(okResponse(page(1, firstSize, start)))
+      .mockImplementation(async (url) => okResponse(page(
+        Number(new URL(String(url)).searchParams.get("page")), secondSize, end,
+      )));
+    const { result } = renderHook(useDeals, { wrapper: createWrapper() });
+    await act(() => result.current.actions.performSearch());
+    await waitFor(() => expect(result.current.results).toHaveLength(firstSize));
+
+    const save = vi.spyOn(csvExport, "downloadCsvFile").mockImplementation(() => {});
+    const notify = vi.spyOn(csvExport, "notifyCsvFailed");
+    try {
+      await act(() => result.current.actions.downloadCSV("all"));
+      expect(save).not.toHaveBeenCalled();
+      expect(notify).toHaveBeenCalledOnce();
+      expect(mockAuthFetch).toHaveBeenCalledTimes(3);
+    } finally {
+      save.mockRestore();
+      notify.mockRestore();
+    }
+  });
+
+  it("clears a selection that no longer fits the page after sign-out", async () => {
+    const client = new QueryClient();
+    const ids = Array.from({ length: 11 }, (_, i) => String(i));
+    mockAuthFetch
+      .mockResolvedValueOnce(okResponse({
+        ...transactionsResponse(ids), access: { tier: "user" }, page_size: 25,
+      }))
+      .mockResolvedValueOnce(okResponse({
+        ...transactionsResponse(ids.slice(0, 10)), total_count: 11, has_next: true,
+      }));
+    const { result } = renderHook(useDeals, { wrapper: createWrapper(client) });
+    await act(() => result.current.actions.performSearch());
+    await waitFor(() => expect(result.current.results).toHaveLength(11));
+    act(() => result.current.actions.toggleSelectAll());
+    expect(result.current.selectedResults.size).toBe(11);
+    await act(() => client.resetQueries({ predicate: (q) => q.meta?.dependsOnAccess === true }));
+    await waitFor(() => expect(result.current.results).toHaveLength(10));
+    expect(result.current.selectedResults.size).toBe(0);
+  });
+
+  it("preserves distinct numeric values in both selected and full deal downloads", async () => {
+    const response = transactionsResponse(["a1", "a2"]);
+    response.results[0].transaction_price_total = 123456789;
+    response.results[1].transaction_price_total = 123123456;
+    mockAuthFetch.mockResolvedValue(okResponse(response));
+    const { result } = renderHook(useDeals, { wrapper: createWrapper() });
+    await act(async () => {
+      await result.current.actions.performSearch({
+        filters: { page: 1, page_size: 10 }, sortBy: "year", sortDirection: "desc",
+      });
+    });
+    await waitFor(() => expect(result.current.results).toHaveLength(2));
+    act(() => result.current.actions.toggleResultSelection("a2"));
+
+    const save = vi.spyOn(csvExport, "downloadCsvFile").mockImplementation(() => {});
+    try {
+      await act(() => result.current.actions.downloadCSV("selected"));
+      await act(() => result.current.actions.downloadCSV("all"));
+      const values = save.mock.calls.map(([stem, headers, lines]) => ({
+        stem,
+        prices: lines.map((line) => line.split(",")[headers.indexOf("Deal Value")]),
+      }));
+      expect(values).toEqual([
+        { stem: "ma_deals_selected", prices: ["123123456"] },
+        { stem: "ma_deals", prices: ["123456789", "123123456"] },
+      ]);
+    } finally {
+      save.mockRestore();
+    }
+  });
+
+
   it("commits caller-supplied filters, fetches deals, and supports selection + clear", async () => {
     mockAuthFetch.mockResolvedValue(
       okResponse(transactionsResponse(["a1", "a2"])),
@@ -700,7 +852,7 @@ describe("useSearch (deals)", () => {
     expect(result.current.selectedResults).toEqual(new Set());
   });
 
-  it("opens the error modal when the fetch fails (404 is not silent here)", async () => {
+  it("opens the error modal on a Deals 404 without reporting telemetry", async () => {
     mockAuthFetch.mockResolvedValue(errorResponse(404, "Not Found"));
     const { result } = renderHook(() => useDeals(), {
       wrapper: createWrapper(),
@@ -715,5 +867,35 @@ describe("useSearch (deals)", () => {
     await waitFor(() => expect(result.current.showErrorModal).toBe(true));
     // Deals mode sends no api_error telemetry for search fetches.
     expect(eventsNamed("api_error")).toEqual([]);
+  });
+});
+
+describe("describeSearchError", () => {
+  it("explains a keyword search that ran out of time in the words of the page", () => {
+    const tooSlow = "text_query matched too many sections to rank within the time limit. ";
+    for (const [advice, expected] of [
+      ["Use a longer or more distinctive phrase, or narrow the search to a filing date range with filed_after and filed_before.", /fewer years/],
+      ["Use rarer words, or search for a phrase with text_match_mode=phrase.", /switch to Exact phrase/],
+    ] as const) {
+      const message = tooSlow + advice;
+      const error = new ApiError({ message, status: 422, serverMessage: message });
+      expect(isSearchTimeout(error)).toBe(true);
+      expect(describeSearchError(error)).toMatch(expected);
+      expect(describeSearchError(error)).not.toMatch(/_|could not run/);
+    }
+    const invalid = new ApiError({ message: "Bad year.", status: 422, serverMessage: "Bad year." });
+    expect(isSearchTimeout(invalid)).toBe(false);
+    expect(describeSearchError(invalid)).toMatch(/could not run: Bad year/);
+  });
+
+  it("shows the API's own message for a 503, such as a busy keyword search", () => {
+    const busy = "Keyword search is busy right now. Please try again in a few seconds.";
+    const error = new ApiError({ message: busy, status: 503, serverMessage: busy });
+    expect(describeSearchError(error)).toBe(busy);
+  });
+
+  it("keeps the general text for a 503 with no message (a proxy answer)", () => {
+    const error = new ApiError({ message: "Service Unavailable", status: 503 });
+    expect(describeSearchError(error)).toMatch(/HTTP 503/);
   });
 });

@@ -25,8 +25,8 @@ _LEGAL_DOCS: dict[str, dict[str, str]] = {
         "sha256": "a8ec1487d9473166a8172e086cfd3a3e370c7c3200efdf6936d89660dce2b04b",
     },
     "privacy": {
-        "version": "2026-03-11",
-        "sha256": "ec056d325ada8c7801c82e9d3555098c7e0a3255ad4da82aaef8942292c6cd9d",
+        "version": "2027-01-02",
+        "sha256": "ab30e88995fe1afe74ad847b833a03c378343c1e6aa3153517a8a1db278a5c96",
     },
     "license": {
         "version": "2026-03-11",
@@ -80,8 +80,12 @@ def legal_acceptance_columns() -> tuple[
     )
 
 
-def user_has_current_legal_acceptances(*, user_id: str) -> bool:
-    expected_rows = {(doc, meta["version"], meta["sha256"]) for doc, meta in _LEGAL_DOCS.items()}
+def pending_legal_documents(*, user_id: str) -> list[dict[str, str | None]]:
+    """The documents whose current version the user has not accepted.
+
+    ``accepted_version`` is the newest version the user did accept, or None.
+    The website compares it with the current text to show what changed.
+    """
     document_col, version_col, document_hash_col, user_id_col = legal_acceptance_columns()
     try:
         rows_raw = cast(
@@ -99,13 +103,26 @@ def user_has_current_legal_acceptances(*, user_id: str) -> bool:
         )
     except SQLAlchemyError:
         abort(503, description="Auth backend is unavailable right now.")
-    found: set[tuple[str, str, str]] = set()
+    accepted: dict[str, set[tuple[str, str]]] = {doc: set() for doc in _LEGAL_DOCS}
     for doc_raw, ver_raw, hash_raw in rows_raw:
         if not isinstance(doc_raw, str) or not isinstance(ver_raw, str):
             continue
         hash_value = hash_raw if isinstance(hash_raw, str) else ""
-        found.add((doc_raw, ver_raw, hash_value.strip()))
-    return expected_rows.issubset(found)
+        accepted[doc_raw].add((ver_raw, hash_value.strip()))
+    return [
+        {
+            "document": doc,
+            "current_version": meta["version"],
+            # Versions are ISO dates, so the largest is the newest.
+            "accepted_version": max((version for version, _hash in accepted[doc]), default=None),
+        }
+        for doc, meta in _LEGAL_DOCS.items()
+        if (meta["version"], meta["sha256"]) not in accepted[doc]
+    ]
+
+
+def user_has_current_legal_acceptances(*, user_id: str) -> bool:
+    return not pending_legal_documents(user_id=user_id)
 
 
 def ensure_current_legal_acceptances(*, user_id: str, checked_at: datetime) -> None:

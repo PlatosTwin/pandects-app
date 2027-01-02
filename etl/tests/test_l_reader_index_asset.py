@@ -2,9 +2,8 @@
 import gzip
 import json
 import unittest
-from contextlib import contextmanager
 from types import SimpleNamespace
-from typing import Any, Iterator, cast
+from typing import Any, cast
 from unittest.mock import patch
 
 from dagster import AssetExecutionContext, build_op_context
@@ -13,6 +12,10 @@ from etl.defs import l_reader_index_asset
 from etl.defs.l_reader_index_asset import _run_reader_index, reader_index_queue_sql
 from etl.defs.resources import DBResource, PipelineConfig, QueueRunMode
 from etl.domain.reader_index import ENRICHER_VERSION, reader_index_row
+from fakes import FakeDB, FakeResult, RecordingConnection, result_spec
+
+# The old hand-written result offered only these methods.
+_RESULT = result_spec("scalars", "mappings", "all", "fetchall")
 
 XML = (
     '<document uuid="a-1"><body><article uuid="art1" title="ARTICLE I GENERAL">'
@@ -22,66 +25,46 @@ XML = (
 )
 
 
-class _Result:
-    def __init__(self, rows: list[Any]) -> None:
-        self._rows = rows
+class _FakeConn(RecordingConnection):
+    """The xml and reader_index tables: the queue pages through xml rows with no reader_index row yet."""
 
-    def scalars(self) -> "_Result":
-        return self
-
-    def mappings(self) -> "_Result":
-        return self
-
-    def all(self) -> list[Any]:
-        return self._rows
-
-    def fetchall(self) -> list[Any]:
-        return self._rows
-
-
-class _FakeConn:
-    def __init__(self, engine: "_FakeEngine") -> None:
-        self.engine = engine
-
-    def execute(self, stmt: Any, params: Any = None) -> _Result:
-        sql = str(stmt)
-        if "information_schema.tables" in sql:
-            return _Result(list(self.engine.tables))
-        if "LEFT JOIN" in sql:
-            self.engine.queue_params.append(params)
-            pending = [u for u in self.engine.queue if u > params["last_uuid"] and u not in self.engine.written]
-            return _Result(pending[: params["lim"]])
-        if sql.lstrip().startswith("SELECT x.agreement_uuid, x.version"):
-            return _Result([{"agreement_uuid": u, "xml_version": 4, "xml": self.engine.xml[u]} for u in params["auuids"]])
-        if "INSERT INTO" in sql:
-            for row in params:
-                self.engine.written[row["agreement_uuid"]] = row
-            return _Result([])
-        raise AssertionError(f"unexpected SQL: {sql}")
-
-
-class _FakeEngine:
     def __init__(self, xml: dict[str, str], tables: tuple[str, ...] = ("xml", "reader_index")) -> None:
+        super().__init__(result_spec=_RESULT)
         self.xml = xml
         self.queue = sorted(xml)
         self.tables = tables
         self.written: dict[str, dict[str, Any]] = {}
         self.queue_params: list[dict[str, Any]] = []
 
-    @contextmanager
-    def begin(self) -> Iterator[_FakeConn]:
-        yield _FakeConn(self)
+    def respond(self, sql: str, params: Any) -> FakeResult | None:
+        if "information_schema.tables" in sql:
+            return FakeResult([(table,) for table in self.tables])
+        if "LEFT JOIN" in sql:
+            self.queue_params.append(params)
+            if "auuids" in params:
+                pending = [u for u in self.queue if u in params["auuids"] and u not in self.written]
+            else:
+                pending = [u for u in self.queue if u > params["last_uuid"] and u not in self.written]
+            return FakeResult([(uuid,) for uuid in pending[: params["lim"]]])
+        if sql.lstrip().startswith("SELECT x.agreement_uuid, x.version"):
+            return FakeResult([{"agreement_uuid": u, "xml_version": 4, "xml": self.xml[u]} for u in params["auuids"]])
+        if "INSERT INTO" in sql:
+            for row in params:
+                self.written[row["agreement_uuid"]] = row
+            return FakeResult()
+        return None
 
 
-def _run(engine: _FakeEngine, batch_size: int = 1) -> list[str]:
-    db = SimpleNamespace(get_engine=lambda: engine, database="pdx")
-    cfg = SimpleNamespace(xml_agreement_batch_size=batch_size, queue_run_mode=QueueRunMode.DRAIN)
+def _run(conn: _FakeConn, batch_size: int = 1, target_agreement_uuids: list[str] | None = None) -> list[str]:
+    db = FakeDB(conn)
+    cfg = SimpleNamespace(xml_agreement_batch_size=batch_size, queue_run_mode=QueueRunMode.DRAIN, runs_single_batch=lambda: False)
     with build_op_context() as context:
         return _run_reader_index(
             cast(AssetExecutionContext, cast(object, context)),
             cast(DBResource, cast(object, db)),
             cast(PipelineConfig, cast(object, cfg)),
             log_prefix="test",
+            target_agreement_uuids=target_agreement_uuids,
         )
 
 
@@ -106,14 +89,29 @@ class ReaderIndexAssetTests(unittest.TestCase):
             self.assertIn(fragment, sql)
 
     def test_pages_through_queue_and_skips_unparseable_xml(self) -> None:
-        engine = _FakeEngine({"a-1": XML, "a-2": "<document><body>", "a-3": XML.replace("a-1", "a-3")})
-        processed = _run(engine)
+        conn = _FakeConn({"a-1": XML, "a-2": "<document><body>", "a-3": XML.replace("a-1", "a-3")})
+        processed = _run(conn)
         self.assertEqual(processed, ["a-1", "a-3"])
-        self.assertEqual(sorted(engine.written), ["a-1", "a-3"])
-        self.assertTrue(all(p["enricher_version"] == ENRICHER_VERSION for p in engine.queue_params))
+        self.assertEqual(sorted(conn.written), ["a-1", "a-3"])
+        self.assertTrue(all(p["enricher_version"] == ENRICHER_VERSION for p in conn.queue_params))
+
+    def test_a_uuid_list_limits_the_run_to_those_agreements(self) -> None:
+        conn = _FakeConn({"a-1": XML, "a-2": XML.replace("a-1", "a-2"), "a-3": XML.replace("a-1", "a-3")})
+        processed = _run(conn, target_agreement_uuids=["a-3", "a-1"])
+        self.assertEqual(processed, ["a-1", "a-3"])
+        self.assertEqual(sorted(conn.written), ["a-1", "a-3"])
+        # One scoped query, whatever the batch size; the unscoped queue is never read.
+        self.assertEqual(len(conn.queue_params), 1)
+        self.assertNotIn("last_uuid", conn.queue_params[0])
+        self.assertIn("x.agreement_uuid IN", reader_index_queue_sql("pdx", scoped=True))
+
+    def test_an_empty_uuid_list_does_nothing(self) -> None:
+        conn = _FakeConn({"a-1": XML})
+        self.assertEqual(_run(conn, target_agreement_uuids=[]), [])
+        self.assertEqual(conn.queue_params, [])
 
     def test_an_enricher_error_skips_only_that_agreement(self) -> None:
-        engine = _FakeEngine({"a-1": XML, "a-2": XML.replace("a-1", "a-2"), "a-3": XML.replace("a-1", "a-3")})
+        conn = _FakeConn({"a-1": XML, "a-2": XML.replace("a-1", "a-2"), "a-3": XML.replace("a-1", "a-3")})
 
         def row_or_fail(xml: str, *, agreement_uuid: str, xml_version: int) -> dict[str, Any]:
             if agreement_uuid == "a-2":
@@ -121,12 +119,12 @@ class ReaderIndexAssetTests(unittest.TestCase):
             return reader_index_row(xml, agreement_uuid=agreement_uuid, xml_version=xml_version)
 
         with patch.object(l_reader_index_asset, "reader_index_row", row_or_fail):
-            processed = _run(engine, batch_size=3)
+            processed = _run(conn, batch_size=3)
         self.assertEqual(processed, ["a-1", "a-3"])
 
     def test_fails_fast_without_the_table(self) -> None:
         with self.assertRaisesRegex(RuntimeError, "reader_index"):
-            _ = _run(_FakeEngine({"a-1": XML}, tables=("xml",)))
+            _ = _run(_FakeConn({"a-1": XML}, tables=("xml",)))
 
 
 if __name__ == "__main__":

@@ -1,49 +1,42 @@
 #!/usr/bin/env bash
+# Regenerate every file that comes from the backend API schemas: the two
+# OpenAPI specs, the frontend API types and the docs API pages.
+# Run it from anywhere, or with `make regen-api`.
 set -euo pipefail
 
 # ── Configuration ────────────────────────────────────────────────────────────
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BACKEND_DIR="$PROJECT_ROOT/backend"
-FRONTEND_PUBLIC_DIR="$PROJECT_ROOT/frontend/public"
+BACKEND_PYTHON="$PROJECT_ROOT/backend/venv/bin/python"
+FRONTEND_DIR="$PROJECT_ROOT/frontend"
 DOCS_DIR="$PROJECT_ROOT/docs"
-OPENAPI_FILENAME="openapi.yaml"
-OPENAPI_FRONTEND_PATH="$FRONTEND_PUBLIC_DIR/$OPENAPI_FILENAME"
+OPENAPI_FRONTEND_PATH="$FRONTEND_DIR/public/openapi.yaml"
 
-# ── Generate OpenAPI spec ────────────────────────────────────────────────────
-echo "🔧 Generating OpenAPI spec in $BACKEND_DIR..."
-cd "$BACKEND_DIR"
-
-# Activate virtual environment
-if [[ -f "venv/bin/activate" ]]; then
-  # shellcheck source=/dev/null
-  source "venv/bin/activate"
-else
-  echo "Error: Virtual environment not found at $BACKEND_DIR/venv" >&2
+if [[ ! -x "$BACKEND_PYTHON" ]]; then
+  echo "Error: backend Python not found at $BACKEND_PYTHON. Create backend/venv first." >&2
   exit 1
 fi
 
+# ── Generate OpenAPI specs ───────────────────────────────────────────────────
 # Writes frontend/public/openapi.yaml (public spec, read by docs/) and
 # backend/openapi/ui-openapi.json (UI spec, read by `npm run gen:api`).
-(cd "$PROJECT_ROOT" && python -m backend.scripts.export_openapi)
+echo "🔧 Generating the OpenAPI specs..."
+(cd "$PROJECT_ROOT" && "$BACKEND_PYTHON" -m backend.scripts.export_openapi)
 if [[ ! -f "$OPENAPI_FRONTEND_PATH" ]]; then
-  echo "Error: $OPENAPI_FILENAME not found in $FRONTEND_PUBLIC_DIR" >&2
+  echo "Error: $OPENAPI_FRONTEND_PATH not found" >&2
   exit 1
 fi
 
-# ── Freeze backend requirements ───────────────────────────────────────────────
-echo "🐍 Freezing backend requirements to requirements.txt..."
-# Use the venv’s pip to freeze
-python -m pip freeze > requirements.txt
-
-# ── Regenerate docs API artifacts ─────────────────────────────────────────────
-echo "📚 Regenerating docs API artifacts in $DOCS_DIR..."
-cd "$DOCS_DIR"
-
+# ── Regenerate frontend API types ────────────────────────────────────────────
+# Writes frontend/shared/api.gen.ts from backend/openapi/ui-openapi.json.
+echo "🧩 Regenerating frontend API types in $FRONTEND_DIR..."
 if ! command -v npm >/dev/null 2>&1; then
-  echo "Error: npm is required to run docs generation." >&2
+  echo "Error: npm is required to regenerate the frontend API types." >&2
   exit 1
 fi
+(cd "$FRONTEND_DIR" && npm run gen:api)
 
+# ── Regenerate docs API pages ────────────────────────────────────────────────
+echo "📚 Regenerating docs API pages in $DOCS_DIR..."
 if ! command -v yarn >/dev/null 2>&1; then
   if command -v corepack >/dev/null 2>&1; then
     echo "🧶 Enabling Corepack so yarn is available for Docusaurus..."
@@ -56,8 +49,7 @@ if ! command -v yarn >/dev/null 2>&1; then
   exit 1
 fi
 
-npm run clean-api
-npm run gen-api
+(cd "$DOCS_DIR" && yarn clean-api && yarn gen-api)
 
 # ── Done ─────────────────────────────────────────────────────────────────────
-echo "✅ Done! OpenAPI spec generated and synced, requirements.txt updated, and docs API artifacts cleaned + regenerated."
+echo "✅ Done! OpenAPI specs, frontend API types and docs API pages regenerated."

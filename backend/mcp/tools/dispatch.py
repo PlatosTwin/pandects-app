@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import inspect
 from dataclasses import dataclass
-from typing import Callable, cast
+from functools import lru_cache
+from typing import Callable, cast, get_type_hints
 
 from marshmallow import Schema, ValidationError
 
 from backend.auth.mcp_runtime import McpPrincipal
+from backend.core.deps import AgreementsDeps, ReferenceDataDeps, SectionsServiceDeps
+from backend.services.tax_clauses_service import TaxClausesServiceDeps
 
 
 @dataclass(frozen=True)
@@ -42,18 +46,67 @@ class McpToolSpec:
     read_only: bool = True
 
 
+# Handler parameters that call_tool fills by name.
+HANDLER_ARGUMENTS_BY_NAME = ("principal", "payload", "known_tool_names")
+# Handler parameters that call_tool fills by their annotated deps type.
+HANDLER_DEPS_BY_TYPE: dict[type, str] = {
+    AgreementsDeps: "agreements_deps",
+    SectionsServiceDeps: "sections_service_deps",
+    TaxClausesServiceDeps: "tax_clauses_service_deps",
+    ReferenceDataDeps: "reference_data_deps",
+}
+
+
+@lru_cache(maxsize=None)
+def handler_argument_sources(handler: Callable[..., McpToolResult]) -> tuple[tuple[str, str], ...]:
+    """``(parameter name, call_tool value name)`` for every parameter of ``handler``.
+
+    Raises TypeError for a parameter call_tool cannot fill, so a new tool with
+    an unknown parameter fails in tests instead of at call time.
+    """
+    hints = get_type_hints(handler)
+    sources: list[tuple[str, str]] = []
+    for name in inspect.signature(handler).parameters:
+        if name in HANDLER_ARGUMENTS_BY_NAME:
+            sources.append((name, name))
+            continue
+        source = HANDLER_DEPS_BY_TYPE.get(hints.get(name, object))
+        if source is None:
+            raise TypeError(f"{handler.__qualname__}: call_tool has no value for parameter {name!r}.")
+        sources.append((name, source))
+    return tuple(sources)
+
+
+class McpMissingScopeError(PermissionError):
+    """The token lacks the permission ``scope``. The name is safe to return: the tool list has it."""
+
+    def __init__(self, scope: str) -> None:
+        super().__init__(f"Missing required scope: {scope}")
+        self.scope = scope
+
+
 def _require_scope(principal: McpPrincipal, scope: str) -> None:
     if scope in principal.scopes:
         return
-    raise PermissionError(f"Missing required scope: {scope}")
+    raise McpMissingScopeError(scope)
+
+
+# No tool needs more. Large values cost time and stay in the caches.
+_MAX_ARGUMENT_VALUES = 500
+_MAX_ARGUMENT_TEXT = 5_000
 
 
 def _validate_payload(schema: Schema, payload: dict[str, object]) -> dict[str, object]:
-    try:
-        loaded = schema.load(payload)
-    except ValidationError:
-        raise
-    return cast(dict[str, object], loaded)
+    errors: dict[str, list[str]] = {}
+    for name, value in payload.items():
+        values = cast(list[object], value) if isinstance(value, list) else [value]
+        if len(values) > _MAX_ARGUMENT_VALUES:
+            errors[name] = [f"Longer than maximum length {_MAX_ARGUMENT_VALUES}."]
+        elif any(isinstance(item, str) and len(item) > _MAX_ARGUMENT_TEXT for item in values):
+            errors[name] = [f"Longer than maximum length {_MAX_ARGUMENT_TEXT}."]
+    if errors:
+        raise ValidationError(errors)
+    return cast(dict[str, object], schema.load(payload))
 
 
 def _matches_schema_type(expected_type: object, value: object) -> bool:

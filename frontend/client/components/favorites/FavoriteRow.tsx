@@ -1,23 +1,31 @@
 import { CSS } from "@dnd-kit/utilities";
 import { useDraggable } from "@dnd-kit/core";
-import { useCallback, useMemo, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ExternalLink, GripVertical, Trash2 } from "lucide-react";
+import { ArrowRight, GripVertical, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Textarea } from "@/components/ui/textarea";
+import { NoteSaveError } from "@/components/favorites/NoteSaveError";
+import { NoteTextarea } from "@/components/favorites/NoteTextarea";
+import { useNoteDraft } from "@/components/favorites/use-note-draft";
 import { TagEditor } from "@/components/favorites/TagEditor";
+import { ConfirmFavoriteRemoval } from "./ConfirmDeleteDialog";
+import { refreshSavedIfGone } from "./refresh-saved";
+import { updateFavoriteInLists } from "./update-favorite-in-lists";
 import { TagPill } from "@/components/favorites/TagPill";
 import { useTaxonomy } from "@/hooks/use-taxonomy";
 import { useToast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/api/client";
+import { useFavorites } from "@/contexts/FavoritesContext";
 import { indexClauseTypeLabels } from "@/lib/clause-type-index";
+import { returnFocusTo } from "@/lib/restore-focus";
+import { cn } from "@/lib/utils";
 import {
-  deleteFavorite as apiDeleteFavorite,
-  patchFavorite as apiPatchFavorite,
-  setFavoriteTags as apiSetFavoriteTags,
+  bulkUpdateFavoriteTags,
   type Favorite,
   type FavoriteTag,
 } from "@/lib/favorites-api";
@@ -33,6 +41,7 @@ import {
   favoriteHref,
   firstWords,
   stripXmlText,
+  besideSavedRow,
 } from "./helpers";
 import {
   TYPE_LABELS,
@@ -40,77 +49,107 @@ import {
   type SectionDetails,
 } from "./types";
 
+/** A section can carry about 25 types; the rest are counted, with their names in the tooltip. */
+const MAX_TYPE_BADGES = 6;
+
+type TagEdit = { tag: FavoriteTag; selected: boolean };
+
+function TaxClausePreview({ fav }: { fav: Favorite }) {
+  const anchor = contextString(fav, "anchor_label");
+  const label = [
+    contextString(fav, "clause_type_label"),
+    contextString(fav, "section_title"),
+    anchor && `Clause ${anchor}`,
+  ].filter(Boolean).join(" · ");
+  const text = contextString(fav, "clause_text");
+  if (!label && !text) return null;
+  return (
+    <div className="space-y-2 wrap-anywhere py-1 text-sm">
+      {label && <p>{label}</p>}
+      {text && <p className="line-clamp-2 leading-relaxed text-muted-foreground">{text}</p>}
+    </div>
+  );
+}
+
 export function FavoriteRow({
+  userId,
   fav,
   agreement,
   sectionDetails,
   selected,
   onSelectChange,
-  onUpdated,
-  onRemoved,
   onTagsChanged,
   onTagDeleted,
 }: {
+  userId: string;
   fav: Favorite;
-  agreement: AgreementMetadata | null;
+  /** undefined = not known (yet), null = no longer available. */
+  agreement: AgreementMetadata | null | undefined;
   /** undefined = fetch pending, null = fetch failed. */
   sectionDetails: SectionDetails | null | undefined;
   selected: boolean;
   onSelectChange: (id: string, selected: boolean) => void;
-  onUpdated: (next: Favorite) => void;
-  onRemoved: (id: string) => void;
   onTagsChanged: (id: string, tags: FavoriteTag[]) => void;
   onTagDeleted: (tagId: string) => void;
 }) {
   const { toast } = useToast();
-  const [editingNote, setEditingNote] = useState(false);
-  const [noteDraft, setNoteDraft] = useState(fav.note ?? "");
-  const [busy, setBusy] = useState(false);
+  const client = useQueryClient();
+  const { deleteFavorite } = useFavorites();
+  const note = useNoteDraft(userId, fav);
+  const [confirming, setConfirming] = useState(false);
+  const beside = useRef<HTMLElement>(null);
+  const [rowBusy, setRowBusy] = useState(false);
+  const [pendingTags, setPendingTags] = useState<TagEdit[]>([]);
+  const busy = rowBusy || note.saving || pendingTags.length > 0;
 
-  const href = favoriteHref(fav);
+  const href = agreement === null ? null : favoriteHref(fav);
+  const excerptState = fav.item_type === "excerpt" ? { readerExcerpt: fav.id } : undefined;
   const heading = favoriteHeading(fav, agreement);
 
-  const handleSaveNote = useCallback(async () => {
-    setBusy(true);
-    try {
-      const { favorite } = await apiPatchFavorite(fav.id, {
-        note: noteDraft.trim() || null,
-      });
-      onUpdated(favorite);
-      setEditingNote(false);
-    } catch {
-      toast({ title: "Couldn't save note", variant: "destructive" });
-    } finally {
-      setBusy(false);
-    }
-  }, [fav.id, noteDraft, onUpdated, toast]);
-
   const handleRemove = useCallback(async () => {
-    setBusy(true);
+    beside.current = besideSavedRow(fav.id);
+    setRowBusy(true);
     try {
-      await apiDeleteFavorite(fav.id);
-      onRemoved(fav.id);
-    } catch {
-      toast({ title: "Couldn't remove favorite", variant: "destructive" });
+      await deleteFavorite(fav.item_type, fav.item_uuid, fav.id);
+      updateFavoriteInLists(client, userId, fav, null);
+    } catch (error) {
+      toast({ title: "Couldn't remove favorite", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
-      setBusy(false);
+      setRowBusy(false);
     }
-  }, [fav.id, onRemoved, toast]);
+  }, [client, userId, deleteFavorite, fav, toast]);
 
-  const handleChangeTags = useCallback(
-    async (nextTagIds: string[]) => {
-      setBusy(true);
-      try {
-        const fresh = await apiSetFavoriteTags(fav.id, nextTagIds);
-        onTagsChanged(fav.id, fresh);
-      } catch {
-        toast({ title: "Couldn't update tags", variant: "destructive" });
-      } finally {
-        setBusy(false);
-      }
+  // Apply individual edits in click order. Replacing the whole list from
+  // fav.tags would lose earlier changes while their requests are pending.
+  const editTags = useMutation({
+    gcTime: 0,
+    networkMode: "always",
+    scope: { id: `favorite-tags:${fav.id}` },
+    mutationFn: ({ tag, selected }: TagEdit) =>
+      bulkUpdateFavoriteTags([fav.id], [tag.id], selected ? "add" : "remove"),
+    onSuccess: ({ tags_by_favorite }) => {
+      const tags = tags_by_favorite[fav.id];
+      updateFavoriteInLists(client, userId, fav, { tags });
+      onTagsChanged(fav.id, tags);
     },
-    [fav.id, onTagsChanged, toast],
-  );
+    onError: (error) => {
+      refreshSavedIfGone(client, error);
+      toast({ title: "Couldn't update tags", variant: "destructive" });
+    },
+    onSettled: (_data, _error, edit) => {
+      setPendingTags((pending) => pending.filter((entry) => entry !== edit));
+    },
+  });
+  const handleChangeTag = (tag: FavoriteTag, selected: boolean) => {
+    const edit = { tag, selected };
+    setPendingTags((pending) => [...pending, edit]);
+    editTags.mutate(edit);
+  };
+  const visibleTags = new Map(fav.tags.map((tag) => [tag.id, tag]));
+  for (const { tag, selected } of pendingTags) {
+    if (selected) visibleTags.set(tag.id, tag);
+    else visibleTags.delete(tag.id);
+  }
 
   const filingYear = agreement?.year ?? null;
   const dealValue = agreement?.transaction_price_total ?? null;
@@ -148,34 +187,40 @@ export function FavoriteRow({
     stripXmlText(sectionDetails?.xml ?? contextString(fav, "xml")),
     25,
   );
-  const { attributes, listeners, setNodeRef, transform, isDragging } =
+  const { listeners, setNodeRef, transform, isDragging } =
     useDraggable({
       id: fav.id,
       data: { favoriteId: fav.id, projectId: fav.project_id },
     });
+  // Removing a tag can take the row out of the current filter.
+  const toNextRow = useMemo(() => returnFocusTo(() => besideSavedRow(fav.id)), [fav.id]);
   const style = {
     transform: CSS.Translate.toString(transform),
   };
 
   return (
-    <Card
+    <div
       ref={setNodeRef}
+      data-saved-row={fav.id}
       style={style}
-      className={`relative overflow-hidden border-l-4 border-l-amber-400 bg-card shadow-raised transition-shadow [contain-intrinsic-size:auto_10rem] [content-visibility:auto] hover:shadow-lifted ${isDragging ? "z-10 opacity-80 ring-2 ring-primary" : ""}`}
+      className={cn(
+        "relative transition-colors [contain-intrinsic-size:auto_10rem] [content-visibility:auto]",
+        selected ? "bg-primary/5 shadow-[inset_3px_0_0_0_hsl(var(--primary))]" : "hover:bg-muted/50",
+        isDragging && "z-10 bg-card opacity-90 shadow-overlay ring-2 ring-primary",
+      )}
     >
-      <div className="relative p-4">
+      <div ref={toNextRow} className="relative p-4">
         <div className="min-w-0 space-y-2">
-          <div className="flex flex-wrap items-center gap-1.5 sm:pr-48">
-            <button
-              type="button"
-              className="inline-flex h-10 w-10 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground active:cursor-grabbing sm:h-6 sm:w-6"
-              aria-label="Drag favorite to project"
+          <div className="flex flex-wrap items-center gap-1.5 tabular-nums sm:pr-36">
+            {/* For a pointer only. "Move to project" does the same job from the keyboard. */}
+            <span
+              className="inline-flex h-10 w-10 cursor-grab select-none items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground active:cursor-grabbing sm:h-6 sm:w-6"
+              aria-hidden="true"
               title="Drag to project"
-              {...attributes}
               {...listeners}
             >
-              <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
+              <GripVertical className="h-3.5 w-3.5" />
+            </span>
             <Checkbox
               checked={selected}
               onCheckedChange={(checked) =>
@@ -191,7 +236,7 @@ export function FavoriteRow({
               {TYPE_LABELS[fav.item_type]}
             </Badge>
             <span className="text-xs text-muted-foreground">
-              Starred {formatDateValue(fav.created_at)}
+              {fav.item_type === "excerpt" ? "Saved" : "Starred"} {formatDateValue(fav.created_at)}
             </span>
             {filingYear ? (
               <span className="text-xs text-muted-foreground">
@@ -204,15 +249,37 @@ export function FavoriteRow({
               </span>
             ) : null}
           </div>
-          <div className="text-base font-semibold leading-snug text-foreground sm:pr-48">
+          <h3 className="wrap-anywhere text-lg font-semibold leading-snug tracking-tight text-foreground sm:pr-36">
             {heading}
-          </div>
+          </h3>
+          {agreement === null ? (
+            <p className="text-sm text-muted-foreground">
+              This agreement is no longer available.
+            </p>
+          ) : null}
+
+          {fav.item_type === "tax_clause" && <TaxClausePreview fav={fav} />}
+
+          {fav.item_type === "excerpt" ? (
+            <div className="space-y-2 wrap-anywhere py-1">
+              {sectionTitle ? (
+                <p className="text-sm leading-snug text-muted-foreground">{sectionTitle}</p>
+              ) : null}
+              <blockquote className="border-l-2 border-border pl-3 text-sm leading-relaxed whitespace-pre-wrap">
+                {href ? (
+                  <Link to={href} state={excerptState} className="block hover:text-primary" title="Go to saved passage">
+                    {contextString(fav, "quote")}
+                  </Link>
+                ) : contextString(fav, "quote")}
+              </blockquote>
+            </div>
+          ) : null}
 
           {fav.item_type === "section" ? (
-            <div className="space-y-2 rounded-md border bg-muted/20 p-3">
+            <div className="space-y-2 wrap-anywhere py-1">
               {labeledSectionTypes.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5">
-                  {labeledSectionTypes.map(({ id, label }) => (
+                  {labeledSectionTypes.slice(0, MAX_TYPE_BADGES).map(({ id, label }) => (
                     <Badge
                       key={id}
                       variant="outline"
@@ -222,6 +289,17 @@ export function FavoriteRow({
                       <span className="truncate">{label}</span>
                     </Badge>
                   ))}
+                  {labeledSectionTypes.length > MAX_TYPE_BADGES ? (
+                    <span
+                      className="self-center text-xs text-muted-foreground"
+                      title={labeledSectionTypes
+                        .slice(MAX_TYPE_BADGES)
+                        .map(({ label }) => label)
+                        .join("; ")}
+                    >
+                      +{labeledSectionTypes.length - MAX_TYPE_BADGES} more
+                    </span>
+                  ) : null}
                 </div>
               ) : null}
               {(sectionArticleTitle || sectionTitle) && (
@@ -253,97 +331,112 @@ export function FavoriteRow({
 
           <div className="flex flex-wrap items-center gap-1.5">
             <TagEditor
-              selectedTagIds={fav.tags.map((t) => t.id)}
-              onChange={(nextTagIds) => void handleChangeTags(nextTagIds)}
+              selectedTagIds={[...visibleTags.keys()]}
+              onTagChange={handleChangeTag}
               onTagDeleted={onTagDeleted}
               showSelectedTags={false}
-              triggerLabel={fav.tags.length === 0 ? "Add tags" : "Edit tags"}
+              triggerLabel={visibleTags.size === 0 ? "Add tags" : "Edit tags"}
+              itemName={heading}
             />
-            {fav.tags.map((t) => (
+            {[...visibleTags.values()].map((t) => (
               <TagPill
                 key={t.id}
                 name={t.name}
                 color={t.color}
-                onRemove={() =>
-                  void handleChangeTags(
-                    fav.tags
-                      .filter((tag) => tag.id !== t.id)
-                      .map((tag) => tag.id),
-                  )
-                }
+                onRemove={() => handleChangeTag(t, false)}
               />
             ))}
           </div>
 
-          {editingNote ? (
+          {note.draft ? (
             <div className="space-y-2">
-              <Textarea
-                autoFocus
+              <NoteTextarea
+                autoFocus={note.autoFocus}
                 aria-label={`Note for ${heading}`}
-                value={noteDraft}
-                onChange={(e) => setNoteDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    if (!busy) void handleSaveNote();
-                  }
-                }}
+                value={note.draft.text}
+                onChange={(e) => note.edit(e.target.value)}
+                onSave={note.save}
+                saving={busy}
                 rows={3}
-                placeholder="Add a note… (Enter to save, Shift+Enter for newline)"
+                placeholder="Add a note…"
               />
+              <NoteSaveError draft={note.draft} />
               <div className="flex gap-2">
-                <Button
+                <FocusableButton
                   size="sm"
-                  onClick={() => void handleSaveNote()}
-                  disabled={busy}
+                  onClick={note.save}
+                  inactive={busy || note.draft.status === "removed"}
                 >
                   {busy ? "Saving…" : "Save"}
-                </Button>
+                </FocusableButton>
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => {
-                    setEditingNote(false);
-                    setNoteDraft(fav.note ?? "");
-                  }}
+                  onClick={note.cancel}
                   disabled={busy}
                 >
                   Cancel
                 </Button>
               </div>
             </div>
+          ) : fav.note ? (
+            // The button covers the note, so its name cannot replace the text.
+            <div className="relative min-h-11 w-fit max-w-full text-sm text-muted-foreground hover:text-foreground sm:min-h-0">
+              <p className="whitespace-pre-wrap wrap-break-word">
+                <span className="sr-only">Note. </span>
+                {fav.note}
+              </p>
+              <button
+                type="button"
+                id={note.openerId}
+                onClick={() => note.edit(fav.note ?? "")}
+                aria-label={`Edit note for ${heading}`}
+                className="absolute inset-0 w-full"
+              />
+            </div>
           ) : (
             <button
               type="button"
-              onClick={() => setEditingNote(true)}
-              aria-label="Edit note"
-              className="block min-h-11 max-w-full whitespace-pre-wrap wrap-break-word text-left text-sm text-muted-foreground hover:text-foreground sm:min-h-0"
+              id={note.openerId}
+              onClick={() => note.edit("")}
+              aria-label={`Add a note for ${heading}`}
+              className="block min-h-11 text-left text-sm text-muted-foreground hover:text-foreground sm:min-h-0"
             >
-              {fav.note ?? "Add a note…"}
+              Add a note…
             </button>
           )}
         </div>
         <div className="mt-3 flex shrink-0 gap-2 sm:absolute sm:right-4 sm:top-4 sm:mt-0">
           {href ? (
-            <Button asChild variant="outline" size="sm" className="gap-1.5">
-              <Link to={href}>
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            <Button asChild variant="link" size="sm" className="gap-1.5 px-1">
+              <Link to={href} state={excerptState} aria-label={`Open ${heading}`}>
                 Open
+                <ArrowRight aria-hidden="true" />
               </Link>
             </Button>
           ) : null}
           <Button
             variant="ghost"
             size="icon"
-            aria-label="Remove favorite"
+            aria-label={`Remove favorite: ${heading}`}
+            data-remove-saved
             title="Remove favorite"
-            onClick={() => void handleRemove()}
+            onClick={() => setConfirming(true)}
             disabled={busy}
           >
             <Trash2 className="h-4 w-4" />
           </Button>
+          {confirming && (
+            <ConfirmFavoriteRemoval
+              excerpt={fav.item_type === "excerpt"}
+              onOpenChange={open => { if (!busy) setConfirming(open); }}
+              pending={busy}
+              onConfirm={() => void handleRemove()}
+              returnFocus={() => beside.current}
+            />
+          )}
         </div>
       </div>
-    </Card>
+    </div>
   );
 }

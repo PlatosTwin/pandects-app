@@ -10,7 +10,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ErrorState, EmptyState } from "@/components/StateMessage";
+import { csvExportLimit } from "@/lib/csv-export";
 import { formatNumber } from "@/lib/format-utils";
+import { useFocusThroughLoading } from "@/hooks/use-focus-through-loading";
+import { returnFocusToSection } from "@/lib/restore-focus";
 import { TAX_COMPARE_MAX, TAX_COMPARE_MIN } from "@/lib/tax-compare-handoff";
 import { cn } from "@/lib/utils";
 import type { SearchMode } from "@shared/search";
@@ -20,6 +23,9 @@ export interface SearchResultsPanelProps {
   mode: SearchMode;
   hasSearched: boolean;
   isSearching: boolean;
+  isPaused: boolean;
+  /** The visible rows belong to a different search than the active filters. */
+  resultsStale: boolean;
   /** The search has been running for a while (shows "Still searching…"). */
   isSlow: boolean;
   /** A commit is in flight and no rows from any earlier commit are on screen. */
@@ -28,10 +34,14 @@ export interface SearchResultsPanelProps {
   errorTitle?: string;
   errorBody?: string;
   onRetry?: () => void;
+  onFirstPage?: () => void;
   signInHref: string;
   totalCount: number;
   totalCountIsApproximate: boolean;
+  totalUnavailable?: boolean;
   resultsLength: number;
+  currentPage: number;
+  totalPages: number;
   /** Mobile "Filters (n)" button (opens the sheet). */
   mobileFilters: ReactNode;
   /** Sort + density controls. */
@@ -40,6 +50,8 @@ export interface SearchResultsPanelProps {
   chips: ReactNode;
   /** Page-level select-all (sections and tax; the deals table has its own). */
   selectPage?: { checked: boolean | "indeterminate"; onToggle: () => void; label: string };
+  isAnonymous: boolean;
+  beyondGuestLimit?: boolean;
   onDownloadAll: () => void;
   selectedSize: number;
   onDownloadSelected: () => void;
@@ -47,6 +59,8 @@ export interface SearchResultsPanelProps {
   /** Tax mode: compare the selected clauses. */
   onCompare?: () => void;
   emptyState: ReactNode;
+  /** Added to the "no matches" message, for example about the clause-type filter. */
+  noMatchesNote?: string | null;
   results: ReactNode;
   pagination: ReactNode;
   skeleton: ReactNode;
@@ -71,6 +85,7 @@ function SelectionBar({
       : `Compare up to ${TAX_COMPARE_MAX} clauses at once.`;
   return (
     <div
+      ref={returnFocusToSection}
       role="region"
       aria-label="Selected results"
       className="pointer-events-none sticky bottom-4 z-30 mt-4 flex justify-center px-2 pb-[env(safe-area-inset-bottom)]"
@@ -120,6 +135,8 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
     mode,
     hasSearched,
     isSearching,
+    isPaused,
+    resultsStale,
     isSlow,
     isFirstLoad,
     error,
@@ -128,24 +145,33 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
     resultsLength,
     selectedSize,
   } = props;
-  const showRows = hasSearched && !error && !isFirstLoad && resultsLength > 0;
+  const panel = useFocusThroughLoading<HTMLElement>(resultsStale);
+  const showRows = hasSearched && !error && !isPaused && !isFirstLoad && !props.beyondGuestLimit && resultsLength > 0;
+  const limit = csvExportLimit(props.isAnonymous);
+  const csvScope = !props.totalUnavailable && !totalCountIsApproximate && totalCount <= limit
+    ? "all results"
+    : `up to ${formatNumber(limit)} results`;
+  const count = props.totalUnavailable
+    ? `${countText(mode, resultsLength, false)} on this page`
+    : countText(mode, totalCount, totalCountIsApproximate);
   const status = error
     ? "The search failed."
-    : isSearching
-      ? isSlow
+    : isPaused
+      ? "Waiting for a connection"
+      : isSearching && isSlow
         ? "Still searching…"
-        : "Searching…"
-      : hasSearched
-        ? `${countText(mode, totalCount, totalCountIsApproximate)} found.`
-        : "";
+        : isFirstLoad
+          ? "Searching…"
+          : hasSearched ? count : "";
 
   return (
     <section
+      ref={panel}
       id="search-results"
       tabIndex={-1}
       aria-labelledby={hasSearched ? "search-results-heading" : "search-page-title"}
-      // The skip link scrolls here; keep the top clear of the sticky bars.
-      className="flex min-w-0 flex-1 flex-col outline-hidden lg:scroll-mt-[calc(4rem+var(--search-bar-h,0px))]"
+      // Both the skip link and pagination land below the sticky bars.
+      className="flex min-w-0 flex-1 scroll-mt-16 flex-col outline-hidden lg:scroll-mt-[calc(4rem+var(--search-bar-h,0px))]"
     >
       {/* Before a search the empty state brings its own h2. */}
       {hasSearched ? (
@@ -153,22 +179,32 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
           Results
         </h2>
       ) : null}
-      <div className="z-10 border-b border-border bg-background/95 px-4 py-2 supports-backdrop-filter:bg-background/80 supports-backdrop-filter:backdrop-blur-sm sm:px-6 lg:sticky lg:top-[calc(4rem+var(--search-bar-h,0px))] lg:px-8">
-        <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2">
+      <div
+        className={cn(
+          "search-controls z-10 border-b border-border bg-background px-4 py-2 sm:px-6 lg:[position:var(--search-bar-position)] lg:top-[calc(4rem+var(--search-bar-h,0px))] lg:px-8",
+          !hasSearched && !isSearching && !error && "lg:border-b-0 lg:py-0",
+        )}
+      >
+        <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 max-md:justify-between max-md:gap-x-1", hasSearched && "min-h-10")}>
           {props.mobileFilters}
           {props.selectPage && showRows ? (
             <Checkbox
               checked={props.selectPage.checked}
+              disabled={resultsStale}
               onCheckedChange={props.selectPage.onToggle}
               aria-label={props.selectPage.label}
-              className="hidden sm:inline-flex"
+              className="hidden md:inline-flex"
             />
           ) : null}
           <p
             id="search-results-status"
             role="status"
             aria-live="polite"
-            className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium leading-tight text-foreground sm:flex-none sm:text-sm/5"
+            className={cn(
+              "flex min-w-0 items-center gap-2 text-sm font-medium leading-tight tabular-nums sm:text-base",
+              hasSearched && "max-md:-order-1 max-md:min-w-min max-md:flex-1 max-md:text-[13px]",
+              showRows ? "tracking-tight text-vermilion" : "text-foreground",
+            )}
           >
             {isSearching ? (
               <span
@@ -177,22 +213,20 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
               />
             ) : null}
             <span>
-              {isSearching && (isFirstLoad || isSlow)
-                ? status
-                : hasSearched && !error
-                  ? countText(mode, totalCount, totalCountIsApproximate)
-                  : status}
+              {status}
+              {/* The count is the same on every page. Without this, a live region stays silent. */}
+              {showRows && status === count && props.totalPages > 1 ? <span className="sr-only">, page {props.currentPage}</span> : null}
             </span>
           </p>
-          <div className="hidden min-w-0 flex-1 lg:block">{props.chips}</div>
+          <div className="hidden min-w-0 flex-1 xl:block">{props.chips}</div>
           <div className={cn("ml-auto flex shrink-0 items-center gap-1", !hasSearched && "hidden")}>
             {props.sortControls}
             <DropdownMenu>
-              <DropdownMenuTrigger asChild className="hidden sm:inline-flex">
+              <DropdownMenuTrigger asChild>
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-9 w-9 p-0 sm:h-8 sm:w-8"
+                  className="h-11 w-9 p-0 md:h-8 md:w-8"
                   aria-label="More result actions"
                   title="More"
                 >
@@ -200,19 +234,19 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem disabled={!showRows} onSelect={props.onDownloadAll}>
+                <DropdownMenuItem disabled={!showRows || resultsStale} onSelect={props.onDownloadAll}>
                   <Download className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Download CSV (all results)
+                  Download CSV ({csvScope})
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
         </div>
-        {/* Below lg the chips get their own row; the sheet hides what's applied. */}
-        <div className="mt-2 empty:hidden lg:hidden">{props.chips}</div>
+        {/* Keep the chips clear of the sort controls on narrower screens. */}
+        <div className="mt-2 hidden empty:hidden md:block xl:hidden">{props.chips}</div>
       </div>
 
-      <div className="flex-1 px-4 py-4 sm:px-6 lg:px-8">
+      <div className={cn("flex-1 px-4 pb-4 sm:px-6 lg:px-8", !showRows && !isFirstLoad && "pt-4")}>
         {!hasSearched ? (
           props.emptyState
         ) : error ? (
@@ -223,6 +257,10 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
             onRetry={props.onRetry}
             signInHref={props.signInHref}
           />
+        ) : isPaused ? (
+          <p className="text-sm text-muted-foreground">
+            Your search will resume when you're back online.
+          </p>
         ) : isFirstLoad ? (
           <div aria-busy="true">
             {isSlow ? (
@@ -232,23 +270,36 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
             ) : null}
             {props.skeleton}
           </div>
+        ) : props.beyondGuestLimit ? (
+          <EmptyState
+            title="This page is beyond the guest search limit"
+            body="Sign in to open the linked page or narrow your search."
+            action={<Button asChild><a href={props.signInHref}>Sign in</a></Button>}
+          />
+        ) : resultsLength === 0 && props.onFirstPage ? (
+          <EmptyState
+            title="No results on this page"
+            body="Check the first page with the same filters."
+            action={<Button type="button" onClick={props.onFirstPage}>Go to first page</Button>}
+          />
         ) : resultsLength === 0 ? (
           <EmptyState
             title={`No ${MODE_NOUNS[mode].many} match these filters`}
-            body="Remove a filter or try a different keyword."
+            body={["Remove a filter or try a different keyword.", props.noMatchesNote].filter(Boolean).join(" ")}
           />
         ) : (
           <>
             <div
-              aria-busy={isSearching}
-              className={cn("transition-opacity", isSearching && "pointer-events-none opacity-60")}
+              aria-busy={isSearching || resultsStale}
+              inert={resultsStale}
+              className={cn("transition-opacity", resultsStale && "opacity-60")}
             >
               {props.results}
             </div>
-            <div className="mt-6">{props.pagination}</div>
+            <div className="mt-6" inert={resultsStale}>{props.pagination}</div>
           </>
         )}
-        {selectedSize > 0 && showRows ? (
+        {selectedSize > 0 && showRows && !resultsStale ? (
           <SelectionBar
             mode={mode}
             selectedSize={selectedSize}

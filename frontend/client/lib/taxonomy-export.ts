@@ -1,9 +1,14 @@
-import type { TaxonomyLevel1 } from "@/lib/taxonomy-search";
+import { localDateStamp } from "@/lib/local-date";
+import { isTaxonomyType, type TaxonomyLevel1 } from "@/lib/taxonomy-search";
 
 const BRANCH = "├── ";
 const LAST_BRANCH = "└── ";
 const TRUNK = "│   ";
 const GAP = "    ";
+
+/** "1 type", "2 types". */
+export const countOf = (count: number, one: string, many = `${one}s`) =>
+  `${count} ${count === 1 ? one : many}`;
 
 const line = (prefix: string, label: string, id: string, counts?: string) =>
   `${prefix}${label} [${id}]${counts ? ` (${counts})` : ""}`;
@@ -22,7 +27,7 @@ export const formatTaxonomyTreeText = (entries: TaxonomyLevel1[]): string => {
         "",
         entry.label,
         entry.id,
-        `${entry.l2Count} groups, ${entry.l3Count} types`,
+        `${countOf(entry.groupCount, "group")}, ${countOf(entry.typeCount, "type")}`,
       ),
     );
 
@@ -33,7 +38,7 @@ export const formatTaxonomyTreeText = (entries: TaxonomyLevel1[]): string => {
           isLastChild ? LAST_BRANCH : BRANCH,
           child.label,
           child.id,
-          `${child.children.length} types`,
+          isTaxonomyType(child) ? undefined : countOf(child.children.length, "type"),
         ),
       );
 
@@ -54,28 +59,12 @@ export const formatTaxonomyTreeText = (entries: TaxonomyLevel1[]): string => {
   return lines.join("\n");
 };
 
-/**
- * e.g. `taxonomy_2026-08-06.txt`. Stamped with the viewer's local date, not
- * the UTC one — a download at 6pm in Los Angeles belongs to that day, not to
- * tomorrow.
- *
- * `timeZone` defaults to the runtime zone, which is what the app wants. Tests
- * pass it explicitly so they never have to mutate `process.env.TZ`: that
- * assignment is a silent no-op inside a worker thread, since Node only wires
- * the timezone-cache invalidation to the setter on the main thread.
- */
+/** e.g. `taxonomy_2026-08-06.txt`, stamped with the viewer's local date. */
 export const taxonomyTextFileName = (
   kind: "main" | "tax",
-  today: Date = new Date(),
+  today?: Date,
   timeZone?: string,
 ) => {
-  // en-CA formats as zero-padded YYYY-MM-DD.
-  const stamp = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(today);
   const base = kind === "tax" ? "tax_clause_taxonomy" : "taxonomy";
-  return `${base}_${stamp}.txt`;
+  return `${base}_${localDateStamp(today, timeZone)}.txt`;
 };

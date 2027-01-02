@@ -1,9 +1,10 @@
 /**
- * Client-side mirror of the backend keyword rules (backend/text_search.py and
+ * Client-side mirror of the backend keyword rules (backend/core/text_search.py and
  * the `text_query` validators in backend/schemas/sections.py). The API answers
  * a rejected keyword with a generic 422, so the query bar checks these first
  * and explains the problem inline.
  */
+import { typedText } from "@/lib/normalized-matches";
 import type { TextMatchMode } from "@shared/search";
 
 export const MAX_KEYWORD_CHARS = 256;
@@ -19,7 +20,7 @@ const STOPWORDS = new Set([
   "this", "to", "und", "was", "what", "when", "where", "who", "will", "with", "www",
 ]);
 
-const TERM_RE = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*\*?/gu;
+const TERM_RE = /[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*\*?/gu;
 const ALNUM_RE = /[\p{L}\p{N}]/u;
 
 export const TEXT_MATCH_MODE_LABELS: Record<TextMatchMode, string> = {
@@ -28,8 +29,19 @@ export const TEXT_MATCH_MODE_LABELS: Record<TextMatchMode, string> = {
   any_terms: "Any word",
 };
 
+/** The common word that a prefix also matches: "with" for "wit*". The index holds none. */
+function coveredStopword(term: string): string | undefined {
+  if (!term.endsWith("*")) return undefined;
+  const stem = term.slice(0, -1).split("'").at(-1) ?? "";
+  return Array.from(STOPWORDS).find((word) => word.startsWith(stem));
+}
+
 function isIndexedTerm(term: string): boolean {
-  return term.endsWith("*") || (term.length >= MIN_PREFIX_CHARS && !STOPWORDS.has(term));
+  const parts = term.split("'");
+  if (coveredStopword(term)) parts.pop();
+  return parts.some(
+    (part) => Array.from(part.replace(/\*$/, "")).length >= MIN_PREFIX_CHARS && !STOPWORDS.has(part),
+  );
 }
 
 /** Returns a user-facing problem with the keyword, or null when it can be searched. */
@@ -50,7 +62,7 @@ export function validateKeywordQuery(raw: string, mode: TextMatchMode): string |
       return "Use * only at the end of a word, for example indemnif*.";
     }
   }
-  const terms: string[] = normalized.match(TERM_RE) ?? [];
+  const terms: string[] = typedText(normalized).match(TERM_RE) ?? [];
   if (terms.length === 0) return "Include at least one letter or number.";
   if (terms.length > MAX_TERMS) return `Use at most ${MAX_TERMS} words.`;
   const prefixTerms = terms.filter((term) => term.endsWith("*"));
@@ -59,6 +71,10 @@ export function validateKeywordQuery(raw: string, mode: TextMatchMode): string |
   }
   if (prefixTerms.some((term) => term.length - 1 < MIN_PREFIX_CHARS)) {
     return `Put at least ${MIN_PREFIX_CHARS} letters before *.`;
+  }
+  const broadPrefix = terms.find((term) => !isIndexedTerm(term) && coveredStopword(term));
+  if (broadPrefix && (mode === "any_terms" || !terms.some(isIndexedTerm))) {
+    return `“${broadPrefix}” also matches the common word “${coveredStopword(broadPrefix)}”, which can't be searched on its own. Type more letters before *.`;
   }
   if (mode === "phrase") {
     if (!terms.some(isIndexedTerm)) {
@@ -69,7 +85,7 @@ export function validateKeywordQuery(raw: string, mode: TextMatchMode): string |
   if (mode === "any_terms" && terms.length > MAX_ANY_TERMS) {
     return `“Any word” searches can use at most ${MAX_ANY_TERMS} words.`;
   }
-  if (!terms.every(isIndexedTerm)) {
+  if (!terms.every((term) => isIndexedTerm(term) || coveredStopword(term))) {
     return "“All words” and “Any word” can't match short, common words such as “the” or “of”. Remove them or use “Exact phrase”.";
   }
   return null;

@@ -4,19 +4,21 @@
  * The stored preference and the class-toggling logic MUST stay in sync with
  * the pre-paint inline script in index.html, which applies the theme before
  * first paint (and is CSP-hashed — editing it requires regenerating
- * shared/csp-script-hashes.generated.json and the nginx/netlify CSP headers).
+ * shared/csp-script-hashes.generated.json and the nginx.conf CSP header).
  */
+
+import { readLocalStorage, writeLocalStorage } from "@/lib/storage";
 
 export type ThemePreference = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
 
-/** localStorage key; absence means "system". Mirrored by the inline script. */
+/** localStorage key; first visits use Light. Mirrored by the inline script. */
 export const THEME_STORAGE_KEY = "pandects-theme";
 
 /** Browser-chrome color per theme; dark approximates the dark --cream token. */
 const THEME_COLOR: Record<ResolvedTheme, string> = {
-  light: "#ffffff",
-  dark: "#0f1012",
+  light: "#fdfdfb",
+  dark: "#181817",
 };
 
 const listeners = new Set<() => void>();
@@ -41,16 +43,16 @@ function notifyListeners(): void {
   }
 }
 
+let inMemoryChoice: ThemePreference | undefined;
+
+function storedPreference(): ThemePreference {
+  const stored = readLocalStorage(THEME_STORAGE_KEY);
+  // A fresh tab can report a different color scheme during navigation.
+  return stored === "dark" || stored === "system" ? stored : "light";
+}
+
 export function getThemePreference(): ThemePreference {
-  try {
-    const stored = localStorage.getItem(THEME_STORAGE_KEY);
-    if (stored === "light" || stored === "dark") {
-      return stored;
-    }
-  } catch {
-    // localStorage unavailable (private mode / SSR) — fall through to system.
-  }
-  return "system";
+  return inMemoryChoice ?? storedPreference();
 }
 
 export function resolveTheme(
@@ -76,15 +78,9 @@ export function applyTheme(): void {
 }
 
 export function setThemePreference(preference: ThemePreference): void {
-  try {
-    if (preference === "system") {
-      localStorage.removeItem(THEME_STORAGE_KEY);
-    } else {
-      localStorage.setItem(THEME_STORAGE_KEY, preference);
-    }
-  } catch {
-    // Persistence failed; still apply for this session.
-  }
+  writeLocalStorage(THEME_STORAGE_KEY, preference);
+  // Keep the choice for this tab if the browser rejects writes.
+  inMemoryChoice = storedPreference() === preference ? undefined : preference;
   applyTheme();
   notifyListeners();
 }

@@ -8,10 +8,13 @@ from urllib.parse import urlencode
 from urllib.request import Request
 
 from flask import abort, current_app
+from werkzeug.exceptions import HTTPException
 
-from backend.core.runtime_utils import urlopen_read_bytes as _urlopen_read_bytes
+from backend.auth.provider_calls import PROVIDER_TIMEOUT_SECONDS, provider_call
+from backend.core.errors import REMOTE_ERROR_ID_ATTR
+from backend.core.runtime_utils import http_error_body, urlopen_read_bytes as _urlopen_read_bytes
 
-_ZITADEL_ERROR_SUFFIX_RE = re.compile(r"\s+\([A-Za-z0-9-]+\)\s*$")
+_ZITADEL_ERROR_SUFFIX_RE = re.compile(r"\s+\(([A-Za-z0-9-]+)\)\s*$")
 
 
 def _clean_remote_error_message(message: str | None) -> str | None:
@@ -19,6 +22,13 @@ def _clean_remote_error_message(message: str | None) -> str | None:
         return None
     cleaned = _ZITADEL_ERROR_SUFFIX_RE.sub("", message).strip()
     return cleaned or None
+
+
+def _remote_error_id_from_message(message: str | None) -> str | None:
+    if not isinstance(message, str):
+        return None
+    match = _ZITADEL_ERROR_SUFFIX_RE.search(message)
+    return match.group(1) if match else None
 
 
 def oauth_fetch_json(
@@ -42,9 +52,10 @@ def oauth_fetch_json(
     request_method = method or ("POST" if body is not None else "GET")
     req = Request(url, data=body, headers=request_headers, method=request_method)
     try:
-        raw = _urlopen_read_bytes(req, timeout=15).decode("utf-8")
+        with provider_call():
+            raw = _urlopen_read_bytes(req, timeout=PROVIDER_TIMEOUT_SECONDS).decode("utf-8")
     except HTTPError as e:
-        raw = e.read().decode("utf-8", errors="replace")
+        raw = http_error_body(e)
         current_app.logger.warning(
             "Remote auth provider HTTP error: url=%s status=%s body=%s",
             url,
@@ -65,11 +76,15 @@ def oauth_fetch_json(
         )
         if description is None and err_payload and isinstance(err_payload.get("message"), str):
             description = cast(str, err_payload["message"])
-        abort(
-            e.code,
-            description=_clean_remote_error_message(description)
-            or f"Remote auth provider error ({e.code}).",
-        )
+        try:
+            abort(
+                e.code,
+                description=_clean_remote_error_message(description)
+                or f"Remote auth provider error ({e.code}).",
+            )
+        except HTTPException as exc:
+            setattr(exc, REMOTE_ERROR_ID_ATTR, _remote_error_id_from_message(description))
+            raise
     except URLError:
         abort(503, description="Remote auth provider is unavailable right now.")
 

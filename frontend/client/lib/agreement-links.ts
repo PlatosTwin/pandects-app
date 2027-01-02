@@ -13,6 +13,7 @@
 export type AgreementOriginKind =
   | "search"
   | "favorites"
+  | "excerpts"
   | "index"
   | "comparison"
   | "other";
@@ -54,6 +55,17 @@ export function buildAgreementHref({
   if (sectionUuid) params.set("focusSectionUuid", sectionUuid);
   const query = params.toString();
   return `/agreements/${encodeURIComponent(agreementUuid)}${query ? `?${query}` : ""}`;
+}
+
+// New tabs lose router state. Keep only the opaque favorite ID in the
+// fragment, which stays out of HTTP requests and page analytics.
+export function withExcerpt(href: string, favoriteId: string): string {
+  return `${href}#excerpt=${encodeURIComponent(favoriteId)}`;
+}
+
+export function excerptIdFromHash(hash: string): string | undefined {
+  if (!hash.startsWith("#excerpt=")) return undefined;
+  return new URLSearchParams(hash.slice(1)).get("excerpt") || undefined;
 }
 
 /** Path-only link to one section, for "copy link to section". */
@@ -100,12 +112,13 @@ export function safeOriginPath(value: string | null | undefined): string | null 
   // that decodes them could see `//host`; refuse them outright.
   if (/^\/(?:%2f|%5c)/i.test(resolved.pathname)) return null;
   const path = `${resolved.pathname}${resolved.search}${resolved.hash}`;
-  // Never point "back" at the reader itself.
-  if (/^\/agreements\//.test(path)) return null;
+  // Never point "back" at the reader itself. The structure page of an agreement is another page.
+  if (/^\/agreements\/(?![^/?#]+\/transaction-structure(?:[?#]|$))/.test(path)) return null;
   return path;
 }
 
 const ORIGIN_RULES: Array<{ test: RegExp; kind: AgreementOriginKind; label: string }> = [
+  { test: /^\/account\/excerpts(?:[/?#]|$)/, kind: "excerpts", label: "Back to Saved excerpts" },
   { test: /^\/search(?:[/?#]|$)/, kind: "search", label: "Back to Search" },
   { test: /^\/favorites(?:[/?#]|$)/, kind: "favorites", label: "Back to Favorites" },
   { test: /^\/agreement-index(?:[/?#]|$)/, kind: "index", label: "Back to Index" },

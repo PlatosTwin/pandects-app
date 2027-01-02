@@ -1,11 +1,13 @@
+/// <reference types="vitest/config" />
 import { defineConfig, loadEnv, Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import fs from "fs";
 import path from "path";
-import { createServer } from "./server";
+import { releaseDefines } from "./scripts/published-release.ts";
+import { FRONTEND_SECURITY_HEADERS } from "./shared/security-headers";
 
 // https://vitejs.dev/config/
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const host = env.VITE_DEV_HOST?.trim() || "localhost";
   const httpsCert = env.VITE_DEV_HTTPS_CERT?.trim() || "";
@@ -16,11 +18,12 @@ export default defineConfig(({ mode }) => {
       : undefined;
 
   return {
+    define: releaseDefines,
+    test: { setupFiles: ["scripts/vitest-setup.ts"] },
     server: {
       host,
       port: 8080,
       https,
-      // Enable compression in dev mode for better performance testing
       middlewareMode: false,
       proxy: {
         "/api": {
@@ -32,6 +35,7 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       outDir: "dist/spa",
+      manifest: true,
       sourcemap: false,
       minify: "esbuild",
       // Target modern browsers to reduce legacy JavaScript
@@ -39,6 +43,8 @@ export default defineConfig(({ mode }) => {
       target: "esnext",
       // CSS is automatically minified when minify is set
       rollupOptions: {
+        // Cache the font and logo independently of application stylesheet changes.
+        input: { index: "index.html", brand: "client/brand.css" },
         output: {
           // Optimize chunk file names for better caching
           chunkFileNames: "assets/js/[name]-[hash].js",
@@ -52,12 +58,17 @@ export default defineConfig(({ mode }) => {
           },
         },
       },
-      // Increase chunk size warning limit since we're doing manual chunking
+      // Raise Vite's chunk size warning limit (default 500 kB).
       chunkSizeWarningLimit: 1000,
     },
-    plugins: [react(), expressPlugin(), criticalCssPlugin()],
+    plugins: [react(), devSecurityHeadersPlugin(), criticalCssPlugin()],
     resolve: {
       alias: {
+        // The package names only its development build, with warnings for developers.
+        ...(command === "build" && {
+          "react-router/dom": path.resolve(__dirname, "node_modules/react-router/dist/production/dom-export.mjs"),
+          "react-router": path.resolve(__dirname, "node_modules/react-router/dist/production/index.mjs"),
+        }),
         "@": path.resolve(__dirname, "./client"),
         "@shared": path.resolve(__dirname, "./shared"),
         "@branding": path.resolve(__dirname, "../branding"),
@@ -66,122 +77,42 @@ export default defineConfig(({ mode }) => {
   };
 });
 
-function expressPlugin(): Plugin {
+// Production headers come from nginx.conf. The dev server sends the same set
+// minus CSP (Vite's dev client uses inline scripts) and HSTS (dev runs on
+// localhost).
+function devSecurityHeadersPlugin(): Plugin {
+  const devHeaders = Object.entries(FRONTEND_SECURITY_HEADERS);
   return {
-    name: "express-plugin",
-    apply: "serve", // Only apply during development (serve mode)
+    name: "dev-security-headers",
+    apply: "serve",
     configureServer(server) {
-      const app = createServer();
-
-      // Add Express app as middleware to Vite dev server
-      server.middlewares.use(app);
+      server.middlewares.use((_req, res, next) => {
+        for (const [name, value] of devHeaders) {
+          res.setHeader(name, value);
+        }
+        next();
+      });
     },
   };
 }
 
 function criticalCssPlugin(): Plugin {
-  const criticalPath = path.resolve(__dirname, "client/critical.css");
-  const criticalCss = fs.existsSync(criticalPath)
-    ? fs.readFileSync(criticalPath, "utf8").trim()
-    : "";
+  // Both the app and the docs use the same surfaces. Ship these tokens
+  // with the first paint, without duplicating them in the main stylesheet.
+  const surfaces = fs.readFileSync(path.resolve(__dirname, "../branding/surfaces.css"), "utf8");
+  const critical = fs.readFileSync(path.resolve(__dirname, "client/critical.css"), "utf8");
 
   return {
     name: "critical-css",
-    apply: "build",
-    transformIndexHtml(html, ctx) {
-      let nextHtml = html;
-
-      if (criticalCss) {
-        nextHtml = nextHtml.replace(
-          "</head>",
-          `<style>${criticalCss}</style></head>`,
-        );
-      }
-
-      // Add DNS prefetch for analytics, which is loaded after initial paint.
-      const dnsPrefetch = `
-  <link rel="dns-prefetch" href="https://www.googletagmanager.com" />`;
-
-      nextHtml = nextHtml.replace("</head>", `${dnsPrefetch}</head>`);
-
-      // Add preload hints for LCP image only if not already present (index.html may have them)
-      const headLinks: string[] = nextHtml.match(/<link[^>]+>/g) ?? [];
-      const hasLogoPreload = headLinks.some(
-        (link) =>
-          link.includes("rel=\"preload\"") &&
-          link.includes("logo-128") &&
-          link.includes("as=\"image\""),
-      );
-      if (ctx?.bundle && !hasLogoPreload) {
-        const preloadHints: string[] = [];
-        for (const [, chunk] of Object.entries(ctx.bundle)) {
-          if (chunk.type === "asset") {
-            const assetFileName = chunk.fileName;
-            if (assetFileName.includes("logo-128")) {
-              if (assetFileName.endsWith(".webp")) {
-                preloadHints.push(
-                  `  <link rel="preload" href="/${assetFileName}" as="image" type="image/webp" />`,
-                );
-              } else if (assetFileName.endsWith(".png")) {
-                preloadHints.push(
-                  `  <link rel="preload" href="/${assetFileName}" as="image" type="image/png" />`,
-                );
-              }
-            }
-          }
-        }
-        if (preloadHints.length > 0) {
-          nextHtml = nextHtml.replace(
-            "</head>",
-            `\n${preloadHints.join("\n")}\n</head>`,
-          );
-        }
-      }
+    transformIndexHtml(html, { server }) {
+      const css = server ? surfaces : critical + surfaces;
+      const nextHtml = html.replace("</head>", `<style>${css}</style></head>`);
+      if (server) return nextHtml;
 
       return nextHtml.replace(
         /<script\s+type="module"/g,
         '<script type="module" data-cfasync="false"',
       );
-    },
-    writeBundle(options, bundle) {
-      // After bundle is written, inject logo preload hints only if not already present
-      const htmlPath = path.join(options.dir || "dist/spa", "index.html");
-      if (fs.existsSync(htmlPath)) {
-        let html = fs.readFileSync(htmlPath, "utf-8");
-        const headLinks: string[] = html.match(/<link[^>]+>/g) ?? [];
-        const hasLogoPreload = headLinks.some(
-          (link) =>
-            link.includes("rel=\"preload\"") &&
-            link.includes("logo-128") &&
-            link.includes("as=\"image\""),
-        );
-        if (hasLogoPreload) return;
-
-        const preloadHints: string[] = [];
-        for (const [, chunk] of Object.entries(bundle)) {
-          if (chunk.type === "asset") {
-            const assetFileName = chunk.fileName;
-            if (assetFileName.includes("logo-128")) {
-              if (assetFileName.endsWith(".webp")) {
-                preloadHints.push(
-                  `  <link rel="preload" href="/${assetFileName}" as="image" type="image/webp" />`,
-                );
-              } else if (assetFileName.endsWith(".png")) {
-                preloadHints.push(
-                  `  <link rel="preload" href="/${assetFileName}" as="image" type="image/png" />`,
-                );
-              }
-            }
-          }
-        }
-        if (preloadHints.length > 0) {
-          html = html.replace(
-            "</head>",
-            `\n${preloadHints.join("\n")}\n</head>`,
-          );
-          fs.writeFileSync(htmlPath, html, "utf-8");
-        }
-      }
     },
   };
 }

@@ -20,6 +20,7 @@ import { TagPill } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { CURRENT_YEAR, FIRST_FILTERABLE_YEAR } from "@/lib/constants";
 
+import { CatalogStatus } from "./CatalogStatus";
 import { hasActiveFilters } from "./helpers";
 import {
   ANY_SIZE_VALUE,
@@ -63,19 +64,19 @@ export function FilterBar({
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="grid min-h-12 w-full grid-cols-[1fr_auto] items-center gap-2 rounded-lg border border-border bg-background/80 px-3 py-2 text-left shadow-raised transition-colors hover:bg-background focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          className="grid min-h-12 w-full grid-cols-[1fr_auto] items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[state=open]:bg-muted"
           aria-label={open ? "Close filters" : "Open filters"}
         >
-          <span className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          <span className="flex items-center gap-1.5 text-sm font-medium text-foreground">
             <Filter className="h-3.5 w-3.5" aria-hidden="true" />
             Filters
             {active ? (
-              <Badge variant="muted" className="px-1.5 text-[10px]">
+              <Badge variant="count" className="px-1.5 text-xs">
                 Active
               </Badge>
             ) : null}
           </span>
-          <span className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs font-medium text-foreground">
+          <span className="inline-flex h-7 items-center gap-1 px-2 text-xs font-medium text-muted-foreground">
             <ChevronDown
               className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`}
               aria-hidden="true"
@@ -88,7 +89,7 @@ export function FilterBar({
         align="end"
         sideOffset={8}
         aria-label="Favorites filters"
-        className="w-[min(calc(100vw-2rem),72rem)] p-0"
+        className="max-h-[var(--radix-popover-content-available-height)] w-[min(calc(100vw-2rem),72rem)] overflow-y-auto p-0"
       >
         <div className="px-4 py-3">
           {active ? (
@@ -104,6 +105,7 @@ export function FilterBar({
             </div>
           ) : null}
           <div className="space-y-3">
+            <CatalogStatus name="tags" />
             {tags.length > 0 ? (
               <div className="space-y-1">
                 <div className="text-xs text-muted-foreground">Tags</div>
@@ -130,7 +132,7 @@ export function FilterBar({
                     onChange({ ...filters, target: e.target.value })
                   }
                   placeholder="e.g. Acme"
-                  className="h-11 text-sm sm:h-8"
+                  className="h-11 sm:h-8"
                 />
               </label>
               <label className="space-y-1 text-xs">
@@ -142,7 +144,7 @@ export function FilterBar({
                     onChange({ ...filters, acquirer: e.target.value })
                   }
                   placeholder="e.g. Globex"
-                  className="h-11 text-sm sm:h-8"
+                  className="h-11 sm:h-8"
                 />
               </label>
               <div className="space-y-1 text-xs">
@@ -159,7 +161,7 @@ export function FilterBar({
                       onChange({ ...filters, yearMin: e.target.value })
                     }
                     placeholder="From"
-                    className="h-11 text-sm sm:h-8"
+                    className="h-11 sm:h-8"
                   />
                   <span aria-hidden="true">-</span>
                   <Input
@@ -173,7 +175,7 @@ export function FilterBar({
                       onChange({ ...filters, yearMax: e.target.value })
                     }
                     placeholder="To"
-                    className="h-11 text-sm sm:h-8"
+                    className="h-11 sm:h-8"
                   />
                 </div>
               </div>

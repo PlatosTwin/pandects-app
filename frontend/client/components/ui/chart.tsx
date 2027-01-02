@@ -1,7 +1,21 @@
 import * as React from "react";
 import * as RechartsPrimitive from "recharts";
+import type {
+  NameType,
+  ValueType,
+} from "recharts/types/component/DefaultTooltipContent";
 
+import { formatNumber } from "@/lib/format-utils";
 import { cn } from "@/lib/utils";
+
+/** A tooltip value in en-US; a range value prints as "1,000,2,000" as before. */
+export function formatTooltipValue(value: ValueType): string {
+  const format = (part: number | string) =>
+    typeof part === "number" ? formatNumber(part) : part;
+  return typeof value === "number" || typeof value === "string"
+    ? format(value)
+    : value.map(format).join(",");
+}
 
 // Format: { THEME_NAME: CSS_SELECTOR }
 const THEMES = { light: "", dark: ".dark" } as const;
@@ -36,11 +50,9 @@ const ChartContainer = React.forwardRef<
   HTMLDivElement,
   React.ComponentProps<"div"> & {
     config: ChartConfig;
-    children: React.ComponentProps<
-      typeof RechartsPrimitive.ResponsiveContainer
-    >["children"];
+    children: React.ReactElement<{ "aria-label"?: string }>;
   }
->(({ id, className, children, config, ...props }, ref) => {
+>(({ id, className, children, config, "aria-label": label, ...props }, ref) => {
   const uniqueId = React.useId();
   const rawId = id || uniqueId;
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, "");
@@ -52,14 +64,20 @@ const ChartContainer = React.forwardRef<
         data-chart={chartId}
         ref={ref}
         className={cn(
-          "flex aspect-video justify-center text-xs [&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground [&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border/50 [&_.recharts-curve.recharts-tooltip-cursor]:stroke-border [&_.recharts-dot[stroke='#fff']]:stroke-transparent [&_.recharts-layer]:outline-hidden [&_.recharts-polar-grid_[stroke='#ccc']]:stroke-border [&_.recharts-radial-bar-background-sector]:fill-muted [&_.recharts-rectangle.recharts-tooltip-cursor]:fill-muted [&_.recharts-reference-line_[stroke='#ccc']]:stroke-border [&_.recharts-sector[stroke='#fff']]:stroke-transparent [&_.recharts-sector]:outline-hidden [&_.recharts-surface]:outline-hidden",
+          // Recharts sets the tick color inline, including in dark mode.
+          "[&_.recharts-cartesian-axis-tick-value]:fill-muted-foreground!",
+          "flex aspect-video justify-center text-xs [&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border/50 [&_.recharts-curve.recharts-tooltip-cursor]:stroke-border [&_.recharts-dot[stroke='#fff']]:stroke-transparent [&_.recharts-layer]:outline-hidden [&_.recharts-polar-grid_[stroke='#ccc']]:stroke-border [&_.recharts-radial-bar-background-sector]:fill-muted [&_.recharts-rectangle.recharts-tooltip-cursor]:fill-muted [&_.recharts-reference-line_[stroke='#ccc']]:stroke-border [&_.recharts-sector[stroke='#fff']]:stroke-transparent [&_.recharts-sector]:outline-hidden [&_.recharts-surface]:outline-hidden",
+          "[&_.recharts-surface:focus-visible]:[outline:2px_solid_hsl(var(--ring))]",
           className,
         )}
+        role="group"
+        aria-label={label}
         {...props}
       >
         <ChartStyle id={chartId} config={config} />
         <RechartsPrimitive.ResponsiveContainer>
-          {children}
+          {/* Recharts makes the drawing a Tab stop, where the arrow keys show the values point by point. */}
+          {React.cloneElement(children, { "aria-label": label })}
         </RechartsPrimitive.ResponsiveContainer>
       </div>
     </ChartContext.Provider>
@@ -105,8 +123,8 @@ const ChartTooltip = RechartsPrimitive.Tooltip;
 
 const ChartTooltipContent = React.forwardRef<
   HTMLDivElement,
-  React.ComponentProps<typeof RechartsPrimitive.Tooltip> &
-    React.ComponentProps<"div"> & {
+  React.ComponentProps<"div"> &
+    Partial<RechartsPrimitive.TooltipContentProps<ValueType, NameType>> & {
       hideLabel?: boolean;
       hideIndicator?: boolean;
       indicator?: "line" | "dot" | "dashed";
@@ -174,7 +192,8 @@ const ChartTooltipContent = React.forwardRef<
       return null;
     }
 
-    const nestLabel = payload.length === 1 && indicator !== "dot";
+    // A custom formatter replaces the row that normally holds the nested label.
+    const nestLabel = !formatter && payload.length === 1 && indicator !== "dot";
 
     return (
       <div
@@ -193,7 +212,7 @@ const ChartTooltipContent = React.forwardRef<
 
             return (
               <div
-                key={item.dataKey}
+                key={String(item.dataKey ?? index)}
                 className={cn(
                   "flex w-full flex-wrap items-stretch gap-2 [&>svg]:h-2.5 [&>svg]:w-2.5 [&>svg]:text-muted-foreground",
                   indicator === "dot" && "items-center",
@@ -241,7 +260,7 @@ const ChartTooltipContent = React.forwardRef<
                       </div>
                       {item.value && (
                         <span className="font-mono font-medium tabular-nums text-foreground">
-                          {item.value.toLocaleString()}
+                          {formatTooltipValue(item.value)}
                         </span>
                       )}
                     </div>
@@ -257,23 +276,34 @@ const ChartTooltipContent = React.forwardRef<
 );
 ChartTooltipContent.displayName = "ChartTooltip";
 
-const ChartLegend = RechartsPrimitive.Legend;
+// Recharts 3 sorts legend items by name unless told otherwise. Keep the
+// series order (for example, firms by rank), as Recharts 2 did.
+function ChartLegend({
+  itemSorter = null,
+  ...props
+}: React.ComponentProps<typeof RechartsPrimitive.Legend>) {
+  return <RechartsPrimitive.Legend itemSorter={itemSorter} {...props} />;
+}
 
 const ChartLegendContent = React.forwardRef<
   HTMLDivElement,
-  React.ComponentProps<"div"> &
-    Pick<RechartsPrimitive.LegendProps, "payload" | "verticalAlign"> & {
-      hideIcon?: boolean;
-      nameKey?: string;
-    }
+  React.ComponentProps<"div"> & {
+    payload?: ReadonlyArray<RechartsPrimitive.LegendPayload>;
+    verticalAlign?: RechartsPrimitive.VerticalAlignmentType;
+    hideIcon?: boolean;
+    nameKey?: string;
+  }
 >(
   (
     { className, hideIcon = false, payload, verticalAlign = "bottom", nameKey },
     ref,
   ) => {
     const { config } = useChart();
+    // Series drawn with legendType="none" (such as invisible band bases)
+    // stay out of the legend.
+    const items = payload?.filter((item) => item.type !== "none") ?? [];
 
-    if (!payload?.length) {
+    if (!items.length) {
       return null;
     }
 
@@ -286,7 +316,7 @@ const ChartLegendContent = React.forwardRef<
           className,
         )}
       >
-        {payload.map((item) => {
+        {items.map((item) => {
           const key = `${nameKey || item.dataKey || "value"}`;
           const itemConfig = getPayloadConfigFromPayload(config, item, key);
 
@@ -303,7 +333,8 @@ const ChartLegendContent = React.forwardRef<
                 <div
                   className="h-2 w-2 shrink-0 rounded-[2px]"
                   style={{
-                    backgroundColor: item.color,
+                    // Stacked areas use a surface-colored stroke between fills.
+                    backgroundColor: itemConfig?.color ?? item.color,
                   }}
                 />
               )}

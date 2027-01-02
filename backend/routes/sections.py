@@ -2,12 +2,13 @@ from __future__ import annotations
 
 from typing import cast
 
-from flask import g
 from flask_smorest import Blueprint
 from flask.views import MethodView
 
 from backend.routes.deps import SectionsDeps
+from backend.routes.query import reject_unsupported_params
 from backend.schemas.sections import SectionsArgsPayload, SectionsArgsSchema, SectionsResponseSchema
+from backend.services.dumps import with_dump_version
 from backend.services.sections_service import run_sections
 
 
@@ -34,12 +35,16 @@ def register_sections_routes(*, deps: SectionsDeps) -> Blueprint:
         @sections_blp.arguments(SectionsArgsSchema, location="query")
         @sections_blp.response(200, SectionsResponseSchema)
         def get(self, args: dict[str, object]) -> dict[str, object]:
+            reject_unsupported_params(
+                args,
+                query="Use text_query for section text or target and acquirer for parties.",
+                sort_dir="Use sort_direction.",
+                tax_standard_id="Use standard_id for sections or /v1/tax-clauses for tax labels.",
+                cursor="Use page and page_size.",
+            )
             ctx = deps._current_access_context()
             parsed_args = cast(SectionsArgsPayload, cast(object, args))
             result = run_sections(deps.sections_service_deps, ctx=ctx, parsed_args=parsed_args)
-            dump_version = getattr(g, "dump_version", None)
-            if dump_version is not None and bool(args.get("include_dump", True)):
-                result["dump_version"] = dump_version
-            return result
+            return with_dump_version(result, args)
 
     return sections_blp

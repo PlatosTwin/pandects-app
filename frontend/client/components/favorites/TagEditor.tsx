@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Tag as TagIcon, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import { Input } from "@/components/ui/input";
 import {
   Popover,
@@ -9,30 +11,40 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useToast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/api/client";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { type FavoriteTag, type TagColor } from "@/lib/favorites-api";
+import { CatalogStatus } from "./CatalogStatus";
+import { refreshSavedIfGone } from "./refresh-saved";
+import { isNameSubmitKey, MAX_TAG_NAME_LENGTH } from "./helpers";
 import { ColorPicker } from "./ColorPicker";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 import { TagPill } from "./TagPill";
 
 interface TagEditorProps {
   selectedTagIds: string[];
-  onChange: (tagIds: string[]) => void;
-  onTagDeleted?: (tagId: string) => void;
+  onTagChange: (tag: FavoriteTag, selected: boolean) => void;
+  onTagDeleted: (tagId: string) => void;
+  onCreatingChange?: (creating: boolean) => void;
   showSelectedTags?: boolean;
   triggerLabel?: string;
+  /** Tells assistive technology which row the button belongs to. */
+  itemName?: string;
   helperText?: string;
 }
 
 export function TagEditor({
   selectedTagIds,
-  onChange,
+  onTagChange,
   onTagDeleted,
+  onCreatingChange,
   showSelectedTags = true,
   triggerLabel,
+  itemName,
   helperText = "Select a tag to attach it now.",
 }: TagEditorProps) {
   const { toast } = useToast();
+  const client = useQueryClient();
   const { tags, ensureTagsLoaded, createTag, removeTag } = useFavorites();
   const [open, setOpen] = useState(false);
   const [newName, setNewName] = useState("");
@@ -42,6 +54,7 @@ export function TagEditor({
     null,
   );
   const [deleting, setDeleting] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     ensureTagsLoaded();
@@ -52,32 +65,26 @@ export function TagEditor({
     [tags, selectedTagIds],
   );
 
-  const toggle = (tagId: string) => {
-    if (selectedTagIds.includes(tagId)) {
-      onChange(selectedTagIds.filter((id) => id !== tagId));
-    } else {
-      onChange([...selectedTagIds, tagId]);
-    }
-  };
+  const label = triggerLabel ?? (selectedTags.length === 0 ? "Add tag" : "Edit tags");
 
   const handleCreate = async () => {
     const name = newName.trim();
     if (!name) return;
     setCreating(true);
+    onCreatingChange?.(true);
     try {
       const tag = await createTag(name, newColor);
-      if (!selectedTagIds.includes(tag.id)) {
-        onChange([...selectedTagIds, tag.id]);
-      }
+      onTagChange(tag, true);
       setNewName("");
-    } catch {
+    } catch (error) {
       toast({
         title: "Couldn't create tag",
-        description: "Please try again.",
+        description: errorMessage(error, "Please try again."),
         variant: "destructive",
       });
     } finally {
       setCreating(false);
+      onCreatingChange?.(false);
     }
   };
 
@@ -87,15 +94,14 @@ export function TagEditor({
     setDeleting(true);
     try {
       await removeTag(tag.id);
-      if (selectedTagIds.includes(tag.id)) {
-        onChange(selectedTagIds.filter((id) => id !== tag.id));
-      }
-      onTagDeleted?.(tag.id);
+      // Deleting a tag already detaches it from every saved favorite.
+      onTagDeleted(tag.id);
       setTagPendingDelete(null);
-    } catch {
+    } catch (error) {
+      refreshSavedIfGone(client, error);
       toast({
         title: "Couldn't delete tag",
-        description: "Please try again.",
+        description: errorMessage(error, "Please try again."),
         variant: "destructive",
       });
     } finally {
@@ -111,29 +117,32 @@ export function TagEditor({
               key={t.id}
               name={t.name}
               color={t.color}
-              onRemove={() => toggle(t.id)}
+              onRemove={() => onTagChange(t, false)}
             />
           ))
         : null}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button
+            ref={trigger}
             type="button"
             variant="outline"
             size="sm"
             className="h-11 gap-1 px-3 text-xs sm:h-6 sm:px-2"
+            aria-label={itemName && `${label} for ${itemName}`}
           >
             <TagIcon className="h-3 w-3" aria-hidden="true" />
-            {triggerLabel ??
-              (selectedTags.length === 0 ? "Add tag" : "Edit tags")}
+            {label}
           </Button>
         </PopoverTrigger>
         <PopoverContent
           aria-label="Edit tags"
-          className="w-[min(18rem,calc(100vw-2rem))] space-y-2"
+          collisionPadding={8}
+          className="max-h-[var(--radix-popover-content-available-height)] w-[min(18rem,calc(100vw-2rem))] space-y-2 overflow-y-auto overscroll-contain"
           onClick={(e) => e.stopPropagation()}
         >
-          {tags.length > 0 ? (
+          <CatalogStatus name="tags" empty="No tags yet." />
+          {tags.length > 0 && (
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <div className="text-[11px] text-muted-foreground">
@@ -168,15 +177,13 @@ export function TagEditor({
                       name={t.name}
                       color={t.color}
                       selected={selectedTagIds.includes(t.id)}
-                      onClick={() => toggle(t.id)}
+                      onClick={() => onTagChange(t, !selectedTagIds.includes(t.id))}
                       className="max-w-52 justify-self-start"
                     />
                   </div>
                 ))}
               </div>
             </div>
-          ) : (
-            <div className="text-xs text-muted-foreground">No tags yet.</div>
           )}
           <div className="space-y-2 border-t pt-2">
             <div className="text-xs font-medium">New tag</div>
@@ -184,14 +191,15 @@ export function TagEditor({
               aria-label="New tag name"
               placeholder="Tag name"
               value={newName}
+              maxLength={MAX_TAG_NAME_LENGTH}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") {
+                if (isNameSubmitKey(e)) {
                   e.preventDefault();
                   if (!creating) void handleCreate();
                 }
               }}
-              className="h-11 text-sm sm:h-8"
+              className="h-11 sm:h-8"
             />
             <div className="flex flex-wrap items-center gap-1.5">
               <ColorPicker
@@ -199,16 +207,16 @@ export function TagEditor({
                 onChange={setNewColor}
                 buttonClassName="sm:h-5 sm:w-5"
               />
-              <Button
+              <FocusableButton
                 type="button"
                 size="sm"
                 className="ml-auto h-11 gap-1 px-3 text-xs sm:h-7 sm:px-2"
                 onClick={() => void handleCreate()}
-                disabled={creating || !newName.trim()}
+                inactive={creating || !newName.trim()}
               >
                 <Plus className="h-3 w-3" />
                 Create
-              </Button>
+              </FocusableButton>
             </div>
           </div>
         </PopoverContent>
@@ -227,6 +235,7 @@ export function TagEditor({
         confirmLabel="Delete tag"
         pending={deleting}
         onConfirm={() => void handleConfirmDeleteTag()}
+        returnFocus={() => trigger.current}
       />
     </div>
   );

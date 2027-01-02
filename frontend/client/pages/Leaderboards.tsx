@@ -1,9 +1,11 @@
-import { lazy, Suspense, useId, useMemo, useState } from "react";
+import { lazy, useId, useMemo, useState } from "react";
 
+import { LazyPart } from "@/components/LazyPart";
 import { PageShell } from "@/components/PageShell";
+import { ChartDataTable } from "@/components/ChartDataTable";
 import { ChartPanel } from "@/components/ChartPanel";
+import { PublishedFiguresNote, SlowFiguresNote } from "@/components/PublishedFiguresNote";
 import { EmptyState, ErrorState } from "@/components/StateMessage";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,12 +19,15 @@ import {
 } from "@/components/ui/table";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useCounselLeaderboards } from "@/hooks/use-insights";
+import { forPublishedRelease } from "@/lib/published-release";
+import figures from "@/data/leaderboards.json";
 import {
   CHART_MAX_CATEGORICAL_SERIES,
   CHART_NEUTRAL_SERIES_COLOR,
   CHART_SERIES_PALETTE,
 } from "@/lib/chart-palette";
-import { formatCompactCurrencyValue } from "@/lib/format-utils";
+import { annualShares } from "@/lib/chart-shares";
+import { formatCompactCurrencyValue, formatCount } from "@/lib/format-utils";
 import type { CounselLeaderboardSide } from "@shared/insights";
 
 // The charting library is ~105 kB gzipped; load it only when the chart view
@@ -37,7 +42,7 @@ type LeaderboardView = "table" | "chart";
 
 type CounselSectionProps = {
   description: string;
-  side: CounselLeaderboardSide;
+  side: CounselLeaderboardSide | typeof figures.buy_side;
   title: string;
 };
 
@@ -56,53 +61,42 @@ function splitChartFirms<T>(rows: readonly T[]) {
   return { named: rows.slice(0, namedCount), other: rows.slice(namedCount) };
 }
 
-function formatDealCount(value: number) {
-  return new Intl.NumberFormat("en-US", {
-    maximumFractionDigits: 0,
-  }).format(value);
-}
-
-function formatTransactionValue(value: number) {
-  return formatCompactCurrencyValue(value);
-}
-
 function LeaderboardSection({ description, side, title }: CounselSectionProps) {
   const isMobile = useIsMobile();
   const [metric, setMetric] = useState<LeaderboardMetric>("deal_count");
   const [view, setView] = useState<LeaderboardView>("table");
   const [tableYear, setTableYear] = useState<string>("all");
   const descriptionId = useId();
-  const tableId = useId();
+  const basisId = useId();
+  const annualId = useId();
+  // The release contains only the default table. Other views require the live series.
+  const live = "top_by_value" in side ? side : undefined;
 
   // Offer the five most recent years that actually appear in the response,
   // rather than the last five calendar years (which can have no data yet).
   const yearOptions = useMemo(
     () => [
-      ...side.annual
-        .map((entry) => entry.year)
+      ...("years" in side ? side.years.slice() : side.annual.map((entry) => entry.year))
         .sort((a, b) => b - a)
         .slice(0, 5)
         .map((year) => ({
           value: String(year),
           label: String(year),
+          disabled: !live,
         })),
       { value: "all", label: "All time" },
     ],
-    [side.annual],
+    [side, live],
   );
   const selectedAnnual = useMemo(
-    () => side.annual.find((entry) => String(entry.year) === tableYear) ?? null,
-    [side.annual, tableYear],
+    () => live?.annual.find((entry) => String(entry.year) === tableYear),
+    [live, tableYear],
   );
-  const tableRows =
-    tableYear === "all"
-      ? metric === "deal_count"
-        ? side.top_by_count
-        : side.top_by_value
-      : metric === "deal_count"
-        ? selectedAnnual?.top_by_count ?? []
-        : selectedAnnual?.top_by_value ?? [];
-  const chartRows = metric === "deal_count" ? side.top_by_count : side.top_by_value;
+  const ranking = metric === "deal_count" ? "top_by_count" : "top_by_value";
+  const tableRows = tableYear === "all"
+    ? live?.[ranking] ?? side.top_by_count
+    : selectedAnnual?.[ranking] ?? [];
+  const chartRows = useMemo(() => live?.[ranking] ?? [], [live, ranking]);
   const chartFirms = useMemo(() => splitChartFirms(chartRows), [chartRows]);
   const chartSeries = useMemo(() => {
     const series = chartFirms.named.map((row, index) => ({
@@ -147,25 +141,45 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
         return nextRow;
       });
   }, [chartRows, chartFirms, metric]);
-  const activeView: LeaderboardView = isMobile ? "table" : view;
+  const activeView: LeaderboardView = isMobile || !live ? "table" : view;
+  const metricLabel = metric === "deal_count" ? "agreement count" : "transaction value";
+  const formatValue = metric === "deal_count" ? formatCount : formatCompactCurrencyValue;
+  const showAnnual = (isMobile || activeView === "chart") && chartData.length > 0;
+  const percentData = useMemo(
+    () => showAnnual ? chartData.map(row => annualShares(row, chartSeries)) : [],
+    [showAnnual, chartData, chartSeries],
+  );
+  const leaders = `top ${chartRows.length} firms by all-time ${metricLabel}`;
+  const shareBasis = `Shares use the combined annual total for the ${leaders}. Each firm gets full credit for shared agreements.`;
 
   const metricOptions = [
-    { value: "deal_count", label: "Deal count" },
-    { value: "total_transaction_value", label: "Value" },
+    { value: "deal_count", label: "Count" },
+    { value: "total_transaction_value", label: "Value", disabled: !live },
   ] as const;
   const viewOptions = [
     { value: "table", label: "Table" },
-    { value: "chart", label: "Chart" },
+    { value: "chart", label: "Chart", disabled: !live },
   ] as const;
 
   return (
     <ChartPanel
       id={descriptionId}
       title={title}
-      description={<span className="prose-copy">{description}</span>}
+      description={
+        <span id={basisId} className="prose-copy">
+          {activeView === "chart" && chartData.length > 0 ? (
+            <>
+              {shareBasis}
+              {chartFirms.other.length > 0 && (
+                <span className="sr-only"> Other combines ranks {chartFirms.named.length + 1} through {chartRows.length}.</span>
+              )}
+            </>
+          ) : description}
+        </span>
+      }
       controls={
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div className="flex flex-col gap-1">
+        <div className="flex max-w-full flex-wrap items-end gap-4">
+          <div className="flex min-w-0 flex-col gap-1">
             <Eyebrow>Rank by</Eyebrow>
             <SegmentedControl<LeaderboardMetric>
               value={metric}
@@ -190,7 +204,7 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
     >
       <div className="space-y-4">
         {activeView === "table" ? (
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Eyebrow>Filing year</Eyebrow>
             <SegmentedControl
               value={tableYear}
@@ -198,7 +212,7 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
               options={yearOptions}
               aria-label={`${title} table year`}
               size="sm"
-              className="flex-wrap self-start"
+              className="flex-wrap max-sm:w-full max-sm:*:h-9 max-sm:*:flex-1 max-sm:*:px-1 max-[380px]:grid max-[380px]:grid-cols-3"
             />
           </div>
         ) : null}
@@ -209,63 +223,72 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
             title="No counsel leaderboard data is available for that year yet."
           />
         ) : activeView === "table" ? (
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-12 text-right">#</TableHead>
-                  <TableHead className="w-[52%] min-w-48 sm:min-w-56">Firm</TableHead>
-                  <TableHead className="text-right">Deals</TableHead>
-                  <TableHead className="text-right">Total value</TableHead>
+          <Table className="tabular-nums [&_td]:px-1 [&_td]:py-3 [&_th]:px-1 sm:[&_td]:px-3 sm:[&_th]:px-3">
+            <caption className="sr-only">
+              {title}, {tableYear === "all" ? "all time" : tableYear}
+            </caption>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-8 text-right sm:w-12" aria-label="Rank">#</TableHead>
+                <TableHead className="sm:w-[52%]">Firm</TableHead>
+                <TableHead className="text-right" aria-sort={metric === "deal_count" ? "descending" : undefined}>
+                  <span className="sm:hidden">Count</span>
+                  <span className="hidden sm:inline">Agreements</span>
+                </TableHead>
+                <TableHead className="text-right" aria-sort={metric === "total_transaction_value" ? "descending" : undefined}>
+                  Reported value
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {tableRows.map((row, index) => (
+                <TableRow key={row.counsel}>
+                  <TableCell className="text-right text-muted-foreground">
+                    {index + 1}
+                  </TableCell>
+                  <TableCell className="font-medium [overflow-wrap:anywhere]">{row.counsel}</TableCell>
+                  <TableCell className={metric === "deal_count" ? "text-right font-semibold text-primary" : "text-right"}>
+                    {formatCount(row.deal_count)}
+                  </TableCell>
+                  <TableCell className={metric === "total_transaction_value" ? "text-right font-semibold text-primary" : "text-right"}>
+                    {formatCompactCurrencyValue(row.total_transaction_value)}
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {tableRows.map((row, index) => (
-                  <TableRow key={row.counsel}>
-                    <TableCell className="text-right font-mono tabular-nums text-muted-foreground">
-                      {index + 1}
-                    </TableCell>
-                    <TableCell className="font-medium">{row.counsel}</TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">
-                      {formatDealCount(row.deal_count)}
-                    </TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">
-                      {formatTransactionValue(row.total_transaction_value)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+              ))}
+            </TableBody>
+          </Table>
         ) : chartData.length === 0 ? (
           <EmptyState variant="inline" title="No counsel leaderboard data is available yet." />
         ) : (
-          <>
-            <p id={tableId} className="sr-only">
-              100 percent stacked area chart showing each firm&apos;s yearly share among the
-              top {chartRows.length} firms across all years.
-              {chartFirms.other.length > 0
-                ? ` The top ${chartFirms.named.length} are shown individually; the rest are combined as Other.`
-                : null}
-            </p>
-            <Suspense
-              fallback={
-                // Same height as the chart, so it swaps in without a shift.
-                <Skeleton className="h-[260px] w-full sm:h-[320px] lg:h-[380px]" />
-              }
-            >
+          // The same height as the chart, so it swaps in without a shift.
+          <LazyPart name="This chart" className="h-[260px] sm:h-[320px] lg:h-[380px]">
             <CounselLeaderboardChart
               data={chartData}
-              describedBy={descriptionId}
-              metricLabel={metric === "deal_count" ? "deal count" : "transaction value"}
+              percentData={percentData}
+              describedBy={`${descriptionId} ${basisId} ${annualId}`}
+              firmCount={chartRows.length}
+              metricLabel={metricLabel}
               series={chartSeries}
-              tableId={tableId}
-              valueFormatter={
-                metric === "deal_count" ? formatDealCount : formatTransactionValue
-              }
+              valueFormatter={formatValue}
             />
-            </Suspense>
-          </>
+          </LazyPart>
+        )}
+        {showAnnual && (
+          <div className="min-w-0">
+            {isMobile && <p className="text-sm text-muted-foreground">{shareBasis}</p>}
+            <ChartDataTable
+              id={annualId}
+              summary="View annual values and shares"
+              caption={`${title}, values and shares by filing year for the ${leaders}`}
+              columns={["Filing year", ...chartSeries.map(item => item.label)]}
+              rows={chartData.map((row, i) => ({
+                label: row.year,
+                values: chartSeries.map(({ key }) =>
+                  `${formatValue(row[key] ?? 0)} (${percentData[i][key].toFixed(1)}%)`
+                ),
+              }))}
+            />
+          </div>
         )}
       </div>
     </ChartPanel>
@@ -274,26 +297,23 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
 
 function LeaderboardsSkeleton() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {[0, 1].map((index) => (
-        <Card key={index} variant="subtle">
-          <CardHeader>
-            <Skeleton className="h-7 w-48" />
-            <Skeleton className="h-4 w-full max-w-3xl" />
-            <Skeleton className="h-4 w-full max-w-2xl" />
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-64 w-full" />
-          </CardContent>
-        </Card>
+        <div key={index} className="chart-panel space-y-3">
+          <Skeleton className="h-7 w-48" />
+          <Skeleton className="h-4 w-full max-w-2xl" />
+          <Skeleton className="h-10 w-full max-w-sm" />
+          <Skeleton className="h-64 w-full" />
+        </div>
       ))}
     </div>
   );
 }
 
 export default function Leaderboards() {
-  const { data, isLoading: loading, error, apiError, refetch } = useCounselLeaderboards();
+  const { data: live, isLoading: pending, error, apiError, refetch } = useCounselLeaderboards();
+  const data = live ?? forPublishedRelease(figures);
+  const loading = pending && !data;
 
   return (
     <PageShell
@@ -301,25 +321,28 @@ export default function Leaderboards() {
       title="Leaderboards"
       description={
         <span className="prose-copy">
-          Law firms that advised acquirers and targets, ranked by number of agreements or by
-          total transaction value. Each ranking shows up to 15 firms.
+          Rank up to 15 law firms on each side by agreement count or reported value.
+          Each agreement counts separately, so one deal’s value can appear more than once.
+          Agreements without a reported price contribute only to the count.
         </span>
       }
     >
-      <div className="space-y-6">
+      <div className="space-y-8">
         {loading ? <LeaderboardsSkeleton /> : null}
 
-        {!loading && error ? <ErrorState error={apiError ?? error} onRetry={() => void refetch()} /> : null}
+        {error && !data ? <ErrorState error={apiError ?? error} onRetry={() => void refetch()} /> : null}
+        {error && data && !live ? <PublishedFiguresNote /> : null}
+        <SlowFiguresNote parts={[!error && data && !live && "figures"]} />
 
-        {!loading && !error && data ? (
+        {data ? (
           <>
             <LeaderboardSection
-              title="Buy-Side Counsel"
+              title="Buy-side counsel"
               description="The top law firms that advised acquirers."
               side={data.buy_side}
             />
             <LeaderboardSection
-              title="Sell-Side Counsel"
+              title="Sell-side counsel"
               description="The top law firms that advised targets."
               side={data.sell_side}
             />

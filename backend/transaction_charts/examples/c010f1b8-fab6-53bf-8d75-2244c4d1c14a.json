@@ -1,0 +1,157 @@
+{
+  "schema_version": 2,
+  "agreement_uuid": "c010f1b8-fab6-53bf-8d75-2244c4d1c14a",
+  "structure_type": "reverse_triangular_merger",
+  "features": [],
+  "summary": "Parent acquires the Company in an all-stock reverse triangular merger. Merger Sub merges with and into the Company, the Company survives as a wholly owned Subsidiary of Parent, and each Company Share converts into the right to receive 2.3234 Parent Shares.",
+  "entities": [
+    {
+      "id": "parent_holders",
+      "name": "Parent stockholders",
+      "term": null,
+      "role": "acquirer_holders",
+      "entity_type": "group",
+      "jurisdiction": null,
+      "note": null,
+      "formed_in": null,
+      "ceases_in": null
+    },
+    {
+      "id": "parent",
+      "name": "Exxon Mobil Corporation",
+      "term": "Parent",
+      "role": "acquirer",
+      "entity_type": "corporation",
+      "jurisdiction": "New Jersey",
+      "note": null,
+      "formed_in": null,
+      "ceases_in": null
+    },
+    {
+      "id": "sub",
+      "name": "SPQR, LLC",
+      "term": "Merger Sub",
+      "role": "merger_sub",
+      "entity_type": "llc",
+      "jurisdiction": "Delaware",
+      "note": null,
+      "formed_in": null,
+      "ceases_in": "merger"
+    },
+    {
+      "id": "holders",
+      "name": "Company stockholders",
+      "term": null,
+      "role": "target_holders",
+      "entity_type": "group",
+      "jurisdiction": null,
+      "note": "Become holders of Parent Shares at the Effective Time",
+      "formed_in": null,
+      "ceases_in": null
+    },
+    {
+      "id": "company",
+      "name": "Pioneer Natural Resources Company",
+      "term": "Company",
+      "role": "target",
+      "entity_type": "corporation",
+      "jurisdiction": "Delaware",
+      "note": null,
+      "formed_in": null,
+      "ceases_in": null
+    }
+  ],
+  "steps": [
+    {
+      "id": "merger",
+      "order": 1,
+      "title": "The Merger",
+      "description": "Merger Sub merges with and into the Company under the DGCL and the DLLCA. The separate existence of Merger Sub ceases, and the Company survives as the Surviving Corporation, a wholly owned Subsidiary of Parent. Each Company Share converts into the right to receive 2.3234 Parent Shares, with cash for fractional shares. The limited liability company interests of Merger Sub convert into 1,000 shares of common stock of the Surviving Corporation.",
+      "timing": "Effective Time",
+      "sections": [
+        "90db338c-3a62-54db-8147-c8c719833feb",
+        "acbe092b-8355-50d0-8127-1893a350da47",
+        "b5014eea-cc99-5921-a351-a432b71ff597",
+        "a2f55426-8e28-5347-aaa3-653cdc2f26af"
+      ]
+    }
+  ],
+  "ownership": [
+    {
+      "parent": "parent_holders",
+      "child": "parent",
+      "label": "Parent Shares",
+      "from_step": null,
+      "until_step": null
+    },
+    {
+      "parent": "parent",
+      "child": "sub",
+      "label": "100%",
+      "from_step": null,
+      "until_step": "merger"
+    },
+    {
+      "parent": "holders",
+      "child": "company",
+      "label": "Company Shares",
+      "from_step": null,
+      "until_step": "merger"
+    },
+    {
+      "parent": "parent",
+      "child": "company",
+      "label": "100%",
+      "from_step": "merger",
+      "until_step": null
+    },
+    {
+      "parent": "holders",
+      "child": "parent",
+      "label": "Parent Shares",
+      "from_step": "merger",
+      "until_step": null
+    }
+  ],
+  "actions": [
+    {
+      "step": "merger",
+      "kind": "merger",
+      "from": "sub",
+      "to": "company",
+      "label": "Merger Sub merges with and into the Company",
+      "survivor_term": "Surviving Corporation"
+    },
+    {
+      "step": "merger",
+      "kind": "issuance",
+      "from": "parent",
+      "to": "holders",
+      "label": "Parent issues Parent Shares as the Merger Consideration",
+      "survivor_term": null
+    }
+  ],
+  "consideration": [
+    {
+      "step": "merger",
+      "kind": "stock",
+      "from": "parent",
+      "to": "holders",
+      "label": "2.3234 Parent Shares per Company Share, plus cash for fractional shares (Merger Consideration)"
+    }
+  ],
+  "notes": [
+    "Company Shares held as treasury stock or owned by Parent or Merger Sub are canceled for no payment.",
+    "Company Shares held by a Subsidiary of the Company or Parent (other than Merger Sub) convert into shares of the Surviving Corporation in the same percentage.",
+    "The parties intend the Merger to qualify as a reorganization under Section 368(a) of the Code; the tax opinion and Parent's representation refer to Section 368(a)(1)(B).",
+    "Company RSUs, DSUs and Performance Units convert into the right to receive the Merger Consideration; Rollover RSU Awards convert into Parent restricted stock units."
+  ],
+  "uncertainty": [
+    "The agreement does not state the percentage of Parent that former Company stockholders will hold after the Merger."
+  ],
+  "provenance": {
+    "generator": "claude-code-subagent",
+    "brief_version": "2026-12-12",
+    "generated_at": "2026-12-13"
+  }
+}

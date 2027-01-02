@@ -1,0 +1,109 @@
+.search-rail {
+  --rail-top: calc(4rem + var(--search-bar-h, 0px));
+  --rail-gap: 0.75rem;
+  position: sticky;
+  top: calc(var(--rail-top) + var(--rail-gap));
+  height: calc(100dvh - var(--rail-top) - 2 * var(--rail-gap));
+  margin-block: var(--rail-gap);
+  margin-left: var(--rail-gap);
+}
+
+.search-workspace [data-returned] {
+  position: relative;
+}
+
+.search-workspace [data-returned]:not(tr)::before,
+.search-workspace tr[data-returned] > td:first-child::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0.95rem;
+  height: 1.35rem;
+  width: 2px;
+  background: hsl(var(--vermilion));
+}
+
+.search-workspace tr[data-returned] > td:first-child {
+  position: relative;
+}
+
+.search-workspace tr[data-returned] > td:first-child::before {
+  top: calc(50% - .675rem);
+  inset-inline-start: -.5rem;
+}
+
+.search-summary,
+.search-workspace:has(> .search-summary) .search-controls {
+  position: var(--search-bar-position);
+}
+
+.search-workspace:has(> .search-summary) .search-controls {
+  top: calc(4rem + var(--search-bar-h));
+  padding-block: 0;
+}
+
+.search-workspace[data-receded]:not(:has(:is(.search-summary,.search-controls) :focus-visible)) :is(.search-summary,.search-controls) {
+  transform: translateY(calc(-100% - var(--search-bar-h) - 4rem));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .search-summary,
+  .search-workspace:has(> .search-summary) .search-controls {
+    transition: transform 180ms ease;
+  }
+}
+
+/* Put the parties on their own line when the metadata wraps. */
+@container sections (width < 42rem) {
+  .result-source > div > span:first-child { width: 100%; }
+  .result-source > div > span:first-child > [aria-hidden] { display: none; }
+}
+
+/* Keep the section text, the deal above it and the disclosure below on one axis. */
+@container sections (min-width: 42rem) {
+  .result-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .result-body { grid-template-columns: 4.5rem minmax(0, 1fr); }
+  .result-margin {
+    margin-bottom: 0;
+    flex-direction: column;
+    align-items: start;
+    padding-right: .5rem;
+  }
+  .result-actions { grid-area: 1 / 3; margin-top: 0; }
+  .result-source { gap: 0; }
+  .result-source > span { width: 4.5rem; }
+  .result-more { padding-left: 4.5rem; }
+}
+
+@media (min-width: 48rem) and (hover: hover) and (pointer: fine) {
+  [data-search-row]:not(:hover, :focus-within) .result-flag { opacity: 0; }
+}
+
+.deal-head > th, .deal-row > td { border-bottom: 1px solid hsl(var(--border)); }
+.deal-row > td { padding-block: .875rem; }
+.deal-compact > td { padding-block: .5rem; }
+.deal-new-year > td {
+  border-top: .75rem solid hsl(var(--background));
+  box-shadow: inset 0 1px hsl(var(--border));
+}
+.deal-sort-active { box-shadow: inset 0 -1px currentColor; }
+.deal-sort-hint { opacity: 0; }
+button:is(:hover, :focus-visible) .deal-sort-hint { opacity: .6; }
+
+@media (min-width: 40rem) {
+  .deal-facts { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); }
+}
+@container (min-width: 42rem) {
+  .deal-status { display: table-cell; }
+}
+@container (min-width: 46rem) {
+  .deal-actions { width: 9rem; }
+  .deal-open { width: auto; }
+  .deal-open > span { display: inline; }
+}
+@container (min-width: 51rem) {
+  .deal-matches { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+}
+@container (min-width: 64rem) {
+  .deal-wide { display: table-cell; }
+}

@@ -46,18 +46,44 @@ class AuthMeResponseSchema(Schema):
     user = fields.Nested(AuthUserSchema, required=True)
 
 
+class AuthPendingLegalDocumentSchema(Schema):
+    """A legal document whose current version the user has not accepted."""
+
+    document = fields.Str(required=True, validate=validate.OneOf(("tos", "privacy", "license")))
+    current_version = fields.Str(
+        required=True, metadata={"description": "Version to accept, as an ISO date."}
+    )
+    accepted_version = fields.Str(
+        required=True,
+        allow_none=True,
+        metadata={"description": "Newest version the user accepted, or null."},
+    )
+
+
+class AuthPendingLegalDocumentsResponseSchema(Schema):
+    documents = fields.List(fields.Nested(AuthPendingLegalDocumentSchema), required=True)
+
+
 class AuthFlowResponseSchema(Schema):
     """Result of a website sign-in step (password login/signup, ZITADEL callback, legal finalize)."""
 
     status = fields.Str(
         required=True,
         validate=validate.OneOf(
-            ("authenticated", "legal_required", "verification_required", "mcp_token")
+            (
+                "authenticated",
+                "legal_required",
+                "verification_required",
+                "password_required",
+                "mcp_token",
+            )
         ),
         metadata={
             "description": (
                 "`authenticated` (session issued), `legal_required` (accept the terms via "
-                "`/v1/auth/zitadel/finalize`), `verification_required` (check email), or "
+                "`/v1/auth/zitadel/finalize`), `verification_required` (check email), "
+                "`password_required` (`/v1/auth/email/verify/confirm` only: send the same code "
+                "again with a new `password`), or "
                 "`mcp_token` (`/v1/auth/zitadel/complete` in the MCP-token flow only)."
             )
         },
@@ -65,7 +91,26 @@ class AuthFlowResponseSchema(Schema):
     next_path = fields.Str(required=True, metadata={"description": "Where the client goes next."})
     user = fields.Nested(
         AuthUserSchema,
-        metadata={"description": "Present for every status except `mcp_token`."},
+        metadata={
+            "description": "Present for every status except `mcp_token` and `password_required`."
+        },
+    )
+    legal_documents_changed = fields.Bool(
+        metadata={
+            "description": (
+                "`status=legal_required` after a proven sign-in: true when the account accepted "
+                "an earlier version of the legal documents. Absent in the sign-up answer."
+            )
+        }
+    )
+    legal_pending_documents = fields.List(
+        fields.Nested(AuthPendingLegalDocumentSchema),
+        metadata={
+            "description": (
+                "`status=legal_required` after a proven sign-in: the documents to accept, with the "
+                "version that the user accepted before. Absent in the sign-up answer."
+            )
+        },
     )
     session_token = fields.Str(
         metadata={
@@ -124,6 +169,14 @@ class AuthVerificationResendResponseSchema(Schema):
 class AuthEmailVerifyConfirmBodySchema(Schema):
     user_id = fields.Str(required=True)
     code = fields.Str(required=True)
+    password = fields.Str(
+        metadata={
+            "description": (
+                "A new password for the account, 8 to 128 characters. Send it after a "
+                "`password_required` answer."
+            )
+        }
+    )
     next = fields.Str()
 
 
@@ -331,6 +384,15 @@ AUTH_OPERATIONS: tuple[UiOperation, ...] = (
         response=AuthStatusResponseSchema,
     ),
     UiOperation(
+        path="/v1/auth/logout/everywhere",
+        method="post",
+        operation_id="postAuthLogoutEverywhere",
+        tag=_TAG,
+        summary="Revoke every session and disconnect every MCP app",
+        response=AuthStatusResponseSchema,
+        description="API keys keep working.",
+    ),
+    UiOperation(
         path="/v1/auth/login/password",
         method="post",
         operation_id="postAuthPasswordLogin",
@@ -348,7 +410,10 @@ AUTH_OPERATIONS: tuple[UiOperation, ...] = (
         summary="Create an account with email and password",
         response=AuthFlowResponseSchema,
         request_body=AuthPasswordSignupSchema,
-        description="Returns `verification_required` or `legal_required`.",
+        description=(
+            "Returns `legal_required` for a new and for an existing email. The user id in the "
+            "answer is a placeholder."
+        ),
     ),
     UiOperation(
         path="/v1/auth/password-reset/request",
@@ -365,7 +430,7 @@ AUTH_OPERATIONS: tuple[UiOperation, ...] = (
         method="post",
         operation_id="postAuthPasswordResetConfirm",
         tag=_TAG,
-        summary="Set a new password with a reset code",
+        summary="Set a new password with a reset code, sign out every browser and disconnect MCP apps",
         response=AuthStatusResponseSchema,
         request_body=AuthPasswordResetConfirmSchema,
     ),
@@ -413,6 +478,14 @@ AUTH_OPERATIONS: tuple[UiOperation, ...] = (
         summary="Finish a ZITADEL website sign-in callback",
         response=AuthFlowResponseSchema,
         request_body=AuthZitadelCompleteBodySchema,
+    ),
+    UiOperation(
+        path="/v1/auth/legal/pending",
+        method="get",
+        operation_id="getAuthLegalPending",
+        tag=_TAG,
+        summary="List the legal documents the user still has to accept",
+        response=AuthPendingLegalDocumentsResponseSchema,
     ),
     UiOperation(
         path="/v1/auth/zitadel/finalize",
@@ -576,14 +649,6 @@ AUTH_OPERATIONS: tuple[UiOperation, ...] = (
         summary="Grant an MCP OAuth client the requested scopes",
         response=AuthOAuthConsentResponseSchema,
         request_body=AuthOAuthConsentBodySchema,
-    ),
-    UiOperation(
-        path="/v1/auth/oauth/browser-session",
-        method="post",
-        operation_id="postAuthOAuthBrowserSession",
-        tag=_TAG,
-        summary="Bind the signed-in user to the OAuth browser cookie",
-        response=AuthStatusResponseSchema,
     ),
 )
 

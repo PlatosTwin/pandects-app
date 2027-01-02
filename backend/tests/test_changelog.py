@@ -8,6 +8,7 @@ import unittest
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, cast
+from unittest.mock import patch
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _RENDERER_PATH = _REPO_ROOT / "bulk" / "changelog" / "render_changelog.py"
@@ -42,6 +43,15 @@ class ChangelogTests(unittest.TestCase):
     def test_committed_changelog_is_valid(self) -> None:
         data = self.renderer.load_changelog()
         self.renderer.validate(data)
+
+    def test_unreleased_entries_about_mcp_have_the_mcp_type(self) -> None:
+        unreleased = self.renderer.load_changelog()["unreleased"]
+        mistyped = [
+            entry["summary"]
+            for entry in unreleased
+            if entry["summary"].startswith("MCP ") and entry["type"] != "mcp"
+        ]
+        self.assertEqual(mistyped, [])
 
     def test_validate_rejects_bad_entries(self) -> None:
         base_release = {
@@ -515,6 +525,9 @@ class ChangelogInfoFetchTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self.module = _load_module("changelog_info", _CHANGELOG_INFO_PATH)
+        env_patch = patch.dict(os.environ)
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
         os.environ.pop("MCP_CHANGELOG_FETCH", None)
 
     def test_fetch_sends_explicit_user_agent(self) -> None:
@@ -540,8 +553,8 @@ class ChangelogInfoFetchTests(unittest.TestCase):
             seen["timeout"] = timeout
             return _FakeResponse()
 
-        self.module.urllib.request.urlopen = _fake_urlopen
-        section = self.module.changelog_capabilities_section()
+        with patch.object(self.module.urllib.request, "urlopen", _fake_urlopen):
+            section = self.module.changelog_capabilities_section()
 
         headers = cast(dict[str, str], seen["headers"])
         agent = next(v for k, v in headers.items() if k.lower() == "user-agent")
@@ -550,14 +563,33 @@ class ChangelogInfoFetchTests(unittest.TestCase):
         self.assertEqual(seen["timeout"], self.module._FETCH_TIMEOUT_SECONDS)
         self.assertEqual(section["latest_version"], "2026-07-19")
 
+    def test_the_latest_changes_are_summed_up(self) -> None:
+        changes: list[object] = [
+            {"severity": "minor", "summary": "m"},
+            {"severity": "notable", "summary": "n0"},
+            {"severity": "breaking", "summary": "b"},
+            {"severity": "notable", "summary": None},
+            {"severity": ["notable"], "summary": "list"},
+            "junk",
+        ]
+        with patch.object(self.module, "_fetch_changelog_json", return_value={"releases": [{"changes": changes}]}):
+            self.assertEqual(self.module.changelog_capabilities_section()["latest_changes"], ["b", "n0"])
+        changes.extend({"severity": "notable", "summary": f"n{index}"} for index in range(1, 25))
+        with patch.object(self.module, "_fetch_changelog_json", return_value={"releases": [{"changes": changes}]}):
+            lines = cast(list[str], self.module.changelog_capabilities_section()["latest_changes"])
+        # The newest changes show, and the oldest are left out.
+        self.assertEqual((lines[0], lines[1], lines[-2]), ("b", "n24", "n6"))
+        self.assertEqual((len(lines), lines[-1]), (21, "6 more changes are at the url."))
+
     def test_fetch_failure_degrades_to_nulls(self) -> None:
         def _boom(request: Any, timeout: float | None = None) -> object:
             raise OSError("network down")
 
-        self.module.urllib.request.urlopen = _boom
-        section = self.module.changelog_capabilities_section()
+        with patch.object(self.module.urllib.request, "urlopen", _boom):
+            section = self.module.changelog_capabilities_section()
         self.assertIsNone(section["latest_version"])
         self.assertIsNone(section["breaking_changes_in_latest"])
+        self.assertIsNone(section["latest_changes"])
         self.assertEqual(section["api_route"], "/v1/changelog")
 
     def test_fetch_disabled_by_env_makes_no_request(self) -> None:
@@ -567,12 +599,9 @@ class ChangelogInfoFetchTests(unittest.TestCase):
             called.append(request)
             raise AssertionError("should not fetch")
 
-        self.module.urllib.request.urlopen = _tracker
         os.environ["MCP_CHANGELOG_FETCH"] = "0"
-        try:
+        with patch.object(self.module.urllib.request, "urlopen", _tracker):
             section = self.module.changelog_capabilities_section()
-        finally:
-            os.environ.pop("MCP_CHANGELOG_FETCH", None)
         self.assertEqual(called, [])
         self.assertIsNone(section["latest_version"])
 

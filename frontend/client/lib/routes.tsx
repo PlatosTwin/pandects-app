@@ -8,13 +8,11 @@ import { lazy, type LazyExoticComponent, type ComponentType } from "react";
  * `shared/route-manifest.mjs`; a unit test cross-checks that every static
  * runtime path also has a manifest entry, so adding a route in one file but
  * forgetting the other fails CI instead of silently shipping a "Not Found"
- * tab title on a working page (see CLAUDE.md).
+ * tab title on a working page. Every new route needs both entries.
  */
 export interface RouteEntry {
   path: string;
   component: LazyExoticComponent<ComponentType<unknown>>;
-  /** When true, wrap the element in <ProtectedRoute>. */
-  protected?: boolean;
   /** When true, this is the catch-all; placed last regardless of array order. */
   catchAll?: boolean;
   /**
@@ -25,12 +23,14 @@ export interface RouteEntry {
 }
 
 /**
- * Mirrors the PageShell layouts, plus the landing card and StatusPage. `none`
+ * Mirrors the PageShell layouts, plus the landing page and StatusPage. `none`
  * draws no placeholder, for full-bleed app pages (search, the reader) whose
  * frame a boxed skeleton would not match.
  */
 export type RouteShell =
   | "landing"
+  | "split"
+  | "split-page"
   | "data"
   | "docs"
   | "docs-toc"
@@ -42,6 +42,17 @@ export type RouteShell =
 const lazyPage = <T extends ComponentType<unknown>>(
   loader: () => Promise<{ default: T }>,
 ) => lazy(loader) as LazyExoticComponent<ComponentType<unknown>>;
+
+// Load the session guard alongside the private page that needs it.
+// Public routes can skip both downloads.
+const protectedPage = (load: () => Promise<{ default: ComponentType }>) =>
+  lazyPage(async () => {
+    const [{ ProtectedRoute }, { default: Page }] = await Promise.all([
+      import("@/components/auth/ProtectedRoute"),
+      load(),
+    ]);
+    return { default: () => <ProtectedRoute><Page /></ProtectedRoute> };
+  });
 
 export const ROUTES: ReadonlyArray<RouteEntry> = [
   {
@@ -63,7 +74,16 @@ export const ROUTES: ReadonlyArray<RouteEntry> = [
     component: lazyPage(() => import("@/pages/Agreement")),
     shell: "none",
   },
-  { path: "/bulk-data", component: lazyPage(() => import("@/pages/BulkData")) },
+  {
+    path: "/agreements/year/:year",
+    component: lazyPage(() => import("@/pages/AgreementYear")),
+  },
+  {
+    path: "/agreements/:agreementUuid/transaction-structure",
+    component: lazyPage(() => import("@/pages/TransactionStructure")),
+    shell: "docs",
+  },
+  { path: "/bulk-data", component: lazyPage(() => import("@/pages/BulkData")), shell: "split" },
   {
     path: "/agreement-index",
     component: lazyPage(() => import("@/pages/AgreementIndex")),
@@ -76,7 +96,7 @@ export const ROUTES: ReadonlyArray<RouteEntry> = [
   {
     path: "/xml-schema",
     component: lazyPage(() => import("@/pages/XmlSchema")),
-    shell: "docs",
+    shell: "docs-toc",
   },
   { path: "/taxonomy", component: lazyPage(() => import("@/pages/Taxonomy")) },
   {
@@ -90,17 +110,17 @@ export const ROUTES: ReadonlyArray<RouteEntry> = [
   {
     path: "/about",
     component: lazyPage(() => import("@/pages/About")),
-    shell: "docs",
+    shell: "split",
   },
   {
     path: "/feedback",
     component: lazyPage(() => import("@/pages/Feedback")),
-    shell: "docs",
+    shell: "split-page",
   },
   {
     path: "/support",
     component: lazyPage(() => import("@/pages/Support")),
-    shell: "docs",
+    shell: "split",
   },
   {
     path: "/login",
@@ -129,14 +149,22 @@ export const ROUTES: ReadonlyArray<RouteEntry> = [
   },
   {
     path: "/account",
-    component: lazyPage(() => import("@/pages/Account")),
-    protected: true,
+    component: protectedPage(() => import("@/pages/Account")),
+    shell: "settings",
+  },
+  {
+    path: "/account/settings",
+    component: protectedPage(() => import("@/pages/AccountSettings")),
+    shell: "settings",
+  },
+  {
+    path: "/account/excerpts",
+    component: protectedPage(() => import("@/pages/SavedExcerpts")),
     shell: "settings",
   },
   {
     path: "/favorites",
-    component: lazyPage(() => import("@/pages/Favorites")),
-    protected: true,
+    component: protectedPage(() => import("@/pages/Favorites")),
   },
   {
     path: "/privacy-policy",
@@ -170,9 +198,8 @@ export const ROUTES: ReadonlyArray<RouteEntry> = [
   },
   {
     path: "/oauth/consent",
-    component: lazyPage(() => import("@/pages/OAuthConsent")),
+    component: protectedPage(() => import("@/pages/OAuthConsent")),
     shell: "form",
-    protected: true,
   },
   {
     path: "*",

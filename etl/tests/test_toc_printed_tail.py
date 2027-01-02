@@ -8,7 +8,7 @@ schedule lists and index headings printed after the last entry were dropped (6ce
 """
 import unittest
 
-from etl.domain.f_xml import edge_footer_toc_keys, format_toc_html_like_screen, repeated_toc_extra_keys
+from etl.domain.f_xml_toc import edge_footer_toc_keys, format_toc_html_like_screen, repeated_toc_extra_keys
 
 
 def _entry_table(*rows: tuple[str, str, str]) -> str:
@@ -284,7 +284,7 @@ class TocPrintedTailTests(unittest.TestCase):
         self.assertEqual(_lines(html)[-3:], ["INDEX OF DEFINED TERMS", "Agreement Preamble", "Business Day 1.1"])
 
     def test_title_page_labels_are_real_roman_numerals(self) -> None:
-        from etl.domain.f_xml import _TOC_TITLE_PAGE_RE
+        from etl.domain.f_xml_toc import _TOC_TITLE_PAGE_RE
 
         self.assertEqual(_TOC_TITLE_PAGE_RE.sub("", "Stock Purchase Agreement iii"), "Stock Purchase Agreement")
         for line in ("Settlement Agreement civil", "Settlement Agreement ill"):

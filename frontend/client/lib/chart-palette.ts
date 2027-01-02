@@ -52,7 +52,7 @@ export const CHART_NEUTRAL_SERIES_COLOR = "hsl(var(--chart-neutral))";
 /** Public vs. private target split (trends charts, median-band chart). */
 export const OWNERSHIP_SERIES_COLORS = {
   public: CHART_SERIES_COLORS.blue,
-  private: CHART_SERIES_COLORS.teal,
+  private: CHART_SERIES_COLORS.orange,
 } as const;
 
 /** Deal-type series on the agreement index overview. */
@@ -103,3 +103,23 @@ export const CHART_REFERENCE_LINE_STROKE = "hsl(var(--foreground))";
 export const CHART_MARKER_FILL = "hsl(var(--background))";
 export const CHART_MARKER_STROKE = "hsl(var(--border))";
 export const CHART_MARKER_TEXT_FILL = "hsl(var(--muted-foreground))";
+
+// ---------------------------------------------------------------------------
+// Data-source split.
+// ---------------------------------------------------------------------------
+
+/** Last filing year sourced from the DMA Corpus; EDGAR supplies later years. */
+export const SOURCE_SPLIT_LAST_DMA_YEAR = 2020;
+export const SOURCE_SPLIT_LABEL =
+  `DMA Corpus through ${SOURCE_SPLIT_LAST_DMA_YEAR} → EDGAR from ${SOURCE_SPLIT_LAST_DMA_YEAR + 1}`;
+
+/** True when a chart's years run across the DMA Corpus / EDGAR boundary. */
+export function spansSourceSplit(
+  range: { minYear: number; maxYear: number } | null,
+): boolean {
+  return (
+    range !== null &&
+    range.minYear <= SOURCE_SPLIT_LAST_DMA_YEAR &&
+    range.maxYear >= SOURCE_SPLIT_LAST_DMA_YEAR + 1
+  );
+}

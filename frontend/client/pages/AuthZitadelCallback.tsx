@@ -1,20 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { PageShell } from "@/components/PageShell";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { LegalAcceptancePrompt } from "@/components/auth/LegalAcceptancePrompt";
+import { StepTitle } from "@/components/auth/StepTitle";
+import { legalUpdateTitle, type PendingLegalDocument } from "@/lib/legal-history";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
-import { useAuth } from "@/hooks/use-auth";
 import {
   completeZitadelWebsiteAuth,
   finalizeZitadelWebsiteAuth,
-  type McpTokenResult,
 } from "@/lib/auth-api";
-import { setSessionToken } from "@/lib/auth-session";
-import { authSessionTransport } from "@/lib/auth-transport";
-import { navigateToNextPath, safeNextPath } from "@/lib/auth-next";
-import { navigateToMcpTokenResult } from "@/lib/mcp-token-result";
+import { useFinishSession } from "@/components/auth/SessionRecovery";
+import { buildLoginPathWithNext, PROVIDER_NEXT_KEY, safeNextPath } from "@/lib/auth-next";
 import {
   AUTH_WAKEUP_MESSAGE,
   isAuthWakeupError,
@@ -22,23 +19,26 @@ import {
   shouldHandleAuthWakeupMessage,
   withAuthWakeRetry,
 } from "@/lib/auth-wake";
+import { errorMessage, isApiError } from "@/lib/api/client";
+import { readSessionStorage } from "@/lib/storage";
+
+const NOT_FINISHED = "Sign-in did not finish. Please try again.";
 
 type CallbackState =
   | { kind: "working" }
   | { kind: "error"; message: string }
-  | { kind: "legal"; email: string; nextPath: string };
+  | { kind: "legal"; email: string; documentsChanged?: boolean; pendingDocuments?: PendingLegalDocument[]; nextPath: string };
 
 export default function AuthZitadelCallback() {
   const navigate = useNavigate();
-  const { refresh } = useAuth();
+  const { finishSession, finishMcpToken, recovery } = useFinishSession();
   const [state, setState] = useState<CallbackState>({ kind: "working" });
   const [legalAccepted, setLegalAccepted] = useState(false);
   const [legalCheckedAtMs, setLegalCheckedAtMs] = useState<number | null>(null);
   const [submittingLegal, setSubmittingLegal] = useState(false);
+  const [legalError, setLegalError] = useState<string | null>(null);
   const [wakePending, setWakePending] = useState(false);
   const exchangeStartedRef = useRef(false);
-
-  const search = useMemo(() => window.location.search, []);
 
   useEffect(() => {
     // The OAuth code / intent token is single-use; guard against StrictMode's
@@ -46,32 +46,15 @@ export default function AuthZitadelCallback() {
     if (exchangeStartedRef.current) return;
     exchangeStartedRef.current = true;
 
-    const finishSession = async (payload: {
-      next_path: string;
-      session_token?: string;
-    }) => {
-      if (authSessionTransport() === "bearer") {
-        if (!payload.session_token) {
-          throw new Error("Missing session token.");
-        }
-        setSessionToken(payload.session_token);
-      }
-      await refresh();
-      navigateToNextPath(navigate, payload.next_path, { replace: true });
-    };
-
-    const finishMcpToken = async (payload: McpTokenResult) => {
-      navigateToMcpTokenResult(navigate, payload);
-    };
-
     const handleCallback = async () => {
       try {
-        await prewarmAuthBackend();
-        const params = new URLSearchParams(search);
+        const params = new URLSearchParams(window.location.search);
+        // After the first await, this history entry could belong to another page.
+        window.history.replaceState(window.history.state, document.title, window.location.pathname);
         const oauthError = params.get("error");
-        const oauthDescription = params.get("error_description");
         if (oauthError) {
-          throw new Error(oauthDescription ?? oauthError);
+          // Anyone can write a link to this page, so its error_description is not shown.
+          throw new Error(oauthError === "access_denied" ? "You canceled the sign-in." : NOT_FINISHED);
         }
         const code = params.get("code");
         const callbackState = params.get("state");
@@ -86,21 +69,18 @@ export default function AuthZitadelCallback() {
         const hasOAuthCode = Boolean(code && callbackState);
         const hasIntent = Boolean(intentId && intentToken);
         if (!hasOAuthCode && !hasIntent) {
-          throw new Error("Missing auth provider authorization response.");
+          throw new Error(NOT_FINISHED);
         }
 
-        window.history.replaceState(
-          null,
-          document.title,
-          window.location.pathname,
-        );
-
+        await prewarmAuthBackend();
         const result = await withAuthWakeRetry(async () => {
           try {
             return hasIntent
               ? await completeZitadelWebsiteAuth({
                   intent_id: intentId!,
                   intent_token: intentToken!,
+                  // The API refuses an intent without the state from the start of this sign-in.
+                  ...(callbackState ? { state: callbackState } : {}),
                   ...(userId ? { user_id: userId } : {}),
                 })
               : await completeZitadelWebsiteAuth({
@@ -116,31 +96,36 @@ export default function AuthZitadelCallback() {
         });
         setWakePending(false);
         if (result.status === "mcp_token") {
-          await finishMcpToken(result);
+          finishMcpToken(result);
           return;
         }
         if (result.status === "legal_required") {
           setState({
             kind: "legal",
             email: result.user.email,
+            documentsChanged: result.legal_documents_changed,
+            pendingDocuments: result.legal_pending_documents,
             nextPath: safeNextPath(result.next_path),
           });
           return;
         }
         await finishSession(result);
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        // The sign-in is too old, or it started in another browser.
+        const stale = isApiError(err) && err.code === "auth_failed";
+        const message = stale ? NOT_FINISHED : errorMessage(err, String(err));
         setWakePending(false);
         setState({ kind: "error", message });
       }
     };
 
     void handleCallback();
-  }, [navigate, refresh, search]);
+  }, [finishSession, finishMcpToken]);
 
   const submitLegal = async () => {
     if (state.kind !== "legal" || !legalCheckedAtMs) return;
     setSubmittingLegal(true);
+    setLegalError(null);
     try {
       const result = await withAuthWakeRetry(async () => {
         try {
@@ -159,23 +144,19 @@ export default function AuthZitadelCallback() {
         throw new Error("Could not finish sign-in.");
       }
       setWakePending(false);
-      if (authSessionTransport() === "bearer") {
-        if (!result.session_token) {
-          throw new Error("Missing session token.");
-        }
-        setSessionToken(result.session_token);
-      }
-      await refresh();
-      navigateToNextPath(navigate, result.next_path, { replace: true });
+      await finishSession(result);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      // The person can press Continue again without a new sign-in.
       setWakePending(false);
-      setState({ kind: "error", message });
+      setLegalError(errorMessage(err, String(err)));
     } finally {
       setSubmittingLegal(false);
     }
   };
 
+  const updateTitle =
+    state.kind === "legal" ? legalUpdateTitle(state.documentsChanged, state.pendingDocuments) : null;
+  if (recovery) return recovery;
   return (
     <PageShell
       layout="form"
@@ -184,39 +165,54 @@ export default function AuthZitadelCallback() {
           ? "Could not sign in"
           : state.kind === "working"
             ? "Signing in…"
-            : "Sign in"
+            : updateTitle ? <StepTitle>{updateTitle}</StepTitle> : "Sign in"
       }
       description={state.kind === "working" ? "Completing your account sign-in." : undefined}
     >
       {state.kind === "working" ? (
-        <Card className="p-6">
+        <div className="border-t pt-6">
           <div className="flex items-center gap-3 text-sm text-muted-foreground" role="status" aria-live="polite">
             <LoadingSpinner size="md" aria-label="Signing in" />
             {wakePending ? AUTH_WAKEUP_MESSAGE : "Finishing sign-in…"}
           </div>
-        </Card>
+        </div>
       ) : state.kind === "error" ? (
-        <Card className="p-6">
+        <div className="border-t pt-6">
           <div className="grid gap-4" role="alert">
             <div className="text-sm text-muted-foreground">
               {shouldHandleAuthWakeupMessage(state.message) ? AUTH_WAKEUP_MESSAGE : state.message}
             </div>
-            <Button onClick={() => navigate("/login", { replace: true })}>
+            <Button
+              onClick={() =>
+                navigate(buildLoginPathWithNext(readSessionStorage(PROVIDER_NEXT_KEY)), { replace: true })
+              }
+            >
               Back to sign in
             </Button>
           </div>
-        </Card>
+        </div>
       ) : (
         <LegalAcceptancePrompt
           email={state.email}
+          documentsChanged={state.documentsChanged}
+          pendingDocuments={state.pendingDocuments}
           checked={legalAccepted}
-          disabled={submittingLegal}
+          submitting={submittingLegal}
+          error={legalError && shouldHandleAuthWakeupMessage(legalError) ? AUTH_WAKEUP_MESSAGE : legalError}
+          errorAction={
+            <Link
+              to={buildLoginPathWithNext(state.nextPath)}
+              replace
+              className="text-primary underline underline-offset-4"
+            >
+              Back to sign in
+            </Link>
+          }
           onCheckedChange={(checked) => {
             setLegalAccepted(checked);
             setLegalCheckedAtMs(checked ? Date.now() : null);
           }}
           onSubmit={() => void submitLegal()}
-          submitLabel={submittingLegal ? "Finishing sign-in…" : "Continue"}
         />
       )}
     </PageShell>

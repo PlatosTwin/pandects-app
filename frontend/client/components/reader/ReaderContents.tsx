@@ -57,6 +57,8 @@ export function buildSectionTypeOptions(
 
 interface ReaderContentsProps {
   xmlContent: string;
+  definitions: { uuid: string; title: string } | null;
+  showBodyOnly: boolean;
   activeItemId: string | null;
   targetSectionUuid?: string;
   onSectionClick: (sectionUuid: string) => void;
@@ -79,6 +81,8 @@ const COLLAPSED_CHIP_COUNT = 6;
 /** Contents list with section-type filter chips. */
 export function ReaderContents({
   xmlContent,
+  definitions,
+  showBodyOnly,
   activeItemId,
   targetSectionUuid,
   onSectionClick,
@@ -115,8 +119,8 @@ export function ReaderContents({
   const chipClass = (active: boolean) =>
     cn(
       badgeVariants({ variant: active ? "count" : "chip" }),
-      "max-w-full cursor-pointer gap-1 py-0.5 font-medium",
-      !active && "hover:bg-muted",
+      "max-w-full cursor-pointer gap-1 rounded-md py-1 text-xs font-medium focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring max-lg:min-h-11",
+      !active && "bg-background hover:border-primary/50",
     );
 
   return (
@@ -125,7 +129,11 @@ export function ReaderContents({
         <div
           role="group"
           aria-label="Filter contents by section type"
-          className="flex flex-wrap gap-1.5 px-2 pt-1"
+          className={cn(
+            "flex flex-wrap gap-1.5 px-2 pt-1",
+            // An agreement can hold over 200 types; keep the contents in reach.
+            showAllTypes && "max-h-64 overflow-y-auto pb-1",
+          )}
         >
           <button
             type="button"
@@ -154,7 +162,7 @@ export function ReaderContents({
           {hiddenCount > 0 || showAllTypes ? (
             <button
               type="button"
-              className="rounded-full px-2 py-0.5 text-[11px] font-medium text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+              className="min-h-6 rounded-full px-2 py-0.5 text-[11px] font-medium text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring max-lg:min-h-11"
               onClick={() => setShowAllTypes((value) => !value)}
               aria-expanded={showAllTypes}
             >
@@ -169,6 +177,8 @@ export function ReaderContents({
       ) : null}
       <TableOfContents
         xmlContent={xmlContent}
+        definitions={definitions}
+        showBodyOnly={showBodyOnly}
         targetSectionUuid={targetSectionUuid}
         activeItemId={activeItemId}
         onSectionClick={onSectionClick}

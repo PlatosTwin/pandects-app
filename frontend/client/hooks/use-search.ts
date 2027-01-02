@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { SearchFilters } from "@shared/sections";
-import type { SearchMode, SearchQueryFilters } from "@shared/search";
-import { ApiError, apiGet, isApiError } from "@/lib/api/client";
+import type { SearchMode, SearchQueryFilters, SortField } from "@shared/search";
+import { apiGet, isApiError } from "@/lib/api/client";
 import { trackEvent } from "@/lib/analytics";
 import { DEFAULT_PAGE, DEFAULT_PAGE_SIZE } from "@/lib/constants";
 import {
@@ -12,11 +12,11 @@ import {
   notifyCsvTruncated,
   type CsvExportRows,
 } from "@/lib/csv-export";
+import { displayableTotal, type SearchCount } from "@/lib/search-count";
 import { logger } from "@/lib/logger";
 import { IS_SERVER_RENDER } from "@/lib/query-client";
 import { createEmptySearchFilters } from "@/lib/url-params";
 
-export type SortField = "year" | "target" | "acquirer";
 export type SortDirection = "asc" | "desc";
 
 type AnalyticsParams = NonNullable<Parameters<typeof trackEvent>[1]>;
@@ -24,15 +24,13 @@ type AnalyticsParams = NonNullable<Parameters<typeof trackEvent>[1]>;
 export type SearchAccessTier = "anonymous" | "user" | "api_key";
 
 /** The paged response every search endpoint returns (server snake_case). */
-export interface SearchPageResponse<TResult> {
+export interface SearchPageResponse<TResult> extends SearchCount {
   results: TResult[];
   access: { tier: SearchAccessTier; message?: string | null };
-  total_count: number;
-  total_count_is_approximate?: boolean;
+  dump_version?: { hash: string } | null;
   page: number;
   page_size: number;
   total_pages: number;
-  has_next: boolean;
   has_prev: boolean;
 }
 
@@ -98,33 +96,33 @@ export interface SearchEndpointConfig<TResult> {
   /** API query params for a submitted search (filters, sort, mode extras). */
   buildApiParams: (snapshot: SearchSnapshot) => URLSearchParams;
   getResultId: (result: TResult) => string;
-  /**
-   * When true, a 404 means "no results": it is not retried and does not open
-   * the error modal.
-   */
-  silentNotFound: boolean;
+  /** Show a collection 404 inline only, without the modal or api_error events. */
+  inlineNotFound: boolean;
   /** Logger prefix when a search fetch fails. */
   logLabel: string;
   telemetry: SearchTelemetryConfig;
   csv: SearchCsvConfig<TResult>;
 }
 
-/** Thrown for 404 responses when the endpoint treats "no results" as silent. */
-export class SearchNotFoundError extends Error {
-  constructor() {
-    super("NOT_FOUND");
-    this.name = "SearchNotFoundError";
-  }
-}
-
 export const SEARCH_NETWORK_ERROR_MESSAGE =
   "Network error: unable to reach the back end database. Check your connection and try again.";
+
+/** A keyword search that ran out of time. The API sends it as a 422, but the same search can work later. */
+export function isSearchTimeout(error: unknown): boolean {
+  return isApiError(error) && error.status === 422 && /within the time limit/.test(error.serverMessage ?? "");
+}
 
 /** User-facing text for a failed search, by status. */
 export function describeSearchError(error: unknown): string {
   if (!isApiError(error) || error.isNetworkError) return SEARCH_NETWORK_ERROR_MESSAGE;
   const server = error.serverMessage;
   const { status } = error;
+  if (isSearchTimeout(error)) {
+    // The API's advice names its own parameters. It suggests a phrase only for a search by words.
+    return server?.includes("text_match_mode")
+      ? "These words match too many sections to search in time. Use less common words, or switch to Exact phrase."
+      : "This phrase matches too many sections to search in time. Use a longer or less common phrase, or choose fewer years.";
+  }
   if (status === 400 || status === 422) {
     return server
       ? `The search could not run: ${server}`
@@ -143,6 +141,11 @@ export function describeSearchError(error: unknown): string {
     return server
       ? `Too many searches in a short time: ${server} Wait a moment and try again.`
       : "Too many searches in a short time. Wait a moment and try again.";
+  }
+  if (status === 503 && server) {
+    // The API's own 503 says why and what to do, for example that keyword
+    // search is busy (one runs at a time). A proxy's 503 has no message.
+    return server;
   }
   if (status >= 500) {
     return `The search service had a problem (HTTP ${status}). Try again in a moment.`;
@@ -209,6 +212,8 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const [committed, setCommitted] = useState<CommittedSearch | null>(null);
   const [selectedResults, setSelectedResults] = useState<Set<string>>(() => new Set());
+  // Rows to select when the current commit's page arrives.
+  const [pendingSelection, setPendingSelection] = useState<readonly string[]>([]);
   const [showErrorModal, setShowErrorModal] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const nonceRef = useRef(0);
@@ -219,8 +224,12 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
     [committed, config],
   );
 
+  const inlineOnly = (error: unknown) =>
+    config.inlineNotFound && isApiError(error) && error.status === 404;
+
   const query = useQuery<SearchPageResponse<TResult>>({
     queryKey: config.queryKey({ q: committedQueryString, n: committed?.nonce ?? 0 }),
+    meta: { dependsOnAccess: true },
     enabled: !IS_SERVER_RENDER && committed !== null,
     staleTime: 60 * 1000,
     // Each commit gets a fresh key (see CommittedSearch.nonce); keep the
@@ -236,17 +245,12 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
           { signal },
         );
       } catch (error) {
-        if (error instanceof ApiError && !error.isNetworkError) {
-          if (config.silentNotFound && error.status === 404) {
-            throw new SearchNotFoundError();
-          }
-          if (config.telemetry.trackHttpErrors) {
-            trackEvent("api_error", {
-              endpoint: config.telemetry.endpointLabel,
-              status: error.status,
-              status_text: error.statusText,
-            });
-          }
+        if (config.telemetry.trackHttpErrors && isApiError(error) && !error.isNetworkError && !inlineOnly(error)) {
+          trackEvent("api_error", {
+            endpoint: config.telemetry.endpointLabel,
+            status: error.status,
+            status_text: error.statusText,
+          });
         }
         throw error;
       }
@@ -258,8 +262,9 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
   const response = committed !== null ? query.data ?? null : null;
   const results = useMemo(() => response?.results ?? [], [response]);
   const access = response?.access ?? EMPTY_ACCESS;
-  const error =
-    query.error && !(query.error instanceof SearchNotFoundError) ? query.error : null;
+  const dumpHash = response?.dump_version?.hash;
+  const exactTotal = response?.total_count_is_approximate ? undefined : response?.total_count;
+  const reportableError = inlineOnly(query.error) ? null : query.error;
 
   // The last commit whose results actually loaded. While a newer fetch is in
   // flight or has failed, the screen still shows this one's results, so
@@ -276,17 +281,23 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
 
   // Surface terminal errors via the error modal.
   useEffect(() => {
-    if (!error) return;
-    logger.error(config.logLabel, error);
+    if (!reportableError) return;
+    logger.error(config.logLabel, reportableError);
     if (config.telemetry.trackQueryFailures) {
       trackEvent("api_error", {
         endpoint: config.telemetry.endpointLabel,
-        kind: failureKind(error),
+        kind: failureKind(reportableError),
       });
     }
-    setErrorMessage(describeSearchError(error));
-    setShowErrorModal(true);
-  }, [error, config]);
+  }, [reportableError, config]);
+  const [shownError, setShownError] = useState<unknown>(null);
+  if (reportableError !== shownError) {
+    setShownError(reportableError);
+    if (reportableError) {
+      setErrorMessage(describeSearchError(reportableError));
+      setShowErrorModal(true);
+    }
+  }
 
   // Results-loaded telemetry, once per Search/Enter commit.
   useEffect(() => {
@@ -304,29 +315,24 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
     });
   }, [response, committed, config, query.isPlaceholderData]);
 
-  // Mirror the fetched page into the draft so pagination controls and URL
-  // sync follow what was actually fetched. The page size is not mirrored: the
-  // API clamps it to the caller's tier, and writing that clamp into the draft
-  // would put it in shareable URLs. The requested size stays in the draft
-  // (and URL); `pageSize` below reports the size the API actually used.
-  useEffect(() => {
-    if (!response || query.isPlaceholderData) return;
-    setFilters((prev) => (prev.page === response.page ? prev : { ...prev, page: response.page }));
-  }, [response, query.isPlaceholderData]);
+  const clearSelection = useCallback(() => {
+    setSelectedResults(new Set());
+    setPendingSelection([]);
+  }, []);
 
   // Every commit hides the error modal and clears the row selection.
   const commit = useCallback((next: SearchSnapshot) => {
     setShowErrorModal(false);
-    setSelectedResults(new Set());
+    clearSelection();
     nonceRef.current += 1;
     setCommitted({ ...next, nonce: nonceRef.current });
-  }, []);
+  }, [clearSelection]);
 
   /** Drop the committed search (back to "not searched yet"); keeps the draft. */
   const clearResults = useCallback(() => {
     setCommitted(null);
-    setSelectedResults(new Set());
-  }, []);
+    clearSelection();
+  }, [clearSelection]);
 
   const updateFilter = useCallback(
     <K extends keyof SearchQueryFilters>(field: K, value: SearchQueryFilters[K]) => {
@@ -363,14 +369,9 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
     setFilters((prev) => ({ ...prev, [field as TextFilterField]: trimmed || undefined }));
   }, []);
 
-  const setIncludeRepWarranty = useCallback((value: boolean) => {
-    setFilters((prev) => {
-      if (value) return { ...prev, include_rep_warranty: true };
-      const { include_rep_warranty: _omit, ...rest } = prev;
-      void _omit;
-      return rest;
-    });
-  }, []);
+  const setIncludeRepWarranty = useCallback((value: boolean | undefined) => {
+    updateFilter("include_rep_warranty", value);
+  }, [updateFilter]);
 
   const toggleSortDirection = useCallback(() => {
     setSortDirection((d) => (d === "asc" ? "desc" : "asc"));
@@ -434,6 +435,19 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
     setErrorMessage("");
   }, []);
 
+  // An access refresh can replace the current page without a new commit.
+  // Clear stale selections before a download or comparison loses rows.
+  if (selectedResults.size > 0) {
+    const pageIds = new Set(results.map(config.getResultId));
+    if ([...selectedResults].some((id) => !pageIds.has(id))) setSelectedResults(new Set());
+  }
+
+  if (pendingSelection.length > 0 && response && !query.isPlaceholderData) {
+    const pageIds = new Set(results.map(config.getResultId));
+    setPendingSelection([]);
+    setSelectedResults(new Set(pendingSelection.filter((id) => pageIds.has(id))));
+  }
+
   const toggleResultSelection = useCallback((resultId: string) => {
     setSelectedResults((prev) => {
       const next = new Set(prev);
@@ -453,10 +467,6 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
       return next;
     });
   }, [results, config]);
-
-  const clearSelection = useCallback(() => {
-    setSelectedResults(new Set());
-  }, []);
 
   /**
    * Build a CSV. `"auto"` (the default) exports the selection when rows are
@@ -479,6 +489,7 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
         const exported = await exportAllPagesForCsv<TResult>(
           config.endpoint,
           config.buildApiParams(loaded).toString(),
+          { tier: access.tier, dumpHash, exactTotal, getResultId: config.getResultId },
         );
         if (!exported) return;
         exportedFrom = exported;
@@ -489,7 +500,7 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
           endpoint: config.telemetry.endpointLabel,
           kind: failureKind(exportError),
         });
-        notifyCsvFailed();
+        notifyCsvFailed(exportError);
         return;
       }
     }
@@ -522,7 +533,7 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
         access.tier === "anonymous",
       );
     }
-  }, [selectedResults, results, config, getLoadedCommitted, filters, access.tier]);
+  }, [selectedResults, results, config, getLoadedCommitted, filters, access.tier, dumpHash, exactTotal]);
 
   return {
     mode: config.mode,
@@ -530,16 +541,26 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
     filters,
     sortBy,
     sortDirection,
-    currentPage: filters.page || DEFAULT_PAGE,
+    // An earlier page can finish after the draft has changed. Show the fetched
+    // page without writing it back over the user's newer filters.
+    currentPage: response?.page ?? filters.page ?? DEFAULT_PAGE,
     /** Rows per page as fetched (tier-clamped), else the requested size. */
     pageSize: response?.page_size || filters.page_size || DEFAULT_PAGE_SIZE,
     // Committed search + results
     committed,
     hasSearched: committed !== null,
     isSearching: query.isFetching,
-    error,
+    // A paused refresh can still show this search's cached rows. A new
+    // search with no response (or another search's rows) must wait.
+    isPaused: committed !== null && query.isPaused && (!response || query.isPlaceholderData),
+    isPlaceholderData: query.isPlaceholderData,
+    // Empty collection searches return 200 with results: []. A 404 is a failed search.
+    error: query.error,
     results,
     totalCount: response?.total_count ?? 0,
+    totalUnavailable: !!response && displayableTotal(
+      response, results.length ? (response.page - 1) * response.page_size + results.length : 0,
+    ) === null,
     totalCountIsApproximate: response?.total_count_is_approximate ?? false,
     totalPages: response?.total_pages ?? 0,
     hasNext: response?.has_next ?? false,
@@ -547,6 +568,7 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
     access,
     // Selection + error modal
     selectedResults,
+    isSelectionPending: pendingSelection.length > 0,
     showErrorModal,
     errorMessage,
     actions: {
@@ -568,8 +590,7 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
       toggleResultSelection,
       toggleSelectAll,
       clearSelection,
+      selectWhenLoaded: setPendingSelection,
     },
   };
 }
-
-export type UseSearchResult<TResult> = ReturnType<typeof useSearch<TResult>>;

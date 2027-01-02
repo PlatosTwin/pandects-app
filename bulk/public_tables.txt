@@ -23,6 +23,7 @@ latest_sections_search_standard_ids
 naics_sectors
 naics_sub_sectors
 reader_index
+section_taxonomy_labels
 sections
 summary_data
 tax_clause_assignments
@@ -32,4 +33,6 @@ tax_clause_taxonomy_l3
 taxonomy_l1
 taxonomy_l2
 taxonomy_l3
+taxonomy_labeled_agreements
+taxonomy_nodes
 xml

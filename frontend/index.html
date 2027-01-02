@@ -4,24 +4,26 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Pandects - Open-Source M&amp;A Agreement Search &amp; Data</title>
-  <meta name="theme-color" content="#ffffff" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#fdfdfb" />
+  <title>Pandects</title>
   <!-- Pre-paint theme init. Mirrors client/lib/theme.ts (storage key, class,
        color-scheme). Body is CSP-hashed: editing it requires `npm run
-       compute:csp` and updating nginx.conf / netlify.toml script-src.
+       compute:csp` and updating the nginx.conf script-src.
        data-cfasync="false" keeps Cloudflare Rocket Loader from deferring it
        until after first paint; the attribute is outside the hashed body. -->
   <script data-cfasync="false">
     (function () {
-      var dark = false;
-      try {
-        var stored = localStorage.getItem("pandects-theme");
-        dark = stored === "dark" || (stored !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-      } catch (e) {}
+      var stored;
+      try { stored = localStorage.getItem("pandects-theme"); } catch (e) {}
+      var dark = stored === "dark" || (stored === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      document.querySelector('meta[name="theme-color"]').content = dark ? "#181817" : "#fdfdfb";
       document.documentElement.classList.toggle("dark", dark);
       document.documentElement.style.colorScheme = dark ? "dark" : "light";
     })();
   </script>
+  <style media="screen">html { background: #fdfdfb } html.dark { background: #181817 }</style>
+  <link rel="stylesheet" href="/client/brand.css" />
   <meta name="format-detection" content="telephone=no" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -34,7 +36,6 @@
   <link rel="apple-touch-icon" sizes="256x256" href="/favicon.ico" />
   <link rel="manifest" href="/site.webmanifest" />
   
-  <link rel="preconnect" href="https://accounts.google.com">
   <link rel="preconnect" href="https://api.pandects.org" crossorigin>
   <link rel="dns-prefetch" href="https://www.googletagmanager.com" />
 
@@ -47,88 +48,8 @@
     gtag('config', 'G-94X4EVQVHZ', { send_page_view: false });
   </script>
 
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    rel="stylesheet"
-    href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&display=swap"
-  />
-
   <!-- SEO:BEGIN -->
-  <meta
-    name="description"
-    content="Search and download structured M&amp;A agreements from SEC EDGAR. Tag clauses, extract terms, and export CSVs."
-  />
-  <link rel="canonical" href="https://pandects.org/" />
-  <meta name="robots" content="index,follow,max-image-preview:large" />
-  <meta name="googlebot" content="index,follow,max-image-preview:large" />
-  <meta name="bingbot" content="index,follow,max-image-preview:large" />
-
-	  <meta property="og:type" content="website" />
-	  <meta property="og:locale" content="en_US" />
-	  <meta property="og:locale:alternate" content="en_US" />
-	  <meta property="og:site_name" content="Pandects" />
-	  <meta property="og:title" content="Pandects - Open-Source M&amp;A Agreement Search &amp; Data" />
-  <meta
-    property="og:description"
-    content="Search and download structured M&amp;A agreements from SEC EDGAR. Tag clauses, extract terms, and export CSVs."
-  />
-  <meta property="og:url" content="https://pandects.org/" />
-  <meta
-    property="og:image"
-    content="https://pandects.org/og.jpg"
-  />
-  <meta property="og:image:width" content="1536" />
-  <meta property="og:image:height" content="806" />
-  <meta property="og:image:type" content="image/jpeg" />
-	  <meta property="og:image:alt" content="Pandects" />
-
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Pandects - Open-Source M&amp;A Agreement Search &amp; Data" />
-  <meta
-    name="twitter:description"
-    content="Search and download structured M&amp;A agreements from SEC EDGAR. Tag clauses, extract terms, and export CSVs."
-  />
-  <meta
-    name="twitter:image"
-    content="https://pandects.org/og.jpg"
-  />
-	  <meta name="twitter:image:alt" content="Pandects" />
-  <meta name="twitter:site" content="@pandects" />
-  <meta name="twitter:creator" content="@pandects" />
-
-  <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@graph": [
-        {
-          "@type": "Organization",
-          "@id": "https://pandects.org/#organization",
-          "name": "Pandects",
-          "url": "https://pandects.org/",
-          "logo": {
-            "@type": "ImageObject",
-            "url": "https://pandects.org/og.jpg"
-          }
-        },
-        {
-          "@type": "WebSite",
-          "@id": "https://pandects.org/#website",
-          "name": "Pandects",
-          "url": "https://pandects.org/",
-          "publisher": { "@id": "https://pandects.org/#organization" },
-          "potentialAction": {
-            "@type": "SearchAction",
-            "target": {
-              "@type": "EntryPoint",
-              "urlTemplate": "https://pandects.org/search?q={search_term_string}"
-            },
-            "query-input": "required name=search_term_string"
-          }
-        }
-      ]
-    }
-  </script>
+  <meta name="robots" content="noindex,follow" />
   <!-- SEO:END -->
 
 </head>

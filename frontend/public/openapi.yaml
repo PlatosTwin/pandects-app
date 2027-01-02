@@ -3,19 +3,20 @@ servers:
   description: Production API
 - url: http://localhost:5113
   description: Local development API
+security:
+- {}
+- ApiKey: []
 paths:
   /v1/sections:
     get:
       parameters:
       - in: query
         name: year
-        description: Agreement year filter. Repeat query key for multiple values.
+        description: Filing year. Repeat the query key for multiple values, such as
+          `year=2022&year=2023`.
         schema:
           type: array
           default: []
-          example: &id001
-          - 2022
-          - 2023
           items:
             type: integer
         required: false
@@ -23,6 +24,7 @@ paths:
         style: form
       - in: query
         name: year_min
+        description: Earliest filing year to include (inclusive).
         schema:
           type: integer
           default: null
@@ -32,6 +34,7 @@ paths:
         required: false
       - in: query
         name: year_max
+        description: Latest filing year to include (inclusive).
         schema:
           type: integer
           default: null
@@ -41,28 +44,31 @@ paths:
         required: false
       - in: query
         name: filed_after
+        description: Only agreements filed on or after this date (YYYY-MM-DD).
         schema:
           type: string
           default: null
+          format: date
           pattern: ^\d{4}-\d{2}-\d{2}$
           nullable: true
         required: false
       - in: query
         name: filed_before
+        description: Only agreements filed before this date (YYYY-MM-DD, exclusive).
         schema:
           type: string
           default: null
+          format: date
           pattern: ^\d{4}-\d{2}-\d{2}$
           nullable: true
         required: false
       - in: query
         name: target
-        description: Exact target company names to include.
+        description: Exact target company names to include, such as `Slack Technologies,
+          Inc.`.
         schema:
           type: array
           default: []
-          example: &id002
-          - Slack Technologies, Inc.
           items:
             type: string
         required: false
@@ -70,12 +76,11 @@ paths:
         style: form
       - in: query
         name: acquirer
-        description: Exact acquirer company names to include.
+        description: Exact acquirer company names to include, such as `salesforce.com,
+          inc.`.
         schema:
           type: array
           default: []
-          example: &id003
-          - salesforce.com, inc.
           items:
             type: string
         required: false
@@ -83,17 +88,19 @@ paths:
         style: form
       - in: query
         name: standard_id
-        description: "Clause type taxonomy standard IDs (Clause Type in the Search\
-          \ UI). These are opaque 16-character hex node IDs obtained from get_clause_taxonomy\
-          \ or suggest_clause_families \u2014 not dotted numbers. Parent IDs expand\
-          \ to include descendant taxonomy nodes. Unrecognized IDs are ignored and\
-          \ reported under interpretation.unrecognized_standard_ids."
+        description: Clause type taxonomy standard IDs (Clause Type in the Search
+          UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy
+          and suggest_clause_families return the same IDs), such as `ma.governing_law`.
+          Parent IDs expand to include descendant taxonomy nodes. Labels cover part
+          of the agreements, so a filter returns only labeled agreements, and a missing
+          result does not mean that the clause is absent. An unrecognized ID matches
+          nothing. The REST response does not report it; the MCP tools list it under
+          interpretation.unrecognized_standard_ids.
         schema:
           type: array
           default: []
-          example: &id004
-          - 4207f2e8f6698935
-          - fe2f63338a1eaf30
+          example: &id001
+          - ma.termination.fee.target
           items:
             type: string
         required: false
@@ -227,6 +234,9 @@ paths:
         style: form
       - in: query
         name: transaction_consideration
+        description: 'Form of consideration paid to the target''s holders. One of:
+          `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing
+          and gives no error.'
         schema:
           type: array
           default: []
@@ -237,6 +247,8 @@ paths:
         style: form
       - in: query
         name: target_type
+        description: 'Whether the target is a public or private company. One of: `public`,
+          `private`. Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -247,6 +259,8 @@ paths:
         style: form
       - in: query
         name: acquirer_type
+        description: 'Whether the acquirer is a public or private company. One of:
+          `public`, `private`. Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -257,26 +271,40 @@ paths:
         style: form
       - in: query
         name: target_counsel
+        description: 'Law firm that advised the target, such as `Goodwin Procter`.
+          `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another
+          name matches nothing and gives no error. A blank name is refused.'
         schema:
           type: array
           default: []
           items:
             type: string
+            pattern: \s*\S
         required: false
         explode: true
         style: form
       - in: query
         name: acquirer_counsel
+        description: 'Law firm that advised the acquirer, such as `Goodwin Procter`.
+          `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another
+          name matches nothing and gives no error. A blank name is refused.'
         schema:
           type: array
           default: []
           items:
             type: string
+            pattern: \s*\S
         required: false
         explode: true
         style: form
       - in: query
         name: target_industry
+        description: 'NAICS codes of the target''s industry, from `GET /v1/naics`
+          (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors:
+          `62` finds `621` to `624`. NAICS splits three sectors over several codes.
+          For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44`
+          and `45`; for Transportation and Warehousing, `48` and `49`. A code that
+          no agreement has matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -287,6 +315,12 @@ paths:
         style: form
       - in: query
         name: acquirer_industry
+        description: 'NAICS codes of the acquirer''s industry, from `GET /v1/naics`
+          (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors:
+          `62` finds `621` to `624`. NAICS splits three sectors over several codes.
+          For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44`
+          and `45`; for Transportation and Warehousing, `48` and `49`. A code that
+          no agreement has matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -297,6 +331,8 @@ paths:
         style: form
       - in: query
         name: deal_status
+        description: 'Deal outcome to date. One of: `pending`, `complete`, `cancelled`.
+          Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -307,6 +343,8 @@ paths:
         style: form
       - in: query
         name: attitude
+        description: 'Deal attitude. One of: `friendly`, `hostile`, `unsolicited`.
+          Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -317,6 +355,9 @@ paths:
         style: form
       - in: query
         name: deal_type
+        description: 'Transaction structure. One of: `merger`, `stock_acquisition`,
+          `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another
+          value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -327,6 +368,8 @@ paths:
         style: form
       - in: query
         name: purpose
+        description: 'Whether the acquisition is strategic or financial. One of: `strategic`,
+          `financial`. Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -337,21 +380,32 @@ paths:
         style: form
       - in: query
         name: target_pe
+        description: A named private equity buyout sponsor holds a majority stake
+          in the target or controls it. Both "true" and "false" exclude unknown values.
         schema:
           type: array
           default: []
           items:
             type: string
+            enum:
+            - 'true'
+            - 'false'
         required: false
         explode: true
         style: form
       - in: query
         name: acquirer_pe
+        description: The acquirer is a private equity sponsor, its fund, or its acquisition
+          vehicle. A portfolio company buying in its own name does not qualify. Both
+          "true" and "false" exclude unknown values.
         schema:
           type: array
           default: []
           items:
             type: string
+            enum:
+            - 'true'
+            - 'false'
         required: false
         explode: true
         style: form
@@ -362,7 +416,7 @@ paths:
         schema:
           type: array
           default: []
-          example: &id005
+          example:
           - deal_type
           - target_industry
           items:
@@ -411,18 +465,22 @@ paths:
         schema:
           type: string
           default: null
-          example: 5e59453aaa9255c4
+          example: 062c57c1-f2aa-59d8-9e67-10211ffac76b
           nullable: true
         required: false
       - in: query
         name: text_query
-        description: Case-insensitive literal section-text query. A single trailing
+        description: Literal section-text query that ignores case, accents, and whether
+          quotes and apostrophes are straight or curly. It searches the body of a
+          section, not the article or section heading, so a section with the words
+          only in its heading does not match. To find a clause by its subject, filter
+          by `standard_id`, which returns labeled agreements only. A single trailing
           `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized
           as literal separators rather than interpreted as operators.
         schema:
           type: string
           default: null
-          example: material adverse effect
+          example: termination fee
           nullable: true
         required: false
       - in: query
@@ -440,8 +498,9 @@ paths:
         required: false
       - in: query
         name: count_mode
-        description: Count strategy for pagination planning. `auto` may return estimates
-          for broad or paginated searches; `exact` forces an exact total count.
+        description: '`auto` may estimate totals for broad or paginated searches.
+          `exact` requests a full count. If it times out, check count_metadata for
+          an estimate.'
         schema:
           type: string
           default: auto
@@ -477,6 +536,7 @@ paths:
         schema:
           type: integer
           default: 1
+          maximum: 10000000
           example: 1
         required: false
       - in: query
@@ -490,8 +550,9 @@ paths:
         required: false
       - in: query
         name: include_dump
-        description: When false, omit `dump_version` from the response body. The `X-Pandects-Dump-Hash`
-          response header is always included.
+        description: When false, omit `dump_version` from the response body. The API
+          still sends the `X-Pandects-Dump-Hash` header when the release manifest
+          is available.
         schema:
           type: boolean
           default: true
@@ -543,13 +604,16 @@ paths:
         required: false
       - in: query
         name: include_xml
-        description: When true, include full agreement XML for each result.
+        description: When true, include full agreement XML for each result, with at
+          most 10 results per page.
         schema:
           type: boolean
           default: false
         required: false
       - in: query
         name: year
+        description: Filing year. Repeat the query key for multiple values, such as
+          `year=2022&year=2023`.
         schema:
           type: array
           default: []
@@ -584,6 +648,7 @@ paths:
         schema:
           type: string
           default: null
+          format: date
           pattern: ^\d{4}-\d{2}-\d{2}$
           nullable: true
         required: false
@@ -593,11 +658,14 @@ paths:
         schema:
           type: string
           default: null
+          format: date
           pattern: ^\d{4}-\d{2}-\d{2}$
           nullable: true
         required: false
       - in: query
         name: target
+        description: Exact target company names to include, such as `Slack Technologies,
+          Inc.`.
         schema:
           type: array
           default: []
@@ -608,6 +676,8 @@ paths:
         style: form
       - in: query
         name: acquirer
+        description: Exact acquirer company names to include, such as `salesforce.com,
+          inc.`.
         schema:
           type: array
           default: []
@@ -744,6 +814,9 @@ paths:
         style: form
       - in: query
         name: transaction_consideration
+        description: 'Form of consideration paid to the target''s holders. One of:
+          `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing
+          and gives no error.'
         schema:
           type: array
           default: []
@@ -754,6 +827,8 @@ paths:
         style: form
       - in: query
         name: target_type
+        description: 'Whether the target is a public or private company. One of: `public`,
+          `private`. Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -764,6 +839,8 @@ paths:
         style: form
       - in: query
         name: acquirer_type
+        description: 'Whether the acquirer is a public or private company. One of:
+          `public`, `private`. Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -774,26 +851,40 @@ paths:
         style: form
       - in: query
         name: target_counsel
+        description: 'Law firm that advised the target, such as `Goodwin Procter`.
+          `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another
+          name matches nothing and gives no error. A blank name is refused.'
         schema:
           type: array
           default: []
           items:
             type: string
+            pattern: \s*\S
         required: false
         explode: true
         style: form
       - in: query
         name: acquirer_counsel
+        description: 'Law firm that advised the acquirer, such as `Goodwin Procter`.
+          `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another
+          name matches nothing and gives no error. A blank name is refused.'
         schema:
           type: array
           default: []
           items:
             type: string
+            pattern: \s*\S
         required: false
         explode: true
         style: form
       - in: query
         name: target_industry
+        description: 'NAICS codes of the target''s industry, from `GET /v1/naics`
+          (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors:
+          `62` finds `621` to `624`. NAICS splits three sectors over several codes.
+          For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44`
+          and `45`; for Transportation and Warehousing, `48` and `49`. A code that
+          no agreement has matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -804,6 +895,12 @@ paths:
         style: form
       - in: query
         name: acquirer_industry
+        description: 'NAICS codes of the acquirer''s industry, from `GET /v1/naics`
+          (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors:
+          `62` finds `621` to `624`. NAICS splits three sectors over several codes.
+          For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44`
+          and `45`; for Transportation and Warehousing, `48` and `49`. A code that
+          no agreement has matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -814,6 +911,8 @@ paths:
         style: form
       - in: query
         name: deal_status
+        description: 'Deal outcome to date. One of: `pending`, `complete`, `cancelled`.
+          Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -824,6 +923,8 @@ paths:
         style: form
       - in: query
         name: attitude
+        description: 'Deal attitude. One of: `friendly`, `hostile`, `unsolicited`.
+          Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -834,6 +935,9 @@ paths:
         style: form
       - in: query
         name: deal_type
+        description: 'Transaction structure. One of: `merger`, `stock_acquisition`,
+          `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another
+          value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -844,6 +948,8 @@ paths:
         style: form
       - in: query
         name: purpose
+        description: 'Whether the acquisition is strategic or financial. One of: `strategic`,
+          `financial`. Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -854,26 +960,38 @@ paths:
         style: form
       - in: query
         name: target_pe
+        description: A named private equity buyout sponsor holds a majority stake
+          in the target or controls it. Both "true" and "false" exclude unknown values.
         schema:
           type: array
           default: []
           items:
             type: string
+            enum:
+            - 'true'
+            - 'false'
         required: false
         explode: true
         style: form
       - in: query
         name: acquirer_pe
+        description: The acquirer is a private equity sponsor, its fund, or its acquisition
+          vehicle. A portfolio company buying in its own name does not qualify. Both
+          "true" and "false" exclude unknown values.
         schema:
           type: array
           default: []
           items:
             type: string
+            enum:
+            - 'true'
+            - 'false'
         required: false
         explode: true
         style: form
       - in: query
         name: agreement_uuid
+        description: Filter to one agreement UUID.
         schema:
           type: string
           default: null
@@ -881,6 +999,7 @@ paths:
         required: false
       - in: query
         name: section_uuid
+        description: Filter to one section UUID.
         schema:
           type: string
           default: null
@@ -888,23 +1007,21 @@ paths:
         required: false
       - in: query
         name: include_dump
-        description: When false, omit `dump_version` from the response body. The `X-Pandects-Dump-Hash`
-          response header is always included.
+        description: When false, omit `dump_version` from the response body. The API
+          still sends the `X-Pandects-Dump-Hash` header when the release manifest
+          is available.
         schema:
           type: boolean
           default: true
         required: false
       - in: query
         name: standard_id
-        description: 'Filter to agreements that contain at least one section tagged
-          with any of these taxonomy standard_ids. Accepts the same ids as search_sections:
-          opaque 16-character hex node IDs from get_clause_taxonomy or suggest_clause_families
-          (not dotted numbers). Unrecognized IDs are ignored and reported under interpretation.unrecognized_standard_ids.'
+        description: 'Taxonomy node IDs, such as `ma.termination.fee.target`. `GET
+          /v1/agreements` answers 400 when this filter is present: over REST, use
+          `GET /v1/search/agreements`. The MCP tools accept it.'
         schema:
           type: array
           default: []
-          example:
-          - 4207f2e8f6698935
           items:
             type: string
         required: false
@@ -937,7 +1054,7 @@ paths:
           to keep a focused neighborhood visible.
         schema:
           type: string
-          example: 5e59453aaa9255c4
+          example: 062c57c1-f2aa-59d8-9e67-10211ffac76b
           nullable: true
         required: false
       - in: query
@@ -947,7 +1064,19 @@ paths:
         schema:
           type: integer
           default: 1
+          minimum: 0
+          maximum: 5
           example: 1
+        required: false
+      - in: query
+        name: include_sources
+        description: When true, also return `sources`, the citations stored for the
+          deal details (link, publication date, location, and supporting text), and
+          `uncited_fields`, the deal details that have a value but no source. Defaults
+          to false.
+        schema:
+          type: boolean
+          default: false
         required: false
       responses:
         '422':
@@ -966,9 +1095,13 @@ paths:
       summary: Retrieve agreement text by UUID
       description: Returns agreement metadata and XML content. For anonymous callers,
         XML can be redacted based on `focus_section_uuid` and `neighbor_sections`.
+        Pass `include_sources=true` to also get the sources recorded for the deal
+        details.
     parameters:
     - in: path
       name: agreement_uuid
+      description: UUID of the agreement, from a search or a list.
+      example: 0fda38e0-7c88-50ad-ae06-b69ce29d868e
       required: true
       schema:
         type: string
@@ -993,6 +1126,8 @@ paths:
     parameters:
     - in: path
       name: agreement_uuid
+      description: UUID of the agreement, from a search or a list.
+      example: 0fda38e0-7c88-50ad-ae06-b69ce29d868e
       required: true
       schema:
         type: string
@@ -1006,7 +1141,7 @@ paths:
           to keep a focused neighborhood visible.
         schema:
           type: string
-          example: 5e59453aaa9255c4
+          example: 062c57c1-f2aa-59d8-9e67-10211ffac76b
           nullable: true
         required: false
       - in: query
@@ -1016,6 +1151,8 @@ paths:
         schema:
           type: integer
           default: 1
+          minimum: 0
+          maximum: 5
           example: 1
         required: false
       responses:
@@ -1033,7 +1170,7 @@ paths:
       - agreements
       operationId: getAgreementReaderIndex
       summary: Retrieve the reader index for an agreement
-      description: Returns the outline, defined terms (declarations and uses) and
+      description: Returns the outline, defined terms (declarations and uses), and
         cross-references of the XML version `/v1/agreements/{agreement_uuid}` serves,
         as stand-off anchors into that XML; no agreement text is included. For anonymous
         callers, items inside redacted text are dropped and declarations there are
@@ -1043,6 +1180,8 @@ paths:
     parameters:
     - in: path
       name: agreement_uuid
+      description: UUID of the agreement, from a search or a list.
+      example: 0fda38e0-7c88-50ad-ae06-b69ce29d868e
       required: true
       schema:
         type: string
@@ -1067,6 +1206,8 @@ paths:
     parameters:
     - in: path
       name: agreement_uuid
+      description: UUID of the agreement, from a search or a list.
+      example: 0fda38e0-7c88-50ad-ae06-b69ce29d868e
       required: true
       schema:
         type: string
@@ -1091,6 +1232,9 @@ paths:
     parameters:
     - in: path
       name: section_uuid
+      description: UUID of the section, from a section search or an agreement's section
+        list.
+      example: 062c57c1-f2aa-59d8-9e67-10211ffac76b
       required: true
       schema:
         type: string
@@ -1114,6 +1258,9 @@ paths:
     parameters:
     - in: path
       name: section_uuid
+      description: UUID of the section, from a section search or an agreement's section
+        list.
+      example: 4bdef534-165d-57b3-80b2-16b1ff93ade5
       required: true
       schema:
         type: string
@@ -1123,6 +1270,8 @@ paths:
       parameters:
       - in: query
         name: year
+        description: Filing year. Repeat the query key for multiple values, such as
+          `year=2022&year=2023`.
         schema:
           type: array
           default: []
@@ -1133,6 +1282,8 @@ paths:
         style: form
       - in: query
         name: target
+        description: Exact target company names to include, such as `Slack Technologies,
+          Inc.`.
         schema:
           type: array
           default: []
@@ -1143,6 +1294,8 @@ paths:
         style: form
       - in: query
         name: acquirer
+        description: Exact acquirer company names to include, such as `salesforce.com,
+          inc.`.
         schema:
           type: array
           default: []
@@ -1153,10 +1306,15 @@ paths:
         style: form
       - in: query
         name: tax_standard_id
-        description: Tax clause taxonomy standard IDs. Parent IDs expand to descendants.
+        description: Tax clause taxonomy standard IDs from `GET /v1/taxonomy/tax-clauses`,
+          such as `tax.transfer.allocation`. Parent IDs expand to descendants. Labels
+          cover part of the agreements, so a filter returns only labeled agreements,
+          and a missing result does not mean that the clause is absent.
         schema:
           type: array
           default: []
+          example:
+          - tax.transfer.allocation
           items:
             type: string
         required: false
@@ -1290,6 +1448,9 @@ paths:
         style: form
       - in: query
         name: transaction_consideration
+        description: 'Form of consideration paid to the target''s holders. One of:
+          `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing
+          and gives no error.'
         schema:
           type: array
           default: []
@@ -1300,6 +1461,8 @@ paths:
         style: form
       - in: query
         name: target_type
+        description: 'Whether the target is a public or private company. One of: `public`,
+          `private`. Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1310,6 +1473,8 @@ paths:
         style: form
       - in: query
         name: acquirer_type
+        description: 'Whether the acquirer is a public or private company. One of:
+          `public`, `private`. Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1320,26 +1485,40 @@ paths:
         style: form
       - in: query
         name: target_counsel
+        description: 'Law firm that advised the target, such as `Goodwin Procter`.
+          `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another
+          name matches nothing and gives no error. A blank name is refused.'
         schema:
           type: array
           default: []
           items:
             type: string
+            pattern: \s*\S
         required: false
         explode: true
         style: form
       - in: query
         name: acquirer_counsel
+        description: 'Law firm that advised the acquirer, such as `Goodwin Procter`.
+          `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another
+          name matches nothing and gives no error. A blank name is refused.'
         schema:
           type: array
           default: []
           items:
             type: string
+            pattern: \s*\S
         required: false
         explode: true
         style: form
       - in: query
         name: target_industry
+        description: 'NAICS codes of the target''s industry, from `GET /v1/naics`
+          (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors:
+          `62` finds `621` to `624`. NAICS splits three sectors over several codes.
+          For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44`
+          and `45`; for Transportation and Warehousing, `48` and `49`. A code that
+          no agreement has matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1350,6 +1529,12 @@ paths:
         style: form
       - in: query
         name: acquirer_industry
+        description: 'NAICS codes of the acquirer''s industry, from `GET /v1/naics`
+          (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors:
+          `62` finds `621` to `624`. NAICS splits three sectors over several codes.
+          For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44`
+          and `45`; for Transportation and Warehousing, `48` and `49`. A code that
+          no agreement has matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1360,6 +1545,8 @@ paths:
         style: form
       - in: query
         name: deal_status
+        description: 'Deal outcome to date. One of: `pending`, `complete`, `cancelled`.
+          Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1370,6 +1557,8 @@ paths:
         style: form
       - in: query
         name: attitude
+        description: 'Deal attitude. One of: `friendly`, `hostile`, `unsolicited`.
+          Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1380,6 +1569,9 @@ paths:
         style: form
       - in: query
         name: deal_type
+        description: 'Transaction structure. One of: `merger`, `stock_acquisition`,
+          `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another
+          value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1390,6 +1582,8 @@ paths:
         style: form
       - in: query
         name: purpose
+        description: 'Whether the acquisition is strategic or financial. One of: `strategic`,
+          `financial`. Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1400,26 +1594,38 @@ paths:
         style: form
       - in: query
         name: target_pe
+        description: A named private equity buyout sponsor holds a majority stake
+          in the target or controls it. Both "true" and "false" exclude unknown values.
         schema:
           type: array
           default: []
           items:
             type: string
+            enum:
+            - 'true'
+            - 'false'
         required: false
         explode: true
         style: form
       - in: query
         name: acquirer_pe
+        description: The acquirer is a private equity sponsor, its fund, or its acquisition
+          vehicle. A portfolio company buying in its own name does not qualify. Both
+          "true" and "false" exclude unknown values.
         schema:
           type: array
           default: []
           items:
             type: string
+            enum:
+            - 'true'
+            - 'false'
         required: false
         explode: true
         style: form
       - in: query
         name: agreement_uuid
+        description: Filter to one agreement UUID.
         schema:
           type: string
           default: null
@@ -1427,6 +1633,7 @@ paths:
         required: false
       - in: query
         name: section_uuid
+        description: Filter to one section UUID.
         schema:
           type: string
           default: null
@@ -1434,6 +1641,7 @@ paths:
         required: false
       - in: query
         name: clause_uuid
+        description: Filter to one tax clause UUID.
         schema:
           type: string
           default: null
@@ -1441,14 +1649,18 @@ paths:
         required: false
       - in: query
         name: include_rep_warranty
-        description: Include clauses found inside representations & warranties articles.
-          Defaults to false so that operative drafting precedents are surfaced first.
+        description: Include clauses found inside representations & warranties. When
+          omitted, they are left out, unless `tax_standard_id` names the tax representations
+          branch (`tax.nav.reps`) or a type below it. An explicit value always applies.
         schema:
           type: boolean
-          default: false
+          default: null
+          nullable: true
         required: false
       - in: query
         name: count_mode
+        description: '`auto` can reuse a recent total. `exact` counts again. If the
+          count times out, the total is approximate in both modes. Check count_metadata.'
         schema:
           type: string
           default: auto
@@ -1477,20 +1689,25 @@ paths:
         required: false
       - in: query
         name: page
+        description: 1-based page number.
         schema:
           type: integer
           default: 1
+          maximum: 10000000
         required: false
       - in: query
         name: page_size
+        description: Page size. Effective max is 10 for unauthenticated callers and
+          100 for authenticated callers.
         schema:
           type: integer
           default: 25
         required: false
       - in: query
         name: include_dump
-        description: When false, omit `dump_version` from the response body. The `X-Pandects-Dump-Hash`
-          response header is always included.
+        description: When false, omit `dump_version` from the response body. The API
+          still sends the `X-Pandects-Dump-Hash` header when the release manifest
+          is available.
         schema:
           type: boolean
           default: true
@@ -1511,18 +1728,19 @@ paths:
       operationId: listTaxClauses
       summary: List tax clause precedents
       description: Searches per-clause tax precedents using structured filters and
-        taxonomy IDs. Defaults to excluding representations & warranties articles;
-        pass `include_rep_warranty=true` to include them.
+        taxonomy IDs. Leaves out clauses inside representations & warranties by default,
+        unless `tax_standard_id` names a tax representation; pass `include_rep_warranty=true`
+        to include them.
   /v1/search/agreements:
     get:
       parameters:
       - in: query
         name: year
-        description: Agreement year filter. Repeat query key for multiple values.
+        description: Filing year. Repeat the query key for multiple values, such as
+          `year=2022&year=2023`.
         schema:
           type: array
           default: []
-          example: *id001
           items:
             type: integer
         required: false
@@ -1530,6 +1748,7 @@ paths:
         style: form
       - in: query
         name: year_min
+        description: Earliest filing year to include (inclusive).
         schema:
           type: integer
           default: null
@@ -1539,6 +1758,7 @@ paths:
         required: false
       - in: query
         name: year_max
+        description: Latest filing year to include (inclusive).
         schema:
           type: integer
           default: null
@@ -1548,27 +1768,31 @@ paths:
         required: false
       - in: query
         name: filed_after
+        description: Only agreements filed on or after this date (YYYY-MM-DD).
         schema:
           type: string
           default: null
+          format: date
           pattern: ^\d{4}-\d{2}-\d{2}$
           nullable: true
         required: false
       - in: query
         name: filed_before
+        description: Only agreements filed before this date (YYYY-MM-DD, exclusive).
         schema:
           type: string
           default: null
+          format: date
           pattern: ^\d{4}-\d{2}-\d{2}$
           nullable: true
         required: false
       - in: query
         name: target
-        description: Exact target company names to include.
+        description: Exact target company names to include, such as `Slack Technologies,
+          Inc.`.
         schema:
           type: array
           default: []
-          example: *id002
           items:
             type: string
         required: false
@@ -1576,11 +1800,11 @@ paths:
         style: form
       - in: query
         name: acquirer
-        description: Exact acquirer company names to include.
+        description: Exact acquirer company names to include, such as `salesforce.com,
+          inc.`.
         schema:
           type: array
           default: []
-          example: *id003
           items:
             type: string
         required: false
@@ -1588,15 +1812,18 @@ paths:
         style: form
       - in: query
         name: standard_id
-        description: "Clause type taxonomy standard IDs (Clause Type in the Search\
-          \ UI). These are opaque 16-character hex node IDs obtained from get_clause_taxonomy\
-          \ or suggest_clause_families \u2014 not dotted numbers. Parent IDs expand\
-          \ to include descendant taxonomy nodes. Unrecognized IDs are ignored and\
-          \ reported under interpretation.unrecognized_standard_ids."
+        description: Clause type taxonomy standard IDs (Clause Type in the Search
+          UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy
+          and suggest_clause_families return the same IDs), such as `ma.governing_law`.
+          Parent IDs expand to include descendant taxonomy nodes. Labels cover part
+          of the agreements, so a filter returns only labeled agreements, and a missing
+          result does not mean that the clause is absent. An unrecognized ID matches
+          nothing. The REST response does not report it; the MCP tools list it under
+          interpretation.unrecognized_standard_ids.
         schema:
           type: array
           default: []
-          example: *id004
+          example: *id001
           items:
             type: string
         required: false
@@ -1730,6 +1957,9 @@ paths:
         style: form
       - in: query
         name: transaction_consideration
+        description: 'Form of consideration paid to the target''s holders. One of:
+          `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing
+          and gives no error.'
         schema:
           type: array
           default: []
@@ -1740,6 +1970,8 @@ paths:
         style: form
       - in: query
         name: target_type
+        description: 'Whether the target is a public or private company. One of: `public`,
+          `private`. Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1750,6 +1982,8 @@ paths:
         style: form
       - in: query
         name: acquirer_type
+        description: 'Whether the acquirer is a public or private company. One of:
+          `public`, `private`. Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1760,26 +1994,40 @@ paths:
         style: form
       - in: query
         name: target_counsel
+        description: 'Law firm that advised the target, such as `Goodwin Procter`.
+          `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another
+          name matches nothing and gives no error. A blank name is refused.'
         schema:
           type: array
           default: []
           items:
             type: string
+            pattern: \s*\S
         required: false
         explode: true
         style: form
       - in: query
         name: acquirer_counsel
+        description: 'Law firm that advised the acquirer, such as `Goodwin Procter`.
+          `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another
+          name matches nothing and gives no error. A blank name is refused.'
         schema:
           type: array
           default: []
           items:
             type: string
+            pattern: \s*\S
         required: false
         explode: true
         style: form
       - in: query
         name: target_industry
+        description: 'NAICS codes of the target''s industry, from `GET /v1/naics`
+          (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors:
+          `62` finds `621` to `624`. NAICS splits three sectors over several codes.
+          For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44`
+          and `45`; for Transportation and Warehousing, `48` and `49`. A code that
+          no agreement has matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1790,6 +2038,12 @@ paths:
         style: form
       - in: query
         name: acquirer_industry
+        description: 'NAICS codes of the acquirer''s industry, from `GET /v1/naics`
+          (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors:
+          `62` finds `621` to `624`. NAICS splits three sectors over several codes.
+          For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44`
+          and `45`; for Transportation and Warehousing, `48` and `49`. A code that
+          no agreement has matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1800,6 +2054,8 @@ paths:
         style: form
       - in: query
         name: deal_status
+        description: 'Deal outcome to date. One of: `pending`, `complete`, `cancelled`.
+          Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1810,6 +2066,8 @@ paths:
         style: form
       - in: query
         name: attitude
+        description: 'Deal attitude. One of: `friendly`, `hostile`, `unsolicited`.
+          Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1820,6 +2078,9 @@ paths:
         style: form
       - in: query
         name: deal_type
+        description: 'Transaction structure. One of: `merger`, `stock_acquisition`,
+          `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another
+          value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1830,6 +2091,8 @@ paths:
         style: form
       - in: query
         name: purpose
+        description: 'Whether the acquisition is strategic or financial. One of: `strategic`,
+          `financial`. Another value matches nothing and gives no error.'
         schema:
           type: array
           default: []
@@ -1840,61 +2103,32 @@ paths:
         style: form
       - in: query
         name: target_pe
+        description: A named private equity buyout sponsor holds a majority stake
+          in the target or controls it. Both "true" and "false" exclude unknown values.
         schema:
           type: array
           default: []
           items:
             type: string
+            enum:
+            - 'true'
+            - 'false'
         required: false
         explode: true
         style: form
       - in: query
         name: acquirer_pe
+        description: The acquirer is a private equity sponsor, its fund, or its acquisition
+          vehicle. A portfolio company buying in its own name does not qualify. Both
+          "true" and "false" exclude unknown values.
         schema:
           type: array
           default: []
-          items:
-            type: string
-        required: false
-        explode: true
-        style: form
-      - in: query
-        name: metadata
-        description: Additional agreement metadata fields to include in each result
-          under `results[].metadata`. Repeat query key for multiple values.
-        schema:
-          type: array
-          default: []
-          example: *id005
           items:
             type: string
             enum:
-            - filing_date
-            - prob_filing
-            - filing_company_name
-            - filing_company_cik
-            - form_type
-            - exhibit_type
-            - transaction_price_total
-            - transaction_price_stock
-            - transaction_price_cash
-            - transaction_price_assets
-            - transaction_price_rollover
-            - transaction_price_buyer_owned
-            - transaction_consideration
-            - target_type
-            - acquirer_type
-            - target_industry
-            - acquirer_industry
-            - announce_date
-            - close_date
-            - deal_status
-            - attitude
-            - deal_type
-            - purpose
-            - target_pe
-            - acquirer_pe
-            - url
+            - 'true'
+            - 'false'
         required: false
         explode: true
         style: form
@@ -1912,18 +2146,22 @@ paths:
         schema:
           type: string
           default: null
-          example: 5e59453aaa9255c4
+          example: 062c57c1-f2aa-59d8-9e67-10211ffac76b
           nullable: true
         required: false
       - in: query
         name: text_query
-        description: Case-insensitive literal section-text query. A single trailing
+        description: Literal section-text query that ignores case, accents, and whether
+          quotes and apostrophes are straight or curly. It searches the body of a
+          section, not the article or section heading, so a section with the words
+          only in its heading does not match. To find a clause by its subject, filter
+          by `standard_id`, which returns labeled agreements only. A single trailing
           `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized
           as literal separators rather than interpreted as operators.
         schema:
           type: string
           default: null
-          example: material adverse effect
+          example: termination fee
           nullable: true
         required: false
       - in: query
@@ -1941,8 +2179,9 @@ paths:
         required: false
       - in: query
         name: count_mode
-        description: Count strategy for pagination planning. `auto` may return estimates
-          for broad or paginated searches; `exact` forces an exact total count.
+        description: '`auto` may estimate totals for broad or paginated searches.
+          `exact` requests a full count. If it times out, check count_metadata for
+          an estimate.'
         schema:
           type: string
           default: auto
@@ -1953,7 +2192,9 @@ paths:
         required: false
       - in: query
         name: sort_by
-        description: 'Sort key. One of: `year`, `target`, `acquirer`.'
+        description: Sort by `year`, `target`, `acquirer`, or `value`. Value sorts
+          by the numeric `transaction_price_total`, with missing values last in either
+          direction.
         schema:
           type: string
           default: year
@@ -1961,6 +2202,7 @@ paths:
           - year
           - target
           - acquirer
+          - value
         required: false
       - in: query
         name: sort_direction
@@ -1978,6 +2220,7 @@ paths:
         schema:
           type: integer
           default: 1
+          maximum: 10000000
           example: 1
         required: false
       - in: query
@@ -1991,19 +2234,12 @@ paths:
         required: false
       - in: query
         name: include_dump
-        description: When false, omit `dump_version` from the response body. The `X-Pandects-Dump-Hash`
-          response header is always included.
+        description: When false, omit `dump_version` from the response body. The API
+          still sends the `X-Pandects-Dump-Hash` header when the release manifest
+          is available.
         schema:
           type: boolean
           default: true
-        required: false
-      - in: query
-        name: include_xml
-        description: Deprecated compatibility parameter. Section search results include
-          section XML for all callers.
-        schema:
-          type: boolean
-          default: false
         required: false
       responses:
         '422':
@@ -2020,14 +2256,14 @@ paths:
       - agreements_search
       operationId: searchAgreements
       summary: Search agreements with matched section previews
-      description: 'Searches agreements with the same structured filters as `/v1/sections`,
+      description: Searches agreements with the same structured filters as `/v1/sections`,
         including taxonomy IDs and `text_query`, and returns one row per agreement.
         With `standard_id`, `section_uuid`, or `text_query`, an agreement matches
         when at least one of its latest sections matches them all; `match_count` counts
         those sections and `matched_sections` previews the first three in document
         order (with `text_query`, each snippet is centered on the match and `matched_terms`
-        lists the matched text). `metadata` is rejected: every row already carries
-        the full agreement metadata.'
+        lists the matched text). `text_query` searches section bodies, not headings.
+        Every row includes the full agreement metadata.
   /v1/taxonomy:
     get:
       responses:
@@ -2055,7 +2291,8 @@ paths:
       operationId: getTaxonomy
       summary: Retrieve clause taxonomy
       description: 'Returns the hierarchical Pandects clause taxonomy: nodes keyed
-        by label, each carrying its `id` (standard ID) and, below L3, its `children`.'
+        by label, each carrying its `id` (standard ID). Nodes in the first two of
+        the three levels also carry their `children`.'
   /v1/taxonomy/counts:
     get:
       responses:
@@ -2117,9 +2354,9 @@ paths:
       operationId: getTaxClauseTaxonomyCounts
       summary: Tax-clause counts per tax-clause-taxonomy node
       description: 'Returns, for every tax-clause-taxonomy node, how many clauses
-        `GET /v1/tax-clauses?tax_standard_id=<id>` matches with default options (rep-and-warranty
-        clauses excluded): a parent node counts the distinct clauses tagged with it
-        or any descendant. Nodes with no clauses are omitted.'
+        `GET /v1/tax-clauses?tax_standard_id=<id>&include_rep_warranty=true` matches:
+        a parent node counts the distinct clauses tagged with it or any descendant.
+        Nodes with no clauses are omitted.'
   /v1/naics:
     get:
       responses:
@@ -2151,8 +2388,8 @@ paths:
       - counsel
       operationId: getCounsel
       summary: Retrieve canonical counsel names
-      description: Returns canonical counsel IDs and names for counsel entities referenced
-        across agreements.
+      description: Returns canonical counsel IDs and names for the law firms named
+        on at least one served agreement.
   /v1/dumps:
     get:
       responses:
@@ -2232,8 +2469,7 @@ tags:
 - name: tax-clauses
   description: List tax clause precedents extracted from merger agreements
 - name: agreements_search
-  description: Search agreements and return one result per deal with matched section
-    previews.
+  description: Return one result per agreement with previews of matching sections.
 - name: taxonomy
   description: Access the Pandects agreement taxonomy
 - name: tax-clause-taxonomy
@@ -2378,14 +2614,18 @@ components:
           enum:
           - 0
           - 1
-          description: 1 when PE-backed, 0 when not; null when unknown.
+          description: A named private equity buyout sponsor holds a majority stake
+            in the target or controls it. Values are 1 for yes, 0 for no, and null
+            for unknown.
           nullable: true
         acquirer_pe:
           type: integer
           enum:
           - 0
           - 1
-          description: 1 when PE-backed, 0 when not; null when unknown.
+          description: The acquirer is a private equity sponsor, its fund, or its
+            acquisition vehicle. A portfolio company buying in its own name does not
+            qualify. Values are 1 for yes, 0 for no, and null for unknown.
           nullable: true
         url:
           type: string
@@ -2414,14 +2654,19 @@ components:
           type: string
         article_title:
           type: string
+          nullable: true
         section_title:
           type: string
+          nullable: true
         acquirer:
           type: string
+          nullable: true
         target:
           type: string
+          nullable: true
         year:
           type: integer
+          nullable: true
         verified:
           type: boolean
         metadata:
@@ -2490,6 +2735,11 @@ components:
           type: boolean
         count_metadata:
           type: object
+          description: 'How total_count was computed: `mode` (exact/estimated), `method`,
+            `planning_reliability`, `exact_count_requested`. When the total is approximate,
+            `method` says what it is. `filtered_lower_bound` is a minimum. `fulltext_candidate_count`
+            is a maximum: it counts the sections that contain the indexed words of
+            a phrase in any order. `table_estimate` is a database estimate.'
           additionalProperties: {}
         interpretation:
           type: object
@@ -2626,14 +2876,18 @@ components:
           enum:
           - 0
           - 1
-          description: 1 when PE-backed, 0 when not; null when unknown.
+          description: A named private equity buyout sponsor holds a majority stake
+            in the target or controls it. Values are 1 for yes, 0 for no, and null
+            for unknown.
           nullable: true
         acquirer_pe:
           type: integer
           enum:
           - 0
           - 1
-          description: 1 when PE-backed, 0 when not; null when unknown.
+          description: The acquirer is a private equity sponsor, its fund, or its
+            acquisition vehicle. A portfolio company buying in its own name does not
+            qualify. Values are 1 for yes, 0 for no, and null for unknown.
           nullable: true
         url:
           type: string
@@ -2704,6 +2958,39 @@ components:
       - results
       - returned_count
       additionalProperties: false
+    AgreementSource:
+      type: object
+      properties:
+        field:
+          type: string
+          description: Name of the response field that the source is about. That field
+            can be null even when it has a source.
+        url:
+          type: string
+        published_at:
+          type: string
+          nullable: true
+        locator:
+          type: string
+          description: Where in the source the support appears.
+          nullable: true
+        quote:
+          type: string
+          description: Supporting text, as recorded. It can be shortened or paraphrased,
+            or be a comment, so check it against the link before you quote it.
+          nullable: true
+        model:
+          type: string
+          description: AI model that recorded the source. Null when it was not recorded.
+          nullable: true
+      required:
+      - field
+      - locator
+      - model
+      - published_at
+      - quote
+      - url
+      additionalProperties: false
     AgreementResponse:
       type: object
       properties:
@@ -2723,10 +3010,13 @@ components:
           type: string
         year:
           type: integer
+          nullable: true
         target:
           type: string
+          nullable: true
         acquirer:
           type: string
+          nullable: true
         filing_date:
           type: string
           nullable: true
@@ -2801,14 +3091,18 @@ components:
           enum:
           - 0
           - 1
-          description: 1 when PE-backed, 0 when not; null when unknown.
+          description: A named private equity buyout sponsor holds a majority stake
+            in the target or controls it. Values are 1 for yes, 0 for no, and null
+            for unknown.
           nullable: true
         acquirer_pe:
           type: integer
           enum:
           - 0
           - 1
-          description: 1 when PE-backed, 0 when not; null when unknown.
+          description: The acquirer is a private equity sponsor, its fund, or its
+            acquisition vehicle. A portfolio company buying in its own name does not
+            qualify. Values are 1 for yes, 0 for no, and null for unknown.
           nullable: true
         url:
           type: string
@@ -2816,6 +3110,19 @@ components:
           type: string
         is_redacted:
           type: boolean
+        sources:
+          type: array
+          description: Present when `include_sources` is true. A field can have several
+            sources.
+          items:
+            $ref: '#/components/schemas/AgreementSource'
+        uncited_fields:
+          type: array
+          description: Present when `include_sources` is true. Deal details that have
+            a value but no source. `deal_type` is usually here, and `transaction_price_total`
+            can be here when its parts have sources.
+          items:
+            type: string
       required:
       - acquirer
       - acquirer_industry
@@ -2920,7 +3227,7 @@ components:
           example: s4.3(b)
         kind:
           type: string
-          description: '`article`, `section`, `sub` or `attachment`.'
+          description: '`article`, `section`, `sub`, or `attachment`.'
         label:
           type: string
           example: 4.3(b)
@@ -2956,7 +3263,7 @@ components:
             type: integer
         kind:
           type: string
-          description: '`means`, `paren` or `pointer`.'
+          description: '`means`, `paren`, or `pointer`.'
         in:
           type: string
           description: Where the declaration sits, such as `Section 1.1`.
@@ -2988,6 +3295,10 @@ components:
         confidence:
           type: string
           description: '`high`, or `low` for common words like "Law".'
+        use_count:
+          type: integer
+          description: 'With `is_redacted`: how often the whole agreement uses the
+            term, hidden text included.'
       required:
       - confidence
       - decls
@@ -3009,7 +3320,7 @@ components:
         status:
           type: string
           description: '`resolved`, `section_fallback`, `ambiguous`, `unlocated_attachment`,
-            `disclosure_schedule`, `external` or `unresolved`.'
+            `disclosure_schedule`, `external`, or `unresolved`.'
         target:
           type: string
           description: Outline id of the target, when linked.
@@ -3168,8 +3479,10 @@ components:
           type: string
         article_title:
           type: string
+          nullable: true
         section_title:
           type: string
+          nullable: true
       required:
       - agreement_uuid
       - article_title
@@ -3284,6 +3597,10 @@ components:
           type: boolean
         count_metadata:
           type: object
+          description: 'How total_count was computed: `mode` (exact/estimated), `method`,
+            `planning_reliability`, `exact_count_requested`. When the total is approximate,
+            `method` says what it is. `filtered_lower_bound` is a minimum. `table_estimate`,
+            for a search without filters, is a database estimate.'
           additionalProperties: {}
         total_pages:
           type: integer
@@ -3455,14 +3772,18 @@ components:
           enum:
           - 0
           - 1
-          description: 1 when PE-backed, 0 when not; null when unknown.
+          description: A named private equity buyout sponsor holds a majority stake
+            in the target or controls it. Values are 1 for yes, 0 for no, and null
+            for unknown.
           nullable: true
         acquirer_pe:
           type: integer
           enum:
           - 0
           - 1
-          description: 1 when PE-backed, 0 when not; null when unknown.
+          description: The acquirer is a private equity sponsor, its fund, or its
+            acquisition vehicle. A portfolio company buying in its own name does not
+            qualify. Values are 1 for yes, 0 for no, and null for unknown.
           nullable: true
         url:
           type: string
@@ -3539,9 +3860,9 @@ components:
         count_metadata:
           type: object
           description: 'How total_count was computed: `mode` (exact/estimated), `method`,
-            `planning_reliability`, `exact_count_requested`. With `text_query`, a
-            total too expensive to count in time is reported as a lower bound (`method:
-            filtered_lower_bound`, `total_count_is_approximate: true`).'
+            `planning_reliability`, `exact_count_requested`. A total that takes too
+            long to count is reported as a lower bound (`method: filtered_lower_bound`,
+            `total_count_is_approximate: true`).'
           additionalProperties: {}
         dump_version:
           anyOf:
@@ -3779,3 +4100,10 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+  securitySchemes:
+    ApiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: Optional. An API key from your Pandects account raises the page
+        size and rate limits and returns full agreement text.

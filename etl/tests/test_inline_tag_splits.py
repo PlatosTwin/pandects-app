@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 import pandas as pd
 
 from etl.domain import f_xml
-from etl.domain.b_pre_processing import format_content
+from etl.domain.b_html_format import format_content
 from etl.domain.inline_tag_splits import InlineSplitEvidence, raw_inline_plain
 
 AGREEMENT = "11111111-1111-1111-1111-111111111111"

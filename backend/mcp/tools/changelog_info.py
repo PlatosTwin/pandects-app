@@ -25,6 +25,7 @@ CHANGELOG_PUBLIC_URL = os.environ.get(
 _FETCH_TIMEOUT_SECONDS = 3
 _TTL_OK_SECONDS = 900
 _TTL_FAIL_SECONDS = 120
+_MAX_CHANGE_SUMMARIES = 20
 # Cloudflare 403s urllib's default Python-urllib/x.y agent, which silently
 # nulled this section in production; identify the caller explicitly.
 _USER_AGENT = "pandects-mcp/1.0 (+https://pandects.org)"
@@ -62,11 +63,29 @@ def _fetch_changelog_json() -> dict[str, object] | None:
     return payload
 
 
+def _change_summaries(changes: list[object]) -> list[str]:
+    """One line for each breaking or notable change: breaking ones first, then the newest."""
+    by_severity: dict[str, list[str]] = {"breaking": [], "notable": []}
+    # A release lists its changes from the oldest to the newest.
+    for change in reversed(changes):
+        if isinstance(change, dict):
+            summary = cast(dict[str, object], change).get("summary")
+            severity = cast(dict[str, object], change).get("severity")
+            if isinstance(severity, str) and severity in by_severity and isinstance(summary, str):
+                by_severity[severity].append(summary)
+    summaries = [*by_severity["breaking"], *by_severity["notable"]]
+    shown = summaries[:_MAX_CHANGE_SUMMARIES]
+    if len(summaries) > len(shown):
+        shown.append(f"{len(summaries) - len(shown)} more changes are at the url.")
+    return shown
+
+
 def changelog_capabilities_section() -> dict[str, object]:
     payload = _fetch_changelog_json()
     latest_version: object = None
     latest_released: object = None
     breaking: object = None
+    latest_changes: list[str] | None = None
     if payload is not None:
         # The payload is external input; anything that isn't the expected type
         # must degrade to null rather than fail the tool's output validation.
@@ -82,15 +101,17 @@ def changelog_capabilities_section() -> dict[str, object]:
                     isinstance(change, dict) and change.get("severity") == "breaking"
                     for change in changes
                 )
+                latest_changes = _change_summaries(cast(list[object], changes))
     return {
         "latest_version": latest_version,
         "latest_released": latest_released,
         "breaking_changes_in_latest": breaking,
+        "latest_changes": latest_changes,
         "url": CHANGELOG_PUBLIC_URL,
         "api_route": "/v1/changelog",
         "note": (
             "Dataset, schema, and API change history, one release per published bulk "
-            "dump. Correlate a response's X-Pandects-Dump-Hash header (or "
+            "dump. latest_changes sums up the breaking and notable changes of the latest release. Correlate a response's X-Pandects-Dump-Hash header (or "
             "dump_version.hash body field) with releases[].dump_sha256 to know exactly "
             "which changes the data you are querying includes. Check it when results "
             "seem to have changed across sessions."

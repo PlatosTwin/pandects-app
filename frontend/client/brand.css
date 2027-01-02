@@ -1,0 +1,32 @@
+@import "./fonts/geist.css";
+
+/* The 128px mark covers the 32px header at up to 4x density. Bundle it with
+   the first-paint font so the header needs no separate image request. */
+.nav-logo {
+  position: relative;
+  z-index: 10;
+  display: block;
+  flex-shrink: 0;
+  width: 30px;
+  aspect-ratio: 1;
+  border-radius: var(--radius);
+  box-shadow: 0 0 0 1px hsl(var(--border));
+  background: center / cover no-repeat url("../assets/logo-128.webp?inline");
+
+  @media (width >= 701px) { width: 2rem; }
+}
+
+/* Each click on the home link plays this from the start, on the mark and the
+   name together. The name is wider, so it moves less. */
+.nav-logo { --press: .82; --release: 1.07; }
+.nav-name { --press: .93; --release: 1.02; transform-origin: 0 50%; }
+
+.nav-logo, .nav-name {
+  @media (prefers-reduced-motion: no-preference) { animation: nav-logo-press .4s both paused; }
+  @media (prefers-reduced-motion: reduce) { a:active > & { opacity: .6; } }
+}
+
+@keyframes nav-logo-press {
+  25% { scale: var(--press); }
+  60% { scale: var(--release); }
+}

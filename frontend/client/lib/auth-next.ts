@@ -126,8 +126,11 @@ export function navigateToNextPath(
   navigate(nextPathHref(value), options);
 }
 
-export function buildAccountPathWithNext(nextPath: string): string {
+/** Session storage key: where a provider sign-in should end. A canceled one comes back without it. */
+export const PROVIDER_NEXT_KEY = "pandects:provider-next";
+
+export function buildLoginPathWithNext(nextPath: string | null | undefined): string {
   const safeNext = safeNextPath(nextPath);
-  if (safeNext === "/account") return "/account";
-  return `/account?next=${encodeURIComponent(safeNext)}`;
+  if (safeNext === "/account") return "/login";
+  return `/login?next=${encodeURIComponent(safeNext)}`;
 }

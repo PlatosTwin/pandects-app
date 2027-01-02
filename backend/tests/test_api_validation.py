@@ -1,56 +1,72 @@
-import os
-import tempfile
+import json
+import sqlite3
 import unittest
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any, cast
 from unittest.mock import patch
 
+from sqlalchemy import event, text
+from sqlalchemy.exc import SQLAlchemyError
 
-def _set_default_env() -> None:
-    os.environ.setdefault("SKIP_MAIN_DB_REFLECTION", "1")
-    os.environ.setdefault("TEMPORARY_ACCESS_LOCKDOWN", "0")
-    os.environ.setdefault("MARIADB_USER", "root")
-    os.environ.setdefault("MARIADB_PASSWORD", "password")
-    os.environ.setdefault("MARIADB_HOST", "127.0.0.1")
-    os.environ.setdefault("MARIADB_DATABASE", "pdx")
-    os.environ.setdefault("AUTH_SECRET_KEY", "test-auth-secret")
-    os.environ.setdefault("PUBLIC_API_BASE_URL", "http://localhost:5000")
-    os.environ.setdefault("PUBLIC_FRONTEND_BASE_URL", "http://localhost:8080")
-    os.environ.setdefault("GOOGLE_OAUTH_CLIENT_ID", "test-google-client-id")
-    os.environ.setdefault("GOOGLE_OAUTH_CLIENT_SECRET", "test-google-client-secret")
-    os.environ.setdefault("AUTH_SESSION_TRANSPORT", "bearer")
-    os.environ["TURNSTILE_ENABLED"] = "0"
-    os.environ.pop("TURNSTILE_SITE_KEY", None)
-    os.environ.pop("TURNSTILE_SECRET_KEY", None)
-
-
-_set_default_env()
-
-_AUTH_DB_TEMP = tempfile.NamedTemporaryFile(prefix="pandects_auth_", suffix=".sqlite", delete=False)
-_AUTH_DB_TEMP.close()
-os.environ.setdefault("AUTH_DATABASE_URI", f"sqlite:///{_AUTH_DB_TEMP.name}")
-
-
-from backend.app import create_test_app, db  # noqa: E402
-from backend.core.caching import TESTING_OPT_IN_CONFIG_KEY, clear_all_ttl_caches  # noqa: E402
-from backend.routes import reference_data  # noqa: E402
+from backend.tests.support.app_case import AuthDbTestCase
+from backend.core.caching import TESTING_OPT_IN_CONFIG_KEY, clear_all_ttl_caches
+from backend.core.errors import handle_sqlalchemy_error
+from backend.extensions import db
+from backend.services import dumps, reference_data_service
 
 # The cached payload builders ignore their deps argument for keying.
 _ANY_DEPS = cast(Any, None)
 
 
-class ApiValidationTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.app = create_test_app(
-            config_overrides={
-                "SQLALCHEMY_BINDS": {"auth": f"sqlite:///{_AUTH_DB_TEMP.name}"},
-            }
-        )
-        with cls.app.app_context():
-            db.create_all(bind_key="auth")
+class DatabaseErrorLogTests(AuthDbTestCase):
+    _EMAIL = "private@example.com"
 
+    def _logged(self, bind: str | None, path: str) -> str:
+        """What the server logs when a statement with an email address fails."""
+        with self.app.test_request_context(path, method="POST", json={"id": 1}):
+            engine = db.engines[bind]
+            try:
+                with engine.connect() as connection:
+                    connection.execute(text("SELECT :email FROM missing"), {"email": self._EMAIL})
+            except SQLAlchemyError as error:
+                with self.assertLogs(self.app.logger, "ERROR") as logs:
+                    self.assertEqual(handle_sqlalchemy_error(error).status_code, 503)
+                return "\n".join(logs.output)
+        self.fail("The statement did not fail.")
+
+    def test_the_log_of_a_failed_statement_has_no_values(self) -> None:
+        def on_postgresql(*_args: object) -> None:
+            raise sqlite3.IntegrityError(
+                "duplicate key value"
+                f"\nLINE 1: ... WHERE email = '{self._EMAIL}'\n                      ^"
+                f"\nDETAIL:  Key (email)=({self._EMAIL}) already exists.\n"
+            )
+
+        with self.app.app_context():
+            auth_engine = db.engines["auth"]
+        for path in ("/v1/auth/me", "/mcp"):
+            with self.subTest(path=path, error="missing table"):
+                logged = self._logged("auth", path)
+                self.assertIn("SELECT ? FROM missing", logged)
+                self.assertNotIn(self._EMAIL, logged)
+            event.listen(auth_engine, "do_execute", on_postgresql)
+            try:
+                with self.subTest(path=path, error="duplicate key"):
+                    logged = self._logged("auth", path)
+                    self.assertIn("duplicate key value", logged)
+                    self.assertNotIn(self._EMAIL, logged)
+            finally:
+                event.remove(auth_engine, "do_execute", on_postgresql)
+
+    def test_every_engine_hides_statement_values(self) -> None:
+        with self.app.app_context():
+            for bind, engine in db.engines.items():
+                with self.subTest(bind=bind):
+                    self.assertTrue(engine.hide_parameters)
+
+
+class ApiValidationTests(AuthDbTestCase):
     def test_zitadel_start_rejects_unsupported_provider(self):
         client = self.app.test_client()
         res = client.get("/v1/auth/zitadel/start?provider=github")
@@ -69,9 +85,19 @@ class ApiValidationTests(unittest.TestCase):
 
     def test_legacy_register_route_is_not_registered(self):
         client = self.app.test_client()
-        res = client.post("/v1/auth/register", json={})
-        self.assertEqual(res.status_code, 404)
-        self.assertEqual((res.get_json() or {}).get("error"), "not_found")
+        for path in (
+            "/v1/auth/register",
+            "/v1/auth/login",
+            "/v1/auth/password/forgot",
+            "/v1/auth/password/reset",
+            "/v1/auth/email/resend",
+            "/v1/auth/email/verify",
+            "/v1/auth/google/credential",
+        ):
+            with self.subTest(path=path):
+                res = client.post(path, json={})
+                self.assertEqual(res.status_code, 404)
+                self.assertEqual((res.get_json() or {}).get("error"), "not_found")
 
     def test_generic_errors_use_machine_codes_in_envelope(self):
         client = self.app.test_client()
@@ -112,12 +138,22 @@ class ApiValidationTests(unittest.TestCase):
     def test_dumps_cache_returns_cached_payload(self):
         payload: list[dict[str, object]] = [{"timestamp": "2025-01-01"}]
         with self._ttl_caching():
-            reference_data.dump_list_cached.cache_set(payload, _ANY_DEPS)
+            dumps.dump_list_cached.cache_set(payload, _ANY_DEPS)
             client = self.app.test_client()
             res = client.get("/v1/dumps")
             self.assertEqual(res.status_code, 200)
             self.assertEqual(res.get_json(), payload)
             self.assertEqual(res.headers.get("Cache-Control"), None)
+
+    def test_requests_carry_the_dump_hash_from_the_bulk_host(self):
+        client = self.app.test_client()
+        manifest = json.dumps({"state": "active", "sha256": "a" * 64, "timestamp": "2026-12-01T00:00:00Z"}).encode()
+        with patch.object(dumps, "_read_serving_version", return_value=manifest):
+            res = client.get("/v1/changelog")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.headers.get("X-Pandects-Dump-Hash"), "a" * 64)
+        # The test env never reaches the bulk host, so the version is unknown.
+        self.assertNotIn("X-Pandects-Dump-Hash", client.get("/v1/changelog").headers)
 
     def test_changelog_returns_empty_when_unavailable(self):
         # No R2 client and no cache in the test app => graceful empty payload.
@@ -147,7 +183,7 @@ class ApiValidationTests(unittest.TestCase):
             },
         ]
         with self._ttl_caching():
-            reference_data.changelog_payload_cached.cache_set(
+            reference_data_service.changelog_payload_cached.cache_set(
                 {
                     "latest_version": "2026-08-01",
                     "latest_released": "2026-08-01T00:00:00Z",
@@ -217,7 +253,7 @@ class ApiValidationTests(unittest.TestCase):
             ],
         }
         with self._ttl_caching():
-            reference_data.changelog_payload_cached.cache_set(malformed, _ANY_DEPS)
+            reference_data_service.changelog_payload_cached.cache_set(malformed, _ANY_DEPS)
             res = self.app.test_client().get("/v1/changelog")
             self.assertEqual(res.status_code, 200)
             releases = res.get_json()["releases"]
@@ -246,11 +282,11 @@ class ApiValidationTests(unittest.TestCase):
                 }
             ],
         }
-        ttl = reference_data.CHANGELOG_CACHE_TTL_SECONDS
-        fail_ttl = reference_data.CHANGELOG_FAIL_TTL_SECONDS
+        ttl = reference_data_service.CHANGELOG_CACHE_TTL_SECONDS
+        fail_ttl = reference_data_service.CHANGELOG_FAIL_TTL_SECONDS
         with self._ttl_caching():
             with patch("backend.core.caching.time.time", return_value=1000.0):
-                reference_data.changelog_payload_cached.cache_set(payload, _ANY_DEPS)
+                reference_data_service.changelog_payload_cached.cache_set(payload, _ANY_DEPS)
             client = self.app.test_client()
             expired_at = 1000.0 + ttl + 1
             with patch("backend.core.caching.time.time", return_value=expired_at):
@@ -262,13 +298,14 @@ class ApiValidationTests(unittest.TestCase):
             with (
                 patch("backend.core.caching.time.time", return_value=expired_at + fail_ttl - 1),
                 patch.object(
-                    reference_data.changelog_payload_cached,
+                    reference_data_service.changelog_payload_cached,
                     "__wrapped__",
                     side_effect=AssertionError("refetched inside the negative-cache window"),
                 ),
             ):
                 res = client.get("/v1/changelog")
             self.assertEqual(res.get_json()["latest_version"], "2026-08-01")
+
 
 
 if __name__ == "__main__":

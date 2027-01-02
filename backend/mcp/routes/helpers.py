@@ -10,20 +10,31 @@ from __future__ import annotations
 import json
 import logging
 import time
-from datetime import date, datetime
-from decimal import Decimal
-from typing import Any, cast
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from typing import cast
 from uuid import uuid4
 
 from flask import Response, g, jsonify, make_response, request, stream_with_context
 from marshmallow import ValidationError
+from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.exceptions import BadRequest, HTTPException
+from werkzeug.http import parse_list_header
 
-from backend.auth.mcp_runtime import mcp_protocol_version
+from backend.auth.mcp_runtime import (
+    McpAuthError,
+    McpPrincipal,
+    insufficient_scope_challenge,
+    mcp_protocol_version,
+)
+from backend.core.errors import MCP_DATABASE_ERROR
+from backend.extensions import db
 from backend.mcp.metrics import get_mcp_metrics_registry
 from backend.mcp.routes.deps import McpDeps
-from backend.mcp.tools import McpOutputValidationError, McpToolResult, call_tool
-from backend.mcp.tools.shared import AgentVisibleBadRequest
+from backend.mcp.tools import McpOutputValidationError, McpToolResult, call_tool, tool_definitions
+from backend.mcp.tools.dispatch import McpMissingScopeError
+from backend.mcp.tools.shared import AgentVisibleBadRequest, _json_compatible_structure
+from backend.schemas.sections import MAX_TEXT_SEARCH_PAGE
 from backend.services.usage import record_mcp_tool_usage
 
 
@@ -80,10 +91,9 @@ def _bad_request_message(exc: HTTPException, *, max_len: int = 320) -> str:
     """Surface a handler's own 400 reason instead of the bare generic message.
 
     Tool handlers reject bad arguments with specific descriptions ("Invalid
-    section_uuid: <x>"), which previously got dropped in favour of a fixed string,
-    leaving an agent no way to tell which argument was wrong. Only descriptions
-    explicitly marked agent-visible are echoed: a plain BadRequest raised anywhere else
-    in the stack may carry internal detail and must stay opaque.
+    section_uuid: <x>"), so an agent can tell which argument was wrong. Only
+    descriptions explicitly marked agent-visible are echoed: a plain BadRequest raised
+    anywhere else in the stack may carry internal detail and must stay opaque.
     """
     if not isinstance(exc, AgentVisibleBadRequest):
         return BAD_TOOL_REQUEST_MESSAGE
@@ -106,7 +116,8 @@ def _tool_http_exception_response(
     both the JSON and SSE dispatch paths to keep their error contracts identical.
     """
     if exc.code == 400:
-        return -32602, _bad_request_message(exc), None
+        data = exc.data if isinstance(exc, AgentVisibleBadRequest) else None
+        return -32602, _bad_request_message(exc), data
     if exc.code == 404:
         return NOT_FOUND_ERROR_CODE, NOT_FOUND_MESSAGE, {"category": "not_found", "status_code": 404}
     if exc.code == 503 and getattr(exc, "retryable", False) is True:
@@ -132,55 +143,73 @@ def _tool_http_exception_category(exc: HTTPException) -> str:
 
 
 def _client_prefers_sse() -> bool:
-    accept_header = request.headers.get("Accept", "") or ""
-    if not accept_header:
+    # A wildcard alone requests JSON. Werkzeug sorts by specificity, so
+    # consult the original order only to break ties between equal weights.
+    offers = parse_list_header(request.headers.get("Accept", ""))
+    types = [item.partition(";")[0].strip().lower() for item in offers]
+    stream = "text/event-stream"
+    if stream not in types:
         return False
-    tokens = [token.strip().lower() for token in accept_header.split(",") if token.strip()]
-    has_sse = any(token.startswith("text/event-stream") for token in tokens)
-    has_json = any(token.startswith("application/json") or token.startswith("*/*") for token in tokens)
-    if not has_sse:
-        return False
-    if not has_json:
-        return True
-    for token in tokens:
-        media = token.split(";")[0].strip()
-        if media == "text/event-stream":
-            return True
-        if media in ("application/json", "*/*"):
-            return False
-    return False
+    accepted = request.accept_mimetypes
+    event_quality = accepted.quality(stream)
+    json_quality = accepted.quality("application/json")
+    if not event_quality or event_quality != json_quality:
+        return event_quality > json_quality
+    return next(name for name in types if name in (stream, "application/json", "*/*")) == stream
+
+
+def _negotiated_version(requested: object) -> str:
+    if isinstance(requested, str) and requested in ("2025-03-26", "2025-06-18"):
+        return requested
+    return mcp_protocol_version()
 
 
 def _apply_protocol_headers(response: Response) -> Response:
     try:
-        response.headers["MCP-Protocol-Version"] = mcp_protocol_version()
+        version = _negotiated_version(request.headers.get("MCP-Protocol-Version"))
+        response.headers.setdefault("MCP-Protocol-Version", version)
     except Exception:  # pragma: no cover - defensive
         pass
     return response
 
 
-def _json_compatible(value: object) -> object:
-    if isinstance(value, datetime):
-        return value.isoformat()
-    if isinstance(value, date):
-        return value.isoformat()
-    if isinstance(value, Decimal):
-        return float(value)
-    if isinstance(value, dict):
-        return {str(key): _json_compatible(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_json_compatible(item) for item in value]
-    return value
-
-
 # Above this many characters the JSON mirror is dropped. Full-text XML pages
-# (list_agreements with include_xml, uncapped get_sections_batch) run to tens of MB,
-# and a second copy in content would raise peak memory on the 1 GB serving VM by a
+# (list_agreements with include_xml, uncapped get_sections_batch) run to several MB,
+# and a second copy in content would raise peak memory on the 512 MB serving VM by a
 # third or more. Results that large are unusable in a model context anyway.
 _CONTENT_MIRROR_MAX_CHARS = 250_000
 
 
-def _tool_call_result(result: McpToolResult) -> dict[str, object]:
+# Advice for a result that is too large, by the argument that makes it smaller.
+_NARROWER_ARGUMENTS = (
+    ("page_size", "a smaller page_size"),
+    ("fields", "fewer fields"),
+    ("include_xml", "no include_xml"),
+    ("agreement_uuids", "fewer agreement_uuids"),
+    ("section_uuids", "fewer section_uuids"),
+    ("max_xml_chars", "a smaller max_xml_chars"),
+    ("sections", "fewer sections"),
+)
+_NARROWER_TOOLS = {
+    "get_section": "Use get_section_snippet for an excerpt.",
+    "list_filter_options": (
+        "Request fewer fields. For one company, use search_agreements(query=...), and for a law firm, "
+        "get_counsel_catalog(query=...)."
+    ),
+    "get_counsel_catalog": "Pass query with a part of the firm name.",
+}
+
+
+def _narrower_request(tool_name: str) -> str:
+    if tool_name in _NARROWER_TOOLS:
+        return f" {_NARROWER_TOOLS[tool_name]}"
+    schema = next((tool["inputSchema"] for tool in tool_definitions() if tool["name"] == tool_name), {})
+    arguments = cast(dict[str, dict[str, object]], schema).get("properties", {})
+    advice = [text for argument, text in _NARROWER_ARGUMENTS if argument in arguments]
+    return f" Narrow the request to get it inline: {' or '.join(advice)}." if advice else ""
+
+
+def _tool_call_result(result: McpToolResult, *, tool_name: str) -> dict[str, object]:
     # Clients disagree on which half of a tool result reaches the model. Claude Code
     # and Codex send the model the serialized structuredContent in place of content,
     # while content-only clients (the Anthropic API MCP connector among them) never
@@ -193,8 +222,7 @@ def _tool_call_result(result: McpToolResult) -> dict[str, object]:
     if len(mirror) > _CONTENT_MIRROR_MAX_CHARS:
         mirror = (
             f"Result is {len(mirror):,} characters, too large to repeat here; the full data "
-            "is in structuredContent. Narrow the request (smaller page_size, fields=[...], "
-            "or no include_xml) to get it inline."
+            f"is in structuredContent.{_narrower_request(tool_name)}"
         )
     return {
         "content": [
@@ -206,13 +234,13 @@ def _tool_call_result(result: McpToolResult) -> dict[str, object]:
 
 
 def _json_response(payload: dict[str, object], status_code: int) -> Response:
-    return make_response(jsonify(_json_compatible(payload)), status_code)
+    return make_response(jsonify(_json_compatible_structure(payload)), status_code)
 
 
 def _sse_body(payload: dict[str, object]) -> str:
     event_id = uuid4().hex
     try:
-        data = json.dumps(_json_compatible(payload), separators=(",", ":"))
+        data = json.dumps(_json_compatible_structure(payload), separators=(",", ":"))
     except TypeError:
         logger.exception("mcp_sse_payload_serialization_failed")
         raise
@@ -300,12 +328,183 @@ def _encode_sse_event(payload: dict[str, object]) -> str:
     return _sse_body(payload)
 
 
+@dataclass(frozen=True)
+class ToolCallError:
+    """A failed tools/call, as the JSON-RPC error both dispatch paths send."""
+
+    code: int
+    message: str
+    data: object | None = None
+    # Used by the JSON path only: an SSE stream has already sent its 200 status.
+    status_code: int = 200
+    www_authenticate: str | None = None
+
+    def error_payload(self) -> dict[str, object]:
+        payload: dict[str, object] = {"code": self.code, "message": self.message}
+        if self.data is not None:
+            payload["data"] = self.data
+        return payload
+
+
+def _auth_error_response(exc: McpAuthError, *, request_id: object) -> Response:
+    metrics_registry.record_auth_failure(status_code=exc.status_code)
+    if exc.status_code in (429, 503):
+        # The token was not judged, so do not send the client to sign in again.
+        data: dict[str, object] = {
+            "category": "rate_limited" if exc.status_code == 429 else "authentication",
+            "status_code": exc.status_code,
+            "retryable": True,
+            "reason": exc.reason,
+            "action": exc.action,
+            "client_message": exc.client_message,
+        }
+        if exc.retry_after is not None:
+            data["retry_after_seconds"] = exc.retry_after
+        response = _json_rpc_error(
+            request_id=request_id,
+            code=-32004,
+            message=exc.message,
+            data=data,
+            status_code=exc.status_code,
+        )
+        if exc.retry_after is not None:
+            response.headers["Retry-After"] = str(exc.retry_after)
+        return response
+    return _json_rpc_error(
+        request_id=request_id,
+        code=-32001 if exc.status_code == 401 else -32003,
+        message=exc.message,
+        data={
+            "category": "authentication",
+            "status_code": exc.status_code,
+            "reason": exc.reason,
+            "action": exc.action,
+            "client_message": exc.client_message,
+        },
+        status_code=exc.status_code,
+        www_authenticate=exc.www_authenticate,
+    )
+
+
+def _dispatch_tool_call(
+    invoke: Callable[[], McpToolResult],
+    *,
+    tool_name: str,
+    request_id: object,
+    principal: McpPrincipal,
+) -> McpToolResult | ToolCallError:
+    """Run one tool call and map its failures to the shared JSON-RPC error contract.
+
+    The JSON and SSE paths both dispatch through here, so their error codes,
+    messages, logs and metrics are the same. ``invoke`` runs the tool; each path
+    passes its own so a test can patch the ``call_tool`` it imports.
+    """
+    started_at = time.perf_counter()
+    scope_count = len(principal.scopes)
+
+    def _log(outcome: str, error_category: str | None = None, *, logged_name: str = tool_name) -> None:
+        _log_mcp_tool_event(
+            tool_name=logged_name,
+            outcome=outcome,
+            latency_ms=max(0, int((time.perf_counter() - started_at) * 1000)),
+            request_id=request_id,
+            scope_count=scope_count,
+            error_category=error_category,
+        )
+
+    try:
+        result = invoke()
+    except SQLAlchemyError:
+        # Once the first progress event is sent, Flask cannot replace the response.
+        db.session.rollback()
+        logger.exception("mcp_tool_database_error")
+        _log("error", "database")
+        return ToolCallError(**MCP_DATABASE_ERROR, status_code=503)
+    except KeyError:
+        # Every account can read the metrics, and they keep each name, so they must not
+        # take a name that the caller made up.
+        known = any(tool["name"] == tool_name for tool in tool_definitions())
+        _log("error", "unknown_tool", logged_name=tool_name if known else "unknown_tool")
+        return ToolCallError(code=-32601, message=f"Unknown tool: {tool_name[:128]}")
+    except ValidationError as exc:
+        _log("error", "validation")
+        return ToolCallError(
+            code=-32602,
+            message=_summarize_validation_error(exc.messages),
+            data=exc.messages,
+        )
+    except PermissionError as exc:
+        logger.warning(
+            "mcp_tool_permission_denied",
+            extra={
+                "event": "mcp_tool_permission_denied",
+                "tool_name": tool_name,
+                "request_id": request_id,
+                "scope_count": scope_count,
+            },
+            exc_info=exc,
+        )
+        _log("error", "authorization")
+        data: dict[str, object] = {"category": "authorization", "status_code": 403}
+        if not isinstance(exc, McpMissingScopeError):
+            return ToolCallError(
+                code=-32003,
+                message=AUTHORIZATION_ERROR_MESSAGE,
+                data=data,
+                status_code=403,
+                www_authenticate='Bearer realm="pandects-mcp"',
+            )
+        return ToolCallError(
+            code=-32003,
+            message=(
+                f"{AUTHORIZATION_ERROR_MESSAGE} It needs the permission {exc.scope}, which your sign-in does "
+                "not include. Sign in again and allow it."
+            ),
+            data={**data, "required_scope": exc.scope},
+            status_code=403,
+            www_authenticate=insufficient_scope_challenge(principal, missing_scope=exc.scope),
+        )
+    except McpOutputValidationError as exc:
+        logger.exception(
+            "mcp_tool_output_validation_failed",
+            extra={
+                "event": "mcp_tool_output_validation_failed",
+                "tool_name": tool_name,
+                "request_id": request_id,
+                "scope_count": scope_count,
+            },
+        )
+        _log("error", "output_validation")
+        return ToolCallError(
+            code=-32603,
+            message="Tool result violated the advertised output contract.",
+            data=exc.messages,
+        )
+    except HTTPException as exc:
+        _log("error", _tool_http_exception_category(exc))
+        error_code, error_message, error_data = _tool_http_exception_response(exc)
+        return ToolCallError(code=error_code, message=error_message, data=error_data)
+    except Exception:
+        db.session.rollback()
+        logger.exception("mcp_tool_internal_error")
+        _log("error", "internal_error")
+        return ToolCallError(code=-32603, message="Internal server error.")
+    _log("ok")
+    # The metrics tool reports the registry as of the end of its own call.
+    if tool_name == "get_server_metrics" and isinstance(result.structured_content, dict):
+        result = result.__class__(
+            text=result.text,
+            structured_content=metrics_registry.snapshot(),
+        )
+    return result
+
+
 def _stream_tool_call_response(
     *,
     request_id: object,
     tool_name: str,
     arguments: dict[str, object],
-    principal: Any,
+    principal: McpPrincipal,
     deps: McpDeps,
     progress_token: object,
 ) -> Response:
@@ -321,136 +520,29 @@ def _stream_tool_call_response(
             },
         }
 
-    def generator() -> "Any":
+    def _invoke() -> McpToolResult:
+        return call_tool(
+            tool_name,
+            arguments=arguments,
+            principal=principal,
+            sections_service_deps=deps.sections_service_deps,
+            agreements_deps=deps.agreements_deps,
+            reference_data_deps=deps.reference_data_deps,
+            tax_clauses_service_deps=deps.tax_clauses_service_deps,
+        )
+
+    def generator() -> Iterator[str]:
         yield _encode_sse_event(
             _progress_event(0.0, 1.0, f"Starting {tool_name}")
         )
-        started_at = time.perf_counter()
-        scope_count = len(getattr(principal, "scopes", []) or [])
-        try:
-            result = call_tool(
-                tool_name,
-                arguments=arguments,
-                principal=cast(Any, principal),
-                sections_service_deps=deps.sections_service_deps,
-                agreements_deps=deps.agreements_deps,
-                reference_data_deps=deps.reference_data_deps,
-                tax_clauses_service_deps=deps.tax_clauses_service_deps,
-            )
-        except KeyError:
-            _log_mcp_tool_event(
-                tool_name=tool_name,
-                outcome="error",
-                latency_ms=max(0, int((time.perf_counter() - started_at) * 1000)),
-                request_id=request_id,
-                scope_count=scope_count,
-                error_category="unknown_tool",
-            )
-            yield _encode_sse_event(
-                {
-                    "jsonrpc": "2.0",
-                    "id": request_id,
-                    "error": {"code": -32601, "message": f"Unknown tool: {tool_name}"},
-                }
-            )
-            return
-        except ValidationError as exc:
-            _log_mcp_tool_event(
-                tool_name=tool_name,
-                outcome="error",
-                latency_ms=max(0, int((time.perf_counter() - started_at) * 1000)),
-                request_id=request_id,
-                scope_count=scope_count,
-                error_category="validation",
-            )
-            yield _encode_sse_event(
-                {
-                    "jsonrpc": "2.0",
-                    "id": request_id,
-                    "error": {
-                        "code": -32602,
-                        "message": _summarize_validation_error(exc.messages),
-                        "data": exc.messages,
-                    },
-                }
-            )
-            return
-        except PermissionError:
-            _log_mcp_tool_event(
-                tool_name=tool_name,
-                outcome="error",
-                latency_ms=max(0, int((time.perf_counter() - started_at) * 1000)),
-                request_id=request_id,
-                scope_count=scope_count,
-                error_category="authorization",
-            )
-            yield _encode_sse_event(
-                {
-                    "jsonrpc": "2.0",
-                    "id": request_id,
-                    "error": {
-                        "code": -32003,
-                        "message": AUTHORIZATION_ERROR_MESSAGE,
-                        "data": {"category": "authorization", "status_code": 403},
-                    },
-                }
-            )
-            return
-        except McpOutputValidationError as exc:
-            _log_mcp_tool_event(
-                tool_name=tool_name,
-                outcome="error",
-                latency_ms=max(0, int((time.perf_counter() - started_at) * 1000)),
-                request_id=request_id,
-                scope_count=scope_count,
-                error_category="output_validation",
-            )
-            yield _encode_sse_event(
-                {
-                    "jsonrpc": "2.0",
-                    "id": request_id,
-                    "error": {
-                        "code": -32603,
-                        "message": "Tool result violated the advertised output contract.",
-                        "data": exc.messages,
-                    },
-                }
-            )
-            return
-        except HTTPException as exc:
-            _log_mcp_tool_event(
-                tool_name=tool_name,
-                outcome="error",
-                latency_ms=max(0, int((time.perf_counter() - started_at) * 1000)),
-                request_id=request_id,
-                scope_count=scope_count,
-                error_category=_tool_http_exception_category(exc),
-            )
-            error_code, error_message, error_data = _tool_http_exception_response(exc)
-            error_payload: dict[str, object] = {"code": error_code, "message": error_message}
-            if error_data is not None:
-                error_payload["data"] = error_data
-            yield _encode_sse_event(
-                {
-                    "jsonrpc": "2.0",
-                    "id": request_id,
-                    "error": error_payload,
-                }
-            )
-            return
-        latency_ms = max(0, int((time.perf_counter() - started_at) * 1000))
-        if tool_name == "get_server_metrics" and isinstance(result.structured_content, dict):
-            result = result.__class__(
-                text=result.text,
-                structured_content=metrics_registry.snapshot(),
-            )
-        _log_mcp_tool_event(
-            tool_name=tool_name,
-            outcome="ok",
-            latency_ms=latency_ms,
-            request_id=request_id,
-            scope_count=scope_count,
+        outcome = _dispatch_tool_call(
+            _invoke, tool_name=tool_name, request_id=request_id, principal=principal
         )
+        if isinstance(outcome, ToolCallError):
+            yield _encode_sse_event(
+                {"jsonrpc": "2.0", "id": request_id, "error": outcome.error_payload()}
+            )
+            return
         yield _encode_sse_event(
             _progress_event(1.0, 1.0, f"{tool_name} complete")
         )
@@ -458,7 +550,7 @@ def _stream_tool_call_response(
             {
                 "jsonrpc": "2.0",
                 "id": request_id,
-                "result": _tool_call_result(result),
+                "result": _tool_call_result(outcome, tool_name=tool_name),
             }
         )
 
@@ -479,32 +571,38 @@ _PROMPT_TEMPLATES: tuple[dict[str, object], ...] = (
             "key clauses, and metadata via the MCP tools."
         ),
         "arguments": [
-            {"name": "agreement_a", "description": "Agreement UUID, SEC URL, or target name for deal A.", "required": True},
-            {"name": "agreement_b", "description": "Agreement UUID, SEC URL, or target name for deal B.", "required": True},
+            {"name": "agreement_a", "description": "Agreement UUID or party name for deal A.", "required": True},
+            {"name": "agreement_b", "description": "Agreement UUID or party name for deal B.", "required": True},
             {"name": "focus", "description": "Optional focus area (e.g. 'MAE', 'closing conditions', 'termination fees').", "required": False},
         ],
         "template": (
-            "You are an M&A research analyst with access to the Pandects MCP server. "
-            "Compare the following two agreements and produce a structured comparison.\n\n"
-            "Agreement A: {agreement_a}\nAgreement B: {agreement_b}\n"
+            "Compare two M&A agreements.\n\n"
+            "Agreement A: {agreement_a}\n"
+            "Agreement B: {agreement_b}\n"
             "Focus: {focus}\n\n"
-            "Workflow:\n"
-            "1. Resolve each identifier with `get_agreement` (or `search_agreements` if only a name is given).\n"
-            "   Do not pass include_xml=true: most agreements exceed 200k characters and will exhaust context.\n"
-            "2. Map the focus to taxonomy nodes with `suggest_clause_families`, then call `search_sections`\n"
-            "   with those standard_ids, agreement_uuid, and include_snippet=true. When the focus includes\n"
-            "   literal drafting language, also pass it as text_query to narrow the results and focus snippets\n"
-            "   directly. Fall back to `list_agreement_sections` + `get_section` only for full authoritative text.\n"
-            "3. For tax structure specifically, call `get_agreement_tax_clauses` (dotted `tax.*` ids only).\n"
-            "4. Present a table: Deal A vs Deal B across structure, consideration, conditions, covenants, remedies, and the focus area.\n"
-            "5. Call out material divergences and explain likely negotiating rationale."
+            "1. For a name, pass the party name as `query` to `search_agreements`.\n"
+            "   Check the parties and filing date. If given an SEC link, verify the returned `url` against it.\n"
+            "   The tools have no URL filter. Ask for a UUID or party name if needed.\n"
+            "   Call `get_agreement` with the confirmed `agreement_uuid`.\n"
+            "   Leave out `include_xml` to keep the response small.\n"
+            "2. Use `suggest_clause_families` to identify relevant labels. Check `coverage` and `fit`.\n"
+            "   For each agreement, call `search_sections` with `agreement_uuid`, the selected `standard_id`\n"
+            "   array, and `include_snippet=true`. For literal wording, use `text_query`. If a label misses,\n"
+            "   repeat the text search without `standard_id` and keep the agreement filter.\n"
+            "   Use `list_agreement_sections` to browse headings and `get_section` to verify quotations.\n"
+            "3. For tax structure, call `get_agreement_tax_clauses` with `agreement_uuid`. Check\n"
+            "   `extraction_status` and follow `next_num` while `has_next` is true. If coverage is unknown,\n"
+            "   check the document before drawing conclusions.\n"
+            "4. Compare structure, consideration, conditions, covenants, remedies, and the focus area\n"
+            "   in a table. Link each section you cite to its `pandects_url`. Distinguish facts\n"
+            "   from possible explanations."
         ),
     },
     {
         "name": "clause_family_survey",
         "title": "Survey a clause family across a filter",
         "description": (
-            "Run a corpus-level survey of how a clause concept is drafted across "
+            "Survey how an M&A clause is drafted across "
             "a filtered subset of agreements (by year, industry, deal type, etc.)."
         ),
         "arguments": [
@@ -512,36 +610,51 @@ _PROMPT_TEMPLATES: tuple[dict[str, object], ...] = (
             {"name": "filters", "description": "Free-form filter hints (year range, industry, deal type, counsel).", "required": False},
         ],
         "template": (
-            "Task: Survey how '{concept}' is drafted across the filter '{filters}'.\n\n"
-            "1. Call `suggest_clause_families` with the concept to locate canonical taxonomy nodes.\n"
-            "   Check `coverage` before relying on the result, and select nodes by `standard_id`:\n"
-            "   labels repeat across parents, so `label_is_ambiguous` nodes cannot be told apart by name.\n"
-            "2. Call `list_filter_options` to confirm which filter values exist for the hinted dimensions.\n"
-            "3. Call `search_sections` with the taxonomy match plus filters. Add text_query when the concept\n"
-            "   includes literal drafting language, and pass include_snippet=true so the matching text arrives\n"
-            "   with each result. Use count_mode=exact when reporting section or agreement prevalence.\n"
-            "4. Cluster the returned snippets by drafting pattern. Only call `get_section` where the excerpt is\n"
-            "   too narrow to classify — a follow-up snippet call for sections you just searched is redundant.\n"
-            "5. Deliver: (a) the taxonomy nodes used, (b) prevalence of each drafting variant, (c) illustrative excerpts with citations."
+            "Survey how '{concept}' is drafted across the filter '{filters}'.\n\n"
+            "1. Confirm the agreement filters with `list_filter_options`. Use filters shared by both searches.\n"
+            "   Use `suggest_clause_families` to find M&A labels. Check `coverage` and `fit`.\n"
+            "   Select by `standard_id` because labels can repeat. If no label fits, skip to step 5.\n"
+            "2. For the denominator, call `search_agreements` with the agreement filters and a `standard_id`\n"
+            "   array containing every top-level `id` from `get_clause_taxonomy`. Use the agreement search\n"
+            "   `total_count` for agreements with any M&A label. If zero, report no labeled matches and skip to step 5.\n"
+            "3. Call `search_sections` with the same agreement filters, the selected `standard_id` array,\n"
+            "   `include_snippet=true`, and `count_mode=exact`. For literal wording, add `text_query`.\n"
+            "   Check `count_metadata.mode` and `total_count_is_approximate`. The section count can be an\n"
+            "   estimate. The distinct agreement count, `total_agreement_count`, can be missing.\n"
+            "4. Read all pages using `next_num` while `has_next` is true. If a text search has more results\n"
+            f"   after page {MAX_TEXT_SEARCH_PAGE}, split it by filing date. Group snippets by wording and verify with `get_section`.\n"
+            "   Count each `agreement_uuid` once per variant across all pages. Report each count over the\n"
+            "   labeled denominator, with the filters. Link each section you cite to its `pandects_url`.\n"
+            "   If you cannot review all matches or `dump_version.hash` changes, withhold percentages\n"
+            "   and describe the sample.\n"
+            "5. If no label fits or the label search finds nothing, search with `text_query` and the same\n"
+            "   agreement filters. Omitting `standard_id` can include unlabeled agreements.\n"
+            "   Use this search for examples only. Exclude these hits from prevalence."
         ),
     },
     {
         "name": "deal_trend_brief",
         "title": "Brief on deal trends for a slice",
         "description": (
-            "Produce a quantitative brief on deal activity for a given slice "
+            "Summarize agreement filings for a given slice "
             "(industry, year range, deal type). Combines summary counts, filters, and trend data."
         ),
         "arguments": [
             {"name": "slice", "description": "Describe the slice (e.g. 'US tech M&A 2018-2024').", "required": True},
         ],
         "template": (
-            "Brief the slice: {slice}.\n\n"
-            "1. Start with `get_agreements_summary` and `get_agreement_trends` for corpus-wide counts.\n"
-            "2. Use `list_filter_options` to discover valid values for the slice's dimensions.\n"
-            "3. Use `list_agreements` with the slice filters; paginate for representative sample.\n"
-            "4. Call `search_sections` to spot-check drafting shifts for 2-3 clause families relevant to the slice.\n"
-            "5. Deliver a one-page brief: deal count, consideration mix, notable counsels, clause-level shifts."
+            "Summarize filings for {slice}.\n\n"
+            "1. Use `get_agreements_summary` and `get_agreement_trends` for background. Their totals\n"
+            "   do not isolate this slice. Confirm filter values with `list_filter_options`.\n"
+            "2. Call `search_agreements` with the slice filters. Report `total_count` as the number\n"
+            "   of agreements. One deal can have multiple agreements. Use filing years for time trends.\n"
+            "3. Call `list_agreements` with the same filters. Pass `next_cursor` back as `cursor` while\n"
+            "   `has_next` is true. Count each `agreement_uuid` once. Report consideration mix, missing\n"
+            "   values, and counsel by side. If you review only a sample, state the sample size and limit\n"
+            "   conclusions to it. Restart if the release changes between pages.\n"
+            "4. Use `search_sections` with the applicable filters to check examples across filing years.\n"
+            "   Link each section you cite to its `pandects_url`. Distinguish examples from measured trends.\n"
+            "   Keep the brief to one page."
         ),
     },
 )
@@ -559,6 +672,17 @@ def _prompt_definitions() -> list[dict[str, object]]:
             }
         )
     return definitions
+
+
+def _missing_prompt_arguments(name: str, arguments: dict[str, object]) -> list[str]:
+    """The required arguments of a prompt that are absent or blank."""
+    return [
+        cast(str, argument["name"])
+        for prompt in _PROMPT_TEMPLATES
+        if prompt["name"] == name
+        for argument in cast(list[dict[str, object]], prompt["arguments"])
+        if argument["required"] and not str(arguments.get(cast(str, argument["name"])) or "").strip()
+    ]
 
 
 def _render_prompt(name: str, arguments: dict[str, object]) -> dict[str, object] | None:

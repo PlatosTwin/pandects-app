@@ -9,54 +9,88 @@ and applying without blocking the other.
 
 Web-search mode: selects agreements with metadata=0 and target/acquirer set;
 uses Responses API with web_search; updates web-sourced fields only (not target,
-acquirer, deal_type) and sets metadata=1.
+acquirer, deal_type) and sets metadata=1. An agreement searched before is selected
+again while consideration, public status or price is still empty, unless an agent's
+deal-details review recorded why those fields stay empty (`null_reasons`).
 
 Runs in batched mode only. Mode and batch size via PipelineConfig.
 """
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 
-import io
 import json
-import os
 import time
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from typing import TYPE_CHECKING, Any, Dict, List, Sequence, Tuple
 
 import dagster as dg
 from dagster import AssetExecutionContext
+from openai import APIConnectionError, APITimeoutError, InternalServerError, RateLimitError
 from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
 
+from etl.utils import billed
 from etl.domain.counsel import (
     canonicalize_counsel_name,
     format_counsel_display_name,
     split_counsel_names,
 )
 from etl.defs.resources import DBResource, PipelineConfig, TxMetadataMode
-from etl.defs.h_taxonomy_asset import (
-    ingestion_cleanup_a_taxonomy_gold_backfill_asset,
-    ingestion_cleanup_b_taxonomy_gold_backfill_asset,
-    ingestion_cleanup_c_taxonomy_gold_backfill_asset,
-    ingestion_cleanup_d_taxonomy_gold_backfill_asset,
-    regular_ingest_taxonomy_gold_backfill_asset,
+from etl.defs.g_sections_asset import (
+    ingestion_cleanup_a_sections_from_fresh_xml_asset,
+    ingestion_cleanup_a_sections_from_repair_xml_asset,
+    ingestion_cleanup_b_sections_from_repair_xml_asset,
+    ingestion_cleanup_c_sections_asset,
+    ingestion_cleanup_d_sections_asset,
+    regular_ingest_sections_from_fresh_xml_asset,
+    regular_ingest_sections_from_repair_xml_asset,
 )
 from etl.domain.i_tx_metadata import (
+    build_web_search_retry_context,
+    build_tx_metadata_request_body_web_search_only,
+    merge_retry_web_search_response,
+    parse_tx_metadata_response_text_web_search,
+    stamp_citation_model,
+)
+from etl.domain.i_tx_metadata_offline import (
     build_offline_counsel_request_body,
     build_offline_counsel_update_params,
     build_offline_tx_metadata_request_body,
-    build_web_search_retry_context,
     build_offline_update_params,
-    build_tx_metadata_request_body_web_search_only,
     parse_offline_counsel_response_text,
-    build_tx_metadata_update_params_web_search_only,
-    merge_retry_web_search_response,
     parse_offline_tx_metadata_response_text,
-    parse_tx_metadata_response_text_web_search,
+)
+from etl.domain.i_tx_metadata_update_params import (
+    PENDING_MAX_AGE_YEARS,
+    build_tx_metadata_update_params_web_search_only,
+)
+from etl.utils.notices_sections import (
+    fetch_notices_sections,
+    has_notices_section_sql,
+    notices_query_params,
+    taxonomy_label_tables_present,
+)
+from etl.utils.llm_models import (
+    TX_METADATA_OFFLINE_MODEL,
+    TX_METADATA_WEB_SEARCH_FIRST_MODEL,
+    TX_METADATA_WEB_SEARCH_RETRY_MODEL,
 )
 from etl.utils.openai_batch import (
-    extract_output_text_from_batch_body,
+    COMPLETION_WINDOW,
     poll_batch_until_terminal,
     read_openai_file_text,
+    submit_jsonl_batch,
+)
+from etl.utils.openai_responses import (
+    extract_output_text_from_batch_body,
+    extract_response_usage,
+    extract_web_search_count,
+)
+from etl.utils.tx_metadata_sql import (
+    counsel_offline_update_sql,
+    metadata_offline_update_sql,
+    web_search_candidate_sql,
+    web_search_has_context_sql,
+    web_search_update_sql,
 )
 from etl.utils.batch_keys import agreement_batch_key
 from etl.utils.latest_sections_search import refresh_latest_sections_search
@@ -68,7 +102,6 @@ from etl.utils.logical_job_runs import (
     should_skip_managed_stage,
 )
 from etl.utils.post_asset_refresh import run_post_asset_refresh, run_pre_asset_gating
-from etl.utils.run_config import ensure_single_batch_run
 from etl.utils.schema_guards import assert_tables_exist
 
 if TYPE_CHECKING:
@@ -79,71 +112,22 @@ WEB_SEARCH_MAX_WORKERS = 30
 WEB_SEARCH_COMMIT_BATCH_SIZE = 10
 OFFLINE_METADATA_BATCH_KIND = "metadata"
 OFFLINE_COUNSEL_BATCH_KIND = "counsel"
-COUNSEL_SECTION_STANDARD_ID = "d75eeddb4839a607"
+# A web-search call is billed, so only these errors (which return no answer) are retried.
+# APITimeoutError is a subclass of APIConnectionError but is never retried: the server
+# can still finish, and bill, a call that timed out on the client.
+_WEB_SEARCH_TRANSIENT_ERRORS = (APIConnectionError, RateLimitError, InternalServerError)
 
 
 def _oai_client() -> "OpenAI":
-    from openai import OpenAI
-
-    api_key = os.getenv("OPENAI_API_KEY")
-    if not api_key:
-        raise ValueError("OPENAI_API_KEY is required for tx_metadata_asset.")
-    return OpenAI(api_key=api_key)
+    return billed.openai_client("tx_metadata_asset")
 
 
-def _has_text_sql(column_sql: str) -> str:
-    return f"{column_sql} IS NOT NULL AND TRIM({column_sql}) <> ''"
+def _web_search_client() -> "OpenAI":
+    """The OpenAI client for web search, with the SDK's own retries off.
 
-
-def _web_search_missing_core_metadata_sql(*, alias: str = "a") -> str:
-    consideration_sql = f"{alias}.transaction_consideration"
-    price_total_sql = f"{alias}.transaction_price_total"
-    price_cash_sql = f"{alias}.transaction_price_cash"
-    price_stock_sql = f"{alias}.transaction_price_stock"
-    price_assets_sql = f"{alias}.transaction_price_assets"
-    target_type_sql = f"{alias}.target_type"
-    acquirer_type_sql = f"{alias}.acquirer_type"
-
-    has_consideration = _has_text_sql(consideration_sql)
-    has_total = _has_text_sql(price_total_sql)
-    has_cash = _has_text_sql(price_cash_sql)
-    has_stock = _has_text_sql(price_stock_sql)
-    has_assets = _has_text_sql(price_assets_sql)
-    has_target_type = _has_text_sql(target_type_sql)
-    has_acquirer_type = _has_text_sql(acquirer_type_sql)
-
-    mixed_component_count = (
-        f"(CASE WHEN {has_cash} THEN 1 ELSE 0 END + "
-        f"CASE WHEN {has_stock} THEN 1 ELSE 0 END + "
-        f"CASE WHEN {has_assets} THEN 1 ELSE 0 END)"
-    )
-
-    return (
-        f"NOT ({has_consideration})\n"
-        f"            OR NOT ({has_target_type})\n"
-        f"            OR NOT ({has_acquirer_type})\n"
-        f"            OR (\n"
-        f"                COALESCE({consideration_sql}, '') = 'cash'\n"
-        f"                AND (\n"
-        f"                    NOT ({has_cash})\n"
-        f"                    OR NOT ({has_total})\n"
-        f"                )\n"
-        f"            )\n"
-        f"            OR (\n"
-        f"                COALESCE({consideration_sql}, '') = 'stock'\n"
-        f"                AND (\n"
-        f"                    NOT ({has_stock})\n"
-        f"                    OR NOT ({has_total})\n"
-        f"                )\n"
-        f"            )\n"
-        f"            OR (\n"
-        f"                COALESCE({consideration_sql}, '') = 'mixed'\n"
-        f"                AND (\n"
-        f"                    {mixed_component_count} < 2\n"
-        f"                    OR NOT ({has_total})\n"
-        f"                )\n"
-        f"            )"
-    )
+    The web-search loop does its own retries; SDK retries on top would multiply them.
+    """
+    return _oai_client().with_options(max_retries=0)
 
 
 def _select_recent_pending_agreement_uuids_for_web_search(
@@ -173,8 +157,8 @@ def _select_recent_pending_agreement_uuids_for_web_search(
 
 def _web_search_model_for_agreement(agreement_row: Dict[str, Any]) -> str:
     if int(agreement_row.get("initial_metadata_pass", 1) or 0) == 1:
-        return "gpt-5.4-mini"
-    return "gpt-5.4"
+        return TX_METADATA_WEB_SEARCH_FIRST_MODEL
+    return TX_METADATA_WEB_SEARCH_RETRY_MODEL
 
 
 def _fetch_unapplied_offline_batch(
@@ -412,7 +396,7 @@ def _persist_web_search_successes(
                 response_usage=response_usage,
                 search_count=search_count,
                 filing_date=filing_date,
-                pending_max_age_years=3,
+                pending_max_age_years=PENDING_MAX_AGE_YEARS,
             )
         except (TypeError, ValueError, KeyError) as e:
             validation_failures += 1
@@ -443,44 +427,6 @@ def _persist_web_search_successes(
     return updated, validation_failures, refreshed
 
 
-def _extract_response_usage(resp: Any) -> Dict[str, int]:
-    usage = getattr(resp, "usage", None)
-    if usage is None:
-        raise ValueError("web-search response missing usage.")
-    if hasattr(usage, "model_dump"):
-        usage_obj = usage.model_dump()
-    elif isinstance(usage, dict):
-        usage_obj = usage
-    else:
-        raise TypeError("web-search response usage must be a dict-like object.")
-
-    extracted: Dict[str, int] = {}
-    for key in ("input_tokens", "output_tokens", "total_tokens"):
-        value = usage_obj.get(key)
-        if not isinstance(value, int):
-            raise TypeError(f"web-search response usage.{key} must be an integer.")
-        extracted[key] = value
-    return extracted
-
-
-def _extract_web_search_count(resp: Any) -> int:
-    output = getattr(resp, "output", None)
-    if output is None:
-        return 0
-    if not isinstance(output, list):
-        raise TypeError("web-search response output must be a list when present.")
-
-    search_count = 0
-    for item in output:
-        item_type = getattr(item, "type", None)
-        if item_type != "web_search_call":
-            continue
-        action = getattr(item, "action", None)
-        if getattr(action, "type", None) == "search":
-            search_count += 1
-    return search_count
-
-
 def _apply_offline_batch_output(
     context: AssetExecutionContext,
     engine: Any,
@@ -502,7 +448,7 @@ def _apply_offline_batch_output(
     out_content = client.files.content(ofid)
     out_text = read_openai_file_text(out_content)
     resolved_update_sql = (
-        _metadata_offline_update_sql(agreements_table)
+        metadata_offline_update_sql(agreements_table)
         if update_sql is None
         else update_sql
     )
@@ -554,40 +500,6 @@ def _apply_offline_batch_output(
                 refreshed_uuids.append(str(rid))
                 updated += 1
     return updated, parse_errors, refreshed_uuids, processed_uuids
-
-
-def _metadata_offline_update_sql(agreements_table: str) -> Any:
-    return text(
-        f"""
-        UPDATE {agreements_table}
-        SET
-            target = COALESCE(target, :target),
-            acquirer = COALESCE(acquirer, :acquirer),
-            deal_type = COALESCE(deal_type, :deal_type)
-        WHERE agreement_uuid = :uuid
-          AND (
-            NOT (target <=> COALESCE(target, :target))
-            OR NOT (acquirer <=> COALESCE(acquirer, :acquirer))
-            OR NOT (deal_type <=> COALESCE(deal_type, :deal_type))
-          )
-        """
-    )
-
-
-def _counsel_offline_update_sql(agreements_table: str) -> Any:
-    return text(
-        f"""
-        UPDATE {agreements_table}
-        SET
-            target_counsel = COALESCE(target_counsel, :target_counsel),
-            acquirer_counsel = COALESCE(acquirer_counsel, :acquirer_counsel)
-        WHERE agreement_uuid = :uuid
-          AND (
-            NOT (target_counsel <=> COALESCE(target_counsel, :target_counsel))
-            OR NOT (acquirer_counsel <=> COALESCE(acquirer_counsel, :acquirer_counsel))
-          )
-        """
-    )
 
 
 def _sync_counsel_mappings(
@@ -772,7 +684,7 @@ def tx_metadata_asset(
     """Manual transaction-metadata entrypoint outside the explicit ingest jobs."""
     run_pre_asset_gating(context, db)
 
-    ensure_single_batch_run(context, pipeline_config, asset_name="tx_metadata_asset")
+    pipeline_config.require_single_batch("tx_metadata_asset")
 
     mode = pipeline_config.tx_metadata_mode
     batch_size = pipeline_config.tx_metadata_agreement_batch_size
@@ -849,7 +761,7 @@ def _run_managed_tx_metadata_offline_asset(
     log_prefix: str,
     skip_if_completed: bool = False,
 ) -> list[str]:
-    ensure_single_batch_run(context, pipeline_config, asset_name=asset_name)
+    pipeline_config.require_single_batch(asset_name)
     if _maybe_skip_managed_tx_metadata_stage(
         context,
         db=db,
@@ -898,7 +810,6 @@ def _run_managed_tx_metadata_offline_asset(
         ),
         log_prefix=log_prefix,
     )
-    run_post_asset_refresh(context, db, pipeline_config)
     mark_logical_run_stage_completed(
         context=context,
         db=db,
@@ -920,7 +831,7 @@ def _run_managed_tx_metadata_web_search_asset(
     log_prefix: str,
     skip_if_completed: bool = False,
 ) -> list[str]:
-    ensure_single_batch_run(context, pipeline_config, asset_name=asset_name)
+    pipeline_config.require_single_batch(asset_name)
     if _maybe_skip_managed_tx_metadata_stage(
         context,
         db=db,
@@ -999,19 +910,23 @@ def _run_managed_tx_metadata_web_search_asset(
 
 @dg.asset(
     name="10-01_regular_ingest_tx_metadata_offline_asset",
-    ins={"agreement_uuids": dg.AssetIn(key=regular_ingest_taxonomy_gold_backfill_asset.key)},
+    ins={
+        "fresh_section_agreement_uuids": dg.AssetIn(key=regular_ingest_sections_from_fresh_xml_asset.key),
+        "repair_section_agreement_uuids": dg.AssetIn(key=regular_ingest_sections_from_repair_xml_asset.key),
+    },
 )
 def regular_ingest_tx_metadata_offline_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    agreement_uuids: list[str],
+    fresh_section_agreement_uuids: list[str],
+    repair_section_agreement_uuids: list[str],
 ) -> list[str]:
     return _run_managed_tx_metadata_offline_asset(
         context,
         db=db,
         pipeline_config=pipeline_config,
-        agreement_uuids=agreement_uuids,
+        agreement_uuids=sorted(set(fresh_section_agreement_uuids) | set(repair_section_agreement_uuids)),
         asset_name="regular_ingest_tx_metadata_offline_asset",
         job_name="regular_ingest",
         stage_name="regular_ingest_tx_metadata_offline",
@@ -1045,19 +960,23 @@ def regular_ingest_tx_metadata_web_search_asset(
 
 @dg.asset(
     name="10-03_ingestion_cleanup_a_tx_metadata_offline_asset",
-    ins={"agreement_uuids": dg.AssetIn(key=ingestion_cleanup_a_taxonomy_gold_backfill_asset.key)},
+    ins={
+        "fresh_section_agreement_uuids": dg.AssetIn(key=ingestion_cleanup_a_sections_from_fresh_xml_asset.key),
+        "repair_section_agreement_uuids": dg.AssetIn(key=ingestion_cleanup_a_sections_from_repair_xml_asset.key),
+    },
 )
 def ingestion_cleanup_a_tx_metadata_offline_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    agreement_uuids: list[str],
+    fresh_section_agreement_uuids: list[str],
+    repair_section_agreement_uuids: list[str],
 ) -> list[str]:
     return _run_managed_tx_metadata_offline_asset(
         context,
         db=db,
         pipeline_config=pipeline_config,
-        agreement_uuids=agreement_uuids,
+        agreement_uuids=sorted(set(fresh_section_agreement_uuids) | set(repair_section_agreement_uuids)),
         asset_name="ingestion_cleanup_a_tx_metadata_offline_asset",
         job_name="ingestion_cleanup_a",
         stage_name="ingestion_cleanup_a_tx_metadata_offline",
@@ -1091,7 +1010,7 @@ def ingestion_cleanup_a_tx_metadata_web_search_asset(
 
 @dg.asset(
     name="10-05_ingestion_cleanup_b_tx_metadata_offline_asset",
-    ins={"agreement_uuids": dg.AssetIn(key=ingestion_cleanup_b_taxonomy_gold_backfill_asset.key)},
+    ins={"agreement_uuids": dg.AssetIn(key=ingestion_cleanup_b_sections_from_repair_xml_asset.key)},
 )
 def ingestion_cleanup_b_tx_metadata_offline_asset(
     context: AssetExecutionContext,
@@ -1137,7 +1056,7 @@ def ingestion_cleanup_b_tx_metadata_web_search_asset(
 
 @dg.asset(
     name="10-07_ingestion_cleanup_c_tx_metadata_offline_asset",
-    ins={"agreement_uuids": dg.AssetIn(key=ingestion_cleanup_c_taxonomy_gold_backfill_asset.key)},
+    ins={"agreement_uuids": dg.AssetIn(key=ingestion_cleanup_c_sections_asset.key)},
 )
 def ingestion_cleanup_c_tx_metadata_offline_asset(
     context: AssetExecutionContext,
@@ -1183,7 +1102,7 @@ def ingestion_cleanup_c_tx_metadata_web_search_asset(
 
 @dg.asset(
     name="10-09_ingestion_cleanup_d_tx_metadata_offline_asset",
-    ins={"agreement_uuids": dg.AssetIn(key=ingestion_cleanup_d_taxonomy_gold_backfill_asset.key)},
+    ins={"agreement_uuids": dg.AssetIn(key=ingestion_cleanup_d_sections_asset.key)},
 )
 def ingestion_cleanup_d_tx_metadata_offline_asset(
     context: AssetExecutionContext,
@@ -1414,7 +1333,7 @@ def _prepare_offline_metadata_batch(
         return {
             "batch_kind": OFFLINE_METADATA_BATCH_KIND,
             "batch_row": existing_batch,
-            "update_sql": _metadata_offline_update_sql(agreements_table),
+            "update_sql": metadata_offline_update_sql(agreements_table),
             "parse_response_text": parse_offline_tx_metadata_response_text,
             "build_update_params": build_offline_update_params,
             "log_prefix": log_prefix,
@@ -1447,7 +1366,7 @@ def _prepare_offline_metadata_batch(
     return {
         "batch_kind": OFFLINE_METADATA_BATCH_KIND,
         "batch_row": batch_row,
-        "update_sql": _metadata_offline_update_sql(agreements_table),
+        "update_sql": metadata_offline_update_sql(agreements_table),
         "parse_response_text": parse_offline_tx_metadata_response_text,
         "build_update_params": build_offline_update_params,
         "log_prefix": log_prefix,
@@ -1476,7 +1395,7 @@ def _prepare_offline_counsel_batch(
         return {
             "batch_kind": OFFLINE_COUNSEL_BATCH_KIND,
             "batch_row": existing_batch,
-            "update_sql": _counsel_offline_update_sql(agreements_table),
+            "update_sql": counsel_offline_update_sql(agreements_table),
             "parse_response_text": parse_offline_counsel_response_text,
             "build_update_params": build_offline_counsel_update_params,
             "log_prefix": log_prefix,
@@ -1510,7 +1429,7 @@ def _prepare_offline_counsel_batch(
     return {
         "batch_kind": OFFLINE_COUNSEL_BATCH_KIND,
         "batch_row": batch_row,
-        "update_sql": _counsel_offline_update_sql(agreements_table),
+        "update_sql": counsel_offline_update_sql(agreements_table),
         "parse_response_text": parse_offline_counsel_response_text,
         "build_update_params": build_offline_counsel_update_params,
         "log_prefix": log_prefix,
@@ -1621,32 +1540,21 @@ def _create_offline_batch(
     log_prefix: str,
     batch_key: str,
 ) -> dict[str, Any]:
-    jsonl_buf = io.StringIO()
-    for line in lines:
-        _ = jsonl_buf.write(json.dumps(line, ensure_ascii=False) + "\n")
-    jsonl_bytes = io.BytesIO(jsonl_buf.getvalue().encode("utf-8"))
-    jsonl_bytes.name = request_filename
-    in_file = client.files.create(purpose="batch", file=jsonl_bytes)
-    completion_window = "24h"
-    batch = client.batches.create(
-        input_file_id=in_file.id,
-        endpoint="/v1/responses",
-        completion_window=completion_window,
-    )
+    _, batch = submit_jsonl_batch(client, lines, filename=request_filename)
     with engine.begin() as conn:
         _upsert_offline_batch_row(
             conn,
             schema,
             batch_kind=batch_kind,
             batch=batch,
-            completion_window=completion_window,
+            completion_window=COMPLETION_WINDOW,
             request_total=len(lines),
             batch_key=batch_key,
         )
     context.log.info("%s: created batch %s with %s requests.", log_prefix, batch.id, len(lines))
     return {
         "batch_id": batch.id,
-        "completion_window": completion_window,
+        "completion_window": COMPLETION_WINDOW,
         "request_total": len(lines),
         "batch_key": batch_key,
     }
@@ -1797,7 +1705,7 @@ def _build_offline_metadata_lines(
         if not concat:
             context.log.warning("%s: no page text for %s; skipping.", log_prefix, agreement_uuid)
             continue
-        lines.append(build_offline_tx_metadata_request_body(agreement_uuid, concat, model="gpt-5.4-mini"))
+        lines.append(build_offline_tx_metadata_request_body(agreement_uuid, concat, model=TX_METADATA_OFFLINE_MODEL))
     return lines
 
 
@@ -1816,12 +1724,10 @@ def _build_offline_counsel_lines(
     query_limit = max(batch_size, len(set(target_agreement_uuids))) if target_agreement_uuids else batch_size
     pages_table = f"{schema}.pages"
     tagged_outputs_table = f"{schema}.tagged_outputs"
-    standard_ids_table = f"{schema}.latest_sections_search_standard_ids"
-    sections_table = f"{schema}.sections"
     xml_table = f"{schema}.xml"
     scope_clause = "AND a.agreement_uuid IN :agreement_uuids" if target_agreement_uuids else ""
-    candidate_q = text(
-        f"""
+    def candidate_sql(has_notices_sql: str) -> str:
+        return f"""
         SELECT
             a.agreement_uuid,
             a.target,
@@ -1844,12 +1750,7 @@ def _build_offline_counsel_lines(
           AND TRIM(a.target) <> ''
           AND a.acquirer IS NOT NULL
           AND TRIM(a.acquirer) <> ''
-          AND EXISTS (
-                SELECT 1
-                FROM {standard_ids_table} lssi
-                WHERE lssi.agreement_uuid = a.agreement_uuid
-                  AND lssi.standard_id = :counsel_standard_id
-          )
+          AND {has_notices_sql}
           AND NOT EXISTS (
                 SELECT 1
                 FROM {pages_table} p
@@ -1867,38 +1768,17 @@ def _build_offline_counsel_lines(
             a.agreement_uuid ASC
         LIMIT :lim
         """
-    )
-    if target_agreement_uuids:
-        candidate_q = candidate_q.bindparams(bindparam("agreement_uuids", expanding=True))
-    section_q = (
-        text(
-            f"""
-            SELECT
-                lssi.agreement_uuid,
-                lssi.section_uuid,
-                s.xml_content
-            FROM {standard_ids_table} lssi
-            JOIN {sections_table} s
-              ON s.section_uuid = lssi.section_uuid
-             AND s.agreement_uuid = lssi.agreement_uuid
-            JOIN {xml_table} x
-              ON x.agreement_uuid = s.agreement_uuid
-             AND x.version = s.xml_version
-             AND x.latest = 1
-             AND x.status = 'verified'
-            WHERE lssi.standard_id = :counsel_standard_id
-              AND lssi.agreement_uuid IN :agreement_uuids
-            ORDER BY
-                lssi.agreement_uuid ASC,
-                lssi.section_uuid ASC
-            """
-        ).bindparams(bindparam("agreement_uuids", expanding=True))
-    )
+
     with engine.begin() as conn:
+        taxonomy_tables = taxonomy_label_tables_present(conn, schema)
+        has_notices_sql = has_notices_section_sql(schema, "a.agreement_uuid", taxonomy_tables=taxonomy_tables)
+        candidate_q = text(candidate_sql(has_notices_sql))
+        if target_agreement_uuids:
+            candidate_q = candidate_q.bindparams(bindparam("agreement_uuids", expanding=True))
         candidate_rows = conn.execute(
             candidate_q,
             {
-                "counsel_standard_id": COUNSEL_SECTION_STANDARD_ID,
+                **notices_query_params(),
                 "lim": query_limit,
                 **(
                     {"agreement_uuids": tuple(sorted(set(target_agreement_uuids)))}
@@ -1910,13 +1790,7 @@ def _build_offline_counsel_lines(
         agreement_order = [str(row["agreement_uuid"]) for row in candidate_rows]
         if not agreement_order:
             return []
-        rows = conn.execute(
-            section_q,
-            {
-                "counsel_standard_id": COUNSEL_SECTION_STANDARD_ID,
-                "agreement_uuids": agreement_order,
-            },
-        ).mappings().fetchall()
+        notices = fetch_notices_sections(conn, schema, agreement_order)
     grouped_texts: Dict[str, List[str]] = {}
     target_by_agreement = {
         str(row["agreement_uuid"]): str(row["target"])
@@ -1926,9 +1800,8 @@ def _build_offline_counsel_lines(
         str(row["agreement_uuid"]): str(row["acquirer"])
         for row in candidate_rows
     }
-    for row in rows:
-        agreement_uuid = str(row["agreement_uuid"])
-        grouped_texts.setdefault(agreement_uuid, []).append(str(row["xml_content"] or ""))
+    for agreement_uuid, found in notices.items():
+        grouped_texts[agreement_uuid] = [section.xml_content for section in found]
     lines: List[Dict[str, Any]] = []
     for agreement_uuid in agreement_order:
         section_texts = grouped_texts.get(agreement_uuid, [])
@@ -1942,7 +1815,7 @@ def _build_offline_counsel_lines(
                 section_text=joined_text,
                 target_name=target_by_agreement[agreement_uuid],
                 acquirer_name=acquirer_by_agreement[agreement_uuid],
-                model="gpt-5.4-mini",
+                model=TX_METADATA_OFFLINE_MODEL,
             )
         )
     return lines
@@ -1980,13 +1853,7 @@ def _run_web_search_mode(
     candidate_filter_clause = (
         f"""
         (
-            COALESCE(a.metadata, 0) = 0
-            OR (
-                COALESCE(a.metadata, 0) = 1
-                AND (
-                    {_web_search_missing_core_metadata_sql(alias='a')}
-                )
-            )
+            {web_search_candidate_sql(alias='a')}
             {forced_candidate_clause}
         )
         """
@@ -2028,11 +1895,7 @@ def _run_web_search_mode(
           ON wf.agreement_uuid = a.agreement_uuid
         WHERE {candidate_filter_clause}
           AND (
-            (
-              a.target IS NOT NULL AND TRIM(a.target) <> ''
-              AND a.acquirer IS NOT NULL AND TRIM(a.acquirer) <> ''
-            )
-            OR (a.url IS NOT NULL AND TRIM(a.url) <> '')
+            {web_search_has_context_sql(alias='a')}
           )
           {scope_clause}
         ORDER BY
@@ -2068,7 +1931,7 @@ def _run_web_search_mode(
         WEB_SEARCH_MAX_WORKERS,
         WEB_SEARCH_COMMIT_BATCH_SIZE,
     )
-    client = _oai_client()
+    client = _web_search_client()
 
     class _WebSearchRequestError(RuntimeError):
         def __init__(self, message: str, *, raw_payload: str | None = None) -> None:
@@ -2093,27 +1956,22 @@ def _run_web_search_mode(
                 f"failed to build web-search request: {exc}",
                 raw_payload=None,
             ) from exc
-        last_error: Exception | None = None
-        last_raw_payload: str | None = None
+        resp: Any = None
         for attempt in range(1, max_attempts + 1):
             try:
                 resp = client.responses.create(**body)  # type: ignore[arg-type]
-                raw_text = getattr(resp, "output_text", None) or ""
-                if not isinstance(raw_text, str):
-                    raise TypeError("output_text is not a string.")
-                usage = _extract_response_usage(resp)
-                search_count = _extract_web_search_count(resp)
-                last_raw_payload = raw_text
-                return (
-                    parse_tx_metadata_response_text_web_search(raw_text),
-                    raw_text,
-                    usage,
-                    search_count,
-                )
-            except Exception as exc:
-                last_error = exc
+                break
+            except APITimeoutError as exc:
+                raise _WebSearchRequestError(
+                    f"web-search request timed out (not retried; the call may still be billed): {exc}",
+                    raw_payload=None,
+                ) from exc
+            except _WEB_SEARCH_TRANSIENT_ERRORS as exc:
                 if attempt == max_attempts:
-                    break
+                    raise _WebSearchRequestError(
+                        f"web-search request failed after {max_attempts} attempts: {exc}",
+                        raw_payload=None,
+                    ) from exc
                 sleep_seconds = 2 ** (attempt - 1)
                 context.log.warning(
                     "%s: attempt %s/%s failed for %s: %s; retrying in %ss",
@@ -2125,12 +1983,26 @@ def _run_web_search_mode(
                     sleep_seconds,
                 )
                 time.sleep(sleep_seconds)
-        if last_error is None:
-            raise RuntimeError("Unexpected empty web-search failure state.")
-        raise _WebSearchRequestError(
-            f"web-search response failed after {max_attempts} attempts: {last_error}",
-            raw_payload=last_raw_payload,
-        ) from last_error
+            except Exception as exc:
+                raise _WebSearchRequestError(f"web-search request failed: {exc}", raw_payload=None) from exc
+        # The call is paid for from here on. A bad answer is not asked again: the error
+        # carries the raw text, and the caller logs it and keeps it in the failure record.
+        raw_text = getattr(resp, "output_text", None) or ""
+        if not isinstance(raw_text, str):
+            raise _WebSearchRequestError("web-search output_text is not a string.", raw_payload=repr(raw_text))
+        try:
+            usage = extract_response_usage(resp)
+            search_count = extract_web_search_count(resp)
+            parsed_payload = parse_tx_metadata_response_text_web_search(raw_text)
+        except Exception as exc:
+            raise _WebSearchRequestError(
+                f"web-search answer did not parse (not retried): {exc}",
+                raw_payload=raw_text,
+            ) from exc
+        # The response names the exact model that answered; the request can hold an alias of it.
+        answered_by = getattr(resp, "model", None)
+        stamp_citation_model(parsed_payload, answered_by if isinstance(answered_by, str) and answered_by else model_name)
+        return parsed_payload, raw_text, usage, search_count
 
     attempted = 0
     parsed = 0
@@ -2139,57 +2011,7 @@ def _run_web_search_mode(
     token_totals = {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}
     total_searches = 0
     searches_by_agreement: Dict[str, int] = {}
-    update_web_q = text(
-        f"""
-        UPDATE {agreements_table}
-        SET
-            transaction_consideration = :consideration,
-            transaction_price_cash = :price_cash,
-            transaction_price_stock = :price_stock,
-            transaction_price_assets = :price_assets,
-            transaction_price_rollover = :price_rollover,
-            transaction_price_buyer_owned = :price_buyer_owned,
-            transaction_price_total = :price_total,
-            target_type = :target_type,
-            acquirer_type = :acquirer_type,
-            target_pe = :target_pe,
-            acquirer_pe = :acquirer_pe,
-            target_industry = :target_industry,
-            acquirer_industry = :acquirer_industry,
-            announce_date = :announce_date,
-            close_date = :close_date,
-            deal_status = :deal_status,
-            attitude = :attitude,
-            purpose = :purpose,
-            metadata_sources = :metadata_sources,
-            metadata_uncited_fields = :metadata_uncited_fields,
-            metadata = 1
-        WHERE agreement_uuid = :uuid
-          AND (
-            NOT (transaction_consideration <=> :consideration)
-            OR NOT (transaction_price_cash <=> :price_cash)
-            OR NOT (transaction_price_stock <=> :price_stock)
-            OR NOT (transaction_price_assets <=> :price_assets)
-            OR NOT (transaction_price_rollover <=> :price_rollover)
-            OR NOT (transaction_price_buyer_owned <=> :price_buyer_owned)
-            OR NOT (transaction_price_total <=> :price_total)
-            OR NOT (target_type <=> :target_type)
-            OR NOT (acquirer_type <=> :acquirer_type)
-            OR NOT (target_pe <=> :target_pe)
-            OR NOT (acquirer_pe <=> :acquirer_pe)
-            OR NOT (target_industry <=> :target_industry)
-            OR NOT (acquirer_industry <=> :acquirer_industry)
-            OR NOT (announce_date <=> :announce_date)
-            OR NOT (close_date <=> :close_date)
-            OR NOT (deal_status <=> :deal_status)
-            OR NOT (attitude <=> :attitude)
-            OR NOT (purpose <=> :purpose)
-            OR NOT (metadata_sources <=> :metadata_sources)
-            OR NOT (metadata_uncited_fields <=> :metadata_uncited_fields)
-            OR NOT (metadata <=> 1)
-          )
-        """
-    )
+    update_web_q = web_search_update_sql(agreements_table)
     updated = 0
     skipped_due_to_error = 0
     refreshed_uuids: list[str] = []
@@ -2198,7 +2020,7 @@ def _run_web_search_mode(
             model_name,
             [agreement for agreement in agreements if _web_search_model_for_agreement(agreement) == model_name],
         )
-        for model_name in ("gpt-5.4-mini", "gpt-5.4")
+        for model_name in (TX_METADATA_WEB_SEARCH_FIRST_MODEL, TX_METADATA_WEB_SEARCH_RETRY_MODEL)
     ]
     agreement_groups = [(model_name, group) for model_name, group in agreement_groups if group]
     total_chunks = sum(
@@ -2207,9 +2029,11 @@ def _run_web_search_mode(
     )
     completed_chunk_count = 0
     context.log.info(
-        "tx_metadata_asset (web_search): selected by model gpt-5.4-mini=%s gpt-5.4=%s",
-        sum(1 for agreement in agreements if _web_search_model_for_agreement(agreement) == "gpt-5.4-mini"),
-        sum(1 for agreement in agreements if _web_search_model_for_agreement(agreement) == "gpt-5.4"),
+        "tx_metadata_asset (web_search): selected by model %s=%s %s=%s",
+        TX_METADATA_WEB_SEARCH_FIRST_MODEL,
+        sum(1 for agreement in agreements if _web_search_model_for_agreement(agreement) == TX_METADATA_WEB_SEARCH_FIRST_MODEL),
+        TX_METADATA_WEB_SEARCH_RETRY_MODEL,
+        sum(1 for agreement in agreements if _web_search_model_for_agreement(agreement) == TX_METADATA_WEB_SEARCH_RETRY_MODEL),
     )
 
     for model_name, queued_agreements in agreement_groups:

@@ -1,3 +1,6 @@
+import { foldText, sourceMatches } from "@/lib/normalized-matches";
+import { escapeRegExp, splitTextMatches, type TextSegment } from "@/lib/text-utils";
+
 export interface PhraseFrequency {
   phrase: string;
   clauseCount: number;
@@ -51,7 +54,7 @@ const STOP_BOUNDARY = new Set([
 ]);
 
 export function tokenize(text: string): string[] {
-  return text
+  return foldText(text)
     .toLowerCase()
     .replace(/[^a-z0-9\s-]/g, " ")
     .split(/\s+/)
@@ -117,35 +120,29 @@ export function extractNgrams(
 
   const dedupedByLonger: PhraseFrequency[] = [];
   for (const candidate of frequencies) {
+    if (dedupedByLonger.length >= opts.topK) break;
     const containedInExisting = dedupedByLonger.some(
       (kept) =>
         kept.wordCount > candidate.wordCount &&
         kept.clauseCount === candidate.clauseCount &&
-        kept.phrase.includes(candidate.phrase),
+        ` ${kept.phrase} `.includes(` ${candidate.phrase} `),
     );
     if (!containedInExisting) dedupedByLonger.push(candidate);
   }
 
-  return dedupedByLonger.slice(0, opts.topK);
+  return dedupedByLonger;
 }
 
-export function highlightPhrase(text: string, phrase: string): Array<{ text: string; match: boolean }> {
-  if (!phrase) return [{ text, match: false }];
-  const pattern = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
-  const regex = new RegExp(pattern, "gi");
-  const parts: Array<{ text: string; match: boolean }> = [];
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      parts.push({ text: text.slice(lastIndex, match.index), match: false });
-    }
-    parts.push({ text: match[0], match: true });
-    lastIndex = match.index + match[0].length;
-    if (match[0].length === 0) regex.lastIndex += 1;
-  }
-  if (lastIndex < text.length) {
-    parts.push({ text: text.slice(lastIndex), match: false });
-  }
-  return parts;
+/**
+ * Highlight the same whole tokens counted by extractNgrams, keeping each
+ * clause's original punctuation and spacing.
+ */
+export function highlightPhrase(text: string, phrase: string): TextSegment[] {
+  if (!phrase) return [{ text, hit: false }];
+  if (!text) return [];
+  const tokens = tokenize(phrase);
+  if (!tokens.length) return [{ text, hit: false }];
+  const pattern = tokens.map(escapeRegExp).join("[^a-z0-9-]+");
+  const regex = new RegExp(`(?<![a-z0-9-])${pattern}(?![a-z0-9-])`, "gi");
+  return splitTextMatches(text, sourceMatches(text, regex));
 }

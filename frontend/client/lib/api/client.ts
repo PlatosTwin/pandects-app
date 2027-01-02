@@ -69,9 +69,9 @@ export function isAbortError(error: unknown): boolean {
   );
 }
 
-/** Best human-readable message for any thrown value. */
+/** Best human-readable message for any thrown value. One word, such as "CancelledError", is an internal name. */
 export function errorMessage(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.message.trim()) return error.message;
+  if (error instanceof Error && error.message.trim().includes(" ")) return error.message;
   return fallback;
 }
 
@@ -179,7 +179,17 @@ function wrapFetchFailure(error: unknown): unknown {
   return error;
 }
 
+const refusedChangeListeners = new Set<() => void>();
+
+/** Calls `listener` after each change that the server answers with 401. Returns the unsubscribe function. */
+export function onRefusedChange(listener: () => void): () => void {
+  refusedChangeListeners.add(listener);
+  return () => { refusedChangeListeners.delete(listener); };
+}
+
 export interface ApiRequestInit extends Omit<RequestInit, "body"> {
+  /** Set on a read that is sent as POST because of its size. */
+  read?: boolean;
   params?: QueryParams;
   /** JSON-serialized and sent with `Content-Type: application/json`. */
   json?: unknown;
@@ -194,7 +204,7 @@ export async function apiRequest<T>(
   path: string,
   init: ApiRequestInit = {},
 ): Promise<T> {
-  const { params, json, headers: rawHeaders, ...rest } = init;
+  const { params, json, read = !init.method || init.method === "GET", headers: rawHeaders, ...rest } = init;
   const headers = new Headers(rawHeaders);
   let body = rest.body;
   if (json !== undefined) {
@@ -209,7 +219,10 @@ export async function apiRequest<T>(
     throw wrapFetchFailure(error);
   }
 
-  if (!res.ok) throw await parseApiError(res);
+  if (!res.ok) {
+    if (res.status === 401 && !read) refusedChangeListeners.forEach((notify) => notify());
+    throw await parseApiError(res);
+  }
   if (res.status === 204) return undefined as T;
   try {
     return (await res.json()) as T;
@@ -243,14 +256,6 @@ export function apiPost<T>(
   return apiRequest<T>(path, { ...init, method: "POST", json });
 }
 
-export function apiPut<T>(
-  path: string,
-  json?: unknown,
-  init: RequestOptions = {},
-): Promise<T> {
-  return apiRequest<T>(path, { ...init, method: "PUT", json });
-}
-
 export function apiPatch<T>(
   path: string,
   json?: unknown,
@@ -264,15 +269,4 @@ export function apiDelete<T>(
   init: RequestOptions = {},
 ): Promise<T> {
   return apiRequest<T>(path, { ...init, method: "DELETE" });
-}
-
-/**
- * Drop-in for the old `authFetchJson(url, init)`: takes a full URL (usually
- * `apiUrl(...)`) and a raw RequestInit. Prefer `apiGet` / `apiPost` in new code.
- */
-export function apiFetchJson<T>(
-  url: string | URL,
-  init: RequestInit = {},
-): Promise<T> {
-  return apiRequest<T>(String(url), init);
 }

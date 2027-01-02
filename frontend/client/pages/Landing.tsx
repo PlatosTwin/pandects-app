@@ -1,237 +1,233 @@
+import { ArrowDownToLine, ArrowRight, Braces, FileText, Plug, Search } from "lucide-react";
+import { lazy, memo, type ReactElement, Suspense, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Code, Database } from "lucide-react";
-import logo128Webp from "../../assets/logo-128.webp";
-import logo256Webp from "../../assets/logo-256.webp";
-import logo128Png from "../../assets/logo-128.png";
-import logo256Png from "../../assets/logo-256.png";
-import { FeaturedAgreements } from "@/components/FeaturedAgreements";
-import { useIsLockedOut } from "@/components/NavLinkParts";
-import { LandingSearchForm } from "@/components/landing/LandingSearchForm";
-import { LandingStats } from "@/components/landing/LandingStats";
-import { DOCS_MCP_URL, GITHUB_URL } from "@/components/navigation-links";
-import { AdaptiveTooltip } from "@/components/ui/adaptive-tooltip";
-import { Card } from "@/components/ui/card";
-import { ExternalLink } from "@/components/ui/external-link";
-import { Eyebrow, eyebrowClassName } from "@/components/ui/eyebrow";
+import { SplitIntro } from "@/components/SplitIntro";
+import { AgreementsByYear } from "@/components/landing/AgreementsByYear";
+import { BulkReleases } from "@/components/landing/BulkReleases";
+import { BROWSE_DEALS_HREF, DOCS_HOME_URL, DOCS_MCP_SETUP_URL } from "@/components/navigation-links";
+import { ActionLink } from "@/components/ActionLink";
+import { ErrorBoundary, ErrorRecoveryButton } from "@/components/ErrorBoundary";
+import { PublishedFiguresNote, SlowFiguresNote } from "@/components/PublishedFiguresNote";
+import { useAgreementDealTypesSummary, useChangelog, useDumps } from "@/hooks/use-insights";
+import { filingYearTotals } from "@shared/filing-years";
 import { trackEvent } from "@/lib/analytics";
-import { cn } from "@/lib/utils";
+import { formatDateValue, formatDumpSize, formatNumber } from "@/lib/format-utils";
+import { published, publishedDumps } from "@/lib/published-release";
+import { prefersReducedMotion } from "@/lib/scroll";
+import "./Landing.css";
 
-const API_EXAMPLES_URL = `${GITHUB_URL}/tree/main/examples`;
+const integrations = [
+  {
+    icon: Plug,
+    title: "Connect via MCP",
+    description: "Use Pandects in Claude, ChatGPT, or Codex",
+    href: DOCS_MCP_SETUP_URL,
+    cta: "Connect to MCP",
+  },
+  {
+    icon: Braces,
+    title: "Use the REST API",
+    description: "Query deals and sections as JSON",
+    href: DOCS_HOME_URL,
+    cta: "Use the REST API",
+  },
+];
 
-const BROWSE_LINKS = [
-  { to: "/agreement-index", label: "Browse the index" },
-  { to: "/taxonomy", label: "Taxonomy" },
-  { to: "/bulk-data", label: "Bulk data" },
-] as const;
+function DataAccess({ size, loading }: { size?: number | null; loading: boolean }) {
+  return (
+    <nav aria-label="Get the data">
+      {integrations.map(({ icon, title, description, href, cta }) => (
+        <ActionLink
+          key={href}
+          icon={icon}
+          title={title}
+          description={description}
+          href={href}
+          onClick={() => trackEvent("landing_cta_click", { cta, href })}
+        />
+      ))}
+      <Link
+        to="/bulk-data"
+        className="data-access"
+        onClick={() =>
+          trackEvent("landing_cta_click", { cta: "Bulk data", to_path: "/bulk-data" })
+        }
+      >
+        <ArrowDownToLine aria-hidden="true" />
+        <span>
+          <strong>Download the database</strong>
+          <small>
+            Free · MariaDB · {size ? `${formatDumpSize(size)} compressed` : loading ? (
+              <>
+                <span className="landing-placeholder dump-size" aria-hidden="true" />
+                <span className="sr-only">Compressed SQL dump</span>
+              </>
+            ) : "Compressed SQL dump"}
+          </small>
+        </span>
+        <ArrowRight aria-hidden="true" />
+      </Link>
+      <Link to={BROWSE_DEALS_HREF} className="data-access">
+        <Search aria-hidden="true" />
+        <span>
+          <strong>Browse deals</strong>
+          <small>Filter by company, year, or deal type</small>
+        </span>
+        <ArrowRight aria-hidden="true" />
+      </Link>
+      <a
+        href="#example"
+        className="data-access"
+        onClick={(event) => {
+          trackEvent("landing_cta_click", { cta: "Example agreement", to_path: "/#example" });
+          const example = document.getElementById("example");
+          if (!example || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          // With #example in the address, Back from an agreement would return
+          // to the top of the example instead of where the visitor left it.
+          event.preventDefault();
+          example.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
+          example.focus({ preventScroll: true });
+        }}
+      >
+        <FileText aria-hidden="true" />
+        <span>
+          <strong>See an example deal</strong>
+          <small>Cisco’s $28 billion purchase of Splunk</small>
+        </span>
+        <ArrowRight className="rotate-90" aria-hidden="true" />
+      </a>
+    </nav>
+  );
+}
 
-/** Faint grid that fades out toward the edges, behind the landing card. */
-const GRID_TEXTURE_STYLE = {
-  backgroundImage:
-    "linear-gradient(to right, hsl(var(--foreground) / 0.07) 1px, transparent 1px), linear-gradient(to bottom, hsl(var(--foreground) / 0.07) 1px, transparent 1px)",
-  backgroundSize: "48px 48px",
-  maskImage:
-    "radial-gradient(ellipse 70% 60% at 50% 45%, black 40%, transparent 100%)",
-  WebkitMaskImage:
-    "radial-gradient(ellipse 70% 60% at 50% 45%, black 40%, transparent 100%)",
-} as const;
+const LazyExampleAgreement = lazy(() => import("@/components/landing/ExampleAgreement"));
 
-const DEV_LINK =
-  "inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-medium text-foreground/80 transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:min-h-0";
+// React drops the prerendered section if the address changes before the
+// section's code arrives, as it does when a visitor skips to the content.
+// Show the same HTML until then, or for good if the code cannot load.
+const prerendered = typeof document === "undefined" ? undefined : document.getElementById("example")?.outerHTML;
+const standIn = prerendered
+  ? <div dangerouslySetInnerHTML={{ __html: prerendered }} />
+  : <div className="example-loading" />;
 
+// Memoized so that a moving year slider does not re-render the example.
+const ExampleSlot = memo(function ExampleSlot({ children }: { children: ReactElement }) {
+  return (
+    <ErrorBoundary
+      scope="example"
+      fallback={(recovery) => (
+        <>
+          <div role="alert" className="app-frame example-failed">
+            <p>The example deal’s controls could not load.</p>
+            <ErrorRecoveryButton {...recovery} />
+          </div>
+          {prerendered ? standIn : null}
+        </>
+      )}
+    >
+      <Suspense fallback={standIn}>{children}</Suspense>
+    </ErrorBoundary>
+  );
+});
+
+const lazyExample = <LazyExampleAgreement />;
+
+/** The browser loads the example's code after the page. The prerenderer passes it in directly. */
 export default function Landing() {
-  const isLockedOut = useIsLockedOut();
-  // TEMPORARY (access lockdown): only offer pages this visitor can open. The
-  // search box stays: Search's lockdown notice is where visitors sign in.
-  const browseLinks = BROWSE_LINKS.filter((link) => !isLockedOut(link.to));
+  return <LandingPage example={lazyExample} />;
+}
+
+export function LandingPage({ example }: { example: ReactElement }) {
+  const deals = useAgreementDealTypesSummary();
+  const { dumps: liveDumps, isLoading: loadingDumps, isPlaceholder: savedDumps, error: dumpsError } = useDumps();
+  const changelog = useChangelog();
+  const lostDumps = Boolean(dumpsError) && liveDumps.length === 0;
+  const dumps = lostDumps ? publishedDumps ?? [] : liveDumps;
+  // The release built into the page stands in for each answer that did not come.
+  const parts = (deals: unknown, dumps: unknown, releases: unknown) => published
+    ? [!!deals && "agreement counts", !!dumps && "download size", !!releases && "release list"]
+    : [];
+  const failed = parts(deals.error && !deals.data, lostDumps, changelog.isError && !changelog.data);
+  const loading = parts(deals.isLoading, savedDumps, changelog.isPending);
+  // Store the filing year across refreshes. A null cutoff follows the newest year.
+  const [cutoff, setCutoff] = useState<number | null>(null);
+  const points = deals.data ? filingYearTotals(deals.data.years) : published?.filingYears ?? [];
+  const years = points.map(([year, processed]) => ({ year, processed }));
+  const loadingYears = !deals.data && !deals.error && years.length === 0;
+  const chosen = years.findIndex((row) => row.year === cutoff);
+  const index = chosen < 0 ? years.length - 1 : chosen;
+  const selected = years[index];
+  const total = years.slice(0, index + 1).reduce((sum, row) => sum + row.processed, 0);
+  const count = selected ? total : published?.count;
+  const selectYear = (i: number) => setCutoff(i === years.length - 1 ? null : years[i].year);
 
   return (
-    <div className="relative isolate overflow-hidden px-4 py-8 sm:py-12 lg:py-16">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-10"
-        style={GRID_TEXTURE_STYLE}
-      />
-      <Card className="mx-auto w-full max-w-[960px] border-border bg-background/80 px-5 py-10 shadow-overlay backdrop-blur-sm supports-backdrop-filter:bg-background/75 sm:px-10 sm:py-14">
-        <section
-          aria-labelledby="landing-heading"
-          className="flex flex-col items-center text-center"
-        >
-          <AdaptiveTooltip
-            trigger={
-              <button
-                type="button"
-                aria-label="About the Pandects name"
-                className="mb-6 block rounded-2xl focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:mb-8"
-              >
-                <picture>
-                  <source
-                    srcSet={`${logo128Webp} 128w, ${logo256Webp} 256w`}
-                    sizes="(min-width: 640px) 112px, 88px"
-                    type="image/webp"
-                  />
-                  <img
-                    src={logo128Png}
-                    alt="Pandects logo"
-                    width={128}
-                    height={128}
-                    srcSet={`${logo128Png} 128w, ${logo256Png} 256w`}
-                    sizes="(min-width: 640px) 112px, 88px"
-                    fetchPriority="high"
-                    decoding="async"
-                    className="h-[88px] w-[88px] rounded-2xl object-cover shadow-raised ring-1 ring-border sm:h-28 sm:w-28"
-                  />
-                </picture>
-              </button>
-            }
-            content={
-              <>
-                What&apos;s behind the name? We took a page from Emperor
-                Justinian, whose 6th-century compendium, the Pandects, distilled
-                centuries of legal wisdom into a single, authoritative digest.
-              </>
-            }
-            tooltipProps={{
-              side: "top",
-              className:
-                "max-w-xs border-transparent bg-foreground text-background",
-            }}
-            popoverProps={{
-              side: "top",
-              className:
-                "w-auto max-w-xs border-transparent bg-foreground p-2 text-sm text-background",
-            }}
-          />
-          <h1
-            id="landing-heading"
-            className="text-balance text-[clamp(2rem,1.2rem+2.6vw,2.75rem)] font-semibold leading-[1.1] tracking-tight text-foreground"
-          >
-            {"Search Thousands of M&A\u00A0Agreements"}
+    <div className="landing">
+      <SplitIntro>
+        <div className="landing-overview">
+          <h1>
+            {count != null ? (
+              <span className="landing-count">{formatNumber(count)} </span>
+            ) : loadingYears ? (
+              <span className="landing-count loading-count" aria-hidden="true" />
+            ) : null}
+            M&amp;A agreements
           </h1>
-          <p className="mt-3 text-base text-muted-foreground sm:text-lg">
-            The fastest way to query deal data, open-source.
+          <p>
+            Deal terms, counsel, and full text from SEC filings
+            {selected ? (
+              <> <span className="cutoff">through {selected.year}</span>.</>
+            ) : loadingYears ? (
+              <> <span className="landing-placeholder date-range" aria-hidden="true" />.</>
+            ) : published ? `. ${formatDateValue(published.version)} release.` : "."}{" "}
+            <Link to="/license">Free, open-source database</Link>.
           </p>
-
-          <div className="mt-8 w-full max-w-2xl">
-            <LandingSearchForm />
-          </div>
-
-          <LandingStats className="mt-4 justify-center" />
-        </section>
-
-        {/*
-        DOM (and mobile) order is browse, developers, latest agreements, so
-        when the agreements list drops out (API locked or down) nothing above
-        the footer moves. At md+ the grid puts the list beside the browse
-        links; both columns have the same height, so its absence moves nothing
-        there either. During the lockdown a visitor who isn't signed in gets
-        neither column (both lead to gated pages), only the developer links.
-      */}
-        <div className="mt-10 grid grid-cols-1 gap-8 md:mt-12 md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] md:gap-x-6 md:gap-y-10">
-          {browseLinks.length > 0 && (
-            <nav
-              aria-labelledby="landing-browse-heading"
-              className="min-w-0 md:col-start-1 md:row-start-1"
-            >
-              <div className="mb-2 flex h-6 items-center">
-                <h2 id="landing-browse-heading" className={eyebrowClassName}>
-                  Browse
-                </h2>
-              </div>
-              <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-raised">
-                {browseLinks.map((link) => (
-                  <li key={link.to}>
-                    <Link
-                      to={link.to}
-                      onClick={() =>
-                        trackEvent("landing_cta_click", {
-                          cta: link.label,
-                          to_path: link.to,
-                        })
-                      }
-                      className="group flex min-h-15 items-center justify-between gap-3 px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                    >
-                      {link.label}
-                      <ArrowRight
-                        className="h-4 w-4 shrink-0 text-muted-foreground transition-[color,translate] duration-150 group-hover:text-foreground motion-safe:group-hover:translate-x-0.5"
-                        aria-hidden="true"
-                      />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          )}
-
-          <section
-            aria-labelledby="landing-developers-heading"
-            className={cn(
-              "flex flex-col items-center gap-x-6 gap-y-1 border-t border-border pt-6 sm:flex-row sm:flex-wrap sm:justify-center sm:gap-y-2 md:col-span-2",
-              // With no browse column, nothing sits in the first row.
-              browseLinks.length > 0 && "md:row-start-2",
-            )}
-          >
-            <Eyebrow asChild>
-              <h2 id="landing-developers-heading">For developers</h2>
-            </Eyebrow>
-            <ul className="flex flex-col items-center gap-x-6 sm:flex-row sm:flex-wrap sm:gap-y-2">
-              <li>
-                <ExternalLink
-                  href={DOCS_MCP_URL}
-                  className={DEV_LINK}
-                  onClick={() =>
-                    trackEvent("landing_cta_click", {
-                      cta: "Connect to MCP",
-                      href: DOCS_MCP_URL,
-                    })
-                  }
-                >
-                  <img
-                    src="/mcp-logo.svg"
-                    alt=""
-                    aria-hidden="true"
-                    width={16}
-                    height={16}
-                    className="h-4 w-4 self-center dark:invert"
+          <div className="coverage-ruler">
+            {years.length > 1 ? (
+              <>
+                <span aria-hidden="true">{years[0].year}</span>
+                <div className="coverage-scale">
+                  <div className="coverage-ticks" aria-hidden="true">
+                    {years.map(({ year }, i) => (
+                      <span key={year} data-later={i > index} />
+                    ))}
+                    <span className="coverage-grip" style={{ left: `${100 * index / (years.length - 1)}%` }} />
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={years.length - 1}
+                    value={index}
+                    aria-label="Agreements filed through year"
+                    aria-valuetext={`${selected.year}, ${formatNumber(total)} agreements since ${years[0].year}`}
+                    onChange={(event) => selectYear(event.target.valueAsNumber)}
                   />
-                  Connect to MCP
-                </ExternalLink>
-              </li>
-              <li>
-                <ExternalLink
-                  href={API_EXAMPLES_URL}
-                  className={DEV_LINK}
-                  onClick={() =>
-                    trackEvent("landing_cta_click", {
-                      cta: "See API Examples",
-                      href: API_EXAMPLES_URL,
-                    })
-                  }
-                >
-                  <Code className="h-4 w-4 self-center" aria-hidden="true" />
-                  See API Examples
-                </ExternalLink>
-              </li>
-              <li>
-                <Link
-                  to="/sources-methods"
-                  className={DEV_LINK}
-                  onClick={() =>
-                    trackEvent("landing_cta_click", {
-                      cta: "Sources & Methods",
-                      to_path: "/sources-methods",
-                    })
-                  }
-                >
-                  <Database className="h-4 w-4" aria-hidden="true" />
-                  Sources &amp; Methods
-                </Link>
-              </li>
-            </ul>
-          </section>
-
-          <FeaturedAgreements className="md:col-start-2 md:row-start-1" />
+                </div>
+                <span aria-hidden="true">{years[years.length - 1].year}</span>
+              </>
+            ) : loadingYears && (
+              <span className="landing-placeholder" aria-hidden="true" />
+            )}
+          </div>
+          {failed.some(Boolean) && <div className="pt-4"><PublishedFiguresNote parts={failed} /></div>}
+          <SlowFiguresNote parts={loading} />
         </div>
-      </Card>
+        <DataAccess size={dumps[0]?.size_bytes} loading={loadingDumps} />
+      </SplitIntro>
+      <div className="landing-inventory">
+        <div className="app-frame split-pair">
+          <AgreementsByYear
+            years={years}
+            index={index}
+            onSelect={selectYear}
+            total={total}
+            loading={loadingYears}
+            retry={() => void deals.refetch()}
+          />
+          <BulkReleases dumps={dumps} />
+        </div>
+      </div>
+      <ExampleSlot>{example}</ExampleSlot>
     </div>
   );
 }

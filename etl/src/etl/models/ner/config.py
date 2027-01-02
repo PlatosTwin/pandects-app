@@ -18,12 +18,12 @@ import yaml
 
 
 if TYPE_CHECKING:
-    from .utils.paths import CONFIG_NER_DIR, DATA_NER_DIR, get_git_root
+    from .paths import CONFIG_NER_DIR, DATA_NER_DIR, get_git_root
 else:
     try:
-        from .utils.paths import CONFIG_NER_DIR, DATA_NER_DIR, get_git_root
+        from .paths import CONFIG_NER_DIR, DATA_NER_DIR, get_git_root
     except ImportError:  # pragma: no cover - supports running as a script
-        from utils.paths import (
+        from paths import (
             CONFIG_NER_DIR,
             DATA_NER_DIR,
             get_git_root,

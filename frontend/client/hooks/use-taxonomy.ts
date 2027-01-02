@@ -24,6 +24,12 @@ interface UseTaxonomyOptions {
   kind?: TaxonomyKind;
 }
 
+/**
+ * Release of the served taxonomy. Browsers keep the tree and the counts for hours,
+ * so each release needs a new URL: change this with every taxonomy release.
+ */
+const TAXONOMY_VERSION = { v: "2026.2" };
+
 const TAXONOMY_ENDPOINTS: Record<TaxonomyKind, string> = {
   main: "v1/taxonomy",
   tax: "v1/taxonomy/tax-clauses",
@@ -36,7 +42,7 @@ async function fetchTaxonomy(
 ): Promise<ClauseTypeTree> {
   const endpoint = TAXONOMY_ENDPOINTS[kind];
   try {
-    return await apiGet<ClauseTypeTree>(endpoint, undefined, {
+    return await apiGet<ClauseTypeTree>(endpoint, TAXONOMY_VERSION, {
       cache: fresh ? "no-store" : undefined,
       signal,
     });
@@ -68,7 +74,8 @@ export function useTaxonomy(
 
   return {
     taxonomyTree: query.data ?? null,
-    isLoading: enabled && query.isLoading,
+    // `isPending`, not `isLoading`: see IS_SERVER_RENDER.
+    isLoading: enabled && query.isPending,
     error: query.error ? errorMessage(query.error, "Unable to load the taxonomy.") : null,
     rawError: query.error,
     retry: () => void query.refetch(),
@@ -100,14 +107,15 @@ export function useTaxonomyCounts(
   const query = useQuery({
     queryKey: keys.taxonomy.counts(kind),
     queryFn: ({ signal }) =>
-      apiGet<TaxonomyCountsResponse>(TAXONOMY_COUNT_ENDPOINTS[kind], undefined, { signal }),
+      apiGet<TaxonomyCountsResponse>(TAXONOMY_COUNT_ENDPOINTS[kind], TAXONOMY_VERSION, { signal }),
     enabled: enabled && !IS_SERVER_RENDER,
     staleTime: 30 * 60 * 1000,
     gcTime: 60 * 60 * 1000,
   });
   return {
     counts: query.data?.counts ?? null,
-    isLoading: enabled && query.isLoading,
+    // `isPending`, not `isLoading`: see IS_SERVER_RENDER.
+    isLoading: enabled && query.isPending,
     error: query.error ? errorMessage(query.error, "Unable to load counts.") : null,
   };
 }
@@ -158,7 +166,7 @@ async function fetchTaxonomyNodeExample(
   if (kind === "tax") {
     const payload = await apiGet<TaxClauseExampleResponse>(
       "v1/tax-clauses",
-      { tax_standard_id: standardId, page_size: 1 },
+      { tax_standard_id: standardId, include_rep_warranty: true, page_size: 1 },
       { signal },
     );
     const clause = payload.results[0];

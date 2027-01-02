@@ -15,6 +15,24 @@ from dagster import AssetExecutionContext
 from openai import OpenAI
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.defs.f_xml_asset import (
+    _reason_rows_changed,
+    _apply_xml_verify_batch_output,
+    xml_verify_asset,
+)
+from etl.defs.xml_verify_flow import (
+    XML_VERIFY_INSTRUCTIONS,
+    _build_xml_verify_batch_request_body,
+    _build_xml_verify_toc_context,
+    _classify_rows_for_verify,
+    _render_tag_tree_from_root,
+    _violations_to_reason_rows,
+)
+from etl.domain.xml_df_repairs import (
+    _hard_rule_result_for_df,
+    _safe_hard_rule_improvement,
+    apply_safe_xml_tag_repairs_to_df,
+)
+from etl.domain.xml_hard_rules import (
     XML_REASON_BODY_STARTS_NON_ARTICLE,
     XML_REASON_SECTION_ARTICLE_MISMATCH,
     XML_REASON_SECTION_NON_SEQUENTIAL,
@@ -25,25 +43,61 @@ from etl.defs.f_xml_asset import (
     XML_REASON_ARTICLES_OUT_OF_ORDER,
     XML_REASON_TOO_FEW_ARTICLES,
     XML_REASON_TOO_MANY_EMPTY_ARTICLES,
-    XML_VERIFY_INSTRUCTIONS,
-    _apply_safe_xml_tag_repairs_to_df,
-    _build_xml_verify_batch_request_body,
-    _build_xml_verify_toc_context,
+    XML_REASON_XML_PARSE_FAILURE,
+    XMLHardRuleViolation,
     _article_sort_key,
-    _extract_article_number,
-    _hard_rule_result_for_df,
-    _render_tag_tree_from_root,
-    _safe_hard_rule_improvement,
-    _reason_rows_changed,
-    _apply_xml_verify_batch_output,
+    extract_article_number,
     find_hard_rule_violations,
-    xml_verify_asset,
 )
 from etl.domain.xml_tag_repairs import (
     SectionGap,
     split_combined_missing_section_tags,
 )
 
+from fakes import FakeDB, FakeEngine, FakeLog, FakeOpenAIClient, FakeResult, RecordingConnection, result_spec
+
+
+def _reason_select_then_one_row(sql: str, _params: object) -> FakeResult:
+    if "SELECT reason_code, reason_detail, page_uuid" in sql:
+        return FakeResult()
+    return FakeResult(rowcount=1)
+
+
+def _verify_batch_output_conn() -> RecordingConnection:
+    """The connection for `_apply_xml_verify_batch_output`.
+
+    As the old hand-written fake did, it fails a statement run without
+    params and offers only `rowcount` and `mappings().fetchall()`.
+    """
+    return RecordingConnection(
+        _reason_select_then_one_row,
+        require_params=True,
+        result_spec=result_spec("rowcount", "mappings", mappings=result_spec("fetchall")),
+    )
+
+
+def _verify_batch_output_client(out_text: str) -> FakeOpenAIClient:
+    # The old hand-written client offered only files.content(), with a text() method.
+    return FakeOpenAIClient(output_text=out_text, offer=("files.content",), text_as_method=True)
+
+
+def _xml_verify_queue_conn(agreement_uuid: str, *, version: int, xml: str) -> RecordingConnection:
+    """One agreement in the XML verify queue; every write reports one row."""
+
+    def respond(sql: str, _params: object) -> FakeResult:
+        if "FROM state_components" in sql and "latest_xml_status IS NULL" in sql:
+            return FakeResult([{"agreement_uuid": agreement_uuid}])
+        if "SELECT agreement_uuid, version, xml" in sql:
+            return FakeResult([{"agreement_uuid": agreement_uuid, "version": version, "xml": xml}])
+        if "SELECT reason_code, reason_detail, page_uuid" in sql:
+            return FakeResult()
+        return FakeResult(rowcount=1)
+
+    # The old hand-written result offered only these methods.
+    return RecordingConnection(
+        respond,
+        result_spec=result_spec("rowcount", "mappings", "fetchall", "scalars", scalars=result_spec("all")),
+    )
 
 class XMLVerifyAssetTests(unittest.TestCase):
     def _xml_build_df(self, tagged_output: str) -> pd.DataFrame:
@@ -115,7 +169,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         )
         df = self._xml_build_df(tagged_output)
 
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
 
         repaired_text = cast(str, repaired_df.iloc[0]["tagged_output"])
         self.assertIn("<section>1.2</section> A party’s exercise", repaired_text)
@@ -143,7 +197,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
             "<tr><td>Changes and additions to this Agreement must be in writing.</td></tr>"
         )
 
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
 
         repaired_text = cast(str, repaired_df.iloc[0]["tagged_output"])
         self.assertIn("<section>1.2 Amendments and waivers</section> Changes and additions", repaired_text)
@@ -161,7 +215,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(sum(before_counts.values()), 0)
@@ -242,7 +296,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
                 tagged_output = self._five_article_text(article_body)
                 df = self._xml_build_df(tagged_output)
 
-                repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+                repaired_df = apply_safe_xml_tag_repairs_to_df(df)
 
                 repaired_text = cast(str, repaired_df.iloc[0]["tagged_output"])
                 self.assertNotIn(orphan_tag, repaired_text)
@@ -262,7 +316,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_SECTION_NON_SEQUENTIAL], 0)
@@ -287,7 +341,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(sum(before_counts.values()), 0)
@@ -312,7 +366,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_SECTION_ARTICLE_MISMATCH], 0)
@@ -338,7 +392,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(sum(before_counts.values()), 0)
@@ -359,14 +413,14 @@ class XMLVerifyAssetTests(unittest.TestCase):
             "<section>1.1 First</section>Text.\n\n1.2. As of the Execution Date the letter is in force.\n\n"
             "<section>1.3. No Brokers.</section> Text."
         )
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(
+        repaired_df = apply_safe_xml_tag_repairs_to_df(
             self._toc_and_body_df("1.1 First 3\n1.2 No Brokers 4\n1.3 Survival 5", article_one)
         )
         self.assertNotIn("<section>1.2", cast(str, repaired_df.iloc[1]["tagged_output"]))
 
     def test_safe_xml_tag_repairs_keep_a_real_heading_that_shares_its_title(self) -> None:
         article_one = "<section>1.1 First</section>Text.\n\n1.2 Reserved.\n\n<section>1.3 Reserved.</section>"
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(
+        repaired_df = apply_safe_xml_tag_repairs_to_df(
             self._toc_and_body_df("1.1 First 3\n1.2 Reserved 4\n1.3 Reserved 4", article_one)
         )
         self.assertIn("<section>1.2 Reserved.</section>", cast(str, repaired_df.iloc[1]["tagged_output"]))
@@ -390,7 +444,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
                 tagged_output = self._five_article_text(
                     "".join(["<section>1.1 First</section>", interim, "<section>1.3 Third</section>"])
                 )
-                repaired_df = _apply_safe_xml_tag_repairs_to_df(self._xml_build_df(tagged_output))
+                repaired_df = apply_safe_xml_tag_repairs_to_df(self._xml_build_df(tagged_output))
                 after_counts, _ = _hard_rule_result_for_df(repaired_df)
                 self.assertEqual(after_counts, {})
                 self.assertIn(expected, cast(str, repaired_df.iloc[0]["tagged_output"]))
@@ -407,7 +461,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
                 tagged_output = self._five_article_text(
                     "".join(["<section>1.1 First</section>", interim, "<section>1.3 Third</section>"])
                 )
-                repaired_df = _apply_safe_xml_tag_repairs_to_df(self._xml_build_df(tagged_output))
+                repaired_df = apply_safe_xml_tag_repairs_to_df(self._xml_build_df(tagged_output))
                 after_counts, _ = _hard_rule_result_for_df(repaired_df)
                 repaired_text = cast(str, repaired_df.iloc[0]["tagged_output"])
                 self.assertNotIn("<section>Section 1.2", repaired_text)
@@ -425,7 +479,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_BODY_STARTS_NON_ARTICLE], 0)
@@ -455,7 +509,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         )
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_SECTION_ARTICLE_MISMATCH], 0)
@@ -474,7 +528,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(sum(before_counts.values()), 0)
@@ -497,7 +551,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(sum(before_counts.values()), 0)
@@ -521,7 +575,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_BODY_STARTS_NON_ARTICLE], 0)
@@ -544,7 +598,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_SECTION_TITLE_INVALID_NUMBERING], 0)
@@ -567,7 +621,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_SECTION_TITLE_INVALID_NUMBERING], 0)
@@ -595,7 +649,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_SECTION_NON_SEQUENTIAL], 0)
@@ -622,7 +676,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(sum(before_counts.values()), 0)
@@ -645,7 +699,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(sum(before_counts.values()), 0)
@@ -666,7 +720,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_SECTION_TITLE_INVALID_NUMBERING], 0)
@@ -692,7 +746,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(sum(before_counts.values()), 0)
@@ -717,7 +771,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(sum(before_counts.values()), 0)
@@ -740,7 +794,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_SECTION_TITLE_INVALID_NUMBERING], 0)
@@ -766,7 +820,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_SECTION_TITLE_INVALID_NUMBERING], 0)
@@ -792,7 +846,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_SECTION_TITLE_INVALID_NUMBERING], 0)
@@ -815,7 +869,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(sum(before_counts.values()), 0)
@@ -845,7 +899,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(sum(before_counts.values()), 0)
@@ -877,7 +931,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         )
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(sum(before_counts.values()), 0)
@@ -904,7 +958,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_SECTION_ARTICLE_MISMATCH], 0)
@@ -917,12 +971,12 @@ class XMLVerifyAssetTests(unittest.TestCase):
         )
 
     def test_extract_article_number_accepts_numeric_formats_without_roman_false_positive(self) -> None:
-        self.assertEqual(_extract_article_number("ARTICLE IV Representations"), 4)
-        self.assertEqual(_extract_article_number("ARTICLE IIIA Representations"), 3)
-        self.assertEqual(_extract_article_number("3A Signing Shareholders"), 3)
-        self.assertEqual(_extract_article_number("1. Purchase and Sale"), 1)
-        self.assertEqual(_extract_article_number("Section 2. Consideration"), 2)
-        self.assertIsNone(_extract_article_number("Indemnification"))
+        self.assertEqual(extract_article_number("ARTICLE IV Representations"), 4)
+        self.assertEqual(extract_article_number("ARTICLE IIIA Representations"), 3)
+        self.assertEqual(extract_article_number("3A Signing Shareholders"), 3)
+        self.assertEqual(extract_article_number("1. Purchase and Sale"), 1)
+        self.assertEqual(extract_article_number("Section 2. Consideration"), 2)
+        self.assertIsNone(extract_article_number("Indemnification"))
 
     def test_find_hard_rule_violations_accepts_numeric_article_titles(self) -> None:
         root = ET.fromstring(
@@ -2254,71 +2308,6 @@ class XMLVerifyAssetTests(unittest.TestCase):
         self.assertTrue(_reason_rows_changed(existing, new))
 
     def test_apply_xml_verify_batch_output_sets_status_source_to_asset(self) -> None:
-        class _FakeContent:
-            def __init__(self, text_value: str) -> None:
-                self._text_value = text_value
-
-            def text(self) -> str:
-                return self._text_value
-
-        class _FakeFiles:
-            def __init__(self, text_value: str) -> None:
-                self._text_value = text_value
-
-            def content(self, _file_id: str) -> _FakeContent:
-                return _FakeContent(self._text_value)
-
-        class _FakeClient:
-            def __init__(self, text_value: str) -> None:
-                self.files = _FakeFiles(text_value)
-
-        class _FakeResult:
-            def __init__(
-                self,
-                rowcount: int,
-                rows: list[dict[str, object]] | None = None,
-            ) -> None:
-                self.rowcount = rowcount
-                self._rows = rows or []
-
-            class _Mappings:
-                def __init__(self, rows: list[dict[str, object]]) -> None:
-                    self._rows = rows
-
-                def fetchall(self) -> list[dict[str, object]]:
-                    return self._rows
-
-            def mappings(self):
-                return _FakeResult._Mappings(self._rows)
-
-        class _FakeConn:
-            def __init__(self) -> None:
-                self.executed: list[tuple[str, dict[str, object]]] = []
-
-            def execute(self, statement: object, params: dict[str, object]) -> _FakeResult:
-                sql = str(statement)
-                self.executed.append((sql, params))
-                if "SELECT reason_code, reason_detail, page_uuid" in sql:
-                    return _FakeResult(0, rows=[])
-                return _FakeResult(1)
-
-        class _BeginContext:
-            def __init__(self, conn: _FakeConn) -> None:
-                self._conn = conn
-
-            def __enter__(self) -> _FakeConn:
-                return self._conn
-
-            def __exit__(self, *_exc: object) -> None:
-                return None
-
-        class _FakeEngine:
-            def __init__(self, conn: _FakeConn) -> None:
-                self._conn = conn
-
-            def begin(self) -> _BeginContext:
-                return _BeginContext(self._conn)
-
         response_payload = {
             "custom_id": "agreement-1|3",
             "response": {
@@ -2334,20 +2323,11 @@ class XMLVerifyAssetTests(unittest.TestCase):
             },
         }
         out_text = json.dumps(response_payload)
-        conn = _FakeConn()
-        engine = _FakeEngine(conn)
-        client = _FakeClient(out_text)
+        conn = _verify_batch_output_conn()
+        engine = FakeEngine(conn)
+        client = _verify_batch_output_client(out_text)
 
-        class _FakeLog:
-            def info(self, *_args: object, **_kwargs: object) -> None:
-                return None
-
-            def warning(self, *_args: object, **_kwargs: object) -> None:
-                return None
-
-        context = SimpleNamespace(
-            log=_FakeLog()
-        )
+        context = SimpleNamespace(log=FakeLog())
         batch = SimpleNamespace(output_file_id="file-1")
 
         updated, parse_errors = _apply_xml_verify_batch_output(
@@ -2373,75 +2353,11 @@ class XMLVerifyAssetTests(unittest.TestCase):
         self.assertEqual(params["status"], "verified")
         self.assertIsNone(params["reason_code"])
         self.assertIsNone(params["reason_detail"])
-        delete_sql, _ = conn.executed[2]
+        delete_sql, delete_params = conn.executed[2]
         self.assertIn("DELETE FROM pdx.xml_status_reasons", delete_sql)
+        self.assertEqual(delete_params, {"agreement_uuid": "agreement-1", "version": 3})
 
     def test_apply_xml_verify_batch_output_sets_llm_invalid_reason_code(self) -> None:
-        class _FakeContent:
-            def __init__(self, text_value: str) -> None:
-                self._text_value = text_value
-
-            def text(self) -> str:
-                return self._text_value
-
-        class _FakeFiles:
-            def __init__(self, text_value: str) -> None:
-                self._text_value = text_value
-
-            def content(self, _file_id: str) -> _FakeContent:
-                return _FakeContent(self._text_value)
-
-        class _FakeClient:
-            def __init__(self, text_value: str) -> None:
-                self.files = _FakeFiles(text_value)
-
-        class _FakeResult:
-            def __init__(
-                self,
-                rowcount: int,
-                rows: list[dict[str, object]] | None = None,
-            ) -> None:
-                self.rowcount = rowcount
-                self._rows = rows or []
-
-            class _Mappings:
-                def __init__(self, rows: list[dict[str, object]]) -> None:
-                    self._rows = rows
-
-                def fetchall(self) -> list[dict[str, object]]:
-                    return self._rows
-
-            def mappings(self):
-                return _FakeResult._Mappings(self._rows)
-
-        class _FakeConn:
-            def __init__(self) -> None:
-                self.executed: list[tuple[str, dict[str, object]]] = []
-
-            def execute(self, statement: object, params: dict[str, object]) -> _FakeResult:
-                sql = str(statement)
-                self.executed.append((sql, params))
-                if "SELECT reason_code, reason_detail, page_uuid" in sql:
-                    return _FakeResult(0, rows=[])
-                return _FakeResult(1)
-
-        class _BeginContext:
-            def __init__(self, conn: _FakeConn) -> None:
-                self._conn = conn
-
-            def __enter__(self) -> _FakeConn:
-                return self._conn
-
-            def __exit__(self, *_exc: object) -> None:
-                return None
-
-        class _FakeEngine:
-            def __init__(self, conn: _FakeConn) -> None:
-                self._conn = conn
-
-            def begin(self) -> _BeginContext:
-                return _BeginContext(self._conn)
-
         response_payload = {
             "custom_id": "agreement-2|4",
             "response": {
@@ -2457,18 +2373,11 @@ class XMLVerifyAssetTests(unittest.TestCase):
             },
         }
         out_text = json.dumps(response_payload)
-        conn = _FakeConn()
-        engine = _FakeEngine(conn)
-        client = _FakeClient(out_text)
+        conn = _verify_batch_output_conn()
+        engine = FakeEngine(conn)
+        client = _verify_batch_output_client(out_text)
 
-        class _FakeLog:
-            def info(self, *_args: object, **_kwargs: object) -> None:
-                return None
-
-            def warning(self, *_args: object, **_kwargs: object) -> None:
-                return None
-
-        context = SimpleNamespace(log=_FakeLog())
+        context = SimpleNamespace(log=FakeLog())
         batch = SimpleNamespace(output_file_id="file-2")
 
         updated, parse_errors = _apply_xml_verify_batch_output(
@@ -2494,104 +2403,31 @@ class XMLVerifyAssetTests(unittest.TestCase):
         insert_sql, insert_params = conn.executed[3]
         self.assertIn("INSERT INTO pdx.xml_status_reasons", insert_sql)
         self.assertEqual(insert_params["reason_code"], XML_REASON_LLM_INVALID)
-        reset_sql, _ = conn.executed[4]
+        delete_sql, delete_params = conn.executed[2]
+        self.assertIn("DELETE FROM pdx.xml_status_reasons", delete_sql)
+        self.assertEqual(delete_params, {"agreement_uuid": "agreement-2", "version": 4})
+        reset_sql, reset_params = conn.executed[4]
         self.assertIn("SET ai_repair_attempted = 0", reset_sql)
+        self.assertEqual(reset_params, {"agreement_uuid": "agreement-2", "version": 4})
 
     def test_xml_verify_asset_hard_invalid_sets_status_source_to_asset(self) -> None:
-        class _FakeLog:
-            def info(self, *_args: object, **_kwargs: object) -> None:
-                return None
-
-            def warning(self, *_args: object, **_kwargs: object) -> None:
-                return None
-
-        class _Result:
-            def __init__(
-                self,
-                *,
-                rows: list[dict[str, object]] | None = None,
-                rowcount: int = 0,
-            ) -> None:
-                self._rows = rows or []
-                self.rowcount = rowcount
-
-            class _Scalars:
-                def __init__(self, values: list[object]) -> None:
-                    self._values = values
-
-                def all(self) -> list[object]:
-                    return self._values
-
-            def mappings(self) -> "_Result":
-                return self
-
-            def fetchall(self) -> list[dict[str, object]]:
-                return self._rows
-
-            def scalars(self) -> "_Result._Scalars":
-                values: list[object] = []
-                for row in self._rows:
-                    first = next(iter(row.values()), None)
-                    values.append(first)
-                return _Result._Scalars(values)
-
-        class _FakeConn:
-            def __init__(self) -> None:
-                self.executed: list[tuple[str, dict[str, object]]] = []
-
-            def execute(
-                self,
-                statement: object,
-                params: dict[str, object] | None = None,
-            ) -> _Result:
-                sql = str(statement)
-                query_params = params or {}
-                self.executed.append((sql, query_params))
-                if "FROM state_components" in sql and "latest_xml_status IS NULL" in sql:
-                    return _Result(rows=[{"agreement_uuid": "agreement-hard-invalid"}])
-                if "SELECT agreement_uuid, version, xml" in sql:
-                    return _Result(
-                        rows=[
-                            {
-                                "agreement_uuid": "agreement-hard-invalid",
-                                "version": 1,
-                                "xml": "<document><body><section title='bad'/></body></document>",
-                            }
-                        ]
-                    )
-                return _Result(rowcount=1)
-
-        class _BeginContext:
-            def __init__(self, conn: _FakeConn) -> None:
-                self._conn = conn
-
-            def __enter__(self) -> _FakeConn:
-                return self._conn
-
-            def __exit__(self, *_exc: object) -> None:
-                return None
-
-        class _FakeEngine:
-            def __init__(self, conn: _FakeConn) -> None:
-                self._conn = conn
-
-            def begin(self) -> _BeginContext:
-                return _BeginContext(self._conn)
-
-        conn = _FakeConn()
-        engine = _FakeEngine(conn)
-        db = SimpleNamespace(database="pdx", get_engine=lambda: engine)
+        conn = _xml_verify_queue_conn(
+            "agreement-hard-invalid",
+            version=1,
+            xml="<document><body><section title='bad'/></body></document>",
+        )
+        db = FakeDB(conn)
         pipeline_config = SimpleNamespace(
             xml_agreement_batch_size=10,
             resume_openai_batches=True,
+            xml_enable_llm_verification=True,
         )
-        context = SimpleNamespace(log=_FakeLog())
+        context = SimpleNamespace(log=FakeLog())
 
         with (
             patch("etl.defs.f_xml_asset._oai_client", return_value=SimpleNamespace()),
             patch("etl.defs.f_xml_asset.assert_tables_exist", return_value=None),
             patch("etl.defs.f_xml_asset._fetch_unpulled_xml_verify_batch", return_value=None),
-            patch("etl.defs.f_xml_asset.run_post_asset_refresh", return_value=None),
         ):
             _ = xml_verify_asset.node_def.compute_fn.decorated_fn(
                 cast(AssetExecutionContext, cast(object, context)),
@@ -2621,105 +2457,26 @@ class XMLVerifyAssetTests(unittest.TestCase):
         )
 
     def test_xml_verify_asset_bypasses_llm_when_disabled_and_marks_verified(self) -> None:
-        class _FakeLog:
-            def info(self, *_args: object, **_kwargs: object) -> None:
-                return None
-
-            def warning(self, *_args: object, **_kwargs: object) -> None:
-                return None
-
-        class _Result:
-            def __init__(
-                self,
-                *,
-                rows: list[dict[str, object]] | None = None,
-                rowcount: int = 0,
-            ) -> None:
-                self._rows = rows or []
-                self.rowcount = rowcount
-
-            class _Scalars:
-                def __init__(self, values: list[object]) -> None:
-                    self._values = values
-
-                def all(self) -> list[object]:
-                    return self._values
-
-            def mappings(self) -> "_Result":
-                return self
-
-            def fetchall(self) -> list[dict[str, object]]:
-                return self._rows
-
-            def scalars(self) -> "_Result._Scalars":
-                values: list[object] = []
-                for row in self._rows:
-                    first = next(iter(row.values()), None)
-                    values.append(first)
-                return _Result._Scalars(values)
-
-        class _FakeConn:
-            def __init__(self) -> None:
-                self.executed: list[tuple[str, dict[str, object]]] = []
-
-            def execute(
-                self,
-                statement: object,
-                params: dict[str, object] | None = None,
-            ) -> _Result:
-                sql = str(statement)
-                query_params = params or {}
-                self.executed.append((sql, query_params))
-                if "FROM state_components" in sql and "latest_xml_status IS NULL" in sql:
-                    return _Result(rows=[{"agreement_uuid": "agreement-direct-verify"}])
-                if "SELECT agreement_uuid, version, xml" in sql:
-                    return _Result(
-                        rows=[
-                            {
-                                "agreement_uuid": "agreement-direct-verify",
-                                "version": 2,
-                                "xml": (
-                                    "<document><body>"
-                                    "<article title='ARTICLE I'><section title='Section 1.1 First' pageUUID='page-1' /></article>"
-                                    "<article title='ARTICLE II'><section title='Section 2.1 Second' pageUUID='page-2' /></article>"
-                                    "<article title='ARTICLE III'><section title='Section 3.1 Third' pageUUID='page-3' /></article>"
-                                    "<article title='ARTICLE IV'><section title='Section 4.1 Fourth' pageUUID='page-4' /></article>"
-                                    "<article title='ARTICLE V'><section title='Section 5.1 Fifth' pageUUID='page-5' /></article>"
-                                    "</body></document>"
-                                ),
-                            }
-                        ]
-                    )
-                if "SELECT reason_code, reason_detail, page_uuid" in sql:
-                    return _Result(rows=[])
-                return _Result(rowcount=1)
-
-        class _BeginContext:
-            def __init__(self, conn: _FakeConn) -> None:
-                self._conn = conn
-
-            def __enter__(self) -> _FakeConn:
-                return self._conn
-
-            def __exit__(self, *_exc: object) -> None:
-                return None
-
-        class _FakeEngine:
-            def __init__(self, conn: _FakeConn) -> None:
-                self._conn = conn
-
-            def begin(self) -> _BeginContext:
-                return _BeginContext(self._conn)
-
-        conn = _FakeConn()
-        engine = _FakeEngine(conn)
-        db = SimpleNamespace(database="pdx", get_engine=lambda: engine)
+        conn = _xml_verify_queue_conn(
+            "agreement-direct-verify",
+            version=2,
+            xml=(
+                "<document><body>"
+                "<article title='ARTICLE I'><section title='Section 1.1 First' pageUUID='page-1' /></article>"
+                "<article title='ARTICLE II'><section title='Section 2.1 Second' pageUUID='page-2' /></article>"
+                "<article title='ARTICLE III'><section title='Section 3.1 Third' pageUUID='page-3' /></article>"
+                "<article title='ARTICLE IV'><section title='Section 4.1 Fourth' pageUUID='page-4' /></article>"
+                "<article title='ARTICLE V'><section title='Section 5.1 Fifth' pageUUID='page-5' /></article>"
+                "</body></document>"
+            ),
+        )
+        db = FakeDB(conn)
         pipeline_config = SimpleNamespace(
             xml_agreement_batch_size=10,
             resume_openai_batches=True,
             xml_enable_llm_verification=False,
         )
-        context = SimpleNamespace(log=_FakeLog())
+        context = SimpleNamespace(log=FakeLog())
 
         with (
             patch(
@@ -2727,7 +2484,6 @@ class XMLVerifyAssetTests(unittest.TestCase):
                 side_effect=AssertionError("LLM client should not be created when XML verification is disabled"),
             ),
             patch("etl.defs.f_xml_asset.assert_tables_exist", return_value=None),
-            patch("etl.defs.f_xml_asset.run_post_asset_refresh", return_value=None),
         ):
             result = xml_verify_asset.node_def.compute_fn.decorated_fn(
                 cast(AssetExecutionContext, cast(object, context)),
@@ -2740,7 +2496,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         verified_update_sql, verified_params = next(
             (sql, params)
             for sql, params in conn.executed
-            if "status_reason_code = :reason_code" in sql and params.get("status") == "verified"
+            if "status_reason_code = :reason_code" in sql and (params or {}).get("status") == "verified"
         )
         self.assertIn("status_source = 'asset'", verified_update_sql)
         self.assertEqual(verified_params["agreement_uuid"], "agreement-direct-verify")
@@ -2751,6 +2507,82 @@ class XMLVerifyAssetTests(unittest.TestCase):
         self.assertFalse(
             any("INSERT INTO pdx.xml_verify_batches" in sql for sql, _ in conn.executed)
         )
+
+
+def _five_article_xml(*, first_article: int = 1, toc: bool = False) -> str:
+    articles = "".join(
+        f'<article title="ARTICLE {n}" order="{n}">'
+        + f'<section title="Section {n}.1 First" order="1"><text>a</text></section>'
+        + f'<section title="Section {n}.2 Second" order="2"><text>b</text></section>'
+        + "</article>"
+        for n in range(first_article, first_article + 5)
+    )
+    toc_xml = (
+        "<tableOfContents><text>Section 1.1 First</text><text>Section 1.2 Second</text></tableOfContents>"
+        if toc
+        else ""
+    )
+    return f"<document>{toc_xml}<body>{articles}</body></document>"
+
+
+class ClassifyRowsForVerifyTests(unittest.TestCase):
+    ROWS = [
+        {"agreement_uuid": "a-broken", "version": 2, "xml": "<document><body"},
+        {"agreement_uuid": "a-rule", "version": 3, "xml": _five_article_xml(first_article=2)},
+        {"agreement_uuid": "a-good", "version": 4, "xml": _five_article_xml(toc=True)},
+    ]
+
+    def test_violations_become_one_reason_row_per_page_or_one_without_a_page(self) -> None:
+        rows = _violations_to_reason_rows(
+            [
+                XMLHardRuleViolation(reason_code="r1", reason_detail="d1", page_uuids=("p1", "p2")),
+                XMLHardRuleViolation(reason_code="r2", reason_detail="d2", page_uuids=()),
+            ]
+        )
+        self.assertEqual(
+            rows,
+            [
+                {"reason_code": "r1", "reason_detail": "d1", "page_uuid": "p1"},
+                {"reason_code": "r1", "reason_detail": "d1", "page_uuid": "p2"},
+                {"reason_code": "r2", "reason_detail": "d2", "page_uuid": None},
+            ],
+        )
+
+    def test_llm_off_verifies_rows_that_pass_the_hard_rules_directly(self) -> None:
+        lines, direct, hard_invalid = _classify_rows_for_verify(
+            self.ROWS, llm_verification_enabled=False, include_toc_context=True
+        )
+        self.assertEqual(lines, [])
+        self.assertEqual(direct, [("a-good", 4)])
+        self.assertEqual([(r["agreement_uuid"], r["version"]) for r in hard_invalid], [("a-broken", 2), ("a-rule", 3)])
+        self.assertEqual(hard_invalid[0]["reason_rows"][0]["reason_code"], XML_REASON_XML_PARSE_FAILURE)
+        self.assertTrue(str(hard_invalid[0]["reason_rows"][0]["reason_detail"]).startswith("XML parse failure: "))
+        self.assertEqual(
+            [r["reason_code"] for r in hard_invalid[1]["reason_rows"]],
+            [v.reason_code for v in find_hard_rule_violations(ET.fromstring(str(self.ROWS[1]["xml"])))],
+        )
+
+    def test_llm_on_sends_one_request_line_with_toc_context_only_when_asked(self) -> None:
+        for include_toc in (True, False):
+            with self.subTest(include_toc=include_toc):
+                lines, direct, hard_invalid = _classify_rows_for_verify(
+                    self.ROWS, llm_verification_enabled=True, include_toc_context=include_toc
+                )
+                root = ET.fromstring(str(self.ROWS[2]["xml"]))
+                self.assertEqual(direct, [])
+                self.assertEqual(len(hard_invalid), 2)
+                self.assertEqual(
+                    lines,
+                    [
+                        _build_xml_verify_batch_request_body(
+                            custom_id="a-good|4",
+                            tag_tree=_render_tag_tree_from_root(root),
+                            model="gpt-5.4-mini",
+                            toc_context=_build_xml_verify_toc_context(root) if include_toc else None,
+                        )
+                    ],
+                )
+                self.assertEqual("XML tableOfContents numbering" in str(lines[0]["body"]["input"]), include_toc)
 
 
 if __name__ == "__main__":

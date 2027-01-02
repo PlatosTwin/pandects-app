@@ -5,6 +5,12 @@
 
 app = 'pandects-api'
 primary_region = 'iad'
+# Fly kills a machine 5 s after the stop signal unless told otherwise, and a
+# search can take longer. On SIGTERM, gunicorn takes no new requests and gives the
+# open ones 30 s (its graceful_timeout) to finish. These keys must stay above the
+# first [table], as in db/fly.toml.
+kill_signal = 'SIGTERM'
+kill_timeout = '40s'
 
 [build]
 

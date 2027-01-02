@@ -1,9 +1,8 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 import dagster as dg
 from dagster import AssetExecutionContext
 
 from etl.defs.resources import DBResource
-from etl.domain.gating import apply_gating
+from etl.utils.gating_sql import apply_gating
 from etl.utils.summary_data import refresh_summary_data
 
 

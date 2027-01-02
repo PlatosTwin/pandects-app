@@ -40,8 +40,7 @@ _TRAILING_SUFFIX_RE = re.compile(
     )
 )
 _CANONICAL_PUNCT_RE = re.compile(r"[^a-z0-9 ]+")
-_CANONICAL_SPACE_RE = re.compile(r"\s+")
-_DISPLAY_SPACE_RE = re.compile(r"\s+")
+_WHITESPACE_RE = re.compile(r"\s+")
 _CANONICAL_STOPWORDS = {
     "llp",
     "pc",
@@ -254,7 +253,10 @@ _PREFERRED_DISPLAY_BY_NORMALIZED = {
     "nishimura asahi gaikokuho kyodo jigyo": "Nishimura & Asahi",
     "nutter mclennen fish": "Nutter McClennen & Fish",
     "richards layton finger": "Richards, Layton & Finger",
+    "richards layton finger p a": "Richards, Layton & Finger",
+    "richards layton finger pa": "Richards, Layton & Finger",
     "rim n": "Rimon",
+    "robinson bradshaw hinson p a": "Robinson Bradshaw & Hinson",
     "robinson bradshaw hinson pa": "Robinson Bradshaw & Hinson",
     "scudder law firm p c l l o": "Scudder Law Firm",
     "sherman howard l l c": "Sherman & Howard",
@@ -264,8 +266,12 @@ _PREFERRED_DISPLAY_BY_NORMALIZED = {
     "venture law group a": "Venture Law Group",
     "watchell lipton rosen katz": "Wachtell, Lipton, Rosen & Katz",
     "walder wyss ag": "Walder Wyss",
+    "wikborg rein advokatfirma as": "Wikborg Rein",
+    "wikborg rein co": "Wikborg Rein",
     "williams mullen a": "Williams Mullen",
     "womble caryle sandridge rice": "Womble Carlyle Sandridge & Rice",
+    "johnston allison hord p a": "Johnston Allison & Hord",
+    "johnston allison hord pa": "Johnston Allison & Hord",
     "junhe law offices": "Jun He Law Offices",
     "keating muething klekamp": "Keating Muething & Klekamp PLL",
     "ledgewood law firm": "Ledgewood",
@@ -417,7 +423,7 @@ def _normalized_counsel_key(value: str) -> str:
     normalized = normalized.replace("&", " and ")
     normalized = _CANONICAL_PUNCT_RE.sub(" ", normalized)
     normalized = normalized.replace(" and ", " ")
-    normalized = _CANONICAL_SPACE_RE.sub(" ", normalized).strip()
+    normalized = _WHITESPACE_RE.sub(" ", normalized).strip()
     tokens = [
         token for token in normalized.split(" ") if token and token not in _CANONICAL_STOPWORDS
     ]
@@ -435,7 +441,7 @@ def _clean_display_candidate(raw_name: str) -> str:
             break
         cleaned = next_cleaned
     cleaned = re.sub(r"\s+and\s+", " & ", cleaned, flags=re.I)
-    cleaned = _DISPLAY_SPACE_RE.sub(" ", cleaned).strip()
+    cleaned = _WHITESPACE_RE.sub(" ", cleaned).strip()
     return cleaned
 
 

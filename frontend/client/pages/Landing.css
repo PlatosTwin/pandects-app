@@ -1,0 +1,355 @@
+.landing {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: hsl(var(--background));
+  font-size: 14px;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+}
+
+.landing .data-access {
+  min-height: 72px;
+  padding-block: 10px;
+}
+
+.landing a[href="#example"] {
+  /* Clears the card that the row above raises on hover. */
+  margin-top: 8px;
+  border: 0;
+  &:not(:hover, :focus-visible)::before { opacity: 1; background: hsl(var(--search-highlight) / .45); }
+}
+
+.landing-overview {
+  font-variant-numeric: tabular-nums;
+
+  h1 {
+    font-size: clamp(30px, 2.95vw, 42px);
+    line-height: 1.12;
+    font-weight: 560;
+    letter-spacing: -0.048em;
+  }
+  p {
+    margin-top: 13px;
+    min-height: 2lh;
+    font-size: clamp(16px, 1.74vw, 21px);
+    line-height: 1.48;
+    letter-spacing: -0.016em;
+    text-wrap: balance;
+    color: hsl(var(--muted-foreground));
+  }
+  .cutoff { color: hsl(var(--foreground)); font-weight: 500; white-space: nowrap; }
+  p a {
+    white-space: nowrap;
+    color: hsl(var(--foreground));
+    text-decoration: underline;
+    text-decoration-color: hsl(var(--muted-foreground) / .45);
+    text-underline-offset: .16em;
+    &:hover { text-decoration-color: currentColor; }
+  }
+}
+
+.landing-count {
+  position: relative;
+  display: block;
+  margin: 0 0 12px -0.04em;
+  color: hsl(var(--vermilion));
+  font-size: clamp(64px, 6.4vw, 92px);
+  font-weight: 540;
+  letter-spacing: -0.052em;
+  line-height: 0.97;
+
+  &:not(.loading-count)::after {
+    content: "";
+    position: absolute;
+    left: 0.04em;
+    bottom: -0.022em;
+    width: min(40px, 0.44em);
+    height: 2px;
+    border-radius: 1px;
+    background: currentColor;
+  }
+}
+
+.loading-count {
+  width: 2.9em;
+  height: 0.97em;
+  background: hsl(var(--muted));
+  border-radius: var(--radius);
+}
+
+.landing-placeholder {
+  display: inline-block;
+  height: .78em;
+  border-radius: 3px;
+  vertical-align: middle;
+  background: currentColor;
+  opacity: .15;
+}
+
+.date-range { width: 6.35em; }
+.dump-size { width: 9.3em; }
+
+.coverage-ruler {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  height: 44px;
+  max-width: 33em;
+  margin: clamp(8px, 1.2vw, 17px) 0 -9px;
+  font-size: clamp(12px, 1.24vw, 15px);
+  font-weight: 500;
+  user-select: none;
+  .landing-placeholder { width: 100%; height: 8px; }
+}
+
+.coverage-scale {
+  --knob: 20px;
+  flex: 1;
+  position: relative;
+  height: 100%;
+
+  input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    appearance: none;
+    opacity: 0;
+    cursor: grab;
+    touch-action: pan-y;
+  }
+  input::-webkit-slider-thumb { appearance: none; width: var(--knob); height: 34px; }
+  input::-moz-range-thumb { width: var(--knob); height: 34px; border: none; }
+  input:active { cursor: grabbing; }
+  &:has(:focus-visible) .coverage-grip { outline: 2px solid currentColor; outline-offset: 4px; }
+  &:hover .coverage-grip { scale: 1.12; }
+}
+
+.coverage-ticks {
+  position: absolute;
+  inset: 0 calc(var(--knob) / 2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  [data-later] {
+    width: 1.5px;
+    height: 8px;
+    background: hsl(var(--muted-foreground));
+    border-radius: 1px;
+    &:nth-child(5n + 1), &:nth-last-child(2) { height: 16px; background: currentColor; }
+  }
+  [data-later="true"] { opacity: .22; }
+}
+
+.coverage-grip {
+  position: absolute;
+  translate: -50% 0;
+  display: grid;
+  place-items: center;
+  width: var(--knob);
+  height: var(--knob);
+  border-radius: 50%;
+  background: hsl(var(--vermilion));
+  box-shadow: 0 0 0 3px hsl(var(--background)), var(--elevation-raised);
+  &::after {
+    content: "";
+    width: 5px;
+    height: 7px;
+    border-inline: 1.5px solid hsl(var(--background));
+  }
+}
+
+.landing-inventory {
+  --ice: #c9e1ff;
+  --highlight: #ff9971;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  padding-block: clamp(24px, 3vw, 38px);
+  color: white;
+  position: relative;
+  /* The chart's panda falls in front of the example below. */
+  z-index: 1;
+  margin-bottom: var(--feature-inset);
+  --band: #073675;
+
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 var(--feature-inset);
+    background: linear-gradient(145deg, #4383dc29, transparent 53%, #01173430), var(--band);
+    border-radius: var(--radius-feature);
+    box-shadow: var(--elevation-lifted);
+  }
+  font-variant-numeric: tabular-nums;
+
+  .split-pair { align-items: start; }
+  figcaption, .release-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 30px;
+    gap: 6px;
+  }
+  figcaption span, h2 {
+    font-size: 21px;
+    line-height: 1.3;
+    font-weight: 560;
+    letter-spacing: -0.035em;
+  }
+  a, button { color: var(--ice); }
+  figcaption a { color: inherit; }
+  a:hover, button:hover { color: white; text-decoration: underline; text-underline-offset: 4px; }
+  button { min-height: 44px; text-decoration: underline; }
+  :is(a, button):focus-visible { outline: 2px solid white; outline-offset: 3px; }
+  .landing-placeholder { color: var(--ice); }
+}
+
+@media not print {
+  .dark .landing-inventory { --band: #0c284e; --ice: #c1dafd; }
+}
+
+.filings {
+  display: grid;
+  gap: 12px;
+  output { color: var(--highlight); font-weight: 500; white-space: nowrap; }
+  .year-count { width: 4.5rem; height: 11px; }
+}
+
+.filing-bars {
+  position: relative;
+  display: flex;
+  align-items: end;
+  gap: clamp(2px, 0.36vw, 5px);
+  height: 161px;
+  border-bottom: 1px solid #ffffff52;
+
+  span { flex: 1; background: #7caeff; border-radius: 4px 4px 0 0; }
+  .landing-placeholder { height: 55%; background: var(--ice); }
+  [data-later="true"] { opacity: .25; }
+  [data-preview="true"] { opacity: 1; background: var(--ice); }
+  [data-selected="true"] {
+    position: relative;
+    background: var(--highlight);
+    &::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      translate: -50% 0;
+      top: -7px;
+      border-inline: 3px solid transparent;
+      border-top: 4px solid var(--highlight);
+    }
+  }
+  input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: ew-resize; touch-action: pan-y; appearance: none; }
+  /* Keep the range stops centered on the bars, even on narrow screens. */
+  input::-webkit-slider-thumb { appearance: none; width: calc(100% / var(--bar-count)); height: 100%; }
+  input::-moz-range-thumb { width: calc(100% / var(--bar-count)); height: 100%; border: none; }
+  &:has(:focus-visible) { outline: 2px solid currentColor; outline-offset: 5px; }
+}
+
+.filing-years {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--ice);
+  .landing-placeholder { width: 2.4em; height: 12px; }
+}
+
+@media (forced-colors: active) {
+  .coverage-grip, .coverage-ticks [data-later], .filing-bars span {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+  .coverage-grip, .filing-bars [data-selected="true"] { background: Highlight; }
+  .coverage-grip::after { border-color: HighlightText; }
+  .filing-bars [data-selected="true"]::before { border-top-color: Highlight; }
+}
+
+.release-heading {
+  margin-bottom: 12px;
+  a { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; font-size: 13px; font-weight: 500; }
+}
+
+.bulk-releases {
+  table { width: 100%; table-layout: fixed; text-align: right; border-collapse: collapse; }
+  .landing-placeholder { width: min(85%, 5em); }
+  td:nth-child(2) .landing-placeholder { width: 3.25em; }
+  th { font-weight: 500; }
+  th:first-child { text-align: left; }
+  thead { color: var(--ice); font-size: 12.5px; }
+  thead tr { height: 38px; }
+  tbody tr { position: relative; height: 49px; border-block: 1px solid #ffffff38; }
+  thead th:last-child { width: 28px; }
+  td a { vertical-align: middle; }
+  td a::after { position: absolute; inset: 0; content: ""; }
+  tr:has(a:hover) { background: #ffffff13; }
+  tr:has(a:focus-visible) { outline: 2px solid white; outline-offset: -2px; }
+  td a:focus-visible { outline: none; }
+}
+
+.landing-status {
+  display: grid;
+  place-items: center;
+  min-height: 185px;
+  text-align: center;
+  color: var(--ice);
+}
+.bulk-releases .landing-status { min-height: 186px; }
+
+@media (max-width: 970px) {
+  .bulk-releases table { font-size: 13px; }
+  .bulk-releases thead { font-size: 12px; }
+}
+
+/* The example is one more panel, with the same edges and gap as the band above. */
+.example, .example-loading {
+  position: relative;
+  isolation: isolate;
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 var(--feature-inset) var(--feature-inset);
+    background: var(--surface-light), var(--surface-mist);
+    border-radius: var(--radius-feature);
+    box-shadow: var(--elevation-lifted);
+  }
+}
+
+/* Holds the footer down until the example loads. */
+.example-loading { min-height: 1470px; }
+.example-failed { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding-block: 22px 24px; }
+
+@media (max-width: 820px) {
+  .landing-inventory .split-pair { gap: 18px; }
+  .landing-inventory figcaption span, .landing-inventory h2 { font-size: 17px; }
+  .filings output { font-size: 13px; }
+  .bulk-releases thead th:last-child { width: 20px; }
+}
+
+@media (max-width: 700px) {
+  .landing-overview h1 { font-size: clamp(26px, 6.85vw, 35px); }
+  .landing-count { font-size: clamp(58px, 14vw, 72px); margin-bottom: 7px; }
+  .landing-overview p { margin-top: 9px; font-size: 16px; }
+  .landing-inventory { padding-block: 22px 25px; }
+  .landing-inventory figcaption span, .landing-inventory h2 { font-size: 18px; }
+  .filings { gap: 9px; }
+  .filing-bars { height: 85px; }
+  .filings .landing-status { min-height: 106px; }
+  .release-heading { margin: 0; }
+  .release-heading a { min-height: 44px; }
+  .bulk-releases table { font-size: 14px; }
+  .bulk-releases thead tr { height: 34px; }
+  .bulk-releases tbody tr { height: 47px; }
+  .bulk-releases .landing-status { min-height: 176px; }
+}
+
+@media (max-width: 380px) {
+  .landing-inventory figcaption span, .landing-inventory h2 { font-size: 16px; }
+  .bulk-releases table { font-size: 13px; }
+}

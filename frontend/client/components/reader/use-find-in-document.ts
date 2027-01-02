@@ -1,167 +1,260 @@
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { RefObject } from "react";
-import { prefersReducedMotion } from "@/lib/scroll";
-import { FIND_CURRENT_ATTR, FIND_HIT_ATTR } from "@/components/reader/find-highlight";
+import { clearTop, readerViewport } from "@/lib/scroll";
+import { searchText } from "@/lib/normalized-matches";
+import {
+  FIND_CONTINUATION_ATTR,
+  FIND_CURRENT_ATTR,
+  FIND_HIT_ATTR,
+  findColorNames,
+  type FindColor,
+  type FindTerm,
+} from "@/components/reader/find-highlight";
 
 const DEBOUNCE_MS = 200;
+const HIT_MARGIN = 8;
+const FIRST_TERM: FindTerm = { id: 1, query: "", color: "Gold" };
 
 interface UseFindInDocumentOptions {
-  /** Element that contains the highlighted document. */
   containerRef: RefObject<HTMLElement | null>;
-  /** Raw input value. */
-  query: string;
   /** Viewport px covered by sticky chrome; hits are scrolled below it. */
   topOffset: number;
+  matchDockRef?: RefObject<HTMLElement | null>;
+  /** Floats over the text; a hit behind it is scrolled clear. */
+  panelRef?: RefObject<HTMLElement | null>;
   /** Identity of the rendered document; a change re-attaches the observer. */
   contentKey?: unknown;
-  /** Debounce delay; tests pass 0. */
+  /** False while the panel is closed: terms stay, but no match is current. */
+  enabled?: boolean;
   debounceMs?: number;
 }
 
-export interface FindInDocumentState {
-  /** Query the document is currently highlighted with (debounced, trimmed). */
-  appliedQuery: string;
-  /** True while typing has outpaced the applied query, or the highlight render is in flight. */
-  isPending: boolean;
-  /** Hits in the rendered document. */
-  count: number;
-  /** 0-based index of the current hit, or -1. */
-  currentIndex: number;
-  next: () => void;
-  previous: () => void;
+export type FindInDocumentState = ReturnType<typeof useFindInDocument>;
+
+function isDuplicate(term: FindTerm, terms: FindTerm[]) {
+  const query = searchText(term.query);
+  return !!query && terms.some((other) => other.id !== term.id && searchText(other.query) === query);
 }
 
-function scrollHitIntoView(element: HTMLElement, topOffset: number) {
+/** Returns false when the hit is in view already. */
+function scrollHitIntoView(element: HTMLElement, topOffset: number, bottomOffset: number, panel?: HTMLElement | null) {
   const rect = element.getBoundingClientRect();
-  const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
-  const visible = rect.top >= topOffset + 8 && rect.bottom <= viewportHeight - 8;
-  if (visible) return;
+  const { top, bottom } = readerViewport(clearTop(rect, topOffset, panel), bottomOffset);
+  const visible = rect.top >= top + HIT_MARGIN && rect.bottom <= bottom - HIT_MARGIN;
+  if (visible) return false;
   // Put the hit a third of the way down the area below the sticky chrome.
-  const target = window.scrollY + rect.top - topOffset - (viewportHeight - topOffset) / 3;
-  window.scrollTo({
-    top: Math.max(0, target),
-    behavior: prefersReducedMotion() ? "auto" : "smooth",
-  });
+  const target = window.scrollY + rect.top - top - Math.max(0, bottom - top) / 3;
+  // Jump, as browsers do. During a smooth scroll the next match can look
+  // visible on its way past, and a second Enter would leave it off screen.
+  window.scrollTo({ top: Math.max(0, target), behavior: "instant" });
+  return true;
 }
 
-function markCurrent(hits: HTMLElement[], index: number) {
-  hits.forEach((hit, hitIndex) => {
-    if (hitIndex === index) {
-      if (!hit.hasAttribute(FIND_CURRENT_ATTR)) hit.setAttribute(FIND_CURRENT_ATTR, "");
-    } else if (hit.hasAttribute(FIND_CURRENT_ATTR)) {
-      hit.removeAttribute(FIND_CURRENT_ATTR);
-    }
-  });
-}
-
-/**
- * Browser-style find over the reader's rendered text. The renderer wraps hits
- * in `<mark data-find-hit>`; this hook debounces the query, counts the marks
- * whenever the rendered document changes, tracks the current hit
- * (`data-find-current`) and scrolls to it on `next` / `previous`.
- */
+/** The input edits one term. The other terms stay highlighted while typing. */
 export function useFindInDocument({
   containerRef,
-  query,
   topOffset,
+  matchDockRef,
+  panelRef,
   contentKey,
+  enabled = true,
   debounceMs = DEBOUNCE_MS,
-}: UseFindInDocumentOptions): FindInDocumentState {
-  const trimmed = query.trim();
-  const [debouncedQuery, setDebouncedQuery] = useState("");
+}: UseFindInDocumentOptions) {
+  const [terms, setTerms] = useState([FIRST_TERM]);
+  const [activeId, setActiveId] = useState(FIRST_TERM.id);
+  const [settled, setSettled] = useState(terms);
   const [isRendering, startTransition] = useTransition();
-  // The tally records which query it counted, so a count from the previous query
-  // is never shown as the new one's result.
-  const [tally, setTally] = useState({ query: "", count: 0, index: -1 });
-  const indexRef = useRef(-1);
-  const pickInitialRef = useRef(false);
+  const nextId = useRef(FIRST_TERM.id + 1);
+  // Opening the panel leaves the page where it is, so the first step goes to the
+  // current match if that is out of view. Typing or choosing a term in the open
+  // panel scrolls as usual.
+  const unseen = useRef(false);
+  const activeTerm = terms.find((term) => term.id === activeId)!;
+  const duplicate = isDuplicate(activeTerm, terms);
+  const canAdd = !!activeTerm.query.trim() && !duplicate;
+
+  const commit = useCallback((updated: FindTerm[], selected: number) => {
+    setActiveId(selected);
+    setTerms(updated);
+    setSettled(updated);
+  }, []);
+  const reset = useCallback(() => commit([FIRST_TERM], FIRST_TERM.id), [commit]);
+
+  const updateTerm = (patch: Partial<Pick<FindTerm, "query" | "color">>) => {
+    const updated = terms.map((term) => term.id === activeId ? { ...term, ...patch } : term);
+    if (patch.query?.trim()) setTerms(updated);
+    else commit(updated, activeId);
+  };
+
+  const addTerm = () => {
+    if (!canAdd) return;
+    const color = findColorNames.find((color) => !terms.some((term) => term.color === color))
+      ?? findColorNames[terms.length % findColorNames.length];
+    const id = nextId.current++;
+    unseen.current = false;
+    commit([...terms, { id, query: "", color }], id);
+  };
+
+  const selectTerm = (id: number) => {
+    if (id === activeId) return;
+    if (enabled) unseen.current = false;
+    // Discard an unfinished or duplicate draft when returning to another term.
+    commit(canAdd ? terms : terms.filter((term) => term.id !== activeId), id);
+  };
+
+  /** Drop an empty or duplicate draft. An edit still in the debounce lands by itself. */
+  const settle = () => {
+    if (canAdd) return;
+    const finished = terms.filter((term) => term.id !== activeId);
+    if (!finished.length) return reset();
+    commit(finished, finished.at(-1)!.id);
+  };
+
+  const removeTerm = (id: number) => {
+    const remaining = terms.filter((term) => term.id !== id);
+    if (!remaining.length) return reset();
+    const neighbor = remaining[terms.findIndex((term) => term.id === id)] ?? remaining.at(-1)!;
+    commit(remaining, id === activeId ? neighbor.id : activeId);
+  };
+
+  // Apply typed changes in a transition. Adding, switching, recoloring and
+  // clearing commit immediately, including any edits still in the debounce.
+  useEffect(() => {
+    if (terms === settled) return;
+    const timer = window.setTimeout(() => startTransition(() => setSettled(terms)), debounceMs);
+    return () => window.clearTimeout(timer);
+  }, [terms, settled, debounceMs]);
+
+  const appliedTerms = useMemo(() => {
+    const selected = settled.find((term) => term.id === activeId)!;
+    const others = settled.filter((term) => term.id !== activeId);
+    return selected.query.trim() && !isDuplicate(selected, settled) ? [selected, ...others] : others;
+  }, [activeId, settled]);
+
+  const applied = appliedTerms[0]?.id === activeId ? appliedTerms[0] : undefined;
+  const key = applied ? applied.id + ":" + searchText(applied.query) : "";
+  const [tally, setTally] = useState({ key: "", count: 0, index: -1 });
+  const current = useRef<HTMLElement[]>([]);
   const topOffsetRef = useRef(topOffset);
+  const cursor = useRef({ key: "", index: -1 });
+  const wasEnabled = useRef(enabled);
 
   useEffect(() => {
     topOffsetRef.current = topOffset;
   }, [topOffset]);
 
-  // A cleared query applies immediately; a typed one after the debounce, in a
-  // transition so the input stays responsive while a long document re-renders.
-  const appliedQuery = trimmed ? debouncedQuery : "";
-
-  useEffect(() => {
-    if (!trimmed) return;
-    const apply = () =>
-      startTransition(() => {
-        pickInitialRef.current = true;
-        setDebouncedQuery(trimmed);
-      });
-    const timer = window.setTimeout(apply, Math.max(0, debounceMs));
-    return () => window.clearTimeout(timer);
-  }, [trimmed, debounceMs]);
-
-  const getHits = useCallback((): HTMLElement[] => {
+  const getHits = useCallback((): HTMLElement[][] => {
     const container = containerRef.current;
-    if (!container || !appliedQuery) return [];
-    return Array.from(container.querySelectorAll<HTMLElement>(`mark[${FIND_HIT_ATTR}]`));
-  }, [appliedQuery, containerRef]);
-
-  const sync = useCallback(() => {
-    const hits = getHits();
-    let index = indexRef.current;
-    if (hits.length === 0) {
-      index = -1;
-    } else if (pickInitialRef.current) {
-      pickInitialRef.current = false;
-      // Like a browser: start from the first hit below the sticky chrome.
-      const firstVisible = hits.findIndex(
-        (hit) => hit.getBoundingClientRect().top >= topOffsetRef.current,
-      );
-      index = firstVisible === -1 ? 0 : firstVisible;
-      scrollHitIntoView(hits[index], topOffsetRef.current);
-    } else if (index < 0 || index >= hits.length) {
-      index = 0;
+    if (!container || !applied) return [];
+    const selector = `mark[${FIND_HIT_ATTR}="${applied.id}"]`;
+    const hits: HTMLElement[][] = [];
+    for (const mark of container.querySelectorAll<HTMLElement>(selector)) {
+      const previous = hits.at(-1);
+      if (previous && mark.hasAttribute(FIND_CONTINUATION_ATTR)) previous.push(mark);
+      else hits.push([mark]);
     }
-    indexRef.current = index;
-    setTally({ query: appliedQuery, count: hits.length, index });
-    markCurrent(hits, index);
-  }, [appliedQuery, getHits]);
+    return hits;
+  }, [applied, containerRef]);
 
-  // The renderer re-renders marks on a new query, collapse toggles or the
-  // body-only view; recount from the DOM whenever its nodes change.
+  const unmark = useCallback(() => {
+    for (const mark of current.current) mark.removeAttribute(FIND_CURRENT_ATTR);
+    current.current = [];
+  }, []);
+
+  const reveal = useCallback((hit: HTMLElement) => scrollHitIntoView(
+    hit, topOffsetRef.current, matchDockRef?.current?.offsetHeight ?? 0, panelRef?.current,
+  ), [matchDockRef, panelRef]);
+
+  const moveTo = useCallback((hits: HTMLElement[][], index: number, scroll: boolean) => {
+    const fragments = hits[index] ?? [];
+    const hit = fragments[0];
+    unmark();
+    for (const mark of fragments) mark.setAttribute(FIND_CURRENT_ATTR, "");
+    current.current = fragments;
+    cursor.current = { key, index };
+    setTally((old) =>
+      old.key === key && old.count === hits.length && old.index === index
+        ? old
+        : { key, count: hits.length, index },
+    );
+    if (scroll && hit) reveal(hit);
+  }, [key, reveal, unmark]);
+
+  // Count the selected term in the rendered document. Observe expansion,
+  // body-only view changes and term changes that reuse existing mark nodes.
   useEffect(() => {
+    // Sections fold again while the panel is closed. Keep the position, since
+    // the count would drop with the matches inside them.
+    if (!enabled) {
+      if (wasEnabled.current) unseen.current = true;
+      wasEnabled.current = false;
+      return unmark();
+    }
+    wasEnabled.current = true;
     const container = containerRef.current;
-    if (!container) return;
-    const observer = new MutationObserver(() => sync());
-    observer.observe(container, { childList: true, subtree: true, characterData: true });
-    // Marks committed together with this effect predate the observer.
-    const timer = window.setTimeout(sync, 0);
-    return () => {
-      observer.disconnect();
-      window.clearTimeout(timer);
-    };
-  }, [containerRef, contentKey, sync]);
-
-  const step = useCallback(
-    (delta: 1 | -1) => {
+    if (!container || !key) {
+      moveTo([], -1, false);
+      return;
+    }
+    const sync = () => {
       const hits = getHits();
-      if (hits.length === 0) return;
-      const current = indexRef.current;
-      const base = current < 0 ? (delta === 1 ? -1 : 0) : current;
-      const nextIndex = (base + delta + hits.length) % hits.length;
-      indexRef.current = nextIndex;
-      setTally((prev) => ({ ...prev, index: nextIndex }));
-      markCurrent(hits, nextIndex);
-      scrollHitIntoView(hits[nextIndex], topOffsetRef.current);
-    },
-    [getHits],
-  );
+      const initial = key !== cursor.current.key || cursor.current.index < 0;
+      let index = cursor.current.index;
+      if (!hits.length) index = -1;
+      else if (initial) {
+        // Start from the first match in view. One behind the panel would scroll
+        // the text back, a little further with each letter typed.
+        index = Math.max(0, hits.findIndex(([hit]) => {
+          const rect = hit.getBoundingClientRect();
+          const { top } = readerViewport(clearTop(rect, topOffsetRef.current, panelRef?.current), 0);
+          return rect.top >= top + HIT_MARGIN;
+        }));
+      } else if (index >= hits.length) index = 0;
+      moveTo(hits, index, initial && !unseen.current);
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(container, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributeFilter: [FIND_HIT_ATTR, FIND_CONTINUATION_ATTR],
+    });
+    sync();
+    return () => observer.disconnect();
+  }, [containerRef, contentKey, enabled, getHits, key, moveTo, panelRef, unmark]);
 
-  const next = useCallback(() => step(1), [step]);
-  const previous = useCallback(() => step(-1), [step]);
+  const isPending = !enabled || terms !== settled || isRendering || tally.key !== key;
+  const step = (delta: 1 | -1) => {
+    if (isPending) return;
+    const hits = getHits();
+    if (!hits.length) return;
+    const current = hits[cursor.current.index]?.[0];
+    const first = unseen.current;
+    unseen.current = false;
+    if (first && delta === 1 && current && reveal(current)) return;
+    moveTo(hits, (cursor.current.index + delta + hits.length) % hits.length, true);
+  };
 
   return {
-    appliedQuery,
-    isPending: trimmed !== appliedQuery || isRendering || tally.query !== appliedQuery,
-    count: appliedQuery && tally.query === appliedQuery ? tally.count : 0,
-    currentIndex: appliedQuery && tally.query === appliedQuery ? tally.index : -1,
-    next,
-    previous,
+    terms,
+    activeTerm,
+    appliedTerms,
+    duplicate,
+    canAdd,
+    isPending,
+    count: isPending ? 0 : tally.count,
+    currentIndex: isPending ? -1 : tally.index,
+    addTerm,
+    selectTerm,
+    removeTerm,
+    settle,
+    reset,
+    setQuery: (query: string) => {
+      unseen.current = false;
+      updateTerm({ query });
+    },
+    setColor: (color: FindColor) => updateTerm({ color }),
+    next: () => step(1),
+    previous: () => step(-1),
   };
 }

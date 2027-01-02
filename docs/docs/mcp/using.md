@@ -1,69 +1,48 @@
 ---
 id: using
-title: Using MCP
-description: Understand what The Pandects MCP can do and how to work with it effectively in your client.
+title: Research M&A agreements with Pandects MCP
+sidebar_label: Using MCP
+description: Search SEC-filed M&A agreements, compare contract language, and cite the original filings from Claude, ChatGPT, or Codex.
 sidebar_position: 1
 ---
 
-# Using MCP
+# Research M&A agreements with Pandects MCP
 
-The Pandects MCP is available at `https://api.pandects.org/mcp`.
+Ask your AI client to find a deal, compare clauses, or check a filing. The Pandects Model Context Protocol (MCP) server gives it access to agreement text, deal terms, and counsel data.
 
-Use it inside MCP clients such as Codex, Claude Code, Claude, or ChatGPT to work with merger agreements in plain language.
+[Connect Claude, ChatGPT, Claude Code, or Codex](./setup.md) to start.
 
-You can ask your client to find agreements, compare clause language, inspect specific sections, pull tax-related provisions, and use Pandects reference data while you work.
+## Your first query
 
-## How to Think About MCP
+> Use Pandects to find three different agreements filed in 2024 with the exact phrase “reasonable best efforts.” For each, give me the target, acquirer, section heading, a short excerpt, and a link to the SEC exhibit.
 
-The Pandects MCP is designed for humans using LLM clients. That means:
+Check that the three links point to different agreements. A single filing can contain the phrase in several sections. Open the exhibit to see what the party agreed to do and which exceptions apply.
 
-- You ask for the research task in normal language
-- The client decides which Pandects tools to call
-- You review the result, refine the request, and keep going
-- You should not need to manually fetch tokens, API keys, or document IDs from the website just to make the MCP work
+For a worked comparison, see how [Model N and Everbridge worded their ordinary course covenants](./examples/research-examples.mdx).
 
-## What MCP Is Good For
+## Example prompts
 
-The Pandects MCP is most useful when you want your client to:
+### Find a specific filing
 
-- Find the right agreement when you know a company name but not the document you need
-- Search section text for a literal phrase or word prefix, optionally combined with deal and clause-taxonomy filters
-- Compare clause language across many agreements
-- Open one section or one agreement for closer reading
-- Pull tax-related language from an agreement
-- Use Pandects taxonomy, counsel, industry, and summary data while researching
+> Find the Everbridge merger agreement filed in March 2024. Link to the SEC exhibit and show me the section that governs operations before closing.
 
-## Example Prompts
+### Compare clauses
 
-The Pandects MCP server allows you to interact with Pandects APIs using natural language.
+> Find five public-target agreements filed in 2024 that mention a “superior proposal.” Quote the notice period in each, include the section number, a link to the section on Pandects, and the SEC link, and flag any you cannot verify.
 
-Examples:
+### Check a count
 
-- “Find the merger agreement for Target A and show me the termination and fiduciary-out sections.”
-- “Compare change-of-recommendation language across 2023 public-target deals.”
-- “Find sections containing the phrase ‘reasonable best efforts’ in 2024 deals.”
-- “Search for `sandbag*` language in representations and warranties, and count both matching sections and distinct agreements.”
-- “Find agreements where Skadden represented the acquirer.”
-- “Pull the tax clauses from this agreement and summarize who bears transfer taxes.”
-- “Show me the section text for this section UUID and explain how it fits into the agreement.”
-- “What clause taxonomy categories should I use for fiduciary-out and no-shop searches?”
-- “Give me the valid Pandects filter values for target counsel and target industry.”
+> Search for `sandbag*` in filings from 2020 onward. Include sections without taxonomy labels. Report matching sections and distinct agreements separately. Tell me which pages you checked and whether either count is an estimate.
 
-## What Your Client Can Reach Through MCP
+### Trace a tax provision
 
-Behind those prompts, the Pandects MCP gives your client access to:
+> For the agreement we just opened, find the transfer tax provisions. Link each extract to its source section and flag any gaps in extraction.
 
-- Agreement search and retrieval
-- Section search and section-level inspection
-- Tax clause extraction results
-- Filter catalogs for companies, counsel, and industries
-- Clause taxonomy and tax-clause taxonomy
-- Counsel and NAICS reference data
-- High-level corpus summaries and trend data
-- A feedback channel (`submit_feedback`) — your client can report bugs, friction, missing capabilities, and things that worked well straight to the maintainer, and is encouraged to do so during and at the end of a session
+## Check the evidence
 
-You generally should not need to think about exact tool names or tool order unless you are debugging or building a more structured workflow on top of the MCP.
+- Ask for filing dates, section headings, and SEC links so you can reproduce the result.
+- To read a clause in context, ask for a link to the section on Pandects. It [opens the agreement at that section](./technical-details.md#link-to-pandects-or-the-sec).
+- For wording, request a phrase search. For a concept, ask for the relevant taxonomy labels and a separate text search. Only some agreements have labels.
+- For a count, record the filters and the date. [Corpus counts](./technical-details.md#corpus-counts) explains what each total measures.
 
-## Next Step
-
-To connect Pandects in a supported client, continue to [Setup](./setup). If you want the technical tool surface, see [Technical Details](./technical-details).
+Use the [tool reference](./technical-details.md) to build a repeatable query, the [REST API](../guides/getting-started.md) to run a script, or a [bulk download](https://pandects.org/bulk-data) to analyze a complete release.

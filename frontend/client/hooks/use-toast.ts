@@ -1,15 +1,14 @@
 import * as React from "react";
 
-import type { ToastActionElement, ToastProps } from "@/components/ui/toast";
+import type { ToastProps } from "@/components/ui/toast";
 
-const TOAST_LIMIT = 1;
 const TOAST_REMOVE_DELAY = 1000000;
 
 type ToasterToast = ToastProps & {
   id: string;
   title?: React.ReactNode;
   description?: React.ReactNode;
-  action?: ToastActionElement;
+  action?: React.ReactElement;
 };
 
 let count = 0;
@@ -21,7 +20,6 @@ function genId() {
 
 type ActionType = {
   ADD_TOAST: "ADD_TOAST";
-  UPDATE_TOAST: "UPDATE_TOAST";
   DISMISS_TOAST: "DISMISS_TOAST";
   REMOVE_TOAST: "REMOVE_TOAST";
 };
@@ -30,10 +28,6 @@ type Action =
   | {
       type: ActionType["ADD_TOAST"];
       toast: ToasterToast;
-    }
-  | {
-      type: ActionType["UPDATE_TOAST"];
-      toast: Partial<ToasterToast>;
     }
   | {
       type: ActionType["DISMISS_TOAST"];
@@ -71,15 +65,8 @@ export const reducer = (state: State, action: Action): State => {
     case "ADD_TOAST":
       return {
         ...state,
-        toasts: [action.toast, ...state.toasts].slice(0, TOAST_LIMIT),
-      };
-
-    case "UPDATE_TOAST":
-      return {
-        ...state,
-        toasts: state.toasts.map((t) =>
-          t.id === action.toast.id ? { ...t, ...action.toast } : t,
-        ),
+        // One message at a time. One with an action stays until the person closes it.
+        toasts: [action.toast, ...state.toasts.filter((t) => t.action && t.open)],
       };
 
     case "DISMISS_TOAST": {
@@ -121,15 +108,13 @@ export const reducer = (state: State, action: Action): State => {
   }
 };
 
-const listeners: Array<(state: State) => void> = [];
+const listeners = new Set<() => void>();
 
 let memoryState: State = { toasts: [] };
 
 function dispatch(action: Action) {
   memoryState = reducer(memoryState, action);
-  listeners.forEach((listener) => {
-    listener(memoryState);
-  });
+  listeners.forEach((listener) => listener());
 }
 
 type Toast = Omit<ToasterToast, "id">;
@@ -137,11 +122,6 @@ type Toast = Omit<ToasterToast, "id">;
 function toast({ ...props }: Toast) {
   const id = genId();
 
-  const update = (props: ToasterToast) =>
-    dispatch({
-      type: "UPDATE_TOAST",
-      toast: { ...props, id },
-    });
   const dismiss = () => dispatch({ type: "DISMISS_TOAST", toastId: id });
 
   dispatch({
@@ -159,22 +139,19 @@ function toast({ ...props }: Toast) {
   return {
     id: id,
     dismiss,
-    update,
   };
 }
 
-function useToast() {
-  const [state, setState] = React.useState<State>(memoryState);
+const getState = () => memoryState;
 
-  React.useEffect(() => {
-    listeners.push(setState);
-    return () => {
-      const index = listeners.indexOf(setState);
-      if (index > -1) {
-        listeners.splice(index, 1);
-      }
-    };
-  }, [state]);
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+function useToast() {
+  // Reads the messages again after a hidden page, which does not listen, returns.
+  const state = React.useSyncExternalStore(subscribe, getState, getState);
 
   return {
     ...state,

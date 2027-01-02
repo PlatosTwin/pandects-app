@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** The default fallback must render with or without a router above it. */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { lazy, Suspense } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -21,11 +22,50 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   window.removeEventListener("error", swallow);
   vi.restoreAllMocks();
 });
 
 describe("ErrorBoundary default fallback", () => {
+  it("reloads only on request after Vite reports a failed lazy import", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("window", Object.create(window, { location: { value: { reload } } }));
+    const error = new TypeError("Import failed");
+    const Page = lazy(async () => {
+      const event = Object.assign(new Event("vite:preloadError", { cancelable: true }), {
+        payload: error,
+      });
+      window.dispatchEvent(event);
+      throw error;
+    });
+    render(
+      <ErrorBoundary>
+        <Suspense fallback={null}><Page /></Suspense>
+      </ErrorBoundary>,
+    );
+    const reloadButton = await screen.findByRole("button", { name: "Reload page" });
+    expect(screen.queryByText("Try again")).toBeNull();
+    expect(reload).not.toHaveBeenCalled();
+    fireEvent.click(reloadButton);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries ordinary render errors in place even after an unrelated import failed", () => {
+    window.dispatchEvent(Object.assign(new Event("vite:preloadError"), {
+      payload: new TypeError("Import failed"),
+    }));
+    let ready = false;
+    function Page() {
+      if (!ready) throw new TypeError("Import failed");
+      return <p>Recovered</p>;
+    }
+    render(<ErrorBoundary><Page /></ErrorBoundary>);
+    ready = true;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.getByText("Recovered")).toBeTruthy();
+  });
+
   it("renders with no router (the app-root boundary sits outside <BrowserRouter>)", () => {
     render(
       <ErrorBoundary scope="app-root">

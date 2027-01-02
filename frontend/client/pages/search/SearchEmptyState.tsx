@@ -1,9 +1,11 @@
 import { Link } from "react-router-dom";
-import { History, Search as SearchIcon } from "lucide-react";
+import { ArrowRight, History } from "lucide-react";
+import { indexClauseTypeLabels } from "@/lib/clause-type-index";
 import type { ClauseTypeTree } from "@/lib/clause-types";
+import { returnFocusToSection } from "@/lib/restore-focus";
 import { buildSearchStateParams, createEmptySearchFilters } from "@/lib/url-params";
 import type { SearchMode, SearchQueryFilters } from "@shared/search";
-import { findClauseTypeIds, MODE_NOUNS, type RecentSearch } from "./search-ui";
+import { MODE_NOUNS, type RecentSearch } from "./search-ui";
 
 export interface StarterQuery {
   key: string;
@@ -27,8 +29,7 @@ interface StarterSpec {
   label: string;
   hint: string;
   mode: SearchMode;
-  /** Clause type found by label in the loaded taxonomy (never a hardcoded id). */
-  clauseLabel?: RegExp;
+  clauseId?: string;
   patch?: Partial<SearchQueryFilters>;
 }
 
@@ -45,14 +46,14 @@ const SECTION_STARTERS: StarterSpec[] = [
     label: "MAE closing condition",
     hint: "Clause type",
     mode: "sections",
-    clauseLabel: /material adverse effect/i,
+    clauseId: "ma.condition.no_mae",
   },
   {
     key: "termination-fee",
-    label: "Termination fee",
+    label: "Target termination fee",
     hint: "Clause type",
     mode: "sections",
-    clauseLabel: /termination fee/i,
+    clauseId: "ma.termination.fee.target",
   },
   {
     key: "reverse-termination-fee",
@@ -66,7 +67,7 @@ const SECTION_STARTERS: StarterSpec[] = [
     label: "Specific performance",
     hint: "Clause type",
     mode: "sections",
-    clauseLabel: /specific performance/i,
+    clauseId: "ma.specific_performance",
   },
   {
     key: "deals-2025",
@@ -77,18 +78,14 @@ const SECTION_STARTERS: StarterSpec[] = [
   },
 ];
 
-const TAX_STARTERS: StarterSpec[] = [
-  { key: "tax-338", label: "Section 338 elections", hint: "Tax clause type", mode: "tax", clauseLabel: /section 338/i },
-  {
-    key: "tax-ppa",
-    label: "Purchase price allocation",
-    hint: "Tax clause type",
-    mode: "tax",
-    clauseLabel: /^purchase price allocation$/i,
-  },
-  { key: "tax-indemnity", label: "Tax indemnity", hint: "Tax clause type", mode: "tax", clauseLabel: /tax indemnity obligation/i },
-  { key: "tax-straddle", label: "Straddle periods", hint: "Tax clause type", mode: "tax", clauseLabel: /straddle period/i },
-  { key: "tax-transfer", label: "Transfer taxes", hint: "Tax clause type", mode: "tax", clauseLabel: /transfer tax/i },
+// Tax groups can share a label with one of their children. A group ID includes
+// clauses assigned to the group itself as well as every child.
+const TAX_STARTERS = [
+  { id: "tax.election.338h10", label: "Sections 338, 336, and similar elections" },
+  { id: "tax.nav.deal.allocation", label: "Purchase price allocation" },
+  { id: "tax.indemnity.obligation", label: "Tax indemnity obligation" },
+  { id: "tax.nav.indemnity.straddle", label: "Straddle period allocation" },
+  { id: "tax.nav.transfer_withholding.transfer", label: "Transfer taxes" },
 ];
 
 /** Starter queries for the mode; ones whose clause type isn't in the taxonomy are left out. */
@@ -97,14 +94,18 @@ export function buildStarterQueries(
   sectionTree: ClauseTypeTree,
   taxTree: ClauseTypeTree,
 ): StarterQuery[] {
-  const specs = mode === "tax" ? TAX_STARTERS : SECTION_STARTERS;
-  const tree = mode === "tax" ? taxTree : sectionTree;
-  return specs.flatMap((spec) => {
+  if (mode === "tax") {
+    const labels = indexClauseTypeLabels(taxTree);
+    return TAX_STARTERS.filter(({ id }) => labels[id]).map(({ id, label }) => ({
+      key: id, label, hint: "Tax clause type", href: hrefFor("tax", { clauseType: [id] }),
+    }));
+  }
+  const labels = indexClauseTypeLabels(sectionTree);
+  return SECTION_STARTERS.flatMap((spec) => {
     let patch = spec.patch ?? {};
-    if (spec.clauseLabel) {
-      const [id] = findClauseTypeIds(tree, spec.clauseLabel);
-      if (!id) return [];
-      patch = { ...patch, clauseType: [id] };
+    if (spec.clauseId) {
+      if (!labels[spec.clauseId]) return [];
+      patch = { ...patch, clauseType: [spec.clauseId] };
     }
     return [{ key: spec.key, label: spec.label, hint: spec.hint, href: hrefFor(spec.mode, patch) }];
   });
@@ -122,12 +123,12 @@ export function SearchEmptyState({
   isLoadingStarters: boolean;
 }) {
   return (
-    <div className="space-y-8 py-2">
+    <div ref={returnFocusToSection} className="space-y-8 py-2 sm:py-5">
       <div>
-        <h2 className="text-lg font-semibold text-foreground">
+        <h2 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
           {mode === "tax" ? "Find tax clause precedents" : "Find clauses across agreements"}
         </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-2 text-sm text-muted-foreground sm:text-base">
           Pick a {mode === "tax" ? "tax clause type" : "clause type"}
           {mode === "tax" ? "" : ", type a keyword,"} or set a filter. Results update as you go.
         </p>
@@ -140,18 +141,18 @@ export function SearchEmptyState({
         {isLoadingStarters && starters.length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">Loading clause types…</p>
         ) : (
-          <ul className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="mt-3 grid gap-x-8 rounded-xl bg-card px-4 shadow-raised sm:grid-cols-2">
             {starters.map((starter) => (
-              <li key={starter.key}>
+              <li key={starter.key} className="border-t first:border-t-0 sm:nth-2:border-t-0">
                 <Link
                   to={starter.href}
-                  className="flex h-full items-start gap-3 rounded-lg border border-border bg-card shadow-raised px-3 py-2.5 surface-interactive hover:border-primary/40 hover:bg-accent/40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                  className="group -mx-2 flex h-full items-center justify-between gap-3 rounded-lg px-2 py-4 text-foreground transition-colors hover:bg-muted/60 hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <SearchIcon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                   <span className="min-w-0">
-                    <span className="block text-sm font-medium text-foreground">{starter.label}</span>
-                    <span className="block text-xs text-muted-foreground">{starter.hint}</span>
+                    <span className="block text-base font-medium tracking-tight">{starter.label}</span>
+                    <span className="mt-0.5 block text-sm text-muted-foreground">{starter.hint}</span>
                   </span>
+                  <ArrowRight className="mr-1 h-4 w-4 shrink-0 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" aria-hidden="true" />
                 </Link>
               </li>
             ))}
@@ -164,12 +165,12 @@ export function SearchEmptyState({
           <h3 id="recent-searches-heading" className="text-sm font-semibold text-foreground">
             Recent searches
           </h3>
-          <ul className="mt-2 divide-y divide-border rounded-lg border border-border bg-card shadow-raised">
+          <ul className="mt-3 divide-y divide-border rounded-xl bg-card px-4 shadow-raised">
             {recent.map((entry) => (
               <li key={entry.search}>
                 <Link
                   to={`/search?${entry.search}`}
-                  className="flex items-center gap-3 px-3 py-2.5 text-sm text-foreground hover:bg-accent/40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-3 text-sm text-foreground hover:bg-muted/60 hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   <History className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                   <span className="min-w-0 truncate">{entry.label}</span>

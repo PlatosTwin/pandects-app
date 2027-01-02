@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from marshmallow import Schema, fields, validate
 
+from backend.schemas.errors import ErrorSchema
 from backend.schemas.favorites import (
     ITEM_TYPES,
     TAG_COLORS,
@@ -107,7 +108,10 @@ class FavoriteProjectDeleteResponseSchema(Schema):
 
 # ── Favorites ─────────────────────────────────────────────────────────────
 class FavoritesListQuerySchema(Schema):
-    item_type = fields.Str(metadata={"description": "`section`, `agreement`, or `tax_clause`."})
+    item_type = fields.Str(validate=validate.OneOf(ITEM_TYPES))
+    excerpt_agreement_uuid = fields.Str(
+        metadata={"description": "Restrict item_type=excerpt to one agreement."}
+    )
     project_id = fields.Str()
     tag_ids = fields.Str(metadata={"description": "Comma-separated tag ids."})
 
@@ -190,6 +194,12 @@ class FavoriteCreateResponseSchema(Schema):
 
 class FavoriteResponseSchema(Schema):
     favorite = fields.Nested(FavoriteSchema, required=True)
+
+
+class FavoriteNoteConflictSchema(ErrorSchema):
+    favorite = fields.Nested(
+        FavoriteSchema, required=True, metadata={"description": "The favorite as it is saved now."}
+    )
 
 
 class FavoritesBulkMoveResponseSchema(Schema):
@@ -341,6 +351,7 @@ FAVORITES_OPERATIONS: tuple[UiOperation, ...] = (
         summary="Update a favorite's note or project",
         response=FavoriteResponseSchema,
         request_body=FavoriteUpdateSchema,
+        extra_responses={409: ("The saved note is not `base_note`", FavoriteNoteConflictSchema)},
     ),
     UiOperation(
         path="/v1/me/favorites/{favorite_id}",

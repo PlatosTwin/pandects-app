@@ -1,0 +1,18 @@
+# Pandects
+
+> Pandects is a free database of merger and acquisition agreements filed as SEC EDGAR exhibits since 2000. It connects full text and individual sections with deal terms, parties, and counsel.
+
+## Coverage and interpretation
+
+- [Agreement index](https://pandects.org/agreement-index) gives coverage by SEC filing year. Announcement and closing dates can differ. Private transactions without public filings may be missing.
+- [M&A trends](https://pandects.org/trends-analyses) show annual agreement counts for public and private targets. [Counsel rankings](https://pandects.org/leaderboards) rank firms by agreement count or reported value for buyers and targets separately. Multiple agreements can represent the same deal.
+- [Sources and methods](https://pandects.org/sources-methods) describes selection and processing. [Clause labels](https://pandects.org/taxonomy) cover part of the database. Verify wording against the original exhibit.
+- [How to cite Pandects](https://pandects.org/about#cite-pandects) and [licensing](https://pandects.org/license) explain attribution and reuse.
+
+## Data access
+
+- [Connect via MCP](https://docs.pandects.org/docs/mcp/setup) to use Pandects from a research assistant. The server requires browser sign-in.
+- [REST API](https://docs.pandects.org/docs/guides/getting-started) returns JSON. See the [OpenAPI specification](https://docs.pandects.org/openapi.yaml) for filters and response fields.
+- [Bulk downloads](https://pandects.org/bulk-data) provide compressed MariaDB SQL dumps. Record the dated filename and SHA-256 checksum from the [release manifest](https://bulk.pandects.org/dumps/latest.json) for reproducibility.
+- [Sample CSV](https://pandects.org/sample/pandects-agreements-2026-12-26.csv) contains 18 metadata fields for 60 agreements from the December 26, 2026 release. It takes the first ten by UUID for each of six filing years (2000, 2005, 2010, 2015, 2020, 2025). Blank values are missing. Use this subset for testing imports. The selection is not representative.
+- [Documentation index](https://docs.pandects.org/llms.txt) links to each guide and endpoint in Markdown. [Complete reference](https://docs.pandects.org/llms-full.txt) combines them in one file.

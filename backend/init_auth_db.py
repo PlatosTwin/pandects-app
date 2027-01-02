@@ -23,34 +23,11 @@ from sqlalchemy.engine.url import make_url  # noqa: E402
 
 from backend.core.config import auth_database_uri_or_default  # noqa: E402
 
-EXPECTED_TABLES = {
-    "auth_users",
-    "auth_sessions",
-    "auth_password_reset_tokens",
-    "auth_external_subjects",
-    "auth_signon_events",
-    "legal_acceptances",
-    "api_keys",
-    "api_usage_daily",
-    "api_usage_hourly",
-    "api_request_events",
-    "api_usage_daily_ips",
-    "auth_oauth_clients",
-    "auth_oauth_authorization_codes",
-    "auth_oauth_refresh_tokens",
-    "auth_oauth_signing_keys",
-    "auth_oauth_user_grants",
-    "favorite_projects",
-    "favorite_project_assignments",
-    "favorites",
-    "favorite_tags",
-    "favorite_tag_assignments",
-    "mcp_feedback",
-    "mcp_usage_hourly",
-    "web_usage_hourly",
-    "page_views",
-    "auth_signup_attributions",
-}
+import backend.models  # noqa: E402,F401  (registers models on the auth metadata)
+from backend.extensions import db  # noqa: E402
+
+# Every auth model table must exist after the migrations run.
+EXPECTED_TABLES = frozenset(db.metadatas["auth"].tables)
 
 
 def upgrade_auth_db() -> str:

@@ -1,0 +1,407 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`SourcesMethods markup > renders the same static markup 1`] = `
+"<div class="app-frame flex-1 py-6 sm:py-9 lg:py-11">
+<div class="mx-auto max-w-[1008px]">
+<header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
+<div class="min-w-0">
+<h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground">Sources &amp; methods</h1>
+</div>
+</header>
+<div class="lg:grid lg:grid-cols-[240px_minmax(0,720px)] lg:gap-12 print:block">
+<aside class="mb-6 lg:mb-0 print:hidden">
+<div class="lg:surface-mist lg:sticky lg:top-24 lg:p-4 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
+<nav aria-label="On this page">
+<div class="hidden lg:block">
+<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-3">On this page</p>
+<ul class="space-y-0.5 border-l border-border">
+<li>
+<a href="#overview" aria-current="location" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-3 border-primary font-medium text-foreground">Overview</a>
+</li>
+<li>
+<a href="#gaps-and-callouts" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-3 border-transparent text-muted-foreground hover:border-border hover:text-foreground">Coverage and limitations</a>
+</li>
+<li>
+<a href="#data-pipeline-architecture" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-3 border-transparent text-muted-foreground hover:border-border hover:text-foreground">Pipeline architecture</a>
+</li>
+<li>
+<a href="#validations" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-3 border-transparent text-muted-foreground hover:border-border hover:text-foreground">Validations</a>
+</li>
+<li>
+<a href="#ml-models" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-3 border-transparent text-muted-foreground hover:border-border hover:text-foreground">ML models</a>
+</li>
+<li>
+<a href="#exhibit-model" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-6 border-transparent text-muted-foreground hover:border-border hover:text-foreground">Exhibit model</a>
+</li>
+<li>
+<a href="#page-classifier-model" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-6 border-transparent text-muted-foreground hover:border-border hover:text-foreground">Page classifier model</a>
+</li>
+<li>
+<a href="#tagging-model" class="-ml-px block border-l-2 py-1.5 pr-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring pl-6 border-transparent text-muted-foreground hover:border-border hover:text-foreground">Tagging model</a>
+</li>
+</ul>
+</div>
+<div class="rounded-lg border border-border bg-card shadow-raised lg:hidden">
+<button type="button" aria-expanded="false" class="flex h-11 w-full items-center justify-between px-4 text-sm font-medium text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">On this page<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down h-4 w-4 text-muted-foreground transition-transform" aria-hidden="true">
+<path d="m6 9 6 6 6-6">
+</path>
+</svg>
+</button>
+</div>
+</nav>
+</div>
+</aside>
+<div class="min-w-0">
+<article class="min-w-0 space-y-12 leading-relaxed wrap-anywhere">
+<section id="overview" class="scroll-mt-32 space-y-4" aria-labelledby="overview-heading">
+<div class="flex items-center gap-3">
+<div class="min-w-0">
+<h2 id="overview-heading" class="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground">Overview</h2>
+</div>
+</div>
+<p class="prose-copy">Pandects covers definitive merger and acquisition agreements filed with the SEC. We publish searchable text once we have verified the agreement’s XML. A filing can describe a deal that never closed. Deals without a public agreement fall outside this sample. Each agreement counts separately in search results, trends, and rankings. Several agreements can cover the same deal and report the same price.</p>
+<dl class="divide-y divide-border border-y border-border">
+<div class="grid gap-2 py-4 sm:grid-cols-[9rem_1fr] sm:gap-6">
+<dt class="font-medium tabular-nums">2000–2020</dt>
+<dd class="prose-copy">We started with the <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="https://onlinelibrary.wiley.com/doi/10.1111/jels.12410">DMA Corpus<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a>. Its authors used a $100 million deal value threshold when selecting agreements filed on EDGAR.</dd>
+</div>
+<div class="grid gap-2 py-4 sm:grid-cols-[9rem_1fr] sm:gap-6">
+<dt class="font-medium tabular-nums">2021 onward</dt>
+<dd class="prose-copy">We screen Exhibits 2 and 10 in selected EDGAR filings directly, with no minimum deal value. This can capture smaller deals and miss agreements filed under other exhibit numbers.</dd>
+</div>
+</dl>
+<p class="prose-copy">Changes in agreement counts and prices around 2021 can reflect the change in selection. For an exact breakdown, use <code>agreements.source</code> in the <a class="text-primary underline underline-offset-2" href="/bulk-data" data-discover="true">bulk data</a> to distinguish <code>dma</code> from <code>edgar</code>.</p>
+<p class="prose-copy">The <a class="text-primary underline underline-offset-2" href="/agreement-index" data-discover="true">Agreement index</a> shows coverage by filing year and processing status. Record the release version you use. Later releases can add older filings, correct metadata, or change labels. See the <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="http://localhost:3001/docs/guides/changelog">dataset changelog<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> for changes between releases.</p>
+</section>
+<section id="gaps-and-callouts" class="scroll-mt-32 space-y-4" aria-labelledby="gaps-and-callouts-heading">
+<div class="flex items-center gap-3">
+<div class="min-w-0">
+<h2 id="gaps-and-callouts-heading" class="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground">Coverage and limitations</h2>
+</div>
+</div>
+<dl class="space-y-4 prose-copy">
+<div>
+<dt class="font-medium text-foreground">Agreement text</dt>
+<dd>We hold back filings that do not split into usable pages. The current process excludes documents that split into ten or fewer pages or have a page with more than 2,000 words containing at least one letter from A to Z. Section search covers the agreement body. Definitions in an appendix may appear in the XML but be missing from section results.</dd>
+</div>
+<div>
+<dt class="font-medium text-foreground">Clause coverage</dt>
+<dd>We assign <a class="text-primary underline underline-offset-2" href="/taxonomy" data-discover="true">taxonomy labels</a> to U.S. agreements, and coverage is still partial. A section can have several labels or none. A search by label can miss a provision even when the words appear in the agreement. For a prevalence study, use <code>taxonomy_labeled_agreements</code> to identify the agreements reviewed in your release. Count distinct agreements or sections, since several quotations can support the same label.</dd>
+</div>
+<div>
+<dt class="font-medium text-foreground">Deal value</dt>
+<dd>
+<code>transaction_price_total</code> can include debt or rolled equity. An announced maximum can also include earnouts or contingent value rights. The total can differ from the sum of the components, and the difference alone cannot tell you how much debt the buyer assumed. Check <code>metadata_sources</code> before comparing values across deals.</dd>
+</div>
+<div>
+<dt class="font-medium text-foreground">Dates and missing values</dt>
+<dd>The filing date is when the agreement reached the SEC. The announcement date can be the agreement date when we have no separate announcement date. A missing price can mean that the parties did not disclose it. Treat missing values as unknown unless the source explains them.</dd>
+</div>
+<div>
+<dt class="font-medium text-foreground">Legal advisers</dt>
+<dd>We identify law firms from the notices section. A deal may involve other advisers, and some agreements name no firm there. This limits what the <a class="text-primary underline underline-offset-2" href="/leaderboards" data-discover="true">law firm rankings</a> can tell you about a firm’s work.</dd>
+</div>
+</dl>
+</section>
+<section id="data-pipeline-architecture" class="scroll-mt-32 space-y-4" aria-labelledby="data-pipeline-architecture-heading">
+<div class="flex items-center gap-3">
+<div class="min-w-0">
+<h2 id="data-pipeline-architecture-heading" class="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground">Pipeline architecture</h2>
+</div>
+</div>
+<p class="prose-copy">We use <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2 hover:underline" href="https://dagster.io/">Dagster<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> to stage new filings. Processing steps and reviews turn the exhibits into searchable sections, XML, and deal records. The <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2 hover:underline" href="https://github.com/PlatosTwin/pandects-app/blob/main/etl/AGENT_RUNBOOK.md">ingestion guide<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> describes the current workflow.</p>
+<div class="relative">
+<div aria-hidden="true" class="pointer-events-none absolute left-4 -translate-x-1/2 w-[2px]" style="top:0;height:0">
+<div class="absolute left-0 top-0 h-full w-full bg-border">
+</div>
+<div class="absolute left-0 top-0 h-full w-full origin-top bg-primary" style="transform:scaleY(0)">
+</div>
+</div>
+<ol class="space-y-8" aria-label="Pipeline steps">
+<li class="relative flex gap-3 sm:gap-4">
+<div class="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-sm font-medium text-primary">1</div>
+<div class="min-w-0 space-y-2 wrap-anywhere">
+<div class="flex flex-wrap items-center gap-2">
+<span class="font-mono text-sm font-semibold text-foreground">Ingestion</span>
+<a href="#exhibit-model" class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground hover:border-primary/40">Exhibit model</a>
+</div>
+<p class="text-sm prose-copy">We score candidate exhibits and record their EDGAR links. We check eligibility and possible duplicates before processing the text.</p>
+</div>
+</li>
+<li class="relative flex gap-3 sm:gap-4">
+<div class="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-sm font-medium text-primary">2</div>
+<div class="min-w-0 space-y-2 wrap-anywhere">
+<div class="flex flex-wrap items-center gap-2">
+<span class="font-mono text-sm font-semibold text-foreground">Normalization</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay&quot;}" data-delay="300">
+<button type="button" aria-label="Why we split and classify pages" class="tooltip-help-trigger-compact">?</button>
+<span data-mock="tooltip-content">Page breaks give us natural boundaries for the tagging model. Page labels help keep headings in the table of contents or an attached form out of the body text.</span>
+</span>
+<a href="#page-classifier-model" class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground hover:border-primary/40">Page classifier model</a>
+</div>
+<p class="text-sm prose-copy">We split the exhibit into pages, remove HTML markup, and classify each page as <span class="font-mono text-xs text-foreground">front_matter</span>, <span class="font-mono text-xs text-foreground">toc</span>, <span class="font-mono text-xs text-foreground">body</span>, <span class="font-mono text-xs text-foreground">sig</span>, or <span class="font-mono text-xs text-foreground">back_matter</span>.</p>
+<div class="rounded-lg bg-muted p-4">
+<div class="grid gap-4 md:grid-cols-2">
+<div>
+<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-2">Before<span class="inline-flex items-center rounded-full border py-0.5 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 font-mono font-normal text-[10px] text-muted-foreground">HTML</span>
+</p>
+<p class="mt-2 text-xs font-mono text-muted-foreground">
+<span class="rounded-sm bg-warning/10 px-1 text-[hsl(30_90%_30%)] dark:text-warning">&lt;p style=&quot;margin:0pt;text-align:center;...&quot;&gt;</span>
+<span class="rounded-sm bg-warning/10 px-1 text-[hsl(30_90%_30%)] dark:text-warning">&lt;font style=&quot;...&quot;&gt;</span>ARTICLE 2<span class="rounded-sm bg-warning/10 px-1 text-[hsl(30_90%_30%)] dark:text-warning">&lt;/font&gt;&lt;/p&gt;</span>
+<span class="rounded-sm bg-warning/10 px-1 text-[hsl(30_90%_30%)] dark:text-warning">&lt;p style=&quot;...&quot;&gt;&lt;font style=&quot;...&quot;&gt;</span>THE ARRANGEMENT<span class="rounded-sm bg-warning/10 px-1 text-[hsl(30_90%_30%)] dark:text-warning">&lt;/font&gt;&lt;/p&gt;</span>
+<span class="rounded-sm bg-warning/10 px-1 text-[hsl(30_90%_30%)] dark:text-warning">&lt;p style=&quot;...text-indent:-72pt;...&quot;&gt;&lt;font&gt;</span>Section 2.1<span class="rounded-sm bg-warning/10 px-1 text-[hsl(30_90%_30%)] dark:text-warning">&lt;font&gt;&lt;/font&gt;</span>Arrangement<span class="rounded-sm bg-warning/10 px-1 text-[hsl(30_90%_30%)] dark:text-warning">&lt;/font&gt;&lt;/p&gt;</span>
+<span class="rounded-sm bg-warning/10 px-1 text-[hsl(30_90%_30%)] dark:text-warning">&lt;p style=&quot;...text-indent:36pt;...&quot;&gt;&lt;font&gt;</span>The Company, the Parent and the Purchaser agree that the Arrangement will be implemented…<span class="rounded-sm bg-warning/10 px-1 text-[hsl(30_90%_30%)] dark:text-warning">&lt;/font&gt;&lt;/p&gt;</span>
+</p>
+</div>
+<div>
+<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-2">After<span class="inline-flex items-center rounded-full border py-0.5 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 font-mono font-normal text-[10px] text-muted-foreground">Plain text</span>
+</p>
+<p class="mt-2 text-sm text-foreground">ARTICLE 2<br/>
+<br/>THE ARRANGEMENT<br/>
+<br/>Section 2.1 Arrangement<br/>
+<br/>The Company, the Parent and the Purchaser agree that the Arrangement will be implemented…</p>
+</div>
+</div>
+</div>
+</div>
+</li>
+<li class="relative flex gap-3 sm:gap-4">
+<div class="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-sm font-medium text-primary">3</div>
+<div class="min-w-0 space-y-3 wrap-anywhere">
+<div class="flex flex-wrap items-center gap-2">
+<span class="font-mono text-sm font-semibold text-foreground">Tagging</span>
+<a href="#tagging-model" class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground hover:border-primary/40">Tagging model</a>
+</div>
+<p class="text-sm prose-copy">We apply the tagging model to <span class="font-mono text-xs text-foreground">body</span> pages, marking articles, sections, and page numbers.</p>
+<div class="rounded-lg bg-muted p-4">
+<div class="grid gap-4 md:grid-cols-2">
+<div>
+<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-2">Before<span class="inline-flex items-center rounded-full border py-0.5 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 font-mono font-normal text-[10px] text-muted-foreground">Plain text</span>
+</p>
+<p class="mt-2 text-sm prose-copy">ARTICLE 2<br/>
+<br/>THE ARRANGEMENT<br/>
+<br/>Section 2.1 Arrangement<br/>
+<br/>The Company, the Parent and the Purchaser agree that the Arrangement will be implemented…</p>
+</div>
+<div>
+<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-2">After<span class="inline-flex items-center rounded-full border py-0.5 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 font-mono font-normal text-[10px] text-muted-foreground">Tagged text</span>
+</p>
+<p class="mt-2 text-xs font-mono text-foreground">
+<span class="rounded-sm bg-warning/10 px-1 text-[hsl(30_90%_30%)] dark:text-warning">&lt;article&gt;</span>ARTICLE 2<br/>
+<br/>THE ARRANGEMENT<span class="rounded-sm bg-warning/10 px-1 text-[hsl(30_90%_30%)] dark:text-warning">&lt;/article&gt;</span>
+<br/>
+<br/>
+<span class="rounded-sm bg-warning/10 px-1 text-[hsl(30_90%_30%)] dark:text-warning">&lt;section&gt;</span>Section 2.1 Arrangement<span class="rounded-sm bg-warning/10 px-1 text-[hsl(30_90%_30%)] dark:text-warning">&lt;/section&gt;</span>
+<br/>
+<br/>The Company, the Parent and the Purchaser agree that the Arrangement will be implemented…</p>
+</div>
+</div>
+</div>
+</div>
+</li>
+<li class="relative flex gap-3 sm:gap-4">
+<div class="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-sm font-medium text-primary">4</div>
+<div class="min-w-0 space-y-3 wrap-anywhere">
+<div class="font-mono text-sm font-semibold text-foreground">XML generation</div>
+<p class="text-sm prose-copy">We build the agreement XML from the tagged body and keep other material, such as signatures and appendices, in separate elements. We check the document structure before extracting sections.</p>
+</div>
+</li>
+<li class="relative flex gap-3 sm:gap-4">
+<div class="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-sm font-medium text-primary">5</div>
+<div class="min-w-0 space-y-3 wrap-anywhere">
+<div class="flex flex-wrap items-center gap-2">
+<span class="font-mono text-sm font-semibold text-foreground">Review and section extraction</span>
+</div>
+<p class="text-sm prose-copy">Failed checks trigger a review. We extract sections from the body of the latest verified XML and build the search and reader indexes.</p>
+</div>
+</li>
+<li class="relative flex gap-3 sm:gap-4">
+<div class="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-sm font-medium text-primary">6</div>
+<div class="min-w-0 space-y-2 wrap-anywhere">
+<div class="flex flex-wrap items-center gap-2">
+<span class="font-mono text-sm font-semibold text-foreground">Taxonomy</span>
+<span class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground">LLM</span>
+</div>
+<p class="text-sm prose-copy">AI agents read sections and assign labels with supporting quotations. A section can cover several topics, such as governing law and forum selection. For tax labels, we also identify the paragraph containing the quoted text.</p>
+</div>
+</li>
+<li class="relative flex gap-3 sm:gap-4">
+<div class="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-sm font-medium text-primary">7</div>
+<div class="min-w-0 space-y-2 wrap-anywhere">
+<div class="flex flex-wrap items-center gap-2">
+<span class="font-mono text-sm font-semibold text-foreground">Metadata</span>
+<span class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground">LLM</span>
+</div>
+<p class="text-sm prose-copy">We extract party names and counsel from the agreement. Research agents check deal terms, dates, and industries against the agreement, SEC filings, company releases, and news reports. This work can proceed before labeling is complete.</p>
+</div>
+</li>
+</ol>
+</div>
+</section>
+<section id="validations" class="scroll-mt-32 space-y-4" aria-labelledby="validations-heading">
+<div class="flex items-center gap-3">
+<div class="min-w-0">
+<h2 id="validations-heading" class="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground">Validations</h2>
+</div>
+</div>
+<p class="prose-copy">These checks describe how we process new filings today. Earlier releases used different review procedures.</p>
+<ol class="list-decimal ml-6 space-y-4 prose-copy">
+<li>
+<strong>Exhibit review.</strong> After the exhibit passes the model screen, it can pass the eligibility check automatically if it has at least 15 pages and its first 500 characters contain “agreement and plan of merger,” “business combination,” or “membership interest purchase.” The same passage must contain neither “amend” nor “restate,” including within a longer word. The check ignores capitalization.</li>
+<li>
+<strong>Eligibility and duplicates.</strong> For other candidates, AI agents check for an executed, arm’s-length agreement to acquire a company or operating business. The review excludes drafts, standalone amendments, minority investments, and sales of isolated assets. Uncertain decisions go to a second reviewer. We use text similarity and details such as party names and dates to flag possible duplicates for review.</li>
+<li>
+<strong>Page labels.</strong> A separate model flags agreements with uncertain page classifications or unusual sequences of labels. Reviewers check the page labels before tagging proceeds.</li>
+<li>
+<strong>XML structure.</strong> We check that the XML parses and that the body, article order, and section numbering follow structural rules. Reviewers can correct page labels or heading tags and rerun the checks, accept an unusual structure that faithfully reflects the filing, or leave a document out of search. Substantial repairs need a second review. We also scan verified documents for missed headings and final sections.</li>
+<li>
+<strong>Deal metadata.</strong> We require sources and confidence ratings for newly researched values and reasons for missing ones. We check dates, industry codes, and consideration types against the supporting fields. A completed deal needs a closing date. A pending deal must have none. Only a private target may have a closing date before the announcement date.</li>
+</ol>
+</section>
+<section id="ml-models" class="scroll-mt-32 space-y-4" aria-labelledby="ml-models-heading">
+<div class="flex items-center gap-3">
+<div class="min-w-0">
+<h2 id="ml-models-heading" class="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground">ML models</h2>
+</div>
+</div>
+<p class="prose-copy">We evaluate exhibit selection, page classification, and tagging separately. Each score describes one step. Overall coverage also depends on which filings we screen and which documents we can process. The <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="https://github.com/PlatosTwin/pandects-app/tree/main/etl/src/etl/models/">model code<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> is on GitHub.</p>
+<div id="exhibit-model" class="scroll-mt-32 pt-2 space-y-4">
+<h3 class="text-lg font-[550] tracking-tight text-foreground">Exhibit model</h3>
+<div class="prose-copy">We start with the <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data">SEC’s daily indexes<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a>. We screen 14 form types, including 8-K, 10-K, 10-Q, and S-4. A filing passes the initial screen if it reports entry into a material definitive agreement or has an exhibit description matching Exhibit 2 or 10. The model then scores individual exhibits, including numbered variants such as Exhibit 2.1.</div>
+<ul class="list-disc ml-6 space-y-4 prose-copy">
+<li>
+<strong>Architecture.</strong> A logistic regression combines document features such as the opening title and length, word and character TF-IDF features, and similarity to training agreements. An exhibit needs at least 20,000 characters of rendered text and a score of at least 0.96 to pass.</li>
+<li>
+<strong>Evaluation.</strong> Of 8,889 labeled exhibits, 23 positive examples fell below the length cutoff. We split the remaining 8,866 into 6,206 training, 886 validation, and 1,774 test exhibits. Precision, recall, and F1 in the summary refer to the M&amp;A class. Recall excludes the 23 short agreements. Precision can be lower in practice because agreements make up a smaller share of the exhibits we screen.</li>
+</ul>
+<div class="rounded-xl border text-card-foreground shadow-raised transition-shadow duration-200 border-border bg-card p-6 min-h-[820px] sm:min-h-[380px]">
+<div class="space-y-4">
+<div class="animate-pulse rounded-md bg-muted h-6 w-48 max-w-full">
+</div>
+<div class="animate-pulse rounded-md bg-muted h-64 w-full">
+</div>
+<div class="grid gap-4 grid-cols-2">
+<div class="animate-pulse rounded-md bg-muted h-12 w-full">
+</div>
+<div class="animate-pulse rounded-md bg-muted h-12 w-full">
+</div>
+</div>
+</div>
+</div>
+</div>
+<div id="page-classifier-model" class="scroll-mt-32 pt-2 space-y-4">
+<h3 class="text-lg font-[550] tracking-tight text-foreground">Page classifier model</h3>
+<div class="prose-copy">A conditional random field (CRF) predicts a sequence of page labels for each agreement. It uses page position, headings, signature lines, and other text features, together with judgments from the Jev model by <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="https://typesafe.ai/">TypeSafe<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a>. Jev sees each page and context from adjacent pages.</div>
+<ul class="list-disc ml-6 space-y-4 prose-copy">
+<li>
+<strong>Page order.</strong> The model progresses from front matter (FM) through the table of contents (TOC), body (BDY), signatures (SIG), and back matter (BM). It can skip classes. Additional checks use Jev’s signals for signatures and the start of attachments to keep attached forms out of the body.</li>
+<li>
+<strong>Evaluation.</strong> The labeled corpus contains 61,825 pages from 606 agreements. We kept each agreement in one split. The validation run used the training split alone. For the final test, we trained on 492 agreements across the training and validation splits and held out 114 agreements.</li>
+</ul>
+<p class="prose-copy">We give each page class equal weight in the summary precision, recall, and F1 scores. Macro F1 was <strong>97.18%</strong> on validation and <strong>99.04%</strong> on the final test. Most remaining errors confused body pages with back matter.</p>
+<div class="rounded-xl border text-card-foreground shadow-raised transition-shadow duration-200 border-border bg-card p-6 min-h-[1040px] sm:min-h-[560px]">
+<div class="space-y-4">
+<div class="animate-pulse rounded-md bg-muted h-6 w-48 max-w-full">
+</div>
+<div class="animate-pulse rounded-md bg-muted h-64 w-full">
+</div>
+<div class="grid gap-4 grid-cols-3">
+<div class="animate-pulse rounded-md bg-muted h-12 w-full">
+</div>
+<div class="animate-pulse rounded-md bg-muted h-12 w-full">
+</div>
+<div class="animate-pulse rounded-md bg-muted h-12 w-full">
+</div>
+</div>
+</div>
+</div>
+</div>
+<div id="tagging-model" class="scroll-mt-32 pt-2 space-y-4">
+<h3 class="text-lg font-[550] tracking-tight text-foreground">Tagging model</h3>
+<div class="prose-copy">We fine-tuned <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="https://huggingface.co/blog/modernbert">ModernBERT-base<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> to identify article headings, section headings, and page numbers on body pages. The tagger has a separate limit of 4,096 words per page, including numbers. The evaluated model lowercased ASCII letters for input. The tags go back into the original text.</div>
+<ul class="list-disc ml-6 space-y-4 prose-copy">
+<li>
+<strong>Training data.</strong> GPT-5.1 labeled 11,022 pages from 311 agreements. An earlier tagger supplied another 35,038 pages from 443 agreements that passed XML validation. We split the 46,060 pages by agreement. The training set had 39,416 pages from 664 agreements. The validation and test sets had 3,335 and 3,309 pages, respectively, from 45 agreements each.</li>
+<li>
+<strong>Evaluation.</strong> The April 2026 results below predate an October 2026 change to how the tagger decodes words split into multiple tokens. Strict scoring requires the exact boundaries and entity type. Lenient scoring allows overlapping spans of the same type, with each prediction matched at most once.</li>
+</ul>
+<div class="rounded-xl border text-card-foreground shadow-raised transition-shadow duration-200 border-border bg-card p-6 min-h-[1270px] sm:min-h-[900px]">
+<div class="space-y-4">
+<div class="animate-pulse rounded-md bg-muted h-6 w-48 max-w-full">
+</div>
+<div class="animate-pulse rounded-md bg-muted h-64 w-full">
+</div>
+<div class="grid gap-4 grid-cols-3">
+<div class="animate-pulse rounded-md bg-muted h-12 w-full">
+</div>
+<div class="animate-pulse rounded-md bg-muted h-12 w-full">
+</div>
+<div class="animate-pulse rounded-md bg-muted h-12 w-full">
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+</article>
+</div>
+</div>
+</div>
+</div>"
+`;

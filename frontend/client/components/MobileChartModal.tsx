@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+import { useHydrated } from "@/hooks/use-hydrated";
 
 type MobileChartModalProps = {
   open: boolean;
@@ -18,12 +19,9 @@ export function MobileChartModal({
   children,
 }: MobileChartModalProps) {
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
-  const [mounted, setMounted] = useState(false);
+  // The portal needs document.body, so nothing renders until after hydration.
+  const mounted = useHydrated();
   const descriptionId = useId();
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     if (!open || !mounted) return;
@@ -103,34 +101,47 @@ export function MobileChartModal({
         aria-modal="true"
         aria-label={title}
         aria-describedby={description ? descriptionId : undefined}
-        className="absolute inset-0 bg-background"
+        className="absolute inset-0 flex flex-col bg-background"
       >
         {description ? (
           <p id={descriptionId} className="sr-only">
             {description}
           </p>
         ) : null}
+        <h2
+          className="shrink-0 border-b py-4 text-lg font-[580] leading-tight tracking-[-0.035em]"
+          style={{
+            paddingTop: "calc(max(0.5rem, env(safe-area-inset-top)) + 0.5rem)",
+            paddingLeft: "max(1rem, env(safe-area-inset-left))",
+            paddingRight: "calc(max(1rem, env(safe-area-inset-right)) + 3.5rem)",
+          }}
+        >
+          {title}
+        </h2>
         <button
           ref={closeButtonRef}
           type="button"
           onClick={() => onOpenChange(false)}
-          className="absolute right-4 top-4 z-10 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2"
+          className="absolute z-10 grid size-11 place-items-center rounded-md bg-muted text-foreground transition-colors hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           aria-label={`Close ${title} chart`}
           style={{
             right: "max(1rem, env(safe-area-inset-right))",
-            top: "max(1rem, env(safe-area-inset-top))",
+            top: "max(0.5rem, env(safe-area-inset-top))",
           }}
         >
-          <X className="h-4 w-4" aria-hidden="true" />
+          <X className="size-5" aria-hidden="true" />
         </button>
         <div
-          className="flex h-full w-full items-start justify-center overflow-y-auto p-4 [-webkit-overflow-scrolling:touch]"
+          className="flex min-h-0 justify-center overflow-y-auto overscroll-contain p-4"
           style={{
-            paddingTop: "max(3.5rem, env(safe-area-inset-top))",
+            paddingLeft: "max(1rem, env(safe-area-inset-left))",
+            paddingRight: "max(1rem, env(safe-area-inset-right))",
             paddingBottom: "max(1rem, env(safe-area-inset-bottom))",
           }}
         >
-          <div className="w-full max-w-[980px]">{children}</div>
+          <div className="w-full min-w-0 max-w-[980px] [&_[data-chart]]:h-[clamp(240px,64dvh,600px)]">
+            {children}
+          </div>
         </div>
       </div>
     </div>,

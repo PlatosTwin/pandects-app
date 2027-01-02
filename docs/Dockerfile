@@ -8,6 +8,7 @@ WORKDIR /app/docs
 ENV NODE_ENV="production"
 
 COPY docs/package.json docs/yarn.lock ./
+COPY docs/compat/domutils ./compat/domutils
 RUN corepack enable && yarn install --frozen-lockfile
 
 COPY docs ./
@@ -17,7 +18,8 @@ COPY frontend/public/openapi.yaml /app/frontend/public/openapi.yaml
 
 RUN yarn build
 
-FROM nginx:alpine
+# A fixed version. Dependabot proposes the next one.
+FROM nginx:1.31.11-alpine
 
 RUN rm -rf /usr/share/nginx/html/*
 COPY docs/nginx.conf /etc/nginx/conf.d/default.conf

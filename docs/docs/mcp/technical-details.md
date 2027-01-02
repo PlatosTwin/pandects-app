@@ -1,240 +1,217 @@
 ---
 id: technical-details
-title: Technical Details
-description: High-level technical reference for The Pandects MCP server and the tool surface it exposes.
+title: Pandects MCP tools and technical reference
+sidebar_label: Technical details
+description: Choose a Pandects MCP tool, filter SEC filings, interpret counts, and troubleshoot OAuth or JSON-RPC errors.
 sidebar_position: 3
 ---
 
-# Technical Details
+# Pandects MCP tools and technical reference
 
-The Pandects MCP is a remote MCP server at `https://api.pandects.org/mcp`. All corpus tools are read-only; the single write surface is `submit_feedback`, which stores agent experience feedback for the maintainer.
+For a first search, [connect your client](./setup.md) and try an [example prompt](./using.md#example-prompts). For a programmatic integration, use `tools/list` for current parameter names, types, and limits. Call `get_server_capabilities` with `{"sections":["tool_index"]}` for each tool’s scope and pagination method.
 
-It is designed for human users working through LLM clients, but this page describes the technical surface available behind the scenes.
+For the full response contract, request `{"sections":["tools"]}` from `get_server_capabilities` and use each tool’s `output_schema`. The `response_examples` show excerpts and can omit required fields.
 
-## High-Level Capability Areas
+Request `{"sections":["field_inventory"]}` to look up a field. `accepted_by_tools` lists tools that take that exact argument name. `returned_by_tools` lists tools that can return the field, including optional metadata and taxonomy IDs. `applies_to_tools` combines both lists. For example, `search_tax_clauses` accepts `year` and `target_pe` but returns only `year` of the two. `get_agreements_batch` returns both and takes `agreement_uuids` as its only argument.
 
-The current MCP surface covers:
+## Link to Pandects or the SEC
 
-- Agreement discovery and retrieval
-- Section search and section listing within one agreement
-- Section-level retrieval
-- Concept-to-taxonomy mapping and focused snippet extraction
-- Tax clause retrieval
-- Filter and taxonomy lookup
-- Counsel, NAICS, summary, trend, and server-introspection reference data
-- An agent feedback channel (`submit_feedback`)
+Results carry `pandects_url`, a page on pandects.org that you can open or share. The SEC filing is a separate link, `url`.
 
-## Tool Groups
+A person who is not signed in can read the linked section and the ones next to it. They sign in to read the full agreement.
 
-### Agreement Discovery And Retrieval
+| Result | `pandects_url` opens |
+| --- | --- |
+| An agreement from `search_agreements`, `list_agreements`, `get_agreement`, or `get_agreements_batch` | The agreement |
+| A section from `search_sections`, `get_section`, `get_section_snippet`, or their batch tools | The agreement at that section |
+| A clause from `search_tax_clauses`, `get_agreement_tax_clauses`, or `get_section_tax_clauses` | The agreement at the clause’s section |
+| An outline from `list_agreement_sections` or `list_agreement_sections_batch` | The agreement. Its headings have no links of their own. |
 
-- `search_agreements`
-- `list_agreements`
-- `get_agreement`
-- `get_agreements_batch`
+To link to a heading in an outline, add its section ID to the agreement’s `pandects_url`:
 
-Use these when the client needs to find the right agreement first or fetch one or more agreements directly. `get_agreements_batch` fetches metadata for up to 25 known agreement UUIDs in one call, closing the N× `get_agreement` gap for a known set.
+```text
+https://pandects.org/agreements/<agreement_uuid>?focusSectionUuid=<section_uuid>
+```
 
-### Section Research
+For a long list, pass `"fields": ["pandects_url", "url"]` to `search_agreements` or `list_agreements`. Each row then has only the two links and `agreement_uuid`. Section results leave out the SEC link unless you request `"metadata": ["url"]` in `search_sections`.
 
-- `search_sections`
-- `list_agreement_sections`
-- `list_agreement_sections_batch`
-- `get_section`
-- `get_section_snippet`
-- `get_section_snippets_batch`
-- `get_sections_batch`
+## Find agreements
 
-Use these when the client needs to search clause language across the corpus, navigate sections inside one agreement, inspect a known section directly, or extract a shorter plain-text excerpt from one section. `list_agreement_sections_batch`, `get_section_snippets_batch`, and `get_sections_batch` accept a list of agreement or section UUIDs and return results in a single call, reducing round-trips for multi-agreement workflows. `get_sections_batch` returns full section XML (capped by default at 10 000 characters per section); `get_section_snippets_batch` returns focused plain-text excerpts and is the right choice when the full XML is not needed.
+| Task | Tool | How to use it |
+| --- | --- | --- |
+| Find a party or deal | `search_agreements` | Use `query` for discovery. Narrow the results with filing dates, party names, or counsel. |
+| Page through a filtered set | `list_agreements` | Pass `next_cursor` back as `cursor`. Keep the same filters and sort order: with others, the call is refused. |
+| Read one agreement | `get_agreement` | Supply `agreement_uuid` for metadata, including canonical counsel names by side. Add `include_sources: true` to also get the sources recorded for the deal details: a link, its date, and supporting text. The text can be shortened or paraphrased, so check it against the link before you quote it. `uncited_fields` lists the deal details that have a value but no source. Add `include_xml: true` to request the document. For a redacted document, pass the section ID from search as `focus_section_uuid`. This also works for text indexed under an article ID. |
+| Read several agreements | `get_agreements_batch` | Pass up to 25 IDs in `agreement_uuids` for the same metadata in one call. |
+| Find valid filter values | `list_filter_options` | Request just the groups you need, e.g. `{"fields":["target_industries"]}`. Use the returned codes in `target_industry`. Without `fields`, the company and law firm lists are left out, and `omitted_fields` gives the size of each. If a filter value or an ID matches nothing, `interpretation.notes` in the search result names it. |
+| Resolve a firm or industry | `get_counsel_catalog`, `get_naics_catalog` | Look up canonical counsel names and industry codes before filtering. |
 
-### Discovery Helpers
+`year`, `year_min`, and `year_max` refer to SEC filing years. To filter by deal value, pass an array of price buckets such as `["1B - 2B", "2B - 5B"]` to `transaction_price_total`.
 
-- `suggest_clause_families`
+Private equity filters take strings. Use `"target_pe": ["true"]` for targets under a buyout sponsor's majority ownership or control. Use `"acquirer_pe": ["true"]` for purchases by a sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name falls under `"acquirer_pe": ["false"]`. See [private equity filters](../guides/request-patterns.md#filter-by-private-equity-involvement).
 
-Use this when the client knows the business or legal concept but does not know the right taxonomy `standard_id` yet. The tool returns ranked clause-family candidates with their taxonomy paths and matched terms.
-Each match also reports whether it is a canonical fit, a proxy, or a broader semantic match.
-The response additionally rolls the per-match verdicts up into a top-level `coverage` (`canonical` / `proxy` / `weak` / `none`) and a human-readable `coverage_note`. When `coverage` is `weak` or `none`, the concept is not cleanly represented and the returned nodes may be adjacent — or even opposite — concepts (for example, "go-shop" only surfaces the distinct "no-shop" node), so clients should verify them in section text rather than filtering on them blindly. Pass `taxonomy=tax_clauses` to map tax concepts and receive dotted `tax.*` ids for `search_tax_clauses`.
+Use `target_counsel` or `acquirer_counsel` for a particular side. In `search_agreements` and `list_agreements`, use `any_counsel` to find a firm on either side. Supply canonical names from `get_counsel_catalog`. Its `query` takes part of a name and ignores punctuation, accents, “and” or “&”, and an ending such as LLP. For example, `Paul Weiss` finds “Paul, Weiss, Rifkind, Wharton & Garrison.” Omit unused filters or pass `[]`. A blank firm name returns a validation error. In `search_agreements`, check `interpretation.applied_filters` to see which filters ran.
 
-### Tax Clause Research
+`target_industry` and `acquirer_industry` take NAICS codes. A two-digit sector code also matches its subsectors, so `["62"]` finds agreements coded 62, 621, 622, 623, or 624. NAICS splits three sectors over several codes. Pass `["31", "32", "33"]` for all of Manufacturing, `["44", "45"]` for Retail Trade, and `["48", "49"]` for Transportation and Warehousing. With only some of these codes, `interpretation.notes` names the missing ones.
 
-- `search_tax_clauses`
-- `get_agreement_tax_clauses`
-- `get_section_tax_clauses`
+For the largest deals, set `sort_by` to `value` in `search_agreements`. It sorts by the total deal value, adds `transaction_price_total` and `deal_status` to each row, and puts agreements without a value last. Pending and cancelled deals are included unless you filter by `deal_status`.
 
-Use these when the task is specifically about extracted tax-module clauses rather than the full agreement or section text. `search_tax_clauses` is the corpus-wide entry point for the tax taxonomy: it mirrors `search_sections` but filters clause-level tax precedents by `tax_standard_id` (dotted `tax.*` ids from `suggest_clause_families(taxonomy='tax_clauses')` or `get_tax_clause_taxonomy`) plus the standard M&A filters. It excludes clauses inside representations & warranties by default; pass `include_rep_warranty=true` to include them. `get_agreement_tax_clauses` and `get_section_tax_clauses` remain the right tools once you already hold a specific agreement or section UUID.
+For `transaction_consideration`, pass an array with one or more of `cash`, `stock`, `mixed`, `assets`, and `unknown`.
 
-### Research Bootstrap
+In `search_agreements`, four digits in `query` select a filing year. Another query matches the start of any word in a target or acquirer name: `Kroger` finds “The Kroger Co.” Case, accents, punctuation, “and” or “&”, and a full or short legal form such as “Company” or “Co.” do not matter. A short query can match many companies. `interpretation.notes` gives the number of matching names. If nothing matches, it says what to try next.
 
-- `list_filter_options`
-- `get_clause_taxonomy`
-- `get_tax_clause_taxonomy`
+For the next page of `search_agreements`, pass `next_num` as `page` while `has_next` is true. The default sort uses the full filing date, newest first, then agreement UUID. Both agreement tools use `sort_dir`. The [REST search endpoints](../guides/request-patterns.md) use `sort_direction`.
 
-Use these when the client needs valid structured inputs before searching.
+In `list_agreements`, use `fields` to select metadata. Each result keeps `agreement_uuid`. To include the document alongside those fields, set `include_xml: true` with the `agreements:read_fulltext` scope. Leave `xml` out of the `fields` list.
 
-### Reference And Context
+In `search_agreements` and `list_agreements`, setting both `section_uuid` and `standard_id` requires the named section to carry a matching label. Searches normalize `standard_id` and `tax_standard_id` to lowercase. Omit unused ID filters or pass `[]` for an empty list. A blank string inside a list returns a validation error.
 
-- `get_counsel_catalog`
-- `get_naics_catalog`
-- `get_agreements_summary`
-- `get_agreement_trends`
-- `get_server_capabilities`
-- `get_server_metrics`
+Agreement and section searches exclude agreements without current verified XML before counting and paging. A taxonomy match must refer to the same agreement and section in both the search index and the current XML. If an agreement on the requested page has no current match for its indexed labels, both agreement tools return a retryable `-32004` error. Retry that page with the same filters after the index updates.
 
-Use these when the client needs canonical lookup data, corpus-level context, or MCP introspection metadata.
+## Search and read sections
 
-### Feedback
+Pass these arguments to `search_sections` to find sections containing both “ticking” and “fee” in any order. Request excerpts, SEC links, and counts in one call.
 
-- `submit_feedback`
+```json
+{
+  "text_query": "ticking fee",
+  "text_match_mode": "all_terms",
+  "count_mode": "exact",
+  "include_snippet": true,
+  "metadata": ["url"],
+  "page_size": 8
+}
+```
 
-The one write tool on the server. Agents (or users, through their client) use it to report bugs, workflow friction, missing capabilities, data-quality issues, documentation gaps, and praise for what worked well, during or at the end of a research session. Submissions are persisted with the submitting account, OAuth client, and scope set, and are read by the maintainer; there is no read-back surface.
+Look in `results` for `agreement_uuid`, `section_uuid`, `section_title`, `snippet`, `pandects_url`, and `metadata.url`. Several sections can refer to the same agreement. For the exact wording “ticking fee”, switch `text_match_mode` to `phrase`. Read [Counting search results](#counting-search-results) before reporting either total.
 
-Inputs: required `summary` (≤ 200 chars) and `detail` (≤ 5000 chars); optional `category` (`bug`, `friction`, `missing_capability`, `data_quality`, `docs_gap`, `praise`, `other` — default `other`), `severity` (`low`/`medium`/`high`), `tool_name` (validated against the live tool registry), `suggestions` (≤ 2000 chars), and `context` (a small JSON object, ≤ 2000 chars serialized — typically the arguments that triggered the issue). Whitespace-only text, an unknown `tool_name`, or an oversized `context` is rejected with an agent-visible `-32602` explaining the fix. Submissions are limited to 20 per account per rolling hour; hitting the limit returns an agent-visible message asking for consolidated reports. The response acknowledges with a `feedback_id` and `recorded_at`.
+Read the transaction price from `results[].transaction_price_total`. Even if you request this field in `metadata`, the tool returns it only once, directly on the result.
 
-## Current Tool List
+To find sandbagging language, try `{"text_query":"sandbag*","text_match_mode":"all_terms","year_min":2020,"include_snippet":true}`. Leave out `standard_id` to include sections without taxonomy labels.
 
-The current MCP tools are:
+With `text_query`, page 100 is the last page you can request. For larger searches, split the results by filing date. For example, `"filed_after": "2024-01-01"` and `"filed_before": "2024-04-01"` cover January through March. The first date is inclusive and the second is exclusive. Without `text_query`, the largest `page` value is 10,000,000.
 
-- `search_agreements`
-- `search_sections`
-- `search_tax_clauses`
-- `list_agreements`
-- `list_agreement_sections`
-- `list_agreement_sections_batch`
-- `get_agreement`
-- `get_agreements_batch`
-- `get_section`
-- `get_section_snippet`
-- `get_section_snippets_batch`
-- `get_sections_batch`
-- `get_agreement_tax_clauses`
-- `get_section_tax_clauses`
-- `list_filter_options`
-- `suggest_clause_families`
-- `get_server_metrics`
-- `get_server_capabilities`
-- `get_clause_taxonomy`
-- `get_tax_clause_taxonomy`
-- `get_counsel_catalog`
-- `get_naics_catalog`
-- `get_agreements_summary`
-- `get_agreement_trends`
-- `submit_feedback`
+- **Wording.** `text_query` searches section bodies, not headings. Choose `phrase`, `all_terms`, or `any_terms`. It matches whole words: `pandemic` does not find “pandemics”, but `pandemic*` finds both. Set `include_snippet` to `true` for excerpts. With several words, an excerpt shows the first place where the most of them stand close together. The `matched_terms` field preserves the source wording, even when a printed ligature matches two letters. For example, `sandbag*` can return `sandbagging`. With `standard_id` and no `text_query`, an excerpt shows the words that the label rests on, and `matched_terms` holds those words. Set `snippet_focus_terms` to center excerpts on other terms without changing which sections match. With explicit focus terms, `matched_terms` returns the requested terms found in the section, spelled as you supplied them.
+- **Quotes and apostrophes.** Straight and curly forms match each other: `arm's length` also finds “arm’s length.” This holds for excerpts, `matched_terms`, and focus terms too. In `all_terms` and `any_terms`, each word needs an indexed part of at least three characters. A contraction such as `it's` has none, so search for it in a phrase with a longer word, as in `it's successors`.
+- **Concepts.** Use `suggest_clause_families` to map a description to candidate IDs and `get_clause_taxonomy` to inspect the hierarchy. Check `coverage` and each match’s `fit` before passing a `standard_id` array to a search. Taxonomy filters only find labeled records. Check `interpretation.unrecognized_standard_ids` if an old query stops working. An unrecognized ID stays in the filter. If none of the supplied IDs match, the search returns no rows. Only part of the agreements have labels, so an empty result does not prove that a clause is absent.
+- **Context.** Browse headings with `list_agreement_sections` or `list_agreement_sections_batch`. Both lists use the same current XML as section retrieval and break ties by section UUID. A `standard_id` filter matches the labels on those sections, even if the search index is still updating. With this filter, `interpretation` carries the label coverage note and any unrecognized IDs. Fetch one complete section with `get_section` or several with `get_sections_batch`. Check `sections_truncated` for outlines and `xml_truncated` for section text.
+- **Excerpts.** For known IDs use `get_section_snippet` or `get_section_snippets_batch`. During search, `include_snippet: true` already returns excerpts.
+- **Amounts.** `monetary_values` lists up to 20 distinct dollar expressions detected in the section. It preserves currency prefixes, scale markers, and leading decimals, including `C$5 million`, `US$5 million`, `Cdn.$1.25 million`, `$1.25mn`, and `$.50 million`. A range with one scale, such as `$20–30 million`, is one expression. In `$500,000, 100,000 cash-settled awards`, only `$500,000` is a dollar amount. The flag `monetary_values_truncated` tells you whether the cap omitted matches. Check each amount against the section, especially where a line break might look like a list separator.
+- **Batch requests.** Send up to 10 IDs for full sections or 20 for snippets or agreement outlines. Batch tools count repeated IDs once, in request order. UUIDs and 16-digit hexadecimal section IDs ignore letter case.
+- **Missing records.** Check batch responses for `unresolved_agreement_uuids` or `unresolved_section_uuids` before counting results. An available agreement can have an empty outline. Check `total_agreement_sections` to distinguish it from a filter that matched no headings.
 
-## Design Notes
+The section tools and search excerpts use the same rules for amounts. A comma and space can mark either a line break or a new quantity. The parser uses the words that follow the digits to distinguish them. Unusual spacing or wording can still produce a partial match.
 
-- Every corpus tool is read-only; `submit_feedback` is the only tool that writes, and it writes exclusively to the feedback store
-- `submit_feedback` rejects agreement XML/document-body content server-side; feedback should cite tool names, arguments, and UUIDs rather than pasting source text
-- Clients should typically choose the right tools automatically
-- `search_agreements` is the discovery-oriented agreement search; accepts a `standard_id` list to filter to agreements that contain at least one section tagged with any of the given taxonomy ids
-- `list_agreements` is the exact-filter, cursor-based agreement listing surface; also accepts `standard_id` for taxonomy-based agreement filtering, and reports dropped ids under `interpretation.unrecognized_standard_ids`. Unlike `search_agreements`, which always emits a four-key `interpretation` block, `list_agreements` emits `interpretation` **only when ids were dropped**, and it carries exactly `unrecognized_standard_ids` and `notes` (`additionalProperties: false`) — so read it defensively and do not expect `taxonomy_filters` there
-- `list_agreements` rows are rich (full deal metadata); `search_agreements` rows are slim (`agreement_uuid`, `year`, `target`, `acquirer`, `filing_date`, `url`, `verified`, `section_count`, `target_counsel`, `acquirer_counsel`). Use `list_agreements` when the caller needs full metadata and expects to paginate deeply or export; use `search_agreements` for exploratory discovery. A full `list_agreements` row at `page_size=100` produces roughly 100k characters — pass `fields` (see below) or keep `page_size <= 25` when reading results in-context
-- Both `search_agreements` and `list_agreements` accept an optional `fields: [string]` array (validated against that tool's own row keys) that projects each result row down to only the requested keys; `agreement_uuid` is always included regardless. Omitting `fields` keeps the full row for back-compat. `agreement_uuid` is the only key both tools' output schemas require — `search_agreements`' `verified` field was previously required on every row, but a projected row can omit it, so the schema now only guarantees `agreement_uuid`. Example: `fields: ["agreement_uuid", "url"]` for a bulk-export scan that only needs identifiers and EDGAR links
-- Both `search_agreements` and `list_agreements` rows include `target_counsel`/`acquirer_counsel` (canonical firm names, ordered by position, one array per side), fetched with one batched query per page joining `agreement_counsel`/`counsel`. This closes a gap where filtering by `any_counsel` matched a firm on either side but gave no way to tell which side matched. The batched query is skipped when `fields` is provided and does not request either counsel key
-- `list_agreements` accepts `sort_by` (`agreement_uuid` — default, the original behavior — `year`, `target`, `acquirer`, `filing_date`) and `sort_dir` (`asc`/`desc`). The `cursor` is a versioned, opaque composite keyset token that also embeds the `sort_by`/`sort_dir` it was issued under; a cursor from a call with different sort settings, or a cursor from before sort parity shipped, is rejected with an agent-visible `-32602` error rather than being silently misapplied or crashing — restart pagination without a cursor when changing sort settings. NULLs in the sort column always sort last, regardless of `sort_dir`, since MariaDB has no `NULLS LAST` keyword; ties (including the all-null block) break by `agreement_uuid` ascending so a full paginated scan stays gap- and duplicate-free
-- `list_agreement_sections` is an MCP convenience tool for within-agreement navigation
-- `search_sections` is a clause-language retrieval surface, not a normalized document-facts surface. Its `text_query` parameter performs case-insensitive lexical full-text retrieval across current section text and composes with clause-family `standard_id` plus every structured M&A filter. `text_match_mode` controls whether the query is matched as one ordered-token `phrase` (the default), `all_terms`, or `any_terms`; append `*` only to the end of a word for prefix matching (for example, `sandbag*`). Phrase mode verifies token order against normalized text rather than delegating to MariaDB's much slower quoted-phrase evaluator; this preserves short contextual language such as `no shop` and makes multi-word phrase-prefix searches work. Queries are capped at 256 characters and 24 parsed terms, with at most four prefix terms and at least three characters before each `*`. Phrase queries need at least one indexed word or prefix; `all_terms` and `any_terms` reject shorter terms and default InnoDB stopwords because those words cannot be matched independently. Phrase mode can verify them in context when another indexed word supplies the candidate set. Text is normalized with Unicode NFKC, case-folding, and whitespace collapse. Boolean punctuation and operators are tokenized as separators rather than interpreted or passed through to the database; blank or punctuation-only queries, leading wildcards, and infix wildcards are rejected. Each text-search statement runs under a 20-second database bound. Phrase mode has two query plans with opposite failure modes: the FULLTEXT plan narrows by the candidate index first, so its cost scales with how many sections contain the phrase's words and it suits rare phrases; the date-ordered plan walks the sort index applying the token-order check per row, so it stops early exactly when the phrase is common enough to make the candidate set unusable. The first request for a filter signature runs one plan under a short budget and falls back to the other, then remembers the winner for later pages of the same search. A phrase therefore returns a validation error only when both plans exceed the bound, and that error asks for a longer or more distinctive phrase — extra words shrink the candidate set, whereas metadata filters do not help, because the full-text scan runs ahead of them. If the text index is not present on the server, `text_query` returns a validation error saying so instead of empty results. Search calls are also rate-limited per account — 120 `search_sections`/`search_agreements`/`search_tax_clauses` calls per minute in total, and 30 `search_sections` calls carrying a `text_query` per minute — and a call over either limit returns an agent-visible `-32602` saying how many seconds to wait before retrying. This is lexical, not semantic, search: use `suggest_clause_families` (or `get_clause_taxonomy`) to map a legal concept to taxonomy nodes, and combine the resulting `standard_id` with `text_query` when both conceptual coverage and exact drafting language matter
-- `search_sections` exposes `count_mode` and returns `count_metadata` plus `interpretation` so clients can tell when totals are exact versus estimated and when taxonomy is acting as a proxy. `total_count` counts matching sections. In automatic phrase mode it is a stable upper bound obtained by exactly counting the indexed all-term candidate set; request `count_mode=exact` to apply the ordered-token postfilter to the count and also receive the corpus-wide `total_agreement_count`. A phrase common enough that even the candidate count exceeds its budget reports `total_count` as a lower bound — the rows seen so far, plus one when a further page exists — with `method: filtered_lower_bound` and `planning_reliability: low`; read it together with `has_next` rather than as a total, and note that `count_mode=exact` degrades the same way rather than failing the search. `page_unique_agreement_count` only counts distinct agreements on the returned page
-- Text search is resource-bounded independently of ordinary section listing: `any_terms` accepts at most eight alternatives, and text searches are limited to page 100. Narrow broad searches with deal or taxonomy filters instead of forcing a very large FULLTEXT offset
-- `search_agreements` returns exact totals today and also includes `count_metadata` plus `interpretation`
-- `standard_id` values are opaque 16-character hex node IDs obtained from `get_clause_taxonomy` or `suggest_clause_families` — they are not dotted decimal numbers. Unrecognized IDs are ignored (they silently match nothing) and are echoed back under `interpretation.unrecognized_standard_ids` — alongside `interpretation.taxonomy_filters` on `search_sections`/`search_agreements`, which emit the full interpretation block; `list_agreements` reports only the dropped ids and `notes`. This lets clients detect a mistyped or stale ID rather than mistaking an empty result for "no matches"
-- `suggest_clause_families` exists to bridge plain-English concepts to taxonomy ids and now reports fit/confidence metadata so clients can distinguish canonical matches from broader proxies, plus a roll-up `coverage`/`coverage_note` so a weak or unrepresented concept is not silently treated as covered. Node **labels are not unique**: 69 of the 172 taxonomy nodes share a label with another node (the reps taxonomy carries one copy under Buyer/Parent and another under Company/Seller), and the duplicates score identically, so `label` alone cannot break the tie. Every match therefore carries `qualified_label` — the label plus the distinguishing ancestor in brackets when it collides, unchanged otherwise — and a `label_is_ambiguous` flag. `qualified_label` is unique across the taxonomy: where no ancestor separates the nodes (one branch repeats the same label at L1, L2 and L3) it falls back to the `standard_id`. Select nodes by `standard_id`; use `qualified_label` when naming one
-- The tax taxonomy is a **separate** namespace from the clause taxonomy: tax nodes are dotted `tax.*` ids and are searched corpus-wide through `search_tax_clauses` via `tax_standard_id` (not the 16-hex `standard_id` used by `search_sections`/`search_agreements`). Passing a `tax.*` id to `standard_id` is ignored and echoed under `interpretation.unrecognized_standard_ids`; the reverse — a 16-hex clause-family id passed to `tax_standard_id` — is echoed under `interpretation.unrecognized_tax_standard_ids` on `search_tax_clauses`, `get_agreement_tax_clauses`, and `get_section_tax_clauses`, with an extra note when the ignored id has the 16-hex clause-family shape. The block is present only when ids were dropped, so its absence means every id was applied. Use `suggest_clause_families(taxonomy='tax_clauses')` to obtain valid tax ids
-- `get_section_snippet` is a focused reading aid, not a replacement for `get_section` or a canonical extracted-facts surface
-- `get_section_snippets_batch` and `list_agreement_sections_batch` accept arrays of UUIDs and collapse multiple single-item calls into one round-trip; use them when a workflow would otherwise fan out across many agreements or sections
-- `get_sections_batch` fetches full section XML for up to 10 sections in one call; XML is capped at `max_xml_chars` per section (default 10 000, range 500–20 000) to prevent context overload; when a section is truncated the result includes `xml_truncated: true`; pass `max_xml_chars: null` only if uncapped XML is explicitly needed
-- The batch retrieval tools distinguish a missing record from an empty one, so a partial result cannot be read as a measured absence. `get_sections_batch` omits a `section_uuid` that matches no section and names it under `unresolved_section_uuids`, so `returned_count` being lower than the number of distinct UUIDs passed is explained in-band rather than left for the caller to detect by diffing. `list_agreement_sections_batch` does the same for agreement UUIDs under `unresolved_agreement_uuids`: an unknown or non-retrievable agreement is dropped from `results` instead of being returned as a `section_count: 0` entry, which previously asserted that a real agreement had no sections. `get_section_snippets_batch` reports the same field. The ids appear in two places on each response — top level and inside `interpretation` — so either read works. As with the taxonomy `unrecognized_*` blocks, the field is present only when something was dropped, so its absence means every UUID resolved. Repeated UUIDs are deduplicated before the lookup, so a uuid passed twice yields one result and is counted once
-- `list_agreement_sections_batch` caps each agreement at `max_sections_per_agreement` sections (default 200, range 1–1000). Agreements run to 530 sections, so 20 of them uncapped is roughly 6 400 rows in a single response — the one batch tool that bounded only its input count and not its payload. Each entry carries three distinct counts: `total_agreement_sections` (every section in the agreement, ignoring any `standard_id` filter), `matched_section_count` (sections matching the filter, before the cap), and `section_count` (what the response actually contains, after the cap) — plus `sections_truncated`; page through a single long agreement with `list_agreement_sections` instead of raising the cap
-- `list_agreement_sections` returns not-found for an agreement UUID with no sections in the search index, matching `get_agreement` for the same UUID. The index currently holds exactly the retrievable agreements and every one of them has at least one section, so an empty unfiltered listing can only mean a bad UUID; returning an empty page for it claimed an absence that had never been measured. An empty `results` page now unambiguously means the `standard_id` filter matched nothing. Note that `list_agreement_sections`, `list_agreement_sections_batch`, and the snippet tools test membership of that index rather than re-applying the eligibility gate directly — the two coincide on the current corpus, but they are maintained by separate ETL steps. `get_section`, `get_sections_batch`, and `get_agreement` apply the public-eligibility gate directly, as `search_sections` and the REST single-record reads do: a section or agreement that is gated and not yet verified returns not-found (or, in the batch, is listed under `unresolved_section_uuids`)
-- `search_sections` results include `filing_date` and `transaction_price_total` inline on every result without needing to request them via `metadata`. Requesting `transaction_price_total` in `metadata` no longer repeats it inside the metadata block on the MCP contract, since the value is already top-level; the web contract is unchanged. If it was the **only** field requested, the now-empty `metadata` object is dropped from the result entirely rather than returned empty, so index it defensively
-- `search_sections` accepts `include_snippet: true` (with optional `snippet_focus_terms` and `snippet_max_chars`, default 400, range 120–1200) to return a plain-text `snippet` plus `matched_terms`, `source_length`, and `monetary_values` on every result. When a text query is present and `snippet_focus_terms` is omitted, the handler derives focus terms from the query automatically (and removes a trailing prefix `*`). This collapses the usual `search_sections` → `get_section_snippets_batch` pair into one call for the common "find the clause and read what it says" workflow. XML hydration is skipped for the default metadata-only MCP result and enabled only when a snippet or XML was requested. Snippets stay off by default and are far smaller than `include_xml`
-- `get_section_snippet`, `get_section_snippets_batch`, `get_sections_batch`, and `search_sections` with `include_snippet: true` all include a `monetary_values` list — dollar amounts and value expressions extracted from the section text — so clients can surface deal economics without parsing XML. Extraction requires the digit run to end in a digit and unit suffixes (`B`/`M`/`T`/`K`, `bn`, `mm`, `million`, …) to end on a word boundary, so trailing punctuation and the first letter of the following word are not absorbed into the amount
-- `search_sections`, `search_agreements`, and `list_agreements` all accept `filed_after` and `filed_before` (ISO 8601 date strings, `YYYY-MM-DD`) for sub-year filing-date precision; `year`/`year_min`/`year_max` filter on the agreement year; `filed_after`/`filed_before` filter on the exact filing date. `list_agreements` previously advertised and validated these five fields (`any_counsel`, `year_min`, `year_max`, `filed_after`, `filed_before`) without ever applying `filed_after`/`filed_before` in the query — the filter was silently a no-op. Both the bug and the schema/handler drift that let it through the advertised-schema build are fixed: `list_agreements`' advertised input schema is now built from the exact schema instance its handler validates against, instead of a narrower base schema patched with JSON-schema-only overrides that a field not already present would silently drop
-- `get_agreement` echoes `agreement_uuid` (always present), so its payload has the same identifying field as `list_agreements` and `get_agreements_batch` rows. It returns metadata only by default (the response reports `xml_included: false`) to keep the payload small; pass `include_xml: true` to also return the agreement XML, which preserves the existing redaction and full-text access behavior (`focus_section_uuid`/`neighbor_sections` only take effect when `include_xml` is true and the response is **redacted**). A caller holding `agreements:read_fulltext` therefore gets the whole document and those two arguments do nothing — and agreement XML is large: 91.1% of retrievable agreements exceed 200 000 characters (9 021 of 9 902), the mean is ~345 000 and the largest is 2 400 873, so `include_xml: true` will exhaust a typical context window. To read specific clauses from a known agreement, use `search_sections` with `agreement_uuid` and `include_snippet: true`, or `get_sections_batch` (which caps XML per section), rather than fetching the full body
-- Agreement metadata filters (`year`, `year_min`/`year_max`, `filed_after`/`filed_before`, target/acquirer, price buckets, consideration, types, counsel, industries, deal status, attitude, deal type, purpose, PE flags, `agreement_uuid`) are built by one shared implementation for `list_agreements`, `search_agreements`, `search_sections`, `search_tax_clauses`, and the REST endpoints, so the same arguments select the same agreements on every surface. The price-bucket filters (`transaction_price_total`, `_stock`, `_cash`, `_assets`) accept only the labels `list_filter_options` returns under `transaction_price_totals`; any other value is a `-32602` invalid-arguments error naming the field, the value, and the valid labels (it used to be ignored, which returned unfiltered results)
-- `get_agreements_batch` fetches metadata for up to 25 known agreement UUIDs in one call, using the same column list as `get_agreement` plus `target_industry_label`/`acquirer_industry_label` and the `target_counsel`/`acquirer_counsel` echo. Metadata only — there is no `include_xml` option. A UUID that matches no retrievable agreement is omitted from `results` and named under `unresolved_agreement_uuids`, following the same pattern as `get_sections_batch`/`list_agreement_sections_batch`: do not read a shorter `results` list as an absence without checking that field
-- `target_industry_label`/`acquirer_industry_label` (on `list_agreements`, `get_agreement`, `get_agreements_batch`, and `search_sections` per-result `metadata`) are now always present when the row itself is present, `null` rather than omitted when the underlying NAICS code is absent or cannot be resolved. A code with no catalog entry of its own (a 4-digit industry group, or an unlisted subsector such as `459`) rolls up to its 2-digit sector (`459` → Retail Trade), the same label the REST API returns; only a non-numeric value or a code whose sector is also missing stays `null`. A real export previously found the key missing on 9 of 326 rows, which broke strict downstream schema validation expecting the key always present
-- `verified` (on `search_agreements` rows) is a metadata human-verification flag — true when the agreement's deal metadata has been reviewed and confirmed by hand — distinct from the automated XML-structure verifier that runs during ingestion (the `xml.status` column). It also gates visibility for otherwise-gated filings: a gated agreement only appears in results when `verified` is true, though an ungated agreement can appear with either value
-- `get_agreements_summary` reports `agreements` and `sections` at the scope the retrieval tools can actually return, and `pages` at ingestion scope. `agreements` is counted over the same expressions every listing builds (the join to the latest verified XML row, plus the public-eligibility gate), so it equals an unfiltered `search_agreements` `total_count`. `sections` counts the same search index `search_sections` paginates, so it equals an unfiltered `search_sections` total. `pages` is the ingestion-wide total from the `summary_data` rollup and is **not** retrievable-scoped: the per-page table that would let it be filtered to the retrievable set holds full page content, is ETL-only, and is not present in the serving schema, so there is no served source for a retrievable page count. Treat `pages` as a corpus-ingestion size, the same figure the website shows; do not divide it by `agreements` for a per-retrievable-document average, since the two are different scopes. `agreements` and `sections` are read live rather than from the rollup because that rollup omits the latest-verified-XML join and so counts agreements no tool here can return — on the current corpus 10 784 rollup agreements against 9 902 retrievable, an 8.2% gap
-- The website and the MCP server publish deliberately different corpus counts, and this is not a bug. The site's summary cards report the ingestion rollup (`summary_data`, 10 784 agreements); `get_agreements_summary` reports the retrievable universe (9 902). The 882-agreement difference is agreements that have been ingested but have no latest verified XML, so no Pandects surface — web index, REST API, or MCP — can return their text. `sections` and `pages` figures shown on the site come from the same rollup and are scoped to it. When quoting a corpus size, say which measure you mean
-- `list_filter_options` returns more than the value lists: `retrieval_parameter_map` translates each plural catalog key into the singular argument name the retrieval tools expect (`target_industries` → `target_industry`), and `industry_labels` decodes the NAICS codes in the industry lists with the same sector rollup as the row labels (and as REST `/v1/filter-options`): an in-use code without its own entry in the NAICS reference tables, such as `459`, `513`, or `922`, gets its 2-digit sector's label. A code whose sector is missing too (for example `37`, `67`, or `677`) appears in the filter lists without a label
-- Industry filters match on NAICS **codes**, not descriptions. `target_industry: ["511"]` works; `target_industry: ["Technology"]` matches nothing and is not reported as an unrecognized value, so it looks like a real empty result. Use `list_filter_options` (which returns the in-use codes and `industry_labels`) or `get_naics_catalog` to resolve a description to a code before filtering
-- `search_sections` returns a top-level `standard_id_labels` map resolving the `standard_id` values on the page to their taxonomy labels, so a client does not need a follow-up `get_clause_taxonomy` call just to name the nodes it matched. It resolves what the taxonomy tables contain: a small number of ids present on sections have no taxonomy row and are simply absent from the map, so look ids up in it rather than assuming every id on the page appears
-- `monetary_values` is capped at 20 distinct values per section. When the cap drops any, `monetary_values_truncated` is `true` — read it before treating the list as every amount in the clause
-- `get_agreement_trends` accepts a `sections` selector (`ownership`, `target_industries`, `pairings`, `naics_catalog`) and defaults to `[ownership, target_industries]`; the large `pairings` (every industry-by-industry cell) and `naics_catalog` (full NAICS hierarchy) sections are opt-in, and the response echoes `sections_returned`. It also accepts `year_min`/`year_max` to slice the per-year arrays (ownership mix/deal size, target-industry distributions) to a window instead of returning every year. `ownership.buyer_type_matrix` and `industries.pairings` come from summary tables that are pre-aggregated across the whole corpus and carry no year dimension, so the window cannot apply to them. The echoed `year_filter` states this in-band: alongside `year_min`/`year_max` it lists `applied_to` (the dotted paths the window narrowed) and `not_applied_to` (paths still covering all years), plus a `note` explaining why. Read `not_applied_to` before quoting any figure from those sections as a windowed number
-- Agreement industry fields are stored as bare NAICS codes (e.g. `"334"`). `get_agreement`, `list_agreements`, `get_agreements_batch`, and `search_sections` (in per-result `metadata`) add a decoded `target_industry_label` / `acquirer_industry_label` sibling, so clients no longer need a separate `get_naics_catalog` round-trip to read an industry; see the null-consistency note above for when the code does not resolve
-- The corpus is SEC-filed M&A exhibits sourced from EDGAR, so every deal has an SEC filer, usually a public party. Language from deals between two private companies is largely absent, so a language-frequency study built on this corpus inherits that skew; `target_type` is the closest available filter for public/private, not an exact proxy for deal population. The same underlying deal can also appear as multiple filings — both parties may file, and amendments or closing re-filings add further copies — and there is currently no deal-level dedupe key, so a filing count is not a deal count
-- For literal searches over section text, use `search_sections`; it applies the full-text index before pagination and can return compact matching snippets. For whole-document analysis that cannot be expressed as a section query, filter with `list_agreements` using `fields: ["agreement_uuid", "url", ...]` and fetch full agreement bodies from the returned EDGAR `url` out-of-band. Do not pull full agreement texts through MCP responses at scale: a full-row `list_agreements` page at `page_size=100` already runs roughly 100k characters before any XML is attached, and `get_agreement`/`get_sections_batch` XML is larger still
-- `get_agreement_tax_clauses` and `get_section_tax_clauses` return an `extraction_status` (`found` / `no_tax_clauses` / `not_extracted`) plus an `extraction_note` so an empty `clauses` list is unambiguous: `no_tax_clauses` means clause extraction ran and found no tax-module clauses (a real absence), while `not_extracted` means no clauses of any module exist for the record, so the empty result is uninformative rather than a confirmed absence
-- `get_agreement_tax_clauses` and `get_section_tax_clauses` are page-paginated (`page`, `page_size`, default 25, max 200) and return the standard flat pagination block (`total_count`, `total_pages`, `has_next`, …). Both also accept `tax_standard_id` (dotted `tax.*` ids, parent ids expand to descendants) to return only clauses assigned to specific taxonomy nodes. This matters because most extracted tax-module clauses carry an empty `standard_ids` list — an unfiltered agreement fetch can return several hundred clauses of full text. `extraction_status` always describes the record as a whole, never the `tax_standard_id` filter, so a filter that matches nothing still reports `found` rather than implying extraction never ran
-- `get_server_capabilities` is the machine-readable reference surface, served in sections. A call with no arguments returns a compact index (`server`, `auth_help`, `changelog`, a one-line-per-tool `tool_index`, `workflows`, and `sections_available` describing everything else). The larger sections (`field_inventory`, `concept_notes`, `tool_limitations`, and `tools` with full per-tool schemas) come back only when named in `sections`, and `tool_names` narrows the per-tool sections to the tools you name. Unknown tool names come back under `unrecognized_tool_names` and unknown section names under `unrecognized_sections`. The default index is about 11,000 characters; before sectioned defaults it was about 26,000, because it included the field inventory, concept notes, and every tool's negative guidance whether or not a task needed them
-- Feedback encouragement is deliberate and layered: the `initialize` instructions ask agents to report friction as it happens and to file a session-end wrap-up, `get_server_capabilities` carries a `server.feedback_tool`/`server.feedback_note` pair plus a "report friction or gaps you encountered" workflow, and the `submit_feedback` tool description spells out what a useful report contains (tool, arguments, expected vs actual — and praise for what worked). Any authenticated principal can submit; no extra scope is required
-- The server exposes a small set of MCP resources (`pandects://capabilities` (the compact default index), `pandects://auth-help`, `pandects://tools-manifest`) that mirror `get_server_capabilities` for clients that prefer the `resources/read` primitive over calling a tool. `get_server_capabilities` reports `server.resources_supported: true` accordingly; a test pins that declaration to what `resources/list` actually serves, since the two had drifted apart
-- The server exposes curated MCP prompts (`compare_agreements`, `clause_family_survey`, `deal_trend_brief`) as research templates; they orchestrate the primitive retrieval tools rather than introducing new functionality. Because they encode a tool sequence, they have to be revisited whenever the tools change: `clause_family_survey` previously taught the `search_sections` → `get_section_snippet` round-trip that `include_snippet` removed, and `compare_agreements` routed general "quantified clause positions" to the tax-only tools. Both now match the current tool surface
+| Section text | Extracted amounts |
+| --- | --- |
+| `$1, 500,000 representing 5% of the price` | `$1, 500,000` |
+| `$1, 500,000 individually or in the aggregate` | `$1, 500,000` |
+| `$1, 500,000 individually and $5,000,000 in total` | `$1, 500,000`, `$5,000,000` |
+| `$2, 125,000 adjusted for working capital` | `$2, 125,000` |
+| `$15, 000,000` | `$15, 000,000` |
+| `$2, 500,000 termination fee` | `$2, 500,000` |
+| `$10, 500,000 immediately` | `$10, 500,000` |
+| `$3, 500,000 within ten business days` | `$3, 500,000` |
+| `$2, 125,000 solely in cash` | `$2, 125,000` |
+| `$500,000, 100 million dollars in stock` | `$500,000` and `100 million dollars` |
+| `$500,000, 200 thousand US dollars` | `$500,000` and `200 thousand US dollars` |
+| `US$10-million cap` | `US$10-million` |
+| `March 30, 150 million dollars` | `150 million dollars` |
+| `$1,000, 100 newly issued shares` | `$1,000` |
+| `$250,000, 100,000 of Parent’s common shares` | `$250,000` |
+| `$3,000,000, 100,000 each of Class A and Class B shares` | `$3,000,000` |
+| `$500,000, 100,000 8.5% Series A preferred shares` | `$500,000` |
+| `above $250,000, 100 percent` | `$250,000` |
 
-## Progressive Tool Discovery
+See the [worked covenant comparison](./examples/research-examples.mdx) for a taxonomy search with source checks.
 
-MCP hosts with many connected tools increasingly use progressive discovery: they fetch `tools/list` as usual but keep the definitions out of the model's context, show the model only tool names plus each server's `initialize` instructions, and load a tool's full definition when a search matches it (see the MCP [client best practices](https://modelcontextprotocol.io/docs/develop/clients/client-best-practices) and Anthropic's [tool search tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool); Claude Code does this by default). The Pandects `tools/list` response is about 100,000 characters of compact JSON (about 52,000 of them in the names, descriptions, and input schemas a model reads), so most clients will discover these tools this way. The server is built for it:
+## Tax clauses
 
-- **Instructions are a task-to-tool map.** The `initialize` instructions say when to look for these tools at all (merger agreements, deal terms, clause language, counsel, deal trends) and list every tool name under the job it does, so a model that sees only names and instructions knows which tools to load. They stay under the 4,096-character cut Claude Code applies, and a test checks that every tool is named in them.
-- **Each tool description stands on its own.** A host that loads one tool at a time shows the model its `name`, `description`, and `inputSchema`, not `annotations` or `_meta`. Each description therefore ends with the tool's "Use ..." selection hint and an `Avoid:` list (the same selection hint and negative guidance `get_server_capabilities` reports), so the model gets them without calling a guide first. Descriptions open with the words a search would match and stay under 4,096 characters.
-- **Argument descriptions are short and searchable.** Anthropic's tool search matches argument names and descriptions, so every structured filter describes itself (for example `target_counsel`: target-side law firms; `target_industry`: NAICS codes, not labels). On the four structured-filter search tools these descriptions are MCP-specific and shorter than the REST ones (`backend/mcp/tools/arg_descriptions.py`): Codex strips every argument description from a tool whose input schema exceeds 5,000 bytes, and before this change `search_sections`, `search_agreements`, and `list_agreements` were over that limit, so Codex users saw them with no argument guidance at all. To stay under it, `transaction_price_stock`, `_cash`, and `_assets` point to the bucket labels on `transaction_price_total` instead of repeating the enum; the handler still rejects any other label. A test holds every tool under the budget. The full-length argument descriptions are still in the `tools` section of `get_server_capabilities`. `search_agreements` no longer advertises `cursor` or `include_xml`, which it accepted but never used: it pages by `page` and never returns XML (use `list_agreements` for both).
-- **Standard annotations only.** `annotations` carries the MCP behavior hints (`title`, `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`); every tool is read-only except `submit_feedback`. Each tool also has a top-level `title`. The Pandects-specific scope and pagination metadata moved from `annotations` to `_meta` (`pandects/requiredScopes`, `pandects/pagination`). The non-standard top-level `examples` field is gone from `tools/list`; call examples remain in the `tools` section of `get_server_capabilities`.
-- **Tool results reach the model in every client.** A tool returns its data as `structuredContent` plus two text blocks: a one-line summary and the same data as JSON, as the MCP spec recommends. Codex gives the model the serialized `structuredContent` in place of the text (`as_function_call_output_payload` in its source), and current Claude Code does the same according to its issue tracker ([anthropics/claude-code#103809](https://github.com/anthropics/claude-code/issues/103809)); the Anthropic API's MCP connector documents tool results as `content` blocks only. A client that showed both halves would see the data twice. Results over 250,000 characters of JSON (full-text XML pages, for example) are not repeated: the second text block is a short note pointing to `structuredContent`, which keeps peak memory on the serving VM from growing by another full copy. Before this change the text block was only the summary, so on those clients the model got a line like "Found 5 agreement(s) on page 1." and no data.
-- **Client specifics.** Claude Code shows the model tool names plus the server instructions at session start. It cuts instructions, and the descriptions of tools it loads upfront, at 4,096 characters; tools loaded through tool search keep up to 16,384. Codex shows the server instructions in its `tool_search` tool, so they reach the model before any tool loads. Its BM25 index covers the tool name, `title`, description, server instructions, and argument names, but not argument descriptions. It returns 8 tools per search by default and, as of Codex CLI 0.160.0, does not match the prefixed `mcp__pandects__<tool>` form, which is why the instructions use bare tool names.
-- **No tool is pinned to load upfront.** The server does not set `_meta["anthropic/alwaysLoad"]`. These tools serve one kind of task, so loading them into every conversation of a general-purpose agent would cost context on turns that never use them. A user who wants them always loaded can set `alwaysLoad` on the server in their own client configuration.
+Use `get_tax_clause_taxonomy` or call `suggest_clause_families` with `taxonomy: "tax_clauses"`. Pass the resulting `tax.*` IDs as `tax_standard_id` to `search_tax_clauses`. Selecting the tax representations branch or one of its descendants includes representations and warranties automatically. Other searches leave out clauses inside representations and warranties, and a note in the answer says so. Set `include_rep_warranty: false` to exclude them or `true` to include them with other filters.
 
-## Transport
+To filter `search_tax_clauses` by filing date, pass a list of years in `year`. This tool does not accept date ranges. Search counts and returns a clause only if its parent section belongs to the same agreement and the same verified XML version. Check `interpretation.unrecognized_tax_standard_ids` when you filter by ID. An unknown ID matches no clauses. If you mix valid and unknown IDs, only the valid IDs can match.
 
-- `POST /mcp` is the primary JSON-RPC endpoint. It supports content negotiation: clients that advertise `Accept: text/event-stream` receive an SSE-framed response; clients that prefer `application/json` receive a plain JSON body. This matches the Streamable HTTP behaviour required by Claude Code.
-- `GET /mcp` returns an SSE retry probe for clients that opportunistically open a server-to-client stream.
-- `DELETE /mcp` is accepted as an authenticated session-termination signal and returns `204`.
-- `initialize` responses carry an `Mcp-Session-Id` header. The server is stateless, so the id is informational — clients are not required to echo it, but Claude Code does.
-- Every response carries an `MCP-Protocol-Version` header echoing the negotiated protocol version.
-- Advertised server capabilities: `tools`, `resources` (listChanged=false, subscribe=false), `prompts` (listChanged=false), and `logging` (`logging/setLevel` is accepted as a no-op).
+Counsel filters match canonical firm names. Tax search results show the extracted counsel text, which can be blank even for a matching firm. Use `get_agreement` for canonical names by side.
 
-### Tool error codes
+For a known record, use `get_agreement_tax_clauses` or `get_section_tax_clauses`. Both tools count and return clauses from the latest verified XML. The `extraction_status` and `extraction_note` describe the whole record before filtering or pagination. A record with `found` can have an empty page. With `not_extracted`, coverage is unknown. An ID that `get_agreement` or `get_section` does not find gives the same not-found error here. Inspect the source before concluding that a provision is absent.
 
-`tools/call` failures use distinct JSON-RPC error codes so a client can tell a fixable request from a server-side fault. The codes are identical across the JSON and SSE response paths:
+## Counting search results
 
-- `-32602` — invalid tool arguments (schema/validation failure or a malformed identifier). The offending field(s) and reason are folded into the top-level error `message` (e.g. `Invalid tool arguments: metadata: Must be one of: ...`), not just the `data` payload, so clients that surface only `message` can still self-correct. The full per-field marshmallow error tree remains available under `data`. Argument rejections raised by a tool handler rather than by schema validation carry their reason too (e.g. `Tool request was invalid. Invalid section_uuid: <value>`); this applies only to messages the handlers explicitly author, so an unexpected `400` raised elsewhere in the stack stays generic and never leaks internal detail.
-- `-32002` — the tool ran but the requested resource was not found (e.g. an unknown agreement or section UUID); the error `data` is `{"category": "not_found", "status_code": 404}`. Verify the identifier with a search or list tool and retry — this is not a transient error.
-- `-32001` — unauthenticated: no bearer token, or one that is invalid or expired. Distinct from `-32003`, which means the token is valid but lacks the scope the tool requires
-- `-32003` — missing scope / authorization
-- `-32603` — the tool result violated its advertised output schema
-- `-32004` — a genuine tool failure (server-side)
+`search_sections` counts matching **sections** in `total_count`. Before citing it, check `count_metadata.mode` and `total_count_is_approximate`. Even `count_mode: "exact"` can return an estimate after a timeout. Report `filtered_lower_bound` as a minimum. Without `count_mode: "exact"`, a keyword search returns it if its words are common, or if the search finds the page quickly by filing date. Use `count_mode: "exact"` to request a count of the matches themselves. On an empty page past the end, a minimum of zero tells you nothing about earlier pages.
 
-In `get_server_metrics`, a not-found tool result is counted under its own `not_found` error category (not the generic `http_exception`), since a bad identifier is a client mistake rather than a server fault. Note that metrics counters are per-process: in a multi-worker deployment each `get_server_metrics` call reports only the worker that served it, not a server-wide total.
+`search_tax_clauses` counts matching **clauses**, and its count can time out in the same way. The total is then a minimum (`filtered_lower_bound`). For a search without filters, it is an estimate (`table_estimate`).
 
-### Progress notifications
+For **distinct agreements**, request `count_mode: "exact"` and read `total_agreement_count`. If that separate count times out, the field can be absent even when the section count is exact. In that case, count each `agreement_uuid` once across all matching pages. Adding `page_unique_agreement_count` values can double-count agreements that span pages. Multiple agreements can describe one deal.
 
-When a `tools/call` request includes `params._meta.progressToken` **and** the client advertises `Accept: text/event-stream`, the server returns a multi-event SSE stream:
+## Research prompts
 
-1. `notifications/progress` with `progress=0`, `total=1`, and a `Starting <tool>` message
-2. `notifications/progress` with `progress=1`, `total=1`, and a `<tool> complete` message
-3. The final `tools/call` JSON-RPC result (or error)
+Use `prompts/list` to see the available arguments and `prompts/get` to load a research plan. A missing required argument returns error `-32602`. Your client runs the searches.
 
-This keeps intermediary proxies and client UIs aware of in-flight work on long calls. Clients that do not set a progress token, or do not accept SSE, receive the usual single-response behaviour.
+- **Compare agreements** with `compare_agreements`. Supply two agreement UUIDs or party names. For a name, check the parties, filing date, and returned `url` before using the UUID. An SEC link can confirm a match. The tools have no URL filter.
+- **Survey clause wording** with `clause_family_survey`. To count agreements with any M&A label, pass every top-level `id` from `get_clause_taxonomy` in the `standard_id` array of `search_agreements`. Use its `total_count` as the denominator. Apply the same agreement filters to `search_sections` with the selected labels. Count each agreement once per variant across all pages. Skip percentages if the denominator is zero or the review is incomplete. A text search without labels can find unlabeled agreements, so use those hits only as examples.
+- **Summarize filings** with `deal_trend_brief`. Use the filtered `search_agreements` count and page through `list_agreements` with the same filters for the consideration mix and counsel. If you review a sample, report its size and limit conclusions to that sample.
 
-### OAuth discovery and Dynamic Client Registration
+## Identify the release
 
-The server is protected by an embedded OAuth authorization server whose issuer lives under `/v1/auth/oauth`. To make OAuth discovery work with clients that implement RFC 8414 strictly (including Claude Code), authorization-server metadata is exposed at three locations:
+`search_agreements`, `list_agreements`, and `search_sections` return `dump_version` by default when the server can verify its release. Match `dump_version.hash` to a published SHA-256 checksum. If the field is missing, the release is unknown. Pass `include_dump: false` to omit it.
 
-- `GET /.well-known/oauth-authorization-server` — host-root fallback
-- `GET /.well-known/oauth-authorization-server/v1/auth/oauth` — RFC 8414 host-root + issuer-path form
-- `GET /v1/auth/oauth/.well-known/oauth-authorization-server` — issuer-prefixed form (original)
+If the hash changes between pages, start the search over. For a complete analysis across a fixed release, use the [bulk database](https://pandects.org/bulk-data).
 
-`GET /.well-known/openid-configuration` is also exposed at the host root for OIDC-leaning clients.
+## Corpus counts
 
-The metadata document advertises `registration_endpoint` (`/v1/auth/oauth/register`), so compliant clients can self-register via Dynamic Client Registration (RFC 7591) without a manual out-of-band step. Only public, PKCE (S256), authorization-code clients are supported.
+Call `get_agreements_summary` without arguments. Record the retrieval date alongside the totals.
+
+For a verified release, Pandects reuses section totals and lists of industry codes and deal categories for up to 60 seconds. A release change forces a fresh lookup. Party and counsel names are queried separately.
+
+| Field | Coverage |
+| --- | --- |
+| `agreements` | Agreements with verified current XML. Searches and counts exclude agreements marked invalid and gated agreements awaiting verification. |
+| `agreements_with_clause_labels` | Agreements that a `standard_id` filter can return, over all years and deals. |
+| `agreements_with_tax_clause_labels` | Agreements that a `tax_standard_id` filter can return, over all years and deals. |
+| `sections` | Indexed sections available through `search_sections`. |
+| `pages` | Pages across eligible ingested filings, including those without verified current XML. Invalid filings and unverified gated agreements are excluded. |
+
+To say how often a clause appears, call `search_agreements` with `standard_id` and divide `total_count` by `labeled_agreement_count`. That is the number of agreements with labels that match all your other filters. For example, 155 agreements with a go-shop out of 4,648 with labels is 3.3%. With a year filter, both numbers cover that year only. The totals of `search_sections` and `search_tax_clauses` count sections and tax clauses, so do not divide them by a number of agreements.
+
+For a tax clause, read every page of `search_tax_clauses` with a `page_size` of 100, count the different `agreement_uuid` values, and divide by `agreements_with_tax_clause_labels`. With a year or another filter, divide by the `labeled_agreement_count` of `search_agreements` with the same filters and any `standard_id`. For example, 1,301 of 4,644 labeled agreements (28%) have a clause on tax-free reorganization treatment.
+
+The page and agreement counts cover different populations. Dividing them would give a misleading average. The [Agreement index](https://pandects.org/agreement-index) distinguishes searchable and ingested agreements. Use `get_agreement_trends` for aggregate analysis.
+
+Without `sections`, `get_agreement_trends` returns `ownership`, and `omitted_sections` gives the number of rows in the other sections. The tool groups industries by name. For example, NAICS codes 22 and 221 both appear as Utilities. Their agreement counts and reported values add together within each year and each target and acquirer pairing. If a code has no entry in the catalog, Pandects uses its two-digit sector. If the sector is also missing, the report keeps the original code. A subsector has its own row, so the row of a sector leaves out its subsectors. For the total of a sector, use its two-digit code in `search_agreements`.
 
 ## Authentication
 
-- MCP uses normal Pandects account login
-- MCP does not use Pandects API keys
-- `codex mcp add` only registers the server; in Codex, `codex mcp login <name>` starts OAuth
-- Auth failures return structured remediation metadata so clients can distinguish missing-token, expired-token, unverified-account, and unlinked-subject cases
+MCP uses browser OAuth. [Sign in through your client](./setup.md) and let it manage the bearer token. Pandects REST API keys are separate. Full agreement XML requires `agreements:read_fulltext`. Check `xml_included` and `is_redacted` when requesting XML.
 
-## Related Pages
+### OAuth discovery and Dynamic Client Registration
 
-- [Using MCP](./using)
-- [Setup](./setup)
+Start with the [protected resource metadata](https://api.pandects.org/.well-known/oauth-protected-resource). The [authorization server metadata](https://api.pandects.org/.well-known/oauth-authorization-server) publishes the issuer and registration, authorization, and token endpoints. Use automatic client registration and the authorization code flow with PKCE (`S256`).
+
+## Transport
+
+Send JSON-RPC requests to `POST https://api.pandects.org/mcp`. Initialize the connection, discover tools with `tools/list`, and invoke them with `tools/call`. Read the full result from `result.structuredContent`.
+
+The text blocks include a summary and a JSON copy of the data. If the JSON exceeds 250,000 characters, a notice replaces the copy. If your client only shows text, request a smaller page, select fewer fields, or omit the XML.
+
+The server honors the quality weights in `Accept` for JSON and server-sent events (SSE). When the weights match, the first supported type wins. A wildcard alone selects JSON. Authenticated `GET /mcp` returns an SSE retry probe. Authenticated `DELETE /mcp` returns `204`.
+
+The `initialize` response reports the same protocol version in its body and `MCP-Protocol-Version` header. For an unrecognized version the server offers its configured version, which defaults to `2025-06-18`. Send the negotiated version in the same header on later requests. The server echoes supported versions in its responses.
+
+### Progress notifications
+
+For progress events, put `text/event-stream` before `application/json` in `Accept` and supply `params._meta.progressToken`. A successful tool call emits start and completion notifications followed by the result. A failed call can end with an error instead of a completion event.
+
+Read the final JSON-RPC message even when the stream opens with HTTP 200. If the database becomes unavailable after the first event, the stream ends with error `-32004` and `data.category` set to `database`. The same failure in a JSON response returns HTTP 503.
+
+### Tool error codes
+
+| JSON-RPC code | Next step |
+| --- | --- |
+| `-32602` | Check the arguments. If `data.category` is `rate_limited`, wait for `data.retry_after_seconds` before retrying. |
+| `-32001` | Sign in again if the bearer token is missing or expired. |
+| `-32003` | The token lacks the permission that `data.required_scope` names. Sign in again and allow it. The `WWW-Authenticate` header of a JSON response lists the scopes to ask for. |
+| `-32002` | Look up the missing agreement or section ID again. |
+| `-32004` | Retry a temporary server failure when `data.retryable` is true. If `data.category` is `authentication`, the server could not check the token, so do not sign in again. |
+| `-32603` | The tool failed internally or returned a result that failed schema validation. Record the tool and error for a bug report. |
+
+Use `get_server_metrics` for operational counters. Research tools are read-only. The server adds every call to the usage counts of your account, and only `submit_feedback` stores text that you write. It sends feedback to the maintainer, so omit credentials and confidential material.

@@ -1,12 +1,22 @@
 from __future__ import annotations
 
-from typing import TypedDict, cast
+from datetime import date
+from typing import Literal, TypedDict, cast
 
 from marshmallow import Schema, ValidationError, fields, post_dump, validate, validates_schema
 
-from backend.filtering import TRANSACTION_PRICE_BUCKETS
-from backend.schemas.labels import IndustryLabelsSchema, StandardIdLabelsSchema, pe_flag_field
-from backend.text_search import compile_boolean_text_query, validate_text_query_syntax
+from backend.models.agreement_values import AGREEMENT_ENUM_VALUES
+from backend.services.filtering import TRANSACTION_PRICE_BUCKETS
+from backend.schemas.examples import EXAMPLE_SECTION_UUID
+from backend.schemas.labels import (
+    DealSide,
+    IndustryLabelsSchema,
+    StandardIdLabelsSchema,
+    pe_flag_description,
+    pe_flag_field,
+)
+from backend.core.pagination import MAX_PAGING_VALUE
+from backend.core.text_search import compile_boolean_text_query, validate_text_query_syntax
 
 
 SECTIONS_RESULT_METADATA_FIELDS = (
@@ -38,6 +48,162 @@ SECTIONS_RESULT_METADATA_FIELDS = (
     "url",
 )
 MAX_TEXT_SEARCH_PAGE = 100
+SEARCH_PAGE_SIZE_TEXT = (
+    "Page size. Effective max is 10 for unauthenticated callers and 100 for authenticated callers."
+)
+
+
+_MAX_FILTER_ID_LENGTH = 128
+
+
+def validate_filter_id(value: str) -> None:
+    if not value.strip():
+        raise ValidationError("Provide a nonblank ID or omit this filter.")
+    if len(value) > _MAX_FILTER_ID_LENGTH:
+        raise ValidationError(f"An ID has at most {_MAX_FILTER_ID_LENGTH} characters.")
+
+
+def taxonomy_id_field() -> fields.Str:
+    # The database matches case-insensitively. Tree expansion and MCP diagnostics
+    # also need the canonical lowercase IDs before they look up a branch.
+    return fields.Str(validate=validate_filter_id, post_load=str.lower)
+
+
+def validate_filing_date(value: str) -> None:
+    # fromisoformat also accepts compact and week dates, which the SQL range filters cannot use.
+    try:
+        if date.fromisoformat(value).isoformat() == value:
+            return
+    except ValueError:
+        pass
+    raise ValidationError("Use a valid calendar date in YYYY-MM-DD format.")
+
+
+def filing_date_field(*, inclusive: bool) -> fields.Str:
+    return fields.Str(
+        load_default=None,
+        allow_none=True,
+        validate=validate_filing_date,
+        metadata={
+            "format": "date",
+            "pattern": r"^\d{4}-\d{2}-\d{2}$",
+            "description": (
+                "Only agreements filed on or after this date (YYYY-MM-DD)."
+                if inclusive
+                else "Only agreements filed before this date (YYYY-MM-DD, exclusive)."
+            ),
+        },
+    )
+
+
+def year_list_field() -> fields.List[int]:
+    return fields.List(
+        fields.Int(),
+        load_default=[],
+        metadata={
+            "description": (
+                "Filing year. Repeat the query key for multiple values, such as "
+                "`year=2022&year=2023`."
+            ),
+        },
+    )
+
+
+def year_bound_field(bound: Literal["Earliest", "Latest"]) -> fields.Int:
+    return fields.Int(
+        load_default=None,
+        allow_none=True,
+        validate=validate.Range(min=1900, max=2100),
+        metadata={"description": f"{bound} filing year to include (inclusive)."},
+    )
+
+
+def company_list_field(side: DealSide) -> fields.List[str]:
+    example = {"target": "Slack Technologies, Inc.", "acquirer": "salesforce.com, inc."}[side]
+    return fields.List(
+        fields.Str(),
+        load_default=[],
+        metadata={"description": f"Exact {side} company names to include, such as `{example}`."},
+    )
+
+
+def id_filter_field(
+    name: Literal["agreement", "section", "tax clause"], *, example: str | None = None
+) -> fields.Str:
+    metadata = {"description": f"Filter to one {name} UUID."}
+    if example is not None:
+        metadata["example"] = example
+    return fields.Str(load_default=None, allow_none=True, validate=validate_filter_id, metadata=metadata)
+
+
+# The filters below accept any value, so a client with an old or wrong value still gets an
+# answer. The reader learns only from the description why the total is 0.
+_NO_MATCH = "matches nothing and gives no error."
+
+_DEAL_DETAIL_TEXT = {
+    "transaction_consideration": "Form of consideration paid to the target's holders.",
+    "target_type": "Whether the target is a public or private company.",
+    "acquirer_type": "Whether the acquirer is a public or private company.",
+    "deal_status": "Deal outcome to date.",
+    "attitude": "Deal attitude.",
+    "deal_type": "Transaction structure.",
+    "purpose": "Whether the acquisition is strategic or financial.",
+}
+
+
+def deal_detail_list_field(column: str) -> fields.List[str]:
+    values = ", ".join(f"`{value}`" for value in AGREEMENT_ENUM_VALUES[column])
+    return fields.List(
+        fields.Str(),
+        load_default=[],
+        metadata={
+            "description": f"{_DEAL_DETAIL_TEXT[column]} One of: {values}. Another value {_NO_MATCH}"
+        },
+    )
+
+
+def industry_list_field(side: DealSide) -> fields.List[str]:
+    # An `example` would fill the request form of the reference with a second filter.
+    return fields.List(
+        fields.Str(),
+        load_default=[],
+        metadata={
+            "description": (
+                f"NAICS codes of the {side}'s industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). "
+                "A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. "
+                "NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, "
+                "`32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, "
+                f"`48` and `49`. A code that no agreement has {_NO_MATCH}"
+            )
+        },
+    )
+
+
+def counsel_list_field(side: DealSide | None = None) -> fields.List[str]:
+    """A law firm filter. The MCP tools describe their filter for either side themselves."""
+    description = (
+        f"Law firm that advised the {side}, such as `Goodwin Procter`. "
+        f"`GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name {_NO_MATCH} A blank name is refused."
+    )
+    return fields.List(
+        fields.Str(validate=validate.Regexp(r"\s*\S", error="Provide a firm name or omit this filter.")),
+        load_default=[],
+        metadata={} if side is None else {"description": description},
+    )
+
+
+def pe_filter_list_field(side: DealSide) -> fields.List[str]:
+    """Reject invalid PE flags before a search can silently drop a filter."""
+    return fields.List(
+        fields.Str(
+            validate=validate.OneOf(
+                ("true", "false"),
+                error="Unknown PE flag {input!r}. Valid values: {choices}.",
+            )
+        ),
+        load_default=[],
+        metadata={"description": pe_flag_description(side, as_filter=True)},
+    )
 
 
 def price_bucket_list_field() -> fields.List[str]:
@@ -64,7 +230,7 @@ def _validate_nonblank_text_query(value: str) -> None:
         raise ValidationError(str(exc)) from exc
 
 
-class SectionsArgsPayload(TypedDict):
+class SearchArgsPayload(TypedDict):
     year: list[int]
     year_min: int | None
     year_max: int | None
@@ -90,7 +256,6 @@ class SectionsArgsPayload(TypedDict):
     purpose: list[str]
     target_pe: list[str]
     acquirer_pe: list[str]
-    metadata: list[str]
     filed_after: str | None
     filed_before: str | None
     agreement_uuid: str | None
@@ -98,7 +263,6 @@ class SectionsArgsPayload(TypedDict):
     text_query: str | None
     text_match_mode: str
     include_dump: bool
-    include_xml: bool
     count_mode: str
     sort_by: str
     sort_direction: str
@@ -106,48 +270,35 @@ class SectionsArgsPayload(TypedDict):
     page_size: int
 
 
+class SectionsArgsPayload(SearchArgsPayload):
+    metadata: list[str]
+    include_xml: bool
+
+
 class SectionsArgsSchema(Schema):
-    year = fields.List(
-        fields.Int(),
-        load_default=[],
-        metadata={
-            "description": "Agreement year filter. Repeat query key for multiple values.",
-            "example": [2022, 2023],
-        },
-    )
-    year_min = fields.Int(load_default=None, allow_none=True, validate=validate.Range(min=1900, max=2100))
-    year_max = fields.Int(load_default=None, allow_none=True, validate=validate.Range(min=1900, max=2100))
-    filed_after = fields.Str(load_default=None, allow_none=True, validate=validate.Regexp(r'^\d{4}-\d{2}-\d{2}$'))
-    filed_before = fields.Str(load_default=None, allow_none=True, validate=validate.Regexp(r'^\d{4}-\d{2}-\d{2}$'))
-    target = fields.List(
-        fields.Str(),
-        load_default=[],
-        metadata={
-            "description": "Exact target company names to include.",
-            "example": ["Slack Technologies, Inc."],
-        },
-    )
-    acquirer = fields.List(
-        fields.Str(),
-        load_default=[],
-        metadata={
-            "description": "Exact acquirer company names to include.",
-            "example": ["salesforce.com, inc."],
-        },
-    )
+    year = year_list_field()
+    year_min = year_bound_field("Earliest")
+    year_max = year_bound_field("Latest")
+    filed_after = filing_date_field(inclusive=True)
+    filed_before = filing_date_field(inclusive=False)
+    target = company_list_field("target")
+    acquirer = company_list_field("acquirer")
     standard_id = fields.List(
-        fields.Str(),
+        taxonomy_id_field(),
         load_default=[],
         metadata={
             "description": (
                 "Clause type taxonomy standard IDs (Clause Type in the Search UI). "
-                "These are opaque 16-character hex node IDs obtained from "
-                "get_clause_taxonomy or suggest_clause_families — not dotted numbers. "
+                "These are the node IDs from `GET /v1/taxonomy` (the MCP tools "
+                "get_clause_taxonomy and suggest_clause_families return the same IDs), such "
+                "as `ma.governing_law`. "
                 "Parent IDs expand to include descendant taxonomy nodes. "
-                "Unrecognized IDs are ignored and reported under "
-                "interpretation.unrecognized_standard_ids."
+                "Labels cover part of the agreements, so a filter returns only labeled "
+                "agreements, and a missing result does not mean that the clause is absent. "
+                "An unrecognized ID matches nothing. The REST response does not report it; "
+                "the MCP tools list it under interpretation.unrecognized_standard_ids."
             ),
-            "example": ["4207f2e8f6698935", "fe2f63338a1eaf30"],
+            "example": ["ma.termination.fee.target"],
         },
     )
     transaction_price_total = price_bucket_list_field()
@@ -156,19 +307,19 @@ class SectionsArgsSchema(Schema):
     transaction_price_assets = price_bucket_list_field()
     transaction_price_rollover = price_bucket_list_field()
     transaction_price_buyer_owned = price_bucket_list_field()
-    transaction_consideration = fields.List(fields.Str(), load_default=[])
-    target_type = fields.List(fields.Str(), load_default=[])
-    acquirer_type = fields.List(fields.Str(), load_default=[])
-    target_counsel = fields.List(fields.Str(), load_default=[])
-    acquirer_counsel = fields.List(fields.Str(), load_default=[])
-    target_industry = fields.List(fields.Str(), load_default=[])
-    acquirer_industry = fields.List(fields.Str(), load_default=[])
-    deal_status = fields.List(fields.Str(), load_default=[])
-    attitude = fields.List(fields.Str(), load_default=[])
-    deal_type = fields.List(fields.Str(), load_default=[])
-    purpose = fields.List(fields.Str(), load_default=[])
-    target_pe = fields.List(fields.Str(), load_default=[])
-    acquirer_pe = fields.List(fields.Str(), load_default=[])
+    transaction_consideration = deal_detail_list_field("transaction_consideration")
+    target_type = deal_detail_list_field("target_type")
+    acquirer_type = deal_detail_list_field("acquirer_type")
+    target_counsel = counsel_list_field("target")
+    acquirer_counsel = counsel_list_field("acquirer")
+    target_industry = industry_list_field("target")
+    acquirer_industry = industry_list_field("acquirer")
+    deal_status = deal_detail_list_field("deal_status")
+    attitude = deal_detail_list_field("attitude")
+    deal_type = deal_detail_list_field("deal_type")
+    purpose = deal_detail_list_field("purpose")
+    target_pe = pe_filter_list_field("target")
+    acquirer_pe = pe_filter_list_field("acquirer")
     metadata = fields.List(
         fields.Str(validate=validate.OneOf(SECTIONS_RESULT_METADATA_FIELDS)),
         load_default=[],
@@ -180,19 +331,8 @@ class SectionsArgsSchema(Schema):
             "example": ["deal_type", "target_industry"],
         },
     )
-    agreement_uuid = fields.Str(
-        load_default=None,
-        allow_none=True,
-        metadata={"description": "Filter to one agreement UUID."},
-    )
-    section_uuid = fields.Str(
-        load_default=None,
-        allow_none=True,
-        metadata={
-            "description": "Filter to one section UUID.",
-            "example": "5e59453aaa9255c4",
-        },
-    )
+    agreement_uuid = id_filter_field("agreement")
+    section_uuid = id_filter_field("section", example=EXAMPLE_SECTION_UUID)
     text_query = fields.Str(
         load_default=None,
         allow_none=True,
@@ -202,11 +342,15 @@ class SectionsArgsSchema(Schema):
         ),
         metadata={
             "description": (
-                "Case-insensitive literal section-text query. A single trailing `*` "
+                "Literal section-text query that ignores case, accents, and whether quotes and "
+                "apostrophes are straight or curly. It searches the body of "
+                "a section, not the article or section heading, so a section with the words only in "
+                "its heading does not match. To find a clause by its subject, filter by "
+                "`standard_id`, which returns labeled agreements only. A single trailing `*` "
                 "on a word enables prefix matching. Boolean-looking punctuation is "
                 "tokenized as literal separators rather than interpreted as operators."
             ),
-            "example": "material adverse effect",
+            "example": "termination fee",
         },
     )
     text_match_mode = fields.Str(
@@ -250,8 +394,8 @@ class SectionsArgsSchema(Schema):
         validate=validate.OneOf(["auto", "exact"]),
         metadata={
             "description": (
-                "Count strategy for pagination planning. `auto` may return estimates "
-                "for broad or paginated searches; `exact` forces an exact total count."
+                "`auto` may estimate totals for broad or paginated searches. "
+                "`exact` requests a full count. If it times out, check count_metadata for an estimate."
             ),
             "example": "auto",
         },
@@ -268,15 +412,13 @@ class SectionsArgsSchema(Schema):
     )
     page = fields.Int(
         load_default=1,
+        validate=validate.Range(max=MAX_PAGING_VALUE),
         metadata={"description": "1-based page number.", "example": 1},
     )
     page_size = fields.Int(
         load_default=25,
         metadata={
-            "description": (
-                "Page size. Effective max is 10 for unauthenticated callers and 100 for "
-                "authenticated callers."
-            ),
+            "description": SEARCH_PAGE_SIZE_TEXT,
             "example": 25,
         },
     )
@@ -285,7 +427,7 @@ class SectionsArgsSchema(Schema):
         metadata={
             "description": (
                 "When false, omit `dump_version` from the response body. "
-                "The `X-Pandects-Dump-Hash` response header is always included."
+                "The API still sends the `X-Pandects-Dump-Hash` header when the release manifest is available."
             ),
         },
     )
@@ -321,8 +463,8 @@ class SectionsResultMetadataSchema(IndustryLabelsSchema):
     attitude = fields.Str(allow_none=True)
     deal_type = fields.Str(allow_none=True)
     purpose = fields.Str(allow_none=True)
-    target_pe = pe_flag_field()
-    acquirer_pe = pe_flag_field()
+    target_pe = pe_flag_field("target")
+    acquirer_pe = pe_flag_field("acquirer")
     url = fields.Str(allow_none=True)
 
 
@@ -332,11 +474,11 @@ class SectionItemSchema(StandardIdLabelsSchema):
     section_uuid = fields.Str(required=True)
     standard_id = fields.List(fields.Str(), required=True)
     xml = fields.Str()
-    article_title = fields.Str(required=True)
-    section_title = fields.Str(required=True)
-    acquirer = fields.Str(required=True)
-    target = fields.Str(required=True)
-    year = fields.Int(required=True)
+    article_title = fields.Str(required=True, allow_none=True)
+    section_title = fields.Str(required=True, allow_none=True)
+    acquirer = fields.Str(required=True, allow_none=True)
+    target = fields.Str(required=True, allow_none=True)
+    year = fields.Int(required=True, allow_none=True)
     verified = fields.Bool(required=True)
     metadata = fields.Nested(
         lambda: SectionsResultMetadataSchema(),
@@ -375,7 +517,18 @@ class SectionsResponseSchema(Schema):
     total_count = fields.Int(required=True)
     total_agreement_count = fields.Int(required=False)
     total_count_is_approximate = fields.Bool(required=True)
-    count_metadata = fields.Dict(required=True)
+    count_metadata = fields.Dict(
+        required=True,
+        metadata={
+            "description": (
+                "How total_count was computed: `mode` (exact/estimated), `method`, "
+                "`planning_reliability`, `exact_count_requested`. When the total is approximate, "
+                "`method` says what it is. `filtered_lower_bound` is a minimum. "
+                "`fulltext_candidate_count` is a maximum: it counts the sections that contain the "
+                "indexed words of a phrase in any order. `table_estimate` is a database estimate."
+            ),
+        },
+    )
     interpretation = fields.Dict(required=True)
     total_pages = fields.Int(required=True)
     has_next = fields.Bool(required=True)
@@ -389,6 +542,7 @@ __all__ = [
     "AccessInfoSchema",
     "DumpVersionInfoSchema",
     "SECTIONS_RESULT_METADATA_FIELDS",
+    "SearchArgsPayload",
     "SectionsArgsPayload",
     "SectionsArgsSchema",
     "SectionsResponseSchema",

@@ -8,34 +8,19 @@ exporter with `--check` so the committed files match.
 """
 
 import json
-import os
 import re
-import tempfile
 import unittest
+from pathlib import Path
+from typing import Any
 
+import yaml
 
-def _set_default_env() -> None:
-    os.environ.setdefault("SKIP_MAIN_DB_REFLECTION", "1")
-    os.environ.setdefault("TEMPORARY_ACCESS_LOCKDOWN", "0")
-    os.environ.setdefault("MARIADB_USER", "root")
-    os.environ.setdefault("MARIADB_PASSWORD", "password")
-    os.environ.setdefault("MARIADB_HOST", "127.0.0.1")
-    os.environ.setdefault("MARIADB_DATABASE", "pdx")
-    os.environ.setdefault("AUTH_SECRET_KEY", "test-auth-secret")
-    os.environ.setdefault("PUBLIC_API_BASE_URL", "http://localhost:5000")
-    os.environ.setdefault("PUBLIC_FRONTEND_BASE_URL", "http://localhost:8080")
+from backend.tests.support.app_case import AuthDbTestCase
+from backend.models.agreement_values import AGREEMENT_ENUM_VALUES
+from backend.scripts.export_openapi import render_specs
+from backend.schemas.ui_api import UI_OPERATIONS
 
-
-_set_default_env()
-_AUTH_DB_TEMP = tempfile.NamedTemporaryFile(
-    prefix="pandects_openapi_spec_", suffix=".sqlite", delete=False
-)
-_AUTH_DB_TEMP.close()
-os.environ.setdefault("AUTH_DATABASE_URI", f"sqlite:///{_AUTH_DB_TEMP.name}")
-
-from backend.app import create_test_app  # noqa: E402
-from backend.scripts.export_openapi import render_specs  # noqa: E402
-from backend.schemas.ui_api import UI_OPERATIONS  # noqa: E402
+_PUBLISHED_SCHEMA = Path(__file__).resolve().parents[2] / "bulk" / "schema_docs" / "pandects.dbml"
 
 # `/v1` rules the web client never calls as JSON APIs: the MCP OAuth
 # authorization server (spec'd by RFC 8414 / OpenID discovery, not this API)
@@ -58,13 +43,12 @@ def _openapi_path(rule: str) -> str:
     return _CONVERTER_RE.sub(r"{\1}", rule)
 
 
-class OpenApiSpecCoverageTests(unittest.TestCase):
+class OpenApiSpecCoverageTests(AuthDbTestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.app = create_test_app(
-            config_overrides={"SQLALCHEMY_BINDS": {"auth": f"sqlite:///{_AUTH_DB_TEMP.name}"}}
-        )
-        _public_yaml, ui_json = render_specs(cls.app)
+        super().setUpClass()
+        public_yaml, ui_json = render_specs(cls.app)
+        cls.public_spec = yaml.safe_load(public_yaml)
         cls.ui_spec = json.loads(ui_json)
         cls.v1_rules = {
             (method.lower(), _openapi_path(rule.rule))
@@ -118,12 +102,74 @@ class OpenApiSpecCoverageTests(unittest.TestCase):
         self.assertEqual(sorted(error["properties"]), ["error", "message"])
         self.assertEqual(sorted(error["required"]), ["error", "message"])
 
+    def test_agreement_search_omits_section_only_options(self) -> None:
+        def parameters(path: str) -> set[str]:
+            return {item["name"] for item in self.ui_spec["paths"][path]["get"]["parameters"]}
 
-def tearDownModule() -> None:
-    try:
-        os.unlink(_AUTH_DB_TEMP.name)
-    except OSError:
-        pass
+        sections = parameters("/v1/sections")
+        agreements = parameters("/v1/search/agreements")
+        self.assertEqual(sections - agreements, {"metadata", "include_xml"})
+        self.assertTrue({"text_query", "standard_id", "sort_direction"} <= agreements)
+
+    def _public_query_parameters(self) -> list[tuple[str, dict[str, Any]]]:
+        return [
+            (path, parameter)
+            for path, methods in self.public_spec["paths"].items()
+            for parameter in methods["get"].get("parameters", [])
+        ]
+
+    def test_every_query_parameter_has_a_description_or_a_list_of_values(self) -> None:
+        bare = [
+            f"{path} {parameter['name']}"
+            for path, parameter in self._public_query_parameters()
+            if not parameter.get("description")
+            and "enum" not in {**parameter["schema"], **parameter["schema"].get("items", {})}
+        ]
+        self.assertEqual(bare, [])
+
+    def test_deal_detail_filters_list_the_values_of_the_database(self) -> None:
+        published = dict(re.findall(r"^Enum (\w+) \{\n(.*?)^\}", _PUBLISHED_SCHEMA.read_text(), re.M | re.S))
+        for column, values in AGREEMENT_ENUM_VALUES.items():
+            self.assertEqual(re.findall(r'"(.+)"', published[column]), list(values), column)
+        seen = set()
+        for path, parameter in self._public_query_parameters():
+            name = parameter["name"]
+            if name not in AGREEMENT_ENUM_VALUES:
+                continue
+            seen.add(name)
+            with self.subTest(path=path, parameter=name):
+                # The schema must not list them: the endpoint accepts an unknown value.
+                self.assertNotIn("enum", parameter["schema"]["items"])
+                for value in AGREEMENT_ENUM_VALUES[name]:
+                    self.assertIn(f"`{value}`", parameter["description"])
+        self.assertEqual(seen, set(AGREEMENT_ENUM_VALUES))
+
+    def test_the_api_key_header_is_documented_and_optional(self) -> None:
+        scheme = self.public_spec["components"]["securitySchemes"]["ApiKey"]
+        self.assertEqual((scheme["type"], scheme["in"], scheme["name"]), ("apiKey", "header", "X-API-Key"))
+        self.assertEqual(self.public_spec["security"], [{}, {"ApiKey": []}])
+        # The web client signs in with a cookie, and the account routes refuse a key.
+        self.assertNotIn("security", self.ui_spec)
+
+    def test_filing_date_filters_use_calendar_dates(self) -> None:
+        for path in ("/v1/sections", "/v1/search/agreements", "/v1/agreements"):
+            parameters = self.ui_spec["paths"][path]["get"]["parameters"]
+            schemas = {item["name"]: item["schema"] for item in parameters}
+            for field in ("filed_after", "filed_before"):
+                with self.subTest(path=path, field=field):
+                    self.assertEqual(schemas[field]["format"], "date")
+
+    def test_section_fields_with_missing_values_are_required_and_nullable(self) -> None:
+        titles = ("article_title", "section_title")
+        for name, fields in (
+            ("SectionItem", (*titles, "target", "acquirer", "year")),
+            ("SectionResponse", titles),
+        ):
+            schema = self.ui_spec["components"]["schemas"][name]
+            for field in fields:
+                with self.subTest(schema=name, field=field):
+                    self.assertIn(field, schema["required"])
+                    self.assertTrue(schema["properties"][field]["nullable"])
 
 
 if __name__ == "__main__":

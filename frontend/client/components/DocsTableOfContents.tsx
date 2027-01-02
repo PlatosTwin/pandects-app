@@ -17,7 +17,7 @@ export interface DocsTocItem {
  * of the viewport is the "reading line"; of the observed elements crossing it,
  * the one listed last is active (so nested subsections beat their parent).
  */
-export function useScrollSpy(ids: readonly string[]): string | null {
+function useDocsActiveHeading(ids: readonly string[]): string | null {
   const [active, setActive] = useState<string | null>(ids[0] ?? null);
   const key = ids.join("|");
 
@@ -28,6 +28,15 @@ export function useScrollSpy(ids: readonly string[]): string | null {
       .filter((el): el is HTMLElement => el !== null);
     if (elements.length === 0) return;
 
+    // A short final section may never reach the reading line. Keep tracking
+    // that line so scrolling back up immediately restores the previous item.
+    const last = elements[elements.length - 1].id;
+    let reading = elements[0].id;
+    const updateActive = () => {
+      const { scrollHeight, clientHeight } = document.documentElement;
+      const maxY = scrollHeight - clientHeight;
+      setActive(maxY > 0 && window.scrollY >= maxY - 1 ? last : reading);
+    };
     const visible = new Set<string>();
     const observer = new IntersectionObserver(
       (entries) => {
@@ -37,13 +46,19 @@ export function useScrollSpy(ids: readonly string[]): string | null {
         }
         // Last match in list order wins, so a subsection beats the parent
         // section that contains it.
-        const current = [...ids].reverse().find((id) => visible.has(id));
-        if (current) setActive(current);
+        reading = [...ids].reverse().find((id) => visible.has(id)) ?? reading;
+        updateActive();
       },
       { rootMargin: "-20% 0px -70% 0px" },
     );
     elements.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
+    window.addEventListener("scroll", updateActive, { passive: true });
+    window.addEventListener("resize", updateActive);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", updateActive);
+      window.removeEventListener("resize", updateActive);
+    };
     // `key` captures the id list; `ids` identity may change every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
@@ -68,7 +83,7 @@ export function DocsTableOfContents({
   title = "On this page",
   className,
 }: DocsTableOfContentsProps) {
-  const active = useScrollSpy(items.map((item) => item.id));
+  const active = useDocsActiveHeading(items.map((item) => item.id));
   const [open, setOpen] = useState(false);
 
   const list = (onNavigate?: () => void) => (

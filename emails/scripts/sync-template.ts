@@ -1,14 +1,9 @@
-import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import dotenv from 'dotenv';
 import React from 'react';
 import { render } from '@react-email/render';
 import { Resend } from 'resend';
-
-type TemplateComponent = (props: Record<string, unknown>) => JSX.Element & {
-  PreviewProps?: Record<string, unknown>;
-};
+import { loadTemplate } from './load-template';
 
 const args = process.argv.slice(2);
 const templateId =
@@ -35,21 +30,7 @@ async function main(templateIdValue?: string): Promise<void> {
     exitWithError('Missing RESEND_API_KEY in environment.');
   }
 
-  const templatesDir = path.resolve(process.cwd(), 'emails');
-  const templatePath = path.join(templatesDir, `${templateIdValue}.tsx`);
-
-  if (!existsSync(templatePath)) {
-    exitWithError(`Template file not found: ${templatePath}`);
-  }
-
-  const templateModule = await import(pathToFileURL(templatePath).href);
-  const Template = (templateModule.default ??
-    templateModule[pascalCase(templateIdValue)]) as TemplateComponent | undefined;
-
-  if (!Template) {
-    exitWithError(`No default export found in ${templatePath}`);
-  }
-
+  const Template = await loadTemplate(templateIdValue);
   const props = Template.PreviewProps ?? {};
   const reactElement = React.createElement(Template, props);
   const resend = new Resend(apiKey);
@@ -108,14 +89,6 @@ function getArgValue(values: string[], key: string): string | undefined {
     return undefined;
   }
   return values[index + 1];
-}
-
-function pascalCase(value: string): string {
-  return value
-    .split(/[^a-zA-Z0-9]/)
-    .filter(Boolean)
-    .map((part) => part[0]?.toUpperCase() + part.slice(1))
-    .join('');
 }
 
 function exitWithError(message: string): never {

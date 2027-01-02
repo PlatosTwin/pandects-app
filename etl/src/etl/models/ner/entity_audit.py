@@ -10,12 +10,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, TypedDict, cast
 
 if TYPE_CHECKING:
-    from .ner_classes import tags_to_spans
+    from .bioes import tags_to_spans
 else:
     try:
-        from .ner_classes import tags_to_spans
+        from .bioes import tags_to_spans
     except ImportError:  # pragma: no cover - supports running as a script
-        from ner_classes import tags_to_spans
+        from bioes import tags_to_spans
 
 
 class EntityFailureRecord(TypedDict):

@@ -7,6 +7,8 @@ from datetime import date, datetime
 from pathlib import Path
 
 from etl.domain.dedupe_signatures import (
+    CONTAINMENT_DUPLICATE_THRESHOLD,
+    JACCARD_DUPLICATE_THRESHOLD,
     CoverIdentity,
     DuplicateAction,
     SurvivorCandidate,
@@ -17,7 +19,6 @@ from etl.domain.dedupe_signatures import (
     extract_cover_identity,
     extract_dated_as_of,
     extract_party_tokens,
-    is_content_duplicate,
     normalize_party_name,
     normalized_shingles,
     party_metadata_conflict,
@@ -71,7 +72,7 @@ class SimilarityTests(unittest.TestCase):
         scores = similarity_scores(_sig(inner), _sig(wrapper))
         self.assertLess(scores.jaccard, 0.5)
         self.assertGreater(scores.containment, 0.9)
-        self.assertTrue(is_content_duplicate(_sig(inner), _sig(wrapper)))
+        self.assertGreaterEqual(scores.containment, CONTAINMENT_DUPLICATE_THRESHOLD)
 
     def test_distinct_documents_are_not_duplicates(self) -> None:
         left = _sig(_text(0, 2000))
@@ -79,7 +80,8 @@ class SimilarityTests(unittest.TestCase):
         scores = similarity_scores(left, right)
         self.assertLess(scores.jaccard, 0.05)
         self.assertLess(scores.containment, 0.1)
-        self.assertFalse(is_content_duplicate(left, right))
+        self.assertLess(scores.jaccard, JACCARD_DUPLICATE_THRESHOLD)
+        self.assertLess(scores.containment, CONTAINMENT_DUPLICATE_THRESHOLD)
 
     def test_shingles_ignore_page_numbers_and_punctuation(self) -> None:
         base_words = _text(0, 200)
@@ -89,6 +91,12 @@ class SimilarityTests(unittest.TestCase):
         )
         self.assertEqual(normalized_shingles(base_words), normalized_shingles(noisy))
         _ = with_noise
+
+    def test_digit_only_edits_change_the_fingerprint_even_when_shingles_match(self) -> None:
+        first = _sig("Buyer will acquire Solar Farm 1, LLC for $46,000,000.")
+        second = _sig("Buyer will acquire Solar Farm 2, LLC for $92,000,000.")
+        self.assertEqual(similarity_scores(first, second).jaccard, 1.0)
+        self.assertNotEqual(first.content_fingerprint, second.content_fingerprint)
 
 
 class CoverIdentityTests(unittest.TestCase):
@@ -141,6 +149,26 @@ class CoverIdentityTests(unittest.TestCase):
             normalize_party_name("BlackSky Holdings, Inc."),
             normalize_party_name("BLACKSKY HOLDINGS INC"),
         )
+
+    def test_numeric_party_tokens_survive_in_every_position(self) -> None:
+        for name in ("Solar Farm 1", "Apex 2026 Holdings", "101 River Road", "23andMe", "Series 2B"):
+            with self.subTest(name=name):
+                self.assertEqual(extract_party_tokens(f"between {name}, LLC and Atlas, Inc."), {name.upper(), "ATLAS"})
+
+    def test_cover_date_and_preamble_do_not_duplicate_the_buyer(self) -> None:
+        cover = "STOCK PURCHASE AGREEMENT DATED AS OF MAY 4, 2026 BETWEEN ATLAS, INC. AND JOHN SMITH."
+        self.assertEqual(extract_party_tokens(cover + " Atlas, Inc. (the Buyer)"), {"ATLAS"})
+
+    def test_legal_descriptions_do_not_create_counterparties(self) -> None:
+        for description in ("a Delaware Limited Liability Company", "an Ohio Corporation", "a New York LLC"):
+            for name in ("Solar Farm No. 1", "Solar Farm #1"):
+                text = f"between Atlas Holdings, LLC, {description}, and {name}, LLC."
+                with self.subTest(text=text):
+                    self.assertEqual(extract_party_tokens(text), {"ATLAS HOLDINGS", normalize_party_name(name)})
+
+    def test_legal_description_preserves_the_next_company_after_a_comma(self) -> None:
+        text = "BETWEEN ALPHA LLC, A DELAWARE CORPORATION, AND BETA LLC, A NEVADA CORPORATION."
+        self.assertEqual(extract_party_tokens(text), {"ALPHA", "BETA"})
 
     def test_amends_and_restates_detected_for_agreement_title(self) -> None:
         text = "AMENDED AND RESTATED AGREEMENT AND PLAN OF MERGER dated as of April 1, 2021"
@@ -200,6 +228,17 @@ class PartyConflictTests(unittest.TestCase):
 
     def test_disjoint_names_conflict(self) -> None:
         self.assertTrue(party_names_conflict("BlackSky Holdings, Inc.", "FiscalNote, Inc."))
+
+    def test_shared_words_do_not_identify_a_party(self) -> None:
+        for left, right in (
+            ("Cayenne Holdings, Inc.", "Monterey Holdings, Inc."),
+            ("Atlas West, LLC", "Atlas East, LLC"),
+            ("Atlas Fund, LP", "Atlas Fund II, LP"),
+            ("Alpha Merger Sub, Inc.", "Beta Merger Sub, Inc."),
+        ):
+            with self.subTest(left=left, right=right):
+                self.assertTrue(party_metadata_conflict(left, "Buyer", right, "Buyer"))
+                self.assertTrue(party_metadata_conflict("Target", right, "Target", left))
 
     def test_missing_side_never_conflicts(self) -> None:
         self.assertFalse(party_names_conflict(None, "FiscalNote, Inc."))
@@ -273,16 +312,28 @@ class CoverPartyConflictTests(unittest.TestCase):
             cover_party_conflict(_cover(None, parties=_GULF_ISLAND_GLUED), _cover(None, parties=_GULF_ISLAND_CLEAN))
         )
 
-    def test_shared_generic_word_alone_does_not_conflict(self) -> None:
-        self.assertFalse(
-            cover_party_conflict(
-                _cover(None, parties=frozenset({"ALPHA MERGER SUB", "ACME"})),
-                _cover(None, parties=frozenset({"BETA MERGER SUB", "ACME"})),
-            )
-        )
+    def test_distinct_cover_names_conflict_even_with_a_shared_party(self) -> None:
+        for left, right in (
+            ("CAYENNE", "MONTEREY"),
+            ("ALPHA MERGER SUB", "BETA MERGER SUB"),
+            ("ATLAS", "NEW ATLAS"),
+            ("ATLAS", "NORTHATLAS"),
+            ("ATLAS FUND", "ATLAS FUND II"),
+            ("ATLAS FUND I", "ATLAS FUND II"),
+        ):
+            with self.subTest(left=left, right=right):
+                first = _cover(None, parties=frozenset({left, "ACME"}))
+                second = _cover(None, parties=frozenset({right, "ACME"}))
+                self.assertTrue(cover_party_conflict(first, second))
+                self.assertTrue(cover_party_conflict(second, first))
 
     def test_empty_covers_do_not_conflict(self) -> None:
         self.assertFalse(cover_party_conflict(_NO_COVER, _cover(None, parties=_ENBRIDGE_QUAIL)))
+
+    def test_clipped_name_cannot_mask_two_different_full_names(self) -> None:
+        first = _cover(None, parties=frozenset({"HOLDINGS", "CAYENNE HOLDINGS"}))
+        second = _cover(None, parties=frozenset({"HOLDINGS", "MONTEREY HOLDINGS"}))
+        self.assertTrue(cover_party_conflict(first, second))
 
 
 class SameAccessionTests(unittest.TestCase):
@@ -320,12 +371,43 @@ class DecideDuplicateTests(unittest.TestCase):
         self.assertIs(decision.action, DuplicateAction.AUTO_DEDUPE)
         self.assertEqual(decision.reason, "exact_fingerprint")
 
-    def test_strong_content_with_matching_dated_as_of_auto_dedupes(self) -> None:
+    def test_strong_content_with_matching_date_and_parties_auto_dedupes(self) -> None:
         decision = decide_duplicate(
-            self.near_sig, _cover(self.dated), self.base_sig, _cover(self.dated)
+            self.near_sig, _cover(self.dated, parties=self.parties),
+            self.base_sig, _cover(self.dated, parties=self.parties),
         )
         self.assertIs(decision.action, DuplicateAction.AUTO_DEDUPE)
         self.assertEqual(decision.reason, "content_and_dated_as_of")
+
+    def test_matching_dates_require_two_distinct_identifiable_parties(self) -> None:
+        for shared in (
+            frozenset[str](), frozenset({"ATLAS"}), frozenset({"ATLAS", "HOLDINGS"}),
+            frozenset({"ATLAS", "AT LAS"}), frozenset({"ATLAS", "2026"}),
+            frozenset({"ATLAS", "LLC ATLAS", "BETWEEN ATLAS", "LLCANDATLAS"}),
+        ):
+            with self.subTest(shared=shared):
+                left = _cover(self.dated, parties=shared)
+                right = _cover(self.dated, parties=shared | {"CAYENNE"})
+                for newer, older in ((left, right), (right, left)):
+                    decision = decide_duplicate(self.near_sig, newer, self.base_sig, older)
+                    self.assertIs(decision.action, DuplicateAction.REVIEW)
+                    self.assertEqual(decision.reason, "insufficient_cover_parties")
+
+    def test_changed_terms_cannot_hide_behind_a_matching_template_and_parties(self) -> None:
+        cover = _cover(self.dated, parties=self.parties)
+        for change in ("$10", "$1.00", "$1 million", "ten", "$2"):
+            with self.subTest(change=change):
+                base = _text(0, 3000) + " consideration of "
+                decision = decide_duplicate(_sig(base + "$1"), cover, _sig(base + change), cover)
+                self.assertIs(decision.action, DuplicateAction.REVIEW)
+
+    def test_ar_reference_and_one_shared_party_are_insufficient(self) -> None:
+        parties = frozenset({"ATLAS"})
+        for newer_date in (None, self.newer_dated):
+            newer = _cover(newer_date, amends=True, parties=parties, ar_refs=frozenset({self.dated}))
+            older = _cover(self.dated, parties=parties)
+            decision = decide_duplicate(self.near_sig, newer, self.base_sig, older)
+            self.assertIs(decision.action, DuplicateAction.REVIEW)
 
     def test_moderate_content_with_matching_dated_as_of_goes_to_review(self) -> None:
         # The amended-agreement trap: original cover date retained but body
@@ -378,19 +460,39 @@ class DecideDuplicateTests(unittest.TestCase):
         self.assertEqual(decision.reason, "dated_as_of_mismatch")
 
     def test_ar_without_party_overlap_goes_to_review(self) -> None:
+        for parties, reason in (
+            (frozenset({"FISCALNOTE"}), "cover_party_conflict"),
+            (frozenset[str](), "dated_as_of_mismatch"),
+        ):
+            with self.subTest(parties=parties):
+                decision = decide_duplicate(
+                    self.near_sig,
+                    _cover(
+                        self.newer_dated,
+                        amends=True,
+                        parties=parties,
+                        ar_refs=frozenset({self.dated}),
+                    ),
+                    self.base_sig,
+                    _cover(self.dated, parties=self.parties),
+                )
+                self.assertIs(decision.action, DuplicateAction.REVIEW)
+                self.assertEqual(decision.reason, reason)
+
+    def test_shared_party_and_recital_date_cannot_override_conflicting_counterparties(self) -> None:
         decision = decide_duplicate(
             self.near_sig,
             _cover(
                 self.newer_dated,
                 amends=True,
-                parties=frozenset({"FISCALNOTE"}),
+                parties=frozenset({"ATLAS", "CAYENNE"}),
                 ar_refs=frozenset({self.dated}),
             ),
             self.base_sig,
-            _cover(self.dated, parties=self.parties),
+            _cover(self.dated, parties=frozenset({"ATLAS", "MONTEREY"})),
         )
         self.assertIs(decision.action, DuplicateAction.REVIEW)
-        self.assertEqual(decision.reason, "dated_as_of_mismatch")
+        self.assertEqual(decision.reason, "cover_party_conflict")
 
     def test_ar_with_moderate_content_goes_to_review(self) -> None:
         decision = decide_duplicate(
@@ -448,7 +550,6 @@ class DecideDuplicateTests(unittest.TestCase):
         for newer_parties, older_parties in (
             (_ENBRIDGE_ELEPHANT, _ENBRIDGE_ELEPHANT_OTHER_COPY),
             (_PERMIAN_GLUED, _PERMIAN_CLEAN),
-            (_GULF_ISLAND_GLUED, _GULF_ISLAND_CLEAN),
         ):
             with self.subTest(newer=sorted(newer_parties)):
                 decision = decide_duplicate(
@@ -459,6 +560,15 @@ class DecideDuplicateTests(unittest.TestCase):
                 )
                 self.assertIs(decision.action, DuplicateAction.AUTO_DEDUPE)
                 self.assertEqual(decision.reason, "content_and_dated_as_of")
+
+    def test_true_copy_with_only_one_recoverable_name_needs_review(self) -> None:
+        # The clipped copy lost the buyer. CONVERSION is a heading.
+        decision = decide_duplicate(
+            self.near_sig, _cover(self.dated, parties=_GULF_ISLAND_GLUED),
+            self.base_sig, _cover(self.dated, parties=_GULF_ISLAND_CLEAN),
+        )
+        self.assertIs(decision.action, DuplicateAction.REVIEW)
+        self.assertEqual(decision.reason, "insufficient_cover_parties")
 
     def test_party_metadata_conflict_forces_review_on_strong_content_and_date(self) -> None:
         decision = decide_duplicate(

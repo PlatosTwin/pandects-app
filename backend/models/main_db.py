@@ -3,10 +3,12 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from datetime import date, datetime
-from functools import lru_cache
 from typing import Any, ClassVar, cast
+from urllib.parse import unquote
 
+from flask import current_app, has_app_context
 from sqlalchemy import (
     BINARY,
     CHAR,
@@ -27,11 +29,13 @@ from sqlalchemy import (
     cast as sql_cast,
 )
 from sqlalchemy.dialects import mysql as mysql_dialect
+from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import NoSuchTableError, SQLAlchemyError
 from sqlalchemy.orm import Mapped, column_property
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.types import NullType
 
+from backend.core.caching import current_dump_version_token, ttl_cached
 from backend.extensions import db
 
 
@@ -44,18 +48,56 @@ _REQUIRED_MAIN_DB_ENV_VARS = (
 )
 
 
+_SCHEMA_NAME_PATTERN = re.compile(r"[A-Za-z0-9_]+")
+
+
+def validated_main_db_schema(value: str) -> str:
+    """Return ``value`` if it is empty or a plain identifier; raw SQL interpolates it."""
+    if value and _SCHEMA_NAME_PATTERN.fullmatch(value) is None:
+        raise RuntimeError(
+            f"MAIN_DB_SCHEMA must contain only letters, digits and underscores; got {value!r}."
+        )
+    return value
+
+
 def main_db_schema_from_env() -> str:
     raw = os.environ.get("MAIN_DB_SCHEMA")
     if raw is None:
         return "pdx"
     value = raw.strip()
-    return value or "pdx"
+    return validated_main_db_schema(value or "pdx")
+
+
+def schema_prefix() -> str:
+    """Return the configured schema prefix (``"<schema>."``) for raw SQL assembly."""
+    if has_app_context():
+        config = cast(dict[str, object], current_app.config)
+        raw = config.get("MAIN_DB_SCHEMA", "")
+        value = raw.strip() if isinstance(raw, str) else ""
+    else:
+        value = main_db_schema_from_env()
+    return f"{value}." if value else ""
+
+
+def _pymysql_main_db_uri(raw: str) -> str:
+    # The image ships only PyMySQL. A MySQL or MariaDB URI with no driver, or with
+    # mysqldb, would load the mysqlclient package, so point it at pymysql instead.
+    url = make_url(raw)
+    backend_name, _, driver = url.drivername.partition("+")
+    if backend_name not in {"mysql", "mariadb"} or driver not in {"", "mysqldb"}:
+        return raw
+    _logger.warning(
+        "MAIN_DATABASE_URI names the %s driver; connecting with %s+pymysql instead.",
+        driver or "default",
+        backend_name,
+    )
+    return url.set(drivername=f"{backend_name}+pymysql").render_as_string(hide_password=False)
 
 
 def main_db_uri_from_env() -> str:
     raw = os.environ.get("MAIN_DATABASE_URI", "").strip()
     if raw:
-        return raw
+        return _pymysql_main_db_uri(raw)
     missing = [
         env_key
         for env_key in _REQUIRED_MAIN_DB_ENV_VARS
@@ -67,11 +109,22 @@ def main_db_uri_from_env() -> str:
         raise RuntimeError(
             f"Main DB reflection requires MAIN_DATABASE_URI or all MariaDB env vars ({required}). Missing: {missing_list}."
         )
-    db_user = os.environ["MARIADB_USER"].strip()
-    db_pass = os.environ["MARIADB_PASSWORD"].strip()
-    db_host = os.environ["MARIADB_HOST"].strip()
-    db_name = os.environ["MARIADB_DATABASE"].strip()
-    return f"mysql+pymysql://{db_user}:{db_pass}@{db_host}:3306/{db_name}"
+    raw_port = os.environ.get("MARIADB_PORT", "").strip() or "3306"
+    try:
+        port = int(raw_port)
+    except ValueError:
+        raise ValueError(f"MARIADB_PORT must be a whole number; got {raw_port!r}.") from None
+    # The URI used to be an f-string that make_url parsed, which percent-decodes the
+    # user and password. Production secrets may rely on that, so keep decoding them.
+    url = URL.create(
+        "mysql+pymysql",
+        username=unquote(os.environ["MARIADB_USER"].strip()),
+        password=unquote(os.environ["MARIADB_PASSWORD"].strip()),
+        host=os.environ["MARIADB_HOST"].strip(),
+        port=port,
+        database=os.environ["MARIADB_DATABASE"].strip(),
+    )
+    return url.render_as_string(hide_password=False)
 
 
 def schema_translate_map(schema: str | None) -> dict[str, str | None]:
@@ -108,140 +161,97 @@ _mysql_dialect_ischema_names = cast(dict[str, object], mysql_dialect.dialect.isc
 _ = _mysql_base_ischema_names.setdefault("vector", _MySQLVector)
 _ = _mysql_dialect_ischema_names.setdefault("vector", _MySQLVector)
 
+_REFLECTED_MAIN_TABLES = (
+    "agreements",
+    "xml",
+    "taxonomy_l1",
+    "taxonomy_l2",
+    "taxonomy_l3",
+    "naics_sectors",
+    "naics_sub_sectors",
+    "sections",
+    "latest_sections_search",
+    "section_text_search",
+    "reader_index",
+    "latest_sections_search_standard_ids",
+    "clauses",
+    "tax_clause_taxonomy_l1",
+    "tax_clause_taxonomy_l2",
+    "tax_clause_taxonomy_l3",
+    "tax_clause_assignments",
+    "counsel",
+    "agreement_counsel",
+)
+_OPTIONAL_MAIN_TABLES = frozenset({"section_text_search", "reader_index"})
+
+# Seconds the boot-time reflection waits on the database socket for one answer.
+# Without a limit, a machine that boots while the database is stalled waits in a
+# socket read forever. The request engine takes the same value from
+# backend.core.config, which imports this module and so cannot be imported here;
+# a test keeps the two equal.
+REFLECTION_SOCKET_TIMEOUT_SECONDS = 70
+
+
+def reflection_connect_args(database_uri: str) -> dict[str, object]:
+    """PyMySQL socket timeouts for the reflection engine; nothing for other drivers."""
+    if make_url(database_uri).get_backend_name() not in {"mysql", "mariadb"}:
+        return {}
+    return {
+        "read_timeout": REFLECTION_SOCKET_TIMEOUT_SECONDS,
+        "write_timeout": REFLECTION_SOCKET_TIMEOUT_SECONDS,
+    }
+
+
 if _ENABLE_MAIN_DB_REFLECTION and not _SKIP_MAIN_DB_REFLECTION:
+    _reflection_uri = main_db_uri_from_env()
     engine = create_engine(
-        main_db_uri_from_env(),
+        _reflection_uri,
         # Machines suspend/resume on idle; pooled sockets die during the gap.
         # pre_ping validates (and transparently reconnects) on checkout.
         pool_pre_ping=True,
         pool_recycle=240,
+        hide_parameters=True,
+        connect_args=reflection_connect_args(_reflection_uri),
         execution_options={
             "schema_translate_map": schema_translate_map(main_db_schema_from_env())
         },
     )
 
-    agreements_table = Table(
-        "agreements",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    xml_table = Table(
-        "xml",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    taxonomy_l1_table = Table(
-        "taxonomy_l1",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    taxonomy_l2_table = Table(
-        "taxonomy_l2",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    taxonomy_l3_table = Table(
-        "taxonomy_l3",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    naics_sectors_table = Table(
-        "naics_sectors",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    naics_sub_sectors_table = Table(
-        "naics_sub_sectors",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    sections_table = Table(
-        "sections",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    latest_sections_search_table = Table(
-        "latest_sections_search",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    try:
-        section_text_search_table: Table | None = Table(
-            "section_text_search",
-            metadata,
-            schema=_MAIN_SCHEMA_TOKEN,
-            autoload_with=engine,
-        )
-    except NoSuchTableError:
-        section_text_search_table = None
-    # Smart-reader index (docs/plans/smart-reader.md). It reaches prod with the next
-    # push, so a schema without it must still boot; the endpoint then 404s.
-    try:
-        reader_index_table: Table | None = Table(
-            "reader_index",
-            metadata,
-            schema=_MAIN_SCHEMA_TOKEN,
-            autoload_with=engine,
-        )
-    except NoSuchTableError:
-        reader_index_table = None
-    latest_sections_search_standard_ids_table = Table(
-        "latest_sections_search_standard_ids",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    clauses_table = Table(
-        "clauses",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    tax_clause_taxonomy_l1_table = Table(
-        "tax_clause_taxonomy_l1",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    tax_clause_taxonomy_l2_table = Table(
-        "tax_clause_taxonomy_l2",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    tax_clause_taxonomy_l3_table = Table(
-        "tax_clause_taxonomy_l3",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    tax_clause_assignments_table = Table(
-        "tax_clause_assignments",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    counsel_table = Table(
-        "counsel",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    agreement_counsel_table = Table(
-        "agreement_counsel",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
+    # In metadata order. The two optional tables may be absent: a schema without them
+    # must still boot. The smart-reader index (design/smart-reader.md) reaches prod
+    # with the next push, and its endpoint 404s until then.
+    _reflected: dict[str, Table] = {}
+    for _table_name in _REFLECTED_MAIN_TABLES:
+        try:
+            _reflected[_table_name] = Table(
+                _table_name,
+                metadata,
+                schema=_MAIN_SCHEMA_TOKEN,
+                autoload_with=engine,
+            )
+        except NoSuchTableError:
+            if _table_name not in _OPTIONAL_MAIN_TABLES:
+                raise
+
+    agreements_table = _reflected["agreements"]
+    xml_table = _reflected["xml"]
+    taxonomy_l1_table = _reflected["taxonomy_l1"]
+    taxonomy_l2_table = _reflected["taxonomy_l2"]
+    taxonomy_l3_table = _reflected["taxonomy_l3"]
+    naics_sectors_table = _reflected["naics_sectors"]
+    naics_sub_sectors_table = _reflected["naics_sub_sectors"]
+    sections_table = _reflected["sections"]
+    latest_sections_search_table = _reflected["latest_sections_search"]
+    section_text_search_table: Table | None = _reflected.get("section_text_search")
+    reader_index_table: Table | None = _reflected.get("reader_index")
+    latest_sections_search_standard_ids_table = _reflected["latest_sections_search_standard_ids"]
+    clauses_table = _reflected["clauses"]
+    tax_clause_taxonomy_l1_table = _reflected["tax_clause_taxonomy_l1"]
+    tax_clause_taxonomy_l2_table = _reflected["tax_clause_taxonomy_l2"]
+    tax_clause_taxonomy_l3_table = _reflected["tax_clause_taxonomy_l3"]
+    tax_clause_assignments_table = _reflected["tax_clause_assignments"]
+    counsel_table = _reflected["counsel"]
+    agreement_counsel_table = _reflected["agreement_counsel"]
 
     if section_text_search_table is None:
         _logger.warning(
@@ -264,6 +274,8 @@ if _ENABLE_MAIN_DB_REFLECTION and not _SKIP_MAIN_DB_REFLECTION:
             _logger.warning(
                 "section_text_search table is empty; text_query searches return no results until it is populated."
             )
+    # The app queries through Flask-SQLAlchemy's own engine; close this one's pool.
+    engine.dispose()
 else:
     # Test mode: avoid connecting to the main DB at import time.
     engine = None
@@ -302,7 +314,9 @@ else:
         Column("acquirer_pe", Integer, nullable=True),
         Column("verified", Integer, nullable=True),
         Column("gated", Integer, nullable=True),
+        Column("status", TEXT, nullable=True),
         Column("metadata", Integer, nullable=True),
+        Column("metadata_sources", TEXT, nullable=True),
         Column("transaction_size", Integer, nullable=True),
         Column("transaction_type", TEXT, nullable=True),
         Column("consideration_type", TEXT, nullable=True),
@@ -571,6 +585,8 @@ class Agreements(db.Model):
     acquirer_pe: ClassVar[Mapped[int | None]]
     verified: ClassVar[Mapped[int | None]]
     gated: ClassVar[Mapped[int | None]]
+    metadata_sources: ClassVar[Mapped[str | None]]
+    status: ClassVar[Mapped[str | None]]
     transaction_size: ClassVar[Mapped[int | None]]
     transaction_type: ClassVar[Mapped[str | None]]
     consideration_type: ClassVar[Mapped[str | None]]
@@ -598,6 +614,8 @@ class LatestSectionsSearch(db.Model):
     transaction_consideration: ClassVar[Mapped[str | None]]
     target_type: ClassVar[Mapped[str | None]]
     acquirer_type: ClassVar[Mapped[str | None]]
+    target_counsel: ClassVar[Mapped[str | None]]
+    acquirer_counsel: ClassVar[Mapped[str | None]]
     target_industry: ClassVar[Mapped[str | None]]
     acquirer_industry: ClassVar[Mapped[str | None]]
     announce_date: ClassVar[Mapped[str | None]]
@@ -789,15 +807,10 @@ def agreement_year_expr():
 def xml_latest_ok_filter():
     # Serve only a latest XML that passed validation. A NULL status means the XML
     # has not been validated yet, and the Agreement Index tells users that such
-    # agreements are not served. Keep XML_LATEST_OK_SQL and the ETL builds of the
-    # served tables on the same rule: latest_sections_search.py,
+    # agreements are not served. Keep the ETL builds of the served tables
+    # on the same rule: latest_sections_search.py,
     # section_text_search.py and summary_data.py in etl/src/etl/utils/.
     return and_(XML.latest == 1, XML.status == "verified")
-
-
-# Raw-SQL form of xml_latest_ok_filter() for text() queries. Format it with the
-# xml table alias, for example XML_LATEST_OK_SQL.format(alias="x").
-XML_LATEST_OK_SQL = "{alias}.latest = 1 AND {alias}.status = 'verified'"
 
 
 def agreement_latest_xml_join_condition():
@@ -809,6 +822,15 @@ def section_latest_xml_join_condition():
         Sections.agreement_uuid == XML.agreement_uuid,
         Sections.xml_version == XML.version,
         xml_latest_ok_filter(),
+    )
+
+
+def clause_section_join_condition(clauses: Any, sections: Any):
+    """A clause must belong to this section of this exact document version."""
+    return and_(
+        clauses.section_uuid == sections.section_uuid,
+        clauses.agreement_uuid == sections.agreement_uuid,
+        clauses.xml_version == sections.xml_version,
     )
 
 
@@ -914,7 +936,18 @@ def expand_taxonomy_standard_ids(standard_ids: list[str]) -> list[str]:
     )
 
 
-@lru_cache(maxsize=512)
+TAXONOMY_TTL_SECONDS = int(os.environ.get("TAXONOMY_TTL_SECONDS", "21600"))
+
+
+def database_cache_scope() -> tuple[str, str, str]:
+    return str(db.engine.url), schema_prefix(), current_dump_version_token()
+
+
+def _expansion_key(standard_ids_key: tuple[str, ...]) -> tuple[object, ...]:
+    return (*database_cache_scope(), standard_ids_key)
+
+
+@ttl_cached(TAXONOMY_TTL_SECONDS, key=_expansion_key, max_keys=256, require_dump=True)
 def expand_taxonomy_standard_ids_cached(standard_ids_key: tuple[str, ...]) -> tuple[str, ...]:
     if not standard_ids_key:
         return ()
@@ -928,6 +961,7 @@ def standard_id_filter_expr(expanded_standard_ids: list[str]) -> ColumnElement[b
         db.session.query(LatestSectionsSearchStandardId.section_uuid)
         .filter(
             LatestSectionsSearchStandardId.section_uuid == LatestSectionsSearch.section_uuid,
+            LatestSectionsSearchStandardId.agreement_uuid == LatestSectionsSearch.agreement_uuid,
             LatestSectionsSearchStandardId.standard_id.in_(expanded_standard_ids),
         )
         .exists(),
@@ -1002,7 +1036,7 @@ def expand_tax_clause_taxonomy_standard_ids(standard_ids: list[str]) -> list[str
     )
 
 
-@lru_cache(maxsize=512)
+@ttl_cached(TAXONOMY_TTL_SECONDS, key=_expansion_key, max_keys=256, require_dump=True)
 def expand_tax_clause_taxonomy_standard_ids_cached(
     standard_ids_key: tuple[str, ...],
 ) -> tuple[str, ...]:
@@ -1029,20 +1063,38 @@ def tax_clause_standard_id_filter_expr(
 def standard_id_agreement_filter_expr(
     agreement_uuid_column: Any,
     expanded_standard_ids: list[str],
+    *,
+    section_uuid: str | None = None,
+    xml_version_column: Any | None = None,
 ) -> ColumnElement[bool]:
-    """Match agreements that contain at least one section with any of the given taxonomy ids."""
-    return cast(
-        ColumnElement[bool],
-        db.session.query(LatestSectionsSearchStandardId.agreement_uuid)
-        .filter(
-            LatestSectionsSearchStandardId.agreement_uuid == agreement_uuid_column,
-            LatestSectionsSearchStandardId.standard_id.in_(expanded_standard_ids),
-        )
-        .exists(),
+    """Match a label, optionally checking the page against the index and served XML."""
+    labels = LatestSectionsSearchStandardId
+    matches = db.session.query(labels.agreement_uuid).filter(
+        labels.agreement_uuid == agreement_uuid_column,
+        labels.standard_id.in_(expanded_standard_ids),
     )
+    if section_uuid is not None:
+        matches = matches.filter(labels.section_uuid == section_uuid.strip())
+    if xml_version_column is not None:
+        matches = matches.join(
+            LatestSectionsSearch,
+            and_(
+                LatestSectionsSearch.section_uuid == labels.section_uuid,
+                LatestSectionsSearch.agreement_uuid == labels.agreement_uuid,
+            ),
+        ).join(
+            Sections,
+            and_(
+                Sections.section_uuid == labels.section_uuid,
+                Sections.agreement_uuid == labels.agreement_uuid,
+            ),
+        ).filter(Sections.xml_version == xml_version_column)
+    return cast(ColumnElement[bool], matches.exists())
 
 
 __all__ = [
+    "TAXONOMY_TTL_SECONDS",
+    "database_cache_scope",
     "MAIN_SCHEMA_TOKEN",
     "ENABLE_MAIN_DB_REFLECTION",
     "SECTION_TEXT_SEARCH_AVAILABLE",
@@ -1066,7 +1118,6 @@ __all__ = [
     "TaxonomyL2",
     "TaxonomyL3",
     "XML",
-    "XML_LATEST_OK_SQL",
     "agreement_latest_xml_join_condition",
     "agreement_year_expr",
     "coalesced_section_standard_ids",
@@ -1076,10 +1127,15 @@ __all__ = [
     "expand_taxonomy_standard_ids_cached",
     "tax_clause_standard_id_filter_expr",
     "main_db_schema_from_env",
+    "schema_prefix",
     "main_db_uri_from_env",
+    "REFLECTION_SOCKET_TIMEOUT_SECONDS",
+    "reflection_connect_args",
+    "validated_main_db_schema",
     "parse_section_standard_ids",
     "schema_translate_map",
     "section_latest_xml_join_condition",
+    "clause_section_join_condition",
     "standard_id_filter_expr",
     "standard_id_agreement_filter_expr",
     "year_from_filing_date_value",

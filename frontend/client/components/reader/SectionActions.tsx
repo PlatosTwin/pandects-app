@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Link2, MoreHorizontal } from "lucide-react";
-import { CopyButton, useCopyToClipboard } from "@/components/ui/copy-button";
+import { MoreHorizontal } from "lucide-react";
+import { CopyButton } from "@/components/ui/copy-button";
+import { CopyLinkButton } from "@/components/CopyLinkButton";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { StarButton } from "@/components/StarButton";
@@ -20,38 +21,6 @@ export interface SectionActionsProps {
   isMobile: boolean;
 }
 
-function sectionUrl(agreementUuid: string, sectionUuid: string) {
-  return `${window.location.origin}${buildSectionHref(agreementUuid, sectionUuid)}`;
-}
-
-/** CopyButton with a link glyph (CopyButton always draws the copy glyph). */
-function CopyLinkButton({ value, label }: { value: () => string; label: string }) {
-  const { state, copy } = useCopyToClipboard();
-  const name = state === "copied" ? "Link copied" : state === "failed" ? "Copy failed" : label;
-  return (
-    <>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="h-8 w-8 text-muted-foreground hover:text-foreground [&_svg]:h-3.5 [&_svg]:w-3.5"
-        aria-label={name}
-        title={name}
-        onClick={() => void copy(value())}
-      >
-        {state === "copied" ? (
-          <Check className="text-success" aria-hidden="true" />
-        ) : (
-          <Link2 aria-hidden="true" />
-        )}
-      </Button>
-      <span className="sr-only" role="status" aria-live="polite">
-        {state === "copied" ? "Link copied" : state === "failed" ? "Copying failed" : ""}
-      </span>
-    </>
-  );
-}
-
 function ActionButtons({
   agreementUuid,
   sectionUuid,
@@ -60,11 +29,18 @@ function ActionButtons({
   starContext,
   showStar,
   showFlag,
-}: Omit<SectionActionsProps, "isMobile"> & { showStar: boolean; showFlag: boolean }) {
+  onEditorOpenChange,
+}: Omit<SectionActionsProps, "isMobile"> & {
+  showStar: boolean;
+  showFlag: boolean;
+  onEditorOpenChange: (open: boolean) => void;
+}) {
   return (
     <>
       <CopyLinkButton
-        value={() => sectionUrl(agreementUuid, sectionUuid)}
+        iconOnly
+        className="h-8 w-8 [&_svg]:h-3.5 [&_svg]:w-3.5"
+        path={() => buildSectionHref(agreementUuid, sectionUuid)}
         label={`Copy link to ${title}`}
       />
       <CopyButton
@@ -80,6 +56,7 @@ function ActionButtons({
           context={starContext}
           buttonClassName="h-8 w-8"
           showTagSwatches={false}
+          onEditorOpenChange={onEditorOpenChange}
         />
       ) : null}
       {showFlag ? (
@@ -108,7 +85,10 @@ export function SectionActions(props: SectionActionsProps) {
   const { sectionUuid, isMobile } = props;
   const { user } = useAuth();
   const { isStarred } = useFavorites();
-  const starred = Boolean(user) && isStarred("section", sectionUuid);
+  // Keep the initiating star mounted until its editor closes. Creating a
+  // favorite moves its star out of the action menu and onto the heading.
+  const [editingInActions, setEditingInActions] = useState(false);
+  const showHeadingStar = Boolean(user) && isStarred("section", sectionUuid) && !editingInActions;
   const [armed, setArmed] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
 
@@ -128,8 +108,8 @@ export function SectionActions(props: SectionActionsProps) {
 
   if (isMobile) {
     return (
-      <span ref={rootRef} className="flex shrink-0 items-center print:hidden">
-        {starred ? (
+      <span ref={rootRef} data-section-actions="" className="flex shrink-0 items-center print:hidden">
+        {showHeadingStar ? (
           <StarButton
             itemType="section"
             itemUuid={sectionUuid}
@@ -150,8 +130,12 @@ export function SectionActions(props: SectionActionsProps) {
               <MoreHorizontal aria-hidden="true" />
             </Button>
           </PopoverTrigger>
-          <PopoverContent align="end" className="flex w-auto items-center gap-0.5 p-1">
-            <ActionButtons {...props} showStar={!starred} showFlag />
+          <PopoverContent
+            align="end"
+            aria-label={`Actions for ${props.title}`}
+            className="flex w-auto items-center gap-0.5 p-1"
+          >
+            <ActionButtons {...props} showStar={!showHeadingStar} showFlag onEditorOpenChange={setEditingInActions} />
           </PopoverContent>
         </Popover>
       </span>
@@ -171,9 +155,9 @@ export function SectionActions(props: SectionActionsProps) {
           "has-data-[state=open]:opacity-100",
         )}
       >
-        <ActionButtons {...props} showStar={armed && !starred} showFlag={armed} />
+        <ActionButtons {...props} showStar={armed && !showHeadingStar} showFlag={armed} onEditorOpenChange={setEditingInActions} />
       </span>
-      {starred ? (
+      {showHeadingStar ? (
         <StarButton
           itemType="section"
           itemUuid={sectionUuid}

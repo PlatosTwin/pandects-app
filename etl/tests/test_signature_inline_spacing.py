@@ -8,11 +8,11 @@ sigPages read "/ S /", "BRISTOL -MYERS", "STOCKHOLDERS ’", "10. 9" and
 """
 import unittest
 
-from etl.domain import f_xml
+from etl.domain import f_xml_signature
 
 
 def _lines(raw_html: str) -> list[str]:
-    return [line for line in f_xml.format_signature_html_like_screen(raw_html).splitlines() if line]
+    return [line for line in f_xml_signature.format_signature_html_like_screen(raw_html).splitlines() if line]
 
 
 class SignatureInlineSpacingTests(unittest.TestCase):

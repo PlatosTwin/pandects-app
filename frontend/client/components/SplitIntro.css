@@ -1,0 +1,51 @@
+.split-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: clamp(42px, 7.3vw, 116px);
+}
+
+.split-standalone {
+  display: flex;
+  flex: 1;
+  align-items: center;
+}
+
+.split-intro {
+  .split-pair {
+    align-items: center;
+    padding-block: clamp(36px, 4.7vw, 72px);
+  }
+  .split-pair > * { min-width: 0; }
+}
+
+/* Inset the paint only. The columns keep the same edges as the navigation. */
+@media (width > 820px) {
+  .split-intro {
+    position: relative;
+    isolation: isolate;
+  }
+  .split-intro::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: var(--feature-inset) var(--feature-inset) var(--feature-inset) 50%;
+    background: var(--surface-light), var(--surface-mist);
+    border-radius: var(--radius-feature);
+    box-shadow: var(--elevation-lifted);
+  }
+}
+
+@media (max-width: 820px) {
+  .split-pair { grid-template-columns: minmax(0, 1fr); }
+  .split-intro {
+    .split-pair { padding-block: 0 var(--feature-inset); }
+    .split-pair > :first-child { padding-block: 30px 24px; }
+    .split-pair > :last-child {
+      margin-inline: calc(var(--feature-inset) - var(--frame-padding));
+      padding: 14px calc(var(--frame-padding) - var(--feature-inset) + 4px);
+      background: var(--surface-light), var(--surface-mist);
+      border-radius: var(--radius-feature);
+      box-shadow: var(--elevation-lifted);
+    }
+  }
+}

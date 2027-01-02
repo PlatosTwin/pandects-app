@@ -50,13 +50,17 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
+                /**
+                 * @description UUID of the agreement, from a search or a list.
+                 * @example 0fda38e0-7c88-50ad-ae06-b69ce29d868e
+                 */
                 agreement_uuid: string;
             };
             cookie?: never;
         };
         /**
          * Retrieve agreement text by UUID
-         * @description Returns agreement metadata and XML content. For anonymous callers, XML can be redacted based on `focus_section_uuid` and `neighbor_sections`.
+         * @description Returns agreement metadata and XML content. For anonymous callers, XML can be redacted based on `focus_section_uuid` and `neighbor_sections`. Pass `include_sources=true` to also get the sources recorded for the deal details.
          */
         get: operations["getAgreement"];
         put?: never;
@@ -72,6 +76,10 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
+                /**
+                 * @description UUID of the agreement, from a search or a list.
+                 * @example 0fda38e0-7c88-50ad-ae06-b69ce29d868e
+                 */
                 agreement_uuid: string;
             };
             cookie?: never;
@@ -94,13 +102,17 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
+                /**
+                 * @description UUID of the agreement, from a search or a list.
+                 * @example 0fda38e0-7c88-50ad-ae06-b69ce29d868e
+                 */
                 agreement_uuid: string;
             };
             cookie?: never;
         };
         /**
          * Retrieve the reader index for an agreement
-         * @description Returns the outline, defined terms (declarations and uses) and cross-references of the XML version `/v1/agreements/{agreement_uuid}` serves, as stand-off anchors into that XML; no agreement text is included. For anonymous callers, items inside redacted text are dropped and declarations there are masked, following the same `focus_section_uuid` and `neighbor_sections` as the agreement endpoint. Returns 404 when no index has been built for the current XML version. Supports `If-None-Match`.
+         * @description Returns the outline, defined terms (declarations and uses), and cross-references of the XML version `/v1/agreements/{agreement_uuid}` serves, as stand-off anchors into that XML; no agreement text is included. For anonymous callers, items inside redacted text are dropped and declarations there are masked, following the same `focus_section_uuid` and `neighbor_sections` as the agreement endpoint. Returns 404 when no index has been built for the current XML version. Supports `If-None-Match`.
          */
         get: operations["getAgreementReaderIndex"];
         put?: never;
@@ -116,6 +128,10 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
+                /**
+                 * @description UUID of the agreement, from a search or a list.
+                 * @example 0fda38e0-7c88-50ad-ae06-b69ce29d868e
+                 */
                 agreement_uuid: string;
             };
             cookie?: never;
@@ -138,6 +154,10 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
+                /**
+                 * @description UUID of the section, from a section search or an agreement's section list.
+                 * @example 062c57c1-f2aa-59d8-9e67-10211ffac76b
+                 */
                 section_uuid: string;
             };
             cookie?: never;
@@ -160,6 +180,10 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
+                /**
+                 * @description UUID of the section, from a section search or an agreement's section list.
+                 * @example 4bdef534-165d-57b3-80b2-16b1ff93ade5
+                 */
                 section_uuid: string;
             };
             cookie?: never;
@@ -186,7 +210,7 @@ export interface paths {
         };
         /**
          * List tax clause precedents
-         * @description Searches per-clause tax precedents using structured filters and taxonomy IDs. Defaults to excluding representations & warranties articles; pass `include_rep_warranty=true` to include them.
+         * @description Searches per-clause tax precedents using structured filters and taxonomy IDs. Leaves out clauses inside representations & warranties by default, unless `tax_standard_id` names a tax representation; pass `include_rep_warranty=true` to include them.
          */
         get: operations["listTaxClauses"];
         put?: never;
@@ -206,7 +230,7 @@ export interface paths {
         };
         /**
          * Search agreements with matched section previews
-         * @description Searches agreements with the same structured filters as `/v1/sections`, including taxonomy IDs and `text_query`, and returns one row per agreement. With `standard_id`, `section_uuid`, or `text_query`, an agreement matches when at least one of its latest sections matches them all; `match_count` counts those sections and `matched_sections` previews the first three in document order (with `text_query`, each snippet is centered on the match and `matched_terms` lists the matched text). `metadata` is rejected: every row already carries the full agreement metadata.
+         * @description Searches agreements with the same structured filters as `/v1/sections`, including taxonomy IDs and `text_query`, and returns one row per agreement. With `standard_id`, `section_uuid`, or `text_query`, an agreement matches when at least one of its latest sections matches them all; `match_count` counts those sections and `matched_sections` previews the first three in document order (with `text_query`, each snippet is centered on the match and `matched_terms` lists the matched text). `text_query` searches section bodies, not headings. Every row includes the full agreement metadata.
          */
         get: operations["searchAgreements"];
         put?: never;
@@ -226,7 +250,7 @@ export interface paths {
         };
         /**
          * Retrieve clause taxonomy
-         * @description Returns the hierarchical Pandects clause taxonomy: nodes keyed by label, each carrying its `id` (standard ID) and, below L3, its `children`.
+         * @description Returns the hierarchical Pandects clause taxonomy: nodes keyed by label, each carrying its `id` (standard ID). Nodes in the first two of the three levels also carry their `children`.
          */
         get: operations["getTaxonomy"];
         put?: never;
@@ -286,7 +310,7 @@ export interface paths {
         };
         /**
          * Tax-clause counts per tax-clause-taxonomy node
-         * @description Returns, for every tax-clause-taxonomy node, how many clauses `GET /v1/tax-clauses?tax_standard_id=<id>` matches with default options (rep-and-warranty clauses excluded): a parent node counts the distinct clauses tagged with it or any descendant. Nodes with no clauses are omitted.
+         * @description Returns, for every tax-clause-taxonomy node, how many clauses `GET /v1/tax-clauses?tax_standard_id=<id>&include_rep_warranty=true` matches: a parent node counts the distinct clauses tagged with it or any descendant. Nodes with no clauses are omitted.
          */
         get: operations["getTaxClauseTaxonomyCounts"];
         put?: never;
@@ -326,7 +350,7 @@ export interface paths {
         };
         /**
          * Retrieve canonical counsel names
-         * @description Returns canonical counsel IDs and names for counsel entities referenced across agreements.
+         * @description Returns canonical counsel IDs and names for the law firms named on at least one served agreement.
          */
         get: operations["getCounsel"];
         put?: never;
@@ -386,6 +410,40 @@ export interface paths {
         };
         /** Corpus totals for the landing page */
         get: operations["getAgreementsSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agreement-pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Agreements by filing year, for the list pages and the sitemaps */
+        get: operations["getAgreementPages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agreement-pages/{agreement_uuid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the page of one agreement shows without its full text */
+        get: operations["getAgreementPage"];
         put?: never;
         post?: never;
         delete?: never;
@@ -621,6 +679,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/logout/everywhere": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke every session and disconnect every MCP app
+         * @description API keys keep working.
+         */
+        post: operations["postAuthLogoutEverywhere"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/login/password": {
         parameters: {
             query?: never;
@@ -652,7 +730,7 @@ export interface paths {
         put?: never;
         /**
          * Create an account with email and password
-         * @description Returns `verification_required` or `legal_required`.
+         * @description Returns `legal_required` for a new and for an existing email. The user id in the answer is a placeholder.
          */
         post: operations["postAuthPasswordSignup"];
         delete?: never;
@@ -690,7 +768,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set a new password with a reset code */
+        /** Set a new password with a reset code, sign out every browser and disconnect MCP apps */
         post: operations["postAuthPasswordResetConfirm"];
         delete?: never;
         options?: never;
@@ -777,6 +855,23 @@ export interface paths {
         put?: never;
         /** Finish a ZITADEL website sign-in callback */
         post: operations["postAuthZitadelComplete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/legal/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the legal documents the user still has to accept */
+        get: operations["getAuthLegalPending"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1037,23 +1132,6 @@ export interface paths {
         put?: never;
         /** Grant an MCP OAuth client the requested scopes */
         post: operations["postAuthOAuthConsent"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/auth/oauth/browser-session": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Bind the signed-in user to the OAuth browser cookie */
-        post: operations["postAuthOAuthBrowserSession"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1363,12 +1441,12 @@ export interface components {
             deal_type?: string | null;
             purpose?: string | null;
             /**
-             * @description 1 when PE-backed, 0 when not; null when unknown.
+             * @description A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown.
              * @enum {integer|null}
              */
             target_pe?: 0 | 1 | null;
             /**
-             * @description 1 when PE-backed, 0 when not; null when unknown.
+             * @description The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown.
              * @enum {integer|null}
              */
             acquirer_pe?: 0 | 1 | null;
@@ -1384,11 +1462,11 @@ export interface components {
             section_uuid: string;
             standard_id: string[];
             xml?: string;
-            article_title: string;
-            section_title: string;
-            acquirer: string;
-            target: string;
-            year: number;
+            article_title: string | null;
+            section_title: string | null;
+            acquirer: string | null;
+            target: string | null;
+            year: number | null;
             verified: boolean;
             metadata?: (Record<string, never> | null) | components["schemas"]["SectionsResultMetadata"];
         };
@@ -1409,6 +1487,7 @@ export interface components {
             total_count: number;
             total_agreement_count?: number;
             total_count_is_approximate: boolean;
+            /** @description How total_count was computed: `mode` (exact/estimated), `method`, `planning_reliability`, `exact_count_requested`. When the total is approximate, `method` says what it is. `filtered_lower_bound` is a minimum. `fulltext_candidate_count` is a maximum: it counts the sections that contain the indexed words of a phrase in any order. `table_estimate` is a database estimate. */
             count_metadata: {
                 [key: string]: unknown;
             };
@@ -1455,12 +1534,12 @@ export interface components {
             deal_type: string | null;
             purpose: string | null;
             /**
-             * @description 1 when PE-backed, 0 when not; null when unknown.
+             * @description A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown.
              * @enum {integer|null}
              */
             target_pe: 0 | 1 | null;
             /**
-             * @description 1 when PE-backed, 0 when not; null when unknown.
+             * @description The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown.
              * @enum {integer|null}
              */
             acquirer_pe: 0 | 1 | null;
@@ -1476,15 +1555,27 @@ export interface components {
             next_cursor: string | null;
             dump_version?: (Record<string, never> | null) | components["schemas"]["DumpVersionInfo"];
         };
+        AgreementSource: {
+            /** @description Name of the response field that the source is about. That field can be null even when it has a source. */
+            field: string;
+            url: string;
+            published_at: string | null;
+            /** @description Where in the source the support appears. */
+            locator: string | null;
+            /** @description Supporting text, as recorded. It can be shortened or paraphrased, or be a comment, so check it against the link before you quote it. */
+            quote: string | null;
+            /** @description AI model that recorded the source. Null when it was not recorded. */
+            model: string | null;
+        };
         AgreementResponse: {
             /** @description NAICS description of `target_industry`. A code with no catalog entry of its own rolls up to its 2-digit sector; null when the value cannot be resolved. */
             target_industry_label?: string | null;
             /** @description NAICS description of `acquirer_industry`. A code with no catalog entry of its own rolls up to its 2-digit sector; null when the value cannot be resolved. */
             acquirer_industry_label?: string | null;
             agreement_uuid: string;
-            year: number;
-            target: string;
-            acquirer: string;
+            year: number | null;
+            target: string | null;
+            acquirer: string | null;
             filing_date: string | null;
             prob_filing: number | null;
             filing_company_name: string | null;
@@ -1509,18 +1600,22 @@ export interface components {
             deal_type: string | null;
             purpose: string | null;
             /**
-             * @description 1 when PE-backed, 0 when not; null when unknown.
+             * @description A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown.
              * @enum {integer|null}
              */
             target_pe: 0 | 1 | null;
             /**
-             * @description 1 when PE-backed, 0 when not; null when unknown.
+             * @description The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown.
              * @enum {integer|null}
              */
             acquirer_pe: 0 | 1 | null;
             url: string;
             xml: string;
             is_redacted?: boolean;
+            /** @description Present when `include_sources` is true. A field can have several sources. */
+            sources?: components["schemas"]["AgreementSource"][];
+            /** @description Present when `include_sources` is true. Deal details that have a value but no source. `deal_type` is usually here, and `transaction_price_total` can be here when its parts have sources. */
+            uncited_fields?: string[];
         };
         AgreementSectionIndexItem: {
             /** @description Clause-taxonomy label for each id in `standard_id`, keyed by id. */
@@ -1547,7 +1642,7 @@ export interface components {
         ReaderOutlineNode: {
             /** @example s4.3(b) */
             id: string;
-            /** @description `article`, `section`, `sub` or `attachment`. */
+            /** @description `article`, `section`, `sub`, or `attachment`. */
             kind: string;
             /** @example 4.3(b) */
             label: string;
@@ -1561,7 +1656,7 @@ export interface components {
             anchor?: components["schemas"]["ReaderAnchor"];
             /** @description [start, end) in UTF-16 code units. */
             span?: number[];
-            /** @description `means`, `paren` or `pointer`. */
+            /** @description `means`, `paren`, or `pointer`. */
             kind?: string;
             /** @description Where the declaration sits, such as `Section 1.1`. */
             in?: string;
@@ -1580,13 +1675,15 @@ export interface components {
             decls: components["schemas"]["ReaderTermDecl"][];
             /** @description `high`, or `low` for common words like "Law". */
             confidence: string;
+            /** @description With `is_redacted`: how often the whole agreement uses the term, hidden text included. */
+            use_count?: number;
         };
         ReaderXref: {
             at: components["schemas"]["ReaderAnchor"];
             span: number[];
             /** @example Section 7.2(b) */
             text: string;
-            /** @description `resolved`, `section_fallback`, `ambiguous`, `unlocated_attachment`, `disclosure_schedule`, `external` or `unresolved`. */
+            /** @description `resolved`, `section_fallback`, `ambiguous`, `unlocated_attachment`, `disclosure_schedule`, `external`, or `unresolved`. */
             status: string;
             /** @description Outline id of the target, when linked. */
             target?: string;
@@ -1647,8 +1744,8 @@ export interface components {
             /** @description Deprecated alias of `standard_id`. */
             section_standard_id: string[];
             xml: string;
-            article_title: string;
-            section_title: string;
+            article_title: string | null;
+            section_title: string | null;
         };
         TaxClauseItem: {
             /** @description Tax-clause-taxonomy label for each id in `tax_standard_ids`, keyed by id. */
@@ -1683,6 +1780,7 @@ export interface components {
             page_size: number;
             total_count: number;
             total_count_is_approximate: boolean;
+            /** @description How total_count was computed: `mode` (exact/estimated), `method`, `planning_reliability`, `exact_count_requested`. When the total is approximate, `method` says what it is. `filtered_lower_bound` is a minimum. `table_estimate`, for a search without filters, is a database estimate. */
             count_metadata: {
                 [key: string]: unknown;
             };
@@ -1739,12 +1837,12 @@ export interface components {
             deal_type: string | null;
             purpose: string | null;
             /**
-             * @description 1 when PE-backed, 0 when not; null when unknown.
+             * @description A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown.
              * @enum {integer|null}
              */
             target_pe: 0 | 1 | null;
             /**
-             * @description 1 when PE-backed, 0 when not; null when unknown.
+             * @description The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown.
              * @enum {integer|null}
              */
             acquirer_pe: 0 | 1 | null;
@@ -1764,7 +1862,7 @@ export interface components {
             has_prev: boolean;
             next_num: number | null;
             prev_num: number | null;
-            /** @description How total_count was computed: `mode` (exact/estimated), `method`, `planning_reliability`, `exact_count_requested`. With `text_query`, a total too expensive to count in time is reported as a lower bound (`method: filtered_lower_bound`, `total_count_is_approximate: true`). */
+            /** @description How total_count was computed: `mode` (exact/estimated), `method`, `planning_reliability`, `exact_count_requested`. A total that takes too long to count is reported as a lower bound (`method: filtered_lower_bound`, `total_count_is_approximate: true`). */
             count_metadata: {
                 [key: string]: unknown;
             };
@@ -1850,6 +1948,102 @@ export interface components {
             pages: number;
             /** @description ISO date (YYYY-MM-DD). */
             latest_filing_date: string | null;
+        };
+        AgreementPageYear: {
+            year: number;
+            count: number;
+        };
+        AgreementPageListItem: {
+            agreement_uuid: string;
+            target: string | null;
+            acquirer: string | null;
+            filing_date: string | null;
+            announce_date: string | null;
+            deal_type: string | null;
+            transaction_price_total: number | null;
+            /** @description Both parties are known and the agreement has at least ten sections. */
+            indexable: boolean;
+            /** @description ISO date of the last change to the deal details or the text. */
+            modified_date: string | null;
+        };
+        AgreementPagesResponse: {
+            years: components["schemas"]["AgreementPageYear"][];
+            year?: number;
+            results?: components["schemas"]["AgreementPageListItem"][];
+        };
+        AgreementPageCounsel: {
+            target: string[];
+            acquirer: string[];
+        };
+        AgreementPageSection: {
+            section_uuid: string | null;
+            title: string | null;
+        };
+        AgreementPageArticle: {
+            title: string | null;
+            sections: components["schemas"]["AgreementPageSection"][];
+        };
+        AgreementPageLink: {
+            agreement_uuid: string;
+            target: string | null;
+            acquirer: string | null;
+            filing_date: string | null;
+            announce_date: string | null;
+            deal_type: string | null;
+            transaction_price_total: number | null;
+        };
+        AgreementPageResponse: {
+            /** @description NAICS description of `target_industry`. A code with no catalog entry of its own rolls up to its 2-digit sector; null when the value cannot be resolved. */
+            target_industry_label?: string | null;
+            /** @description NAICS description of `acquirer_industry`. A code with no catalog entry of its own rolls up to its 2-digit sector; null when the value cannot be resolved. */
+            acquirer_industry_label?: string | null;
+            agreement_uuid: string;
+            year: number | null;
+            target: string | null;
+            acquirer: string | null;
+            filing_date: string | null;
+            prob_filing: number | null;
+            filing_company_name: string | null;
+            filing_company_cik: string | null;
+            form_type: string | null;
+            exhibit_type: string | null;
+            transaction_price_total: number | null;
+            transaction_price_stock: number | null;
+            transaction_price_cash: number | null;
+            transaction_price_assets: number | null;
+            transaction_price_rollover: number | null;
+            transaction_price_buyer_owned: number | null;
+            transaction_consideration: string | null;
+            target_type: string | null;
+            acquirer_type: string | null;
+            target_industry: string | null;
+            acquirer_industry: string | null;
+            announce_date: string | null;
+            close_date: string | null;
+            deal_status: string | null;
+            attitude: string | null;
+            deal_type: string | null;
+            purpose: string | null;
+            /**
+             * @description A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown.
+             * @enum {integer|null}
+             */
+            target_pe: 0 | 1 | null;
+            /**
+             * @description The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown.
+             * @enum {integer|null}
+             */
+            acquirer_pe: 0 | 1 | null;
+            url: string;
+            /** @description Both parties are known and the agreement has at least ten sections. */
+            indexable: boolean;
+            /** @description ISO date of the last change to the deal details or the text. */
+            modified_date: string | null;
+            counsel: components["schemas"]["AgreementPageCounsel"];
+            /** @description The first paragraphs of the body, before its first article. */
+            opening: string[];
+            outline: components["schemas"]["AgreementPageArticle"][];
+            related: components["schemas"]["AgreementPageLink"][];
         };
         AgreementIndexRow: {
             agreement_uuid: string;
@@ -1990,9 +2184,9 @@ export interface components {
             target_counsels?: string[];
             /** @description Distinct acquirer counsel names. */
             acquirer_counsels?: string[];
-            /** @description Distinct target NAICS codes. */
+            /** @description Distinct target NAICS codes, with the two-digit sector of each. */
             target_industries?: string[];
-            /** @description Distinct acquirer NAICS codes. */
+            /** @description Distinct acquirer NAICS codes, with the two-digit sector of each. */
             acquirer_industries?: string[];
             /** @description NAICS label per code in `target_industries`/`acquirer_industries`; present when either list is returned. */
             industry_labels?: {
@@ -2050,16 +2244,28 @@ export interface components {
             password: string;
             next?: string | null;
         };
+        AuthPendingLegalDocument: {
+            /** @enum {string} */
+            document: "tos" | "privacy" | "license";
+            /** @description Version to accept, as an ISO date. */
+            current_version: string;
+            /** @description Newest version the user accepted, or null. */
+            accepted_version: string | null;
+        };
         AuthFlowResponse: {
             /**
-             * @description `authenticated` (session issued), `legal_required` (accept the terms via `/v1/auth/zitadel/finalize`), `verification_required` (check email), or `mcp_token` (`/v1/auth/zitadel/complete` in the MCP-token flow only).
+             * @description `authenticated` (session issued), `legal_required` (accept the terms via `/v1/auth/zitadel/finalize`), `verification_required` (check email), `password_required` (`/v1/auth/email/verify/confirm` only: send the same code again with a new `password`), or `mcp_token` (`/v1/auth/zitadel/complete` in the MCP-token flow only).
              * @enum {string}
              */
-            status: "authenticated" | "legal_required" | "verification_required" | "mcp_token";
+            status: "authenticated" | "legal_required" | "verification_required" | "password_required" | "mcp_token";
             /** @description Where the client goes next. */
             next_path: string;
-            /** @description Present for every status except `mcp_token`. */
+            /** @description Present for every status except `mcp_token` and `password_required`. */
             user?: components["schemas"]["AuthUser"];
+            /** @description `status=legal_required` after a proven sign-in: true when the account accepted an earlier version of the legal documents. Absent in the sign-up answer. */
+            legal_documents_changed?: boolean;
+            /** @description `status=legal_required` after a proven sign-in: the documents to accept, with the version that the user accepted before. Absent in the sign-up answer. */
+            legal_pending_documents?: components["schemas"]["AuthPendingLegalDocument"][];
             /** @description Session token; only with `status=authenticated` under bearer session transport. */
             session_token?: string;
             /** @description MCP access token (`status=mcp_token`). */
@@ -2089,10 +2295,14 @@ export interface components {
             user_id: string;
             code: string;
             password: string;
+            /** @description Send true after a `sign_out_incomplete` error to repeat only the sign-out. The password does not change again. */
+            sign_out_only?: boolean;
         };
         AuthEmailVerifyConfirmBody: {
             user_id: string;
             code: string;
+            /** @description A new password for the account, 8 to 128 characters. Send it after a `password_required` answer. */
+            password?: string;
             next?: string;
         };
         AuthEmailVerifyResendBody: {
@@ -2120,6 +2330,9 @@ export interface components {
             intent_id?: string;
             intent_token?: string;
             user_id?: string;
+        };
+        AuthPendingLegalDocumentsResponse: {
+            documents: components["schemas"]["AuthPendingLegalDocument"][];
         };
         AuthLegalAcceptance: {
             /** @description When the user checked the box (epoch ms). */
@@ -2284,7 +2497,7 @@ export interface components {
             project_id: string;
             project_ids: string[];
             /** @enum {string} */
-            item_type: "section" | "agreement" | "tax_clause";
+            item_type: "section" | "agreement" | "tax_clause" | "excerpt";
             item_uuid: string;
             note: string | null;
             /** @description Client-supplied context stored with the favorite. */
@@ -2302,10 +2515,11 @@ export interface components {
         };
         FavoriteCreate: {
             /** @enum {string} */
-            item_type: "section" | "agreement" | "tax_clause";
+            item_type: "section" | "agreement" | "tax_clause" | "excerpt";
             item_uuid: string;
             project_id?: string | null;
             note?: string | null;
+            /** @description Excerpts require agreement_uuid and a nonblank quote (up to 20,000 characters). Optional fields include section_uuid, section_title, target, acquirer, and location. A location contains a reader region and start and end points, each with a kind, a stable block key, and a zero-based UTF-16 offset. The end is exclusive. */
             context?: {
                 [key: string]: unknown;
             } | null;
@@ -2315,7 +2529,7 @@ export interface components {
             project_id: string;
             project_ids: string[];
             /** @enum {string} */
-            item_type: "section" | "agreement" | "tax_clause";
+            item_type: "section" | "agreement" | "tax_clause" | "excerpt";
             item_uuid: string;
             note: string | null;
             /** @description Client-supplied context stored with the favorite. */
@@ -2378,9 +2592,22 @@ export interface components {
         };
         FavoriteUpdate: {
             note?: string | null;
+            /** @description The saved note that the edit in `note` started from. When the saved note is no longer this one, the update is refused with 409 `note_conflict`. Leave it out to skip the check. */
+            base_note?: string | null;
             project_id?: string | null;
         };
         FavoriteResponse: {
+            favorite: components["schemas"]["Favorite"];
+        };
+        FavoriteNoteConflict: {
+            /**
+             * @description Stable snake_case machine code, for example `not_found`, `validation_error`, or `rate_limited`.
+             * @example not_found
+             */
+            error: string;
+            /** @description Human-readable explanation; wording may change. */
+            message: string;
+            /** @description The favorite as it is saved now. */
             favorite: components["schemas"]["Favorite"];
         };
         FavoriteDeletedResponse: {
@@ -2492,17 +2719,21 @@ export interface operations {
     listSections: {
         parameters: {
             query?: {
-                /** @description Agreement year filter. Repeat query key for multiple values. */
+                /** @description Filing year. Repeat the query key for multiple values, such as `year=2022&year=2023`. */
                 year?: number[];
+                /** @description Earliest filing year to include (inclusive). */
                 year_min?: number | null;
+                /** @description Latest filing year to include (inclusive). */
                 year_max?: number | null;
+                /** @description Only agreements filed on or after this date (YYYY-MM-DD). */
                 filed_after?: string | null;
+                /** @description Only agreements filed before this date (YYYY-MM-DD, exclusive). */
                 filed_before?: string | null;
-                /** @description Exact target company names to include. */
+                /** @description Exact target company names to include, such as `Slack Technologies, Inc.`. */
                 target?: string[];
-                /** @description Exact acquirer company names to include. */
+                /** @description Exact acquirer company names to include, such as `salesforce.com, inc.`. */
                 acquirer?: string[];
-                /** @description Clause type taxonomy standard IDs (Clause Type in the Search UI). These are opaque 16-character hex node IDs obtained from get_clause_taxonomy or suggest_clause_families — not dotted numbers. Parent IDs expand to include descendant taxonomy nodes. Unrecognized IDs are ignored and reported under interpretation.unrecognized_standard_ids. */
+                /** @description Clause type taxonomy standard IDs (Clause Type in the Search UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy and suggest_clause_families return the same IDs), such as `ma.governing_law`. Parent IDs expand to include descendant taxonomy nodes. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. An unrecognized ID matches nothing. The REST response does not report it; the MCP tools list it under interpretation.unrecognized_standard_ids. */
                 standard_id?: string[];
                 transaction_price_total?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_stock?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
@@ -2510,30 +2741,43 @@ export interface operations {
                 transaction_price_assets?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_rollover?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_buyer_owned?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error. */
                 transaction_consideration?: string[];
+                /** @description Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error. */
                 target_type?: string[];
+                /** @description Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error. */
                 acquirer_type?: string[];
+                /** @description Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused. */
                 target_counsel?: string[];
+                /** @description Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused. */
                 acquirer_counsel?: string[];
+                /** @description NAICS codes of the target's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error. */
                 target_industry?: string[];
+                /** @description NAICS codes of the acquirer's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error. */
                 acquirer_industry?: string[];
+                /** @description Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error. */
                 deal_status?: string[];
+                /** @description Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error. */
                 attitude?: string[];
+                /** @description Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error. */
                 deal_type?: string[];
+                /** @description Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error. */
                 purpose?: string[];
-                target_pe?: string[];
-                acquirer_pe?: string[];
+                /** @description A named private equity buyout sponsor holds a majority stake in the target or controls it. Both "true" and "false" exclude unknown values. */
+                target_pe?: ("true" | "false")[];
+                /** @description The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Both "true" and "false" exclude unknown values. */
+                acquirer_pe?: ("true" | "false")[];
                 /** @description Additional agreement metadata fields to include in each result under `results[].metadata`. Repeat query key for multiple values. */
                 metadata?: ("filing_date" | "prob_filing" | "filing_company_name" | "filing_company_cik" | "form_type" | "exhibit_type" | "transaction_price_total" | "transaction_price_stock" | "transaction_price_cash" | "transaction_price_assets" | "transaction_price_rollover" | "transaction_price_buyer_owned" | "transaction_consideration" | "target_type" | "acquirer_type" | "target_industry" | "acquirer_industry" | "announce_date" | "close_date" | "deal_status" | "attitude" | "deal_type" | "purpose" | "target_pe" | "acquirer_pe" | "url")[];
                 /** @description Filter to one agreement UUID. */
                 agreement_uuid?: string | null;
                 /** @description Filter to one section UUID. */
                 section_uuid?: string | null;
-                /** @description Case-insensitive literal section-text query. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators. */
+                /** @description Literal section-text query that ignores case, accents, and whether quotes and apostrophes are straight or curly. It searches the body of a section, not the article or section heading, so a section with the words only in its heading does not match. To find a clause by its subject, filter by `standard_id`, which returns labeled agreements only. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators. */
                 text_query?: string | null;
                 /** @description Text matching behavior. `phrase` preserves term order; `all_terms` requires every term; `any_terms` requires at least one term. */
                 text_match_mode?: "phrase" | "all_terms" | "any_terms";
-                /** @description Count strategy for pagination planning. `auto` may return estimates for broad or paginated searches; `exact` forces an exact total count. */
+                /** @description `auto` may estimate totals for broad or paginated searches. `exact` requests a full count. If it times out, check count_metadata for an estimate. */
                 count_mode?: "auto" | "exact";
                 /** @description Sort key. One of: `year`, `target`, `acquirer`. */
                 sort_by?: "year" | "target" | "acquirer";
@@ -2543,7 +2787,7 @@ export interface operations {
                 page?: number;
                 /** @description Page size. Effective max is 10 for unauthenticated callers and 100 for authenticated callers. */
                 page_size?: number;
-                /** @description When false, omit `dump_version` from the response body. The `X-Pandects-Dump-Hash` response header is always included. */
+                /** @description When false, omit `dump_version` from the response body. The API still sends the `X-Pandects-Dump-Hash` header when the release manifest is available. */
                 include_dump?: boolean;
                 /** @description Deprecated compatibility parameter. Section search results include section XML for all callers. */
                 include_xml?: boolean;
@@ -2574,8 +2818,9 @@ export interface operations {
                 cursor?: string | null;
                 /** @description Maximum number of agreements to return. */
                 page_size?: number;
-                /** @description When true, include full agreement XML for each result. */
+                /** @description When true, include full agreement XML for each result, with at most 10 results per page. */
                 include_xml?: boolean;
+                /** @description Filing year. Repeat the query key for multiple values, such as `year=2022&year=2023`. */
                 year?: number[];
                 /** @description Earliest filing year to include (inclusive). */
                 year_min?: number | null;
@@ -2585,7 +2830,9 @@ export interface operations {
                 filed_after?: string | null;
                 /** @description Only agreements filed before this date (YYYY-MM-DD, exclusive). */
                 filed_before?: string | null;
+                /** @description Exact target company names to include, such as `Slack Technologies, Inc.`. */
                 target?: string[];
+                /** @description Exact acquirer company names to include, such as `salesforce.com, inc.`. */
                 acquirer?: string[];
                 transaction_price_total?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_stock?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
@@ -2593,24 +2840,39 @@ export interface operations {
                 transaction_price_assets?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_rollover?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_buyer_owned?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error. */
                 transaction_consideration?: string[];
+                /** @description Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error. */
                 target_type?: string[];
+                /** @description Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error. */
                 acquirer_type?: string[];
+                /** @description Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused. */
                 target_counsel?: string[];
+                /** @description Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused. */
                 acquirer_counsel?: string[];
+                /** @description NAICS codes of the target's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error. */
                 target_industry?: string[];
+                /** @description NAICS codes of the acquirer's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error. */
                 acquirer_industry?: string[];
+                /** @description Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error. */
                 deal_status?: string[];
+                /** @description Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error. */
                 attitude?: string[];
+                /** @description Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error. */
                 deal_type?: string[];
+                /** @description Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error. */
                 purpose?: string[];
-                target_pe?: string[];
-                acquirer_pe?: string[];
+                /** @description A named private equity buyout sponsor holds a majority stake in the target or controls it. Both "true" and "false" exclude unknown values. */
+                target_pe?: ("true" | "false")[];
+                /** @description The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Both "true" and "false" exclude unknown values. */
+                acquirer_pe?: ("true" | "false")[];
+                /** @description Filter to one agreement UUID. */
                 agreement_uuid?: string | null;
+                /** @description Filter to one section UUID. */
                 section_uuid?: string | null;
-                /** @description When false, omit `dump_version` from the response body. The `X-Pandects-Dump-Hash` response header is always included. */
+                /** @description When false, omit `dump_version` from the response body. The API still sends the `X-Pandects-Dump-Hash` header when the release manifest is available. */
                 include_dump?: boolean;
-                /** @description Filter to agreements that contain at least one section tagged with any of these taxonomy standard_ids. Accepts the same ids as search_sections: opaque 16-character hex node IDs from get_clause_taxonomy or suggest_clause_families (not dotted numbers). Unrecognized IDs are ignored and reported under interpretation.unrecognized_standard_ids. */
+                /** @description Taxonomy node IDs, such as `ma.termination.fee.target`. `GET /v1/agreements` answers 400 when this filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it. */
                 standard_id?: string[];
             };
             header?: never;
@@ -2639,9 +2901,15 @@ export interface operations {
                 focus_section_uuid?: string | null;
                 /** @description Number of neighboring sections to include around `focus_section_uuid` when response XML is redacted. */
                 neighbor_sections?: number;
+                /** @description When true, also return `sources`, the citations stored for the deal details (link, publication date, location, and supporting text), and `uncited_fields`, the deal details that have a value but no source. Defaults to false. */
+                include_sources?: boolean;
             };
             header?: never;
             path: {
+                /**
+                 * @description UUID of the agreement, from a search or a list.
+                 * @example 0fda38e0-7c88-50ad-ae06-b69ce29d868e
+                 */
                 agreement_uuid: string;
             };
             cookie?: never;
@@ -2666,6 +2934,10 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /**
+                 * @description UUID of the agreement, from a search or a list.
+                 * @example 0fda38e0-7c88-50ad-ae06-b69ce29d868e
+                 */
                 agreement_uuid: string;
             };
             cookie?: never;
@@ -2694,6 +2966,10 @@ export interface operations {
             };
             header?: never;
             path: {
+                /**
+                 * @description UUID of the agreement, from a search or a list.
+                 * @example 0fda38e0-7c88-50ad-ae06-b69ce29d868e
+                 */
                 agreement_uuid: string;
             };
             cookie?: never;
@@ -2718,6 +2994,10 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /**
+                 * @description UUID of the agreement, from a search or a list.
+                 * @example 0fda38e0-7c88-50ad-ae06-b69ce29d868e
+                 */
                 agreement_uuid: string;
             };
             cookie?: never;
@@ -2741,6 +3021,10 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /**
+                 * @description UUID of the section, from a section search or an agreement's section list.
+                 * @example 062c57c1-f2aa-59d8-9e67-10211ffac76b
+                 */
                 section_uuid: string;
             };
             cookie?: never;
@@ -2764,6 +3048,10 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /**
+                 * @description UUID of the section, from a section search or an agreement's section list.
+                 * @example 4bdef534-165d-57b3-80b2-16b1ff93ade5
+                 */
                 section_uuid: string;
             };
             cookie?: never;
@@ -2785,10 +3073,13 @@ export interface operations {
     listTaxClauses: {
         parameters: {
             query?: {
+                /** @description Filing year. Repeat the query key for multiple values, such as `year=2022&year=2023`. */
                 year?: number[];
+                /** @description Exact target company names to include, such as `Slack Technologies, Inc.`. */
                 target?: string[];
+                /** @description Exact acquirer company names to include, such as `salesforce.com, inc.`. */
                 acquirer?: string[];
-                /** @description Tax clause taxonomy standard IDs. Parent IDs expand to descendants. */
+                /** @description Tax clause taxonomy standard IDs from `GET /v1/taxonomy/tax-clauses`, such as `tax.transfer.allocation`. Parent IDs expand to descendants. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. */
                 tax_standard_id?: string[];
                 transaction_price_total?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_stock?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
@@ -2796,30 +3087,49 @@ export interface operations {
                 transaction_price_assets?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_rollover?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_buyer_owned?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error. */
                 transaction_consideration?: string[];
+                /** @description Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error. */
                 target_type?: string[];
+                /** @description Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error. */
                 acquirer_type?: string[];
+                /** @description Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused. */
                 target_counsel?: string[];
+                /** @description Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused. */
                 acquirer_counsel?: string[];
+                /** @description NAICS codes of the target's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error. */
                 target_industry?: string[];
+                /** @description NAICS codes of the acquirer's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error. */
                 acquirer_industry?: string[];
+                /** @description Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error. */
                 deal_status?: string[];
+                /** @description Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error. */
                 attitude?: string[];
+                /** @description Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error. */
                 deal_type?: string[];
+                /** @description Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error. */
                 purpose?: string[];
-                target_pe?: string[];
-                acquirer_pe?: string[];
+                /** @description A named private equity buyout sponsor holds a majority stake in the target or controls it. Both "true" and "false" exclude unknown values. */
+                target_pe?: ("true" | "false")[];
+                /** @description The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Both "true" and "false" exclude unknown values. */
+                acquirer_pe?: ("true" | "false")[];
+                /** @description Filter to one agreement UUID. */
                 agreement_uuid?: string | null;
+                /** @description Filter to one section UUID. */
                 section_uuid?: string | null;
+                /** @description Filter to one tax clause UUID. */
                 clause_uuid?: string | null;
-                /** @description Include clauses found inside representations & warranties articles. Defaults to false so that operative drafting precedents are surfaced first. */
-                include_rep_warranty?: boolean;
+                /** @description Include clauses found inside representations & warranties. When omitted, they are left out, unless `tax_standard_id` names the tax representations branch (`tax.nav.reps`) or a type below it. An explicit value always applies. */
+                include_rep_warranty?: boolean | null;
+                /** @description `auto` can reuse a recent total. `exact` counts again. If the count times out, the total is approximate in both modes. Check count_metadata. */
                 count_mode?: "auto" | "exact";
                 sort_by?: "year" | "target" | "acquirer";
                 sort_direction?: "asc" | "desc";
+                /** @description 1-based page number. */
                 page?: number;
+                /** @description Page size. Effective max is 10 for unauthenticated callers and 100 for authenticated callers. */
                 page_size?: number;
-                /** @description When false, omit `dump_version` from the response body. The `X-Pandects-Dump-Hash` response header is always included. */
+                /** @description When false, omit `dump_version` from the response body. The API still sends the `X-Pandects-Dump-Hash` header when the release manifest is available. */
                 include_dump?: boolean;
             };
             header?: never;
@@ -2844,17 +3154,21 @@ export interface operations {
     searchAgreements: {
         parameters: {
             query?: {
-                /** @description Agreement year filter. Repeat query key for multiple values. */
+                /** @description Filing year. Repeat the query key for multiple values, such as `year=2022&year=2023`. */
                 year?: number[];
+                /** @description Earliest filing year to include (inclusive). */
                 year_min?: number | null;
+                /** @description Latest filing year to include (inclusive). */
                 year_max?: number | null;
+                /** @description Only agreements filed on or after this date (YYYY-MM-DD). */
                 filed_after?: string | null;
+                /** @description Only agreements filed before this date (YYYY-MM-DD, exclusive). */
                 filed_before?: string | null;
-                /** @description Exact target company names to include. */
+                /** @description Exact target company names to include, such as `Slack Technologies, Inc.`. */
                 target?: string[];
-                /** @description Exact acquirer company names to include. */
+                /** @description Exact acquirer company names to include, such as `salesforce.com, inc.`. */
                 acquirer?: string[];
-                /** @description Clause type taxonomy standard IDs (Clause Type in the Search UI). These are opaque 16-character hex node IDs obtained from get_clause_taxonomy or suggest_clause_families — not dotted numbers. Parent IDs expand to include descendant taxonomy nodes. Unrecognized IDs are ignored and reported under interpretation.unrecognized_standard_ids. */
+                /** @description Clause type taxonomy standard IDs (Clause Type in the Search UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy and suggest_clause_families return the same IDs), such as `ma.governing_law`. Parent IDs expand to include descendant taxonomy nodes. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. An unrecognized ID matches nothing. The REST response does not report it; the MCP tools list it under interpretation.unrecognized_standard_ids. */
                 standard_id?: string[];
                 transaction_price_total?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_stock?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
@@ -2862,43 +3176,52 @@ export interface operations {
                 transaction_price_assets?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_rollover?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_buyer_owned?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error. */
                 transaction_consideration?: string[];
+                /** @description Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error. */
                 target_type?: string[];
+                /** @description Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error. */
                 acquirer_type?: string[];
+                /** @description Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused. */
                 target_counsel?: string[];
+                /** @description Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused. */
                 acquirer_counsel?: string[];
+                /** @description NAICS codes of the target's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error. */
                 target_industry?: string[];
+                /** @description NAICS codes of the acquirer's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error. */
                 acquirer_industry?: string[];
+                /** @description Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error. */
                 deal_status?: string[];
+                /** @description Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error. */
                 attitude?: string[];
+                /** @description Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error. */
                 deal_type?: string[];
+                /** @description Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error. */
                 purpose?: string[];
-                target_pe?: string[];
-                acquirer_pe?: string[];
-                /** @description Additional agreement metadata fields to include in each result under `results[].metadata`. Repeat query key for multiple values. */
-                metadata?: ("filing_date" | "prob_filing" | "filing_company_name" | "filing_company_cik" | "form_type" | "exhibit_type" | "transaction_price_total" | "transaction_price_stock" | "transaction_price_cash" | "transaction_price_assets" | "transaction_price_rollover" | "transaction_price_buyer_owned" | "transaction_consideration" | "target_type" | "acquirer_type" | "target_industry" | "acquirer_industry" | "announce_date" | "close_date" | "deal_status" | "attitude" | "deal_type" | "purpose" | "target_pe" | "acquirer_pe" | "url")[];
+                /** @description A named private equity buyout sponsor holds a majority stake in the target or controls it. Both "true" and "false" exclude unknown values. */
+                target_pe?: ("true" | "false")[];
+                /** @description The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Both "true" and "false" exclude unknown values. */
+                acquirer_pe?: ("true" | "false")[];
                 /** @description Filter to one agreement UUID. */
                 agreement_uuid?: string | null;
                 /** @description Filter to one section UUID. */
                 section_uuid?: string | null;
-                /** @description Case-insensitive literal section-text query. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators. */
+                /** @description Literal section-text query that ignores case, accents, and whether quotes and apostrophes are straight or curly. It searches the body of a section, not the article or section heading, so a section with the words only in its heading does not match. To find a clause by its subject, filter by `standard_id`, which returns labeled agreements only. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators. */
                 text_query?: string | null;
                 /** @description Text matching behavior. `phrase` preserves term order; `all_terms` requires every term; `any_terms` requires at least one term. */
                 text_match_mode?: "phrase" | "all_terms" | "any_terms";
-                /** @description Count strategy for pagination planning. `auto` may return estimates for broad or paginated searches; `exact` forces an exact total count. */
+                /** @description `auto` may estimate totals for broad or paginated searches. `exact` requests a full count. If it times out, check count_metadata for an estimate. */
                 count_mode?: "auto" | "exact";
-                /** @description Sort key. One of: `year`, `target`, `acquirer`. */
-                sort_by?: "year" | "target" | "acquirer";
+                /** @description Sort by `year`, `target`, `acquirer`, or `value`. Value sorts by the numeric `transaction_price_total`, with missing values last in either direction. */
+                sort_by?: "year" | "target" | "acquirer" | "value";
                 /** @description Sort direction. One of: `asc`, `desc`. */
                 sort_direction?: "asc" | "desc";
                 /** @description 1-based page number. */
                 page?: number;
                 /** @description Page size. Effective max is 10 for unauthenticated callers and 100 for authenticated callers. */
                 page_size?: number;
-                /** @description When false, omit `dump_version` from the response body. The `X-Pandects-Dump-Hash` response header is always included. */
+                /** @description When false, omit `dump_version` from the response body. The API still sends the `X-Pandects-Dump-Hash` header when the release manifest is available. */
                 include_dump?: boolean;
-                /** @description Deprecated compatibility parameter. Section search results include section XML for all callers. */
-                include_xml?: boolean;
             };
             header?: never;
             path?: never;
@@ -3128,6 +3451,53 @@ export interface operations {
             default: components["responses"]["DEFAULT_ERROR"];
         };
     };
+    getAgreementPages: {
+        parameters: {
+            query?: {
+                /** @description Filing year. Without it, only `years` is returned. */
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgreementPagesResponse"];
+                };
+            };
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    getAgreementPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agreement_uuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgreementPageResponse"];
+                };
+            };
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
     getAgreementsIndex: {
         parameters: {
             query?: {
@@ -3273,7 +3643,7 @@ export interface operations {
     getFilterOptionValues: {
         parameters: {
             query?: {
-                /** @description Case-insensitive prefix. */
+                /** @description The start of any word of the name. Names that start with it come first. */
                 query?: string;
                 /** @description Maximum values to return (clamped to 1-200; default 100). */
                 limit?: number;
@@ -3406,6 +3776,27 @@ export interface operations {
         };
     };
     postAuthLogout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthStatusResponse"];
+                };
+            };
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    postAuthLogoutEverywhere: {
         parameters: {
             query?: never;
             header?: never;
@@ -3648,6 +4039,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthFlowResponse"];
+                };
+            };
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    getAuthLegalPending: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthPendingLegalDocumentsResponse"];
                 };
             };
             default: components["responses"]["DEFAULT_ERROR"];
@@ -4091,27 +4503,6 @@ export interface operations {
             default: components["responses"]["DEFAULT_ERROR"];
         };
     };
-    postAuthOAuthBrowserSession: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AuthStatusResponse"];
-                };
-            };
-            default: components["responses"]["DEFAULT_ERROR"];
-        };
-    };
     listFavoriteProjects: {
         parameters: {
             query?: never;
@@ -4213,8 +4604,9 @@ export interface operations {
     listFavorites: {
         parameters: {
             query?: {
-                /** @description `section`, `agreement`, or `tax_clause`. */
-                item_type?: string;
+                item_type?: "section" | "agreement" | "tax_clause" | "excerpt";
+                /** @description Restrict item_type=excerpt to one agreement. */
+                excerpt_agreement_uuid?: string;
                 project_id?: string;
                 /** @description Comma-separated tag ids. */
                 tag_ids?: string;
@@ -4277,7 +4669,7 @@ export interface operations {
     getFavoritesExist: {
         parameters: {
             query: {
-                item_type: "section" | "agreement" | "tax_clause";
+                item_type: "section" | "agreement" | "tax_clause" | "excerpt";
                 item_uuids: string;
             };
             header?: never;
@@ -4393,6 +4785,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FavoriteResponse"];
+                };
+            };
+            /** @description The saved note is not `base_note` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FavoriteNoteConflict"];
                 };
             };
             default: components["responses"]["DEFAULT_ERROR"];

@@ -2,7 +2,7 @@
   {
     "name": "search_agreements",
     "title": "Search agreements",
-    "description": "Find merger agreements by target/acquirer name, year, counsel, industry, deal type, any of the standard M&A filters, or by clause taxonomy (standard_id). Passing standard_id filters to agreements that contain at least one section tagged with that taxonomy node — this is the efficient way to find all deals with a specific clause type without paginating search_sections. Best for exploratory discovery where you may combine a free-text hint with structured filters. For deep pagination or bulk exports of a known filter set, use list_agreements instead. Rows are slim (agreement_uuid, year, target, acquirer, filing_date, url, verified, section_count, target_counsel, acquirer_counsel) — use list_agreements when you need full deal metadata. `verified` is a metadata human-verification flag, distinct from XML-structure verification during ingestion. Every row reports target_counsel/acquirer_counsel (canonical firm names by side) so a counsel filter's match is attributable to a side. Pass fields=[...] to project each row down to only the keys you need.\n\nUse for exploratory lookup when you may combine free-text discovery with filters and only need shallow pagination.\n\nAvoid:\n- Do not use this tool when you already know the exact structured filters and expect deep pagination; prefer list_agreements.\n- Do not treat free-text query hits as normalized extracted facts beyond the documented agreement fields.",
+    "description": "Find merger agreements by target/acquirer name, year, counsel, industry, deal type, any of the standard M&A filters, or by clause taxonomy (standard_id). Passing standard_id filters to labeled agreements that contain at least one section tagged with that taxonomy node (labels cover part of the agreements) — this is the efficient way to find all deals with a specific clause type without paginating search_sections. Best for exploratory discovery where you may combine a free-text hint with structured filters. For deep pagination or bulk exports of a known filter set, use list_agreements instead. Rows are slim (agreement_uuid, year, target, acquirer, filing_date, url, pandects_url, verified, section_count, target_counsel, acquirer_counsel) — use list_agreements when you need full deal metadata. `verified` is a metadata human-verification flag, distinct from XML-structure verification during ingestion. Every row reports target_counsel/acquirer_counsel (canonical firm names by side) so a counsel filter's match is attributable to a side. Pass fields=[...] to project each row down to only the keys you need. For the largest deals, use sort_by='value', which also adds transaction_price_total to each row. `pandects_url` is the agreement's page on pandects.org, a link to give the user; `url` is the SEC filing.\n\nUse for exploratory lookup when you may combine free-text discovery with filters and only need shallow pagination.\n\nAvoid:\n- Do not use this tool when you already know the exact structured filters and expect deep pagination; prefer list_agreements.\n- Do not treat free-text query hits as normalized extracted facts beyond the documented agreement fields.",
     "annotations": {
       "title": "Search agreements",
       "readOnlyHint": true,
@@ -30,7 +30,8 @@
         "page": {
           "type": "integer",
           "description": "1-based page number.",
-          "example": 1
+          "example": 1,
+          "maximum": 10000000
         },
         "page_size": {
           "type": "integer",
@@ -41,7 +42,8 @@
           "enum": [
             "year",
             "target",
-            "acquirer"
+            "acquirer",
+            "value"
           ]
         },
         "sort_dir": {
@@ -53,10 +55,10 @@
         },
         "query": {
           "type": "string",
-          "description": "Optional prefix search over target and acquirer names, or a 4-digit year string.",
+          "description": "Company name or 4-digit filing year. A name matches the start of any word in the target or acquirer name. Case, accents, and punctuation do not matter.",
           "example": "Slack",
           "examples": [
-            "Slack",
+            "Kroger",
             "2020"
           ]
         },
@@ -90,7 +92,7 @@
             "string",
             "null"
           ],
-          "description": "Only filings on or after this date (YYYY-MM-DD).",
+          "description": "Filed on or after YYYY-MM-DD.",
           "examples": [
             "2022-06-01"
           ]
@@ -100,7 +102,7 @@
             "string",
             "null"
           ],
-          "description": "Only filings before this date (YYYY-MM-DD).",
+          "description": "Filed before YYYY-MM-DD.",
           "examples": [
             "2024-01-01"
           ]
@@ -180,7 +182,7 @@
           "items": {
             "type": "string"
           },
-          "description": "cash, stock, or mixed."
+          "description": "cash, stock, mixed, assets, or unknown."
         },
         "target_type": {
           "type": "array",
@@ -194,7 +196,7 @@
           "items": {
             "type": "string"
           },
-          "description": "public or private (PE-backed buyers: acquirer_pe)."
+          "description": "public or private."
         },
         "target_counsel": {
           "type": "array",
@@ -215,14 +217,14 @@
           "items": {
             "type": "string"
           },
-          "description": "NAICS codes (e.g. \"511\"), not labels."
+          "description": "NAICS codes; \"62\" includes 621-624."
         },
         "acquirer_industry": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "NAICS codes (e.g. \"511\"), not labels."
+          "description": "NAICS codes; \"62\" includes 621-624."
         },
         "deal_status": {
           "type": "array",
@@ -261,7 +263,7 @@
               "false"
             ]
           },
-          "description": "Target is PE-owned or -backed.",
+          "description": "Buyout sponsor has a majority stake or control.",
           "examples": [
             [
               "true"
@@ -277,7 +279,7 @@
               "false"
             ]
           },
-          "description": "Acquirer is PE-owned or -backed.",
+          "description": "PE sponsor, fund, or acquisition vehicle. Excludes portfolio companies.",
           "examples": [
             [
               "true"
@@ -298,17 +300,14 @@
         },
         "include_dump": {
           "type": "boolean",
-          "description": "Include dump_version in the body."
+          "description": "Include dump_version if known (default true)."
         },
         "standard_id": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "Only agreements with a section tagged with any of these clause-family ids (16-hex, from suggest_clause_families). Unknown ids are listed in interpretation.unrecognized_standard_ids.",
-          "example": [
-            "4207f2e8f6698935"
-          ]
+          "description": "Only agreements with a section tagged with any of these clause-family ids (ma.*, from suggest_clause_families). Labels cover part of the agreements. Unknown ids are listed in interpretation.unrecognized_standard_ids."
         },
         "any_counsel": {
           "type": "array",
@@ -328,13 +327,16 @@
               "acquirer",
               "filing_date",
               "url",
+              "pandects_url",
               "verified",
+              "transaction_price_total",
+              "deal_status",
               "section_count",
               "target_counsel",
               "acquirer_counsel"
             ]
           },
-          "description": "Return only these row keys (agreement_uuid is always kept), e.g. [\"agreement_uuid\", \"url\"] for a bulk export.",
+          "description": "Return only these row keys (agreement_uuid is always kept). pandects_url: the page to link the user to. url: the SEC filing.",
           "examples": [
             [
               "agreement_uuid",
@@ -420,7 +422,8 @@
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "description": "The SEC filing on EDGAR. For the page on pandects.org, see pandects_url."
               },
               "verified": {
                 "type": "boolean",
@@ -443,6 +446,25 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "pandects_url": {
+                "description": "Page on pandects.org for this agreement. A link to give the user. The SEC filing is a separate link.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "transaction_price_total": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "deal_status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "additionalProperties": true,
@@ -572,6 +594,26 @@
             "heuristics_used",
             "notes"
           ]
+        },
+        "dump_version": {
+          "additionalProperties": false,
+          "properties": {
+            "dump_ts": {
+              "type": "string"
+            },
+            "hash": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "hash",
+            "dump_ts"
+          ],
+          "type": "object"
+        },
+        "labeled_agreement_count": {
+          "description": "With standard_id: the agreements with clause-family labels that match all the other filters. total_count divided by it says how often the clause appears.",
+          "type": "integer"
         }
       },
       "additionalProperties": true,
@@ -593,7 +635,7 @@
   {
     "name": "search_sections",
     "title": "Search clause sections",
-    "description": "Search individual sections (clause-level text) across the corpus by literal text, clause-family taxonomy node (standard_id), and the same structured M&A filters as search_agreements. `text_query` supports phrase, all-terms, and any-terms matching; append `*` only to the end of a word for prefix matching. Combine text and taxonomy filters to narrow a concept to specific drafting language. Returns clause language and agreement context, not extracted document-level facts.\n\nUse for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.\n\nAvoid:\n- Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections.\n- Do not assume taxonomy hits are always canonical for the user concept; inspect interpretation notes, and the concept_notes section of get_server_capabilities, first.\n- Do not treat literal text search as semantic search: use suggest_clause_families for concepts and text_query for words or phrases that should actually appear in the clause.\n- Do not pass raw boolean-search operators, leading wildcards, or infix wildcards. Choose text_match_mode and use only a trailing * for word-prefix matching.\n- Do not follow this tool with get_section_snippets_batch for sections it just returned; pass include_snippet=true instead and save the round-trip.\n- Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for corpus-wide total_agreement_count alongside the exact matching-section total_count.",
+    "description": "Search sections by literal text, clause-family taxonomy node (standard_id), or agreement filters. Combine text and taxonomy filters to find specific drafting language. Find extra fields in results[].metadata, except transaction_price_total, which stays on the result itself. Each result's pandects_url opens the agreement on pandects.org at that section: give it to the user when you cite the section. For the SEC filing, request metadata=[\"url\"]. `text_query` searches the body of a section, not its heading: a section titled \"Governing Law\" matches only if those words are in its body too. To find a clause by its subject, call suggest_clause_families and filter by standard_id, which returns labeled agreements only. `text_query` matches whole words, as a phrase, all terms, or any term. `pandemic` does not find \"pandemics\"; `pandemic*` finds both. With `text_query`, the last supported page is 100. For more results, split the search into filing date ranges with filed_after (inclusive) and filed_before (exclusive).\n\nUse for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.\n\nAvoid:\n- Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections.\n- Do not treat a missing taxonomy hit as proof that an agreement lacks the clause: labels cover part of the agreements. Check with text_query.\n- Do not assume taxonomy hits are always canonical for the user concept; inspect interpretation notes, and the concept_notes section of get_server_capabilities, first.\n- Do not treat literal text search as semantic search: use suggest_clause_families for concepts and text_query for words or phrases that should actually appear in the clause.\n- Do not pass raw boolean-search operators, leading wildcards, or infix wildcards. Choose text_match_mode and use only a trailing * for word-prefix matching.\n- Do not follow this tool with get_section_snippets_batch for sections it just returned; pass include_snippet=true instead and save the round-trip.\n- Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for the corpus-wide total_agreement_count. If the distinct count times out, this field can be absent even when total_count is exact.",
     "annotations": {
       "title": "Search clause sections",
       "readOnlyHint": true,
@@ -623,11 +665,7 @@
           "items": {
             "type": "integer"
           },
-          "description": "Filing years.",
-          "example": [
-            2022,
-            2023
-          ]
+          "description": "Filing years."
         },
         "year_min": {
           "type": [
@@ -652,7 +690,7 @@
             "string",
             "null"
           ],
-          "description": "Only filings on or after this date (YYYY-MM-DD).",
+          "description": "Filed on or after YYYY-MM-DD.",
           "examples": [
             "2022-06-01"
           ]
@@ -662,7 +700,7 @@
             "string",
             "null"
           ],
-          "description": "Only filings before this date (YYYY-MM-DD).",
+          "description": "Filed before YYYY-MM-DD.",
           "examples": [
             "2024-01-01"
           ]
@@ -672,30 +710,23 @@
           "items": {
             "type": "string"
           },
-          "description": "Exact target company names.",
-          "example": [
-            "Slack Technologies, Inc."
-          ]
+          "description": "Exact target company names."
         },
         "acquirer": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "Exact acquirer company names.",
-          "example": [
-            "salesforce.com, inc."
-          ]
+          "description": "Exact acquirer company names."
         },
         "standard_id": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "16-hex clause-family ids (suggest_clause_families, get_clause_taxonomy), not dotted numbers. Parents include descendants; unknown ids are listed in interpretation.",
+          "description": "ma.* clause-family ids (suggest_clause_families). Parents include descendants; interpretation lists unknown ids. Labels cover part of the agreements.",
           "example": [
-            "4207f2e8f6698935",
-            "fe2f63338a1eaf30"
+            "ma.termination.fee.target"
           ]
         },
         "transaction_price_total": {
@@ -759,7 +790,7 @@
           "items": {
             "type": "string"
           },
-          "description": "cash, stock, or mixed."
+          "description": "cash, stock, mixed, assets, or unknown."
         },
         "target_type": {
           "type": "array",
@@ -773,7 +804,7 @@
           "items": {
             "type": "string"
           },
-          "description": "public or private (PE-backed buyers: acquirer_pe)."
+          "description": "public or private."
         },
         "target_counsel": {
           "type": "array",
@@ -794,14 +825,14 @@
           "items": {
             "type": "string"
           },
-          "description": "NAICS codes (e.g. \"511\"), not labels."
+          "description": "NAICS codes; \"62\" includes 621-624."
         },
         "acquirer_industry": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "NAICS codes (e.g. \"511\"), not labels."
+          "description": "NAICS codes; \"62\" includes 621-624."
         },
         "deal_status": {
           "type": "array",
@@ -840,7 +871,7 @@
               "false"
             ]
           },
-          "description": "Target is PE-owned or -backed.",
+          "description": "Buyout sponsor has a majority stake or control.",
           "examples": [
             [
               "true"
@@ -856,7 +887,7 @@
               "false"
             ]
           },
-          "description": "Acquirer is PE-owned or -backed.",
+          "description": "PE sponsor, fund, or acquisition vehicle. Excludes portfolio companies.",
           "examples": [
             [
               "true"
@@ -896,7 +927,7 @@
               "url"
             ]
           },
-          "description": "Extra fields under results[].metadata.",
+          "description": "Extra fields. url: SEC filing.",
           "example": [
             "deal_type",
             "target_industry"
@@ -919,15 +950,15 @@
             "string",
             "null"
           ],
-          "example": "5e59453aaa9255c4"
+          "example": "062c57c1-f2aa-59d8-9e67-10211ffac76b"
         },
         "text_query": {
           "type": [
             "string",
             "null"
           ],
-          "description": "Literal, case-insensitive text (max 256 chars, 24 terms). `*` only at a word end (max 4, stems of 3+ chars). Not semantic.",
-          "example": "material adverse effect",
+          "description": "Whole words in section bodies, not headings; ignores case and accents (max 256 chars, 24 terms). `*` only at a word end: pandemic* finds pandemics (max 4, stems of 3+ chars).",
+          "example": "termination fee",
           "maxLength": 256,
           "examples": [
             "reasonable best efforts",
@@ -950,7 +981,7 @@
             "auto",
             "exact"
           ],
-          "description": "`exact` guarantees total_count; `auto` may estimate.",
+          "description": "`exact` can time out. Check count_metadata.",
           "example": "auto",
           "examples": [
             "auto",
@@ -975,7 +1006,8 @@
         "page": {
           "type": "integer",
           "description": "1-based page number.",
-          "example": 1
+          "example": 1,
+          "maximum": 10000000
         },
         "page_size": {
           "type": "integer",
@@ -983,22 +1015,22 @@
         },
         "include_dump": {
           "type": "boolean",
-          "description": "Include dump_version in the body."
+          "description": "Include dump_version if known (default true)."
         },
         "include_xml": {
           "type": "boolean",
-          "description": "Include full section XML (large)."
+          "description": "Full section XML (large)."
         },
         "include_snippet": {
           "type": "boolean",
-          "description": "Add a snippet, matched_terms and monetary_values to each result."
+          "description": "Add snippet, matched_terms and monetary_values."
         },
         "snippet_focus_terms": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "Snippet focus terms (default: text_query terms)."
+          "description": "Default: text_query, else the words behind the label."
         },
         "snippet_max_chars": {
           "type": "integer",
@@ -1140,6 +1172,13 @@
               },
               "monetary_values_truncated": {
                 "type": "boolean"
+              },
+              "pandects_url": {
+                "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "additionalProperties": true,
@@ -1304,6 +1343,22 @@
             "heuristics_used",
             "notes"
           ]
+        },
+        "dump_version": {
+          "additionalProperties": false,
+          "properties": {
+            "dump_ts": {
+              "type": "string"
+            },
+            "hash": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "hash",
+            "dump_ts"
+          ],
+          "type": "object"
         }
       },
       "additionalProperties": true,
@@ -1325,7 +1380,7 @@
   {
     "name": "search_tax_clauses",
     "title": "Search tax clauses",
-    "description": "Search individual tax clauses (clause-level text) across the corpus by tax-clause taxonomy node (tax_standard_id) and the same structured M&A filters as search_sections. This is the corpus-wide entry point for the tax taxonomy: go from a plain-English tax concept to a tax node with suggest_clause_families(taxonomy='tax_clauses') (or browse get_tax_clause_taxonomy), then pass the resulting dotted `tax.*` id here. Returns extracted tax-clause language with agreement context. Excludes clauses inside representations & warranties by default; pass include_rep_warranty=true to include them. Use get_agreement_tax_clauses / get_section_tax_clauses when you already have a specific agreement or section UUID.\n\nUse for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values are ignored and reported under interpretation.unrecognized_tax_standard_ids — check for that block before reading an empty result as a real absence.\n\nAvoid:\n- Do not pass clause-family standard_id (16-hex) here; this tool filters on the tax taxonomy (dotted tax.* ids) via tax_standard_id.\n- Do not use this tool as a source of normalized document-level facts; it returns extracted clause text and agreement metadata.",
+    "description": "Search individual tax clauses (clause-level text) across the corpus by tax-clause taxonomy node (tax_standard_id) and filters such as year, parties, counsel, and deal type. For dates, pass a list of filing years in year. This tool does not accept date ranges. This is the corpus-wide entry point for the tax taxonomy: go from a plain-English tax concept to a tax node with suggest_clause_families(taxonomy='tax_clauses') (or browse get_tax_clause_taxonomy), then pass the resulting `tax.*` id here. Returns extracted tax-clause language with agreement context and a pandects_url that opens the agreement on pandects.org at the clause's section, from labeled agreements only: a missing result does not mean that the clause is absent. Leaves out clauses inside representations & warranties by default, unless tax_standard_id names a tax representation (tax.nav.reps or a type below it); pass include_rep_warranty=true to include them. Use get_agreement_tax_clauses / get_section_tax_clauses when you already have a specific agreement or section UUID.\n\nUse for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values match no clauses. Check interpretation.unrecognized_tax_standard_ids before drawing conclusions from an empty result.\n\nAvoid:\n- Do not pass a clause-family standard_id (ma.*) here; this tool filters on the tax taxonomy (tax.* ids) via tax_standard_id.\n- Do not use this tool as a source of normalized document-level facts; it returns extracted clause text and agreement metadata.",
     "annotations": {
       "title": "Search tax clauses",
       "readOnlyHint": true,
@@ -1376,11 +1431,14 @@
           "items": {
             "type": "string"
           },
-          "description": "Dotted tax.* taxonomy ids (from suggest_clause_families with taxonomy='tax_clauses'). Parents include descendants.",
+          "description": "tax.* taxonomy ids (from suggest_clause_families with taxonomy='tax_clauses'). Parents include descendants. Labels cover part of the agreements.",
           "examples": [
             [
-              "tax.1.1.1"
+              "tax.treatment.reorganization"
             ]
+          ],
+          "example": [
+            "tax.transfer.allocation"
           ]
         },
         "transaction_price_total": {
@@ -1444,7 +1502,7 @@
           "items": {
             "type": "string"
           },
-          "description": "cash, stock, or mixed."
+          "description": "cash, stock, mixed, assets, or unknown."
         },
         "target_type": {
           "type": "array",
@@ -1458,7 +1516,7 @@
           "items": {
             "type": "string"
           },
-          "description": "public or private (PE-backed buyers: acquirer_pe)."
+          "description": "public or private."
         },
         "target_counsel": {
           "type": "array",
@@ -1479,14 +1537,14 @@
           "items": {
             "type": "string"
           },
-          "description": "NAICS codes (e.g. \"511\"), not labels."
+          "description": "NAICS codes; \"62\" includes 621-624."
         },
         "acquirer_industry": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "NAICS codes (e.g. \"511\"), not labels."
+          "description": "NAICS codes; \"62\" includes 621-624."
         },
         "deal_status": {
           "type": "array",
@@ -1525,7 +1583,7 @@
               "false"
             ]
           },
-          "description": "Target is PE-owned or -backed.",
+          "description": "Buyout sponsor has a majority stake or control.",
           "examples": [
             [
               "true"
@@ -1541,7 +1599,7 @@
               "false"
             ]
           },
-          "description": "Acquirer is PE-owned or -backed.",
+          "description": "PE sponsor, fund, or acquisition vehicle. Excludes portfolio companies.",
           "examples": [
             [
               "true"
@@ -1568,8 +1626,11 @@
           "description": "Only this tax clause."
         },
         "include_rep_warranty": {
-          "type": "boolean",
-          "description": "Also include clauses inside reps & warranties (default false)."
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Include clauses inside reps & warranties. Omitted: left out, unless tax_standard_id names a tax representation."
         },
         "count_mode": {
           "type": "string",
@@ -1577,7 +1638,7 @@
             "auto",
             "exact"
           ],
-          "description": "`exact` guarantees total_count; `auto` may estimate.",
+          "description": "`exact` can time out. Check count_metadata.",
           "examples": [
             "auto",
             "exact"
@@ -1600,7 +1661,8 @@
         },
         "page": {
           "type": "integer",
-          "description": "1-based page number."
+          "description": "1-based page number.",
+          "maximum": 10000000
         },
         "page_size": {
           "type": "integer"
@@ -1750,6 +1812,13 @@
                   "string",
                   "null"
                 ]
+              },
+              "pandects_url": {
+                "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "additionalProperties": true,
@@ -1836,7 +1905,6 @@
           },
           "additionalProperties": false,
           "required": [
-            "unrecognized_tax_standard_ids",
             "notes"
           ]
         }
@@ -1859,7 +1927,7 @@
   {
     "name": "list_agreements",
     "title": "List agreements by exact filters",
-    "description": "Paginate through agreements that match an exact structured filter set, with cursor pagination suitable for exporting or iterating large result sets. Supports standard_id to filter by clause taxonomy — pass a taxonomy node id to get only agreements containing that clause type. Use when filters are already known and you expect to scan many pages; use search_agreements for exploratory discovery. Rows are rich (full deal metadata, unlike search_agreements' slim rows) and include target_counsel/acquirer_counsel (canonical firm names by side). Full rows at page_size=100 produce roughly 100k-character responses; pass fields=[...] (e.g. fields=[\"agreement_uuid\", \"url\"] for a bulk-export scan) or keep page_size <= 25 when reading results in-context. sort_by (agreement_uuid default -- the original behavior --, year, target, acquirer, filing_date) and sort_dir control iteration order; a cursor is only valid for the sort_by/sort_dir it was issued under.\n\nUse when filters are already known and you expect to paginate deeply or export exact result sets.\n\nAvoid:\n- Do not use this tool for free-text exploration; prefer search_agreements when you are still discovering names or years.\n- Do not reuse a cursor after changing sort_by or sort_dir; it is rejected with an agent-visible error instead of silently producing a corrupted page sequence -- restart pagination without a cursor.\n- Do not pull full agreement text through this tool at corpus scale; project fields=[\"agreement_uuid\", \"url\", ...] and fetch bodies from the returned EDGAR url out-of-band.",
+    "description": "Paginate through agreements that match an exact structured filter set, with cursor pagination suitable for exporting or iterating large result sets. Supports standard_id to filter by clause taxonomy — pass a taxonomy node id to get only labeled agreements containing that clause type (labels cover part of the agreements). Use when filters are already known and you expect to scan many pages; use search_agreements for exploratory discovery. Rows are rich (full deal metadata, unlike search_agreements' slim rows) and include target_counsel/acquirer_counsel (canonical firm names by side). `pandects_url` is the agreement's page on pandects.org, a link to give the user; `url` is the SEC filing. Full rows at page_size=100 produce roughly 100k-character responses; pass fields=[...] (e.g. fields=[\"agreement_uuid\", \"url\"] for a bulk-export scan) or keep page_size <= 25 when reading results in-context. sort_by (agreement_uuid default -- the original behavior --, year, target, acquirer, filing_date) and sort_dir control iteration order; a cursor is only valid for the sort_by/sort_dir it was issued under.\n\nUse when filters are already known and you expect to paginate deeply or export exact result sets.\n\nAvoid:\n- Do not use this tool for free-text exploration; prefer search_agreements when you are still discovering names or years.\n- Do not reuse a cursor after changing a filter, sort_by, or sort_dir. The call is refused: start again without a cursor.\n- Do not pull full agreement text through this tool at corpus scale; project fields=[\"agreement_uuid\", \"url\", ...] and fetch bodies from the returned EDGAR url out-of-band.",
     "annotations": {
       "title": "List agreements by exact filters",
       "readOnlyHint": true,
@@ -1890,7 +1958,7 @@
             "string",
             "null"
           ],
-          "description": "Cursor from the previous page."
+          "description": "next_cursor of the previous page. Keep its filters."
         },
         "page_size": {
           "type": "integer",
@@ -1930,7 +1998,7 @@
             "string",
             "null"
           ],
-          "description": "Only filings on or after this date (YYYY-MM-DD).",
+          "description": "Filed on or after YYYY-MM-DD.",
           "examples": [
             "2022-06-01"
           ]
@@ -1940,7 +2008,7 @@
             "string",
             "null"
           ],
-          "description": "Only filings before this date (YYYY-MM-DD).",
+          "description": "Filed before YYYY-MM-DD.",
           "examples": [
             "2024-01-01"
           ]
@@ -2020,7 +2088,7 @@
           "items": {
             "type": "string"
           },
-          "description": "cash, stock, or mixed."
+          "description": "cash, stock, mixed, assets, or unknown."
         },
         "target_type": {
           "type": "array",
@@ -2034,7 +2102,7 @@
           "items": {
             "type": "string"
           },
-          "description": "public or private (PE-backed buyers: acquirer_pe)."
+          "description": "public or private."
         },
         "target_counsel": {
           "type": "array",
@@ -2055,14 +2123,14 @@
           "items": {
             "type": "string"
           },
-          "description": "NAICS codes (e.g. \"511\"), not labels."
+          "description": "NAICS codes; \"62\" includes 621-624."
         },
         "acquirer_industry": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "NAICS codes (e.g. \"511\"), not labels."
+          "description": "NAICS codes; \"62\" includes 621-624."
         },
         "deal_status": {
           "type": "array",
@@ -2101,7 +2169,7 @@
               "false"
             ]
           },
-          "description": "Target is PE-owned or -backed.",
+          "description": "Buyout sponsor has a majority stake or control.",
           "examples": [
             [
               "true"
@@ -2117,7 +2185,7 @@
               "false"
             ]
           },
-          "description": "Acquirer is PE-owned or -backed.",
+          "description": "PE sponsor, fund, or acquisition vehicle. Excludes portfolio companies.",
           "examples": [
             [
               "true"
@@ -2138,17 +2206,14 @@
         },
         "include_dump": {
           "type": "boolean",
-          "description": "Include dump_version in the body."
+          "description": "Include dump_version if known (default true)."
         },
         "standard_id": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "Only agreements with a section tagged with any of these clause-family ids (16-hex, from suggest_clause_families). Unknown ids are listed in interpretation.unrecognized_standard_ids.",
-          "example": [
-            "4207f2e8f6698935"
-          ]
+          "description": "Only agreements with a section tagged with any of these clause-family ids (ma.*, from suggest_clause_families). Labels cover part of the agreements. Unknown ids are listed in interpretation.unrecognized_standard_ids."
         },
         "any_counsel": {
           "type": "array",
@@ -2194,12 +2259,13 @@
               "target_pe",
               "acquirer_pe",
               "url",
+              "pandects_url",
               "section_count",
               "target_counsel",
               "acquirer_counsel"
             ]
           },
-          "description": "Return only these row keys (agreement_uuid is always kept), e.g. [\"agreement_uuid\", \"url\"] for a bulk export.",
+          "description": "Return only these row keys (agreement_uuid is always kept). pandects_url: the page to link the user to. url: the SEC filing.",
           "examples": [
             [
               "agreement_uuid",
@@ -2411,19 +2477,22 @@
                 "type": [
                   "integer",
                   "null"
-                ]
+                ],
+                "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown."
               },
               "acquirer_pe": {
                 "type": [
                   "integer",
                   "null"
-                ]
+                ],
+                "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown."
               },
               "url": {
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "description": "The SEC filing on EDGAR. For the page on pandects.org, see pandects_url."
               },
               "section_count": {
                 "type": [
@@ -2442,6 +2511,13 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "pandects_url": {
+                "description": "Page on pandects.org for this agreement. A link to give the user. The SEC filing is a separate link.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "additionalProperties": true,
@@ -2502,9 +2578,24 @@
           },
           "additionalProperties": false,
           "required": [
-            "unrecognized_standard_ids",
             "notes"
           ]
+        },
+        "dump_version": {
+          "additionalProperties": false,
+          "properties": {
+            "dump_ts": {
+              "type": "string"
+            },
+            "hash": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "hash",
+            "dump_ts"
+          ],
+          "type": "object"
         }
       },
       "additionalProperties": true,
@@ -2521,7 +2612,7 @@
   {
     "name": "list_agreement_sections",
     "title": "List an agreement's sections",
-    "description": "List the article and section headings inside a single agreement so you can pick which section to fetch. Defaults to document_order sort, which preserves the original article/section sequence. Call after you have an agreement UUID, before get_section or get_section_snippet. An agreement UUID that is unknown or not retrievable returns not-found rather than an empty page, so an empty result page always means the standard_id filter matched nothing. For multiple agreements at once, use list_agreement_sections_batch.\n\nUse after identifying one agreement and before calling get_section. Use list_agreement_sections_batch when you have multiple agreement UUIDs.\n\nAvoid:\n- Do not call this tool N times in a loop for N agreements; use list_agreement_sections_batch instead.",
+    "description": "List the article and section headings inside a single agreement so you can pick which section to fetch. Defaults to document_order sort, which preserves the original article/section sequence. Call after you have an agreement UUID, before get_section or get_section_snippet. An unknown or unavailable agreement returns a not-found error. Check total_agreement_sections to distinguish an empty outline from an empty filtered page. For multiple agreements at once, use list_agreement_sections_batch. pandects_url is the agreement's page on pandects.org; append ?focusSectionUuid=<section_uuid> to link to a section.\n\nUse after identifying one agreement and before calling get_section. Use list_agreement_sections_batch when you have multiple agreement UUIDs.\n\nAvoid:\n- Do not call this tool N times in a loop for N agreements; use list_agreement_sections_batch instead.",
     "annotations": {
       "title": "List an agreement's sections",
       "readOnlyHint": true,
@@ -2560,7 +2651,8 @@
           "description": "When false, omit standard_id from each section entry to reduce response size. Default true."
         },
         "page": {
-          "type": "integer"
+          "type": "integer",
+          "maximum": 10000000
         },
         "page_size": {
           "type": "integer"
@@ -2693,6 +2785,34 @@
         },
         "returned_count": {
           "type": "integer"
+        },
+        "pandects_url": {
+          "description": "Page on pandects.org for this agreement. To link to one of the sections below, append ?focusSectionUuid=<section_uuid>.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "interpretation": {
+          "additionalProperties": false,
+          "properties": {
+            "notes": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "unrecognized_standard_ids": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "notes"
+          ],
+          "type": "object"
         }
       },
       "additionalProperties": true,
@@ -2714,7 +2834,7 @@
   {
     "name": "list_agreement_sections_batch",
     "title": "List sections for many agreements",
-    "description": "List article and section headings for up to 20 agreements in a single call, returning one section list per agreement UUID. Eliminates the need for N sequential list_agreement_sections calls when comparing or exploring multiple agreements. Defaults to document_order sort, and to at most 200 sections per agreement (max_sections_per_agreement). An agreement UUID that is unknown or not retrievable is omitted from results and reported under unresolved_agreement_uuids rather than returned as a zero-section entry.\n\nUse when you already have multiple agreement UUIDs and need all their section structures at once.\n\nAvoid:\n- Do not use for more than 20 agreements in one call; paginate with multiple batch calls instead.\n- Do not read a missing agreement_uuid as an agreement with no sections: unresolved UUIDs are listed under unresolved_agreement_uuids and dropped from results, so check that block before concluding an absence.\n- Do not assume every matching section came back: sections_truncated marks agreements cut off at max_sections_per_agreement, and matched_section_count gives the pre-cap total.",
+    "description": "List article and section headings for up to 20 agreements in a single call, returning one section list per agreement UUID. Eliminates the need for N sequential list_agreement_sections calls when comparing or exploring multiple agreements. Defaults to document_order sort, and to at most 200 sections per agreement (max_sections_per_agreement). Unknown or unavailable agreements appear under unresolved_agreement_uuids. A retrievable agreement with no headings has an empty sections list. Each agreement has one pandects_url, its page on pandects.org; append ?focusSectionUuid=<section_uuid> to link to a section.\n\nUse when you already have multiple agreement UUIDs and need all their section structures at once.\n\nAvoid:\n- Do not use for more than 20 agreements in one call; paginate with multiple batch calls instead.\n- Do not read a missing agreement_uuid as an agreement with no sections: unresolved UUIDs are listed under unresolved_agreement_uuids and dropped from results, so check that block before concluding an absence.\n- Do not assume every matching section came back: sections_truncated marks agreements cut off at max_sections_per_agreement, and matched_section_count gives the pre-cap total.",
     "annotations": {
       "title": "List sections for many agreements",
       "readOnlyHint": true,
@@ -2743,7 +2863,9 @@
           "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "maxItems": 20,
+          "minItems": 1
         },
         "standard_id": {
           "type": "array",
@@ -2776,7 +2898,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 1000,
-          "description": "Maximum sections returned per agreement (1-1000, default 200). Agreements run up to 530 sections, so 20 of them uncapped is several thousand rows in one response. `sections_truncated` and `matched_section_count` report when the cap bit; use list_agreement_sections to page through a single long agreement."
+          "description": "Maximum sections returned per agreement (1-1000, default 200). An agreement can have several hundred sections, so 20 of them uncapped is several thousand rows in one response. `sections_truncated` and `matched_section_count` report when the cap bit; use list_agreement_sections to page through a single long agreement."
         }
       },
       "additionalProperties": false,
@@ -2867,6 +2989,13 @@
               },
               "sections_truncated": {
                 "type": "boolean"
+              },
+              "pandects_url": {
+                "description": "Page on pandects.org for this agreement. To link to one of the sections below, append ?focusSectionUuid=<section_uuid>.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "additionalProperties": true,
@@ -2906,11 +3035,16 @@
               "items": {
                 "type": "string"
               }
+            },
+            "unrecognized_standard_ids": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
             }
           },
           "additionalProperties": false,
           "required": [
-            "unresolved_agreement_uuids",
             "notes"
           ]
         }
@@ -2926,7 +3060,7 @@
   {
     "name": "get_agreement",
     "title": "Get agreement",
-    "description": "Fetch one agreement by UUID. Returns metadata (parties, counsel, consideration, deal status) only by default, which keeps the response small. Pass include_xml=true to also return the agreement XML (redacted to headings and structure unless the caller holds the full-text scope). The response always reports xml_included.\n\nUse when you already know the exact agreement UUID and need the agreement payload or XML.\n\nAvoid:\n- Do not use this tool for bulk discovery or corpus filtering.\n- Do not pass include_xml=true just to read a few clauses: most agreements run past 200k characters and will exhaust the context window. Use search_sections with agreement_uuid and include_snippet=true, or get_section for specific sections.\n- Do not expect focus_section_uuid/neighbor_sections to trim a full-text response: they only shape the redacted view shown to callers without agreements:read_fulltext, and are ignored once the full XML is returned.\n- Do not loop this tool for N known agreement UUIDs; use get_agreements_batch instead.",
+    "description": "Fetch one agreement by UUID. Returns metadata (parties, counsel, consideration, deal status, the SEC filing url, and pandects_url, the agreement's page on pandects.org) only by default, which keeps the response small. Pass include_xml=true to also return the agreement XML (redacted to headings and structure unless the caller holds the full-text scope). Pass include_sources=true to also return the sources recorded for the deal details (link, date, and supporting text, which is not always verbatim). The response always reports xml_included.\n\nUse when you already know the exact agreement UUID and need the agreement payload or XML.\n\nAvoid:\n- Do not use this tool for bulk discovery or corpus filtering.\n- Do not pass include_xml=true just to read a few clauses: most agreements run past 200k characters and will exhaust the context window. Use search_sections with agreement_uuid and include_snippet=true, or get_section for specific sections.\n- Do not expect focus_section_uuid/neighbor_sections to trim a full-text response: they only shape the redacted view shown to callers without agreements:read_fulltext, and are ignored once the full XML is returned.\n- Do not loop this tool for N known agreement UUIDs; use get_agreements_batch instead.",
     "annotations": {
       "title": "Get agreement",
       "readOnlyHint": true,
@@ -2958,7 +3092,7 @@
             "null"
           ],
           "description": "Optional section UUID used when redacting anonymous responses to keep a focused neighborhood visible.",
-          "example": "5e59453aaa9255c4"
+          "example": "062c57c1-f2aa-59d8-9e67-10211ffac76b"
         },
         "neighbor_sections": {
           "type": "integer",
@@ -2971,6 +3105,10 @@
         "include_xml": {
           "type": "boolean",
           "description": "When true, include the agreement XML (redacted to headings/structure unless the caller holds the agreements:read_fulltext scope). Defaults to false: metadata only, which keeps the response small. focus_section_uuid and neighbor_sections only take effect when include_xml is true and the response is redacted."
+        },
+        "include_sources": {
+          "description": "When true, also return `sources`, the citations stored for the deal details (link, publication date, location, and supporting text), and `uncited_fields`, the deal details that have a value but no source. Defaults to false.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -3156,19 +3294,22 @@
           "type": [
             "integer",
             "null"
-          ]
+          ],
+          "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown."
         },
         "acquirer_pe": {
           "type": [
             "integer",
             "null"
-          ]
+          ],
+          "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown."
         },
         "url": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "description": "The SEC filing on EDGAR. For the page on pandects.org, see pandects_url."
         },
         "xml_included": {
           "type": "boolean"
@@ -3181,6 +3322,82 @@
         },
         "is_redacted": {
           "type": "boolean"
+        },
+        "acquirer_counsel": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "target_counsel": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "pandects_url": {
+          "description": "Page on pandects.org for this agreement. A link to give the user. The SEC filing is a separate link.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sources": {
+          "items": {
+            "additionalProperties": true,
+            "properties": {
+              "field": {
+                "type": "string",
+                "description": "Name of the response field that the source is about. That field can be null even when it has a source."
+              },
+              "locator": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "model": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "AI model that recorded the source. Null when it was not recorded."
+              },
+              "published_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "quote": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Supporting text, as recorded. It can be shortened or paraphrased, or be a comment, so check it against the link before you quote it."
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "field",
+              "url",
+              "published_at",
+              "locator",
+              "quote",
+              "model"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "uncited_fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Deal details that have a value but no source. deal_type is usually here, and transaction_price_total can be here when its parts have sources."
         }
       },
       "additionalProperties": true,
@@ -3195,7 +3412,7 @@
   {
     "name": "get_agreements_batch",
     "title": "Get agreements in batch",
-    "description": "Fetch metadata for up to 25 known agreement UUIDs in a single call. Metadata only (no include_xml option) using the same column list as get_agreement, plus target_industry_label/acquirer_industry_label and the target_counsel/acquirer_counsel echo shared with search_agreements/list_agreements. Eliminates N sequential get_agreement calls when comparing or exporting a known set of agreements.\n\nUse when you already hold multiple agreement UUIDs and need their metadata rows at once; replaces N calls to get_agreement.\n\nAvoid:\n- Do not loop get_agreement for N uuids; use this tool instead.\n- Do not use for full-text retrieval; this tool has no include_xml option. Use get_agreement per UUID, or get_sections_batch for section-level XML, when text is needed.\n- Do not assume returned_count equals the number of agreement_uuids you passed: a uuid that matches no retrievable agreement is omitted and reported under unresolved_agreement_uuids, so check that block before reading the shorter list as the answer.\n- Do not use for more than 25 agreements in one call; issue multiple batch calls instead.",
+    "description": "Fetch metadata for up to 25 known agreement UUIDs in one call. Returns the same metadata as get_agreement, including industry labels, canonical counsel names by side and pandects_url. This tool does not accept include_xml.\n\nUse when you already hold multiple agreement UUIDs and need their metadata rows at once; replaces N calls to get_agreement.\n\nAvoid:\n- Do not loop get_agreement for N uuids; use this tool instead.\n- Do not use for full-text retrieval; this tool has no include_xml option. Use get_agreement per UUID, or get_sections_batch for section-level XML, when text is needed.\n- Do not assume returned_count equals the number of agreement_uuids you passed: a uuid that matches no retrievable agreement is omitted and reported under unresolved_agreement_uuids, so check that block before reading the shorter list as the answer.\n- Do not use for more than 25 agreements in one call; issue multiple batch calls instead.",
     "annotations": {
       "title": "Get agreements in batch",
       "readOnlyHint": true,
@@ -3225,7 +3442,9 @@
           "items": {
             "type": "string"
           },
-          "description": "Known agreement UUIDs to fetch metadata for (1-25 per call)."
+          "description": "Known agreement UUIDs to fetch metadata for (1-25 per call).",
+          "maxItems": 25,
+          "minItems": 1
         }
       },
       "additionalProperties": false,
@@ -3416,19 +3635,22 @@
                 "type": [
                   "integer",
                   "null"
-                ]
+                ],
+                "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown."
               },
               "acquirer_pe": {
                 "type": [
                   "integer",
                   "null"
-                ]
+                ],
+                "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown."
               },
               "url": {
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "description": "The SEC filing on EDGAR. For the page on pandects.org, see pandects_url."
               },
               "target_counsel": {
                 "type": "array",
@@ -3441,6 +3663,13 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "pandects_url": {
+                "description": "Page on pandects.org for this agreement. A link to give the user. The SEC filing is a separate link.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "additionalProperties": true,
@@ -3493,7 +3722,7 @@
   {
     "name": "get_section",
     "title": "Get section",
-    "description": "Fetch one section by UUID, returning its article/section titles, taxonomy assignments, and full XML content. Use after search_sections or list_agreement_sections; use get_section_snippet if you only need a short focused excerpt.\n\nUse when you already have a section UUID and want the exact section payload.",
+    "description": "Fetch one section by UUID, returning its article/section titles, taxonomy assignments, full XML content, and pandects_url, a link that opens the agreement on pandects.org at this section. Use after search_sections or list_agreement_sections; use get_section_snippet if you only need a short focused excerpt.\n\nUse when you already have a section UUID and want the exact section payload.",
     "annotations": {
       "title": "Get section",
       "readOnlyHint": true,
@@ -3503,14 +3732,14 @@
     },
     "_meta": {
       "pandects/requiredScopes": [
-        "agreements:read"
+        "sections:search"
       ],
       "pandects/pagination": "none",
       "securitySchemes": [
         {
           "type": "oauth2",
           "scopes": [
-            "agreements:read"
+            "sections:search"
           ]
         }
       ]
@@ -3562,6 +3791,13 @@
             "string",
             "null"
           ]
+        },
+        "pandects_url": {
+          "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "additionalProperties": true,
@@ -3574,7 +3810,7 @@
   {
     "name": "get_agreement_tax_clauses",
     "title": "Get an agreement's tax clauses",
-    "description": "Fetch tax clauses extracted from one agreement, with their tax-taxonomy assignments. Page-paginated (default 25 per page); filter with tax_standard_id to retrieve only clauses assigned to specific tax taxonomy nodes, since most extracted tax-module clauses carry no assignment. Use for focused tax-structure research; use get_agreement when you need the full agreement body. An empty `clauses` list is disambiguated by `extraction_status`: `no_tax_clauses` means extraction ran and found none (a real absence), while `not_extracted` means no clauses of any module exist so the empty result is uninformative. `extraction_status` always describes the record as a whole, never the tax_standard_id filter, so a `found` status alongside an empty page means the filter excluded everything. Unrecognized tax_standard_id values are ignored and reported under interpretation.unrecognized_tax_standard_ids; check for that block before concluding the agreement lacks the clause.\n\nUse for agreement-level tax clause extraction once you know the agreement UUID.\n\nAvoid:\n- Do not treat every returned clause as taxonomy-classified: most extracted tax-module clauses have an empty standard_ids list. Pass tax_standard_id when you want only classified clauses.\n- Do not page through this tool to survey tax structure across many agreements; use search_tax_clauses, which filters the whole corpus in one call.",
+    "description": "Fetch tax clauses and taxonomy assignments from the latest verified XML of one agreement. The default page size is 25. Filter by tax_standard_id to see clauses for specific tax nodes. Unrecognized IDs match no clauses and appear in interpretation.unrecognized_tax_standard_ids. The extraction_status describes the whole agreement before filtering and pagination. A status of found means that it has extracted tax clauses, no_tax_clauses means it was labeled with none, and not_extracted means coverage is unknown. Each clause has a pandects_url that opens the agreement on pandects.org at the clause's section.\n\nUse for agreement-level tax clause extraction once you know the agreement UUID.\n\nAvoid:\n- Do not read an empty result as an absence of tax clauses unless extraction_status is no_tax_clauses.\n- Do not page through this tool to survey tax structure across many agreements; use search_tax_clauses, which filters the whole corpus in one call.",
     "annotations": {
       "title": "Get an agreement's tax clauses",
       "readOnlyHint": true,
@@ -3607,11 +3843,12 @@
           "items": {
             "type": "string"
           },
-          "description": "Tax clause taxonomy standard IDs (dotted tax.* ids from get_tax_clause_taxonomy or suggest_clause_families with taxonomy='tax_clauses'). Parent IDs expand to descendants. Omit to return every extracted tax-module clause, most of which carry no taxonomy assignment."
+          "description": "Tax clause taxonomy standard IDs (tax.* ids from get_tax_clause_taxonomy or suggest_clause_families with taxonomy='tax_clauses'). Parent IDs expand to descendants. Omit to return every extracted tax-module clause."
         },
         "page": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 10000000
         },
         "page_size": {
           "type": "integer",
@@ -3730,6 +3967,13 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "pandects_url": {
+                "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "additionalProperties": false,
@@ -3796,7 +4040,7 @@
   {
     "name": "get_section_tax_clauses",
     "title": "Get a section's tax clauses",
-    "description": "Fetch tax clauses extracted from one section, with their tax-taxonomy assignments. Page-paginated (default 25 per page) and filterable by tax_standard_id, like get_agreement_tax_clauses. Use when you have already isolated the right section and want just the tax-relevant clauses inside it. Reports the same `extraction_status` signal as get_agreement_tax_clauses to distinguish a real absence of tax clauses from a section where clause extraction has not run.\n\nUse for section-level tax clause extraction when you already have a section UUID.\n\nAvoid:\n- Do not treat every returned clause as taxonomy-classified: most extracted tax-module clauses have an empty standard_ids list. Pass tax_standard_id when you want only classified clauses.",
+    "description": "Fetch tax clauses and taxonomy assignments for one section in the latest verified XML. The default page size is 25. As in get_agreement_tax_clauses, extraction_status describes the entire section before filtering and pagination. Unrecognized tax_standard_id values match no clauses and appear in interpretation.unrecognized_tax_standard_ids. Each clause has a pandects_url that opens the agreement on pandects.org at the section.\n\nUse for section-level tax clause extraction when you already have a section UUID.\n\nAvoid:\n- Do not read an empty result as an absence of tax clauses unless extraction_status is no_tax_clauses.",
     "annotations": {
       "title": "Get a section's tax clauses",
       "readOnlyHint": true,
@@ -3829,11 +4073,12 @@
           "items": {
             "type": "string"
           },
-          "description": "Tax clause taxonomy standard IDs (dotted tax.* ids from get_tax_clause_taxonomy or suggest_clause_families with taxonomy='tax_clauses'). Parent IDs expand to descendants. Omit to return every extracted tax-module clause, most of which carry no taxonomy assignment."
+          "description": "Tax clause taxonomy standard IDs (tax.* ids from get_tax_clause_taxonomy or suggest_clause_families with taxonomy='tax_clauses'). Parent IDs expand to descendants. Omit to return every extracted tax-module clause."
         },
         "page": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 10000000
         },
         "page_size": {
           "type": "integer",
@@ -3952,6 +4197,13 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "pandects_url": {
+                "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "additionalProperties": false,
@@ -4018,7 +4270,7 @@
   {
     "name": "list_filter_options",
     "title": "List filter values",
-    "description": "List the valid values for every filter you can apply on search/list tools (counsels, industries, deal types, consideration, price buckets, PE flags, and more). The returned payload also includes retrieval_parameter_map, which maps each catalog key to the exact argument name used by the retrieval tools.\n\nUse first when you need canonical filter values or need to translate plural catalog groups into retrieval parameter names.\n\nAvoid:\n- Do not send the pluralized catalog keys directly to retrieval tools; use retrieval_parameter_map to translate them.",
+    "description": "List the valid values for the filters of the search/list tools (industries, deal types, consideration, price buckets, PE flags, and more). The long name lists (targets, acquirers, target_counsels, acquirer_counsels) come back only when you name them in `fields`: together they hold more than 700,000 characters. `omitted_fields` gives the number of values in each. For one firm use get_counsel_catalog(query=...), and for one company search_agreements(query=...). The returned payload also includes retrieval_parameter_map, which maps each catalog key to the exact argument name used by the retrieval tools.\n\nUse first when you need canonical filter values or need to translate plural catalog groups into retrieval parameter names.\n\nAvoid:\n- Do not send the pluralized catalog keys directly to retrieval tools; use retrieval_parameter_map to translate them.",
     "annotations": {
       "title": "List filter values",
       "readOnlyHint": true,
@@ -4028,14 +4280,14 @@
     },
     "_meta": {
       "pandects/requiredScopes": [
-        "agreements:search"
+        "sections:search"
       ],
       "pandects/pagination": "none",
       "securitySchemes": [
         {
           "type": "oauth2",
           "scopes": [
-            "agreements:search"
+            "sections:search"
           ]
         }
       ]
@@ -4070,7 +4322,8 @@
               "target_pes",
               "acquirer_pes"
             ]
-          }
+          },
+          "description": "Groups to return. Omit for every group except the long name lists (targets, acquirers, target_counsels, acquirer_counsels), which you request by name."
         }
       },
       "additionalProperties": false
@@ -4297,6 +4550,13 @@
           "items": {
             "type": "string"
           }
+        },
+        "omitted_fields": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "description": "Name lists that a call without fields leaves out, with the number of values in each.",
+          "type": "object"
         }
       },
       "additionalProperties": false,
@@ -4310,7 +4570,7 @@
   {
     "name": "suggest_clause_families",
     "title": "Map a concept to clause taxonomy",
-    "description": "Translate a plain-English M&A concept (e.g. 'MAE carveouts', 'no-shop', 'reverse termination fee') into ranked clause-family taxonomy nodes. Each suggestion reports whether it is a canonical match, a proxy, or a broader semantic match, plus a confidence score. The top-level `coverage` field (canonical / proxy / weak / none) and `coverage_note` summarize whether the concept is actually represented — when coverage is `weak` or `none`, the returned nodes may be adjacent or even opposite concepts (e.g. 'go-shop' only surfaces 'no-shop'), so do not filter on them without verifying. Set taxonomy='tax_clauses' to map tax concepts, then pass the resulting tax_standard_id to search_tax_clauses. Call before search_sections/search_tax_clauses when you know the concept but not the taxonomy. Labels are not unique: many leaf nodes repeat verbatim under different parents (for example the same rep under Buyer/Parent and under Company/Seller) and score identically, so never pick a node by `label` alone — key on `standard_id`, and use `qualified_label` when you need to name the node. `label_is_ambiguous` flags the affected nodes.\n\nUse when you know the legal concept but not the right taxonomy id.\n\nAvoid:\n- Do not treat the top suggestion as automatically canonical; check fit, confidence, and scope_note before relying on it.\n- Do not filter on the returned nodes when coverage is `weak` or `none`; verify them in section text first, as they may be adjacent or opposite concepts.",
+    "description": "Translate a plain-English M&A concept (e.g. 'MAE carveouts', 'no-shop', 'reverse termination fee') into ranked clause-family taxonomy nodes. Each suggestion reports whether it is a canonical match, a proxy, or a broader semantic match, plus a confidence score. The top-level `coverage` field (canonical / proxy / weak / none) and `coverage_note` summarize whether the concept is actually represented — when coverage is `weak` or `none`, the returned nodes may be adjacent or even opposite concepts, so do not filter on them without verifying. Set taxonomy='tax_clauses' to map tax concepts, then pass the resulting tax_standard_id to search_tax_clauses. Call before search_sections/search_tax_clauses when you know the concept but not the taxonomy. A representation node covers the representations of every party, so read the section text to see who makes it. A few labels repeat in the tree: key on `standard_id`, and use `qualified_label` when you need to name a node. `label_is_ambiguous` flags the affected nodes.\n\nUse when you know the legal concept but not the right taxonomy id.\n\nAvoid:\n- Do not treat the top suggestion as automatically canonical; check fit, confidence, and scope_note before relying on it.\n- Do not filter on the returned nodes when coverage is `weak` or `none`; verify them in section text first, as they may be adjacent or opposite concepts.",
     "annotations": {
       "title": "Map a concept to clause taxonomy",
       "readOnlyHint": true,
@@ -4345,7 +4605,7 @@
             "clauses",
             "tax_clauses"
           ],
-          "description": "`clauses` (default) returns 16-hex standard_id nodes for search_sections; `tax_clauses` returns dotted tax.* ids for search_tax_clauses."
+          "description": "`clauses` (default) returns ma.* standard_id nodes for search_sections; `tax_clauses` returns tax.* ids for search_tax_clauses."
         },
         "top_k": {
           "type": "integer",
@@ -4475,7 +4735,7 @@
   {
     "name": "get_section_snippet",
     "title": "Get section snippet",
-    "description": "Return a short, plain-text excerpt from one section, optionally centered on focus terms. Useful for quoting and side-by-side comparison when the full section XML would be too noisy. Fetch get_section instead when you need the complete, authoritative text.\n\nUse after search_sections when you need a quick excerpt for comparison or quoting.\n\nAvoid:\n- Do not treat the snippet as the complete section; fetch get_section if exact full context matters.",
+    "description": "Return a short, plain-text excerpt from one section, optionally centered on focus terms. Useful for quoting and side-by-side comparison when the full section XML would be too noisy. pandects_url opens the agreement on pandects.org at the section, to cite with the quote. Fetch get_section instead when you need the complete, authoritative text.\n\nUse after search_sections when you need a quick excerpt for comparison or quoting.\n\nAvoid:\n- Do not treat the snippet as the complete section; fetch get_section if exact full context matters.",
     "annotations": {
       "title": "Get section snippet",
       "readOnlyHint": true,
@@ -4570,6 +4830,13 @@
         },
         "monetary_values_truncated": {
           "type": "boolean"
+        },
+        "pandects_url": {
+          "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "additionalProperties": false,
@@ -4589,7 +4856,7 @@
   {
     "name": "get_section_snippets_batch",
     "title": "Get section snippets in batch",
-    "description": "Return focused plain-text excerpts for up to 20 sections in a single call. Eliminates N sequential get_section_snippet calls when comparing clause language across multiple agreements. Accepts the same focus_terms and max_chars as get_section_snippet.\n\nUse when comparing clause language across many sections; replaces N calls to get_section_snippet.\n\nAvoid:\n- Do not call this tool N times in a loop for N sections — that defeats the purpose; pass all section_uuids at once.\n- Do not treat snippets as complete section text; use get_section for the full XML when exact context matters.",
+    "description": "Return focused plain-text excerpts for up to 20 sections in a single call. Eliminates N sequential get_section_snippet calls when comparing clause language across multiple agreements. Accepts the same focus_terms and max_chars as get_section_snippet, and returns the same pandects_url for each section.\n\nUse when comparing clause language across many sections; replaces N calls to get_section_snippet.\n\nAvoid:\n- Do not call this tool N times in a loop for N sections — that defeats the purpose; pass all section_uuids at once.\n- Do not treat snippets as complete section text; use get_section for the full XML when exact context matters.",
     "annotations": {
       "title": "Get section snippets in batch",
       "readOnlyHint": true,
@@ -4618,7 +4885,9 @@
           "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "maxItems": 20,
+          "minItems": 1
         },
         "focus_terms": {
           "type": "array",
@@ -4692,6 +4961,13 @@
               },
               "monetary_values_truncated": {
                 "type": "boolean"
+              },
+              "pandects_url": {
+                "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "additionalProperties": false,
@@ -4750,7 +5026,7 @@
   {
     "name": "get_sections_batch",
     "title": "Get sections in batch",
-    "description": "Fetch full XML content for up to 10 sections in a single call, with inline agreement metadata (target, acquirer, year, filing_date, transaction_price_total) and extracted monetary values. Eliminates N sequential get_section calls when you need the complete authoritative text for multiple sections. XML is capped at max_xml_chars per section (default 10000) to prevent context overload; xml_truncated signals when a result was cut. Pass max_xml_chars=null only if you specifically need uncapped XML. Use get_section_snippets_batch instead when only excerpts are needed.\n\nUse when you need full section XML for multiple sections at once; replaces N calls to get_section.\n\nAvoid:\n- Do not use for snippets or excerpts — use get_section_snippets_batch instead.\n- Do not pass more than 10 sections in one call; split larger sets into multiple calls.\n- Do not assume returned_count equals the number of section_uuids you passed: a uuid that matches no section is omitted and reported under unresolved_section_uuids, so check that block before reading the shorter list as the answer.",
+    "description": "Fetch full XML content for up to 10 sections in a single call, with inline agreement metadata (target, acquirer, year, filing_date, transaction_price_total), extracted monetary values and pandects_url, which opens the agreement on pandects.org at the section. Eliminates N sequential get_section calls when you need the complete authoritative text for multiple sections. XML is capped at max_xml_chars per section (default 10000) to prevent context overload; xml_truncated signals when a result was cut. Pass max_xml_chars=null only if you specifically need uncapped XML. Use get_section_snippets_batch instead when only excerpts are needed.\n\nUse when you need full section XML for multiple sections at once; replaces N calls to get_section.\n\nAvoid:\n- Do not use for snippets or excerpts — use get_section_snippets_batch instead.\n- Do not pass more than 10 sections in one call; split larger sets into multiple calls.\n- Do not assume returned_count equals the number of section_uuids you passed: a uuid that matches no section is omitted and reported under unresolved_section_uuids, so check that block before reading the shorter list as the answer.",
     "annotations": {
       "title": "Get sections in batch",
       "readOnlyHint": true,
@@ -4779,7 +5055,9 @@
           "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "maxItems": 10,
+          "minItems": 1
         },
         "max_xml_chars": {
           "type": [
@@ -4877,6 +5155,13 @@
               },
               "monetary_values_truncated": {
                 "type": "boolean"
+              },
+              "pandects_url": {
+                "description": "Page on pandects.org that opens the agreement at this section. A link to give the user. The SEC filing is a separate link.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "additionalProperties": false,
@@ -5023,7 +5308,7 @@
   {
     "name": "get_server_capabilities",
     "title": "Server reference guide",
-    "description": "Reference guide to this server, served in sections so you load only what a task needs. The default call returns a compact index: server info, auth help, the changelog summary, a one-line tool_index (when to use each tool, scopes, pagination), research workflows, and sections_available describing every other section. Request field_inventory (which fields each tool accepts), concept_notes (how M&A concepts such as no-shop or MAE carveouts map onto tools, plus corpus caveats), tool_limitations, or tools (full per-tool schemas) by name in `sections`, and narrow the per-tool sections with `tool_names`. Not required before other tools: every tool's own description already says when to use it.\n\nUse when you need a machine-readable guide to tool choice, field coverage, concept mapping, scopes, or multi-step research workflows.\n\nAvoid:\n- Do not guess whether a concept is canonical or proxy-based when the concept_notes section can tell you directly.\n- Do not request every section by default; start from the compact index and fetch the sections a task needs.",
+    "description": "Reference guide to this server, served in sections so you load only what a task needs. The default call returns a compact index: server info, auth help, the changelog summary, a one-line tool_index (when to use each tool, scopes, pagination), research workflows, and sections_available describing every other section. Request field_inventory (which fields each tool accepts or returns), concept_notes (how M&A concepts such as no-shop or MAE carveouts map onto tools, plus corpus caveats), tool_limitations, or tools (full per-tool schemas) by name in `sections`, and narrow the per-tool sections with `tool_names`. Not required before other tools: every tool's own description already says when to use it.\n\nUse when you need a machine-readable guide to tool choice, field coverage, concept mapping, scopes, or multi-step research workflows.\n\nAvoid:\n- Do not guess whether a concept is canonical or proxy-based when the concept_notes section can tell you directly.\n- Do not request every section by default; start from the compact index and fetch the sections a task needs.",
     "annotations": {
       "title": "Server reference guide",
       "readOnlyHint": true,
@@ -5187,6 +5472,15 @@
             },
             "note": {
               "type": "string"
+            },
+            "latest_changes": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
             }
           },
           "additionalProperties": false,
@@ -5194,6 +5488,7 @@
             "latest_version",
             "latest_released",
             "breaking_changes_in_latest",
+            "latest_changes",
             "url",
             "api_route",
             "note"
@@ -5228,12 +5523,26 @@
                       "derived_from_text",
                       "not_represented"
                     ]
+                  },
+                  "accepted_by_tools": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "returned_by_tools": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
                   }
                 },
                 "additionalProperties": false,
                 "required": [
                   "name",
                   "applies_to_tools",
+                  "accepted_by_tools",
+                  "returned_by_tools",
                   "source_table_or_surface",
                   "representation"
                 ]
@@ -5265,12 +5574,26 @@
                       "derived_from_text",
                       "not_represented"
                     ]
+                  },
+                  "accepted_by_tools": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "returned_by_tools": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
                   }
                 },
                 "additionalProperties": false,
                 "required": [
                   "name",
                   "applies_to_tools",
+                  "accepted_by_tools",
+                  "returned_by_tools",
                   "source_table_or_surface",
                   "representation"
                 ]
@@ -5302,12 +5625,26 @@
                       "derived_from_text",
                       "not_represented"
                     ]
+                  },
+                  "accepted_by_tools": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "returned_by_tools": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
                   }
                 },
                 "additionalProperties": false,
                 "required": [
                   "name",
                   "applies_to_tools",
+                  "accepted_by_tools",
+                  "returned_by_tools",
                   "source_table_or_surface",
                   "representation"
                 ]
@@ -5798,7 +6135,7 @@
   {
     "name": "get_counsel_catalog",
     "title": "Law firm catalog",
-    "description": "Return canonical law-firm names used as counsel filters. Pass `query` to filter by substring (case-insensitive) — e.g. query='Kirkland' returns only Kirkland & Ellis entries. Without `query` the full catalog (~1 300 entries) is returned; prefer a scoped query whenever you know the firm name.\n\nUse when you need canonical firm names before counsel-filtered agreement or section retrieval. Pass query= to avoid fetching the full catalog.",
+    "description": "Return canonical law-firm names on served agreements, for use as counsel filters. Pass `query` for the names that contain it, in any case and without regard to punctuation, accents, 'and' or '&', or an ending such as LLP: query='Paul Weiss' returns Paul, Weiss, Rifkind, Wharton & Garrison. Without `query` the full catalog is returned, more than a thousand firms; prefer a scoped query whenever you know the firm name.\n\nUse when you need canonical firm names before counsel-filtered agreement or section retrieval. Pass query= to avoid fetching the full catalog.",
     "annotations": {
       "title": "Law firm catalog",
       "readOnlyHint": true,
@@ -5825,11 +6162,12 @@
       "properties": {
         "query": {
           "type": "string",
-          "description": "Case-insensitive substring filter on canonical_name. Omit to return all entries."
+          "description": "Part of the firm name. Punctuation, accents, and endings such as LLP do not matter. Omit to return all entries."
         },
         "limit": {
           "type": "integer",
-          "description": "Maximum number of entries to return. Omit for no limit."
+          "description": "Maximum number of entries to return. Omit for no limit.",
+          "maximum": 10000000
         }
       },
       "additionalProperties": false
@@ -5855,6 +6193,21 @@
               "canonical_name"
             ]
           }
+        },
+        "interpretation": {
+          "additionalProperties": false,
+          "properties": {
+            "notes": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "notes"
+          ],
+          "type": "object"
         }
       },
       "additionalProperties": false,
@@ -5866,7 +6219,7 @@
   {
     "name": "get_naics_catalog",
     "title": "NAICS industry catalog",
-    "description": "Return the NAICS industry hierarchy (sectors and subsectors) behind the target_industry and acquirer_industry filters. Those filters match on NAICS **codes** (e.g. \"511\"), not on descriptions, so use this to translate an industry description into the code to pass. Passing a label like \"Technology\" matches nothing and is not reported as an unrecognized value. list_filter_options returns the codes actually present in the corpus alongside an industry_labels map, and is the better starting point; a handful of in-use codes have no entry in this hierarchy and so cannot be resolved to a label here.\n\nUse to map an industry description to the NAICS code the industry filters expect; prefer list_filter_options, which returns the in-use codes and their labels directly.",
+    "description": "Return the NAICS industry hierarchy (sectors and subsectors) behind the target_industry and acquirer_industry filters. Those filters match on NAICS **codes** (e.g. \"511\"), not on descriptions, so use this to translate an industry description into the code to pass. A two-digit sector code also matches its subsectors: \"62\" finds 621 to 624. Manufacturing (31, 32, 33), Retail Trade (44, 45), and Transportation and Warehousing (48, 49) have several sector codes: pass them all for the whole sector. Passing a label like \"Technology\" matches nothing, and interpretation.notes names it. list_filter_options returns the codes actually present in the corpus, with their sectors, alongside an industry_labels map, and is the better starting point; a handful of in-use codes have no entry in this hierarchy and so cannot be resolved to a label here.\n\nUse to map an industry description to the NAICS code the industry filters expect; prefer list_filter_options, which returns the in-use codes and their labels directly.",
     "annotations": {
       "title": "NAICS industry catalog",
       "readOnlyHint": true,
@@ -5953,7 +6306,7 @@
   {
     "name": "get_agreements_summary",
     "title": "Corpus size summary",
-    "description": "Corpus sizing: total agreements, sections, and page counts. `agreements` matches an unfiltered search_agreements total_count (the correct denominator for a coverage percentage) and `sections` matches the index search_sections paginates -- both scoped to what the tools can return. `pages` is the ingestion-wide total (the figure the website shows), NOT retrievable-scoped: there is no served per-page table to scope it by, so do not divide pages by agreements for a per-document average. agreements and sections are smaller than the website ingestion totals, which count records with no retrievable text.\n\nUse for top-level corpus sizing before deeper analysis.",
+    "description": "Count searchable agreements and sections. `agreements` matches an unfiltered search_agreements total_count and `sections` counts the index that search_sections uses. `agreements_with_clause_labels` and `agreements_with_tax_clause_labels` count the agreements that a standard_id or tax_standard_id filter can return, over all years and deals. To say how often a clause appears, call search_agreements with standard_id and divide its total_count by its labeled_agreement_count. `pages` covers eligible ingested filings, including those without verified current XML. Do not divide pages by agreements for a per-document average.\n\nUse for top-level corpus sizing before deeper analysis.",
     "annotations": {
       "title": "Corpus size summary",
       "readOnlyHint": true,
@@ -5991,11 +6344,19 @@
         },
         "pages": {
           "type": "integer"
+        },
+        "agreements_with_clause_labels": {
+          "type": "integer"
+        },
+        "agreements_with_tax_clause_labels": {
+          "type": "integer"
         }
       },
       "additionalProperties": false,
       "required": [
         "agreements",
+        "agreements_with_clause_labels",
+        "agreements_with_tax_clause_labels",
         "sections",
         "pages"
       ]
@@ -6004,7 +6365,7 @@
   {
     "name": "get_agreement_trends",
     "title": "Deal trends by year",
-    "description": "Pre-aggregated year-over-year trends for the corpus: ownership mix (public/private/PE), buyer-type mix, and target/acquirer industry distributions. Use `sections` to request only the parts you need; defaults to [ownership, target_industries]. Pass year_min/year_max to slice the per-year arrays to a window instead of returning every year (the buyer-type matrix aggregates across all years and is unaffected). The large `pairings` (every industry-by-industry cell) and `naics_catalog` sections are opt-in. Use for quick macro context; use list_agreements for row-level breakdowns.\n\nUse for aggregated corpus analytics rather than document retrieval.",
+    "description": "Pre-aggregated year-over-year trends for the corpus: ownership mix (public/private/PE), buyer-type mix, and target/acquirer industry distributions. An agreement counts under the name of its own NAICS code, so the row of a subsector is not part of the row of its sector: for a sector total, use search_agreements(target_industry=[\"62\"]). Use `sections` to request only the parts you need; defaults to [ownership]. The other sections are opt-in, and `omitted_sections` gives the number of rows in each: `target_industries` (one row per year and industry) and `pairings` (every industry-by-industry cell) hold more than 150,000 characters each, and `naics_catalog` repeats get_naics_catalog. Pass year_min/year_max to slice the per-year arrays to a window instead of returning every year (the buyer-type matrix aggregates across all years and is unaffected). Use for quick macro context; use list_agreements for row-level breakdowns.\n\nUse for aggregated corpus analytics rather than document retrieval.",
     "annotations": {
       "title": "Deal trends by year",
       "readOnlyHint": true,
@@ -6040,7 +6401,7 @@
               "naics_catalog"
             ]
           },
-          "description": "Subset of trend sections to return. Valid values: ownership, target_industries, pairings, naics_catalog. Defaults to [ownership, target_industries]. pairings (every industry-by-industry cell) and naics_catalog (the full NAICS hierarchy) are large; request them explicitly, or call get_naics_catalog for the catalog."
+          "description": "Trend sections to return: ownership (the default), target_industries, pairings (every industry-by-industry cell), and naics_catalog (the full NAICS hierarchy, as in get_naics_catalog). target_industries and pairings have over a thousand rows of 100 to 200 characters each. Narrow target_industries with year_min and year_max."
         },
         "year_min": {
           "type": [
@@ -6373,6 +6734,13 @@
           "required": [
             "naics"
           ]
+        },
+        "omitted_sections": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "description": "Sections that a call without sections leaves out, with the number of rows in each.",
+          "type": "object"
         }
       },
       "additionalProperties": false,
@@ -6465,7 +6833,7 @@
               "tool": "search_sections",
               "arguments": {
                 "standard_id": [
-                  "1a7aeab47932d0d4"
+                  "ma.nav.deal_protection.no_shop"
                 ]
               }
             }

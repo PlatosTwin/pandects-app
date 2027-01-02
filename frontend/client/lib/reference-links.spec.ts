@@ -15,7 +15,7 @@ const WORKING_SURFACES = [
   "pages/Favorites.tsx",
   "components/AgreementReader.tsx",
   "components/reader",
-  "components/SearchResultsTable.tsx",
+  "components/search/SearchResultsTable.tsx",
   "components/taxonomy/TaxonomyNodePanel.tsx",
   "components/auth",
 ];

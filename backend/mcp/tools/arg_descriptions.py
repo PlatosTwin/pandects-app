@@ -19,8 +19,8 @@ _SHARED: dict[str, str] = {
     "year": "Filing years.",
     "year_min": "Earliest filing year (inclusive).",
     "year_max": "Latest filing year (inclusive).",
-    "filed_after": "Only filings on or after this date (YYYY-MM-DD).",
-    "filed_before": "Only filings before this date (YYYY-MM-DD).",
+    "filed_after": "Filed on or after YYYY-MM-DD.",
+    "filed_before": "Filed before YYYY-MM-DD.",
     "target": "Exact target company names.",
     "acquirer": "Exact acquirer company names.",
     # The other price filters drop their descriptions to keep search_sections under the
@@ -32,22 +32,22 @@ _SHARED: dict[str, str] = {
     "transaction_price_assets": "",
     "transaction_price_rollover": "",
     "transaction_price_buyer_owned": "Buyer's prior stake; not in total.",
-    "transaction_consideration": "cash, stock, or mixed.",
+    "transaction_consideration": "cash, stock, mixed, assets, or unknown.",
     "target_type": "public or private.",
-    "acquirer_type": "public or private (PE-backed buyers: acquirer_pe).",
+    "acquirer_type": "public or private.",
     "target_counsel": "Target-side law firms (get_counsel_catalog names).",
     "acquirer_counsel": "Acquirer-side law firms (get_counsel_catalog names).",
     "any_counsel": "Law firms on either side; use when the side is unknown.",
-    "target_industry": 'NAICS codes (e.g. "511"), not labels.',
-    "acquirer_industry": 'NAICS codes (e.g. "511"), not labels.',
+    "target_industry": 'NAICS codes; "62" includes 621-624.',
+    "acquirer_industry": 'NAICS codes; "62" includes 621-624.',
     "deal_status": "complete, pending, or cancelled.",
     "attitude": "friendly, unsolicited, or hostile.",
     "deal_type": "merger, stock_acquisition, asset_acquisition, membership_interest_purchase, or tender_offer.",
     "purpose": "strategic or financial.",
-    "target_pe": "Target is PE-owned or -backed.",
-    "acquirer_pe": "Acquirer is PE-owned or -backed.",
-    "include_dump": "Include dump_version in the body.",
-    "count_mode": "`exact` guarantees total_count; `auto` may estimate.",
+    "target_pe": "Buyout sponsor has a majority stake or control.",
+    "acquirer_pe": "PE sponsor, fund, or acquisition vehicle. Excludes portfolio companies.",
+    "include_dump": "Include dump_version if known (default true).",
+    "count_mode": "`exact` can time out. Check count_metadata.",
     "page": "1-based page number.",
     # An empty string drops the description: the name and enum already say it all.
     "agreement_uuid": "",
@@ -60,12 +60,12 @@ _SHARED: dict[str, str] = {
 
 _AGREEMENT_STANDARD_ID = (
     "Only agreements with a section tagged with any of these clause-family ids "
-    "(16-hex, from suggest_clause_families). Unknown ids are listed in "
+    "(ma.*, from suggest_clause_families). Labels cover part of the agreements. Unknown ids are listed in "
     "interpretation.unrecognized_standard_ids."
 )
 _AGREEMENT_FIELDS = (
-    'Return only these row keys (agreement_uuid is always kept), e.g. ["agreement_uuid", "url"] '
-    "for a bulk export."
+    "Return only these row keys (agreement_uuid is always kept). pandects_url: the page to link "
+    "the user to. url: the SEC filing."
 )
 
 _PER_TOOL: dict[str, dict[str, str]] = {
@@ -76,32 +76,32 @@ _PER_TOOL: dict[str, dict[str, str]] = {
     "list_agreements": {
         "standard_id": _AGREEMENT_STANDARD_ID,
         "fields": _AGREEMENT_FIELDS,
-        "cursor": "Cursor from the previous page.",
+        "cursor": "next_cursor of the previous page. Keep its filters.",
         "include_xml": "Include full agreement XML (large; needs agreements:read_fulltext).",
         "sort_by": "Sort key (default agreement_uuid). A cursor works only with the sort_by/sort_dir it came from.",
     },
     "search_sections": {
         "standard_id": (
-            "16-hex clause-family ids (suggest_clause_families, get_clause_taxonomy), not dotted "
-            "numbers. Parents include descendants; unknown ids are listed in interpretation."
+            "ma.* clause-family ids (suggest_clause_families). Parents include "
+            "descendants; interpretation lists unknown ids. Labels cover part of the agreements."
         ),
         "text_query": (
-            "Literal, case-insensitive text (max 256 chars, 24 terms). `*` only at a word end "
-            "(max 4, stems of 3+ chars). Not semantic."
+            "Whole words in section bodies, not headings; ignores case and accents (max 256 chars, 24 "
+            "terms). `*` only at a word end: pandemic* finds pandemics (max 4, stems of 3+ chars)."
         ),
         "text_match_mode": "phrase keeps term order.",
-        "metadata": "Extra fields under results[].metadata.",
-        "include_xml": "Include full section XML (large).",
-        "include_snippet": "Add a snippet, matched_terms and monetary_values to each result.",
-        "snippet_focus_terms": "Snippet focus terms (default: text_query terms).",
+        "metadata": "Extra fields. url: SEC filing.",
+        "include_xml": "Full section XML (large).",
+        "include_snippet": "Add snippet, matched_terms and monetary_values.",
+        "snippet_focus_terms": "Default: text_query, else the words behind the label.",
         "snippet_max_chars": "120-1200 (default 400).",
     },
     "search_tax_clauses": {
         "tax_standard_id": (
-            "Dotted tax.* taxonomy ids (from suggest_clause_families with taxonomy='tax_clauses'). "
-            "Parents include descendants."
+            "tax.* taxonomy ids (from suggest_clause_families with taxonomy='tax_clauses'). "
+            "Parents include descendants. Labels cover part of the agreements."
         ),
-        "include_rep_warranty": "Also include clauses inside reps & warranties (default false).",
+        "include_rep_warranty": "Include clauses inside reps & warranties. Omitted: left out, unless tax_standard_id names a tax representation.",
         "clause_uuid": "Only this tax clause.",
     },
 }

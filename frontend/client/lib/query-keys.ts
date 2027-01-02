@@ -1,9 +1,10 @@
+import { favoriteKeys } from "./favorites-query-keys";
 import type { FilterOptionsResponse } from "@shared/sections";
 
 /**
  * Centralized React Query key factory.
  *
- * Every query key lives in this file. Keys are `[scope, ...args]`, so a
+ * This object collects the keys for every query. Keys are `[scope, ...args]`, so a
  * prefix such as `keys.favorites.all` matches every query under that scope
  * (`queryClient.removeQueries({ queryKey: keys.favorites.all })`).
  */
@@ -16,6 +17,7 @@ function sortedFields(fields?: ReadonlyArray<keyof FilterOptionsResponse>) {
 export type TaxonomyKind = "main" | "tax";
 
 export const keys = {
+  captchaSiteKey: ["auth", "captcha-site-key"] as const,
   filterOptions: {
     list: (fields?: ReadonlyArray<keyof FilterOptionsResponse>) =>
       ["filter-options", sortedFields(fields)] as const,
@@ -39,13 +41,22 @@ export const keys = {
         ? (["agreement", uuid, "focus", focusSectionUuid] as const)
         : (["agreement", uuid] as const),
     sections: (uuid: string) => ["agreement", uuid, "sections"] as const,
+    /** Deal details, counsel and related agreements (`v1/agreement-pages/<uuid>`). */
+    page: (uuid: string) => ["agreement", uuid, "page"] as const,
     /** Smart-reader index; anonymous callers get it redacted around the focus. */
     readerIndex: (uuid: string, focusSectionUuid?: string | null) =>
       ["agreement", uuid, "reader-index", focusSectionUuid ?? null] as const,
+    /**
+     * Stored transaction structure chart (`v1/agreements/<uuid>/transaction-chart`).
+     * Signed-out readers get a preview, so each auth state has its own entry.
+     */
+    transactionChart: (uuid: string, signedIn: boolean) =>
+      ["agreement", uuid, "transaction-chart", signedIn] as const,
   },
   agreements: {
+    /** Every agreement of a filing year (`v1/agreement-pages?year=`). */
+    year: (year: string) => ["agreements", "year", year] as const,
     summary: ["agreements", "summary"] as const,
-    recent: (limit: number) => ["agreements", "recent", limit] as const,
     index: (params: {
       page: number;
       pageSize: number;
@@ -57,9 +68,24 @@ export const keys = {
     dealTypesSummary: ["agreements", "deal-types-summary"] as const,
     trends: ["agreements", "trends"] as const,
   },
+  reader: {
+    /** Every match of the originating search inside one agreement. */
+    matches: (queryString: string | null) => ["reader-matches", queryString] as const,
+  },
+  account: {
+    /** Everything on the Account page for one user. */
+    all: (userId: string | null) => ["account", userId] as const,
+    apiKeys: (userId: string | null) => ["account", userId, "api-keys"] as const,
+    /** `keyId` is an API key id or "all". */
+    usage: (userId: string | null, period: string, keyId: string) =>
+      ["account", userId, "usage", period, keyId] as const,
+  },
   counselLeaderboards: ["counsel-leaderboards"] as const,
   dumps: ["dumps"] as const,
+  exampleAgreement: ["example-agreement"] as const,
+  changelog: ["changelog"] as const,
   sections: {
+    detail: (uuid: string | undefined) => ["sections", "detail", uuid] as const,
     search: (params: Record<string, unknown>) =>
       ["sections", "search", params] as const,
   },
@@ -71,9 +97,5 @@ export const keys = {
     search: (params: Record<string, unknown>) =>
       ["transactions", "search", params] as const,
   },
-  favorites: {
-    all: ["favorites"] as const,
-    tags: ["favorites", "tags"] as const,
-    projects: ["favorites", "projects"] as const,
-  },
+  favorites: favoriteKeys,
 } as const;

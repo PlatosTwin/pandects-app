@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+import re
 import secrets
 import uuid
 from collections import defaultdict
@@ -36,15 +37,19 @@ def safe_next_path(value: str | None) -> str | None:
         return None
     if any(ord(ch) < 32 for ch in value):
         return None
+    # urlsplit finds no host in "///host", but a browser goes to that host.
+    if value.startswith("//"):
+        return None
     parsed = urlsplit(value)
     if parsed.scheme or parsed.netloc:
-        return None
-    if parsed.fragment:
         return None
     path = parsed.path
     if not path.startswith("/") or path.startswith("//"):
         return None
     if "\\" in path:
+        return None
+    # These pages use fragments for in-page navigation after sign-in.
+    if parsed.fragment and not re.fullmatch(r"/(?:search|agreements/[A-Za-z0-9_-]+(?:/transaction-structure)?)/?", path):
         return None
     return value
 
@@ -163,7 +168,6 @@ def csrf_required(path: str) -> bool:
     if path in {
         "/v1/auth/oauth/register",
         "/v1/auth/oauth/token",
-        "/v1/auth/oauth/browser-session",
         # Fire-and-forget page-view telemetry: sent via sendBeacon/keepalive
         # fetch (no custom headers), writes nothing security-relevant.
         "/v1/page-views",
@@ -215,9 +219,8 @@ _AUTH_LOOKUP_FAILED_KEY = "pandects.auth_lookup_failed"
 def note_auth_lookup_failed() -> None:
     """Record that this request's credentials could not be checked (auth DB error).
 
-    Callers still fall back to anonymous, but gates that would reject an anonymous
-    request answer 503 instead, so a signed-in user is never told they lack access
-    because Postgres was briefly unreachable. The session is rolled back so later
+    If no credential resolves, the data API answers 503 so clients can retry
+    instead of losing their signed-in access. The session is rolled back so later
     lookups in the same request can reconnect instead of raising PendingRollbackError.
     """
     try:
@@ -581,4 +584,4 @@ def revoke_session_token(token: str) -> None:
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
-        return
+        raise

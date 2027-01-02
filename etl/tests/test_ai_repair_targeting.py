@@ -9,37 +9,19 @@ from etl.defs.d_ai_repair_asset import (
     _fetch_candidates,
     _repair_model_for_attempted,
     _repair_model_for_candidate,
-    _apply_full_page_tag_spans,
     _build_toc_context_for_page,
-    _parse_source_text_verdict,
     _source_reason_rows_are_bypass_eligible,
-    _validate_full_page_tag_spans,
 )
 from etl.defs.resources import AIRepairAttemptPriority
+from etl.domain.d_ai_repair_output import (
+    apply_full_page_tag_spans,
+    parse_source_text_verdict,
+    validate_full_page_tag_spans,
+)
+from fakes import FakeResult, RecordingConnection, result_spec
 
 
-class _FakeResult:
-    def __init__(self, rows: list[dict[str, object]] | None = None) -> None:
-        self._rows = rows or []
-
-    def mappings(self) -> "_FakeResult":
-        return self
-
-    def fetchall(self) -> list[dict[str, object]]:
-        return self._rows
-
-    class _Scalars:
-        def __init__(self, rows: list[dict[str, object]]) -> None:
-            self._rows = rows
-
-        def all(self) -> list[object]:
-            return [next(iter(row.values())) for row in self._rows]
-
-    def scalars(self) -> "_FakeResult._Scalars":
-        return _FakeResult._Scalars(self._rows)
-
-
-class _FakeConn:
+class _FakeConn(RecordingConnection):
     def __init__(
         self,
         invalid_rows: Sequence[Mapping[str, object]],
@@ -47,22 +29,23 @@ class _FakeConn:
         completed_request_rows: Sequence[Mapping[str, object]],
         page_rows: Sequence[Mapping[str, object]],
     ) -> None:
+        # The old hand-written fake offered only these result methods.
+        super().__init__(result_spec=result_spec("mappings", "fetchall", "scalars", scalars=result_spec("all")))
         self._invalid_rows = [dict(row) for row in invalid_rows]
         self._existing_request_rows = [dict(row) for row in existing_request_rows]
         self._completed_request_rows = [dict(row) for row in completed_request_rows]
         self._page_rows = [dict(row) for row in page_rows]
 
-    def execute(self, statement: object, _params: dict[str, object] | None = None) -> _FakeResult:
-        sql = str(statement)
+    def respond(self, sql: str, params: object) -> FakeResult | None:
         if "JOIN pdx.xml_status_reasons r" in sql:
-            return _FakeResult(self._invalid_rows)
+            return FakeResult(self._invalid_rows)
         if "FROM pdx.ai_repair_requests" in sql and "status = 'completed'" in sql:
-            return _FakeResult(self._completed_request_rows)
+            return FakeResult(self._completed_request_rows)
         if "FROM pdx.ai_repair_requests" in sql and "request_id IN" in sql:
-            return _FakeResult(self._existing_request_rows)
+            return FakeResult(self._existing_request_rows)
         if "FROM pdx.pages p" in sql and "p.page_uuid IN" in sql:
-            return _FakeResult(self._page_rows)
-        raise AssertionError(f"Unexpected SQL in test: {sql}")
+            return FakeResult(self._page_rows)
+        return None
 
 
 class AiRepairTargetingTests(unittest.TestCase):
@@ -406,7 +389,7 @@ class AiRepairTargetingTests(unittest.TestCase):
                 "selected_text": "Section 1.01",
             }
         ]
-        validated = _validate_full_page_tag_spans(source, spans)
+        validated = validate_full_page_tag_spans(source, spans)
         self.assertEqual(validated, spans)
 
     def test_full_page_span_validation_rejects_mismatched_selected_text(self) -> None:
@@ -420,7 +403,7 @@ class AiRepairTargetingTests(unittest.TestCase):
             }
         ]
         with self.assertRaises(ValueError):
-            _ = _validate_full_page_tag_spans(source, contaminated)
+            _ = validate_full_page_tag_spans(source, contaminated)
 
     def test_full_page_span_validation_realigns_nearby_exact_match(self) -> None:
         source = "\nSection 6.03. Termination."
@@ -433,7 +416,7 @@ class AiRepairTargetingTests(unittest.TestCase):
             }
         ]
 
-        validated = _validate_full_page_tag_spans(source, shifted)
+        validated = validate_full_page_tag_spans(source, shifted)
 
         self.assertEqual(
             validated,
@@ -458,7 +441,7 @@ class AiRepairTargetingTests(unittest.TestCase):
             }
         ]
 
-        validated = _validate_full_page_tag_spans(source, normalized)
+        validated = validate_full_page_tag_spans(source, normalized)
 
         self.assertEqual(
             validated,
@@ -483,7 +466,7 @@ class AiRepairTargetingTests(unittest.TestCase):
             }
         ]
 
-        validated = _validate_full_page_tag_spans(source, shifted)
+        validated = validate_full_page_tag_spans(source, shifted)
 
         self.assertEqual(
             validated,
@@ -508,7 +491,7 @@ class AiRepairTargetingTests(unittest.TestCase):
             }
         ]
 
-        validated = _validate_full_page_tag_spans(source, far_off)
+        validated = validate_full_page_tag_spans(source, far_off)
         aligned_start = source.index("Section 9.12 Financing Sources.")
 
         self.assertEqual(
@@ -535,7 +518,7 @@ class AiRepairTargetingTests(unittest.TestCase):
         ]
 
         with self.assertRaises(ValueError):
-            _ = _validate_full_page_tag_spans(source, ambiguous)
+            _ = validate_full_page_tag_spans(source, ambiguous)
 
     def test_full_page_span_validation_rejects_overlapping_spans(self) -> None:
         source = "ARTICLE I\nSection 1.01"
@@ -554,7 +537,7 @@ class AiRepairTargetingTests(unittest.TestCase):
             },
         ]
         with self.assertRaises(ValueError):
-            _ = _validate_full_page_tag_spans(source, spans)
+            _ = validate_full_page_tag_spans(source, spans)
 
     def test_apply_full_page_tag_spans_inserts_tags_deterministically(self) -> None:
         source = "ARTICLE I\nSection 1.01 text.\n-56-"
@@ -578,7 +561,7 @@ class AiRepairTargetingTests(unittest.TestCase):
                 "selected_text": "-56-",
             },
         ]
-        tagged = _apply_full_page_tag_spans(source, spans)
+        tagged = apply_full_page_tag_spans(source, spans)
         self.assertEqual(
             tagged,
             "<article>ARTICLE I</article>\n<section>Section 1.01</section> text.\n<page>-56-</page>",
@@ -690,7 +673,7 @@ class AiRepairTargetingTests(unittest.TestCase):
             },
         }
 
-        request_id, verdict = _parse_source_text_verdict(raw)
+        request_id, verdict = parse_source_text_verdict(raw)
 
         self.assertEqual(request_id, "agreement-1::source::4")
         self.assertEqual(verdict["verdict"], "source_text_hard_rule_exception")

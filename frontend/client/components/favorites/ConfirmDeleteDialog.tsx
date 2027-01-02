@@ -9,7 +9,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
+import { restoreFocus } from "@/lib/restore-focus";
 
 /**
  * Destructive-action confirmation used in place of window.confirm. Radix
@@ -22,6 +23,7 @@ export function ConfirmDeleteDialog({
   description,
   confirmLabel,
   onConfirm,
+  returnFocus,
   pending = false,
 }: {
   open: boolean;
@@ -30,27 +32,52 @@ export function ConfirmDeleteDialog({
   description: ReactNode;
   confirmLabel: string;
   onConfirm: () => void;
+  /** Gets focus when the control that opened the dialog was deleted too. */
+  returnFocus?: () => HTMLElement | null;
   pending?: boolean;
 }) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={() => { if (returnFocus) restoreFocus(returnFocus); }}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
-          <Button
+          <FocusableButton
             type="button"
             variant="destructive"
-            disabled={pending}
+            inactive={pending}
             onClick={onConfirm}
           >
             {confirmLabel}
-          </Button>
+          </FocusableButton>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  );
+}
+
+export function ConfirmFavoriteRemoval({
+  excerpt = false,
+  ...actions
+}: {
+  excerpt?: boolean;
+  onOpenChange: (open: boolean) => void;
+  pending: boolean;
+  onConfirm: () => void;
+  returnFocus?: () => HTMLElement | null;
+}) {
+  return (
+    <ConfirmDeleteDialog
+      open
+      title={excerpt ? "Remove this excerpt?" : "Remove this favorite?"}
+      description={excerpt
+        ? "This also removes the passage and its note from Saved excerpts."
+        : "This removes the favorite from all projects and deletes its note and tag assignments."}
+      confirmLabel={excerpt ? "Remove excerpt" : "Remove from favorites"}
+      {...actions}
+    />
   );
 }

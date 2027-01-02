@@ -1,13 +1,12 @@
 """Response-schema mixins that add human-readable labels next to raw codes.
 
-REST-only: the MCP tools build their own payloads (and already carry
-``*_industry_label`` and a response-level ``standard_id_labels``), so labels are
-added while REST responses are serialized rather than in the shared services.
+REST adds labels during serialization. MCP builds its own payloads and
+shares the private equity field descriptions.
 """
 
 from __future__ import annotations
 
-from typing import cast
+from typing import Literal, cast
 
 from marshmallow import Schema, fields, pre_dump
 
@@ -27,7 +26,25 @@ def _labels_dict_field(description: str) -> fields.Dict:
     )
 
 
-def pe_flag_field(*, required: bool = False) -> fields.Bool:
+DealSide = Literal["target", "acquirer"]
+
+
+def pe_flag_description(side: DealSide, *, as_filter: bool = False) -> str:
+    if side == "target":
+        meaning = (
+            "A named private equity buyout sponsor holds a majority stake in the target or controls it."
+        )
+    else:
+        meaning = (
+            "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. "
+            "A portfolio company buying in its own name does not qualify."
+        )
+    if as_filter:
+        return f'{meaning} Both "true" and "false" exclude unknown values.'
+    return f"{meaning} Values are 1 for yes, 0 for no, and null for unknown."
+
+
+def pe_flag_field(side: DealSide, *, required: bool = False) -> fields.Bool:
     """`target_pe` / `acquirer_pe`: the database stores a 0/1 flag, and marshmallow's
     Boolean field passes it through unchanged on dump, so the documented type is the
     integer the response actually carries."""
@@ -37,7 +54,7 @@ def pe_flag_field(*, required: bool = False) -> fields.Bool:
         metadata={
             "type": "integer",
             "enum": [0, 1],
-            "description": "1 when PE-backed, 0 when not; null when unknown.",
+            "description": pe_flag_description(side),
         },
     )
 
@@ -118,8 +135,10 @@ class TaxClauseStandardIdLabelsSchema(Schema):
 
 __all__ = [
     "IndustryLabelsSchema",
+    "DealSide",
     "StandardIdLabelsSchema",
     "TaxClauseStandardIdLabelsSchema",
     "TaxStandardIdLabelsSchema",
+    "pe_flag_description",
     "pe_flag_field",
 ]
