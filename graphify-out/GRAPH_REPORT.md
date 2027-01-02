@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `7a0f6d40`
+- Built from commit: `442708ad`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -2357,7 +2357,7 @@ Nodes (20): Agent commands, Company entities, Contracts, ETL Architecture, Model
   docs/docs/pandects/list-dumps.api.mdx · relation: conceptually_related_to
 
 ## Knowledge Gaps
-- **45 isolated node(s):** `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)`, `RFC-8252`, `etl`, `LC_ALL` (+40 more)
+- **45 isolated node(s):** `etl`, `RFC-8252`, `RFC-6749`, `LC_ALL`, `linkify` (+40 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 6881 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **175 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -2365,15 +2365,15 @@ Nodes (20): Agent commands, Company entities, Contracts, ETL Architecture, Model
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20)` connect `xrefs.py` to `public_api.py`, `TableOfContents.tsx`, `Smart reader: live TOC, defined terms and cross-references`, `reader-index.ts`?**
-  _High betweenness centrality (0.186) - this node is a cross-community bridge._
+  _High betweenness centrality (0.179) - this node is a cross-community bridge._
 - **Are the 4 inferred relationships involving `McpTests` (e.g. with `ExternalIdentity` and `FulltextSearchBusy`) actually correct?**
   _`McpTests` has 4 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)`, `RFC-8252` to the rest of the system?**
+- **What connects `etl`, `RFC-8252`, `RFC-6749` to the rest of the system?**
   _45 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `StagingAssetTests` be split into smaller, more focused modules?**
   _Cohesion score 0.06376811594202898 - nodes in this community are weakly interconnected._
 - **Why does `ReaderOutlineNode` connect `TableOfContents.tsx` to `reader-index.ts`, `xrefs.py`, `use-reader-jump.ts`, `AgreementReader.tsx`, `xml-parser.ts`?**
-  _High betweenness centrality (0.161) - this node is a cross-community bridge._
+  _High betweenness centrality (0.157) - this node is a cross-community bridge._
 
 ### Low-confidence Hints
 _AMBIGUOUS edges — the extractor was unsure. Verify before acting on these._
