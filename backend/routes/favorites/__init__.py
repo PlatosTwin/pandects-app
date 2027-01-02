@@ -135,7 +135,9 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
         if excerpt_agreement_uuid is not None and (item_type != "excerpt" or not excerpt_agreement_uuid):
             abort(400, description="An excerpt agreement filter requires item_type=excerpt and an agreement ID.")
         project_id = request.args.get("project_id")
-        tag_ids = _csv_arg("tag_ids")
+        tag_ids = list(dict.fromkeys(_csv_arg("tag_ids")))
+        if len(tag_ids) > 20:
+            abort(400, description="Too many tag_ids (max 20).")
         favorites = _run(
             lambda: svc.list_favorites(
                 deps,

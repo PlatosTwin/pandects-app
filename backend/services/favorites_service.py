@@ -13,10 +13,12 @@ results on a database error instead of failing the request.
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from html import escape
 from typing import Any, cast
 
 from marshmallow import Schema
@@ -28,6 +30,7 @@ from backend.models.main_db import clause_section_join_condition, year_from_fili
 from backend.core.deps import AccessContextProtocol, UserLikeProtocol
 from backend.core.runtime_utils import utc_isoformat
 from backend.services.agreements.metadata import to_float_or_none
+from backend.services.snippets import strip_xml_snippet
 from backend.services.taxonomy_service import standard_id_labels
 
 DEFAULT_PROJECT_NAME = "Scratchpad"
@@ -485,10 +488,28 @@ def load_agreement_metadata(
     return out
 
 
+# The favorites page shows the first 25 words of a section. A request can name 500 sections,
+# each with 100,000 characters, so the database sends only the start of each.
+_SECTION_START_CHARACTERS = 4_000
+_SECTION_PREVIEW_CHARACTERS = 400
+# A page number, a tag or an entity that the cut left open at the end.
+_OPEN_END_RE = re.compile(r"(?:<page(?:UUID)?\b[^>]*(?<!/)>[^<]*(?:<[^>]*)?|<[^>]*|&[^;\s<]*)$")
+
+
+def _section_preview_xml(xml_start: object) -> str | None:
+    """The first words of a section as one XML element without inner tags."""
+    if not isinstance(xml_start, str):
+        return None
+    preview = strip_xml_snippet(
+        _OPEN_END_RE.sub("", xml_start), max_chars=_SECTION_PREVIEW_CHARACTERS
+    )
+    return f"<section>{escape(preview or '', quote=False)}</section>"
+
+
 def load_section_details(
     deps: FavoritesDeps, *, section_uuids: list[str]
 ) -> dict[str, dict[str, object]]:
-    """Batch-load the available section payloads for section favorites."""
+    """Batch-load what the favorites page shows of each available section."""
     if not section_uuids:
         return {}
     sections = cast(Any, deps.Sections)
@@ -497,7 +518,7 @@ def load_section_details(
         sections.agreement_uuid,
         sections.section_uuid,
         deps._coalesced_section_standard_ids().label("section_standard_ids"),
-        sections.xml_content,
+        func.substr(sections.xml_content, 1, _SECTION_START_CHARACTERS),
         sections.article_title,
         sections.section_title,
     ).all()
@@ -506,7 +527,7 @@ def load_section_details(
         agreement_uuid,
         section_uuid,
         section_standard_ids_raw,
-        xml_content,
+        xml_start,
         article_title,
         section_title,
     ) in rows:
@@ -516,7 +537,7 @@ def load_section_details(
             "section_uuid": section_uuid,
             "section_standard_id": section_standard_id,
             "standard_id_labels": standard_id_labels(section_standard_id),
-            "xml": xml_content,
+            "xml": _section_preview_xml(xml_start),
             "article_title": article_title,
             "section_title": section_title,
         }
@@ -672,10 +693,14 @@ def list_favorites(
             .filter(project_assignment.project_id == project_id)
         )
         q = q.filter(favorite.id.in_(sub))
-    tag_assignment = cast(Any, deps.FavoriteTagAssignment)
-    for tag_id in tag_ids:
-        sub = db_session(deps).query(tag_assignment.favorite_id).filter(
-            tag_assignment.tag_id == tag_id
+    if tag_ids:
+        tag_assignment = cast(Any, deps.FavoriteTagAssignment)
+        sub = (
+            db_session(deps)
+            .query(tag_assignment.favorite_id)
+            .filter(tag_assignment.tag_id.in_(tag_ids))
+            .group_by(tag_assignment.favorite_id)
+            .having(func.count() == len(set(tag_ids)))
         )
         q = q.filter(favorite.id.in_(sub))
     return cast(list[Any], q.order_by(favorite.created_at.desc()).all())

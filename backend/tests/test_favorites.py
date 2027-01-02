@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from threading import Barrier
 from typing import Any, cast
 from unittest.mock import patch
+from xml.etree import ElementTree
 
 from flask import Flask
 from sqlalchemy import event, text
@@ -731,6 +732,31 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
                 ).scalar()
                 self.assertEqual(row, 0)
 
+    def test_tag_filter_needs_every_tag_and_takes_at_most_twenty(self):
+        client = self._client_with_bearer()
+        red, blue = (
+            client.post("/v1/me/tags", json={"name": name}).get_json()["tag"]["id"] for name in ("Red", "Blue")
+        )
+        for item, tags in (("one", [red]), ("both", [red, blue]), ("none", [])):
+            res = client.post("/v1/me/favorites", json={"item_type": "section", "item_uuid": item})
+            path = f"/v1/me/favorites/{res.get_json()['favorite']['id']}/tags"
+            self.assertEqual(client.put(path, json={"tag_ids": tags}).status_code, 200)
+
+        def found(*tag_ids: str) -> set[str]:
+            res = client.get(f"/v1/me/favorites?tag_ids={','.join(tag_ids)}")
+            self.assertEqual(res.status_code, 200)
+            return {fav["item_uuid"] for fav in res.get_json()["favorites"]}
+
+        self.assertEqual(found(), {"one", "both", "none"})
+        self.assertEqual(found(red), {"one", "both"})
+        self.assertEqual(found(red, red), {"one", "both"})
+        self.assertEqual(found(red, blue), {"both"})
+        self.assertEqual(found(red, "unknown"), set())
+        self.assertEqual(found(*[red] * 30), {"one", "both"})
+        many = ",".join(f"tag-{index}" for index in range(21))
+        res = client.get(f"/v1/me/favorites?tag_ids={many}")
+        assert_error(self, res, 400, "bad_request")
+
     def test_tag_user_isolation(self):
         client_a = self._client_with_bearer()
         token_b = self._create_user_and_bearer(email="b@example.com")
@@ -1375,6 +1401,39 @@ class FavoritesSectionDetailsTests(_BearerClientMixin, MainDbTestCase):
         self.assertNotIn("fav-sec-stale", sections)
         self.assertNotIn("fav-sec-unverified", sections)
         self.assertNotIn("fav-sec-missing", sections)
+
+    def test_long_sections_come_as_a_short_preview(self):
+        client = self._client_with_bearer()
+        head = (
+            "<section><pageUUID>11111111-1111-1111-1111-111111111111</pageUUID><page>68</page>"
+            "Sellers &amp; Buyers &lt;agree&gt;"
+        ).ljust(3_990)
+        # The database cuts the text after 4,000 characters, inside each of these.
+        starts = {
+            "tag": head + "<definition id='d1'>",
+            "entity": head + "       &quot;",
+            "page": head + "<page>69</page>",
+        }
+        with self.app.app_context(), db.engine.begin() as conn:
+            for name, start in starts.items():
+                conn.execute(
+                    text(
+                        "INSERT INTO sections (agreement_uuid, section_uuid, xml_content, xml_version) "
+                        "VALUES ('fav-sec-ag-1', :id, :xml, 2)"
+                    ),
+                    {"id": f"long-{name}", "xml": f"{start}{'filler ' * 15_000}</section>"},
+                )
+        res = client.post(
+            "/v1/me/favorites/section-details",
+            json={"section_uuids": [f"long-{name}" for name in starts]},
+        )
+        self.assertEqual(res.status_code, 200)
+        sections = res.get_json()["sections"]
+        for name in starts:
+            with self.subTest(name=name):
+                xml = sections[f"long-{name}"]["xml"]
+                self.assertLess(len(xml), 1_000)
+                self.assertEqual(ElementTree.fromstring(xml).text, "Sellers & Buyers <agree>")
 
     def test_batch_validation_limits(self):
         client = self._client_with_bearer()

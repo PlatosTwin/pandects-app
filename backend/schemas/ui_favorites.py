@@ -113,7 +113,7 @@ class FavoritesListQuerySchema(Schema):
         metadata={"description": "Restrict item_type=excerpt to one agreement."}
     )
     project_id = fields.Str()
-    tag_ids = fields.Str(metadata={"description": "Comma-separated tag ids."})
+    tag_ids = fields.Str(metadata={"description": "Comma-separated tag ids, at most 20. A favorite must have all of them."})
 
 
 class FavoritesListResponseSchema(Schema):
@@ -158,7 +158,13 @@ class FavoriteSectionDetailSchema(Schema):
             "description": "Clause-taxonomy label for each id in `section_standard_id`, keyed by id."
         },
     )
-    xml = fields.Str(required=True, allow_none=True)
+    xml = fields.Str(
+        required=True,
+        allow_none=True,
+        metadata={
+            "description": "The first words of the section text, in one XML element without inner tags."
+        },
+    )
     article_title = fields.Str(required=True, allow_none=True)
     section_title = fields.Str(required=True, allow_none=True)
 
