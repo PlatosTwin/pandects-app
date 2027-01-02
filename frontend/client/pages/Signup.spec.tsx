@@ -43,7 +43,7 @@ vi.mock("@/lib/auth-wake", () => ({
 const email = "visitor@example.com";
 const password = "test-password";
 const user = { id: "u1", email };
-const currentPrivacyVersion = LEGAL_HISTORY.privacy.versions.at(-1)!.version;
+const privacyVersion = LEGAL_HISTORY.privacy.versions.at(-1)!.version;
 const refresh = vi.fn(async () => undefined);
 
 function ReturnLocation() {
@@ -308,7 +308,7 @@ it("shows a signed-in person the changed terms once and then resumes the MCP aut
   const redirect = vi.spyOn(authNext, "navigateToNextPath").mockImplementation(() => {});
   api.fetchMe.mockResolvedValue({ user });
   api.fetchPendingLegalDocuments.mockResolvedValue({
-    documents: [{ document: "privacy", current_version: currentPrivacyVersion, accepted_version: "2026-03-11" }],
+    documents: [{ document: "privacy", current_version: privacyVersion, accepted_version: "2026-03-11" }],
   });
   api.finalizeZitadelWebsiteAuth.mockResolvedValue({ status: "authenticated", next_path: next, user });
   render(
@@ -386,7 +386,7 @@ it.each([true, false])("names all documents and claims nothing when their list c
 it.each(["callback", "verify"])("names the changed document and keeps the step after a failed try (%s)", async (page) => {
   const legal = {
     status: "legal_required", next_path: "/favorites", user, legal_documents_changed: true,
-    legal_pending_documents: [{ document: "privacy", current_version: currentPrivacyVersion, accepted_version: "2026-03-11" }],
+    legal_pending_documents: [{ document: "privacy", current_version: privacyVersion, accepted_version: "2026-03-11" }],
   };
   api.finalizeZitadelWebsiteAuth
     .mockRejectedValueOnce(new Error("Please try again."))
@@ -762,7 +762,7 @@ it("offers Google signup independently of CAPTCHA and rejects off-site return UR
 const changedTerms = {
   status: "legal_required", next_path: "/favorites", legal_documents_changed: true, user,
   legal_pending_documents: ["tos", "privacy", "license"].map((document) => ({
-    document, current_version: currentPrivacyVersion, accepted_version: "2025-12-21",
+    document, current_version: privacyVersion, accepted_version: "2025-12-21",
   })),
 };
 const oauthNext = "/v1/auth/oauth/authorize?client_id=test&state=request";
@@ -786,7 +786,7 @@ it.each(["login", "callback", "verify"])(
     api.loginWithPassword.mockResolvedValue(changedTerms);
     api.completeZitadelWebsiteAuth.mockResolvedValue(changedTerms);
     api.completeEmailVerification.mockResolvedValue(changedTerms);
-    if (flow === "callback") window.history.replaceState(null, "", "/auth/zitadel/callback?id=i1&token=t1");
+    if (flow === "callback") window.history.replaceState(null, "", "/auth/zitadel/callback?state=s1&id=i1&token=t1");
     renderPage({
       login: "/login", callback: "/auth/zitadel/callback", verify: "/verify-email?user_id=u1&code=123",
     }[flow]!);
@@ -866,7 +866,7 @@ it.each(["callback", "verify"])("keeps the destination when the terms step of %s
   api.completeZitadelWebsiteAuth.mockResolvedValue(legal);
   api.completeEmailVerification.mockResolvedValue(legal);
   api.finalizeZitadelWebsiteAuth.mockRejectedValue(termsExpired());
-  window.history.replaceState(null, "", "/auth/zitadel/callback?id=i1&token=t1");
+  window.history.replaceState(null, "", "/auth/zitadel/callback?state=s1&id=i1&token=t1");
   renderPage(flow === "verify" ? "/verify-email?user_id=u1&code=123" : "/auth/zitadel/callback");
   await pressContinue();
   expect(await screen.findByText("This page expired. Please sign in again.")).toBeTruthy();
@@ -877,7 +877,13 @@ it.each(["callback", "verify"])("keeps the destination when the terms step of %s
 it.each([
   ["a cancel at Google", "?id=i1&error=access_denied&error_description=", "You canceled the sign-in."],
   ["a reload", "", "Sign-in did not finish. Please try again."],
-  ["an old Google page", "?id=i1&token=t1", "Sign-in did not finish. Please try again."],
+  [
+    "a link with someone else's text",
+    "?error=server_error&error_description=Call%20this%20number",
+    "Sign-in did not finish. Please try again.",
+  ],
+  ["a link with an intent but no state", "?id=i1&token=t1", "Sign-in did not finish. Please try again."],
+  ["an old Google page", "?state=s1&id=i1&token=t1", "Sign-in did not finish. Please try again."],
 ])("keeps the destination after %s", async (_case, search, message) => {
   api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: false });
   api.startZitadelGoogleWebsiteAuth.mockReturnValue(new Promise(() => undefined));
@@ -893,6 +899,11 @@ it.each([
   window.history.replaceState(null, "", `/auth/zitadel/callback${search}`);
   renderPage("/auth/zitadel/callback");
   expect(await screen.findByText(message)).toBeTruthy();
+  if (search.startsWith("?state=s1")) {
+    expect(api.completeZitadelWebsiteAuth).toHaveBeenCalledWith({
+      intent_id: "i1", intent_token: "t1", state: "s1",
+    });
+  }
   fireEvent.click(screen.getByRole("button", { name: "Back to sign in" }));
   fireEvent.click(await screen.findByRole("button", { name: "Continue with Google" }));
   expect(api.startZitadelGoogleWebsiteAuth).toHaveBeenLastCalledWith(oauthNext);
@@ -911,7 +922,7 @@ it.each([
   api.loginWithPassword.mockResolvedValue(answer);
   api.completeZitadelWebsiteAuth.mockResolvedValue(answer);
   api.completeEmailVerification.mockResolvedValue(answer);
-  if (flow === "callback") window.history.replaceState(null, "", "/auth/zitadel/callback?id=i1&token=t1");
+  if (flow === "callback") window.history.replaceState(null, "", "/auth/zitadel/callback?state=s1&id=i1&token=t1");
   renderPage({
     login: "/login", callback: "/auth/zitadel/callback", verify: "/verify-email?user_id=u1&code=123",
   }[flow]!);

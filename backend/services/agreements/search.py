@@ -31,6 +31,7 @@ from backend.services.text_search_plans import (
     is_text_plan_exhausted_error,
     text_plan_cache_key,
     text_query_too_expensive_message,
+    word_frequency,
 )
 from backend.services.snippets import (
     extract_text_from_xml,
@@ -475,7 +476,7 @@ def _agreement_results_for_ids(
 #   one's sections with the phrase REGEXP, stopping at the first hit. Fast exactly
 #   when the phrase is common, a full scan when it is rare.
 #
-# The first request for a filter signature races them under a short budget and
+# The first request for a filter signature gives the plans short turns and then
 # remembers the winner (see text_search_plans.fetch_with_text_plan_race).
 
 
@@ -564,6 +565,16 @@ def _search_agreements_by_text(
         sort_direction=parsed_args["sort_direction"],
     ).execution_options(max_statement_time=TEXT_SEARCH_MAX_STATEMENT_SECONDS)
 
+    def frequency() -> str:
+        return word_frequency(
+            deps.db,
+            section_text_search=section_text_search,
+            text_query=text_query,
+            match_mode=match_mode,
+        )
+
+    count_mode = parsed_args["count_mode"]
+    known_total_only = False
     search_key = build_search_count_cache_key("agreements_search:text", parsed_args)
     offset = (page - 1) * page_size
     if phrase_mode:
@@ -591,7 +602,7 @@ def _search_agreements_by_text(
             sort_by=parsed_args["sort_by"],
             sort_direction=parsed_args["sort_direction"],
         ).execution_options(max_statement_time=TEXT_SEARCH_MAX_STATEMENT_SECONDS)
-        page_rows_raw, _ = fetch_with_text_plan_race(
+        page_rows_raw, served_by = fetch_with_text_plan_race(
             deps.db,
             fulltext_query=fulltext_query,
             date_scan_query=scan_query,
@@ -600,7 +611,9 @@ def _search_agreements_by_text(
             ),
             offset=offset,
             limit=page_size + 1,
+            frequency=frequency if parsed_args["sort_by"] == "year" else None,
         )
+        known_total_only = served_by is scan_query and count_mode == "auto"
     else:
         # all_terms/any_terms have no sort-ordered fallback plan, so a very common term
         # would hold a worker for the full text budget before failing. Give up sooner.
@@ -621,7 +634,6 @@ def _search_agreements_by_text(
         if isinstance(agreement_id, str)
     ]
 
-    count_mode = parsed_args["count_mode"]
     # Counting always uses the FULLTEXT shape (see sections_service._section_id_query:
     # the scan plan has no candidate predicate, so counting it would REGEXP the corpus).
     total_count, approximate, count_method = budgeted_page_total(
@@ -634,6 +646,7 @@ def _search_agreements_by_text(
         page_size=page_size,
         item_count=len(agreement_ids),
         has_next=has_next,
+        known_only=known_total_only,
     )
 
     match_patterns = text_match_patterns(text_query, match_mode)

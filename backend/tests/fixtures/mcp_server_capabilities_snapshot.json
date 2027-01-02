@@ -1385,7 +1385,7 @@
     {
       "tool": "list_agreements",
       "use_when": "Use when filters are already known and you expect to paginate deeply or export exact result sets.",
-      "do_not_use_for": "Do not reuse a cursor after changing sort_by or sort_dir; it is rejected with an agent-visible error instead of silently producing a corrupted page sequence -- restart pagination without a cursor."
+      "do_not_use_for": "Do not reuse a cursor after changing a filter, sort_by, or sort_dir. The call is refused: start again without a cursor."
     },
     {
       "tool": "list_agreements",
@@ -2537,7 +2537,7 @@
               "string",
               "null"
             ],
-            "description": "Literal section-text query that ignores case, accents, and quote style (maximum 256 characters and 24 terms). It searches the body of a section, not its heading. Append `*` only to the end of a word for prefix matching; at most four prefix terms are allowed and each prefix stem must contain at least three characters. Boolean punctuation is treated as a separator.",
+            "description": "Literal section-text query that ignores case, accents, and quote style (maximum 256 characters and 24 terms). It searches the body of a section, not its heading. It matches whole words: `pandemic*` also finds \"pandemics\". Append `*` only to the end of a word; at most four prefix terms are allowed and each prefix stem must contain at least three characters. Boolean punctuation is treated as a separator.",
             "example": "termination fee",
             "maxLength": 256,
             "examples": [
@@ -3537,7 +3537,7 @@
       "selection_hint": "Use when filters are already known and you expect to paginate deeply or export exact result sets.",
       "negative_guidance": [
         "Do not use this tool for free-text exploration; prefer search_agreements when you are still discovering names or years.",
-        "Do not reuse a cursor after changing sort_by or sort_dir; it is rejected with an agent-visible error instead of silently producing a corrupted page sequence -- restart pagination without a cursor.",
+        "Do not reuse a cursor after changing a filter, sort_by, or sort_dir. The call is refused: start again without a cursor.",
         "Do not pull full agreement text through this tool at corpus scale; project fields=[\"agreement_uuid\", \"url\", ...] and fetch bodies from the returned EDGAR url out-of-band."
       ],
       "response_examples": [
@@ -8180,7 +8180,7 @@
           "content": {
             "agreements": 12332,
             "sections": 1210993,
-            "pages": 943587,
+            "pages": 1125912,
             "agreements_with_clause_labels": 4648,
             "agreements_with_tax_clause_labels": 4644
           }

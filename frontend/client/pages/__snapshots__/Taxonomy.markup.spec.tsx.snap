@@ -616,7 +616,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 </svg>
 </div>
 </h3>
-<div data-state="open" id="radix-_r_7_" role="region" aria-labelledby="radix-_r_6_" data-orientation="vertical" class="overflow-hidden text-sm transition-all data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down data-[state=open]:overflow-visible" style="--radix-accordion-content-height: var(--radix-collapsible-content-height); --radix-accordion-content-width: var(--radix-collapsible-content-width); transition-duration: 0s; animation-name: none; --radix-collapsible-content-height: 0px; --radix-collapsible-content-width: 0px;">
+<div data-state="open" id="radix-_r_7_" role="region" aria-labelledby="radix-_r_6_" data-orientation="vertical" class="overflow-hidden text-sm transition-all data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down data-[state=open]:overflow-visible" style="--radix-accordion-content-height: var(--radix-collapsible-content-height); --radix-accordion-content-width: var(--radix-collapsible-content-width); transition-duration: 0s; animation-name: none;">
 <div class="pb-4 pt-0">
 <div class="space-y-2" data-orientation="vertical">
 <div data-state="open" data-orientation="vertical" class="border-b border-border bg-muted/50" id="taxonomy-l2-L2-CAP-STR">
@@ -651,7 +651,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 </svg>
 </div>
 </h4>
-<div data-state="open" id="radix-_r_9_" role="region" aria-labelledby="radix-_r_8_" data-orientation="vertical" class="overflow-hidden text-sm transition-all data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down data-[state=open]:overflow-visible" style="--radix-accordion-content-height: var(--radix-collapsible-content-height); --radix-accordion-content-width: var(--radix-collapsible-content-width); transition-duration: 0s; animation-name: none; --radix-collapsible-content-height: 0px; --radix-collapsible-content-width: 0px;">
+<div data-state="open" id="radix-_r_9_" role="region" aria-labelledby="radix-_r_8_" data-orientation="vertical" class="overflow-hidden text-sm transition-all data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down data-[state=open]:overflow-visible" style="--radix-accordion-content-height: var(--radix-collapsible-content-height); --radix-accordion-content-width: var(--radix-collapsible-content-width); transition-duration: 0s; animation-name: none;">
 <div class="px-4 pb-4 pt-0">
 <ul class="grid grid-cols-1 gap-2 sm:grid-cols-2 min-[1360px]:grid-cols-3">
 <li>
@@ -735,7 +735,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 </svg>
 </div>
 </h4>
-<div data-state="open" id="radix-_r_b_" role="region" aria-labelledby="radix-_r_a_" data-orientation="vertical" class="overflow-hidden text-sm transition-all data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down data-[state=open]:overflow-visible" style="--radix-accordion-content-height: var(--radix-collapsible-content-height); --radix-accordion-content-width: var(--radix-collapsible-content-width); transition-duration: 0s; animation-name: none; --radix-collapsible-content-height: 0px; --radix-collapsible-content-width: 0px;">
+<div data-state="open" id="radix-_r_b_" role="region" aria-labelledby="radix-_r_a_" data-orientation="vertical" class="overflow-hidden text-sm transition-all data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down data-[state=open]:overflow-visible" style="--radix-accordion-content-height: var(--radix-collapsible-content-height); --radix-accordion-content-width: var(--radix-collapsible-content-width); transition-duration: 0s; animation-name: none;">
 <div class="px-4 pb-4 pt-0">
 <ul class="grid grid-cols-1 gap-2 sm:grid-cols-2 min-[1360px]:grid-cols-3">
 <li>

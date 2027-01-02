@@ -110,7 +110,7 @@ export function shortParty(field: string | null | undefined): string {
   return names.length > 1 ? `${name} and others` : name;
 }
 
-export function agreementKind(dealType: string | null): string {
+function agreementKind(dealType: string | null): string {
   return AGREEMENT_KIND[dealType ?? ""] ?? "acquisition agreement";
 }
 

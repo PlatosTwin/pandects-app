@@ -70,6 +70,14 @@ _CLAUSE_CASES = (
     ("indemnification cap", "ma.indemn.cap"),
     ("materiality scrape", "ma.indemn.materiality_scrape"),
     ("reasonable best efforts", "ma.efforts.general"),
+    ("anti-assignment", "ma.assignment"),
+    ("cash on hand", "ma.financing.structure"),
+    ("Rights Agreement", "ma.takeover.rights_plan"),
+    ("cap on indemnification", "ma.indemn.cap"),
+    ("registration rights", "ma.consideration.buyer_securities"),
+    ("registration rights agreement", "ma.consideration.buyer_securities"),
+    ("cap on indemnity", "ma.indemn.cap"),
+    ("indemnity cap", "ma.indemn.cap"),
 )
 _TAX_CASES = (
     ("338(h)(10)", "tax.election.338h10"),
@@ -108,6 +116,10 @@ _PROXY_CONCEPTS = frozenset(
         "336(e)",
         "section 336(e) election",
         "FIRPTA certificate",
+        "anti-assignment",
+        "cash on hand",
+        "registration rights",
+        "registration rights agreement",
     }
 )
 

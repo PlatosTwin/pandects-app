@@ -376,6 +376,8 @@ SELECT contract, action, COUNT(*) FROM agent_review_log
 WHERE run_tag = 'YYYYMMDD' GROUP BY 1, 2;
 ```
 
+A one-off fix outside the review commands goes through `etl.tools.row_fixes`, which writes the same log and can undo a run. Do not make a backup table. See "Changing data by hand" in `etl/README.md`.
+
 ## Many judges at once
 
 Judging is the slow part, and subagents can share it. Give each subagent its own list of uuids from one review folder and the folder's `BRIEF.md`. A subagent only reads `in/` and writes `out/`; it never runs `apply`. One session runs `validate` and `apply` after all of them finish.

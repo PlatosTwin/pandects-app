@@ -1094,6 +1094,96 @@ unreleased:
     text of the agreement, or no saved copy when the source was not saved and the quote was not
     checked.
   tables: [agreements]
+- type: api
+  severity: notable
+  summary: 'GET /v1/agreements and the MCP list_agreements return at most 10 agreements per page with include_xml=true.'
+  details: >
+    A larger page_size is reduced to 10, and page_size in the response shows it. Code that
+    follows next_cursor while has_next is true still gets every agreement. Without include_xml
+    the limit is still 100.
+  migration: 'Follow next_cursor until has_next is false. Do not assume 100 results per page.'
+- type: api
+  severity: notable
+  summary: 'All API keys of one account now share one request limit.'
+  details: >
+    Each key used to have its own limit. The limits per minute are unchanged. An account can hold
+    25 active keys and make 50 a day. Without a key,
+    addresses in the same IPv6 /64 network share one limit. An ID filter longer than 128
+    characters is now an error.
+- type: mcp
+  severity: notable
+  summary: 'MCP requests have a limit per account, and very large arguments are refused.'
+  details: >
+    An account can send about 300 requests per minute. Above that, the answer is HTTP 429 with
+    a Retry-After header. A list argument takes up to 500 values. focus_terms and
+    snippet_focus_terms take up to 20 terms of 200 characters each, and the concept of
+    suggest_clause_families takes up to 300 characters.
+- type: api
+  severity: minor
+  summary: 'After several slow searches, a caller runs one at a time, with a shorter time limit.'
+  details: >
+    After several slow searches in five minutes, the same account or address can run one keyword
+    search at a time. Another one at the same time gets a 503 with Retry-After, and a search stops
+    after about 5 seconds with the usual advice to narrow it. A search for sections or tax
+    clauses in the order of target or acquirer follows the same rules. Without keywords, a page
+    that takes more than 20 seconds now gets a 422 that says how to get a faster one. Before, it
+    got a 503 after 55 seconds. The MCP search tools follow the same rules. A malformed cursor now
+    always gets a 400.
+- type: mcp
+  severity: minor
+  summary: 'MCP texts say how text_query matches words and how to count agreements with a tax clause.'
+  details: >
+    The description of text_query in search_sections says that it matches whole words, and that
+    pandemic* also finds "pandemics". A note in search_tax_clauses says how to find how common a tax
+    clause is. The searches work as before.
+- type: api
+  severity: notable
+  summary: 'The tax clauses of one agreement come in document order.'
+  details: >
+    GET /v1/agreements/{agreement_uuid}/tax-clauses and the MCP get_agreement_tax_clauses sorted the
+    sections by their ID, so a client read them out of order. They now follow the document, as the
+    section outline does. The clauses themselves are unchanged.
+- type: mcp
+  severity: minor
+  summary: 'list_agreements refuses a cursor with other filters, and a reversed range is named.'
+  details: >
+    A list_agreements cursor worked with other filters than those of its first page and then skipped
+    agreements. The call is now refused and says what to do. A cursor from before this change is
+    refused too: start again without it.
+
+    When year_min is later than year_max, or filed_after is not earlier than filed_before, the MCP
+    searches still return nothing, and a note now says why.
+- type: mcp
+  severity: minor
+  summary: 'MCP answers name a law firm filter that matches no agreement.'
+  details: >
+    A search filtered by a firm that the catalog does not list returned nothing without a reason if an
+    old row of the firm still existed. The note about unknown filter values now covers it. For a query
+    such as "LLP", get_counsel_catalog now says that a legal form is not the name of a law firm.
+- type: mcp
+  severity: minor
+  summary: 'MCP tools for one record return its stored ID, and suggest_clause_families knows more names.'
+  details: >
+    list_agreement_sections, get_agreement_tax_clauses, get_section_tax_clauses, and
+    get_section_snippet returned an ID as the caller typed it. They now return it in lowercase, as it
+    is stored.
+
+    "anti-assignment", "registration rights", "cap on indemnity", "rights agreement", and "cash on
+    hand" now rank the right clause family first.
+- type: api
+  severity: notable
+  summary: 'First-time keyword searches are faster, and searches for common words no longer get an automatic total.'
+  details: >
+    This applies to GET /v1/sections, GET /v1/search/agreements and the MCP tool
+    search_sections with text_query and the default count_mode=auto. If the words are
+    common, or if the search finds the page quickly by filing date, total_count is a
+    lower bound (filtered_lower_bound), where some of these searches used to wait for an
+    exact total. Rare words still get an exact total on most searches. Use
+    count_mode=exact to request a count. Searches no longer return the upper bound
+    fulltext_candidate_count. The results and their order are unchanged.
+
+    A search for common words with text_match_mode=all_terms or any_terms on
+    /v1/sections, sorted by year, can now return results where it used to time out with a 422.
 - type: mcp
   severity: minor
   summary: "submit_feedback is now user-initiated: the server asks the agent to send feedback only when the user asks or agrees; the tool's inputs and outputs are unchanged."

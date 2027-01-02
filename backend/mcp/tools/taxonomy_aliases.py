@@ -77,7 +77,7 @@ TAXONOMY_ALIASES: dict[str, tuple[str, ...]] = {
     "ma.approval.force_the_vote": ("force the vote",),
     "ma.approval.voting_agreements": ("voting agreement", "support agreement"),
     "ma.takeover.statutes": ("anti-takeover statutes",),
-    "ma.takeover.rights_plan": ("poison pill", "shareholder rights plan"),
+    "ma.takeover.rights_plan": ("poison pill", "shareholder rights plan", "rights agreement"),
     # Efforts and approvals
     "ma.efforts.general": ("efforts covenant",),
     "ma.regulatory.antitrust_filings": ("antitrust approval",),
@@ -131,7 +131,7 @@ TAXONOMY_ALIASES: dict[str, tuple[str, ...]] = {
     # Indemnification
     "ma.indemn.obligation": ("indemnification", "indemnity"),
     "ma.indemn.survival": ("survival", "survival period"),
-    "ma.indemn.cap": ("cap", "liability cap"),
+    "ma.indemn.cap": ("cap", "liability cap", "indemnity cap", "cap on indemnity", "cap on indemnification"),
     "ma.indemn.basket": ("basket",),
     "ma.indemn.escrow": ("escrow", "indemnity escrow", "indemnification escrow", "escrow fund"),
     "ma.indemn.rwi": (
@@ -215,6 +215,8 @@ NARROWER_ALIASES: dict[str, tuple[str, ...]] = {
     "ma.spac.trust_account": ("trust account waiver",),
     "ma.consideration.exchange_ratio": ("collar", "fixed exchange ratio", "floating exchange ratio"),
     "ma.consideration.earnout": ("milestone payments",),
+    "ma.consideration.buyer_securities": ("registration rights",),
+    "ma.financing.structure": ("cash on hand",),
     "ma.consideration.rollover": ("management rollover",),
     "ma.equity.awards": ("stock options", "restricted stock units", "rsu"),
     "ma.exchange.procedures": ("exchange agent", "letter of transmittal"),
@@ -237,6 +239,7 @@ NARROWER_ALIASES: dict[str, tuple[str, ...]] = {
     "ma.termination.willful_breach_liability": ("willful breach", "benefit of the bargain"),
     "ma.indemn.basket": ("tipping basket",),
     "ma.indemn.sandbagging": ("pro-sandbagging", "anti-sandbagging"),
+    "ma.assignment": ("anti-assignment",),
     "ma.damages_waiver": ("consequential damages", "punitive damages", "lost profits"),
     "ma.def.fraud": ("fraud exception", "fraud carveout", "fraud carve-out"),
     "tax.election.338h10": (

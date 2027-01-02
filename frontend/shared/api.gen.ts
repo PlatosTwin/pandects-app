@@ -679,6 +679,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/logout/everywhere": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke every session and disconnect every MCP app
+         * @description API keys keep working.
+         */
+        post: operations["postAuthLogoutEverywhere"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/login/password": {
         parameters: {
             query?: never;
@@ -2798,7 +2818,7 @@ export interface operations {
                 cursor?: string | null;
                 /** @description Maximum number of agreements to return. */
                 page_size?: number;
-                /** @description When true, include full agreement XML for each result. */
+                /** @description When true, include full agreement XML for each result, with at most 10 results per page. */
                 include_xml?: boolean;
                 /** @description Filing year. Repeat the query key for multiple values, such as `year=2022&year=2023`. */
                 year?: number[];
@@ -3756,6 +3776,27 @@ export interface operations {
         };
     };
     postAuthLogout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthStatusResponse"];
+                };
+            };
+            default: components["responses"]["DEFAULT_ERROR"];
+        };
+    };
+    postAuthLogoutEverywhere: {
         parameters: {
             query?: never;
             header?: never;

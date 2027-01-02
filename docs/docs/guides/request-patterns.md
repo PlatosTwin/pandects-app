@@ -120,8 +120,8 @@ Keep the filters, sort order, and page size fixed. While `has_next` is true, pas
 
 `total_count` counts agreements on `/v1/search/agreements`, sections on `/v1/sections`, and clauses on `/v1/tax-clauses`. These searches require the agreement's latest XML to be verified. Even with `count_mode=exact`, check `total_count_is_approximate`. If it is true, `count_metadata.method` tells you what the total is.
 
-- `filtered_lower_bound` is a minimum. The count did not finish in time.
-- `fulltext_candidate_count` is a maximum. For a common phrase, `/v1/sections` counts the sections that contain the indexed words of the phrase in any order. This number can be far above the number of matches. Send `count_mode=exact` to count the phrase itself. That count can time out for a very common phrase.
+- `filtered_lower_bound` is a minimum. The count did not finish in time. With the default `count_mode=auto`, a keyword search also returns it without a count if its words are common, or if the search finds the page quickly by filing date. Send `count_mode=exact` to request a count.
+- `fulltext_candidate_count` is a maximum. It counts the sections that contain the indexed words of a phrase in any order. Searches no longer return it, but older saved responses can contain it.
 - `table_estimate` is an estimate from the database.
 
 For a [list of agreements](../pandects/list-agreements.api.mdx) without a clause or text search, use `/v1/agreements`. Pass `next_cursor` as `cursor` while `has_next` is true. This endpoint accepts up to 100 rows per page. Use `/v1/search/agreements` for `standard_id` or `text_query`.

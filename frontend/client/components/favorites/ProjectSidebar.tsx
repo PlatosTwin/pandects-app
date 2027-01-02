@@ -242,7 +242,7 @@ export function ProjectSidebar({
                           void handleSave();
                         }
                       }}
-                      className="h-11 text-sm sm:h-8"
+                      className="h-11 sm:h-8"
                       autoFocus
                     />
                     <div className="flex flex-wrap gap-1.5">
@@ -330,7 +330,7 @@ export function ProjectSidebar({
                 }
               }}
               placeholder="Project name"
-              className="h-11 text-sm sm:h-8"
+              className="h-11 sm:h-8"
             />
             <div className="flex flex-wrap gap-1.5 sm:justify-between sm:gap-0">
               <ColorPicker value={newColor} onChange={setNewColor} />

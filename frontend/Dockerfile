@@ -34,8 +34,9 @@ COPY bulk/changelog/changelog.yml /app/bulk/changelog/changelog.yml
 RUN npm run build
 
 
-# Final stage for app image
-FROM nginx
+# Final stage for app image. A fixed version, so that a deploy never brings a
+# new nginx by itself. Dependabot proposes the next one.
+FROM nginx:1.31.11
 
 # clear out nginx’s html folder
 RUN rm -rf /usr/share/nginx/html/*

@@ -1,6 +1,6 @@
 # Pandects Privacy Policy
 
-Effective date: **December 30, 2026**
+Effective date: **January 3, 2027**
 
 **In short**
 - We use cookies and similar storage for authentication, security, analytics, and certain site preferences.
@@ -55,6 +55,7 @@ When you use the Service, we and our service providers may collect:
 - **Access and server logs:** IP address, request timestamps, requested URLs, HTTP status codes, user agent strings, and referrer information, used to operate, secure, debug, and audit the Service. Error logs can also include details of a failed request, such as search terms or an email address.
 - **Analytics data:** usage and interaction data collected via Google Analytics, including pageviews, outbound link clicks, time-on-page events, and similar usage metrics. Page addresses can include your search terms and filters. Cloudflare also measures page visits and loading performance with a script on the site.
 - **Page-view records:** our own record of the pages you view. It includes the page address, which can include your search terms and filters, the time, the page that referred you to the site, a country or server-region code, and your account if you are signed in.
+- **Email link clicks:** when you click a link in an email from us, it can pass through Resend, our email provider, before it opens. Resend records the email, the link, the time, your IP address, and your browser details, and we can see these records.
 - **Sign-up source:** if you arrive from another site or a campaign link, a cookie stores the referring page, the campaign details in the link, and the first page you visited. If you then create an account, we may save this information with your account.
 - **Signed-in usage data:** hourly counts of the requests your account makes through the site, with the type of request, the result, response times, and data sizes.
 - **Client-side error telemetry:** limited browser-side error data, such as JavaScript error messages and file or line references, sent through Google Analytics.
@@ -84,10 +85,11 @@ We currently use third-party providers such as:
 - **Google Analytics:** for analytics and limited client-side error telemetry.
 - **Zitadel:** our identity provider, for account sign-in, passwords, and email verification.
 - **Google:** for Google sign-in, through Zitadel. Our documentation site, docs.pandects.org, also loads a font from Google.
+- **Have I Been Pwned:** to check whether a new password appears in a known data leak. We send only the first five characters of a hash of the password. We do not send the password, your email address, or your IP address.
 - **Cloudflare Turnstile:** for abuse prevention and captcha verification when enabled.
 - **Cloudflare:** to deliver the site, detect bots, measure site traffic, and store bulk downloads.
 - **Airtable:** for our feedback form.
-- **Resend:** to send account emails, and to send sign-up notices and issue reports to us.
+- **Resend:** to send account emails and record clicks on links in them, and to send sign-up notices and issue reports to us.
 - **Hosting and infrastructure providers, including Fly.io:** to host, secure, and operate the site, APIs, and related data services.
 
 These providers may process information according to their own terms and privacy policies, in addition to processing information on our behalf in connection with the Service.

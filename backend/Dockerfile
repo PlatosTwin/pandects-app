@@ -31,6 +31,12 @@ RUN npm ci --omit=dev --prefix /code/emails
 COPY backend /code/backend
 COPY emails /code/emails
 
+# The app user cannot write here, so compile now and not at each start.
+RUN python3 -m compileall -q /code/backend
+# If someone breaks into the app, they are not root in the container.
+RUN useradd --create-home app
+USER app
+
 EXPOSE 8080
 
 CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "2", "--threads", "4", "--timeout", "60", "backend.app:app"]

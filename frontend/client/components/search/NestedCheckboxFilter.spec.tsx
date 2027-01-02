@@ -77,6 +77,25 @@ it("announces the number of matches while a person types", () => {
   expect(status.textContent).toBe("");
 });
 
+it("ignores punctuation, dashes, and spaces between words", () => {
+  const words = [
+    ["go shop", "Go-Shop / Window-Shop"], ["no shop", "No-Shop"], ["non solicitation", "Non-Solicitation of Employees"],
+    ["third party beneficiaries", "No Third-Party Beneficiaries"], ["top up", "Top-Up Option"], ["carve out", "MAE Carveouts"],
+    ["attorneys’ fees", "Attorneys' Fees"], ["338(h)(10)", "Section 338(h)(10) Election"], ["338h10", "Section 338(h)(10) Election"],
+    ["gross up", "Gross-Up"], ["tax free reorganization", "Tax-Free Reorganization"], ["pre closing taxes", "Pre-Closing Taxes"],
+    ["pass through", "Pass-Through Entities"], ["solicit", "Non-Solicitation of Employees"],
+  ];
+  const labels = [...new Set(words.map(([, label]) => label)), "Stop upon Notice", "Employee Stock Purchase"];
+  renderTree({ data: Object.fromEntries(labels.map((label, i) => [label, { id: `ma.e${i}` }])) });
+  const shown = (query: string) => {
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: query } });
+    return within(screen.queryByRole("list") ?? document.createElement("ul")).queryAllByRole("button").map((row) => row.textContent);
+  };
+  for (const [query, label] of words) expect([query, shown(query)]).toEqual([query, [label]]);
+  expect(shown("mae")).toEqual(["MAE Carveouts"]);
+  expect(shown("()")).toEqual([]);
+});
+
 it("reports no matches only once the list is loaded", () => {
   const props = { selectedValues: [], onToggle: vi.fn(), label: "Clause type", noun: "clause types", placeholder: "Choose clause types" };
   const picker = (loaded: boolean) => createElement(NestedCheckboxFilter, { ...props, data: loaded ? TREE : {}, isLoading: !loaded });

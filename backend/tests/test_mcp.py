@@ -2364,6 +2364,36 @@ class McpTests(McpFixtureCase):
         self.assertEqual(empty["counsel"], [])
         self.assertIn("one distinctive word", empty["interpretation"]["notes"][0])
 
+    def test_a_legal_form_alone_is_no_firm_name(self):
+        for query in ("LLP", "L.L.P.", "llc"):
+            with self.subTest(query=query):
+                body = self._call_tool("get_counsel_catalog", {"query": query}).get_json()["result"]["structuredContent"]
+                self.assertEqual(body["counsel"], [])
+                self.assertIn("is a legal form, not the name of a law firm", body["interpretation"]["notes"][0])
+        # "PC" is also in the name of a firm, which stays in the answer.
+        def set_name(name: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text("UPDATE counsel SET canonical_name = :name WHERE counsel_id = 2"), {"name": name})
+
+        self.addCleanup(set_name, "Skadden, Arps, Slate, Meagher & Flom LLP")
+        set_name("Upcott Partners")
+        body = self._call_tool("get_counsel_catalog", {"query": "PC"}).get_json()["result"]["structuredContent"]
+        self.assertEqual([row["canonical_name"] for row in body["counsel"]], ["Upcott Partners"])
+        self.assertIn("only have these letters", body["interpretation"]["notes"][0])
+
+    def test_a_search_names_a_firm_that_no_served_agreement_has(self):
+        def run(statement: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text(statement))
+
+        self.addCleanup(run, "DELETE FROM counsel WHERE counsel_id = 950")
+        run("INSERT INTO counsel (counsel_id, canonical_name, canonical_name_normalized) VALUES (950, 'Old Firm', 'old firm')")
+        scope = "agreements:search sections:search agreements:read"
+        for tool in ("search_agreements", "list_agreements", "search_sections", "search_tax_clauses"):
+            with self.subTest(tool=tool):
+                payload = self._call_tool(tool, {"target_counsel": ["Old Firm"]}, scope=scope).get_json()["result"]["structuredContent"]
+                self.assertIn('Unknown target_counsel value, so it matches nothing: "Old Firm"', " ".join(payload["interpretation"]["notes"]))
+
     def test_counsel_query_is_a_literal_substring(self):
         for query in ("%", "_"):
             with self.subTest(query=query):
@@ -4414,6 +4444,84 @@ class McpTests(McpFixtureCase):
                 self.assertIn("year", json.dumps(error["data"]))
                 self.assertIn("result", self._call_tool(name, {}).get_json())
 
+    def test_texts_say_that_text_query_matches_whole_words_and_how_to_count_a_tax_clause(self):
+        from backend.mcp.tools import tool_definitions
+
+        tool = next(tool for tool in tool_definitions() if tool["name"] == "search_sections")
+        argument = tool["inputSchema"]["properties"]["text_query"]["description"]
+        for description in (tool["description"], argument):
+            self.assertIn("hole words", description)
+            self.assertIn("pandemic*", description)
+
+        def notes(tool: str, arguments: dict[str, object]) -> str:
+            payload = self._call_tool(tool, arguments).get_json()["result"]["structuredContent"]
+            return " ".join(payload["interpretation"]["notes"])
+
+        self.assertIn("count the different agreement_uuid values", notes("search_tax_clauses", {"tax_standard_id": ["1.1"]}))
+        self.assertNotIn("count the different agreement_uuid values", notes("search_sections", {"standard_id": ["2.1"]}))
+
+    def test_agreement_tax_clauses_follow_the_document(self):
+        early, late = "00000000-0000-0000-0000-000000000003", "00000000-0000-0000-0000-000000000001"
+
+        def write(*statements: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                for statement in statements:
+                    conn.execute(text(statement))
+
+        self.addCleanup(
+            write,
+            "DELETE FROM clauses WHERE clause_uuid = 'clause-early'",
+            "UPDATE sections SET article_order = NULL, section_order = NULL WHERE agreement_uuid = 'a1'",
+        )
+        write(
+            "INSERT INTO clauses (clause_uuid, agreement_uuid, section_uuid, xml_version, module, clause_order, "
+            "anchor_label, start_char, end_char, clause_text, source_method, context_type) VALUES "
+            f"('clause-early', 'a1', '{early}', 1, 'tax', 1, '(a)', 0, 5, 'Taxes', 'enumerated_split', 'operative')",
+            f"UPDATE sections SET article_order = 2, section_order = 1 WHERE section_uuid = '{early}'",
+            f"UPDATE sections SET article_order = 2, section_order = 2 WHERE section_uuid = '{late}'",
+        )
+        expected = ["clause-early", "clause-a1-1", "clause-a1-2"]
+        rest = self.client.get("/v1/agreements/a1/tax-clauses").get_json()
+        self.assertEqual([row["clause_uuid"] for row in rest["clauses"]], expected)
+        pages = [
+            self._call_tool("get_agreement_tax_clauses", {"agreement_uuid": "a1", "page_size": 1, "page": page})
+            .get_json()["result"]["structuredContent"]["clauses"][0]["clause_uuid"]
+            for page in (1, 2, 3)
+        ]
+        self.assertEqual(pages, expected)
+
+    def test_a_range_that_ends_before_it_starts_is_named(self):
+        years: dict[str, object] = {"year_min": 2022, "year_max": 2020}
+        dates: dict[str, object] = {"filed_after": "2021-01-01", "filed_before": "2021-01-01"}
+        for tool in ("search_agreements", "list_agreements", "search_sections"):
+            for arguments, wanted in ((years, "year_min 2022 is later"), (dates, "filed_after 2021-01-01 is not earlier")):
+                with self.subTest(tool=tool, wanted=wanted):
+                    payload = self._call_tool(tool, arguments).get_json()["result"]["structuredContent"]
+                    self.assertEqual(payload["results"], [])
+                    self.assertIn(wanted, " ".join(payload["interpretation"]["notes"]))
+        trends = self._call_tool("get_agreement_trends", years).get_json()["result"]["structuredContent"]
+        self.assertIn("year_min 2022 is later", trends["year_filter"]["note"])
+        good = self._call_tool("search_agreements", {"year_min": 2020, "year_max": 2020}).get_json()
+        self.assertNotIn("No year matches", json.dumps(good))
+
+    def test_list_agreements_cursor_refuses_other_filters(self):
+        def page(arguments: dict[str, object]) -> dict[str, Any]:
+            return self._call_tool("list_agreements", {"page_size": 1, **arguments}).get_json()
+
+        filters: dict[str, object] = {"year": [2020, 2021], "year_min": 2019}
+        cursor = page(filters)["result"]["structuredContent"]["next_cursor"]
+        self.assertIsNotNone(cursor)
+        for changed in ({}, {"year": [2020, 2021]}, {**filters, "deal_type": ["merger"]}, {**filters, "year_min": 2020}):
+            with self.subTest(changed=changed):
+                error = page({**changed, "cursor": cursor})["error"]
+                self.assertEqual(error["code"], -32602)
+                self.assertIn("other filters", error["message"])
+        # The order of a list, the page size, and the shown fields can change.
+        again: dict[str, object] = {"year": [2021, 2020], "year_min": 2019, "page_size": 5, "fields": ["target"], "cursor": cursor}
+        self.assertEqual(
+            [row["agreement_uuid"] for row in page(again)["result"]["structuredContent"]["results"]], ["a2"]
+        )
+
     def test_unknown_ids_are_named(self):
         section = "00000000-0000-0000-0000-000000000001"
         for tool in ("search_agreements", "list_agreements", "search_sections", "search_tax_clauses"):
@@ -5103,6 +5211,18 @@ class McpTests(McpFixtureCase):
                 else:
                     self.assertEqual(result["returned_agreement_count"], 2)
                     self.assertEqual(result["total_section_count"], 5)
+
+        for tool, field, value in (
+            ("list_agreement_sections", "agreement_uuid", agreement),
+            ("get_agreement_tax_clauses", "agreement_uuid", agreement),
+            ("get_section_tax_clauses", "section_uuid", short_id),
+            ("get_section_snippet", "section_uuid", long_id),
+        ):
+            with self.subTest(tool=tool):
+                body = self._call_tool(
+                    tool, {field: value.upper()}, scope="agreements:search sections:search agreements:read"
+                ).get_json()
+                self.assertEqual(body["result"]["structuredContent"][field], value)
 
     def test_list_filter_options_rejects_unknown_fields(self):
         res = self._call_tool("list_filter_options", {"fields": ["nope"]})

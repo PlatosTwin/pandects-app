@@ -10,6 +10,7 @@ from urllib.request import Request
 from flask import abort, current_app
 from werkzeug.exceptions import HTTPException
 
+from backend.auth.provider_calls import PROVIDER_TIMEOUT_SECONDS, provider_call
 from backend.core.errors import REMOTE_ERROR_ID_ATTR
 from backend.core.runtime_utils import http_error_body, urlopen_read_bytes as _urlopen_read_bytes
 
@@ -51,7 +52,8 @@ def oauth_fetch_json(
     request_method = method or ("POST" if body is not None else "GET")
     req = Request(url, data=body, headers=request_headers, method=request_method)
     try:
-        raw = _urlopen_read_bytes(req, timeout=15).decode("utf-8")
+        with provider_call():
+            raw = _urlopen_read_bytes(req, timeout=PROVIDER_TIMEOUT_SECONDS).decode("utf-8")
     except HTTPError as e:
         raw = http_error_body(e)
         current_app.logger.warning(

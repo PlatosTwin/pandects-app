@@ -18,6 +18,9 @@ from sqlalchemy.exc import SQLAlchemyError
 
 __all__ = [
     "LATENCY_BUCKET_BOUNDS_MS",
+    "MAX_HELD_EVENTS",
+    "UNMATCHED_ROUTE",
+    "_api_method",
     "_api_route_template",
     "_ip_hash",
     "request_country",
@@ -36,17 +39,28 @@ __all__ = [
 
 # Canonical latency histogram bounds for every usage rollup (api_key, web
 # session, MCP tools) so the dashboard can render one bucket legend.
+# What a buffer holds while the database does not answer. It drops the rest.
+MAX_HELD_EVENTS = 5_000
+
 LATENCY_BUCKET_BOUNDS_MS = (25, 50, 100, 250, 500, 1000, 2000, 5000, 10000)
 
 
-def _api_route_template() -> str | None:
+# The route of a request that matches none. Its path is any text that the caller
+# likes, and each path would add a row to the usage tables.
+UNMATCHED_ROUTE = "(unmatched)"
+_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
+# The largest number that the byte columns of api_request_events hold.
+_MAX_BYTES = 2**31 - 1
+
+
+def _api_route_template() -> str:
     rule = request.url_rule
-    if rule is not None and rule.rule:
-        return rule.rule
-    path = request.path
-    if path:
-        return path
-    return None
+    return rule.rule if rule is not None and rule.rule else UNMATCHED_ROUTE
+
+
+def _api_method() -> str:
+    """The method, or OTHER, because a client can send any word as one."""
+    return request.method if request.method in _METHODS else "OTHER"
 
 
 def _ip_hash(value: str | None) -> str | None:
@@ -82,6 +96,10 @@ def request_country() -> str | None:
 
 
 def _usage_event_sample_rate(status_code: int, *, sample_rate_2xx: float, sample_rate_3xx: float) -> float:
+    if status_code == 429:
+        # A caller over its limit can send any number of these. The hourly and
+        # daily counts hold them, without a row for each.
+        return 0.0
     if status_code >= 400:
         return 1.0
     if 300 <= status_code <= 399:
@@ -149,9 +167,6 @@ def build_usage_event(
     if request.path.startswith("/v1/auth/"):
         return None
 
-    route = _api_route_template()
-    if route is None:
-        return None
     now = _utc_now_naive()
     status_code = int(response.status_code)
     status_class = status_code // 100
@@ -159,8 +174,8 @@ def build_usage_event(
     start = getattr(g, "request_start", None)
     if isinstance(start, (int, float)):
         elapsed_ms = max(0, int((time.perf_counter() - start) * 1000))
-    req_bytes_int = int(request.content_length or 0)
-    resp_bytes_int = int(response.content_length or 0)
+    req_bytes_int = min(int(request.content_length or 0), _MAX_BYTES)
+    resp_bytes_int = min(int(response.content_length or 0), _MAX_BYTES)
     ip_hash = _ip_hash(request_ip_address())
     sample_rate = _usage_event_sample_rate(
         status_code, sample_rate_2xx=sample_rate_2xx, sample_rate_3xx=sample_rate_3xx
@@ -173,8 +188,8 @@ def build_usage_event(
         occurred_at=now,
         day=now.date(),
         hour=now.replace(minute=0, second=0, microsecond=0),
-        route=route,
-        method=request.method,
+        route=_api_route_template(),
+        method=_api_method(),
         status_code=status_code,
         status_class=status_class,
         latency_ms=elapsed_ms,

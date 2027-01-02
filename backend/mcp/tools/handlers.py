@@ -80,6 +80,8 @@ from backend.mcp.tools.shared import (
     _ranked_taxonomy_matches,
     _taxonomy_coverage,
     company_query_note,
+    cursor_filters_digest,
+    empty_range_notes,
     replaced_taxonomy_id_note,
     unrecognized_standard_ids_note,
 )
@@ -290,7 +292,7 @@ def _filter_value_notes(deps: AgreementsDeps, parsed_args: dict[str, object]) ->
     }
     unknown = unknown_filter_values(deps, values_by_field)
 
-    notes: list[str] = []
+    notes = empty_range_notes(parsed_args)
     for field, missing in unknown.items():
         names = ", ".join(json.dumps(value, ensure_ascii=False) for value in missing)
         if field in COUNSEL_FILTER_FIELDS:
@@ -366,11 +368,12 @@ def _list_agreements(
     # XML has its own opt-in and scope check. Only metadata goes in fields.
     if include_xml and requested_fields:
         requested_fields = [*requested_fields, "xml"]
+    filters = cursor_filters_digest(parsed_args_raw)
     cursor_position = _decode_list_agreements_cursor(
-        cast(str | None, parsed_args["cursor"]), sort_by=sort_by, sort_dir=sort_dir
+        cast(str | None, parsed_args["cursor"]), sort_by=sort_by, sort_dir=sort_dir, filters=filters
     )
 
-    page_size = _normalized_page_size(parsed_args["page_size"])
+    page_size = _normalized_page_size(parsed_args["page_size"], include_xml=include_xml)
     agreements = deps.Agreements
     year_expr = agreement_year_expr().label("year")
     q = served_agreements_query(deps, *agreement_metadata_columns(deps), _section_count_column(deps))
@@ -446,6 +449,7 @@ def _list_agreements(
         next_cursor = _encode_list_agreements_cursor(
             sort_by=sort_by,
             sort_dir=sort_dir,
+            filters=filters,
             last_sort_value=last_row.get(sort_by),
             last_agreement_uuid=last_agreement_uuid,
         )
@@ -895,7 +899,7 @@ def _get_section_snippet(
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
     parsed_args = _validate_payload(McpSectionSnippetArgsSchema(), payload)
-    section_uuid = cast(str, parsed_args["section_uuid"]).strip()
+    section_uuid = cast(str, parsed_args["section_uuid"]).strip().lower()
     if not SECTION_ID_RE.match(section_uuid):
         _abort_invalid_argument("Invalid section_uuid.")
     row = (
@@ -1216,7 +1220,7 @@ def _list_agreement_sections(
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
     parsed_args = _validate_payload(McpListAgreementSectionsArgsSchema(), payload)
-    agreement_uuid = cast(str, parsed_args["agreement_uuid"]).strip()
+    agreement_uuid = _agreement_key(cast(str, parsed_args["agreement_uuid"]).strip())
     if agreement_uuid == "":
         _abort_invalid_argument("Invalid agreement_uuid.")
 
@@ -1576,7 +1580,7 @@ def _get_agreement_tax_clauses(
 ) -> McpToolResult:
     _require_scope(principal, "agreements:read")
     parsed_args = _validate_payload(McpAgreementTaxClausesArgsSchema(), payload)
-    agreement_uuid = cast(str, parsed_args["agreement_uuid"]).strip()
+    agreement_uuid = _agreement_key(cast(str, parsed_args["agreement_uuid"]).strip())
     if agreement_uuid == "":
         _abort_invalid_argument("Invalid agreement_uuid.")
     return _tax_clause_page(deps, parsed_args, agreement_uuid=agreement_uuid)
@@ -1590,7 +1594,7 @@ def _get_section_tax_clauses(
 ) -> McpToolResult:
     _require_scope(principal, "agreements:read")
     parsed_args = _validate_payload(McpSectionTaxClausesArgsSchema(), payload)
-    section_uuid = cast(str, parsed_args["section_uuid"]).strip()
+    section_uuid = cast(str, parsed_args["section_uuid"]).strip().lower()
     if not SECTION_ID_RE.match(section_uuid):
         _abort_invalid_argument("Invalid section_uuid.")
     return _tax_clause_page(deps, parsed_args, section_uuid=section_uuid)

@@ -98,7 +98,27 @@
         ]
       },
       {
-        "version": "2026-12-30",
+        "version": "2027-01-01",
+        "file": "archive/privacy-policy-2027-01-01.md",
+        "summary": [
+          {
+            "topic": "Password check",
+            "text": "When you choose a new password, we ask Have I Been Pwned whether it is in a known data leak. We send only the first five characters of a hash of it, never the password."
+          }
+        ]
+      },
+      {
+        "version": "2027-01-02",
+        "file": "archive/privacy-policy-2027-01-02.md",
+        "summary": [
+          {
+            "topic": "Email link clicks",
+            "text": "When you click a link in an email from us, our email provider, Resend, can record the click, with the time, your IP address, and your browser details."
+          }
+        ]
+      },
+      {
+        "version": "2027-01-03",
         "file": "privacy-policy.md",
         "summary": [
           {

@@ -14,6 +14,7 @@ from backend.core.caching import clear_all_ttl_caches
 from backend.core.pagination import MAX_PAGING_VALUE
 from backend.schemas.public_api import AgreementResponseSchema
 from backend.services.redaction import MAX_NEIGHBOR_SECTIONS
+from backend.services.search_counts import search_count_store
 
 from backend.tests.support.main_dataset import MainRoutesTestCase
 from backend.tests.support.assertions import assert_error
@@ -1814,6 +1815,23 @@ class AgreementRoutesTests(MainRoutesTestCase):
             self.assertTrue(body["has_next"])
         finally:
             self._clear_text_search_rows()
+
+    def test_a_page_in_date_order_gets_no_automatic_count(self):
+        self._seed_text_search_rows()
+        self.addCleanup(self._clear_text_search_rows)
+        client = self.app.test_client()
+        for endpoint in ("search/agreements", "sections"):
+            path = f"/v1/{endpoint}?text_query=termination+fee&page_size=1"
+            with self.subTest(endpoint=endpoint), self._sqlite_text_search():
+                search_count_store.clear()
+                body = client.get(path).get_json()
+                exact = client.get(f"{path}&count_mode=exact").get_json()
+                self.assertEqual(body["results"], exact["results"])
+                self.assertTrue(body["has_next"])
+                self.assertEqual(body["count_metadata"]["method"], "filtered_lower_bound")
+                self.assertEqual(exact["count_metadata"]["method"], "query_count")
+                # Two match, so the bound after a page of one is the total too.
+                self.assertEqual((body["total_count"], exact["total_count"]), (2, 2))
 
     def test_past_end_text_search_does_not_claim_the_offset_as_a_lower_bound(self):
         self._seed_text_search_rows()

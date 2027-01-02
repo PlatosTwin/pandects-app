@@ -24,21 +24,26 @@ from backend.models.main_db import Agreements, LatestSectionsSearch, SectionText
 from backend.services.search_counts import build_search_count_cache_key, remember_exact_count, search_count_store
 from backend.services.sections_service import run_sections
 from backend.services.text_search_plans import (
+    FEW_CANDIDATES,
+    MANY_CANDIDATES,
+    TOO_MANY_CANDIDATES,
+    _CANDIDATE_COUNT_SECONDS,
+    _CANDIDATE_LIMIT,
+    word_frequency,
     SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE,
     TEXT_PLAN_DATE_SCAN,
     TEXT_PLAN_FULLTEXT,
     _TEXT_PLAN_CACHE_MAX_KEYS,
     _TEXT_PLAN_COLD_RETRY_SECONDS,
-    _TEXT_PLAN_SHORT_ATTEMPT_SECONDS,
     _remember_text_plan,
     _text_plan_cache,
     _remembered_text_plan,
     apply_section_text_join,
     budgeted_exact_count,
-    fetch_with_text_plan_race,
     is_fts_result_cache_error,
     is_text_plan_exhausted_error,
     build_section_text_match_expression,
+    PAGE_TOO_SLOW_MESSAGE,
     is_statement_timeout_error,
     reset_text_plan_cache,
     text_plan_cache_key,
@@ -73,9 +78,11 @@ def _query_mock() -> MagicMock:
 
 def _chained_query() -> MagicMock:
     query = _query_mock()
-    for method in ("execution_options", "join", "filter", "order_by", "offset", "limit", "with_entities", "add_columns"):
+    for method in ("execution_options", "join", "filter", "order_by", "offset", "limit", "with_entities", "add_columns", "select_from"):
         getattr(query, method).return_value = query
     query.all.return_value = []
+    # The count of candidates up to a limit. Most tests are about common words.
+    query.scalar.return_value = _CANDIDATE_LIMIT + 1
     return query
 
 
@@ -848,8 +855,8 @@ class StatementTimeoutTests(unittest.TestCase):
 
     def test_main_db_engine_gets_a_session_statement_ceiling_on_mysql_only(self) -> None:
         for uri, expected in (
-            ("mysql+pymysql://user:pass@db.internal:3306/pdx", "SET SESSION max_statement_time=55"),
-            ("mariadb+pymysql://user:pass@db.internal:3306/pdx", "SET SESSION max_statement_time=55"),
+            ("mysql+pymysql://user:pass@db.internal:3306/pdx", "SET SESSION max_statement_time=55, SESSION tx_read_only=1"),
+            ("mariadb+pymysql://user:pass@db.internal:3306/pdx", "SET SESSION max_statement_time=55, SESSION tx_read_only=1"),
             ("sqlite:///:memory:", None),
         ):
             with self.subTest(uri=uri):
@@ -935,10 +942,17 @@ class StatementTimeoutTests(unittest.TestCase):
         # one rolls back per aborted attempt before the error surfaces.
         deps.db.session.rollback.assert_called()
 
-    def test_other_operational_errors_and_non_text_timeouts_propagate(self) -> None:
+    def test_a_page_without_text_that_times_out_says_how_to_get_one(self) -> None:
+        query = _chained_query()
+        query.all.side_effect = _statement_timeout()
+        with self.assertRaises(ValidationError) as caught:
+            _ = run_sections(_service_deps(query), ctx=_CTX, parsed_args=_parsed_args(year=[2020]))
+        self.assertEqual(caught.exception.messages, {"page": [PAGE_TOO_SLOW_MESSAGE]})
+
+    def test_other_operational_errors_propagate(self) -> None:
         for parsed_args, error in (
             (_parsed_args(text_query="material"), OperationalError("SELECT 1", {}, Exception(2013, "gone"))),
-            (_parsed_args(year=[2020]), _statement_timeout()),
+            (_parsed_args(year=[2020]), OperationalError("SELECT 1", {}, Exception(2013, "gone"))),
         ):
             with self.subTest(text_query=parsed_args["text_query"]):
                 query = _chained_query()
@@ -1117,22 +1131,22 @@ class PhrasePlanRaceTests(unittest.TestCase):
         deps.db.session.rollback.assert_called_once()
 
     def test_cold_cache_retries_the_first_plan_with_the_full_budget(self) -> None:
-        # Just after a database restart: the date-ordered page misses its short
-        # race budget, the FULLTEXT plan overflows its result cache on a common
-        # phrase, and the date-ordered plan then succeeds given the full budget.
+        # Just after a database restart: the date-ordered page misses its two short
+        # tries, the FULLTEXT plan overflows its result cache on a common phrase,
+        # and the date-ordered plan then succeeds given more time.
         parsed_args = _parsed_args(
             text_query="material adverse effect means", text_match_mode="phrase"
         )
         query = _chained_query()
-        query.all.side_effect = [_statement_timeout(), _fts_out_of_memory(), []]
+        query.all.side_effect = [_statement_timeout(), _statement_timeout(), _fts_out_of_memory(), []]
         deps = _service_deps(query)
 
         result = run_sections(deps, ctx=cast(Any, _CTX), parsed_args=parsed_args)
 
         self.assertEqual(cast(dict[str, object], result)["results"], [])
-        self.assertEqual(query.all.call_count, 3)
-        self.assertEqual(deps.db.session.rollback.call_count, 2)
-        # The retry runs under its own budget, not the 2s race budget. No count
+        self.assertEqual(query.all.call_count, 4)
+        self.assertEqual(deps.db.session.rollback.call_count, 3)
+        # The retry runs under its own budget, not that of a turn. No count
         # follows an empty first page, so the last budget set is the retry's.
         self.assertEqual(
             query.execution_options.call_args_list[-1].kwargs,
@@ -1143,31 +1157,24 @@ class PhrasePlanRaceTests(unittest.TestCase):
             TEXT_PLAN_DATE_SCAN,
         )
 
-    def test_no_retry_unless_the_fallback_overflowed_after_a_cut_short_first_try(
-        self,
-    ) -> None:
-        # Only "date scan cut short, then FULLTEXT overflowed" says the phrase is
-        # common and its date-ordered page cheap. Anything else fails as before.
-        for first, second in (
-            (_fts_out_of_memory(), _fts_out_of_memory()),
-            (_statement_timeout(), _statement_timeout()),
-            (_fts_out_of_memory(), _statement_timeout()),
+    def test_words_that_overflow_the_index_get_one_longer_scan(self) -> None:
+        overflow, timeout = _fts_out_of_memory(), _statement_timeout()
+        for outcomes, tries in (
+            ((timeout, timeout, overflow, timeout), 4),
+            # Here the date-ordered plan of a word search overflowed, which reads the index too.
+            ((overflow,), 1),
+            ((timeout,) * 3, 3),
         ):
-            with self.subTest(first=first, second=second):
+            with self.subTest(outcomes=outcomes):
                 reset_text_plan_cache()
                 query = _chained_query()
-                query.all.side_effect = [first, second, []]
-                deps = _service_deps(query)
+                query.all.side_effect = [*outcomes, []]
                 with self.assertRaises(ValidationError):
                     _ = run_sections(
-                        deps,
-                        ctx=cast(Any, _CTX),
-                        parsed_args=_parsed_args(
-                            text_query="material adverse effect",
-                            text_match_mode="phrase",
-                        ),
+                        _service_deps(query), ctx=cast(Any, _CTX),
+                        parsed_args=_parsed_args(text_query="material adverse effect"),
                     )
-                self.assertEqual(query.all.call_count, 2)
+                self.assertEqual(query.all.call_count, tries)
 
     def test_unrelated_fallback_error_is_not_retried(self) -> None:
         query = _chained_query()
@@ -1187,25 +1194,6 @@ class PhrasePlanRaceTests(unittest.TestCase):
             )
         self.assertEqual(query.all.call_count, 2)
         deps.db.session.rollback.assert_called_once()
-
-    def test_cold_cache_retry_that_still_fails_is_a_client_error(self) -> None:
-        query = _chained_query()
-        query.all.side_effect = [_statement_timeout(), _fts_out_of_memory(), _statement_timeout()]
-        deps = _service_deps(query)
-
-        with self.assertRaises(ValidationError) as caught:
-            _ = run_sections(
-                deps,
-                ctx=cast(Any, _CTX),
-                parsed_args=_parsed_args(
-                    text_query="material adverse effect means", text_match_mode="phrase"
-                ),
-            )
-
-        self.assertEqual(
-            caught.exception.messages, {"text_query": [text_query_too_expensive_message("phrase")]}
-        )
-        self.assertEqual(query.all.call_count, 3)
 
     def test_remembered_plan_skips_the_race_on_later_pages(self) -> None:
         parsed_args = _parsed_args(
@@ -1248,7 +1236,7 @@ class PhrasePlanRaceTests(unittest.TestCase):
                 window.all.assert_called_once()
                 query.all.assert_called_once()
 
-    def test_non_phrase_modes_without_a_clause_do_not_race(self) -> None:
+    def test_a_requested_count_of_words_does_not_race(self) -> None:
         for mode in ("all_terms", "any_terms"):
             with self.subTest(mode=mode):
                 reset_text_plan_cache()
@@ -1256,45 +1244,16 @@ class PhrasePlanRaceTests(unittest.TestCase):
                 query.all.side_effect = [_statement_timeout(), []]
                 deps = _service_deps(query)
 
-                # Only phrase mode has a second plan: without the REGEXP filter the
-                # FULLTEXT predicate is the whole search, so a timeout must surface.
+                # The date-ordered plan stops at a full page, so it cannot give the total.
                 with self.assertRaises(ValidationError):
                     _ = run_sections(
                         deps,
                         ctx=cast(Any, _CTX),
                         parsed_args=_parsed_args(
-                            text_query="material adverse effect", text_match_mode=mode
+                            text_query="material adverse effect", text_match_mode=mode, count_mode="exact"
                         ),
                     )
                 self.assertEqual(query.all.call_count, 1)
-
-    def test_exhausted_remembered_plan_tries_the_other_with_the_short_budget(self) -> None:
-        for remembered, alternate, error in (
-            (TEXT_PLAN_DATE_SCAN, TEXT_PLAN_FULLTEXT, _statement_timeout()),
-            (TEXT_PLAN_FULLTEXT, TEXT_PLAN_DATE_SCAN, _fts_out_of_memory()),
-        ):
-            with self.subTest(remembered=remembered):
-                _remember_text_plan("same-filter", remembered)
-                plans = {remembered: _chained_query(), alternate: _chained_query()}
-                plans[remembered].all.side_effect = error
-                plans[alternate].all.return_value = ["hit"]
-                db = MagicMock()
-                rows, _ = fetch_with_text_plan_race(
-                    db,
-                    fulltext_query=plans[TEXT_PLAN_FULLTEXT],
-                    date_scan_query=plans[TEXT_PLAN_DATE_SCAN],
-                    cache_key="same-filter",
-                    offset=50,
-                    limit=26,
-                )
-                self.assertEqual(rows, ["hit"])
-                db.session.rollback.assert_called_once()
-                plans[alternate].execution_options.assert_called_once_with(
-                    max_statement_time=_TEXT_PLAN_SHORT_ATTEMPT_SECONDS
-                )
-                plans[alternate].offset.assert_called_once_with(50)
-                plans[alternate].limit.assert_called_once_with(26)
-                self.assertEqual(_remembered_text_plan("same-filter"), alternate)
 
     def test_remembered_plan_does_not_retry_unrelated_database_errors(self) -> None:
         args = _parsed_args(text_query="material adverse effect")
@@ -1304,15 +1263,6 @@ class PhrasePlanRaceTests(unittest.TestCase):
         with self.assertRaises(OperationalError):
             run_sections(_service_deps(query), ctx=cast(Any, _CTX), parsed_args=args)
         self.assertEqual(query.all.call_count, 1)
-
-    def test_remembered_plan_never_gets_an_extra_cold_retry(self) -> None:
-        args = _parsed_args(text_query="material adverse effect")
-        _remember_text_plan(_plan_key(args), TEXT_PLAN_DATE_SCAN)
-        query = _chained_query()
-        query.all.side_effect = [_statement_timeout(), _fts_out_of_memory(), []]
-        with self.assertRaises(ValidationError):
-            run_sections(_service_deps(query), ctx=cast(Any, _CTX), parsed_args=args)
-        self.assertEqual(query.all.call_count, 2)
 
     def test_plan_choice_is_remembered_after_a_fallback(self) -> None:
         parsed_args = _parsed_args(
@@ -1361,11 +1311,13 @@ class SortPlanTests(unittest.TestCase):
         return plan
 
     def _search(
-        self, *, scan: object = (), fulltext: object = (), count: object = 0, **args: object
+        self, *, scan: object = (), fulltext: object = (), count: object = 0,
+        candidates: object = _CANDIDATE_LIMIT + 1, **args: object
     ) -> list[tuple[str, int]]:
         """Run one phrase search and return its attempts, in order."""
         self.attempts.clear()
         query = self._plan("scan", scan)
+        query.scalar.side_effect = [candidates]
         query.add_columns.return_value = self._plan("fulltext", fulltext)
         query.add_columns.side_effect = None
         deps = _service_deps(query)
@@ -1375,43 +1327,74 @@ class SortPlanTests(unittest.TestCase):
         )
         return list(self.attempts)
 
-    def test_the_winner_of_a_date_sort_does_not_choose_the_plan_of_another_sort(self) -> None:
-        self.assertEqual(self._search(), [("scan", 2)])
-        self.assertEqual(self._search(page=2), [("scan", 20)])  # remembered
-        self.assertEqual(self._search(sort_by="target"), [("scan", 2)])
-        # Target and acquirer cost the same, so they share a plan.
-        self.assertEqual(self._search(sort_by="acquirer"), [("scan", 20)])
-        # The oldest filings can need the other plan than the newest.
-        self.assertEqual(self._search(sort_direction="asc"), [("scan", 2)])
-        # The other sorts left the choice for the date sort as it was.
-        self.assertEqual(self._search(page=2), [("scan", 20)])
-
-    def test_a_new_sort_starts_with_its_own_short_try(self) -> None:
-        for sort_by in ("target", "acquirer"):
-            with self.subTest(sort_by=sort_by):
+    def test_the_number_of_candidates_divides_the_time_after_a_short_scan(self) -> None:
+        cut, overflow = _statement_timeout(), _fts_out_of_memory()
+        self.assertEqual(self._search(candidates=AssertionError("counted")), [("scan", 0.7)])
+        few = [("fulltext", 20), ("scan", 2)]
+        short = [("scan", 2.5), ("fulltext", 10.8), ("scan", 5)]
+        long = [("scan", 1.3), ("fulltext", 20)]
+        for candidates, page_size, turns in (
+            (_CANDIDATE_LIMIT, 10, few), (_CANDIDATE_LIMIT, 50, few), (_CANDIDATE_LIMIT + 1, 10, short),
+            (_CANDIDATE_LIMIT + 1, 11, long), (cut, 10, short), (cut, 50, long), (overflow, 50, [("scan", 8)]),
+        ):
+            with self.subTest(candidates=candidates, page_size=page_size):
                 reset_text_plan_cache()
-                _ = self._search()  # the scan wins by date
-                first = self._search(sort_by=sort_by, scan=_statement_timeout())
-                self.assertEqual(first, [("scan", 2), ("fulltext", 20)])
-                self.assertEqual(self._search(sort_by=sort_by, page=2), [("fulltext", 20)])
+                with self.assertRaises(ValidationError) as caught:
+                    _ = self._search(scan=cut, fulltext=cut, candidates=candidates, page_size=page_size)
+                self.assertEqual(
+                    caught.exception.messages, {"text_query": [text_query_too_expensive_message("phrase")]}
+                )
+                self.assertEqual(self.attempts, [("scan", 0.7), *turns])
+        self.assertEqual(0.7 + _CANDIDATE_COUNT_SECONDS + sum(seconds for _, seconds in short), 22)
 
-    def test_no_search_page_holds_its_slot_longer_than_a_short_and_a_full_try(self) -> None:
-        # The clock is read before the first try and after the index runs out of memory.
+    def test_an_order_without_an_index_gives_the_time_to_the_fulltext_plan(self) -> None:
+        cut = _statement_timeout()
+        with self.assertRaises(ValidationError):
+            _ = self._search(sort_by="target", scan=cut, fulltext=cut)
+        self.assertEqual(self.attempts, [("scan", 0.5), ("fulltext", 20), ("scan", 1.5)])
+
+    def test_a_later_page_starts_with_a_fulltext_winner(self) -> None:
+        cut = _statement_timeout()
+        self.assertEqual(self._search(scan=cut, candidates=5), [("scan", 0.7), ("fulltext", 20)])
+        self.assertEqual(self._search(page=2), [("fulltext", 20)])
+        self.assertEqual(self._search(page=3), [("fulltext", 20)])
+        self.assertEqual(self._search(page=4, fulltext=cut), [("fulltext", 20), ("scan", 2)])
+        self.assertEqual(self._search(page=5), [("scan", 20)])
+
+    def test_only_a_phrase_keeps_a_long_scan_on_later_pages(self) -> None:
+        cut = _statement_timeout()
+        for mode, turns in (
+            ("phrase", [("scan", 20), ("fulltext", 2)]),
+            ("all_terms", [("scan", 2), ("fulltext", 20)]),
+            ("any_terms", [("scan", 2), ("fulltext", 20)]),
+        ):
+            with self.subTest(mode=mode):
+                words = {"text_match_mode": mode, "text_query": "escrow"}
+                _ = self._search(**words)
+                with self.assertRaises(ValidationError):
+                    _ = self._search(**words, page=3, scan=cut, fulltext=cut, candidates=AssertionError("counted"))
+                self.assertEqual(self.attempts, turns)
+
+    def test_the_winner_of_one_sort_does_not_choose_the_plan_of_another(self) -> None:
+        _ = self._search(sort_by="target", scan=_statement_timeout())
+        # Target and acquirer cost the same, so they share a plan.
+        self.assertEqual(self._search(sort_by="acquirer"), [("fulltext", 20)])
+        for args in ({}, {"sort_direction": "asc"}):
+            self.assertEqual(self._search(**args), [("scan", 0.7)])
+
+    def test_no_search_page_holds_its_slot_longer_than_the_tries_together(self) -> None:
+        # The clock is read at the start and then before and after each try.
+        overflow = [("scan", 0.5), ("fulltext", 20)]
         for elapsed, retry in ((5, [("scan", 8)]), (16, [("scan", 6)]), (22, [])):
             with self.subTest(elapsed=elapsed):
                 reset_text_plan_cache()
+                clock = [100.0, 100.0, 100.5, 100.5, *[100.0 + elapsed] * 3]
                 with (
-                    patch("backend.services.text_search_plans.time.monotonic", side_effect=[100.0, 100.0 + elapsed]),
+                    patch("backend.services.text_search_plans.time.monotonic", side_effect=clock),
                     self.assertRaises(ValidationError),
                 ):
                     _ = self._search(sort_by="target", scan=_statement_timeout(), fulltext=_fts_out_of_memory())
-                self.assertEqual(self.attempts, [("scan", 2), ("fulltext", 20), *retry])
-
-    def test_both_plans_failing_is_the_documented_422(self) -> None:
-        with self.assertRaises(ValidationError) as caught:
-            _ = self._search(sort_by="target", scan=_statement_timeout(), fulltext=_statement_timeout())
-        self.assertEqual(caught.exception.messages, {"text_query": [text_query_too_expensive_message("phrase")]})
-        self.assertEqual(len(self.attempts), 2)
+                self.assertEqual(self.attempts, [*overflow, *retry])
 
     def test_a_remembered_plan_belongs_to_one_search_and_the_store_is_bounded(self) -> None:
         searches: list[dict[str, object]] = [
@@ -1449,22 +1432,6 @@ class FtsResultCacheLimitTests(unittest.TestCase):
                 OperationalError("SELECT 1", {}, Exception(2013, "gone"))
             )
         )
-
-    def test_result_cache_overflow_falls_back_to_the_other_plan(self) -> None:
-        query = _chained_query()
-        query.all.side_effect = [_fts_out_of_memory(), []]
-        deps = _service_deps(query)
-
-        result = run_sections(
-            deps,
-            ctx=cast(Any, _CTX),
-            parsed_args=_parsed_args(
-                text_query="material adverse effect", text_match_mode="phrase"
-            ),
-        )
-
-        self.assertEqual(cast(dict[str, object], result)["results"], [])
-        self.assertEqual(query.all.call_count, 2)
 
     def test_result_cache_overflow_on_both_plans_is_a_client_error(self) -> None:
         query = _chained_query()
@@ -1668,32 +1635,6 @@ class PhraseTotalTests(unittest.TestCase):
         window = str(query.add_columns.call_args.args[0].compile(dialect=mysql.dialect()))
         self.assertEqual(window, "count(*) OVER ()")
 
-    def test_few_candidates_are_recounted_as_a_phrase(self) -> None:
-        query = _chained_query()
-        query.all.return_value = [{}] * 6
-        deps = _service_deps(query)
-        deps._cached_exact_query_count.side_effect = [1431, 838]
-
-        response = self._run(deps)
-
-        self.assertEqual(response["total_count"], 838)
-        self.assertEqual(response["count_metadata"]["planning_reliability"], "high")
-
-    def test_a_recount_that_times_out_leaves_the_requested_exact_count_open(self) -> None:
-        query = _chained_query()
-        query.all.return_value = [{}] * 6
-        deps = _service_deps(query)
-        deps._cached_exact_query_count.side_effect = [1431, _statement_timeout(), 1431]
-        for _ in range(2):  # the second page view does not repeat the recount
-            self.assertEqual(self._run(deps)["count_metadata"]["method"], "fulltext_candidate_count")
-        self.assertEqual(deps._cached_exact_query_count.call_count, 3)
-
-        deps._cached_exact_query_count.side_effect = None
-        deps._cached_exact_query_count.return_value = 838
-        response = self._run(deps, count_mode="exact")
-
-        self.assertEqual((response["total_count"], response["total_count_is_approximate"]), (838, False))
-
     def test_the_total_of_the_fulltext_plan_serves_the_other_pages(self) -> None:
         query, with_total = _chained_query(), _chained_query()
         query.add_columns.return_value = with_total
@@ -1712,17 +1653,117 @@ class PhraseTotalTests(unittest.TestCase):
                 self.assertEqual((response["total_count"], response["total_count_is_approximate"]), (12, False))
         deps._cached_exact_query_count.assert_not_called()
 
-    def test_many_candidates_are_an_upper_bound_of_low_reliability(self) -> None:
+    def test_a_cut_automatic_count_does_not_refuse_a_requested_one(self) -> None:
+        query = _chained_query()
+        deps = _service_deps(query)
+        deps._cached_exact_query_count.side_effect = [_statement_timeout(), 838, 500]
+        for _ in range(2):  # the second view of the empty page does not count again
+            self.assertEqual(self._run(deps, page=40)["count_metadata"]["method"], "filtered_lower_bound")
+        response = self._run(deps, page=40, count_mode="exact")
+        self.assertEqual((response["total_count"], response["total_count_is_approximate"]), (838, False))
+
+    def test_a_page_in_date_order_gets_a_bound_without_a_count(self) -> None:
+        for mode in ("phrase", "all_terms", "any_terms"):
+            with self.subTest(mode=mode):
+                query = _chained_query()
+                query.all.return_value = [{}] * 6
+                deps = _service_deps(query)
+
+                response = self._run(deps, text_query="escrow fund", text_match_mode=mode)
+
+                deps._cached_exact_query_count.assert_not_called()
+                self.assertEqual((response["total_count"], response["has_next"]), (6, True))
+                self.assertTrue(response["total_count_is_approximate"])
+                self.assertEqual(response["count_metadata"]["method"], "filtered_lower_bound")
+                self.assertEqual(response["count_metadata"]["planning_reliability"], "low")
+                self.assertIn("lower bound", " ".join(response["interpretation"]["notes"]))
+
+    def test_a_page_in_date_order_still_gets_a_requested_or_a_stored_total(self) -> None:
+        self.enterContext(patch("backend.services.search_counts.unverified_dump_request", return_value=False))
         query = _chained_query()
         query.all.return_value = [{}] * 6
         deps = _service_deps(query)
         deps._cached_exact_query_count.return_value = 21_455
+        response = self._run(deps, count_mode="exact")
+        self.assertEqual((response["total_count"], response["total_count_is_approximate"]), (21_455, False))
 
-        response = self._run(deps)
+        remember_exact_count(
+            build_search_count_cache_key("sections", _parsed_args(text_query="S&P 500")), 21_455
+        )
+        response = self._run(deps, page=2)
+        self.assertEqual((response["total_count"], response["total_count_is_approximate"]), (21_455, False))
 
-        deps._cached_exact_query_count.assert_called_once()
-        self.assertEqual(response["total_count"], 21_455)
-        self.assertTrue(response["total_count_is_approximate"])
-        self.assertEqual(response["count_metadata"]["method"], "fulltext_candidate_count")
-        self.assertEqual(response["count_metadata"]["planning_reliability"], "low")
-        self.assertIn("upper bound", " ".join(response["interpretation"]["notes"]))
+
+class WordSearchPlanTests(unittest.TestCase):
+    """A search for words, not a phrase, can also walk the sections by date."""
+
+    def setUp(self) -> None:
+        reset_text_plan_cache()
+        self.addCleanup(reset_text_plan_cache)
+
+    def _frequency(self, scalar: object, text_query: str = "escrow fund", mode: str = "phrase") -> tuple[str, MagicMock]:
+        query = _chained_query()
+        query.scalar.side_effect = [scalar]
+        db = MagicMock()
+        db.session.query.return_value = query
+        return word_frequency(
+            db, section_text_search=SectionTextSearch, text_query=text_query, match_mode=mode
+        ), db
+
+    def test_the_count_stops_at_the_limit_and_reads_only_the_text_table(self) -> None:
+        session = Session(create_engine("sqlite://"))
+        statements: list[Any] = []
+
+        def scalar(query: Any) -> int:
+            statements.append(query)
+            return 3
+
+        with patch.object(Query, "scalar", scalar):
+            frequency = word_frequency(
+                SimpleNamespace(session=session), section_text_search=SectionTextSearch,
+                text_query="seller's escrow", match_mode="all_terms",
+            )
+        self.assertEqual(frequency, FEW_CANDIDATES)
+        (query,) = statements
+        sql = " ".join(
+            str(query.statement.compile(dialect=mysql.dialect(), compile_kwargs={"literal_binds": True})).split()
+        )
+        self.assertRegex(
+            sql,
+            r"^SELECT count\(\*\) AS \w+ FROM \(SELECT 1 AS found FROM \S*section_text_search "
+            rf"WHERE MATCH \(\S+\) AGAINST \('\+seller \+escrow' IN BOOLEAN MODE\) LIMIT {_CANDIDATE_LIMIT + 1}\) AS",
+        )
+        self.assertEqual(query.get_execution_options()["max_statement_time"], _CANDIDATE_COUNT_SECONDS)
+
+    def test_the_result_is_few_many_or_too_many_and_is_kept(self) -> None:
+        for number, (scalar, expected) in enumerate((
+            (0, FEW_CANDIDATES), (_CANDIDATE_LIMIT, FEW_CANDIDATES), (_CANDIDATE_LIMIT + 1, MANY_CANDIDATES),
+            (_statement_timeout(), MANY_CANDIDATES), (_fts_interrupted(), MANY_CANDIDATES),
+            (_fts_out_of_memory(), TOO_MANY_CANDIDATES),
+        )):
+            with self.subTest(scalar=scalar):
+                frequency, db = self._frequency(scalar, f"escrow fund {number}00")
+                self.assertEqual(frequency, expected)
+                self.assertEqual(db.session.rollback.call_count, isinstance(scalar, Exception))
+                again, db = self._frequency(AssertionError("counted again"), f"escrow fund {number}00")
+                self.assertEqual(again, expected)
+                db.session.query.assert_not_called()
+
+    def test_another_database_error_is_not_an_answer(self) -> None:
+        with self.assertRaises(OperationalError):
+            _ = self._frequency(OperationalError("SELECT 1", {}, Exception(2013, "gone")))
+        self.assertEqual(self._frequency(5)[0], FEW_CANDIDATES)
+
+    def test_a_word_search_walks_by_date_only_for_an_automatic_total(self) -> None:
+        for args, walks in (
+            ({}, True), ({"sort_direction": "asc"}, True), ({"year": [2020]}, True),
+            ({"count_mode": "exact"}, False), ({"sort_by": "target"}, False),
+        ):
+            with self.subTest(args=args):
+                query = _chained_query()
+                _ = run_sections(
+                    _service_deps(query), ctx=cast(Any, _CTX),
+                    parsed_args=_parsed_args(text_query="escrow fund", text_match_mode="all_terms", **args),
+                )
+                predicates = [str(call.args[0].compile(dialect=mysql.dialect())) for call in query.filter.call_args_list]
+                self.assertEqual(sum("coalesce(MATCH" in predicate for predicate in predicates), walks)

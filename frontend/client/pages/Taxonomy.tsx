@@ -36,6 +36,7 @@ import {
   buildTaxonomySearchEntries,
   filterTaxonomySearchEntries,
   normalizeForTaxonomySearch,
+  taxonomyPattern,
   groupTaxonomyResults,
   isTaxonomyType,
 } from "@/lib/taxonomy-search";
@@ -141,6 +142,7 @@ export default function Taxonomy() {
   );
   const normalizedQueryValue = normalizeForTaxonomySearch(searchQuery);
   const hasQuery = normalizedQueryValue.length > 0;
+  const queryPattern = useMemo(() => taxonomyPattern(searchQuery), [searchQuery]);
   const searchResults = useMemo(() => {
     if (!hasQuery || flattenedEntries.length === 0) {
       return [];
@@ -177,7 +179,7 @@ export default function Taxonomy() {
   }, [hasQuery, isLoading, taxonomyEntries.length]);
 
   const renderHighlighted = (label: string) =>
-    highlightTaxonomyLabel(label, normalizedQueryValue);
+    highlightTaxonomyLabel(label, queryPattern);
 
   const updateParams = (mutate: (params: URLSearchParams) => void) => {
     const nextParams = new URLSearchParams(searchParams);
@@ -205,9 +207,9 @@ export default function Taxonomy() {
     setFoldedFamilies(next);
   };
   const renderId = (id: string) =>
-    highlightTaxonomyLabel(id, normalizedQueryValue, wrapTaxonomyId);
+    highlightTaxonomyLabel(id, queryPattern, wrapTaxonomyId);
   const idMatches = (id: string) =>
-    hasQuery && resultById.get(id)?.idNormalized.includes(normalizedQueryValue);
+    queryPattern?.test(resultById.get(id)?.idNormalized ?? "");
   const activeRule = "relative before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:bg-vermilion";
 
   const totals = useMemo(() => {
