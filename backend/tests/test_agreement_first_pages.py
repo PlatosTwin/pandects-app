@@ -14,7 +14,7 @@ from sqlalchemy.orm import Query
 
 from backend.core.caching import clear_all_ttl_caches
 from backend.schemas.sections import SectionsArgsSchema
-from backend.services import release_counts, sections_service
+from backend.services import release_counts, search_counts, sections_service
 from backend.services.search_counts import search_count_store
 from backend.services.sections_service import _agreement_first_page, _section_id_query, sections_per_agreement
 from backend.services.tax_clauses_service import tax_clauses_per_agreement
@@ -96,6 +96,16 @@ class AgreementFirstPageTests(MainRoutesTestCase):
                 "INSERT INTO latest_sections_search_standard_ids (standard_id, section_uuid, agreement_uuid) "
                 "VALUES ('s1', '0-00', 'b06')"  # The section belongs to b01.
             ))
+            # A section can have both labels of the branch, and a clause only one.
+            for statement in (
+                "INSERT INTO taxonomy_l1 (standard_id, label) VALUES ('branch', 'Branch')",
+                "INSERT INTO taxonomy_l2 (standard_id, label, parent_id) VALUES "
+                "('s1', 'One', 'branch'), ('multi', 'Two', 'branch')",
+                "INSERT INTO tax_clause_taxonomy_l1 (standard_id, label) VALUES ('tax_branch', 'Tax branch')",
+                "INSERT INTO tax_clause_taxonomy_l2 (standard_id, label, parent_id) VALUES "
+                "('tax_transfer', 'Transfer', 'tax_branch')",
+            ):
+                conn.execute(text(statement))
         clear_all_ttl_caches()
 
     def test_section_pages_match_the_query_over_all_sections(self) -> None:
@@ -249,6 +259,14 @@ class AgreementFirstPageTests(MainRoutesTestCase):
             "hash": "a" * 64, "dump_ts": "release-a",
         }))
 
+    def _build_release_counts(self) -> None:
+        with self.app.test_request_context("/v1/sections"):
+            self.app.preprocess_request()
+            _ = sections_per_agreement()
+            _ = tax_clauses_per_agreement(self.app_module._build_tax_clauses_service_deps())
+            _ = taxonomy_section_counts()
+            _ = tax_clause_taxonomy_clause_counts()
+
     def test_totals_from_the_counts_of_the_release_match_the_counted_ones(self) -> None:
         self._serve_release()
         paths = [
@@ -256,27 +274,27 @@ class AgreementFirstPageTests(MainRoutesTestCase):
             for filters in (
                 "&deal_type=merger", "&year=2021", "&target=Same", "&target_counsel=Goodwin Procter",
                 "&acquirer_counsel=Goodwin Procter&year_min=2020", "&sort_by=target", "&standard_id=s1",
+                "&standard_id=branch",
             )
         ] + [
             f"/v1/tax-clauses?count_mode=exact&page_size=1{filters}"
             for filters in (
                 "", "&include_rep_warranty=true", "&deal_type=merger", "&target_counsel=Goodwin Procter",
                 "&tax_standard_id=tax_transfer&include_rep_warranty=true",
+                "&tax_standard_id=tax_branch&include_rep_warranty=true",
             )
         ]
         keys = ("total_count", "total_agreement_count", "total_count_is_approximate", "count_metadata")
         counted = [{key: body.get(key) for key in keys} for body in (self.client.get(path).get_json() for path in paths)]
-        with self.app.test_request_context("/v1/sections"):
-            self.app.preprocess_request()
-            _ = sections_per_agreement()
-            _ = tax_clauses_per_agreement(self.app_module._build_tax_clauses_service_deps())
-            _ = taxonomy_section_counts()
-            _ = tax_clause_taxonomy_clause_counts()
-        with patch("backend.services.search_counts.exact_query_count", side_effect=AssertionError("counted again")):
+        self._build_release_counts()
+        count_query = search_counts.exact_query_count
+
+        def count_agreements_only(query: Any, to_int: Any) -> int:
+            self.assertIn("agreement_uuid", str(getattr(query, "_column", "")), "counted again")
+            return count_query(query, to_int)
+
+        with patch.object(search_counts, "exact_query_count", side_effect=count_agreements_only):
             for path, expected in zip(paths, counted, strict=True):
-                if "standard_id" in path:
-                    # The nodes of this dataset are not in the taxonomy, so the search counts.
-                    continue
                 with self.subTest(path=path):
                     search_count_store.clear()
                     body = self.client.get(path).get_json()
@@ -284,6 +302,62 @@ class AgreementFirstPageTests(MainRoutesTestCase):
             # Without the counts, this total is only an estimate from the table statistics.
             body = self.client.get("/v1/sections?page_size=1").get_json()
         self.assertEqual((body["total_count"], body["total_count_is_approximate"]), (18, False))
+
+    def test_totals_follow_an_agreement_that_is_hidden_during_a_release(self) -> None:
+        self._serve_release()
+        paths = (
+            "/v1/sections?",
+            "/v1/sections?standard_id=multi",
+            "/v1/sections?standard_id=branch",
+            "/v1/sections?standard_id=multi&deal_type=merger",
+            "/v1/tax-clauses?include_rep_warranty=true",
+            "/v1/tax-clauses?tax_standard_id=tax_transfer",
+            "/v1/tax-clauses?tax_standard_id=tax_transfer&include_rep_warranty=true",
+            "/v1/tax-clauses?tax_standard_id=tax_branch&include_rep_warranty=true",
+            "/v1/search/agreements?deal_type=merger",
+            "/v1/search/agreements?standard_id=indexed",
+        )
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            # A deal search refuses to answer with labels that the index does not know.
+            conn.execute(text(
+                "INSERT INTO latest_sections_search_standard_ids (standard_id, section_uuid, agreement_uuid) "
+                "SELECT 'indexed', section_uuid, agreement_uuid FROM latest_sections_search"
+            ))
+        self._build_release_counts()
+
+        def totals() -> list[tuple[int, int]]:
+            """Each total with the number of rows on all pages."""
+            found = []
+            for path in paths:
+                # The test sends more requests than the rate limit allows. The stored counts must stay.
+                self.app_module._rate_limit_state.clear()
+                first = self.client.get(f"{path}&page_size=1").get_json()
+                self.assertEqual(first["count_metadata"]["method"], "query_count", path)
+                rows = 0
+                for page in itertools.count(1):
+                    body = self.client.get(f"{path}&page_size=10&page={page}").get_json()
+                    rows += len(body["results"])
+                    if not body["has_next"]:
+                        break
+                found.append((first["total_count"], rows))
+            return found
+
+        before = totals()
+        for total, rows in before:
+            self.assertEqual(total, rows)
+        for statement in (
+            "UPDATE agreements SET gated = 1 WHERE agreement_uuid = 'b01'",
+            "UPDATE xml SET status = 'invalid' WHERE agreement_uuid = 'b02'",
+        ):
+            with self.subTest(statement=statement):
+                with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                    conn.execute(text(statement))
+                after = totals()
+                for path, (total, rows), (old, _) in zip(paths, after, before, strict=True):
+                    with self.subTest(path=path):
+                        self.assertEqual(total, rows)
+                        self.assertLess(total, old)
+                before = after
 
     def test_deal_search_by_clause_counts_the_labels_once(self) -> None:
         statements: list[str] = []

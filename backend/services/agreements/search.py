@@ -20,7 +20,11 @@ from backend.services.filtering import (
 )
 from backend.schemas.sections import SearchArgsPayload
 from backend.services.search_counts import build_search_count_cache_key
-from backend.services.sections_service import SectionIndexUnavailable, section_text_matches_source
+from backend.services.sections_service import (
+    SectionIndexUnavailable,
+    excluded_agreement_uuids,
+    section_text_matches_source,
+)
 from backend.services.agreements.listing import args_mapping, served_agreements_query
 from backend.services.agreements.metadata import (
     agreement_metadata_columns,
@@ -178,7 +182,7 @@ def _search_agreements_direct(
         deps.db,
         cached_exact_query_count=deps._cached_exact_query_count,
         query=direct_query,
-        cache_key=build_search_count_cache_key("agreements_search:direct", parsed_args),
+        cache_key=build_search_count_cache_key("agreements_search:direct", parsed_args, excluded_agreement_uuids(deps)),
         fresh=count_mode == "exact",
         page=page,
         page_size=page_size,
@@ -290,7 +294,7 @@ def _search_agreements_by_clause(
         deps.db,
         cached_exact_query_count=deps._cached_exact_query_count,
         query=count_query,
-        cache_key=build_search_count_cache_key("agreements_search:clause", parsed_args),
+        cache_key=build_search_count_cache_key("agreements_search:clause", parsed_args, excluded_agreement_uuids(deps)),
         fresh=count_mode == "exact",
         page=page,
         page_size=page_size,
@@ -588,7 +592,7 @@ def _search_agreements_by_text(
 
     count_mode = parsed_args["count_mode"]
     known_total_only = False
-    search_key = build_search_count_cache_key("agreements_search:text", parsed_args)
+    search_key = build_search_count_cache_key("agreements_search:text", parsed_args, excluded_agreement_uuids(deps))
     offset = (page - 1) * page_size
     if phrase_mode:
         # Sort-ordered plan: a scalar `(SELECT ... LIMIT 1) IS NOT NULL` probe. An
