@@ -108,6 +108,10 @@ paths:
         style: form
       - in: query
         name: transaction_price_total
+        description: Price ranges in US dollars. Each range includes its lower bound
+          and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.
+          Repeat the parameter to match any of several ranges. In a hand-written URL,
+          write `20B+` as `20B%2B`.
         schema:
           type: array
           default: []
@@ -129,6 +133,10 @@ paths:
         style: form
       - in: query
         name: transaction_price_stock
+        description: Price ranges in US dollars. Each range includes its lower bound
+          and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.
+          Repeat the parameter to match any of several ranges. In a hand-written URL,
+          write `20B+` as `20B%2B`.
         schema:
           type: array
           default: []
@@ -150,6 +158,10 @@ paths:
         style: form
       - in: query
         name: transaction_price_cash
+        description: Price ranges in US dollars. Each range includes its lower bound
+          and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.
+          Repeat the parameter to match any of several ranges. In a hand-written URL,
+          write `20B+` as `20B%2B`.
         schema:
           type: array
           default: []
@@ -171,6 +183,10 @@ paths:
         style: form
       - in: query
         name: transaction_price_assets
+        description: Price ranges in US dollars. Each range includes its lower bound
+          and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.
+          Repeat the parameter to match any of several ranges. In a hand-written URL,
+          write `20B+` as `20B%2B`.
         schema:
           type: array
           default: []
@@ -192,6 +208,10 @@ paths:
         style: form
       - in: query
         name: transaction_price_rollover
+        description: Price ranges in US dollars. Each range includes its lower bound
+          and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.
+          Repeat the parameter to match any of several ranges. In a hand-written URL,
+          write `20B+` as `20B%2B`.
         schema:
           type: array
           default: []
@@ -213,6 +233,10 @@ paths:
         style: form
       - in: query
         name: transaction_price_buyer_owned
+        description: Price ranges in US dollars. Each range includes its lower bound
+          and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.
+          Repeat the parameter to match any of several ranges. In a hand-written URL,
+          write `20B+` as `20B%2B`.
         schema:
           type: array
           default: []
@@ -688,6 +712,10 @@ paths:
         style: form
       - in: query
         name: transaction_price_total
+        description: Price ranges in US dollars. Each range includes its lower bound
+          and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.
+          Repeat the parameter to match any of several ranges. In a hand-written URL,
+          write `20B+` as `20B%2B`.
         schema:
           type: array
           default: []
@@ -709,6 +737,10 @@ paths:
         style: form
       - in: query
         name: transaction_price_stock
+        description: Price ranges in US dollars. Each range includes its lower bound
+          and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.
+          Repeat the parameter to match any of several ranges. In a hand-written URL,
+          write `20B+` as `20B%2B`.
         schema:
           type: array
           default: []
@@ -730,6 +762,10 @@ paths:
         style: form
       - in: query
         name: transaction_price_cash
+        description: Price ranges in US dollars. Each range includes its lower bound
+          and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.
+          Repeat the parameter to match any of several ranges. In a hand-written URL,
+          write `20B+` as `20B%2B`.
         schema:
           type: array
           default: []
@@ -751,6 +787,10 @@ paths:
         style: form
       - in: query
         name: transaction_price_assets
+        description: Price ranges in US dollars. Each range includes its lower bound
+          and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.
+          Repeat the parameter to match any of several ranges. In a hand-written URL,
+          write `20B+` as `20B%2B`.
         schema:
           type: array
           default: []
@@ -772,6 +812,10 @@ paths:
         style: form
       - in: query
         name: transaction_price_rollover
+        description: Price ranges in US dollars. Each range includes its lower bound
+          and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.
+          Repeat the parameter to match any of several ranges. In a hand-written URL,
+          write `20B+` as `20B%2B`.
         schema:
           type: array
           default: []
@@ -793,6 +837,10 @@ paths:
         style: form
       - in: query
         name: transaction_price_buyer_owned
+        description: Price ranges in US dollars. Each range includes its lower bound
+          and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.
+          Repeat the parameter to match any of several ranges. In a hand-written URL,
+          write `20B+` as `20B%2B`.
         schema:
           type: array
           default: []
@@ -1322,6 +1370,10 @@ paths:
         style: form
       - in: query
         name: transaction_price_total
+        description: Price ranges in US dollars. Each range includes its lower bound
+          and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.
+          Repeat the parameter to match any of several ranges. In a hand-written URL,
+          write `20B+` as `20B%2B`.
         schema:
           type: array
           default: []
@@ -1343,6 +1395,10 @@ paths:
         style: form
       - in: query
         name: transaction_price_stock
+        description: Price ranges in US dollars. Each range includes its lower bound
+          and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.
+          Repeat the parameter to match any of several ranges. In a hand-written URL,
+          write `20B+` as `20B%2B`.
         schema:
           type: array
           default: []
@@ -1364,6 +1420,10 @@ paths:
         style: form
       - in: query
         name: transaction_price_cash
+        description: Price ranges in US dollars. Each range includes its lower bound
+          and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.
+          Repeat the parameter to match any of several ranges. In a hand-written URL,
+          write `20B+` as `20B%2B`.
         schema:
           type: array
           default: []
@@ -1385,6 +1445,10 @@ paths:
         style: form
       - in: query
         name: transaction_price_assets
+        description: Price ranges in US dollars. Each range includes its lower bound
+          and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.
+          Repeat the parameter to match any of several ranges. In a hand-written URL,
+          write `20B+` as `20B%2B`.
         schema:
           type: array
           default: []
@@ -1406,6 +1470,10 @@ paths:
         style: form
       - in: query
         name: transaction_price_rollover
+        description: Price ranges in US dollars. Each range includes its lower bound
+          and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.
+          Repeat the parameter to match any of several ranges. In a hand-written URL,
+          write `20B+` as `20B%2B`.
         schema:
           type: array
           default: []
@@ -1427,6 +1495,10 @@ paths:
         style: form
       - in: query
         name: transaction_price_buyer_owned
+        description: Price ranges in US dollars. Each range includes its lower bound
+          and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.
+          Repeat the parameter to match any of several ranges. In a hand-written URL,
+          write `20B+` as `20B%2B`.
         schema:
           type: array
           default: []
@@ -1831,6 +1903,10 @@ paths:
         style: form
       - in: query
         name: transaction_price_total
+        description: Price ranges in US dollars. Each range includes its lower bound
+          and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.
+          Repeat the parameter to match any of several ranges. In a hand-written URL,
+          write `20B+` as `20B%2B`.
         schema:
           type: array
           default: []
@@ -1852,6 +1928,10 @@ paths:
         style: form
       - in: query
         name: transaction_price_stock
+        description: Price ranges in US dollars. Each range includes its lower bound
+          and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.
+          Repeat the parameter to match any of several ranges. In a hand-written URL,
+          write `20B+` as `20B%2B`.
         schema:
           type: array
           default: []
@@ -1873,6 +1953,10 @@ paths:
         style: form
       - in: query
         name: transaction_price_cash
+        description: Price ranges in US dollars. Each range includes its lower bound
+          and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.
+          Repeat the parameter to match any of several ranges. In a hand-written URL,
+          write `20B+` as `20B%2B`.
         schema:
           type: array
           default: []
@@ -1894,6 +1978,10 @@ paths:
         style: form
       - in: query
         name: transaction_price_assets
+        description: Price ranges in US dollars. Each range includes its lower bound
+          and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.
+          Repeat the parameter to match any of several ranges. In a hand-written URL,
+          write `20B+` as `20B%2B`.
         schema:
           type: array
           default: []
@@ -1915,6 +2003,10 @@ paths:
         style: form
       - in: query
         name: transaction_price_rollover
+        description: Price ranges in US dollars. Each range includes its lower bound
+          and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.
+          Repeat the parameter to match any of several ranges. In a hand-written URL,
+          write `20B+` as `20B%2B`.
         schema:
           type: array
           default: []
@@ -1936,6 +2028,10 @@ paths:
         style: form
       - in: query
         name: transaction_price_buyer_owned
+        description: Price ranges in US dollars. Each range includes its lower bound
+          and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.
+          Repeat the parameter to match any of several ranges. In a hand-written URL,
+          write `20B+` as `20B%2B`.
         schema:
           type: array
           default: []
@@ -3539,7 +3635,7 @@ components:
         verified:
           type: boolean
         transaction_price_total:
-          type: string
+          type: number
           nullable: true
         transaction_consideration:
           type: string

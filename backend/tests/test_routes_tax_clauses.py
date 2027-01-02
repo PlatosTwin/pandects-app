@@ -1,10 +1,12 @@
 """Tax-clause routes: taxonomy, search, agreement and section clauses."""
 
 import unittest
+from decimal import Decimal
 from unittest.mock import patch
 
 from sqlalchemy import text
 
+from backend.schemas.tax_clauses import TaxClauseItemSchema
 from backend.tests.support.assertions import assert_error
 from backend.tests.support.main_dataset import MainRoutesTestCase
 
@@ -52,6 +54,18 @@ class TaxClauseRoutesTests(MainRoutesTestCase):
         self.assertEqual(first["year"], 2020)
         self.assertEqual(first["context_type"], "operative")
         self.assertEqual(first["tax_standard_ids"], ["tax_transfer"])
+
+    def test_tax_clause_price_is_a_number(self):
+        res = self.app.test_client().get("/v1/tax-clauses")
+        price = res.get_json()["results"][0]["transaction_price_total"]
+        self.assertIsInstance(price, float)
+        self.assertEqual(price, 50000000)
+        # MariaDB gives a DECIMAL, which the text columns of the test database do not.
+        schema = TaxClauseItemSchema(only=("transaction_price_total",))
+        for stored, served in ((Decimal("63000000.00"), 63000000.0), (None, None)):
+            dumped = schema.dump({"transaction_price_total": stored})
+            self.assertEqual(dumped, {"transaction_price_total": served})
+            self.assertIs(type(dumped["transaction_price_total"]), type(served))
 
     def test_tax_clauses_search_include_rep_warranty(self):
         client = self.app.test_client()

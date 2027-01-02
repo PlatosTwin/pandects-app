@@ -219,6 +219,13 @@ def price_bucket_list_field() -> fields.List[str]:
             )
         ),
         load_default=[],
+        metadata={
+            "description": (
+                "Price ranges in US dollars. Each range includes its lower bound and excludes its upper "
+                "bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any "
+                "of several ranges. In a hand-written URL, write `20B+` as `20B%2B`."
+            ),
+        },
     )
 
 

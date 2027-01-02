@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-146 changes: 2 breaking, 63 notable, 81 minor.
+148 changes: 2 breaking, 64 notable, 82 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 2 | 2 |
 | Data | – | 3 | – | 3 |
-| API | 1 | 27 | 24 | 52 |
+| API | 1 | 28 | 25 | 54 |
 | MCP | 1 | 25 | 40 | 66 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 6 | 13 |
@@ -36,7 +36,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (63)
+### Notable (64)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -194,6 +194,12 @@ the MCP surface. Machine-readable version:
 
   The message of the 422 for a slow search now gives only advice that applies to the request.
 
+- **API:** GET /v1/tax-clauses returns transaction_price_total as a number.
+
+  It was a string such as "8250000.00". Every other endpoint already returned a number. A deal without a recorded price is still null.
+
+  **Migration:** Code that parses the string must accept a number.
+
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 
   The default is the same as in GET /v1/tax-clauses. When a value of tax_standard_id is tax.nav.reps or a type below it, the search includes clauses inside representations and warranties for the whole request. An explicit include_rep_warranty always applies.
@@ -340,7 +346,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (81)
+### Minor (82)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -445,6 +451,10 @@ the MCP surface. Machine-readable version:
 - **API:** After several slow searches, a caller runs one at a time, with a shorter time limit.
 
   After several slow searches in five minutes, the same account or address can run one keyword search at a time. Another one at the same time gets a 503 with Retry-After, and a search stops after about 5 seconds with the usual advice to narrow it. A search for sections or tax clauses in the order of target or acquirer follows the same rules. Without keywords, a page that takes more than 20 seconds now gets a 422 that says how to get a faster one. Before, it got a 503 after 55 seconds. The MCP search tools follow the same rules. A malformed cursor now always gets a 400.
+
+- **API:** The API reference explains the price ranges, and errors for misspelled parameters are clearer.
+
+  Each transaction_price_* filter now says that its ranges are in US dollars and include only their lower bound. The 422 for a name such as textQuery no longer tells you to remove brackets that the request does not have.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 

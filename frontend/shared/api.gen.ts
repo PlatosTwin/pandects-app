@@ -1766,7 +1766,7 @@ export interface components {
             target: string | null;
             acquirer: string | null;
             verified: boolean;
-            transaction_price_total: string | null;
+            transaction_price_total: number | null;
             transaction_consideration: string | null;
             deal_status: string | null;
             deal_type: string | null;
@@ -2735,11 +2735,17 @@ export interface operations {
                 acquirer?: string[];
                 /** @description Clause type taxonomy standard IDs (Clause Type in the Search UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy and suggest_clause_families return the same IDs), such as `ma.governing_law`. Parent IDs expand to include descendant taxonomy nodes. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. An unrecognized ID matches nothing. The REST response does not report it; the MCP tools list it under interpretation.unrecognized_standard_ids. */
                 standard_id?: string[];
+                /** @description Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`. */
                 transaction_price_total?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`. */
                 transaction_price_stock?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`. */
                 transaction_price_cash?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`. */
                 transaction_price_assets?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`. */
                 transaction_price_rollover?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`. */
                 transaction_price_buyer_owned?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 /** @description Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error. */
                 transaction_consideration?: string[];
@@ -2834,11 +2840,17 @@ export interface operations {
                 target?: string[];
                 /** @description Exact acquirer company names to include, such as `salesforce.com, inc.`. */
                 acquirer?: string[];
+                /** @description Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`. */
                 transaction_price_total?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`. */
                 transaction_price_stock?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`. */
                 transaction_price_cash?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`. */
                 transaction_price_assets?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`. */
                 transaction_price_rollover?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`. */
                 transaction_price_buyer_owned?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 /** @description Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error. */
                 transaction_consideration?: string[];
@@ -3081,11 +3093,17 @@ export interface operations {
                 acquirer?: string[];
                 /** @description Tax clause taxonomy standard IDs from `GET /v1/taxonomy/tax-clauses`, such as `tax.transfer.allocation`. Parent IDs expand to descendants. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. */
                 tax_standard_id?: string[];
+                /** @description Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`. */
                 transaction_price_total?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`. */
                 transaction_price_stock?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`. */
                 transaction_price_cash?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`. */
                 transaction_price_assets?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`. */
                 transaction_price_rollover?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`. */
                 transaction_price_buyer_owned?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 /** @description Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error. */
                 transaction_consideration?: string[];
@@ -3170,11 +3188,17 @@ export interface operations {
                 acquirer?: string[];
                 /** @description Clause type taxonomy standard IDs (Clause Type in the Search UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy and suggest_clause_families return the same IDs), such as `ma.governing_law`. Parent IDs expand to include descendant taxonomy nodes. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. An unrecognized ID matches nothing. The REST response does not report it; the MCP tools list it under interpretation.unrecognized_standard_ids. */
                 standard_id?: string[];
+                /** @description Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`. */
                 transaction_price_total?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`. */
                 transaction_price_stock?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`. */
                 transaction_price_cash?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`. */
                 transaction_price_assets?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`. */
                 transaction_price_rollover?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
+                /** @description Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`. */
                 transaction_price_buyer_owned?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 /** @description Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error. */
                 transaction_consideration?: string[];

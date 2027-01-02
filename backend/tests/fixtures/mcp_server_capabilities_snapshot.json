@@ -1706,31 +1706,36 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`."
           },
           "transaction_price_cash": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`."
           },
           "transaction_price_rollover": {
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": "array",
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`."
           },
           "transaction_price_buyer_owned": {
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": "array",
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`."
           },
           "transaction_price_assets": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`."
           },
           "transaction_consideration": {
             "type": "array",
@@ -2337,31 +2342,36 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`."
           },
           "transaction_price_cash": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`."
           },
           "transaction_price_rollover": {
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": "array",
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`."
           },
           "transaction_price_buyer_owned": {
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": "array",
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`."
           },
           "transaction_price_assets": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`."
           },
           "transaction_consideration": {
             "type": "array",
@@ -3072,31 +3082,36 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`."
           },
           "transaction_price_cash": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`."
           },
           "transaction_price_rollover": {
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": "array",
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`."
           },
           "transaction_price_buyer_owned": {
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": "array",
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`."
           },
           "transaction_price_assets": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`."
           },
           "transaction_consideration": {
             "type": "array",
@@ -3676,31 +3691,36 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`."
           },
           "transaction_price_cash": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`."
           },
           "transaction_price_rollover": {
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": "array",
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`."
           },
           "transaction_price_buyer_owned": {
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": "array",
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`."
           },
           "transaction_price_assets": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any of several ranges. In a hand-written URL, write `20B+` as `20B%2B`."
           },
           "transaction_consideration": {
             "type": "array",
