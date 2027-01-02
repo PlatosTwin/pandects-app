@@ -17,12 +17,12 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.pool import StaticPool
 
 from etl.defs.d_ai_repair_asset import (
-    AI_REPAIR_SOURCE_VERDICT_XML_REASON_CODES,
     apply_source_text_bypasses_for_agreements,
     ingestion_cleanup_a_ai_repair_poll_asset,
     ingestion_cleanup_b_ai_repair_poll_asset,
     regular_ingest_ai_repair_poll_asset,
 )
+from etl.defs.d_ai_repair_candidates import AI_REPAIR_SOURCE_VERDICT_XML_REASON_CODES
 from etl.defs.e_reconcile_tags import (
     ingestion_cleanup_a_reconcile_tags,
     ingestion_cleanup_b_reconcile_tags,

@@ -34,7 +34,7 @@ Asset modules carry a letter. The letter names the module; it is not the run ord
 | `a_staging_asset.py` | Find new filings, stage them, guard against duplicate agreements | no |
 | `b_pre_processing_asset.py` | Split agreements into pages, classify page types, format text | TypeSafe (page classifier) |
 | `c_tagging_asset.py` | NER tagging of pages | no |
-| `d_ai_repair_asset.py` | Repair uncertain NER tags with OpenAI batches | OpenAI |
+| `d_ai_repair_asset.py` | Repair uncertain NER tags with OpenAI batches. `d_ai_repair_candidates.py` selects the pages and agreements to send. | OpenAI |
 | `e_reconcile_tags.py` | Merge repaired tags back into the tagged output | no |
 | `f_xml_asset.py` | Build agreement XML from tagged pages and verify it | OpenAI when LLM verification is on (`xml_enable_llm_verification`) |
 | `f_xml_repair_cycle_asset.py` | Rebuild and verify XML after repair | OpenAI when LLM verification is on (`xml_enable_llm_verification`) |
