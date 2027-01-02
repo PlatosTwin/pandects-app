@@ -181,7 +181,7 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
         aria-describedby={error ? errorId : undefined}
         className={cn(
           "h-10 w-full rounded-lg border border-input bg-background pl-9 pr-8 text-base text-foreground placeholder:text-muted-foreground focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:text-sm @max-[12rem]:pl-3 [&::-webkit-search-cancel-button]:hidden",
-          !keywordSupported && "cursor-not-allowed opacity-60",
+          !keywordSupported && "disabled:cursor-not-allowed disabled:opacity-60",
           error && "border-destructive",
         )}
       />
@@ -326,7 +326,7 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
             <Button
               type="submit"
               disabled={!hydrated}
-              className={cn("h-10 shrink-0 gap-2 disabled:opacity-100", keywordSupported ? "w-10 px-0 sm:w-auto sm:px-4" : "flex-1 lg:flex-none")}
+              className={cn("h-10 shrink-0 gap-2 disabled:opacity-100", keywordSupported ? "w-10 px-0 sm:w-auto sm:px-4" : "w-full max-md:flex-1 lg:w-auto")}
               aria-label="Search"
               aria-describedby="search-results-status"
             >
