@@ -17,7 +17,6 @@ from backend.services.filtering import (
     AGREEMENT_LIST_FILTER_FIELDS,
     INDUSTRY_FILTER_FIELDS,
     agreement_filter_predicates,
-    agreement_is_public_eligible_expr,
     is_filing_year_query,
 )
 from backend.mcp.tools.args_schemas import (
@@ -91,7 +90,11 @@ from backend.schemas.public_api import (
 )
 from backend.schemas.sections import SectionsArgsPayload
 from backend.schemas.tax_clauses import TaxClausesArgsPayload, TaxClausesArgsSchema
-from backend.services.agreements.listing import section_exists_filter, served_agreements_query
+from backend.services.agreements.listing import (
+    section_exists_filter,
+    served_agreements_query,
+    served_sections_query,
+)
 from backend.services.agreements.filter_options import (
     COUNSEL_FILTER_FIELDS,
     MAX_CHECKED_FILTER_VALUES,
@@ -142,7 +145,6 @@ from backend.models.main_db import (
     coalesced_section_standard_ids,
     expand_taxonomy_standard_ids_cached,
     parse_section_standard_ids,
-    section_latest_xml_join_condition,
     standard_id_agreement_filter_expr,
     year_from_filing_date_value,
 )
@@ -891,6 +893,35 @@ def _suggest_clause_families(
     )
 
 
+def _snippet_result(
+    row_map: dict[str, object], *, section_uuid: str, focus_terms: list[str], max_chars: int
+) -> dict[str, object]:
+    xml_text = _extract_text_from_xml(row_map.get("xml_content"))
+    monetary_values, monetary_values_truncated = _extract_monetary_values_with_truncation(xml_text)
+    snippet, matched_terms = _focused_snippet(xml_text, focus_terms=focus_terms, max_chars=max_chars)
+    return {
+        "agreement_uuid": row_map.get("agreement_uuid"),
+        "section_uuid": section_uuid,
+        "standard_id": parse_section_standard_ids(row_map.get("section_standard_ids")),
+        "article_title": row_map.get("article_title"),
+        "section_title": row_map.get("section_title"),
+        "snippet": snippet,
+        "matched_terms": matched_terms,
+        "source_length": len(xml_text),
+        "monetary_values": monetary_values,
+        "monetary_values_truncated": monetary_values_truncated,
+    }
+
+
+def _unresolved_sections_note(section_uuids: list[str]) -> str:
+    return (
+        "No section was found for section_uuid(s): "
+        + ", ".join(section_uuids)
+        + ". These are absent from the response entirely; they are not sections "
+        "with empty content."
+    )
+
+
 def _get_section_snippet(
     deps: AgreementsDeps,
     *,
@@ -903,7 +934,8 @@ def _get_section_snippet(
     if not SECTION_ID_RE.match(section_uuid):
         _abort_invalid_argument("Invalid section_uuid.")
     row = (
-        deps.db.session.query(
+        served_sections_query(
+            deps,
             deps.Sections.agreement_uuid.label("agreement_uuid"),
             deps.Sections.section_uuid.label("section_uuid"),
             deps.Sections.article_title.label("article_title"),
@@ -911,38 +943,19 @@ def _get_section_snippet(
             coalesced_section_standard_ids().label("section_standard_ids"),
             deps.Sections.xml_content.label("xml_content"),
         )
-        .join(deps.XML, section_latest_xml_join_condition())
-        .join(deps.Agreements, deps.Agreements.agreement_uuid == deps.Sections.agreement_uuid)
-        .filter(
-            deps.Sections.section_uuid == section_uuid,
-            agreement_is_public_eligible_expr(deps.Agreements),
-        )
+        .filter(deps.Sections.section_uuid == section_uuid)
         .first()
     )
     if row is None:
         abort(404)
 
-    row_map = row_mapping_as_dict(cast(object, row))
-    xml_text = _extract_text_from_xml(row_map.get("xml_content"))
-    monetary_values, monetary_values_truncated = _extract_monetary_values_with_truncation(xml_text)
     focus_terms = [term for term in cast(list[str], parsed_args["focus_terms"]) if term.strip()]
-    snippet, matched_terms = _focused_snippet(
-        xml_text,
+    response = _snippet_result(
+        row_mapping_as_dict(cast(object, row)),
+        section_uuid=section_uuid,
         focus_terms=focus_terms,
         max_chars=cast(int, parsed_args["max_chars"]),
     )
-    response = {
-        "agreement_uuid": row_map.get("agreement_uuid"),
-        "section_uuid": section_uuid,
-        "standard_id": parse_section_standard_ids(row_map.get("section_standard_ids")),
-        "article_title": row_map.get("article_title"),
-        "section_title": row_map.get("section_title"),
-        "snippet": snippet,
-        "matched_terms": matched_terms,
-        "source_length": len(xml_text),
-        "monetary_values": monetary_values,
-        "monetary_values_truncated": monetary_values_truncated,
-    }
     _attach_pandects_urls([response])
     return McpToolResult(
         text=f"Returned a focused snippet for section {section_uuid}.",
@@ -964,7 +977,8 @@ def _get_section_snippets_batch(
 
     rows = cast(
         list[object],
-        deps.db.session.query(
+        served_sections_query(
+            deps,
             deps.Sections.agreement_uuid.label("agreement_uuid"),
             deps.Sections.section_uuid.label("section_uuid"),
             deps.Sections.article_title.label("article_title"),
@@ -972,12 +986,7 @@ def _get_section_snippets_batch(
             coalesced_section_standard_ids().label("section_standard_ids"),
             deps.Sections.xml_content.label("xml_content"),
         )
-        .join(deps.XML, section_latest_xml_join_condition())
-        .join(deps.Agreements, deps.Agreements.agreement_uuid == deps.Sections.agreement_uuid)
-        .filter(
-            deps.Sections.section_uuid.in_(section_uuids),
-            agreement_is_public_eligible_expr(deps.Agreements),
-        )
+        .filter(deps.Sections.section_uuid.in_(section_uuids))
         .all(),
     )
     row_by_uuid: dict[str, dict[str, object]] = {}
@@ -994,22 +1003,8 @@ def _get_section_snippets_batch(
         if row_map is None:
             unresolved_section_uuids.append(suuid)
             continue
-        xml_text = _extract_text_from_xml(row_map.get("xml_content"))
-        monetary_values, monetary_values_truncated = _extract_monetary_values_with_truncation(xml_text)
-        snippet, matched_terms = _focused_snippet(xml_text, focus_terms=focus_terms, max_chars=max_chars)
         results.append(
-            {
-                "agreement_uuid": row_map.get("agreement_uuid"),
-                "section_uuid": suuid,
-                "standard_id": parse_section_standard_ids(row_map.get("section_standard_ids")),
-                "article_title": row_map.get("article_title"),
-                "section_title": row_map.get("section_title"),
-                "snippet": snippet,
-                "matched_terms": matched_terms,
-                "source_length": len(xml_text),
-                "monetary_values": monetary_values,
-                "monetary_values_truncated": monetary_values_truncated,
-            }
+            _snippet_result(row_map, section_uuid=suuid, focus_terms=focus_terms, max_chars=max_chars)
         )
     _attach_pandects_urls(results)
 
@@ -1020,12 +1015,7 @@ def _get_section_snippets_batch(
     if unresolved_section_uuids:
         response["unresolved_section_uuids"] = unresolved_section_uuids
         response["interpretation"] = {
-            "notes": [
-                "No section was found for section_uuid(s): "
-                + ", ".join(unresolved_section_uuids)
-                + ". These are absent from the response entirely; they are not sections "
-                "with empty content."
-            ],
+            "notes": [_unresolved_sections_note(unresolved_section_uuids)],
             "unresolved_section_uuids": unresolved_section_uuids,
         }
     return McpToolResult(
@@ -1045,14 +1035,13 @@ def _get_sections_batch(
     section_uuids = _batch_section_ids(cast(list[str], parsed_args["section_uuids"]))
 
     sections = deps.Sections
-    xml = deps.XML
     agreements = deps.Agreements
-    db = deps.db
     year_expr = agreement_year_expr().label("year")
 
     rows = cast(
         list[object],
-        db.session.query(
+        served_sections_query(
+            deps,
             sections.agreement_uuid.label("agreement_uuid"),
             sections.section_uuid.label("section_uuid"),
             coalesced_section_standard_ids().label("section_standard_ids"),
@@ -1065,12 +1054,7 @@ def _get_sections_batch(
             agreements.filing_date.label("filing_date"),
             agreements.transaction_price_total.label("transaction_price_total"),
         )
-        .join(xml, section_latest_xml_join_condition())
-        .join(agreements, agreements.agreement_uuid == sections.agreement_uuid)
-        .filter(
-            sections.section_uuid.in_(section_uuids),
-            agreement_is_public_eligible_expr(agreements),
-        )
+        .filter(sections.section_uuid.in_(section_uuids))
         .all(),
     )
 
@@ -1126,12 +1110,7 @@ def _get_sections_batch(
     if unresolved_section_uuids:
         response["unresolved_section_uuids"] = unresolved_section_uuids
         response["interpretation"] = {
-            "notes": [
-                "No section was found for section_uuid(s): "
-                + ", ".join(unresolved_section_uuids)
-                + ". These are absent from the response entirely; they are not sections "
-                "with empty content."
-            ],
+            "notes": [_unresolved_sections_note(unresolved_section_uuids)],
             "unresolved_section_uuids": unresolved_section_uuids,
         }
     return McpToolResult(
@@ -1146,7 +1125,8 @@ def _section_listing_query(
     """Ordered headings and unfiltered counts for the same XML served by get_section."""
     sections, agreements = deps.Sections, deps.Agreements
     query = (
-        deps.db.session.query(
+        served_sections_query(
+            deps,
             sections.section_uuid,
             sections.agreement_uuid,
             coalesced_section_standard_ids().label("section_standard_ids"),
@@ -1157,12 +1137,7 @@ def _section_listing_query(
             agreements.filing_date,
             agreements.verified,
         )
-        .join(deps.XML, section_latest_xml_join_condition())
-        .join(agreements, agreements.agreement_uuid == sections.agreement_uuid)
-        .filter(
-            sections.agreement_uuid.in_(agreement_uuids),
-            agreement_is_public_eligible_expr(agreements),
-        )
+        .filter(sections.agreement_uuid.in_(agreement_uuids))
     )
     # Count from the served agreements so an empty outline still resolves its UUID.
     counts = (

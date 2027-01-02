@@ -25,7 +25,11 @@ from backend.services.agreements.metadata import (
     row_to_agreement_metadata,
     to_float_or_none,
 )
-from backend.models.main_db import MAIN_SCHEMA_TOKEN, agreement_latest_xml_join_condition
+from backend.models.main_db import (
+    MAIN_SCHEMA_TOKEN,
+    agreement_latest_xml_join_condition,
+    section_latest_xml_join_condition,
+)
 from backend.core.runtime_utils import (
     decode_agreements_cursor,
     encode_agreements_cursor,
@@ -50,6 +54,18 @@ def served_agreements_query(deps: AgreementsDeps, *columns: Any) -> Any:
         deps.db.session.query(*columns)
         .select_from(agreements)
         .join(deps.XML, agreement_latest_xml_join_condition())
+        .filter(agreement_is_public_eligible_expr(agreements))
+    )
+
+
+def served_sections_query(deps: AgreementsDeps, *columns: Any) -> Any:
+    """A query over the latest sections the public surfaces serve, selecting ``columns``."""
+    sections, agreements = deps.Sections, deps.Agreements
+    return (
+        deps.db.session.query(*columns)
+        .select_from(sections)
+        .join(deps.XML, section_latest_xml_join_condition())
+        .join(agreements, agreements.agreement_uuid == sections.agreement_uuid)
         .filter(agreement_is_public_eligible_expr(agreements))
     )
 
