@@ -25,8 +25,8 @@ _LEGAL_DOCS: dict[str, dict[str, str]] = {
         "sha256": "a8ec1487d9473166a8172e086cfd3a3e370c7c3200efdf6936d89660dce2b04b",
     },
     "privacy": {
-        "version": "2027-01-01",
-        "sha256": "aaeaf811b3b7f2b4cb1debad0ed92c57c7b5f6968f94105b773ea66319d2400d",
+        "version": "2027-01-02",
+        "sha256": "ab30e88995fe1afe74ad847b833a03c378343c1e6aa3153517a8a1db278a5c96",
     },
     "license": {
         "version": "2026-03-11",
