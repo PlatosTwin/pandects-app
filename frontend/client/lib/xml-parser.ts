@@ -31,8 +31,8 @@ export interface XmlTreeIndex {
   uuidPaths: Map<string, string[]>;
 }
 
-const UUID_ATTR_RE = /uuid="([^"]*)"/;
-const TITLE_ATTR_RE = /title="([^"]*)"/;
+export const UUID_ATTR_RE = /\buuid="([^"]*)"/;
+export const TITLE_ATTR_RE = /\btitle="([^"]*)"/;
 
 interface OpenFrame {
   node: XMLNode;

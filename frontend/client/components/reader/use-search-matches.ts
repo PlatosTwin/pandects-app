@@ -7,7 +7,7 @@ import { apiGet } from "@/lib/api/client";
 import { IS_SERVER_RENDER } from "@/lib/query-client";
 import { keys } from "@/lib/query-keys";
 import { decodeXmlEntities } from "@/lib/text-utils";
-import { parseXMLContent, type XMLNode } from "@/lib/xml-parser";
+import { parseXMLContent, TITLE_ATTR_RE, UUID_ATTR_RE, type XMLNode } from "@/lib/xml-parser";
 import { originSearchParams, type AgreementOrigin } from "@/lib/agreement-links";
 import { KEYWORD_SEARCH_SUPPORT } from "@/lib/search-configs";
 import { KEYWORD_MATCH_URL_PARAM, KEYWORD_URL_PARAM } from "@/lib/url-params";
@@ -20,8 +20,6 @@ interface DocSectionInfo {
 }
 
 const HEADING_TAG_RE = /<(article|section)\b([^>]*)>/g;
-const UUID_ATTR_RE = /\buuid="([^"]*)"/;
-const TITLE_ATTR_RE = /\btitle="([^"]*)"/;
 
 /** uuid -> title + document order for every article/section in the XML. */
 function indexDocumentSections(xml: string): Map<string, DocSectionInfo> {
@@ -30,7 +28,7 @@ function indexDocumentSections(xml: string): Map<string, DocSectionInfo> {
   for (const match of xml.matchAll(HEADING_TAG_RE)) {
     const uuid = match[2].match(UUID_ATTR_RE)?.[1];
     if (!uuid || map.has(uuid)) continue;
-    map.set(uuid, { title: match[2].match(TITLE_ATTR_RE)?.[1] ?? "", order: order++ });
+    map.set(uuid, { title: decodeXmlEntities(match[2].match(TITLE_ATTR_RE)?.[1] ?? ""), order: order++ });
   }
   return map;
 }

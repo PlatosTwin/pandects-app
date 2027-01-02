@@ -64,7 +64,6 @@ import { useReaderFind } from "@/components/reader/use-reader-find";
 import { useReaderHistory } from "@/components/reader/use-reader-history";
 import { agreementTitle } from "@/lib/agreement-page";
 import { usePageTitle } from "@/hooks/use-page-title";
-import { decodeXmlEntities } from "@/lib/text-utils";
 import { useKeepPlace } from "@/components/reader/use-keep-place";
 import { useReaderJump, type JumpOptions } from "@/components/reader/use-reader-jump";
 import { useSearchMatches } from "@/components/reader/use-search-matches";
@@ -402,7 +401,7 @@ export function AgreementReader({
   // enough to show the current heading and keep the jump offset stable.
   const currentHeading = spyActiveId && docSections.get(spyActiveId)?.title;
   const headingTrail = spyActiveId && currentHeading
-    ? [{ id: spyActiveId, text: decodeXmlEntities(currentHeading) }]
+    ? [{ id: spyActiveId, text: currentHeading }]
     : [];
 
   // The passage that a link names waits for a place the reader has gone to already.

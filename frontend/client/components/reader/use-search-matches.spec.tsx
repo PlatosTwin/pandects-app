@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authFetch } from "@/lib/auth-fetch";
 import { keys } from "@/lib/query-keys";
 import { AgreementReader } from "../AgreementReader";
+import { useSearchMatches } from "./use-search-matches";
 
 const row = {
   section_uuid: "defs", article_title: "Defined Terms", section_title: "",
@@ -66,6 +68,15 @@ function openReader(focus: string) {
   );
   return { ...view, client };
 }
+
+it("decodes the entities in a section title", () => {
+  const client = new QueryClient();
+  const { result } = renderHook(
+    () => useSearchMatches('<section uuid="s" title="12. Governing Law &amp; Venue">', undefined, null, null, "a", []),
+    { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> },
+  );
+  expect(result.current.docSections.get("s")?.title).toBe("12. Governing Law & Venue");
+});
 
 it("jumps to definitions despite escaped quotes and keeps the original body anchors", async () => {
   const { container } = openReader("defs");
