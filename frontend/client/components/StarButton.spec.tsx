@@ -12,6 +12,7 @@ import { SectionActions } from "./reader/SectionActions";
 import { FavoriteRow } from "./favorites/FavoriteRow";
 import { setFavoriteProjects } from "./favorites/api";
 import { StarButton } from "./StarButton";
+import { Toaster } from "./ui/toaster";
 import { DOUBLE_CLICK_MS } from "./use-star-gestures";
 
 const mocks = vi.hoisted(() => ({ toast: vi.fn(), userId: "u1" }));
@@ -19,7 +20,14 @@ vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ status: "authenticated", user: mocks.userId ? { id: mocks.userId } : null }),
 }));
 vi.mock("@/hooks/use-taxonomy", () => ({ useTaxonomy: () => ({}) }));
-vi.mock("@/hooks/use-toast", () => ({ toast: mocks.toast, useToast: () => ({ toast: mocks.toast }) }));
+vi.mock("@/hooks/use-toast", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/hooks/use-toast")>();
+  return {
+    toast: mocks.toast,
+    // The real list, for a test that shows the messages.
+    useToast: () => ({ ...real.useToast(), toast: mocks.toast }),
+  };
+});
 vi.mock("./FlagAsInaccurateButton", () => ({ FlagAsInaccurateButton: () => null }));
 vi.mock("@/components/favorites/api", () => ({ setFavoriteProjects: vi.fn() }));
 vi.mock("@/lib/favorites-api", async (importOriginal) => ({
@@ -1241,4 +1249,25 @@ it("does not save a pressed star for the next account", async () => {
   await act(async () => finish([]));
   expect(api.upsertFavorite).not.toHaveBeenCalled();
   expect(mocks.toast).not.toHaveBeenCalled();
+});
+
+it("gives an anonymous visitor one message with a way to sign in and come back", async () => {
+  mocks.userId = "";
+  const { toast } = await vi.importActual<typeof import("@/hooks/use-toast")>("@/hooks/use-toast");
+  mocks.toast.mockImplementationOnce(toast).mockImplementationOnce(toast);
+  render(<Toaster />);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={["/search?year=2024&q=a+b#top"]}>
+        <FavoritesProvider><StarButton itemType="section" itemUuid="s" /></FavoritesProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  const star = screen.getByRole("button", { name: /^Add to favorites/ });
+  fireEvent.click(star);
+  fireEvent.click(star);
+
+  const link = screen.getByRole("link", { name: "Sign in" });
+  expect(link.getAttribute("href")).toBe(`/login?next=${encodeURIComponent("/search?year=2024&q=a+b#top")}`);
+  expect(screen.getAllByText("Sign in to favorite")).toHaveLength(1);
 });
