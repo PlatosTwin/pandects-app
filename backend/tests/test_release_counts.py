@@ -131,12 +131,17 @@ class ReleaseCountTests(MainRoutesTestCase):
 
     def test_one_worker_builds_at_a_time(self) -> None:
         held: set[str] = set()
-        with count_slot(_FakeEngine(held), 0):
+        engine = _FakeEngine(held)
+        with count_slot(engine, 0):
             self.assertEqual(held, {"pandects:default:counts:0"})
+            # The server frees the lock of a machine that Fly suspends in the middle of a build.
+            self.assertEqual(engine.conns[0].statements[-1], "SET SESSION wait_timeout = 180")
             with self.assertRaises(FulltextSearchBusy) as busy, count_slot(_FakeEngine(held), 0):
                 pass
         self.assertEqual(busy.exception.description, fulltext_slots.COUNTS_BUSY_MESSAGE)
         self.assertEqual(held, set())
+        # The pool keeps the connection.
+        self.assertEqual(engine.conns[0].statements[-1], "SET SESSION wait_timeout = @@GLOBAL.wait_timeout")
 
     def test_the_first_request_of_a_worker_builds_every_count_in_one_thread(self) -> None:
         threads: list[Thread] = []

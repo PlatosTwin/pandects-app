@@ -292,6 +292,7 @@ def _build_tax_clauses_service_deps() -> TaxClausesServiceDeps:
         Agreements=Agreements,
         Clauses=Clauses,
         Counsel=Counsel,
+        LatestSectionsSearch=LatestSectionsSearch,
         Sections=Sections,
         TaxClauseAssignment=TaxClauseAssignment,
         TaxClauseTaxonomyL1=TaxClauseTaxonomyL1,

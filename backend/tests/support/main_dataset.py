@@ -210,6 +210,8 @@ def restore_base_dataset(conn: Connection) -> None:
     """Replace the rows that tests may change with the base dataset."""
     conn.execute(text("DELETE FROM tax_clause_assignments"))
     conn.execute(text("DELETE FROM clauses"))
+    for level in (3, 2, 1):
+        conn.execute(text(f"DELETE FROM taxonomy_l{level}"))
     conn.execute(text("DELETE FROM tax_clause_taxonomy_l3"))
     conn.execute(text("DELETE FROM tax_clause_taxonomy_l2"))
     conn.execute(text("DELETE FROM tax_clause_taxonomy_l1"))

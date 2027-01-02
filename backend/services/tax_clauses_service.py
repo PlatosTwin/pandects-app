@@ -32,7 +32,8 @@ from backend.core.deps import (
 )
 from backend.services.search_counts import build_search_count_cache_key
 from backend.services.release_counts import known_release_counts, release_counts
-from backend.services.taxonomy_service import known_tax_clause_counts, names_tax_representation
+from backend.services.sections_service import excluded_agreement_uuids
+from backend.services.taxonomy_service import known_node_total, names_tax_representation
 from backend.services.text_search_plans import (
     budgeted_exact_count,
     budgeted_page_total,
@@ -57,6 +58,7 @@ class TaxClausesServiceDeps:
     Agreements: Any
     Clauses: Any
     Counsel: Any
+    LatestSectionsSearch: Any
     Sections: Any
     TaxClauseAssignment: Any
     TaxClauseTaxonomyL1: Any
@@ -131,7 +133,11 @@ def tax_clauses_per_agreement(deps: TaxClausesServiceDeps) -> dict[str, tuple[in
 
 
 def _total_from_release_counts(
-    deps: TaxClausesServiceDeps, parsed_args: TaxClausesArgsPayload, *, include_rep_warranty: bool
+    deps: TaxClausesServiceDeps,
+    parsed_args: TaxClausesArgsPayload,
+    excluded: tuple[str, ...],
+    *,
+    include_rep_warranty: bool,
 ) -> int | None:
     """The exact total of a search that the counts of the release can answer, if they are ready."""
     tax_standard_ids = parsed_args["tax_standard_id"]
@@ -142,8 +148,7 @@ def _total_from_release_counts(
             or has_agreement_filters(cast(dict[str, object], cast(object, parsed_args)))
         ):
             return None
-        by_node = known_tax_clause_counts()
-        return None if by_node is None else by_node.get(tax_standard_ids[0])
+        return known_node_total("tax_clauses", tax_standard_ids[0], excluded)
     per_agreement = cast("dict[str, tuple[int, int]] | None", known_release_counts(_CLAUSES_PER_AGREEMENT))
     if per_agreement is None:
         return None
@@ -151,7 +156,7 @@ def _total_from_release_counts(
     for (agreement_uuid,) in _filter_agreements(
         deps, deps.db.session.query(deps.Agreements.agreement_uuid), parsed_args
     ):
-        outside, inside = per_agreement.get(agreement_uuid, (0, 0))
+        outside, inside = (0, 0) if agreement_uuid in excluded else per_agreement.get(agreement_uuid, (0, 0))
         total += outside + inside if include_rep_warranty else outside
     return total
 
@@ -263,10 +268,13 @@ def run_tax_clauses(
         if isinstance(value, str):
             clause_uuids.append(value)
 
-    count_cache_key = build_search_count_cache_key("tax_clauses", parsed_args)
+    excluded = excluded_agreement_uuids(deps)
+    count_cache_key = build_search_count_cache_key("tax_clauses", parsed_args, excluded)
     release_total = None
     if not one_record and (has_next or (page > 1 and not item_rows)):
-        release_total = _total_from_release_counts(deps, parsed_args, include_rep_warranty=include_rep_warranty)
+        release_total = _total_from_release_counts(
+            deps, parsed_args, excluded, include_rep_warranty=include_rep_warranty
+        )
     # A true total cannot be smaller than the matches this page shows.
     if release_total is not None and (not item_rows or release_total >= offset + len(item_rows)):
         total_count, total_count_is_approximate, count_method = release_total, False, "query_count"

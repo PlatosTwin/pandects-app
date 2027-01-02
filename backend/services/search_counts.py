@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any, Protocol, cast
 
 from sqlalchemy import func, text
@@ -88,12 +88,15 @@ class DistinctCount:
         return self._query.with_entities(func.count(self._column.distinct())).scalar()
 
 
-def build_search_count_cache_key(scope: str, parsed_args: Mapping[str, object]) -> str:
+def build_search_count_cache_key(
+    scope: str, parsed_args: Mapping[str, object], excluded: Collection[str] = ()
+) -> str:
     """Derive a stable cache key from a search's filter signature.
 
     `scope` distinguishes endpoints (and query shapes within an endpoint). List
     values are sorted because `IN (...)` filters are order-independent, which
-    lifts the cache hit rate without affecting which rows match.
+    lifts the cache hit rate without affecting which rows match. ``excluded`` is
+    ``excluded_agreement_uuids()``: a count can outlive that list within one release.
     """
     filter_items: list[tuple[str, object]] = []
     for key in sorted(parsed_args):
@@ -103,7 +106,7 @@ def build_search_count_cache_key(scope: str, parsed_args: Mapping[str, object]) 
         if isinstance(value, (list, tuple)):
             value = sorted(str(item) for item in value)
         filter_items.append((key, value))
-    raw = json.dumps([scope, filter_items], sort_keys=True, default=str)
+    raw = json.dumps([scope, filter_items, sorted(excluded)], sort_keys=True, default=str)
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()
 
 

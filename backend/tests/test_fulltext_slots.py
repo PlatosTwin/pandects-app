@@ -47,6 +47,8 @@ class _FakeConn:
             )
         elif "CONNECTION_ID" in sql:
             value = self.connection_id
+        elif sql.startswith("SET SESSION wait_timeout"):
+            value = None
         elif "RELEASE_LOCK" in sql:
             name = str(params["n"])
             self.held.discard(name)

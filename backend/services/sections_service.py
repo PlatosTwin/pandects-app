@@ -58,6 +58,7 @@ from backend.models.main_db import (
 from backend.services.release_counts import known_release_counts, release_counts
 from backend.services.taxonomy_service import (
     TAXONOMY_PROXY_NOTE,
+    known_node_total,
     known_taxonomy_section_counts,
     taxonomy_total_note,
 )
@@ -100,16 +101,20 @@ def _ineligible_section_agreement_uuids(
     return tuple(row[0] for row in db.session.execute(ineligible_query))
 
 
+def excluded_agreement_uuids(deps: Any) -> tuple[str, ...]:
+    """The agreements that the section index still holds and no search may return."""
+    return _ineligible_section_agreement_uuids(
+        _ineligible_cache_scope(deps.db), deps.db, deps.Agreements, deps.LatestSectionsSearch
+    )
+
+
 def apply_section_visibility(
     query: Any, deps: SectionsServiceDeps | AgreementsDeps
 ) -> tuple[Any, tuple[str, ...]]:
     """Keep search and summary counts aligned even before the index is rebuilt."""
-    latest = deps.LatestSectionsSearch
-    excluded = _ineligible_section_agreement_uuids(
-        _ineligible_cache_scope(deps.db), deps.db, deps.Agreements, latest
-    )
+    excluded = excluded_agreement_uuids(deps)
     if excluded:
-        query = query.filter(latest.agreement_uuid.notin_(excluded))
+        query = query.filter(deps.LatestSectionsSearch.agreement_uuid.notin_(excluded))
     # The clause count also needs these exclusions on the mapping table.
     return query, excluded
 
@@ -302,8 +307,7 @@ def _totals_from_release_counts(
     if queries.standard_ids:
         if filtered or len(parsed_args["standard_id"]) != 1:
             return None, None
-        by_node = known_taxonomy_section_counts()
-        return None if by_node is None else by_node.get(parsed_args["standard_id"][0]), None
+        return known_node_total("clauses", parsed_args["standard_id"][0], queries.ineligible_uuids), None
     per_agreement = cast("dict[str, int] | None", known_release_counts(_SECTIONS_PER_AGREEMENT))
     if per_agreement is None:
         return None, None
@@ -829,11 +833,7 @@ def _select_section_page(
     page: int,
     page_size: int,
 ) -> _SectionPage:
-    # Counts can outlive the cached visibility probe within one release.
-    count_cache_key = build_search_count_cache_key(
-        "sections",
-        {**parsed_args, "excluded_agreements": queries.ineligible_uuids} if queries.ineligible_uuids else parsed_args,
-    )
+    count_cache_key = build_search_count_cache_key("sections", parsed_args, queries.ineligible_uuids)
     offset = (page - 1) * page_size
 
     def frequency() -> str:
@@ -1009,6 +1009,7 @@ def run_sections(
 
 __all__ = [
     "apply_section_visibility",
+    "excluded_agreement_uuids",
     "section_text_matches_source",
     "run_sections",
     "sections_per_agreement",

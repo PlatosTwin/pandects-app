@@ -17,7 +17,7 @@ import logging
 import threading
 from collections import defaultdict
 from collections.abc import Callable, Collection
-from typing import Any, Literal, TypeVar, cast
+from typing import Any, Literal, NamedTuple, TypeVar, cast
 
 from sqlalchemy import Column, MetaData, Select, String, Table, and_, distinct, func, select, tuple_, union_all
 from sqlalchemy.exc import SQLAlchemyError
@@ -58,6 +58,13 @@ TaxonomyKind = Literal["clauses", "tax_clauses"]
 
 _SECTION_COUNTS = "taxonomy_section_counts"
 _TAX_CLAUSE_COUNTS = "tax_clause_taxonomy_clause_counts"
+
+
+class _NodeCounts(NamedTuple):
+    by_node: dict[str, int]
+    # The agreements that search left out when the counts were built.
+    excluded: frozenset[str]
+
 
 # The branch of the tax taxonomy that holds the tax representations.
 _TAX_REPRESENTATIONS_ID = "tax.nav.reps"
@@ -387,10 +394,8 @@ def _section_counts_query(
 
 
 def _ineligible_agreements_with_sections() -> list[str]:
-    """Ineligible agreements that still have rows in the standard-id map."""
-    ineligible = ineligible_agreement_uuids_query(
-        LatestSectionsSearchStandardId.agreement_uuid, cast(Any, Agreements)
-    )
+    """Ineligible agreements that still have rows in the section index, as section search finds them."""
+    ineligible = ineligible_agreement_uuids_query(LatestSectionsSearch.agreement_uuid, cast(Any, Agreements))
     rows = db.session.execute(ineligible).all()
     return [value for (value,) in rows if isinstance(value, str)]
 
@@ -401,13 +406,15 @@ def taxonomy_section_counts() -> dict[str, int]:
     Search expands a parent id to its descendants, so a parent's count is the number
     of distinct sections tagged with it or any descendant. Search also excludes
     sections of ineligible agreements. Filtering every assignment row by
-    eligibility costs seconds, so the ineligible agreements that have assignments
+    eligibility costs seconds, so the ineligible agreements that have sections
     are found first and their sections are counted
     separately and subtracted. A section belongs to one agreement, so the two
     distinct counts are disjoint and the difference is exact.
+
+    The value does not follow an agreement that is hidden by hand during a release.
     """
 
-    def _build() -> dict[str, int]:
+    def _build() -> _NodeCounts:
         stale_labels = db.session.execute(_stale_labels_query().limit(1)).first() is not None
         counts: dict[str, int] = {}
         for node_id, section_count in db.session.execute(_section_counts_query(stale_labels=stale_labels)).all():
@@ -420,14 +427,29 @@ def taxonomy_section_counts() -> dict[str, int]:
             ).all():
                 if isinstance(node_id, str) and node_id in counts:
                     counts[node_id] -= int(section_count)
-        return {node_id: count for node_id, count in counts.items() if count > 0}
+        return _NodeCounts(
+            {node_id: count for node_id, count in counts.items() if count > 0}, frozenset(ineligible_uuids)
+        )
 
-    return release_counts(_SECTION_COUNTS, _build)
+    return release_counts(_SECTION_COUNTS, _build).by_node
 
 
 def known_taxonomy_section_counts() -> dict[str, int] | None:
     """The counts of ``taxonomy_section_counts`` if this worker has already built them."""
-    return cast("dict[str, int] | None", known_release_counts(_SECTION_COUNTS))
+    counts = cast("_NodeCounts | None", known_release_counts(_SECTION_COUNTS))
+    return None if counts is None else counts.by_node
+
+
+def known_node_total(kind: TaxonomyKind, standard_id: str, excluded: Collection[str]) -> int | None:
+    """The count of a node, if it is built and search still leaves out the same agreements.
+
+    Both counts include the descendants, and the tax count includes representations.
+    """
+    name = _TAX_CLAUSE_COUNTS if kind == "tax_clauses" else _SECTION_COUNTS
+    counts = cast("_NodeCounts | None", known_release_counts(name))
+    if counts is None or counts.excluded != frozenset(excluded):
+        return None
+    return counts.by_node.get(standard_id)
 
 
 def names_tax_representation(standard_ids: list[str]) -> bool:
@@ -447,7 +469,7 @@ def tax_clause_taxonomy_clause_counts() -> dict[str, int]:
     clauses tagged with it or any descendant.
     """
 
-    def _build() -> dict[str, int]:
+    def _build() -> _NodeCounts:
         ancestors_by_id = {
             standard_id: ancestors
             for standard_id, _, ancestors in iter_taxonomy_nodes(taxonomy_tree("tax_clauses"))
@@ -479,14 +501,12 @@ def tax_clause_taxonomy_clause_counts() -> dict[str, int]:
                 continue
             for node_id in (standard_id, *ancestors):
                 clauses_by_node[node_id].add(clause_uuid)
-        return {node_id: len(clause_uuids) for node_id, clause_uuids in clauses_by_node.items()}
+        return _NodeCounts(
+            {node_id: len(clause_uuids) for node_id, clause_uuids in clauses_by_node.items()},
+            frozenset(_ineligible_agreements_with_sections()),
+        )
 
-    return release_counts(_TAX_CLAUSE_COUNTS, _build)
-
-
-def known_tax_clause_counts() -> dict[str, int] | None:
-    """The counts of ``tax_clause_taxonomy_clause_counts`` if this worker has already built them."""
-    return cast("dict[str, int] | None", known_release_counts(_TAX_CLAUSE_COUNTS))
+    return release_counts(_TAX_CLAUSE_COUNTS, _build).by_node
 
 
 __all__ = [
@@ -494,7 +514,7 @@ __all__ = [
     "TaxonomyKind",
     "TAXONOMY_COVERAGE_NOTE",
     "TAXONOMY_PROXY_NOTE",
-    "known_tax_clause_counts",
+    "known_node_total",
     "known_taxonomy_section_counts",
     "labeled_agreement_uuids",
     "taxonomy_total_note",
