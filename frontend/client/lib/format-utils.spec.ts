@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { formatCount, formatDateValue, formatPercent } from "@/lib/format-utils";
+import { formatCount, formatDateTimeValue, formatDateValue, formatPercent } from "@/lib/format-utils";
 
 describe("formatDateValue", () => {
   it("formats date-only strings without timezone drift", () => {
@@ -21,6 +21,17 @@ describe("formatDateValue", () => {
 
   it("returns an em dash for invalid values", () => {
     expect(formatDateValue("not-a-date")).toBe("—");
+  });
+});
+
+describe("formatDateTimeValue", () => {
+  it("adds the time of day, without seconds", () => {
+    expect(formatDateTimeValue("2026-11-03T14:05:09Z", "UTC")).toMatch(/^Nov 03, 2026, 2:05\sPM$/);
+  });
+
+  it("shows a dash for a missing or invalid value", () => {
+    expect(formatDateTimeValue(null)).toBe("—");
+    expect(formatDateTimeValue("not-a-date")).toBe("—");
   });
 });
 

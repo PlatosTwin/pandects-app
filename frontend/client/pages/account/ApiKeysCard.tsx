@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FocusableButton } from "@/components/ui/focusable-button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -8,17 +9,65 @@ import { toast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/api/client";
 import type { ApiKeySummary } from "@/lib/auth-types";
 import { Trash2 } from "lucide-react";
-import { formatDate } from "@/lib/format-utils";
+import { formatDateTimeValue } from "@/lib/format-utils";
 import { AUTH_WAKEUP_MESSAGE } from "@/lib/auth-wake";
 import { DOCS_HOME_URL } from "@/components/navigation-links";
 
 /** Where focus goes when a key dialog closes and its row is gone. */
 export const NEW_KEY_BUTTON_ID = "new-api-key";
 
-const API_KEY_DELETE_ICON_BUTTON_CLASS =
-  "h-9 w-9 shrink-0 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive";
+const keyName = (key: ApiKeySummary) => key.name ?? "Untitled key";
+const keyLabel = (key: ApiKeySummary) => `${keyName(key)} (${key.prefix})`;
 
-const keyLabel = (key: ApiKeySummary) => `${key.name ?? "Untitled key"} (${key.prefix})`;
+function RevokeKeyButton({
+  apiKey,
+  disabled,
+  onRevoke,
+  className,
+}: {
+  apiKey: ApiKeySummary;
+  disabled: boolean;
+  onRevoke: (key: ApiKeySummary) => void;
+  className?: string;
+}) {
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={() => onRevoke(apiKey)}
+      aria-label={`Revoke ${keyLabel(apiKey)}`}
+      disabled={disabled}
+      className={className}
+    >
+      Revoke
+    </Button>
+  );
+}
+
+function DeleteKeyButton({
+  apiKey,
+  disabled,
+  onDelete,
+}: {
+  apiKey: ApiKeySummary;
+  disabled: boolean;
+  onDelete: (key: ApiKeySummary) => void;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="icon"
+      className="h-9 w-9 shrink-0 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+      onClick={() => onDelete(apiKey)}
+      disabled={disabled}
+      title="Delete API key permanently"
+      aria-label={`Delete API key permanently: ${keyLabel(apiKey)}`}
+    >
+      <Trash2 className="h-4 w-4" aria-hidden="true" />
+    </Button>
+  );
+}
 
 type ApiKeysCardProps = {
   apiKeysPending: boolean;
@@ -59,7 +108,7 @@ export function ApiKeysCard({
         <div className="min-w-0">
           <h2>API keys</h2>
           <p className="mt-1 text-sm prose-copy">
-            Use <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">X-API-Key</code> for API access. Keep keys secret — you can view
+            Use <code>X-API-Key</code> for API access. Keep keys secret — you can view
             a newly created key only once. Full API examples and reference are on the{" "}
             <ExternalLink href={DOCS_HOME_URL} className={textLinkClass}>
               docs site
@@ -138,7 +187,7 @@ export function ApiKeysCard({
                       className="border-t border-border py-3 tabular-nums"
                     >
                       <div className="text-sm font-medium text-foreground">
-                        {k.name ?? "Untitled key"}
+                        {keyName(k)}
                       </div>
                       <div className="mt-0.5 font-mono text-xs text-muted-foreground">
                         {k.prefix}
@@ -147,39 +196,24 @@ export function ApiKeysCard({
                         <div className="flex items-center justify-between gap-3">
                           <span>Created</span>
                           <span className="text-foreground">
-                            {formatDate(k.created_at)}
+                            {formatDateTimeValue(k.created_at)}
                           </span>
                         </div>
                         <div className="flex items-center justify-between gap-3">
                           <span>Last used</span>
                           <span className="text-foreground">
-                            {formatDate(k.last_used_at)}
+                            {formatDateTimeValue(k.last_used_at)}
                           </span>
                         </div>
                       </div>
                       <div className="mt-3 flex gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => openRevokeDialog(k)}
-                          aria-label={`Revoke ${keyLabel(k)}`}
+                        <RevokeKeyButton
+                          apiKey={k}
                           disabled={apiKeysPending}
+                          onRevoke={openRevokeDialog}
                           className="flex-1"
-                        >
-                          Revoke
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon"
-                          className={API_KEY_DELETE_ICON_BUTTON_CLASS}
-                          onClick={() => openPermanentDeleteDialog(k)}
-                          disabled={apiKeysPending}
-                          title="Delete API key permanently"
-                          aria-label={`Delete API key permanently: ${keyLabel(k)}`}
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </Button>
+                        />
+                        <DeleteKeyButton apiKey={k} disabled={apiKeysPending} onDelete={openPermanentDeleteDialog} />
                       </div>
                     </div>
                   ))
@@ -195,11 +229,9 @@ export function ApiKeysCard({
                     >
                       <div className="flex items-center gap-2">
                         <div className="text-sm font-medium text-foreground">
-                          {k.name ?? "Untitled key"}
+                          {keyName(k)}
                         </div>
-                        <span className="shrink-0 rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground">
-                          Revoked
-                        </span>
+                        <Badge variant="metadata" className="shrink-0">Revoked</Badge>
                       </div>
                       <div className="mt-0.5 font-mono text-xs text-muted-foreground">
                         {k.prefix}
@@ -208,35 +240,24 @@ export function ApiKeysCard({
                         <div className="flex items-center justify-between gap-3">
                           <span>Created</span>
                           <span className="text-foreground">
-                            {formatDate(k.created_at)}
+                            {formatDateTimeValue(k.created_at)}
                           </span>
                         </div>
                         <div className="flex items-center justify-between gap-3">
                           <span>Last used</span>
                           <span className="text-foreground">
-                            {formatDate(k.last_used_at)}
+                            {formatDateTimeValue(k.last_used_at)}
                           </span>
                         </div>
                         <div className="flex items-center justify-between gap-3">
                           <span>Revoked</span>
                           <span className="text-foreground">
-                            {formatDate(k.revoked_at)}
+                            {formatDateTimeValue(k.revoked_at)}
                           </span>
                         </div>
                       </div>
                       <div className="mt-3 flex justify-end">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon"
-                          className={API_KEY_DELETE_ICON_BUTTON_CLASS}
-                          onClick={() => openPermanentDeleteDialog(k)}
-                          disabled={apiKeysPending}
-                          title="Delete API key permanently"
-                          aria-label={`Delete API key permanently: ${keyLabel(k)}`}
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </Button>
+                        <DeleteKeyButton apiKey={k} disabled={apiKeysPending} onDelete={openPermanentDeleteDialog} />
                       </div>
                     </div>
                   ))}
@@ -275,33 +296,14 @@ export function ApiKeysCard({
                 ) : (
                   activeApiKeys.map((k) => (
                     <tr key={k.id} className="border-b last:border-b-0">
-                      <td className="wrap-anywhere py-3 pr-3 font-medium">{k.name ?? "—"}</td>
+                      <td className="wrap-anywhere py-3 pr-3 font-medium">{keyName(k)}</td>
                       <td className="py-3 pr-3 font-mono text-[13px]">{k.prefix}</td>
-                      <td className="py-3 pr-3">{formatDate(k.created_at)}</td>
-                      <td className="py-3 pr-3">{formatDate(k.last_used_at)}</td>
+                      <td className="py-3 pr-3">{formatDateTimeValue(k.created_at)}</td>
+                      <td className="py-3 pr-3">{formatDateTimeValue(k.last_used_at)}</td>
                       <td className="py-3 text-right">
                         <div className="flex flex-wrap justify-end gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => openRevokeDialog(k)}
-                            aria-label={`Revoke ${keyLabel(k)}`}
-                            disabled={apiKeysPending}
-                          >
-                            Revoke
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="icon"
-                            className={API_KEY_DELETE_ICON_BUTTON_CLASS}
-                            onClick={() => openPermanentDeleteDialog(k)}
-                            disabled={apiKeysPending}
-                            title="Delete API key permanently"
-                            aria-label={`Delete API key permanently: ${keyLabel(k)}`}
-                          >
-                            <Trash2 className="h-4 w-4" aria-hidden="true" />
-                          </Button>
+                          <RevokeKeyButton apiKey={k} disabled={apiKeysPending} onRevoke={openRevokeDialog} />
+                          <DeleteKeyButton apiKey={k} disabled={apiKeysPending} onDelete={openPermanentDeleteDialog} />
                         </div>
                       </td>
                     </tr>
@@ -328,24 +330,13 @@ export function ApiKeysCard({
                 <tbody>
                   {revokedApiKeys.map((k) => (
                     <tr key={k.id} className="border-b last:border-b-0">
-                        <td className="wrap-anywhere py-3 pr-3 font-medium">{k.name ?? "—"}</td>
-                        <td className="py-3 pr-3 font-mono text-[13px]">{k.prefix}</td>
-                        <td className="py-3 pr-3">{formatDate(k.created_at)}</td>
-                        <td className="py-3 pr-3">{formatDate(k.last_used_at)}</td>
-                        <td className="py-3 pr-3">{formatDate(k.revoked_at)}</td>
+                      <td className="wrap-anywhere py-3 pr-3 font-medium">{keyName(k)}</td>
+                      <td className="py-3 pr-3 font-mono text-[13px]">{k.prefix}</td>
+                      <td className="py-3 pr-3">{formatDateTimeValue(k.created_at)}</td>
+                      <td className="py-3 pr-3">{formatDateTimeValue(k.last_used_at)}</td>
+                      <td className="py-3 pr-3">{formatDateTimeValue(k.revoked_at)}</td>
                       <td className="py-3 text-right">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon"
-                          className={API_KEY_DELETE_ICON_BUTTON_CLASS}
-                          onClick={() => openPermanentDeleteDialog(k)}
-                          disabled={apiKeysPending}
-                          title="Delete API key permanently"
-                          aria-label={`Delete API key permanently: ${keyLabel(k)}`}
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </Button>
+                        <DeleteKeyButton apiKey={k} disabled={apiKeysPending} onDelete={openPermanentDeleteDialog} />
                       </td>
                     </tr>
                   ))}

@@ -63,8 +63,8 @@ export default function About() {
       ? formatDateValue(summary.latest_filing_date)
       : null;
   const coverageValue = latestFilingDate
-    ? `Jan. 1, 2000 – ${latestFilingDate}`
-    : "Since Jan. 1, 2000";
+    ? `Jan 01, 2000 – ${latestFilingDate}`
+    : "Since Jan 01, 2000";
 
   const facts = [
     ["Coverage", coverageValue],
