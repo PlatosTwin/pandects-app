@@ -83,13 +83,15 @@ data files into the main directory, and merges its table section into the main
 `metadata` file, so myloader restores one directory. The two passes are
 separate snapshots, which is one more reason to quiesce writes during the dump.
 
-A full push publishes to the public bucket, so it has two guards. First it
+A full push publishes to the public bucket, so it has three guards. First it
 fetches `origin/main` and stops unless `HEAD` is that commit and nothing under
 `bulk/`, `frontend/client/data/`, `frontend/scripts/published-dumps.json`, `docs/docs/guides/bulk-data-schema.md` or
 `docs/docs/guides/changelog.md` has local changes (untracked files count;
-ignored files such as `bulk/.env` and `bulk/.venv` do not). Then it prints the
-commit and asks you to type `publish`; any other answer stops the push before
-any dump or upload. `--dump-only` skips both guards.
+ignored files such as `bulk/.env` and `bulk/.venv` do not). Second, it stops if
+the live `dumps/changelog.json` lists a release that
+`bulk/changelog/changelog.yml` lacks: merge the release PR of that push first.
+Then it prints the commit and asks you to type `publish`; any other answer stops
+the push before any dump or upload. `--dump-only` skips all three guards.
 
 To try the dumps without uploading anything, run only the dump step into an
 empty scratch directory (optionally limited to a few tables):

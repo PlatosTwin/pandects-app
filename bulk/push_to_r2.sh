@@ -562,6 +562,9 @@ confirm_publish() {
 }
 
 check_publish_preflight
+# The push rebuilds the live changelog from this checkout's changelog.yml.
+"$PYTHON_BIN" "${SCRIPT_DIR}/r2_publish.py" check-changelog \
+  --changelog-yml "${SCRIPT_DIR}/changelog/changelog.yml"
 if ! command -v npm >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
     echo "Install Node.js 24 with npm before the restore to refresh public figures automatically." >&2
 fi

@@ -2,6 +2,8 @@
 
 Subcommands, in the order the push runs them:
 
+- check-changelog: stop if the live changelog has a release that
+  bulk/changelog/changelog.yml lacks.
 - validate-private: check the private restore tables before the dumps and
   write the row count files that go into the restore manifest.
 - upload: check for incomplete prior uploads, upload the dumps, their
@@ -61,6 +63,35 @@ def quote_identifier(identifier: str) -> str:
     if not identifier.replace("_", "").isalnum():
         raise RuntimeError(f"Unsafe table identifier: {identifier!r}")
     return f"`{identifier}`"
+
+
+# ── check-changelog ─────────────────────────────────────────────
+
+
+def check_changelog(args: argparse.Namespace, client: Any = None) -> None:
+    """Stop if dumps/changelog.json has a release that changelog.yml lacks.
+
+    The push rebuilds the live file from changelog.yml, so a checkout without
+    the last release PR would drop that release from it.
+    """
+    import yaml
+
+    if client is None:
+        client = make_r2_client()
+    try:
+        response = client.get_object(Bucket=R2_BUCKET_NAME, Key="dumps/changelog.json")
+    except client.exceptions.NoSuchKey:
+        return
+    live = json.loads(response["Body"].read())["releases"]
+    local = yaml.safe_load(args.changelog_yml.read_text())["releases"] or []
+    known = {release["dump_sha256"] for release in local}
+    missing = [r["version"] for r in live if r["dump_sha256"] not in known]
+    if missing:
+        raise RuntimeError(
+            "Nothing was published. The live changelog has releases that "
+            f"{args.changelog_yml} lacks: {', '.join(missing)}. Merge the release "
+            "PR of that push, update this checkout, and rerun."
+        )
 
 
 # ── validate-private ────────────────────────────────────────────
@@ -416,6 +447,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
 
+    check = sub.add_parser("check-changelog")
+    check.add_argument("--changelog-yml", type=Path, required=True)
+
     validate = sub.add_parser("validate-private")
     validate.add_argument("--private-tables-file", type=Path, required=True)
     validate.add_argument("--row-filters-file", type=Path, required=True)
@@ -462,7 +496,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
-    if args.command == "validate-private":
+    if args.command == "check-changelog":
+        check_changelog(args)
+    elif args.command == "validate-private":
         validate_private(args)
     elif args.command == "upload":
         upload(args)

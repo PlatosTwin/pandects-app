@@ -27,6 +27,7 @@ printf '%s\\n' "$*" >> "$STUB_LOG"
 _PYTHON_STUB = """#!/bin/bash
 printf 'python %s\\n' "$*" >> "$STUB_LOG"
 [ "$1" = "-c" ] && exit 0
+[ "$2" = "check-changelog" ] && exit "${FAKE_CHECK_CHANGELOG:-0}"
 exit 7
 """
 
@@ -286,6 +287,15 @@ class PushPublishGuardTests(unittest.TestCase):
                 # Only the first run names known tables, so only it dumps, and only those.
                 dumped = set(re.findall(r"\bpdx\.(\w+)", s.stub_log()))
                 self.assertEqual(dumped, {"naics_sectors", "xml"}, s.stub_log())
+
+    def test_unmerged_live_release_stops_before_the_publish_prompt(self) -> None:
+        s = self._scratch()
+        s.env["FAKE_CHECK_CHANGELOG"] = "1"
+        result = self._push(s, "publish\n")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("r2_publish.py check-changelog --changelog-yml", s.stub_log())
+        self.assertNotIn("Type publish", result.stdout)
+        self.assertNotIn("generate_schema_docs.py", s.stub_log())
 
     def test_typed_publish_on_origin_main_proceeds(self) -> None:
         s = self._scratch()

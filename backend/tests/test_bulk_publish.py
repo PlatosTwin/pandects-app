@@ -9,6 +9,7 @@ format and the private restore format.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import sqlite3
 import subprocess
@@ -263,6 +264,15 @@ class _FakeR2Client:
     def put_object(self, **kwargs: Any) -> None:
         self.files[kwargs["Key"]] = kwargs["Body"]
         self.calls.append(("put", kwargs["Bucket"], kwargs["Key"], kwargs["ACL"]))
+
+    class exceptions:
+        class NoSuchKey(Exception):
+            pass
+
+    def get_object(self, Bucket: str, Key: str) -> dict[str, Any]:
+        if Key not in self.files:
+            raise self.exceptions.NoSuchKey(Key)
+        return {"Body": io.BytesIO(self.files[Key])}
 
     def read_public(self, name: str, *, expected_size: int | None = None) -> bytes:
         body = self.files[f"dumps/{name}"]
@@ -557,6 +567,46 @@ class UploadTests(PublishedSnapshotCase):
                 "retries": {"max_attempts": 10, "mode": "standard"},
             },
         )
+
+
+class CheckChangelogTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        changelog = Path(tmp.name) / "changelog.yml"
+        changelog.write_text(
+            "unreleased: []\n"
+            "releases:\n"
+            f"- version: '2026-02-01'\n  dump_sha256: {'b' * 64}\n"
+            f"- version: '2026-01-01'\n  dump_sha256: {'a' * 64}\n"
+        )
+        self.args = Namespace(changelog_yml=changelog)
+        self.client = _FakeR2Client()
+
+    def _live(self, *releases: tuple[str, str]) -> None:
+        self.client.files["dumps/changelog.json"] = json.dumps(
+            {"releases": [{"version": v, "dump_sha256": c * 64} for v, c in releases]}
+        ).encode()
+
+    def test_live_release_missing_from_the_checkout_stops_the_push(self) -> None:
+        self._live(("2026-03-01", "c"), ("2026-02-01", "b"))
+        with self.assertRaisesRegex(RuntimeError, "lacks: 2026-03-01"):
+            r2_publish.check_changelog(self.args, client=self.client)
+        self.assertEqual(self.client.calls, [])
+
+    def test_equal_or_older_live_changelog_passes(self) -> None:
+        for releases in ((("2026-02-01", "b"), ("2026-01-01", "a")), (("2026-01-01", "a"),)):
+            with self.subTest(releases=releases):
+                self._live(*releases)
+                r2_publish.check_changelog(self.args, client=self.client)
+
+    def test_no_live_changelog_passes(self) -> None:
+        r2_publish.check_changelog(self.args, client=self.client)
+
+    def test_other_read_errors_stop_the_push(self) -> None:
+        with patch.object(self.client, "get_object", side_effect=OSError("no route")):
+            with self.assertRaisesRegex(OSError, "no route"):
+                r2_publish.check_changelog(self.args, client=self.client)
 
 
 class _FakeCursor:
