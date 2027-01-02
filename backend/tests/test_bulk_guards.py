@@ -474,6 +474,7 @@ class RestoreProdGuardTests(unittest.TestCase):
                 self.assertNotIn("serving activate", log)
                 self.assertNotIn("npm ", log)
                 self.assertIn("Do not repeat the restore or upload", result.stderr)
+                self.assertNotIn("abandon", result.stdout + result.stderr)
                 if "FAKE_MACHINE_STATES" in overrides:
                     self.assertRegex(result.stderr, r"Look for restore-[a-f0-9]{32} by name")
                     self.assertIn("fly machine list --app pandects-bulk", result.stderr)
@@ -577,6 +578,10 @@ class RestoreProdGuardTests(unittest.TestCase):
                 self.assertNotIn("serving activate", s.stub_log())
                 self.assertNotIn("npm ", s.stub_log())
                 self.assertIn("fly scale vm shared-cpu-2x", s.stub_log())
+                claimed = re.search(r"serving prepare (restore-[a-f0-9]{32})", s.stub_log())
+                assert claimed is not None
+                release = f"serving_version.py abandon {claimed.group(1)} --confirmed-stopped"
+                self.assertEqual(release in result.stderr, overrides.get("FAKE_EXIT") != "null")
                 if overrides.get("FAKE_EXIT") == "null":
                     self.assertNotIn("fly machine destroy", s.stub_log())
                     self.assertIn("Do not repeat the restore or upload", result.stderr)

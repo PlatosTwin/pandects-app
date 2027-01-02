@@ -298,6 +298,8 @@ cleanup() {
     log "❌ Restore did not complete (exit $rc). Check the failure before retrying."
     if [[ -n "$EXPECTED_PUBLIC_SHA256" ]]; then
       log "Production may be empty or partial. The API will omit the release hash until verification succeeds."
+      echo "After you confirm that the restore failed, release its claim (see bulk/README.md):" >&2
+      echo "  bulk/.venv/bin/python3 bulk/serving_version.py abandon $RESTORE_NAME --confirmed-stopped" >&2
     fi
   fi
   exit "$rc"

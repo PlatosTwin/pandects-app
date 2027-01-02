@@ -61,7 +61,12 @@ def prepare(client: Any, snapshot: dict[str, Any], attempt: str) -> str:
         conditions = {"IfNoneMatch": "*"}
     else:
         if previous.get("state") == "restoring":
-            raise ValueError(f"Restore {previous.get('attempt', '(unknown)')} is pending. Check its status before retrying.")
+            pending = previous.get("attempt", "(unknown)")
+            raise ValueError(
+                f"Restore {pending} is pending. Check its status before retrying. If it failed and its machine has "
+                "stopped, release its claim (see bulk/README.md): bulk/.venv/bin/python3 bulk/serving_version.py "
+                f"abandon {pending} --confirmed-stopped"
+            )
         if previous.get("state") not in ("active", "failed"):
             raise ValueError("Unrecognized serving marker. Check the last restore.")
         conditions = {"IfMatch": etag}
