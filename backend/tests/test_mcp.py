@@ -3071,6 +3071,21 @@ class McpTests(McpFixtureCase):
         self.assertEqual(section_payload["total_count"], 1)
         self.assertEqual(section_payload["clauses"][0]["clause_uuid"], "clause-a1-2")
 
+    def test_a_sub_sector_without_a_sector_fails_the_naics_catalog_as_in_rest(self):
+        def _run(statement: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text(statement))
+
+        self.addCleanup(_run, "DELETE FROM naics_sub_sectors WHERE sub_sector_code = 991")
+        _run(
+            "INSERT INTO naics_sub_sectors (sub_sector_desc, sub_sector_code, sector_code) "
+            "VALUES ('Orphan', 991, 99)"
+        )
+
+        res = self._call_tool("get_naics_catalog", {})
+
+        self.assertEqual(res.get_json()["error"]["code"], -32603)
+
     def test_rest_and_mcp_combine_industry_codes_with_the_same_name(self):
         from backend.services.taxonomy_service import clear_reference_caches
 

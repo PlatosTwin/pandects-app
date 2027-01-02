@@ -72,7 +72,6 @@ from backend.mcp.tools.shared import (
     _json_compatible_value,
     _keyset_order_by,
     _keyset_pagination_filter,
-    _naics_payload,
     _normalized_page,
     _normalized_page_size,
     _pandects_url,
@@ -111,6 +110,7 @@ from backend.services.agreements.search import order_agreements
 from backend.services.agreements.sources import agreement_sources
 from backend.services.company_names import matching_company_names
 from backend.services.dumps import with_dump_version
+from backend.services.reference_data_service import naics_payload_cached
 from backend.services.reference_labels import (
     industry_labels_for,
     naics_label_by_code,
@@ -1770,7 +1770,7 @@ def _get_naics_catalog(
     principal: McpPrincipal,
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
-    response = _naics_payload(deps)
+    response = naics_payload_cached(deps)
     sector_rows = cast(list[object], response.get("sectors", []))
     return McpToolResult(
         text=f"Returned {len(sector_rows)} NAICS sector(s).",

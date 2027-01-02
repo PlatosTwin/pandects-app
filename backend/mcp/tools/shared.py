@@ -31,7 +31,7 @@ from backend.services.agreements.trends import (
     target_industries_by_year,
 )
 from backend.services.company_names import name_words
-from backend.services.reference_data_service import served_counsel_id_list
+from backend.services.reference_data_service import naics_payload_cached, served_counsel_id_list
 from backend.services.reference_labels import naics_label_by_code, resolve_naics_label
 from backend.services.sections_service import apply_section_visibility
 from backend.services.snippets import extract_text_from_xml, focused_snippet
@@ -945,62 +945,6 @@ def _build_taxonomy_tree(*, l1_model: object, l2_model: object, l3_model: object
     )
 
 
-def _naics_payload(deps: ReferenceDataDeps) -> dict[str, object]:
-    db = deps.db
-    sector_rows = cast(
-        list[tuple[object, object, object, object]],
-        db.session.query(
-            deps.NaicsSector.sector_code,
-            deps.NaicsSector.sector_desc,
-            deps.NaicsSector.sector_group,
-            deps.NaicsSector.super_sector,
-        ).all(),
-    )
-    sub_sector_rows = cast(
-        list[tuple[object, object, object]],
-        db.session.query(
-            deps.NaicsSubSector.sub_sector_code,
-            deps.NaicsSubSector.sub_sector_desc,
-            deps.NaicsSubSector.sector_code,
-        ).all(),
-    )
-
-    sector_by_code: dict[int, dict[str, object]] = {}
-    for sector_code, sector_desc, sector_group, super_sector in sector_rows:
-        if not isinstance(sector_code, int):
-            continue
-        sector_by_code[sector_code] = {
-            "sector_code": str(sector_code),
-            "sector_desc": str(sector_desc or ""),
-            "sector_group": str(sector_group or ""),
-            "super_sector": str(super_sector or ""),
-            "sub_sectors": [],
-        }
-
-    for sub_sector_code, sub_sector_desc, sector_code in sub_sector_rows:
-        if not isinstance(sector_code, int) or not isinstance(sub_sector_code, int):
-            continue
-        parent = sector_by_code.get(sector_code)
-        if parent is None:
-            continue
-        cast(list[dict[str, str]], parent["sub_sectors"]).append(
-            {
-                "sub_sector_code": str(sub_sector_code),
-                "sub_sector_desc": str(sub_sector_desc or ""),
-            }
-        )
-
-    sectors: list[dict[str, object]] = []
-    for code in sorted(sector_by_code.keys()):
-        sector = sector_by_code[code]
-        sector["sub_sectors"] = sorted(
-            cast(list[dict[str, str]], sector["sub_sectors"]),
-            key=lambda row: int(row["sub_sector_code"]),
-        )
-        sectors.append(sector)
-    return {"sectors": sectors}
-
-
 def _decorate_industry_labels(
     payload: dict[str, object],
     *,
@@ -1296,7 +1240,7 @@ def _agreement_trends_payload(
     if industries:
         result["industries"] = industries
 
-    naics = _naics_payload(reference_data_deps) if "naics_catalog" in needed else None
+    naics = naics_payload_cached(reference_data_deps) if "naics_catalog" in needed else None
     if naics is not None and "naics_catalog" in requested:
         result["catalogs"] = {"naics": naics}
 
