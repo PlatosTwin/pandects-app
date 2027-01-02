@@ -1279,7 +1279,6 @@ def _run_xml_verify(
 
     engine = db.get_engine()
     schema = db.database
-    xml_table = f"{schema}.xml"
     # The repair cycle builds its client only when it has work, so an empty run and
     # a run with LLM verification off pass with billed providers off.
     client = _oai_client() if llm_verification_enabled and not repair else None
