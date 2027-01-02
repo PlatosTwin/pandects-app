@@ -1,4 +1,4 @@
-"""Code shared by bulk/r2_publish.py (the push) and bulk/restore_from_r2.py.
+"""Code shared by the push (bulk/r2_publish.py) and bulk/restore_from_r2.py.
 
 backend/services/dumps.py keeps its own copy of the R2 constants, because the
 backend image does not ship bulk/. backend/tests/test_bulk_sync_metadata.py
@@ -16,6 +16,7 @@ import sys
 import threading
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 R2_BUCKET_NAME = "pandects-bulk"
 R2_ENDPOINT = "https://7b5e7846d94ee35b35e21999fc4fad5b.r2.cloudflarestorage.com"
@@ -179,6 +180,24 @@ def section_search_integrity_failures(counts: Mapping[str, int]) -> dict[str, in
     if delta:
         failures["row_count_delta"] = delta
     return failures
+
+
+def make_r2_client() -> Any:
+    import boto3
+    from botocore.config import Config
+
+    session = boto3.session.Session()
+    return session.client(
+        service_name="s3",
+        aws_access_key_id=os.environ["R2_ACCESS_KEY_ID"],
+        aws_secret_access_key=os.environ["R2_SECRET_ACCESS_KEY"],
+        endpoint_url=R2_ENDPOINT,
+        config=Config(
+            connect_timeout=30,
+            read_timeout=300,
+            retries={"max_attempts": 10, "mode": "standard"},
+        ),
+    )
 
 
 def sha256_file(path: Path) -> str:

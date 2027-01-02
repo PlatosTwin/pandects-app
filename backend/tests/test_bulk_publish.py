@@ -522,7 +522,7 @@ class UploadTests(PublishedSnapshotCase):
                 {"R2_ACCESS_KEY_ID": "key-id", "R2_SECRET_ACCESS_KEY": "secret"},
             ),
         ):
-            r2_publish.make_r2_client()
+            bulk_common.make_r2_client()
         self.assertEqual(captured["endpoint_url"], bulk_common.R2_ENDPOINT)
         self.assertEqual(captured["aws_access_key_id"], "key-id")
         self.assertEqual(captured["aws_secret_access_key"], "secret")

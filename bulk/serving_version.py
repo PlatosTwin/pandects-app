@@ -14,8 +14,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from bulk_common import R2_BUCKET_NAME
-from r2_publish import make_r2_client
+from bulk_common import R2_BUCKET_NAME, make_r2_client
 
 KEY = "serving/active.json"
 HERE = Path(__file__).resolve().parent

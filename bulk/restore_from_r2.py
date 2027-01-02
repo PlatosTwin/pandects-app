@@ -9,17 +9,15 @@ import re
 from pathlib import Path
 from typing import cast
 
-from boto3.session import Session as Boto3Session
-
 from bulk_common import (
     FT_ENABLE_STOPWORD,
     FT_MIN_TOKEN_SIZE,
     FT_SERVER_STOPWORD_TABLE,
     R2_BUCKET_NAME,
-    R2_ENDPOINT,
     SECTION_TEXT_SEARCH_INTEGRITY_COLUMNS,
     SECTION_TEXT_SEARCH_INTEGRITY_SQL,
     ProgressPrinter,
+    make_r2_client,
     mariadb_client_option_text,
     mydumper_option_text,
     section_search_integrity_failures,
@@ -330,13 +328,7 @@ def restore_backup():
         flush=True,
     )
 
-    session = Boto3Session()
-    client = session.client(
-        service_name="s3",
-        aws_access_key_id=R2_ACCESS_KEY_ID,
-        aws_secret_access_key=R2_SECRET_ACCESS_KEY,
-        endpoint_url=R2_ENDPOINT,
-    )
+    client = make_r2_client()
 
     manifest = get_restore_target_manifest(client, R2_BUCKET_NAME)
     if expected_sha and manifest.get("public_dump_sha256") != expected_sha:

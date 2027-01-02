@@ -31,10 +31,10 @@ from bulk_common import (
     FULLTEXT_SETTINGS_SQL,
     PUBLIC_DEV_BASE,
     R2_BUCKET_NAME,
-    R2_ENDPOINT,
     SECTION_TEXT_SEARCH_INTEGRITY_SQL,
     ProgressPrinter,
     fulltext_settings_ok,
+    make_r2_client,
     section_search_integrity_failures,
     sha256_file,
 )
@@ -175,24 +175,6 @@ def validate_private(args: argparse.Namespace) -> None:
 
 
 # ── upload ──────────────────────────────────────────────────────
-
-
-def make_r2_client() -> Any:
-    import boto3
-    from botocore.config import Config
-
-    session = boto3.session.Session()
-    return session.client(
-        service_name="s3",
-        aws_access_key_id=os.environ["R2_ACCESS_KEY_ID"],
-        aws_secret_access_key=os.environ["R2_SECRET_ACCESS_KEY"],
-        endpoint_url=R2_ENDPOINT,
-        config=Config(
-            connect_timeout=30,
-            read_timeout=300,
-            retries={"max_attempts": 10, "mode": "standard"},
-        ),
-    )
 
 
 def utc_now() -> str:
