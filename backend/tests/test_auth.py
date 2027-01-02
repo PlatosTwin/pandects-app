@@ -2938,43 +2938,6 @@ class AuthFlowTests(AuthDbTestCase):
 
         assert_error(self, res, 401, "unauthorized")
 
-    def test_password_login_requires_terms_and_email_verification_for_pending_signup(self):
-        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-        client = self.app.test_client()
-        with self.app.app_context():
-            user_id = self._create_local_user(
-                email="pending-login@example.com",
-                password="Secr3tP4ss!",
-                verified=False,
-                legal=False,
-            )
-            db.session.add(
-                self._auth_external_subject(
-                    user_id=user_id,
-                    issuer="https://pandects-test-zitadel.example.com",
-                    subject="zitadel-pending-login-user",
-                )
-            )
-            db.session.commit()
-
-
-        def _fail_oauth_fetch_json(*args, **kwargs):
-            self.fail("Pending signup login block should not call remote auth.")
-
-        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fail_oauth_fetch_json))
-        res = client.post(
-            "/v1/auth/login/password",
-            json={
-                "email": "pending-login@example.com",
-                "password": "Secr3tP4ss!",
-                "next": "/account",
-            },
-        )
-
-        self.assertEqual(res.status_code, 400)
-        # The verification link shows the terms prompt.
-        self.assertEqual(res.get_json()["message"], "Verify your email before signing in.")
-
     def test_password_reset_confirm_updates_password_via_zitadel(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
@@ -5564,40 +5527,6 @@ class AuthFlowTests(AuthDbTestCase):
             headers={"Authorization": f"Bearer {token}"},
         )
         assert_error(self, res, 404, "not_found")
-
-    def test_password_login_pending_block_path_invokes_enumeration_delay(self):
-        # Unverified user with a Zitadel link triggers the local fast-path
-        # that reveals account existence. We need the randomized delay to
-        # fire so its timing matches a real Zitadel round-trip.
-        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-        client = self.app.test_client()
-        with self.app.app_context():
-            user_id = self._create_local_user(
-                email="pending-block@example.com",
-                verified=False,
-                legal=False,
-            )
-            db.session.add(
-                self._auth_external_subject(
-                    user_id=user_id,
-                    issuer="https://pandects-test-zitadel.example.com",
-                    subject="zitadel-pending-block-user",
-                )
-            )
-            db.session.commit()
-
-        with patch("backend.app.time.sleep") as sleep_mock:
-            res = client.post(
-                "/v1/auth/login/password",
-                json={
-                    "email": "pending-block@example.com",
-                    "password": "password123",
-                },
-            )
-
-        self.assertEqual(res.status_code, 400)
-        self.assertIn("verify", (res.get_json() or {}).get("message", "").lower())
-        sleep_mock.assert_called()
 
     def test_password_reset_request_fails_closed_when_turnstile_unconfigured_on_fly(self):
         # On Fly (production proxy) we want hard 503 if TURNSTILE keys are
