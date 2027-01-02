@@ -4,7 +4,6 @@ NER experiment configuration helpers.
 
 from __future__ import annotations
 
-import argparse
 import os
 import subprocess
 import hashlib
@@ -43,8 +42,6 @@ DEFAULT_MAX_EPOCHS = 10
 DEFAULT_LEARNING_RATE = 3e-5
 DEFAULT_WEIGHT_DECAY = 0.01
 DEFAULT_WARMUP_STEPS_PCT = 0.1
-DEFAULT_SPLIT_VERSION = "default"
-DEFAULT_SEED = 42
 DEFAULT_XP_NAME = "baseline"
 DEFAULT_SAMPLING_MODE = "boundary_mix"
 DEFAULT_DECODER_MODE = "independent"
@@ -94,18 +91,6 @@ class NERExperimentConfig:
     num_workers: int
     data_path: str
     git_commit: str
-
-
-class OptunaBestConfig(TypedDict):
-    batch_size: int
-    learning_rate: float
-    train_subsample_window: int
-    val_window: int
-    val_stride: int
-    weight_decay: float
-    warmup_steps_pct: float
-    max_epochs: int
-    model_name: str
 
 
 class FrozenExperimentConfig(TypedDict):
@@ -330,192 +315,11 @@ def build_config(
     return NERExperimentConfig(run_id=run_id, **payload)
 
 
-def load_config_from_cli() -> NERExperimentConfig:
-    """
-    Parse CLI args and return a populated NERExperimentConfig.
-    """
-    parser = argparse.ArgumentParser(description="NER experiment config")
-    _ = parser.add_argument("--train-docs", type=int, default=0)
-    _ = parser.add_argument("--xp-name", type=str, default=DEFAULT_XP_NAME)
-    _ = parser.add_argument(
-        "--sampling-mode",
-        type=str,
-        choices=["boundary_mix"],
-        default=DEFAULT_SAMPLING_MODE,
-    )
-    _ = parser.add_argument(
-        "--decoder-mode",
-        type=str,
-        choices=["independent", "crf"],
-        default=DEFAULT_DECODER_MODE,
-    )
-    _ = parser.add_argument(
-        "--boundary-head",
-        action="store_true",
-        default=DEFAULT_BOUNDARY_HEAD,
-    )
-    _ = parser.add_argument(
-        "--boundary-loss-weight",
-        type=float,
-        default=DEFAULT_BOUNDARY_LOSS_WEIGHT,
-    )
-    _ = parser.add_argument(
-        "--token-loss-mode",
-        type=str,
-        choices=["focal", "ce"],
-        default=DEFAULT_TOKEN_LOSS_MODE,
-    )
-    _ = parser.add_argument(
-        "--token-loss-weight",
-        type=float,
-        default=DEFAULT_TOKEN_LOSS_WEIGHT,
-    )
-    _ = parser.add_argument(
-        "--crf-loss-weight",
-        type=float,
-        default=DEFAULT_CRF_LOSS_WEIGHT,
-    )
-    _ = parser.add_argument(
-        "--label-smoothing",
-        type=float,
-        default=DEFAULT_LABEL_SMOOTHING,
-    )
-    _ = parser.add_argument(
-        "--preserve-case",
-        action="store_true",
-        default=DEFAULT_PRESERVE_CASE,
-    )
-    _ = parser.add_argument("--split-version", type=str, default=DEFAULT_SPLIT_VERSION)
-    _ = parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
-    _ = parser.add_argument("--git-commit", type=str, default=None)
-    _ = parser.add_argument("--model-name", type=str, default=DEFAULT_MODEL_NAME)
-    _ = parser.add_argument("--batch-size", type=int, default=DEFAULT_BATCH_SIZE)
-    _ = parser.add_argument(
-        "--train-subsample-window", type=int, default=DEFAULT_TRAIN_SUBSAMPLE_WINDOW
-    )
-    _ = parser.add_argument("--val-window", type=int, default=DEFAULT_VAL_WINDOW)
-    _ = parser.add_argument("--val-stride", type=int, default=DEFAULT_VAL_STRIDE)
-    _ = parser.add_argument("--max-epochs", type=int, default=DEFAULT_MAX_EPOCHS)
-    _ = parser.add_argument("--learning-rate", type=float, default=DEFAULT_LEARNING_RATE)
-    _ = parser.add_argument("--weight-decay", type=float, default=DEFAULT_WEIGHT_DECAY)
-    _ = parser.add_argument(
-        "--warmup-steps-pct", type=float, default=DEFAULT_WARMUP_STEPS_PCT
-    )
-    _ = parser.add_argument("--num-workers", type=int, default=0)
-    _ = parser.add_argument("--data-path", type=str, default=DEFAULT_DATA_PATH)
-    _ = parser.add_argument(
-        "--data-csv",
-        dest="data_path",
-        type=str,
-        default=DEFAULT_DATA_PATH,
-        help=argparse.SUPPRESS,
-    )
-    args = parser.parse_args()
-
-    return build_config(
-        train_docs=cast(int, args.train_docs),
-        xp_name=cast(str, args.xp_name),
-        sampling_mode=cast(str, args.sampling_mode),
-        decoder_mode=cast(str, args.decoder_mode),
-        boundary_head=cast(bool, args.boundary_head),
-        boundary_loss_weight=cast(float, args.boundary_loss_weight),
-        token_loss_mode=cast(str, args.token_loss_mode),
-        token_loss_weight=cast(float, args.token_loss_weight),
-        crf_loss_weight=cast(float, args.crf_loss_weight),
-        label_smoothing=cast(float, args.label_smoothing),
-        preserve_case=cast(bool, args.preserve_case),
-        split_version=cast(str, args.split_version),
-        seed=cast(int, args.seed),
-        git_commit=cast(str | None, args.git_commit),
-        model_name=cast(str, args.model_name),
-        batch_size=cast(int, args.batch_size),
-        train_subsample_window=cast(int, args.train_subsample_window),
-        val_window=cast(int, args.val_window),
-        val_stride=cast(int, args.val_stride),
-        max_epochs=cast(int, args.max_epochs),
-        learning_rate=cast(float, args.learning_rate),
-        weight_decay=cast(float, args.weight_decay),
-        warmup_steps_pct=cast(float, args.warmup_steps_pct),
-        num_workers=cast(int, args.num_workers),
-        data_path=cast(str, args.data_path),
-    )
-
-
 def config_to_dict(config: NERExperimentConfig) -> dict[str, object]:
     """
     Convert a config dataclass into a JSON-serializable dict.
     """
     return asdict(config)
-
-
-def load_optuna_best_config(
-    path: str | None = None,
-) -> OptunaBestConfig:
-    """
-    Load frozen hyperparameters for experiment runs.
-    """
-    resolved = path or str(OPTUNA_BEST_CONFIG_PATH)
-    if not os.path.exists(resolved):
-        raise RuntimeError(
-            f"optuna_best_config.yaml not found at {resolved}. Run normal training to generate it or create it manually."
-        )
-    with open(resolved, "r", encoding="utf-8") as f:
-        raw: object = _yaml_safe_load(f)
-    if not isinstance(raw, dict):
-        raise RuntimeError("optuna_best_config.yaml must be a YAML mapping.")
-    data: dict[str, object] = cast(dict[str, object], raw)
-
-    required = {
-        "batch_size",
-        "learning_rate",
-        "train_subsample_window",
-        "val_window",
-        "val_stride",
-        "weight_decay",
-        "warmup_steps_pct",
-        "max_epochs",
-    }
-    missing = required - set(data)
-    if missing:
-        raise RuntimeError(
-            f"optuna_best_config.yaml missing required keys: {sorted(missing)}"
-        )
-
-    def _require_int(value: object, name: str) -> int:
-        if not isinstance(value, int):
-            raise TypeError(f"{name} must be int, got {type(value).__name__}")
-        return value
-
-    def _require_float(value: object, name: str) -> float:
-        if isinstance(value, (int, float)):
-            return float(value)
-        raise TypeError(f"{name} must be float, got {type(value).__name__}")
-
-    def _require_str(value: object, name: str) -> str:
-        if not isinstance(value, str):
-            raise TypeError(f"{name} must be str, got {type(value).__name__}")
-        return value
-
-    payload: OptunaBestConfig = {
-        "batch_size": _require_int(data["batch_size"], "batch_size"),
-        "learning_rate": _require_float(data["learning_rate"], "learning_rate"),
-        "train_subsample_window": _require_int(
-            data["train_subsample_window"], "train_subsample_window"
-        ),
-        "val_window": _require_int(data["val_window"], "val_window"),
-        "val_stride": _require_int(data["val_stride"], "val_stride"),
-        "weight_decay": _require_float(data["weight_decay"], "weight_decay"),
-        "warmup_steps_pct": _require_float(
-            data["warmup_steps_pct"], "warmup_steps_pct"
-        ),
-        "max_epochs": _require_int(data["max_epochs"], "max_epochs"),
-        "model_name": (
-            _require_str(data["model_name"], "model_name")
-            if "model_name" in data
-            else DEFAULT_MODEL_NAME
-        ),
-    }
-    return payload
 
 
 def load_frozen_experiment_config(
