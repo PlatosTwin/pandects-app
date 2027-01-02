@@ -96,7 +96,7 @@ export interface SearchEndpointConfig<TResult> {
   /** API query params for a submitted search (filters, sort, mode extras). */
   buildApiParams: (snapshot: SearchSnapshot) => URLSearchParams;
   getResultId: (result: TResult) => string;
-  /** Show a collection 404 inline only, without the modal or api_error events. */
+  /** Show a collection 404 without logging it or sending api_error events. */
   inlineNotFound: boolean;
   /** Logger prefix when a search fetch fails. */
   logLabel: string;
@@ -217,8 +217,6 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
   const [selectedResults, setSelectedResults] = useState<Set<string>>(() => new Set());
   // Rows to select when the current commit's page arrives.
   const [pendingSelection, setPendingSelection] = useState<readonly string[]>([]);
-  const [showErrorModal, setShowErrorModal] = useState(false);
-  const [errorMessage, setErrorMessage] = useState("");
   const nonceRef = useRef(0);
   const fireResultsLoadedRef = useRef(false);
 
@@ -282,7 +280,7 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
   }, [committed, query.isSuccess, query.isPlaceholderData]);
   const getLoadedCommitted = useCallback(() => loadedCommittedRef.current, []);
 
-  // Surface terminal errors via the error modal.
+  // Log and report terminal errors.
   useEffect(() => {
     if (!reportableError) return;
     logger.error(config.logLabel, reportableError);
@@ -293,15 +291,6 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
       });
     }
   }, [reportableError, config]);
-  const [shownError, setShownError] = useState<unknown>(null);
-  if (reportableError !== shownError) {
-    setShownError(reportableError);
-    if (reportableError) {
-      setErrorMessage(describeSearchError(reportableError));
-      setShowErrorModal(true);
-    }
-  }
-
   // Results-loaded telemetry, once per Search/Enter commit.
   useEffect(() => {
     const event = config.telemetry.resultsLoadedEvent;
@@ -323,9 +312,8 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
     setPendingSelection([]);
   }, []);
 
-  // Every commit hides the error modal and clears the row selection.
+  // Every commit clears the row selection.
   const commit = useCallback((next: SearchSnapshot) => {
-    setShowErrorModal(false);
     clearSelection();
     nonceRef.current += 1;
     setCommitted({ ...next, nonce: nonceRef.current });
@@ -432,11 +420,6 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
     });
     clearResults();
   }, [clearResults]);
-
-  const closeErrorModal = useCallback(() => {
-    setShowErrorModal(false);
-    setErrorMessage("");
-  }, []);
 
   // An access refresh can replace the current page without a new commit.
   // Clear stale selections before a download or comparison loses rows.
@@ -569,11 +552,9 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
     hasNext: response?.has_next ?? false,
     hasPrev: response?.has_prev ?? false,
     access,
-    // Selection + error modal
+    // Selection
     selectedResults,
     isSelectionPending: pendingSelection.length > 0,
-    showErrorModal,
-    errorMessage,
     actions: {
       updateFilter,
       hydrateFilters,
@@ -589,7 +570,6 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
       clearFilters,
       clearResults,
       downloadCSV,
-      closeErrorModal,
       toggleResultSelection,
       toggleSelectAll,
       clearSelection,

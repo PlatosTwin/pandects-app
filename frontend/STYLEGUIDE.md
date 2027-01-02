@@ -137,8 +137,6 @@ Soft fills use the `/5`, `/10`, `/15`, `/20` opacity steps.
   (`destructive`/`success`/`warning`/`info`) variants before hand-rolling.
 - Categorical palettes are not status: the favorites tag color picker
   (`favorites/TagPill.tsx`) keeps its Tailwind hues on purpose.
-- Error dialogs (`ErrorModal`): red on the icon only; the Close button is
-  `variant="outline"`.
 
 ### Radius
 
