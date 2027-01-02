@@ -61,9 +61,10 @@ from backend.core.runtime_utils import (
 )
 
 
-# Cache the exclusion probe by database and release. It scans agreements
-# and can find rows invalidated since the last section index rebuild.
-_INELIGIBLE_UUIDS_TTL_SECONDS = 60
+# Cache the exclusion probe by database and release. It reads the agreements, and can
+# find rows invalidated since the last section index rebuild. A change made by hand in
+# the live database (``status`` or ``gated``) reaches searches after this time.
+_INELIGIBLE_UUIDS_TTL_SECONDS = 600
 
 
 class SectionIndexUnavailable(ServiceUnavailable):

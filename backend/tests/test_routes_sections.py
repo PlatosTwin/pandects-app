@@ -12,6 +12,7 @@ from sqlalchemy.orm import Query
 
 from backend.core.caching import clear_all_ttl_caches
 from backend.schemas.sections import SectionsArgsSchema
+from backend.services.filtering import ineligible_agreement_uuids_query
 from backend.services.search_counts import search_count_store
 from backend.services.sections_service import _clause_count_query
 from backend.services.taxonomy_service import clear_reference_caches
@@ -217,7 +218,7 @@ class SectionRoutesTests(MainRoutesTestCase):
 
     # -- hot-path query guards ----------------------------------------------------------
     #
-    # Production runs these searches against a 192MB buffer pool, so a plan that reads
+    # Production runs these searches against a 448MB buffer pool, so a plan that reads
     # latest_sections_search (1.1M rows, 2.5GB) once per row or per matching section
     # passes locally in a second and times out in production at the 55s statement cap.
     # These tests pin the shape and number of statements the hot search paths issue.
@@ -273,8 +274,11 @@ class SectionRoutesTests(MainRoutesTestCase):
         clear_all_ttl_caches()
         try:
             path = "/v1/sections?page=1&page_size=25"
-            _, first = self._capture_statements(path)
-            _, second = self._capture_statements(path)
+            with patch("backend.core.caching.time") as clock:
+                clock.time.return_value = clock.monotonic.return_value = 1000.0
+                _, first = self._capture_statements(path)
+                clock.time.return_value = clock.monotonic.return_value = 1540.0
+                _, second = self._capture_statements(path)
         finally:
             self.app.config.pop("TTL_CACHE_IN_TESTS", None)
             clear_all_ttl_caches()
@@ -285,6 +289,28 @@ class SectionRoutesTests(MainRoutesTestCase):
         self.assertIn("LIMIT", probe.upper())
         self.assertNotIn("EXISTS", probe.upper())
         self.assertFalse(any("gated" in s for s in second), "\n".join(second))
+
+    def test_the_index_lookup_runs_only_for_the_agreements_to_leave_out(self):
+        models = self.app_module
+        with self.app.app_context():
+            session = models.db.session
+            # a2 is gated, a3 is invalid, and a4 has no verified current XML. Only a5 has no section.
+            session.execute(text("UPDATE agreements SET gated = 1, verified = 0 WHERE agreement_uuid = 'a2'"))
+            session.execute(text("UPDATE agreements SET status = 'Invalid' WHERE agreement_uuid = 'a3'"))
+            session.execute(text(
+                "INSERT INTO agreements (agreement_uuid, gated, verified, url) VALUES ('a5', 1, 0, 'http://example.com')"
+            ))
+            session.execute(text(
+                "INSERT INTO latest_sections_search (section_uuid, agreement_uuid) "
+                "VALUES ('s2', 'a2'), ('s22', 'a2'), ('s3', 'a3'), ('s4', 'a4')"
+            ))
+            query = ineligible_agreement_uuids_query(models.LatestSectionsSearch.agreement_uuid, models.Agreements)
+            self.assertEqual(sorted(value for (value,) in session.execute(query)), ["a2", "a3", "a4"])
+            session.rollback()
+        sql = " ".join(str(query.compile(dialect=mysql.dialect())).split())
+        # Without DISTINCT, MariaDB merges the derived table and looks up every agreement.
+        self.assertRegex(sql, r"FROM \(SELECT DISTINCT (\w+\.)?agreements\.agreement_uuid")
+        self.assertRegex(sql, r"latest_sections_search\.agreement_uuid = unserved\.agreement_uuid LIMIT %s\) IS NOT NULL$")
 
     def test_clause_only_count_starts_from_labels_and_checks_section_ownership(self):
         self.test_search_by_standard_id_matches_multi_label_sections()

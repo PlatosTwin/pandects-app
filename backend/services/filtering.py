@@ -176,22 +176,25 @@ def ineligible_agreement_uuids_query(
     # Request schemas also import the filter constants before database setup.
     from backend.models.main_db import XML, agreement_latest_xml_join_condition
 
-    # MariaDB materializes the entire section index for EXISTS here. A
-    # single-row lookup can stop at the first match for each excluded ID.
-    indexed = (
-        select(agreement_uuid_column)
-        .where(agreement_uuid_column == agreements.agreement_uuid)
-        .limit(1)
-        .scalar_subquery()
-    )
-    return (
+    # DISTINCT keeps this list a separate step. Without it, MariaDB merges the two
+    # queries and looks up almost every agreement in the index, not only these few.
+    unserved = (
         select(agreements.agreement_uuid)
         .outerjoin(XML, agreement_latest_xml_join_condition())
-        .where(
-            or_(not_(agreement_is_public_eligible_expr(agreements)), XML.agreement_uuid.is_(None)),
-            indexed.is_not(None),
-        )
+        .where(or_(not_(agreement_is_public_eligible_expr(agreements)), XML.agreement_uuid.is_(None)))
+        .distinct()
+        .subquery("unserved")
     )
+    # For EXISTS, MariaDB reads the entire section index first. A single-row
+    # lookup stops at the first match for each agreement.
+    indexed = (
+        select(agreement_uuid_column)
+        .where(agreement_uuid_column == unserved.c.agreement_uuid)
+        .limit(1)
+        .correlate(unserved)
+        .scalar_subquery()
+    )
+    return select(unserved.c.agreement_uuid).where(indexed.is_not(None))
 
 
 def is_filing_year_query(query: str) -> bool:
