@@ -57,6 +57,8 @@ from etl.domain.raw_block_joins import (
     PRE_TAG_NAMES,
     PREFILTER_SKIP_RE,
     PREFILTER_TAG_RE,
+    SKIP_TAGS,
+    find_unique,
     is_hidden_tag,
     nonspace,
     tag_style,
@@ -104,7 +106,6 @@ def map_private_use_glyphs(text: str) -> str:
 NONE, SOFT, HARD = 0, 1, 2
 
 _ROOT_TAGS = frozenset({"html", "body", "[document]"})
-_SKIP_TAGS = frozenset({"script", "style", "noscript", "template", "head", "title"})
 _HARD_BLOCK_TAGS = frozenset(
     {
         "p", "div", "td", "th", "tr", "li", "ul", "ol", "dl", "dt", "dd", "table", "tbody", "thead",
@@ -174,7 +175,7 @@ class _Builder:
             if not isinstance(child, Tag):
                 continue
             name = (child.name or "").lower()
-            if name in _SKIP_TAGS:
+            if name in SKIP_TAGS:
                 continue
             if is_hidden_tag(child):
                 self.boundary(SOFT)
@@ -281,6 +282,7 @@ _HYPHENS = "-‐‑"
 _NO_SPACE_NEXT_TO = frozenset("-‐‑‒–—―/\\")
 _NO_SPACE_BEFORE = frozenset(".,;:!?)]}”’'\"%")
 _NO_SPACE_AFTER = frozenset("([{“‘$#")
+# Shorter keys than raw_block_joins takes: a wrong match here changes one space, not a paragraph break.
 _KEY_WIDTHS = (40, 80, 160)
 _SHRINK_WIDTHS = (24, 16, 10)
 _MIN_KEY_TOTAL = 16
@@ -290,39 +292,6 @@ _MIN_KEY_TOTAL = 16
 class RawSpaceResult:
     text: str
     edits: list[dict[str, object]] = field(default_factory=list)
-
-
-def _find_unique(raw: RawSpaceStream, left: str, right: str) -> int | None:
-    """Raw alnum index of the first ``right`` character, when the key around the
-    junction occurs exactly once on the page."""
-
-    def find(width: int) -> tuple[int, int] | None:
-        lw, rw = min(width, len(left)), min(width, len(right))
-        if lw + rw < _MIN_KEY_TOTAL or not lw or not rw:
-            return None
-        key = left[len(left) - lw:] + right[:rw]
-        first = raw.alnum.find(key)
-        if first < 0:
-            return 0, -1
-        if raw.alnum.find(key, first + 1) >= 0:
-            return 2, -1
-        return 1, first + lw
-
-    result = find(_KEY_WIDTHS[0])
-    if result is None:
-        return None
-    if result[0] == 1:
-        return result[1]
-    widths = _KEY_WIDTHS[1:] if result[0] == 2 else _SHRINK_WIDTHS
-    for width in widths:
-        other = find(width)
-        if other is None:
-            return None
-        if other[0] == 1:
-            return other[1]
-        if (result[0] == 2 and other[0] == 0) or (result[0] == 0 and other[0] == 2):
-            return None
-    return None
 
 
 def _raw_gap(raw: RawSpaceStream, rp1: int, rp2: int, k: int) -> tuple[bool, int, int, int] | None:
@@ -403,7 +372,10 @@ def _locate(view: _PageView, raw: RawSpaceStream, j: int) -> tuple[int, int, int
         return None
     # Keys never reach past the widest key, so a window keeps this linear.
     width = _KEY_WIDTHS[-1]
-    r = _find_unique(raw, view.alnum[max(0, a - width):a], view.alnum[a:a + width])
+    r = find_unique(
+        raw.alnum, view.alnum[max(0, a - width):a], view.alnum[a:a + width],
+        widths=_KEY_WIDTHS, shrink_widths=_SHRINK_WIDTHS, min_total=_MIN_KEY_TOTAL,
+    )
     if r is None or r <= 0 or r >= len(raw.alnum_pos):
         return None
     return view.alnum_idx[a - 1], view.alnum_idx[a], raw.alnum_pos[r - 1], raw.alnum_pos[r]
