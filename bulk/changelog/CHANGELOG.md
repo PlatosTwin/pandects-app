@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-146 changes: 2 breaking, 63 notable, 81 minor.
+147 changes: 2 breaking, 63 notable, 82 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 2 | 2 |
 | Data | – | 3 | – | 3 |
-| API | 1 | 27 | 24 | 52 |
+| API | 1 | 27 | 25 | 53 |
 | MCP | 1 | 25 | 40 | 66 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 6 | 13 |
@@ -340,7 +340,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (81)
+### Minor (82)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -445,6 +445,10 @@ the MCP surface. Machine-readable version:
 - **API:** After several slow searches, a caller runs one at a time, with a shorter time limit.
 
   After several slow searches in five minutes, the same account or address can run one keyword search at a time. Another one at the same time gets a 503 with Retry-After, and a search stops after about 5 seconds with the usual advice to narrow it. A search for sections or tax clauses in the order of target or acquirer follows the same rules. Without keywords, a page that takes more than 20 seconds now gets a 422 that says how to get a faster one. Before, it got a 503 after 55 seconds. The MCP search tools follow the same rules. A malformed cursor now always gets a 400.
+
+- **API:** Pages far from the start of a filtered section or tax clause search run one at a time.
+
+  This applies to GET /v1/sections with a clause type or a deal filter, GET /v1/tax-clauses, and the MCP tools search_sections and search_tax_clauses, from about row 1,000 of the result. A few parallel requests for such pages could stop the API for everyone. Now each waits up to 8 seconds for its turn and can then get a 503 with Retry-After. A client that asks for one page after another still reaches the end. Earlier pages are unchanged.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 

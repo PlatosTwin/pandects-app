@@ -19,7 +19,8 @@ answer busy at once, so that a burst of them leaves a thread for every other req
 ``sort_slot()`` does the same for the other slow search. An order by target or acquirer
 has no index that serves it, so MariaDB sorts the names of all matching agreements on its
 one CPU, and a page far from the start also sorts the sections of many of them. It takes
-its own named lock and shares every limit inside the process.
+its own named lock and shares every limit inside the process. ``deep_page_slot()`` takes
+the same lock for a page far from the start of an order by year that no index serves.
 
 ``count_slot()`` lets one worker at a time build the counts that every page shares
 (``services/release_counts.py``). It has its own named lock and no other limit.
@@ -27,7 +28,7 @@ its own named lock and shares every limit inside the process.
 One caller must not keep the slot from everyone else. ``_SlowSearches`` adds up the
 slow searches of each caller (an account, or an address for signed-out people). After
 several of them, the caller has one search at a time in each process, with a shorter
-time limit.
+time limit (except for a page of ``deep_page_slot()``).
 
 ``fulltext_slot()`` takes one of ``FULLTEXT_SEARCH_SLOTS`` MariaDB named locks
 (``GET_LOCK``) on a dedicated connection and holds it through the last text query.
@@ -88,7 +89,10 @@ SORT_BUSY_MESSAGE = (
     "Sorting by target or acquirer is busy right now. Please try again in a few "
     "seconds, or sort by year."
 )
-
+DEEP_PAGE_BUSY_MESSAGE = (
+    "Pages this far back are busy right now. Please try again in a few seconds, "
+    "or narrow the search."
+)
 COUNTS_BUSY_MESSAGE = "These counts are not ready yet. Please try again in a few seconds."
 
 
@@ -200,6 +204,15 @@ def sort_slot(engine: Any) -> AbstractContextManager[None]:
     return _search_slot(engine, "sort", 1, SORT_BUSY_MESSAGE)
 
 
+def deep_page_slot(engine: Any) -> AbstractContextManager[None]:
+    """Hold the slot of ``sort_slot`` for a page by year that is far from the start.
+
+    A caller that reads a long result one page at a time has many slow pages. It keeps the
+    full time for each, so that it can reach the end.
+    """
+    return _search_slot(engine, "sort", 1, DEEP_PAGE_BUSY_MESSAGE, limit_time=False)
+
+
 @contextmanager
 def count_slot(engine: Any, wait_seconds: float) -> Iterator[None]:
     """Hold the one server-wide slot for a count over the whole corpus.
@@ -217,7 +230,9 @@ def count_slot(engine: Any, wait_seconds: float) -> Iterator[None]:
 
 
 @contextmanager
-def _search_slot(engine: Any, kind: str, slots: int, busy_message: str) -> Iterator[None]:
+def _search_slot(
+    engine: Any, kind: str, slots: int, busy_message: str, *, limit_time: bool = True
+) -> Iterator[None]:
     if engine.dialect.name not in {"mysql", "mariadb"}:
         yield
         return
@@ -234,7 +249,7 @@ def _search_slot(engine: Any, kind: str, slots: int, busy_message: str) -> Itera
                 if caller is None:
                     yield
                 else:
-                    with _counted_search(caller):
+                    with _counted_search(caller, limit_time=limit_time):
                         yield
         finally:
             _process_searches.release()
@@ -256,9 +271,9 @@ def _take_place(deadline: float) -> bool:
 
 
 @contextmanager
-def _counted_search(caller: str) -> Iterator[None]:
+def _counted_search(caller: str, *, limit_time: bool) -> Iterator[None]:
     """Time a search that holds the slot, with short statements for a slow caller."""
-    cap = slow_searches.QUICK_SECONDS if slow_searches.is_slow_caller(caller) else None
+    cap = slow_searches.QUICK_SECONDS if limit_time and slow_searches.is_slow_caller(caller) else None
     token = statement_seconds_cap.set(cap)
     started = time.monotonic()
     try:
@@ -301,11 +316,13 @@ def _server_slot(
 
 __all__ = [
     "COUNTS_BUSY_MESSAGE",
+    "DEEP_PAGE_BUSY_MESSAGE",
     "DEFAULT_FULLTEXT_SEARCH_SLOTS",
     "FULLTEXT_BUSY_MESSAGE",
     "FULLTEXT_SEARCH_SLOTS",
     "FulltextSearchBusy",
     "count_slot",
+    "deep_page_slot",
     "fulltext_slot",
     "sort_slot",
     "slow_searches",

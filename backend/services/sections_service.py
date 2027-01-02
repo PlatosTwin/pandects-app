@@ -13,7 +13,7 @@ from sqlalchemy.exc import DatabaseError
 from werkzeug.exceptions import ServiceUnavailable
 
 from backend.core.caching import ttl_cached
-from backend.core.fulltext_slots import fulltext_slot, sort_slot
+from backend.core.fulltext_slots import deep_page_slot, fulltext_slot, sort_slot
 from backend.core.pagination import clamp_page_size, search_max_page_size
 from backend.services.filtering import (
     apply_agreement_filters,
@@ -77,6 +77,8 @@ _INELIGIBLE_UUIDS_TTL_SECONDS = 600
 _SECTIONS_PER_AGREEMENT = "sections_per_agreement"
 # A type with 134 sections read fewer pages sorted, and one with 870 read four times more.
 _FEW_SECTIONS = 300
+# A page this far back reads the section counts of thousands of agreements.
+_DEEP_PAGE_OFFSET = 1000
 
 
 class SectionIndexUnavailable(ServiceUnavailable):
@@ -927,16 +929,18 @@ def run_sections(
     )
 
     text_active = bool((parsed_args["text_query"] or "").strip())
-    if text_active:
-        slot = fulltext_slot(deps.db.engine)
-    elif parsed_args["sort_by"] != "year":
-        slot = sort_slot(deps.db.engine)
-    else:
-        slot = nullcontext()
-    # Release the shared slot before loading XML, which does not run MATCH.
     try:
+        queries = _section_id_query(deps, parsed_args=parsed_args)
+        if text_active:
+            slot = fulltext_slot(deps.db.engine)
+        elif parsed_args["sort_by"] != "year":
+            slot = sort_slot(deps.db.engine)
+        elif queries.agreement_first and (page - 1) * page_size >= _DEEP_PAGE_OFFSET:
+            slot = deep_page_slot(deps.db.engine)
+        else:
+            slot = nullcontext()
+        # Release the shared slot before loading XML, which does not run MATCH.
         with slot:
-            queries = _section_id_query(deps, parsed_args=parsed_args)
             selected = _select_section_page(
                 deps, queries=queries, parsed_args=parsed_args, page=page, page_size=page_size
             )

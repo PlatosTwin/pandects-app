@@ -35,6 +35,9 @@ from urllib.parse import urlencode
 # up to 650,000 pages for the broadest clause type. Its count reads almost all of them.
 _PAGE_BUDGET_SMALL = 100_000
 _PAGE_BUDGET_CLAUSE = 1_000_000
+# A page far from the start of all tax clauses joins and sorts every one. These pages run
+# one at a time.
+_PAGE_BUDGET_DEEP = 2_000_000
 
 
 @dataclass(frozen=True)
@@ -64,6 +67,8 @@ def _probes(broadest: str, mid_size: list[str], agreement_uuid: str, firm: str) 
     ]
     return [
         *(Probe(path, 15, _PAGE_BUDGET_CLAUSE) for path in page_probes),
+        Probe("/v1/sections?page=8000&page_size=25&deal_type=merger", 15, _PAGE_BUDGET_DEEP),
+        Probe("/v1/tax-clauses?page=2000&page_size=25&include_rep_warranty=true", 15, _PAGE_BUDGET_DEEP),
         # Statement budgets count a first call: it also pays one-time lookups
         # (taxonomy expansion, the ineligible-agreement probe) that later calls skip.
         Probe(sections, 7, _PAGE_BUDGET_SMALL),

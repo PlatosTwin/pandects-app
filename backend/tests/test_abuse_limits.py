@@ -385,10 +385,10 @@ class TextSearchThreadTests(AuthDbTestCase):
         clock = [1000.0]
         caps: list[float | None] = []
 
-        def search(caller: str, seconds: float) -> None:
+        def search(caller: str, seconds: float, slot: Callable[..., Any] = fulltext_slots.fulltext_slot) -> None:
             with self.app.test_request_context():
                 g.mcp_caller = caller
-                with fulltext_slots.fulltext_slot(_FakeEngine(set())):
+                with slot(_FakeEngine(set())):
                     caps.append(statement_seconds_cap.get())
                     clock[0] += seconds
 
@@ -403,6 +403,9 @@ class TextSearchThreadTests(AuthDbTestCase):
                 search("mcp:a", 20.0)
             search("mcp:b", 1.0)
             self.assertEqual(caps, [None, None, None, 5.0, None])
+            # A script that reads a long result page by page must reach the end.
+            search("mcp:a", 20.0, fulltext_slots.deep_page_slot)
+            self.assertIsNone(caps[-1])
             clock[0] += 300
             search("mcp:a", 1.0)
             self.assertIsNone(caps[-1])
