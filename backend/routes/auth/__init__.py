@@ -44,8 +44,12 @@ from backend.routes.auth.website_auth import (
     terms_prompt_expired_response,
     website_auth_error_response,
 )
-from backend.routes.auth.zitadel_api import ZitadelApiClient
-from backend.routes.auth.zitadel_api import _TOKEN_CACHE
+from backend.routes.auth.zitadel_api import (
+    _TOKEN_CACHE,
+    ZitadelApiClient,
+    abort_service_account_refused,
+    service_account_is_refused,
+)
 from backend.routes.auth.zitadel_config import (
     _add_zitadel_resource_audience,
     _build_pkce_challenge,
@@ -859,6 +863,8 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
 
         deps._count_password_reset_request(email)
         try:
+            # Before the account is looked up, so a failure does not depend on it.
+            zitadel_api.require_access_token()
             subject = website_auth.password_reset_subject(email=email)
             if isinstance(subject, str) and subject.strip():
                 zitadel_api.json(
@@ -873,7 +879,9 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                     },
                 )
         except HTTPException as exc:
-            if exc.code not in {400, 401, 403, 404, 409}:
+            if service_account_is_refused(exc):
+                abort_service_account_refused(exc)
+            if exc.code not in {400, 404, 409}:
                 raise
         except SQLAlchemyError:
             deps.db.session.rollback()

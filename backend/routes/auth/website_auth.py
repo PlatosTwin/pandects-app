@@ -10,6 +10,7 @@ short. Behavior is unchanged from when these were closures in
 from __future__ import annotations
 
 import secrets
+import time
 import uuid
 from collections.abc import Callable
 from datetime import datetime, timedelta
@@ -24,7 +25,7 @@ from werkzeug.security import check_password_hash
 from backend.auth import account, identity_links
 from backend.auth.email_runtime import is_deleted_account_email
 from backend.auth.mcp_runtime import ExternalIdentity, mcp_oidc_issuer
-from backend.auth.provider_calls import ProviderBusy
+from backend.auth.provider_calls import ProviderBusy, hold_answer
 from backend.auth.sign_outs import (
     PASSWORD_RESET_ACTION,
     SIGN_OUT_EVERYWHERE_ACTION,
@@ -47,6 +48,8 @@ from backend.routes.auth.zitadel_api import (
     AccountSetupError,
     ZitadelApiClient,
     ZitadelEmailVerificationRequiredError,
+    abort_service_account_refused,
+    service_account_is_refused,
     user_already_exists,
     user_is_missing,
 )
@@ -825,8 +828,9 @@ class WebsiteAuthService:
     def _take_the_time_of_provider_calls(self, *, email: str) -> None:
         """Do what comes closest to the provider work for a pending account.
 
-        That work creates a user or sends a code, which must not happen here. One
-        lookup and a delay take about as long. When the provider is down, the
+        That work sends a code, which must not happen here. One lookup and a delay
+        take about as long. A sign-up creates a user, which takes longer, so
+        ``password_signup`` also holds its answer. When the provider is down, the
         caller fails as it does for a pending account, and sends no email.
         """
         _ = self.zitadel_api.search_user_id_by_login_name(login_name=email)
@@ -836,6 +840,8 @@ class WebsiteAuthService:
 
     def _password_identity(self, *, email: str, password: str):
         deps = self.deps
+        started = time.monotonic()
+        self.zitadel_api.require_access_token()
         try:
             return self.zitadel_api.session_identity(email=email, password=password)
         except ZitadelEmailVerificationRequiredError:
@@ -844,17 +850,19 @@ class WebsiteAuthService:
             # count as a failure and does not clear the earlier ones.
             raise
         except HTTPException as exc:
-            if exc.code not in {400, 401, 403, 404, 409}:
+            if service_account_is_refused(exc):
+                abort_service_account_refused(exc)
+            if exc.code not in {400, 404, 409}:
                 raise
         migrated = self._maybe_migrate_local_password_user(email=email, password=password)
         if migrated is None:
-            # "No such user" (Zitadel 404, fast) and "wrong password" (Zitadel
-            # verification, slow) both reach this abort, also for an account
-            # whose email is not verified. Record the failure for the
-            # per-account throttle and add randomized jitter so the response
-            # times are indistinguishable.
+            # "No such user" (fast at Zitadel) and "wrong password" (slow) both
+            # reach this abort, also for an account whose email is not verified.
+            # They take the same time, so one try does not show whether the email
+            # has an account. Zitadel slows down an account after several failures,
+            # and that still shows.
             deps._record_account_login_failure(email)
-            deps._auth_enumeration_delay()
+            hold_answer(started=started)
             abort(401, description="Invalid email or password.")
         return migrated
 
@@ -1024,6 +1032,7 @@ class WebsiteAuthService:
     ) -> Response:
         """Start a sign-up. The answer is the same for a new, a pending and a verified account."""
         deps = self.deps
+        started = time.monotonic()
         try:
             subject = self._remote_user_from_signup(
                 email=email, password=password, first_name=first_name, last_name=last_name
@@ -1038,6 +1047,7 @@ class WebsiteAuthService:
             deps.db.session.rollback()
             current_app.logger.exception("Custom signup failed.")
             abort(503, description="Remote auth provider is unavailable right now.")
+        hold_answer(started=started)
         return _signup_response(email=email, next_path=next_path, subject=subject)
 
     # -- ZITADEL callbacks ------------------------------------------------------
