@@ -107,9 +107,10 @@ export interface SearchEndpointConfig<TResult> {
 export const SEARCH_NETWORK_ERROR_MESSAGE =
   "Network error: unable to reach the back end database. Check your connection and try again.";
 
-/** A keyword search that ran out of time. The API sends it as a 422, but the same search can work later. */
+/** A search that ran out of time. The API sends it as a 422, but the same search can work later. */
 export function isSearchTimeout(error: unknown): boolean {
-  return isApiError(error) && error.status === 422 && /within the time limit/.test(error.serverMessage ?? "");
+  return isApiError(error) && error.status === 422
+    && /within the time limit|took too long/.test(error.serverMessage ?? "");
 }
 
 /** User-facing text for a failed search, by status. */
@@ -118,7 +119,9 @@ export function describeSearchError(error: unknown): string {
   const server = error.serverMessage;
   const { status } = error;
   if (isSearchTimeout(error)) {
-    // The API's advice names its own parameters. It suggests a phrase only for a search by words.
+    // The API's advice for a slow page already fits the request.
+    if (server?.includes("took too long")) return server;
+    // The advice for a keyword search names API parameters. It suggests a phrase only for a search by words.
     return server?.includes("text_match_mode")
       ? "These words match too many sections to search in time. Use less common words, or switch to Exact phrase."
       : "This phrase matches too many sections to search in time. Use a longer or less common phrase, or choose fewer years.";

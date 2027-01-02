@@ -92,6 +92,27 @@ it("offers another try only for a keyword search that ran out of time", async ()
   }
 });
 
+it("offers another try when a search without a keyword runs out of time", async () => {
+  const fetch = vi.mocked(authFetch);
+  const original = fetch.getMockImplementation()!;
+  const message = "This search took too long. Add a filter such as a year.";
+  let slow = true;
+  fetch.mockImplementation(async (input, init) => /taxonomy|filter-options/.test(String(input)) || !slow
+    ? original(input, init)
+    : Response.json({ error: "validation_error", message }, { status: 422 }));
+  try {
+    showSearch("/search?year=2024", false);
+    const retry = await screen.findByRole("button", { name: "Try again", hidden: true });
+    expect(screen.getByRole("alert").textContent).toContain(message);
+    expect(document.body.textContent).not.toMatch(/couldn't run|could not run|phrase matches/);
+    slow = false;
+    fireEvent.click(retry);
+    expect(await screen.findByText("0 sections")).toBeTruthy();
+  } finally {
+    fetch.mockImplementation(original);
+  }
+});
+
 it("opens the Tax taxonomy from the Tax query bar", () => {
   showSearch("/search?mode=tax", false);
   const link = screen.getByRole("link", { name: /About the clause taxonomy/ });

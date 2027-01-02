@@ -491,7 +491,7 @@ export default function Search() {
           isSlow={isSlow}
           isFirstLoad={active.isSearching && active.results.length === 0}
           error={error}
-          errorTitle={isClientError ? "This search couldn't run" : undefined}
+          errorTitle={isClientError && !isSearchTimeout(error) ? "This search couldn't run" : undefined}
           errorBody={error ? (keywordProblem ?? describeSearchError(error)) : undefined}
           onRetry={isClientError && !isSearchTimeout(error) ? undefined : () => runSearch(mode, filters)}
           onFirstPage={(active.committed?.filters.page ?? 1) > 1 ? () => goToPage(1) : undefined}

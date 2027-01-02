@@ -888,6 +888,13 @@ describe("describeSearchError", () => {
     expect(describeSearchError(invalid)).toMatch(/could not run: Bad year/);
   });
 
+  it("shows the API's advice for a page that ran out of time", () => {
+    const message = "This search took too long. Add a filter such as a year.";
+    const error = new ApiError({ message, status: 422, serverMessage: message });
+    expect(isSearchTimeout(error)).toBe(true);
+    expect(describeSearchError(error)).toBe(message);
+  });
+
   it("shows the API's own message for a 503, such as a busy keyword search", () => {
     const busy = "Keyword search is busy right now. Please try again in a few seconds.";
     const error = new ApiError({ message: busy, status: 503, serverMessage: busy });

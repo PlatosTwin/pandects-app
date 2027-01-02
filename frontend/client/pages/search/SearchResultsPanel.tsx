@@ -265,7 +265,7 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
           <div aria-busy="true">
             {isSlow ? (
               <p className="mb-3 text-sm text-muted-foreground">
-                Still searching… Broad keyword searches can take up to 20 seconds.
+                Still searching… Broad searches can take up to 20 seconds.
               </p>
             ) : null}
             {props.skeleton}
