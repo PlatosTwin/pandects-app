@@ -1075,6 +1075,14 @@ class AgreementRoutesTests(MainRoutesTestCase):
                 self.assertEqual(listed, searched)
                 self.assertTrue(listed, f"case {case!r} should match at least one agreement")
 
+    def test_a_price_on_a_range_boundary_belongs_to_the_range_above(self):
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text(
+                "UPDATE agreements SET transaction_price_total = '100000000' WHERE agreement_uuid = 'a1'"
+            ))
+        self.assertIn("a1", self._agreement_uuids("/v1/agreements?transaction_price_total=100M - 250M"))
+        self.assertNotIn("a1", self._agreement_uuids("/v1/agreements?transaction_price_total=0 - 100M"))
+
     def test_blank_identifier_filters_do_not_return_unfiltered_results(self):
         for path, extra_ids in (
             ("/v1/sections", ("standard_id",)),
@@ -1107,7 +1115,15 @@ class AgreementRoutesTests(MainRoutesTestCase):
                 with self.subTest(path=path, key=key):
                     response = self.client.get(path, query_string={"year": "2021", key: "2020"})
                     assert_error(self, response, 422, "validation_error")
-                    self.assertIn(hint, response.get_json()["message"])
+                    message = response.get_json()["message"]
+                    self.assertIn(hint, message)
+                    if hint in ("year", "target_counsel"):
+                        self.assertEqual("brackets" in message, "[" in key, message)
+            for key in ("agreementUuid", "page_size[]"):
+                with self.subTest(path=path, key=key):
+                    response = self.client.get(path, query_string={key: "1"})
+                    assert_error(self, response, 422, "validation_error")
+                    self.assertNotIn("repeat", response.get_json()["message"])
             valid = self.client.get(path + "?year=2020&year=2021&utm_source=example")
             self.assertEqual(valid.status_code, 200, valid.get_json())
 

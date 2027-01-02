@@ -1223,7 +1223,7 @@
     {
       "name": "get_sections_batch",
       "title": "Get sections in batch",
-      "use_when": "Use when you need full section XML for multiple sections at once; replaces N calls to get_section.",
+      "use_when": "Use when you need section XML for multiple sections at once; replaces N calls to get_section.",
       "required_scopes": [
         "sections:search"
       ],
@@ -1499,17 +1499,17 @@
     },
     {
       "tool": "get_sections_batch",
-      "use_when": "Use when you need full section XML for multiple sections at once; replaces N calls to get_section.",
+      "use_when": "Use when you need section XML for multiple sections at once; replaces N calls to get_section.",
       "do_not_use_for": "Do not use for snippets or excerpts — use get_section_snippets_batch instead."
     },
     {
       "tool": "get_sections_batch",
-      "use_when": "Use when you need full section XML for multiple sections at once; replaces N calls to get_section.",
+      "use_when": "Use when you need section XML for multiple sections at once; replaces N calls to get_section.",
       "do_not_use_for": "Do not pass more than 10 sections in one call; split larger sets into multiple calls."
     },
     {
       "tool": "get_sections_batch",
-      "use_when": "Use when you need full section XML for multiple sections at once; replaces N calls to get_section.",
+      "use_when": "Use when you need section XML for multiple sections at once; replaces N calls to get_section.",
       "do_not_use_for": "Do not assume returned_count equals the number of section_uuids you passed: a uuid that matches no section is omitted and reported under unresolved_section_uuids, so check that block before reading the shorter list as the answer."
     },
     {
@@ -1694,7 +1694,7 @@
                 "20B+"
               ]
             },
-            "description": "Transaction-price bucket filters.",
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.",
             "examples": [
               [
                 "100M - 250M",
@@ -1706,31 +1706,36 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`."
           },
           "transaction_price_cash": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`."
           },
           "transaction_price_rollover": {
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": "array",
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`."
           },
           "transaction_price_buyer_owned": {
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": "array",
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`."
           },
           "transaction_price_assets": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`."
           },
           "transaction_consideration": {
             "type": "array",
@@ -2325,7 +2330,7 @@
                 "20B+"
               ]
             },
-            "description": "Transaction-price bucket filters.",
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.",
             "examples": [
               [
                 "100M - 250M",
@@ -2337,31 +2342,36 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`."
           },
           "transaction_price_cash": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`."
           },
           "transaction_price_rollover": {
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": "array",
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`."
           },
           "transaction_price_buyer_owned": {
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": "array",
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`."
           },
           "transaction_price_assets": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`."
           },
           "transaction_consideration": {
             "type": "array",
@@ -3060,7 +3070,7 @@
                 "20B+"
               ]
             },
-            "description": "Transaction-price bucket filters.",
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.",
             "examples": [
               [
                 "100M - 250M",
@@ -3072,31 +3082,36 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`."
           },
           "transaction_price_cash": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`."
           },
           "transaction_price_rollover": {
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": "array",
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`."
           },
           "transaction_price_buyer_owned": {
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": "array",
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`."
           },
           "transaction_price_assets": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`."
           },
           "transaction_consideration": {
             "type": "array",
@@ -3664,7 +3679,7 @@
                 "20B+"
               ]
             },
-            "description": "Transaction-price bucket filters.",
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`.",
             "examples": [
               [
                 "100M - 250M",
@@ -3676,31 +3691,36 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`."
           },
           "transaction_price_cash": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`."
           },
           "transaction_price_rollover": {
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": "array",
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`."
           },
           "transaction_price_buyer_owned": {
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": "array",
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`."
           },
           "transaction_price_assets": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Price ranges in US dollars. Each range includes its lower bound and excludes its upper bound, so a deal of exactly 100M is in `100M - 250M`."
           },
           "transaction_consideration": {
             "type": "array",
@@ -6546,7 +6566,8 @@
           "max_chars": {
             "type": "integer",
             "minimum": 120,
-            "maximum": 1200
+            "maximum": 8000,
+            "description": "Characters of plain text. A whole definition can need 6000."
           }
         },
         "additionalProperties": false,
@@ -6684,7 +6705,8 @@
           "max_chars": {
             "type": "integer",
             "minimum": 120,
-            "maximum": 1200
+            "maximum": 8000,
+            "description": "Characters of plain text per section. max_chars times the number of section_uuids is at most 60000."
           }
         },
         "additionalProperties": false,
@@ -6815,7 +6837,7 @@
         "sections:search"
       ],
       "pagination": "none",
-      "selection_hint": "Use when you need full section XML for multiple sections at once; replaces N calls to get_section.",
+      "selection_hint": "Use when you need section XML for multiple sections at once; replaces N calls to get_section.",
       "negative_guidance": [
         "Do not use for snippets or excerpts — use get_section_snippets_batch instead.",
         "Do not pass more than 10 sections in one call; split larger sets into multiple calls.",

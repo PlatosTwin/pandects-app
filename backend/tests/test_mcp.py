@@ -1600,7 +1600,8 @@ class McpTests(McpFixtureCase):
 
         with self.subTest(name="clause_family_survey"):
             survey = prompt("clause_family_survey", concept="disproportionate effects")
-            self.assertIn("every top-level", survey)
+            self.assertIn("`labeled_agreement_count` is the denominator", survey)
+            self.assertNotIn("get_clause_taxonomy", survey)
             self.assertIn("examples only", survey)
             self.assertIn("Exclude these hits from prevalence", survey)
             self.assertIn("`count_metadata.mode`", survey)
@@ -2934,6 +2935,34 @@ class McpTests(McpFixtureCase):
                 self.assertEqual((payload["total_count"], payload["labeled_agreement_count"]), (total, labeled))
         plain = self._call_tool("search_agreements", {}).get_json()["result"]["structuredContent"]
         self.assertNotIn("labeled_agreement_count", plain)
+        # The count is the total of a search for every top-level label, so one call gives both.
+        tree = self._call_tool("get_clause_taxonomy", {}).get_json()["result"]["structuredContent"]
+        top_level = [node["id"] for node in tree.values()]
+        for year in (2019, 2020, 2021):
+            with self.subTest(year=year):
+                one, every = (
+                    self._call_tool("search_agreements", {"standard_id": ids, "year": [year]})
+                    .get_json()["result"]["structuredContent"]
+                    for ids in (["2.1.1"], top_level)
+                )
+                self.assertEqual(one["labeled_agreement_count"], every["total_count"])
+
+    def test_a_price_or_counsel_filter_says_that_unrecorded_values_do_not_match(self):
+        def notes(tool: str, arguments: dict[str, object]) -> list[str]:
+            response = self._call_tool(tool, arguments).get_json()["result"]["structuredContent"]
+            return [
+                note
+                for note in response.get("interpretation", {}).get("notes", [])
+                if note.startswith("Agreements with no recorded value")
+            ]
+
+        price = {"transaction_price_total": ["20B+"], "transaction_price_stock": ["1B - 2B"]}
+        counsel = {"target_counsel": ["Wachtell, Lipton, Rosen & Katz"]}
+        for tool in ("search_agreements", "list_agreements", "search_sections", "search_tax_clauses"):
+            for arguments, count in ((price, 1), (counsel, 1), ({**price, **counsel}, 1), ({"year": [2020]}, 0)):
+                with self.subTest(tool=tool, arguments=arguments):
+                    self.assertEqual(len(notes(tool, arguments)), count)
+        self.assertEqual(len(notes("search_agreements", {"any_counsel": counsel["target_counsel"]})), 1)
 
     def test_an_id_of_the_replaced_taxonomy_is_explained(self):
         for tool, args in (
@@ -4946,6 +4975,21 @@ class McpTests(McpFixtureCase):
         tools = _normalized_tools_snapshot(res.get_json()["result"]["tools"])
         _assert_matches_snapshot(self, "mcp_tools_list_snapshot.json", tools)
 
+    def test_server_capabilities_explain_price_filters_without_url_advice(self):
+        res = self._call_tool("get_server_capabilities", {"sections": ["tools"]})
+        prices = {
+            (tool["name"], name): schema["description"]
+            for tool in res.get_json()["result"]["structuredContent"]["tools"]
+            for name, schema in tool["input_schema"]["properties"].items()
+            if name.startswith("transaction_price_")
+        }
+        self.assertEqual(len(prices), 24)
+        for key, description in prices.items():
+            with self.subTest(parameter=key):
+                self.assertIn("US dollars", description)
+                self.assertNotIn("%2B", description)
+                self.assertNotIn("Repeat the parameter", description)
+
     def test_server_capabilities_snapshot(self):
         res = self._call_tool("get_server_capabilities", {"sections": ["server", "auth_help", "tool_index", "field_inventory", "concept_notes", "tool_limitations", "workflows", "tools"]})
         self.assertEqual(res.status_code, 200)
@@ -5136,6 +5180,54 @@ class McpTests(McpFixtureCase):
         exact_values, exact_truncated = _extract_monetary_values_with_truncation(exact_text)
         self.assertEqual(len(exact_values), 20)
         self.assertFalse(exact_truncated)
+
+    def test_a_definition_far_into_a_long_section_is_read_whole_as_a_snippet(self):
+        uuid = "00000000-0000-0000-0000-00000000de01"
+        definition = (
+            "\u201cMaterial Adverse Effect\u201d means " + "any change in the business; " * 200 + "END OF DEFINITION."
+        )
+        xml = f"<section><text>{'Earlier definitions. ' * 1200}{definition} {'Later definitions. ' * 1200}</text></section>"
+
+        def remove_fixture():
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text("DELETE FROM sections WHERE section_uuid = :uuid"), {"uuid": uuid})
+
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text(
+                "INSERT INTO sections (agreement_uuid, section_uuid, xml_content, xml_version) "
+                "VALUES ('a1', :uuid, :xml, 1)"
+            ), {"uuid": uuid, "xml": xml})
+        self.addCleanup(remove_fixture)
+        self.assertGreater(xml.index(definition), 20000)
+        arguments = {"focus_terms": ['Material Adverse Effect" means'], "max_chars": 8000}
+
+        single = self._call_tool("get_section_snippet", {"section_uuid": uuid, **arguments})
+        batch = self._call_tool("get_section_snippets_batch", {"section_uuids": [uuid], **arguments})
+        for row in (
+            single.get_json()["result"]["structuredContent"],
+            batch.get_json()["result"]["structuredContent"]["results"][0],
+        ):
+            self.assertIn(definition, row["snippet"])
+            # A long excerpt starts shortly before the term, so most of it is the definition.
+            self.assertLessEqual(row["snippet"].index(definition), 403)
+
+        cut = self._call_tool("get_sections_batch", {"section_uuids": [uuid]}).get_json()["result"]
+        self.assertTrue(cut["structuredContent"]["results"][0]["xml_truncated"])
+        self.assertIn("1 is cut at max_xml_chars", json.dumps(cut["content"]))
+
+    def test_snippet_max_chars_is_limited_for_one_section_and_for_a_batch(self):
+        uuids = [f"00000000-0000-0000-0000-{index:012d}" for index in range(1, 9)]
+        for tool, arguments in (
+            ("get_section_snippet", {"section_uuid": uuids[0], "max_chars": 8001}),
+            ("get_section_snippets_batch", {"section_uuids": uuids[:1], "max_chars": 8001}),
+            ("get_section_snippets_batch", {"section_uuids": uuids, "max_chars": 8000}),
+        ):
+            with self.subTest(tool=tool, count=len(arguments.get("section_uuids", [1]))):
+                error = self._call_tool(tool, arguments).get_json()["error"]
+                self.assertEqual(error["code"], -32602)
+                self.assertIn("max_chars", json.dumps(error))
+        allowed = self._call_tool("get_section_snippets_batch", {"section_uuids": uuids, "max_chars": 7500})
+        self.assertIn("result", allowed.get_json())
 
     def test_get_section_snippets_batch_reports_unresolved_section_uuids(self):
         """The third batch tool must honor the same contract as its two siblings."""

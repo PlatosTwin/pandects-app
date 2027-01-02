@@ -49,7 +49,9 @@ def reject_unsupported_params(
         if name is None:
             continue
         if name in parsed:
-            hint = f"Use {name} without brackets. For lists, repeat the parameter."
+            hint = f"Use {name} without brackets." if "[" in key else f"Use {name}."
+            if isinstance(parsed[name], list):
+                hint += " For lists, repeat the parameter."
         else:
             hint = alternative or guidance.get(name) or _GUIDANCE.get(name, "Unsupported on this endpoint.")
         errors.append(f"{name}: {hint}")

@@ -1256,6 +1256,36 @@ unreleased:
     A client has 60 seconds to receive an answer, where it had 120. When several clients are
     slow at the same time, the server can close the oldest of these connections, or answer 503
     with Retry-After if the request body has not fully arrived.
+  severity: notable
+  summary: 'GET /v1/tax-clauses returns transaction_price_total as a number.'
+  details: >
+    It was a string such as "8250000.00". Every other endpoint already returned a number. A deal
+    without a recorded price is still null.
+  migration: >
+    Code that parses the string must accept a number.
+- type: api
+  severity: minor
+  summary: 'The API reference explains the price ranges, and errors for misspelled parameters are clearer.'
+  details: >
+    Each transaction_price_* filter now says that its ranges are in US dollars and include only their
+    lower bound. The full tool records of MCP get_server_capabilities say the same. The 422 for a name
+    such as textQuery no longer tells you to remove brackets that the request does not have.
+- type: mcp
+  severity: minor
+  summary: 'MCP get_section_snippet can return a whole definition from a long section.'
+  details: >
+    get_section_snippet and get_section_snippets_batch now take max_chars up to 8000 (it was 1200).
+    For a batch, max_chars times the number of section_uuids is at most 60000. An excerpt usually
+    starts at most 400 characters before the term, and earlier when the section ends soon after it.
+    get_sections_batch cuts long XML as before, and its answer now says how many sections it cut.
+- type: mcp
+  severity: minor
+  summary: 'MCP searches say that price and counsel filters leave out agreements without a recorded value.'
+  details: >
+    list_agreements, search_agreements, search_sections, and search_tax_clauses add one note to
+    interpretation.notes when such a filter is set, so interpretation can now be present where it was
+    not. The results are unchanged. The clause_family_survey prompt now takes its denominator from
+    labeled_agreement_count, which needs one call fewer.
 
 releases:
 - version: '2026-12-26'

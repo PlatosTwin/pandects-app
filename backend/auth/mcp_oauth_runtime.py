@@ -86,14 +86,6 @@ def mcp_oauth_jwks_uri() -> str:
     return f"{mcp_oauth_issuer()}/jwks.json"
 
 
-def mcp_oauth_openid_configuration_url() -> str:
-    return f"{mcp_oauth_issuer()}/.well-known/openid-configuration"
-
-
-def mcp_oauth_authorization_server_metadata_url() -> str:
-    return f"{mcp_oauth_issuer()}/.well-known/oauth-authorization-server"
-
-
 def mcp_oauth_access_token_ttl_seconds() -> int:
     raw = os.environ.get("MCP_OAUTH_ACCESS_TOKEN_TTL_SECONDS", "").strip()
     try:
@@ -241,11 +233,9 @@ __all__ = [
     "mcp_oauth_access_token_ttl_seconds",
     "mcp_oauth_authorization_code_ttl_seconds",
     "mcp_oauth_authorization_endpoint",
-    "mcp_oauth_authorization_server_metadata_url",
     "mcp_oauth_issuer",
     "mcp_oauth_jwks_uri",
     "mcp_oauth_metadata",
-    "mcp_oauth_openid_configuration_url",
     "mcp_oauth_refresh_token_ttl_seconds",
     "mcp_oauth_registration_endpoint",
     "mcp_oauth_token_endpoint",

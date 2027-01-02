@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-149 changes: 2 breaking, 63 notable, 84 minor.
+152 changes: 2 breaking, 64 notable, 86 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 2 | 2 |
 | Data | – | 3 | – | 3 |
-| API | 1 | 27 | 25 | 53 |
-| MCP | 1 | 25 | 41 | 67 |
+| API | 1 | 28 | 25 | 54 |
+| MCP | 1 | 25 | 43 | 69 |
 | Docs | – | 1 | 10 | 11 |
 | Pipeline | – | 7 | 6 | 13 |
 
@@ -36,7 +36,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (63)
+### Notable (64)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -194,6 +194,12 @@ the MCP surface. Machine-readable version:
 
   The message of the 422 for a slow search now gives only advice that applies to the request.
 
+- **API:** GET /v1/tax-clauses returns transaction_price_total as a number.
+
+  It was a string such as "8250000.00". Every other endpoint already returned a number. A deal without a recorded price is still null.
+
+  **Migration:** Code that parses the string must accept a number.
+
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 
   The default is the same as in GET /v1/tax-clauses. When a value of tax_standard_id is tax.nav.reps or a type below it, the search includes clauses inside representations and warranties for the whole request. An explicit include_rep_warranty always applies.
@@ -340,7 +346,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (84)
+### Minor (86)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -446,9 +452,9 @@ the MCP surface. Machine-readable version:
 
   After several slow searches in five minutes, the same account or address can run one keyword search at a time. Another one at the same time gets a 503 with Retry-After, and a search stops after about 5 seconds with the usual advice to narrow it. A search for sections or tax clauses in the order of target or acquirer follows the same rules. Without keywords, a page that takes more than 20 seconds now gets a 422 that says how to get a faster one. Before, it got a 503 after 55 seconds. The MCP search tools follow the same rules. A malformed cursor now always gets a 400.
 
-- **API:** The API stays available when some clients send a request or read an answer very slowly.
+- **API:** The API reference explains the price ranges, and errors for misspelled parameters are clearer.
 
-  A client has 60 seconds to receive an answer, where it had 120. When several clients are slow at the same time, the server can close the oldest of these connections, or answer 503 with Retry-After if the request body has not fully arrived.
+  Each transaction_price_* filter now says that its ranges are in US dollars and include only their lower bound. The full tool records of MCP get_server_capabilities say the same. The 422 for a name such as textQuery no longer tells you to remove brackets that the request does not have.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 
@@ -617,6 +623,14 @@ the MCP surface. Machine-readable version:
 - **MCP:** MCP OAuth /authorize asks before an error sends the browser to an app that the person does not know.
 
   Anyone can register an app, so a link to GET /v1/auth/oauth/authorize could send a visitor to any site. For an error, the endpoint now answers 400 with a page that names the host and has a link to continue with the same error and state. It still redirects at once to a loopback address, to an app that the signed-in person has approved before, and after Deny on the consent screen. Requests without an error work as before.
+
+- **MCP:** MCP get_section_snippet can return a whole definition from a long section.
+
+  get_section_snippet and get_section_snippets_batch now take max_chars up to 8000 (it was 1200). For a batch, max_chars times the number of section_uuids is at most 60000. An excerpt usually starts at most 400 characters before the term, and earlier when the section ends soon after it. get_sections_batch cuts long XML as before, and its answer now says how many sections it cut.
+
+- **MCP:** MCP searches say that price and counsel filters leave out agreements without a recorded value.
+
+  list_agreements, search_agreements, search_sections, and search_tax_clauses add one note to interpretation.notes when such a filter is set, so interpretation can now be present where it was not. The results are unchanged. The clause_family_survey prompt now takes its denominator from labeled_agreement_count, which needs one call fewer.
 
 - **Docs:** Clarify when the API returns the release hash.
 

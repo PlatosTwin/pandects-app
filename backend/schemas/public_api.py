@@ -271,7 +271,9 @@ class AgreementsBulkArgsPayload(TypedDict):
     standard_id: list[str]
 
 
-class AgreementResponseSchema(IndustryLabelsSchema):
+class DealDetailsSchema(IndustryLabelsSchema):
+    """The agreement and deal fields that every agreement row carries."""
+
     agreement_uuid = fields.Str(required=True)
     year = fields.Int(allow_none=True, required=True)
     target = fields.Str(allow_none=True, required=True)
@@ -299,6 +301,11 @@ class AgreementResponseSchema(IndustryLabelsSchema):
     attitude = fields.Str(allow_none=True, required=True)
     deal_type = fields.Str(allow_none=True, required=True)
     purpose = fields.Str(allow_none=True, required=True)
+    # Each subclass declares target_pe and acquirer_pe itself: one shared field would put
+    # YAML aliases into openapi.yaml.
+
+
+class AgreementResponseSchema(DealDetailsSchema):
     target_pe = pe_flag_field("target", required=True)
     acquirer_pe = pe_flag_field("acquirer", required=True)
     url = fields.Str(required=True)
@@ -322,34 +329,7 @@ class AgreementResponseSchema(IndustryLabelsSchema):
     )
 
 
-class AgreementListItemSchema(IndustryLabelsSchema):
-    agreement_uuid = fields.Str(required=True)
-    year = fields.Int(allow_none=True, required=True)
-    target = fields.Str(allow_none=True, required=True)
-    acquirer = fields.Str(allow_none=True, required=True)
-    filing_date = fields.Str(allow_none=True, required=True)
-    prob_filing = fields.Float(allow_none=True, required=True)
-    filing_company_name = fields.Str(allow_none=True, required=True)
-    filing_company_cik = fields.Str(allow_none=True, required=True)
-    form_type = fields.Str(allow_none=True, required=True)
-    exhibit_type = fields.Str(allow_none=True, required=True)
-    transaction_price_total = fields.Float(allow_none=True, required=True)
-    transaction_price_stock = fields.Float(allow_none=True, required=True)
-    transaction_price_cash = fields.Float(allow_none=True, required=True)
-    transaction_price_assets = fields.Float(allow_none=True, required=True)
-    transaction_price_rollover = fields.Float(allow_none=True, required=True)
-    transaction_price_buyer_owned = fields.Float(allow_none=True, required=True)
-    transaction_consideration = fields.Str(allow_none=True, required=True)
-    target_type = fields.Str(allow_none=True, required=True)
-    acquirer_type = fields.Str(allow_none=True, required=True)
-    target_industry = fields.Str(allow_none=True, required=True)
-    acquirer_industry = fields.Str(allow_none=True, required=True)
-    announce_date = fields.Str(allow_none=True, required=True)
-    close_date = fields.Str(allow_none=True, required=True)
-    deal_status = fields.Str(allow_none=True, required=True)
-    attitude = fields.Str(allow_none=True, required=True)
-    deal_type = fields.Str(allow_none=True, required=True)
-    purpose = fields.Str(allow_none=True, required=True)
+class AgreementListItemSchema(DealDetailsSchema):
     target_pe = pe_flag_field("target", required=True)
     acquirer_pe = pe_flag_field("acquirer", required=True)
     url = fields.Str(allow_none=True, required=True)
@@ -406,34 +386,7 @@ class AgreementSearchMatchedSectionSchema(StandardIdLabelsSchema):
     )
 
 
-class AgreementSearchResultSchema(IndustryLabelsSchema):
-    agreement_uuid = fields.Str(required=True)
-    year = fields.Int(allow_none=True, required=True)
-    target = fields.Str(allow_none=True, required=True)
-    acquirer = fields.Str(allow_none=True, required=True)
-    filing_date = fields.Str(allow_none=True, required=True)
-    prob_filing = fields.Float(allow_none=True, required=True)
-    filing_company_name = fields.Str(allow_none=True, required=True)
-    filing_company_cik = fields.Str(allow_none=True, required=True)
-    form_type = fields.Str(allow_none=True, required=True)
-    exhibit_type = fields.Str(allow_none=True, required=True)
-    transaction_price_total = fields.Float(allow_none=True, required=True)
-    transaction_price_stock = fields.Float(allow_none=True, required=True)
-    transaction_price_cash = fields.Float(allow_none=True, required=True)
-    transaction_price_assets = fields.Float(allow_none=True, required=True)
-    transaction_price_rollover = fields.Float(allow_none=True, required=True)
-    transaction_price_buyer_owned = fields.Float(allow_none=True, required=True)
-    transaction_consideration = fields.Str(allow_none=True, required=True)
-    target_type = fields.Str(allow_none=True, required=True)
-    acquirer_type = fields.Str(allow_none=True, required=True)
-    target_industry = fields.Str(allow_none=True, required=True)
-    acquirer_industry = fields.Str(allow_none=True, required=True)
-    announce_date = fields.Str(allow_none=True, required=True)
-    close_date = fields.Str(allow_none=True, required=True)
-    deal_status = fields.Str(allow_none=True, required=True)
-    attitude = fields.Str(allow_none=True, required=True)
-    deal_type = fields.Str(allow_none=True, required=True)
-    purpose = fields.Str(allow_none=True, required=True)
+class AgreementSearchResultSchema(DealDetailsSchema):
     target_pe = pe_flag_field("target", required=True)
     acquirer_pe = pe_flag_field("acquirer", required=True)
     url = fields.Str(allow_none=True, required=True)

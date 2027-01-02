@@ -3,7 +3,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Any, cast
 
-from marshmallow import Schema, ValidationError, fields as ma_fields, validate
+from marshmallow import Schema, ValidationError, fields as ma_fields, validate, validates_schema
 
 from backend.core.pagination import MAX_PAGING_VALUE
 from backend.mcp.tools.constants import (
@@ -28,6 +28,9 @@ from backend.schemas.sections import SectionsArgsSchema, counsel_list_field, tax
 
 _MAX_FOCUS_TERMS = 20
 _MAX_FOCUS_TERM_LENGTH = 200
+# A list of MAE carve-outs can run to more than 6,000 characters.
+_MAX_SNIPPET_CHARS = 8000
+_MAX_BATCH_SNIPPET_CHARS = 60_000
 
 
 # A function, not a Length: the input schema of search_sections has no room for more.
@@ -136,10 +139,6 @@ class McpAgreementTrendsArgsSchema(Schema):
             "description": "Latest year to include in the per-year trend arrays (inclusive).",
         },
     )
-
-
-class McpAgreementIdentifierSchema(Schema):
-    agreement_uuid = ma_fields.Str(required=True)
 
 
 class McpSectionArgsSchema(Schema):
@@ -387,7 +386,11 @@ class McpSuggestClauseFamiliesArgsSchema(Schema):
 class McpSectionSnippetArgsSchema(Schema):
     section_uuid = ma_fields.Str(required=True, validate=validate.Length(min=1))
     focus_terms = ma_fields.List(ma_fields.Str(), load_default=[], validate=_validate_focus_terms)
-    max_chars = ma_fields.Int(load_default=400, validate=validate.Range(min=120, max=1200))
+    max_chars = ma_fields.Int(
+        load_default=400,
+        validate=validate.Range(min=120, max=_MAX_SNIPPET_CHARS),
+        metadata={"description": "Characters of plain text. A whole definition can need 6000."},
+    )
 
 
 class McpBatchSectionSnippetsArgsSchema(Schema):
@@ -397,7 +400,26 @@ class McpBatchSectionSnippetsArgsSchema(Schema):
         validate=validate.Length(min=1, max=20),
     )
     focus_terms = ma_fields.List(ma_fields.Str(), load_default=[], validate=_validate_focus_terms)
-    max_chars = ma_fields.Int(load_default=400, validate=validate.Range(min=120, max=1200))
+    max_chars = ma_fields.Int(
+        load_default=400,
+        validate=validate.Range(min=120, max=_MAX_SNIPPET_CHARS),
+        metadata={
+            "description": (
+                f"Characters of plain text per section. max_chars times the number of section_uuids "
+                f"is at most {_MAX_BATCH_SNIPPET_CHARS}."
+            ),
+        },
+    )
+
+    @validates_schema
+    def validate_total_chars(self, data: dict[str, object], **_: object) -> None:
+        count = len(cast(list[str], data["section_uuids"]))
+        if count * cast(int, data["max_chars"]) > _MAX_BATCH_SNIPPET_CHARS:
+            raise ValidationError(
+                f"For {count} section_uuids, max_chars can be at most {_MAX_BATCH_SNIPPET_CHARS // count}. "
+                "Lower it or pass fewer section_uuids.",
+                field_name="max_chars",
+            )
 
 
 class McpBatchSectionsArgsSchema(Schema):

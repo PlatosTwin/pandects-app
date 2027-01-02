@@ -18,20 +18,18 @@ from sqlalchemy import (
     Integer,
     LargeBinary,
     MetaData,
-    Numeric,
     Table,
     and_,
     create_engine,
     func,
     literal_column,
-    null,
     select,
     cast as sql_cast,
 )
 from sqlalchemy.dialects import mysql as mysql_dialect
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import NoSuchTableError, SQLAlchemyError
-from sqlalchemy.orm import Mapped, column_property
+from sqlalchemy.orm import Mapped
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.types import NullType
 
@@ -571,8 +569,6 @@ class Agreements(db.Model):
     transaction_consideration: ClassVar[Mapped[str | None]]
     target_type: ClassVar[Mapped[str | None]]
     acquirer_type: ClassVar[Mapped[str | None]]
-    target_counsel: ClassVar[Mapped[str | None]]
-    acquirer_counsel: ClassVar[Mapped[str | None]]
     target_industry: ClassVar[Mapped[str | None]]
     acquirer_industry: ClassVar[Mapped[str | None]]
     announce_date: ClassVar[Mapped[str | None]]
@@ -631,18 +627,6 @@ class LatestSectionsSearch(db.Model):
     section_standard_ids: ClassVar[Mapped[str | None]]
     article_title: ClassVar[Mapped[str | None]]
     section_title: ClassVar[Mapped[str | None]]
-
-
-# transaction_price_rollover and transaction_price_buyer_owned reach the prod schema with
-# the next data push. Until a reflected table has a column, serve that field as SQL NULL:
-# rows return null and a bucket filter on it matches nothing, which is what the column
-# holds once it exists. The choice is made at import, so the backend must restart after
-# the data push adds the columns.
-_NULL_FALLBACK_PRICE_COLUMNS = ("transaction_price_rollover", "transaction_price_buyer_owned")
-for _model in (Agreements, LatestSectionsSearch):
-    for _column_name in _NULL_FALLBACK_PRICE_COLUMNS:
-        if _column_name not in _model.__table__.c:
-            setattr(_model, _column_name, column_property(sql_cast(null(), Numeric(18, 2))))
 
 
 ReaderIndex: type[Any] | None = None
@@ -864,7 +848,10 @@ def year_from_filing_date_value(raw: object) -> int | None:
     return None
 
 
-def expand_taxonomy_standard_ids(standard_ids: list[str]) -> list[str]:
+def _expand_standard_ids(
+    standard_ids: list[str], l1: type[Any], l2: type[Any], l3: type[Any]
+) -> list[str]:
+    """The given IDs and all IDs below them in the taxonomy of the three level models."""
     if not standard_ids:
         return []
 
@@ -874,22 +861,22 @@ def expand_taxonomy_standard_ids(standard_ids: list[str]) -> list[str]:
 
     l1_rows = cast(
         list[tuple[object]],
-        db.session.query(TaxonomyL1.standard_id)
-        .filter(TaxonomyL1.standard_id.in_(standard_ids_set))
+        db.session.query(l1.standard_id)
+        .filter(l1.standard_id.in_(standard_ids_set))
         .all(),
     )
     l1_ids = {standard_id for (standard_id,) in l1_rows if isinstance(standard_id, str)}
     l2_rows = cast(
         list[tuple[object]],
-        db.session.query(TaxonomyL2.standard_id)
-        .filter(TaxonomyL2.standard_id.in_(standard_ids_set))
+        db.session.query(l2.standard_id)
+        .filter(l2.standard_id.in_(standard_ids_set))
         .all(),
     )
     l2_ids = {standard_id for (standard_id,) in l2_rows if isinstance(standard_id, str)}
     l3_rows = cast(
         list[tuple[object]],
-        db.session.query(TaxonomyL3.standard_id)
-        .filter(TaxonomyL3.standard_id.in_(standard_ids_set))
+        db.session.query(l3.standard_id)
+        .filter(l3.standard_id.in_(standard_ids_set))
         .all(),
     )
     l3_ids = {standard_id for (standard_id,) in l3_rows if isinstance(standard_id, str)}
@@ -899,8 +886,8 @@ def expand_taxonomy_standard_ids(standard_ids: list[str]) -> list[str]:
     if l1_ids:
         expanded_l2_rows = cast(
             list[tuple[object]],
-            db.session.query(TaxonomyL2.standard_id)
-            .filter(TaxonomyL2.parent_id.in_(l1_ids))
+            db.session.query(l2.standard_id)
+            .filter(l2.parent_id.in_(l1_ids))
             .all(),
         )
         expanded_l2_ids.update(
@@ -908,9 +895,9 @@ def expand_taxonomy_standard_ids(standard_ids: list[str]) -> list[str]:
         )
         expanded_l3_rows_from_l1 = cast(
             list[tuple[object]],
-            db.session.query(TaxonomyL3.standard_id)
-            .join(TaxonomyL2, TaxonomyL3.parent_id == TaxonomyL2.standard_id)
-            .filter(TaxonomyL2.parent_id.in_(l1_ids))
+            db.session.query(l3.standard_id)
+            .join(l2, l3.parent_id == l2.standard_id)
+            .filter(l2.parent_id.in_(l1_ids))
             .all(),
         )
         expanded_l3_ids.update(
@@ -921,8 +908,8 @@ def expand_taxonomy_standard_ids(standard_ids: list[str]) -> list[str]:
     if l2_ids:
         expanded_l3_rows_from_l2 = cast(
             list[tuple[object]],
-            db.session.query(TaxonomyL3.standard_id)
-            .filter(TaxonomyL3.parent_id.in_(l2_ids))
+            db.session.query(l3.standard_id)
+            .filter(l3.parent_id.in_(l2_ids))
             .all(),
         )
         expanded_l3_ids.update(
@@ -934,6 +921,10 @@ def expand_taxonomy_standard_ids(standard_ids: list[str]) -> list[str]:
     return list(
         standard_ids_set | l1_ids | l2_ids | l3_ids | expanded_l2_ids | expanded_l3_ids
     )
+
+
+def expand_taxonomy_standard_ids(standard_ids: list[str]) -> list[str]:
+    return _expand_standard_ids(standard_ids, TaxonomyL1, TaxonomyL2, TaxonomyL3)
 
 
 TAXONOMY_TTL_SECONDS = int(os.environ.get("TAXONOMY_TTL_SECONDS", "21600"))
@@ -969,70 +960,8 @@ def standard_id_filter_expr(expanded_standard_ids: list[str]) -> ColumnElement[b
 
 
 def expand_tax_clause_taxonomy_standard_ids(standard_ids: list[str]) -> list[str]:
-    if not standard_ids:
-        return []
-
-    standard_ids_set = {value for value in standard_ids if value}
-    if not standard_ids_set:
-        return []
-
-    l1_rows = cast(
-        list[tuple[object]],
-        db.session.query(TaxClauseTaxonomyL1.standard_id)
-        .filter(TaxClauseTaxonomyL1.standard_id.in_(standard_ids_set))
-        .all(),
-    )
-    l1_ids = {standard_id for (standard_id,) in l1_rows if isinstance(standard_id, str)}
-    l2_rows = cast(
-        list[tuple[object]],
-        db.session.query(TaxClauseTaxonomyL2.standard_id)
-        .filter(TaxClauseTaxonomyL2.standard_id.in_(standard_ids_set))
-        .all(),
-    )
-    l2_ids = {standard_id for (standard_id,) in l2_rows if isinstance(standard_id, str)}
-    l3_rows = cast(
-        list[tuple[object]],
-        db.session.query(TaxClauseTaxonomyL3.standard_id)
-        .filter(TaxClauseTaxonomyL3.standard_id.in_(standard_ids_set))
-        .all(),
-    )
-    l3_ids = {standard_id for (standard_id,) in l3_rows if isinstance(standard_id, str)}
-
-    expanded_l2_ids: set[str] = set()
-    expanded_l3_ids: set[str] = set()
-    if l1_ids:
-        expanded_l2_rows = cast(
-            list[tuple[object]],
-            db.session.query(TaxClauseTaxonomyL2.standard_id)
-            .filter(TaxClauseTaxonomyL2.parent_id.in_(l1_ids))
-            .all(),
-        )
-        expanded_l2_ids.update(
-            standard_id for (standard_id,) in expanded_l2_rows if isinstance(standard_id, str)
-        )
-        expanded_l3_from_l1 = cast(
-            list[tuple[object]],
-            db.session.query(TaxClauseTaxonomyL3.standard_id)
-            .join(TaxClauseTaxonomyL2, TaxClauseTaxonomyL3.parent_id == TaxClauseTaxonomyL2.standard_id)
-            .filter(TaxClauseTaxonomyL2.parent_id.in_(l1_ids))
-            .all(),
-        )
-        expanded_l3_ids.update(
-            standard_id for (standard_id,) in expanded_l3_from_l1 if isinstance(standard_id, str)
-        )
-    if l2_ids:
-        expanded_l3_from_l2 = cast(
-            list[tuple[object]],
-            db.session.query(TaxClauseTaxonomyL3.standard_id)
-            .filter(TaxClauseTaxonomyL3.parent_id.in_(l2_ids))
-            .all(),
-        )
-        expanded_l3_ids.update(
-            standard_id for (standard_id,) in expanded_l3_from_l2 if isinstance(standard_id, str)
-        )
-
-    return list(
-        standard_ids_set | l1_ids | l2_ids | l3_ids | expanded_l2_ids | expanded_l3_ids
+    return _expand_standard_ids(
+        standard_ids, TaxClauseTaxonomyL1, TaxClauseTaxonomyL2, TaxClauseTaxonomyL3
     )
 
 

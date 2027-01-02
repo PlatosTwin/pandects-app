@@ -568,7 +568,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="get_section_snippet",
             title="Get section snippet",
-            description="Return a short, plain-text excerpt from one section, optionally centered on focus terms. Useful for quoting and side-by-side comparison when the full section XML would be too noisy. pandects_url opens the agreement on pandects.org at the section, to cite with the quote. Fetch get_section instead when you need the complete, authoritative text.",
+            description="Return a plain-text excerpt of up to 8000 characters from one section, optionally centered on focus terms. Useful for quoting, side-by-side comparison, and reading one definition in a long section: put the words that open it in focus_terms and raise max_chars. pandects_url opens the agreement on pandects.org at the section, to cite with the quote. Fetch get_section instead when you need the complete, authoritative text.",
             input_schema=_schema_input_schema(section_snippet_schema),
             output_schema=_section_snippet_output_schema(),
             examples=(
@@ -591,7 +591,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="get_section_snippets_batch",
             title="Get section snippets in batch",
-            description="Return focused plain-text excerpts for up to 20 sections in a single call. Eliminates N sequential get_section_snippet calls when comparing clause language across multiple agreements. Accepts the same focus_terms and max_chars as get_section_snippet, and returns the same pandects_url for each section.",
+            description="Return focused plain-text excerpts for up to 20 sections in a single call. Eliminates N sequential get_section_snippet calls when comparing clause language across multiple agreements. Accepts the same focus_terms and max_chars as get_section_snippet, with at most 60000 characters for the whole batch, and returns the same pandects_url for each section.",
             input_schema=_schema_input_schema(McpBatchSectionSnippetsArgsSchema()),
             output_schema=_batch_section_snippet_output_schema(),
             examples=(
@@ -615,7 +615,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="get_sections_batch",
             title="Get sections in batch",
-            description="Fetch full XML content for up to 10 sections in a single call, with inline agreement metadata (target, acquirer, year, filing_date, transaction_price_total), extracted monetary values and pandects_url, which opens the agreement on pandects.org at the section. Eliminates N sequential get_section calls when you need the complete authoritative text for multiple sections. XML is capped at max_xml_chars per section (default 10000) to prevent context overload; xml_truncated signals when a result was cut. Pass max_xml_chars=null only if you specifically need uncapped XML. Use get_section_snippets_batch instead when only excerpts are needed.",
+            description="Fetch the XML of up to 10 sections in a single call, with inline agreement metadata (target, acquirer, year, filing_date, transaction_price_total), extracted monetary values and pandects_url, which opens the agreement on pandects.org at the section. Eliminates N sequential get_section calls. XML is cut at max_xml_chars per section (default 10000, at most 20000) to prevent context overload, and xml_truncated marks a cut result. Definitions sections are usually longer than that. To read one definition, call get_section_snippet or get_section_snippets_batch with the words that open it in focus_terms and a large max_chars. Pass max_xml_chars=null only if you need the whole XML of every section.",
             input_schema=_schema_input_schema(McpBatchSectionsArgsSchema()),
             output_schema=_batch_sections_output_schema(),
             examples=(
@@ -625,7 +625,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
                 {"description": "Batch full-section result.", "content": {"returned_count": 2, "results": [{"section_uuid": "00000000-0000-0000-0000-000000000001", "target": "Target A", "acquirer": "Acquirer B", "year": 2022, "filing_date": "2022-03-15", "transaction_price_total": 1500000000.0, "monetary_values": ["$1.5 billion"], "xml": "<section>...</section>"}]}},
             ),
             scopes=("sections:search",),
-            selection_hint="Use when you need full section XML for multiple sections at once; replaces N calls to get_section.",
+            selection_hint="Use when you need section XML for multiple sections at once; replaces N calls to get_section.",
             negative_guidance=(
                 "Do not use for snippets or excerpts — use get_section_snippets_batch instead.",
                 "Do not pass more than 10 sections in one call; split larger sets into multiple calls.",

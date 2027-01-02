@@ -823,6 +823,11 @@
    "tier": "mcp"
   },
   "has_next": false,
+  "interpretation": {
+   "notes": [
+    "Agreements with no recorded value for a price or counsel filter do not match it, so do not divide a count with that filter by one without it."
+   ]
+  },
   "next_cursor": null,
   "page_size": 25,
   "results": [

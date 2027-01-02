@@ -167,7 +167,7 @@ class TaxClauseItemSchema(TaxStandardIdLabelsSchema):
     target = fields.Str(allow_none=True, required=True)
     acquirer = fields.Str(allow_none=True, required=True)
     verified = fields.Bool(required=True)
-    transaction_price_total = fields.Str(allow_none=True, required=True)
+    transaction_price_total = fields.Float(allow_none=True, required=True)
     transaction_consideration = fields.Str(allow_none=True, required=True)
     deal_status = fields.Str(allow_none=True, required=True)
     deal_type = fields.Str(allow_none=True, required=True)

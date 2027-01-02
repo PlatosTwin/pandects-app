@@ -127,6 +127,27 @@ class OpenApiSpecCoverageTests(AuthDbTestCase):
         ]
         self.assertEqual(bare, [])
 
+    def test_price_filters_are_described(self) -> None:
+        described = {
+            parameter["name"]: parameter.get("description", "")
+            for _, parameter in self._public_query_parameters()
+            if parameter["name"].startswith("transaction_price_")
+        }
+        self.assertEqual(len(described), 6)
+        for name, description in described.items():
+            with self.subTest(parameter=name):
+                self.assertIn("US dollars", description)
+
+    def test_response_prices_are_numbers(self) -> None:
+        prices = [
+            (name, field, schema)
+            for name, component in self.ui_spec["components"]["schemas"].items()
+            for field, schema in component.get("properties", {}).items()
+            if field.startswith("transaction_price_")
+        ]
+        self.assertIn("TaxClauseItem", {name for name, _, _ in prices})
+        self.assertEqual([(name, field) for name, field, schema in prices if schema.get("type") != "number"], [])
+
     def test_deal_detail_filters_list_the_values_of_the_database(self) -> None:
         published = dict(re.findall(r"^Enum (\w+) \{\n(.*?)^\}", _PUBLISHED_SCHEMA.read_text(), re.M | re.S))
         for column, values in AGREEMENT_ENUM_VALUES.items():

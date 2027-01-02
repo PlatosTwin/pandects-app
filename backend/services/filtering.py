@@ -243,12 +243,6 @@ AGREEMENT_PRICE_FILTER_FIELDS: tuple[str, ...] = (
     "transaction_price_buyer_owned",
 )
 AGREEMENT_PE_FILTER_FIELDS: tuple[str, ...] = ("target_pe", "acquirer_pe")
-AGREEMENT_RANGE_FILTER_FIELDS: tuple[str, ...] = (
-    "year_min",
-    "year_max",
-    "filed_after",
-    "filed_before",
-)
 
 
 def is_sector_code(value: str) -> bool:
@@ -447,7 +441,6 @@ __all__ = [
     "AGREEMENT_PE_FILTER_FIELDS",
     "AGREEMENT_PRICE_FILTER_FIELDS",
     "TRANSACTION_PRICE_BUCKETS",
-    "AGREEMENT_RANGE_FILTER_FIELDS",
     "INDUSTRY_FILTER_FIELDS",
     "agreement_filter_predicates",
     "agreement_is_public_eligible_expr",
