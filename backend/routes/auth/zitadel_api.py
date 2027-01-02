@@ -12,6 +12,8 @@ import os
 import secrets
 import time
 import uuid
+from typing import NoReturn
+from urllib.parse import quote
 
 from flask import abort, current_app
 from werkzeug.exceptions import BadRequest, HTTPException, ServiceUnavailable
@@ -66,6 +68,18 @@ def user_is_missing(exc: HTTPException) -> bool:
     """
     description = exc.description if isinstance(exc.description, str) else ""
     return exc.code == 404 and "user could not be found" in description.lower()
+
+
+def service_account_is_refused(exc: HTTPException) -> bool:
+    """Whether ZITADEL refused the backend's own account, and not what the person sent."""
+    return exc.code in {401, 403} or (exc.code == 404 and not user_is_missing(exc))
+
+
+def abort_service_account_refused(exc: HTTPException) -> NoReturn:
+    current_app.logger.error(
+        "zitadel_service_account_refused status=%s error_id=%s", exc.code, remote_error_id(exc)
+    )
+    abort(503, description="Remote auth provider is unavailable right now.")
 
 
 def user_already_exists(exc: HTTPException) -> bool:
@@ -144,6 +158,19 @@ class ZitadelApiClient:
         _TOKEN_CACHE["token"] = access_token.strip()
         _TOKEN_CACHE["expires_at"] = expires_at
         return access_token.strip()
+
+    def require_access_token(self) -> None:
+        """Stop with 503 when ZITADEL refuses the backend's own credentials.
+
+        The token endpoint can refuse them with a 400, which a caller would
+        otherwise read as a wrong password.
+        """
+        try:
+            _ = self.access_token()
+        except HTTPException as exc:
+            if exc.code is not None and exc.code < 500:
+                abort_service_account_refused(exc)
+            raise
 
     def request(
         self,
@@ -344,6 +371,7 @@ class ZitadelApiClient:
         )
 
     def session_identity(self, *, email: str, password: str) -> ExternalIdentity:
+        """Check a password. A wrong one is a 400 here, because a 401 means the service token."""
         created = self.json(
             path="/v2/sessions",
             json_body={"checks": {"user": {"loginName": email}}},
@@ -368,10 +396,10 @@ class ZitadelApiClient:
             abort(502, description="ZITADEL did not return verified session factors.")
         user_factor = factors.get("user")
         if not isinstance(user_factor, dict):
-            abort(401, description="Invalid email or password.")
+            abort(400, description="Invalid email or password.")
         password_factor = factors.get("password")
         if not isinstance(password_factor, dict):
-            abort(401, description="Invalid email or password.")
+            abort(400, description="Invalid email or password.")
         user_id = user_factor.get("id")
         if not isinstance(user_id, str) or not user_id.strip():
             abort(502, description="ZITADEL did not return a user identifier.")
@@ -445,6 +473,22 @@ class ZitadelApiClient:
                 remote_error_id(exc),
             )
             raise AccountSetupError() from exc
+
+    def delete_identity_links(self, *, user_id: str) -> None:
+        """Remove every outside identity, such as a Google account, that signs in to the user."""
+        payload = self.json(path=f"/v2/users/{user_id}/links/_search", json_body={})
+        links = payload.get("result")
+        for link in links if isinstance(links, list) else []:
+            idp_id, linked_user_id = link["idpId"], link["userId"]
+            try:
+                _ = self.request(
+                    path=f"/v2/users/{user_id}/links/{quote(idp_id, safe='')}/{quote(linked_user_id, safe='')}",
+                    method="DELETE",
+                )
+            except HTTPException as exc:
+                # The list call worked, so this 404 means that the link is gone.
+                if exc.code != 404:
+                    raise
 
     def send_email_verification(self, *, user_id: str, url_template: str) -> None:
         self.json(

@@ -30,7 +30,6 @@ __all__ = [
     "_utc_now_naive",
     "UsageEvent",
     "AccessContextLike",
-    "MockAuthUsageLike",
     "build_usage_event",
     "_increment_daily_usage",
     "_persist_usage_event",
@@ -144,11 +143,6 @@ class UsageEvent:
 class AccessContextLike(Protocol):
     tier: str
     api_key_id: str | None
-
-
-class MockAuthUsageLike(Protocol):
-    def record_usage(self, *, api_key_id: str) -> None:
-        ...
 
 
 def build_usage_event(

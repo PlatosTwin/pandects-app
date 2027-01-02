@@ -172,7 +172,7 @@ class AuthEmailVerifyConfirmBodySchema(Schema):
     password = fields.Str(
         metadata={
             "description": (
-                "A new password for the account, 8 to 128 characters. Send it after a "
+                "A new password for the account, 8 to 72 characters. Send it after a "
                 "`password_required` answer."
             )
         }

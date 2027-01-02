@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 from urllib.request import Request
 
 from flask import abort, current_app
-from werkzeug.exceptions import HTTPException
+from werkzeug.exceptions import HTTPException, default_exceptions
 
 from backend.auth.provider_calls import PROVIDER_TIMEOUT_SECONDS, provider_call
 from backend.core.errors import REMOTE_ERROR_ID_ATTR
@@ -77,8 +77,9 @@ def oauth_fetch_json(
         if description is None and err_payload and isinstance(err_payload.get("message"), str):
             description = cast(str, err_payload["message"])
         try:
+            # A CDN can answer with a status that Werkzeug has no error for, such as 520.
             abort(
-                e.code,
+                e.code if e.code in default_exceptions else 502,
                 description=_clean_remote_error_message(description)
                 or f"Remote auth provider error ({e.code}).",
             )

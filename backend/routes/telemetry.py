@@ -24,7 +24,6 @@ from threading import Lock
 from flask import Blueprint, Response, g, make_response, request
 from sqlalchemy.exc import SQLAlchemyError
 
-from backend.auth.session_runtime import auth_is_mocked
 from backend.core.runtime_utils import utc_now
 from backend.extensions import db
 from backend.models import PageView
@@ -81,8 +80,6 @@ def register_telemetry_routes() -> Blueprint:
     def record_page_view() -> Response:
         no_content = make_response("", 204)
         no_content.headers["Cache-Control"] = "no-store"
-        if auth_is_mocked():
-            return no_content
         payload = request.get_json(silent=True, force=True)
         if not isinstance(payload, dict):
             return no_content

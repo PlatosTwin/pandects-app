@@ -15,14 +15,16 @@ from typing import Any, cast
 from backend.core.deps import AuthDeps
 from backend.core.runtime_utils import STORABLE_TEXT_RE, utc_isoformat
 
-# Server-side password policy. Zitadel enforces its own complexity rules;
-# these bounds are defense-in-depth: a floor for new credentials and a cap
-# so arbitrarily long inputs can't inflate password-hashing cost.
+# Server-side password policy. Zitadel enforces its own complexity rules.
 PASSWORD_MIN_LENGTH = 8
-PASSWORD_MAX_LENGTH = 128
-PASSWORD_LENGTH_MESSAGE = (
-    f"Password must be between {PASSWORD_MIN_LENGTH} and {PASSWORD_MAX_LENGTH} characters."
+# The limit of bcrypt, which Zitadel hashes with, in bytes of UTF-8.
+NEW_PASSWORD_MAX_BYTES = 72
+NEW_PASSWORD_MESSAGE = (
+    f"Password must have {PASSWORD_MIN_LENGTH} to {NEW_PASSWORD_MAX_BYTES} characters. "
+    "Accented letters and emoji count as more than one."
 )
+# For sign-in only, so a long input cannot inflate the cost of a local hash check.
+PASSWORD_MAX_LENGTH = 128
 PASSWORD_MAX_LENGTH_MESSAGE = f"Password must be at most {PASSWORD_MAX_LENGTH} characters."
 
 _API_KEY_NAME_MAX_LENGTH = 120
@@ -45,6 +47,14 @@ FLAG_ISSUE_TYPES = frozenset(
     }
 )
 FLAG_SOURCES = ("search_result", "agreement_view")
+
+
+def fits_password_hash(password: str) -> bool:
+    return len(password.encode("utf-8", "surrogatepass")) <= NEW_PASSWORD_MAX_BYTES
+
+
+def is_new_password_length_ok(password: str) -> bool:
+    return len(password) >= PASSWORD_MIN_LENGTH and fits_password_hash(password)
 
 
 class AccountInputError(Exception):
@@ -92,8 +102,6 @@ def normalize_api_key_name(name: object) -> str | None:
 
 def list_api_keys(deps: AuthDeps, *, user_id: str) -> list[dict[str, object]]:
     """The user's keys, newest first; tombstoned keys are hidden."""
-    if deps._auth_is_mocked():
-        return [api_key_summary(k) for k in deps._mock_auth.list_api_keys(user_id=user_id)]
     keys = cast(
         list[Any],
         deps.ApiKey.query.filter_by(user_id=user_id, deleted_at=None)
@@ -105,8 +113,6 @@ def list_api_keys(deps: AuthDeps, *, user_id: str) -> list[dict[str, object]]:
 
 def revoke_api_key(deps: AuthDeps, *, user_id: str, key_id: str) -> bool:
     """Revoke one of the user's keys; False when it does not exist."""
-    if deps._auth_is_mocked():
-        return bool(deps._mock_auth.revoke_api_key(user_id=user_id, key_id=key_id))
     key = deps.ApiKey.query.filter_by(id=key_id, user_id=user_id).first()
     if key is None:
         return False
@@ -117,8 +123,6 @@ def revoke_api_key(deps: AuthDeps, *, user_id: str, key_id: str) -> bool:
 
 
 def permanently_delete_api_key(deps: AuthDeps, *, user_id: str, key_id: str) -> bool:
-    if deps._auth_is_mocked():
-        return bool(deps._mock_auth.permanently_delete_api_key(user_id=user_id, key_id=key_id))
     return deps._permanently_delete_api_key(user_id=user_id, key_id=key_id)
 
 
@@ -132,18 +136,6 @@ def usage_by_day(
     api_key_id: str | None,
 ) -> dict[str, object] | None:
     """API request counts per day for the user's keys; None if ``api_key_id`` is not theirs."""
-    if deps._auth_is_mocked():
-        if api_key_id is not None:
-            key_ids = {k.id for k in deps._mock_auth.list_api_keys(user_id=user_id)}
-            if api_key_id not in key_ids:
-                return None
-        by_day_list, total_count = deps._mock_auth.usage_for_user(
-            user_id=user_id,
-            period=period,
-            api_key_id=api_key_id,
-        )
-        return {"by_day": by_day_list, "total": total_count}
-
     if api_key_id is not None:
         key = deps.ApiKey.query.filter_by(user_id=user_id, id=api_key_id, deleted_at=None).first()
         if key is None:
@@ -231,13 +223,16 @@ __all__ = [
     "AccountInputError",
     "FLAG_ISSUE_TYPES",
     "FlagReport",
-    "PASSWORD_LENGTH_MESSAGE",
+    "NEW_PASSWORD_MAX_BYTES",
+    "NEW_PASSWORD_MESSAGE",
     "PASSWORD_MAX_LENGTH",
     "PASSWORD_MAX_LENGTH_MESSAGE",
     "PASSWORD_MIN_LENGTH",
     "USAGE_PERIOD_CUTOFF_DAYS",
     "api_key_summary",
     "created_api_key_payload",
+    "fits_password_hash",
+    "is_new_password_length_ok",
     "list_api_keys",
     "normalize_api_key_name",
     "parse_flag_report",

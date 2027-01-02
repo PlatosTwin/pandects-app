@@ -2301,7 +2301,7 @@ export interface components {
         AuthEmailVerifyConfirmBody: {
             user_id: string;
             code: string;
-            /** @description A new password for the account, 8 to 128 characters. Send it after a `password_required` answer. */
+            /** @description A new password for the account, 8 to 72 characters. Send it after a `password_required` answer. */
             password?: string;
             next?: string;
         };

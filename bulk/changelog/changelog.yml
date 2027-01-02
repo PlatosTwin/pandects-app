@@ -1183,6 +1183,13 @@ unreleased:
 
     A search for common words with text_match_mode=all_terms or any_terms on
     /v1/sections, sorted by year, can now return results where it used to time out with a 422.
+- type: mcp
+  severity: minor
+  summary: 'MCP clients can register with a logo, privacy policy, or terms link.'
+  details: >
+    POST /v1/auth/oauth/register used to refuse a client that sent logo_uri, policy_uri, or
+    tos_uri. It now ignores these fields, and the answer leaves them out. Clients that send
+    jwks, jwks_uri, or client_secret are still refused.
 
 releases:
 - version: '2026-12-26'

@@ -244,7 +244,6 @@ class UsageCollectionTests(AuthDbTestCase):
             record_web_session_usage(
                 ctx=ctx,
                 response=FlaskResponse("[]", status=200),
-                auth_is_mocked=lambda: False,
             )
         with self.app.app_context():
             rows = WebUsageHourly.query.all()
@@ -271,7 +270,6 @@ class UsageCollectionTests(AuthDbTestCase):
                 record_web_session_usage(
                     ctx=ctx,
                     response=FlaskResponse("", status=200),
-                    auth_is_mocked=lambda: False,
                 )
         with self.app.app_context():
             self.assertEqual(WebUsageHourly.query.count(), 0)
@@ -327,9 +325,7 @@ class UsageCollectionTests(AuthDbTestCase):
                 error_category=None,
                 latency_ms=1,
             )
-            record_web_session_usage(
-                ctx=ctx, response=Response(), auth_is_mocked=lambda: False
-            )
+            record_web_session_usage(ctx=ctx, response=Response())
         self.assertEqual(
             [(r.name, r.getMessage()) for r in logs.records],
             [

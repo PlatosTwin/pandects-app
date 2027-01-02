@@ -38,6 +38,7 @@ _SIGNUP_COOKIE_NAME = "pdcts_signup"
 _SIGNUP_COOKIE_MAX_AGE = 60 * 60 * 24
 _CODE_ACCEPTED_COOKIE_NAME = "pdcts_code_accepted"
 _CODE_ACCEPTED_COOKIE_MAX_AGE = 60 * 20
+_OWNER_TOLD_FIELD = "owner_told"
 
 
 _ZITADEL_LINK_COOKIE_SALT = "pandects-zitadel-link-cookie"
@@ -205,29 +206,37 @@ def _code_accepted_serializer() -> URLSafeTimedSerializer:
     return _signed_cookie_serializer(f"{_CODE_ACCEPTED_COOKIE_SALT}:{request.path}")
 
 
-def set_code_accepted_cookie(resp: Response, *, subject: str) -> None:
+def set_code_accepted_cookie(resp: Response, *, subject: str, owner_told: bool = False) -> None:
     """Remember that this browser sent a valid emailed code for ``subject`` to this route.
 
     The provider accepts a code once. After a failure in a later step, the
-    cookie lets the same browser finish without a second email.
+    cookie lets the same browser finish without a second email. ``owner_told``
+    says that the owner has the notice about the change already.
     """
     _set_signed_cookie(
         name=_CODE_ACCEPTED_COOKIE_NAME,
         serializer=_code_accepted_serializer(),
-        payload={"subject": _subject_digest(subject)},
+        payload={"subject": _subject_digest(subject), _OWNER_TOLD_FIELD: "1" if owner_told else ""},
         max_age=_CODE_ACCEPTED_COOKIE_MAX_AGE,
         path=request.path,
         resp=resp,
     )
 
 
-def code_accepted_cookie_matches(subject: str) -> bool:
-    payload = _load_signed_cookie(
+def _load_code_accepted_cookie() -> dict[str, str] | None:
+    return _load_signed_cookie(
         name=_CODE_ACCEPTED_COOKIE_NAME,
         serializer=_code_accepted_serializer(),
         max_age=_CODE_ACCEPTED_COOKIE_MAX_AGE,
     )
-    return _cookie_names_subject(payload, subject)
+
+
+def code_accepted_cookie_matches(subject: str) -> bool:
+    return _cookie_names_subject(_load_code_accepted_cookie(), subject)
+
+
+def code_accepted_cookie_owner_told() -> bool:
+    return (_load_code_accepted_cookie() or {}).get(_OWNER_TOLD_FIELD) == "1"
 
 
 def clear_code_accepted_cookie(resp: Response) -> None:

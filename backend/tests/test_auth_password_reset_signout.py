@@ -17,7 +17,7 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import ORMExecuteState, Session
 from sqlalchemy.sql import ClauseElement
-from werkzeug.exceptions import ServiceUnavailable
+from werkzeug.exceptions import NotFound, ServiceUnavailable
 
 import backend.app as backend_app
 from backend.auth import identity_links
@@ -345,6 +345,57 @@ class PasswordResetSignOutTests(AuthFlowTestCase):
             self.assertEqual([link.subject for link in AuthExternalSubject.query.all()], [subject])
         owner = Browser(self)
         self.assertEqual(self.finish(owner, owner.sign_in(_NEW_PASSWORD)), EMAIL)
+
+    def test_a_reset_removes_the_identities_linked_inside_the_provider(self) -> None:
+        """Someone with the old password can link a Google account on the provider's own page."""
+        provider_user = self.zitadel.user_for(EMAIL)
+        provider_user.google_subs = {"intruder-sub", "owner-sub"}
+        intruder = Browser(self)
+        mail = self._reset_email()
+        self.assertEqual(
+            self.finish(intruder, intruder.sign_in_with_google(sub="intruder-sub", email="intruder@example.com")),
+            EMAIL,
+        )
+        self.assertEqual(self._confirm(Browser(self), mail).status_code, 200)
+
+        self.assertEqual(provider_user.google_subs, set())
+        res = Browser(self).sign_in_with_google(sub="intruder-sub", email="intruder@example.com")
+        self.assertNotEqual(res.get_json()["user"]["email"], EMAIL)
+        owner = Browser(self)
+        self.assertEqual(self.finish(owner, owner.sign_in_with_google(sub="owner-sub")), EMAIL)
+
+    def test_a_failed_removal_of_linked_identities_can_be_repeated(self) -> None:
+        provider_user = self.zitadel.user_for(EMAIL)
+        for method, path in (("POST", "_search"), ("DELETE", "[^_].*")):
+            with self.subTest(method=method):
+                provider_user.google_subs = {"sub-1", "sub-2"}
+                laptop = Browser(self)
+                session = {"Authorization": f"Bearer {laptop.sign_in(_OLD_PASSWORD).get_json()['session_token']}"}
+                owner, mail = Browser(self), self._reset_email()
+                self.security_notices.clear()
+                for again in (False, True):
+                    self.zitadel.fail_next(
+                        method, rf"/v2/users/[^/]+/links/{path}", ServiceUnavailable(description="Down")
+                    )
+                    with self.assertLogs(self.app.logger, "ERROR"):
+                        failed = self._confirm(owner, mail, password=_OLD_PASSWORD, sign_out_only=again)
+                    self.assertEqual(
+                        (failed.status_code, failed.get_json()["error"]), (503, "sign_out_incomplete")
+                    )
+                    self.assertEqual(self._me(laptop, session), 401)
+                    self.assertEqual(provider_user.google_subs, {"sub-1", "sub-2"})
+                    # The owner hears of the change at once, and only once.
+                    self.assertEqual(self.security_notices, [(EMAIL, "Your password was changed")])
+
+                done = self._confirm(owner, mail, password=_OLD_PASSWORD, sign_out_only=True)
+                self.assertEqual(done.status_code, 200)
+                self.assertEqual(provider_user.google_subs, set())
+                self.assertEqual(len(self.security_notices), 1)
+
+    def test_a_linked_identity_that_is_gone_already_is_no_failure(self) -> None:
+        self.zitadel.user_for(EMAIL).google_subs = {"sub-1"}
+        self.zitadel.fail_next("DELETE", r"/v2/users/[^/]+/links/.+", NotFound(description="External IDP not found"))
+        self._reset_now()
 
     def test_a_reset_ends_the_lock_after_failed_sign_ins(self) -> None:
         self._lock()
@@ -689,11 +740,12 @@ class PasswordResetSignOutTests(AuthFlowTestCase):
             failed.get_json(),
             {
                 "error": "sign_out_incomplete",
-                "message": "Your password was changed, but we could not sign out your other "
-                "browsers and MCP apps. Try again.",
+                "message": "Your password was changed, but we could not finish securing your "
+                "account. Try again.",
             },
         )
         self.assertEqual(self._me(laptop, laptop_session), 200)
+        self.assertEqual(self.security_notices, [])
         self.assert_only_password(_NEW_PASSWORD, fail=(_OLD_PASSWORD,))
 
         # Only the browser that sent the code may repeat the second half.
@@ -705,7 +757,11 @@ class PasswordResetSignOutTests(AuthFlowTestCase):
         calls = len(self.zitadel.calls)
         done = self._confirm(owner, mail, sign_out_only=True)
         self.assertEqual((done.status_code, done.get_json()), (200, {"status": "updated"}))
-        self.assertEqual([method for method, _path in self.zitadel.calls[calls:]], ["GET"])
+        self.assertEqual(self.security_notices, [(EMAIL, "Your password was changed")])
+        self.assertEqual(
+            self.zitadel.calls[calls:],
+            [("GET", f"/v2/users/{mail.user_id}"), ("POST", f"/v2/users/{mail.user_id}/links/_search")],
+        )
         self.assertEqual(self._me(laptop, laptop_session), 401)
         self.assertEqual(self._confirm(owner, mail, sign_out_only=True).status_code, 400)
 

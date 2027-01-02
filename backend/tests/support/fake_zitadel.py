@@ -7,6 +7,7 @@ It answers the provider calls the website makes, with ZITADEL's rules:
 - an emailed code works once, and a new code replaces the one before it;
 - a password check fails for a wrong password, and passes whether or not the
   email is verified;
+- a password is hashed with bcrypt, which takes at most 72 bytes;
 - a hosted sign-in session lasts until the user is deleted. ZITADEL may end it
   sooner, for example on a password change. The tests do not rely on that.
 """
@@ -20,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import cast
 from urllib.parse import parse_qs, urlparse
 
-from werkzeug.exceptions import BadRequest, Conflict, HTTPException, NotFound
+from werkzeug.exceptions import BadRequest, Conflict, HTTPException, InternalServerError, NotFound
 
 from backend.auth.mcp_runtime import ExternalIdentity
 from backend.core.errors import REMOTE_ERROR_ID_ATTR
@@ -86,7 +87,7 @@ class FakeZitadel:
         self._hosted_sessions: dict[str, str] = {}
         self._oauth_codes: dict[str, str] = {}
         self._then: list[tuple[str, re.Pattern[str], Callable[[], None]]] = []
-        self._failures: list[tuple[str, re.Pattern[str], HTTPException, Callable[[], None] | None]] = []
+        self._failures: list[tuple[str, re.Pattern[str], Exception, Callable[[], None] | None]] = []
 
     # -- what a test arranges or reads --------------------------------------------
 
@@ -94,7 +95,7 @@ class FakeZitadel:
         self,
         method: str,
         path_pattern: str,
-        error: HTTPException,
+        error: Exception,
         *,
         before: Callable[[], None] | None = None,
     ) -> None:
@@ -241,6 +242,8 @@ class FakeZitadel:
                     },
                 }
             }
+        if match := re.fullmatch(r"/v2/users/([^/]+)/links/(.+)", path):
+            return self._identity_links(method, self._user(match[1]), match[2])
         match = re.fullmatch(r"/v2/users/([^/]+)/(email/send|email/verify|password_reset|password)", path)
         assert match is not None and method == "POST", f"Unexpected ZITADEL API request: {method} {path}"
         user = self._user(match[1])
@@ -264,6 +267,20 @@ class FakeZitadel:
             user.password = new_password
         return {"details": {}}
 
+    def _identity_links(self, method: str, user: FakeUser, rest: str) -> dict[str, object]:
+        if (method, rest) == ("POST", "_search"):
+            links = [
+                {"idpId": GOOGLE_IDP_ID, "userId": sub, "userName": "A Person"}
+                for sub in sorted(user.google_subs)
+            ]
+            return {"details": {"totalResult": str(len(links))}, "result": links} if links else {"details": {}}
+        idp_id, _, sub = rest.partition("/")
+        assert (method, idp_id) == ("DELETE", GOOGLE_IDP_ID)
+        if sub not in user.google_subs:
+            raise NotFound(description="External IDP not found")
+        user.google_subs.remove(sub)
+        return {"details": {}}
+
     def _send(self, kind: str, user: FakeUser, code: str, body: dict[str, object], key: str) -> None:
         template = cast(dict[str, str], body[key])["urlTemplate"]
         link = template.replace("{{.UserID}}", user.id).replace("{{.Code}}", code).replace("{{.OrgID}}", "org-1")
@@ -272,6 +289,8 @@ class FakeZitadel:
         self.outbox.append(SentEmail(kind=kind, to=user.email, user_id=user.id, code=code))
 
     def _check_policy(self, password: str) -> None:
+        if len(password.encode()) > 72:
+            raise InternalServerError(description="An internal error occurred")
         if not any(ch.isdigit() for ch in password):
             raise _provider_error(BadRequest(description="Password must contain a number"), "DOMAIN-ZBv4H")
 

@@ -41,7 +41,7 @@ from backend.routes.auth.cookies import (
     set_verification_return,
     verification_return,
 )
-from werkzeug.exceptions import Conflict, NotFound, Unauthorized
+from werkzeug.exceptions import Conflict, NotFound
 
 # On top of the shared test env. The session transport stays unset, so it is
 # the production default (cookie) unless a test sets it.
@@ -1629,7 +1629,7 @@ class AuthFlowTests(AuthDbTestCase):
 
                 def _reject_password(url, *, data=None, json_body=None, headers=None, method=None):
                     if url.endswith("/v2/sessions"):
-                        raise Unauthorized(description="Invalid credentials.")
+                        raise NotFound(description="User could not be found")
                     self.fail(f"Unexpected URL: {url}")
 
                 client = self.app.test_client()
@@ -1699,7 +1699,7 @@ class AuthFlowTests(AuthDbTestCase):
             self.assertEqual(headers, {"Authorization": "Bearer test-zitadel-api-token"})
             self.assertIsNone(data)
             if url == "https://pandects-test-zitadel.example.com/v2/sessions":
-                raise Unauthorized(description="Invalid credentials.")
+                raise NotFound(description="User could not be found")
             if url == "https://pandects-test-zitadel.example.com/v2/users/human":
                 self.assertEqual(method, "POST")
                 self.assertIsInstance(json_body, dict)
@@ -2955,8 +2955,10 @@ class AuthFlowTests(AuthDbTestCase):
             self.assertIsNone(data)
             if method == "GET" and (found := user_lookup_answer(url)) is not None:
                 return found
-            self.assertEqual(url, "https://pandects-test-zitadel.example.com/v2/users/zitadel-reset-user/password")
             self.assertEqual(method, "POST")
+            if url == "https://pandects-test-zitadel.example.com/v2/users/zitadel-reset-user/links/_search":
+                return {"details": {}}
+            self.assertEqual(url, "https://pandects-test-zitadel.example.com/v2/users/zitadel-reset-user/password")
             self.assertEqual(
                 json_body,
                 {
@@ -4033,6 +4035,22 @@ class AuthFlowTests(AuthDbTestCase):
         )
         self.assertEqual(res.headers.get("Cache-Control"), "no-store")
 
+    def test_oauth_register_ignores_display_links_and_refuses_secrets(self):
+        client = self.app.test_client()
+        links = {
+            "logo_uri": "https://app.example.com/logo.png",
+            "policy_uri": "https://app.example.com/privacy",
+            "tos_uri": "https://app.example.com/terms",
+        }
+        redirect = {"redirect_uris": ["https://app.example.com/callback"]}
+        res = client.post("/v1/auth/oauth/register", json={**redirect, **links})
+        self.assertEqual(res.status_code, 201, res.get_json())
+        self.assertFalse(links.keys() & res.get_json().keys())
+        for key in ("jwks", "jwks_uri", "client_secret"):
+            with self.subTest(key=key):
+                res = client.post("/v1/auth/oauth/register", json={**redirect, key: "x"})
+                assert_error(self, res, 400, "invalid_client_metadata")
+
     def test_oauth_token_errors_use_rfc6749_codes(self):
         client = self.app.test_client()
         cases = [
@@ -4630,7 +4648,7 @@ class AuthFlowTests(AuthDbTestCase):
             # _maybe_migrate_local_password_user path; wrong passwords there
             # return None → abort(401) → throttle increments.
             if url.endswith("/v2/sessions"):
-                raise Unauthorized(description="Invalid credentials.")
+                raise NotFound(description="User could not be found")
             self.fail(f"Unexpected URL: {url}")
 
         _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
@@ -4691,7 +4709,7 @@ class AuthFlowTests(AuthDbTestCase):
             # First /v2/sessions call: rejected, falls through to local
             # migration which succeeds because the password matches.
             if url.endswith("/v2/sessions"):
-                raise Unauthorized(description="Invalid credentials.")
+                raise NotFound(description="User could not be found")
             if url.endswith("/v2/users/human"):
                 return {"userId": "zitadel-reset-throttle"}
             if "/users/grants/_search" in url:

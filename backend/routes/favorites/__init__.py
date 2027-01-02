@@ -14,10 +14,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TypeVar, cast
 
-from flask import Blueprint, Flask, Response, abort, jsonify, make_response, request
+from flask import Blueprint, Flask, abort, request
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.deps import UserLikeProtocol
+from backend.core.responses import no_store_json
 from backend.schemas.favorites import (
     ITEM_TYPES,
     TAG_COLORS,
@@ -47,13 +48,6 @@ T = TypeVar("T")
 _UNAVAILABLE_MESSAGE = "Favorites backend is unavailable right now."
 
 
-def _no_store(payload: object, *, status: int = 200) -> Response:
-    resp = make_response(jsonify(payload))
-    resp.headers["Cache-Control"] = "no-store"
-    resp.status_code = status
-    return resp
-
-
 def _clean_ids(raw: list[object], *, dedupe: bool = False) -> list[str]:
     values = [value for value in (str(item).strip() for item in raw) if value]
     return list(dict.fromkeys(values)) if dedupe else values
@@ -67,9 +61,7 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
     favorites_blp = Blueprint("favorites", __name__, url_prefix="/v1/me")
 
     def _favorites_user() -> UserLikeProtocol:
-        """Gate every favorites route: real auth DB, verified user, session (not API key)."""
-        if deps._auth_is_mocked():
-            abort(503, description="Favorites are unavailable in mock auth mode.")
+        """Gate every favorites route: auth DB, verified user, session (not API key)."""
         deps._require_auth_db()
         user, ctx = deps._require_verified_user()
         if ctx.tier != "user":
@@ -94,7 +86,7 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
     def list_projects():
         user = _favorites_user()
         projects = _run(lambda: svc.list_projects(deps, user_id=user.id))
-        return _no_store({"projects": projects})
+        return no_store_json({"projects": projects})
 
     @favorites_blp.route("/favorite-projects", methods=["POST"])
     def create_project():
@@ -105,7 +97,7 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
             abort(400, description="Project name is required.")
         color = cast(str, data.get("color") or "slate")
         project = _run(lambda: svc.create_project(deps, user_id=user.id, name=name, color=color))
-        return _no_store({"project": project, "created": True}, status=201)
+        return no_store_json({"project": project, "created": True}, status=201)
 
     @favorites_blp.route("/favorite-projects/<string:project_id>", methods=["PATCH"])
     def update_project(project_id: str):
@@ -114,7 +106,7 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
         project = _run(
             lambda: svc.update_project(deps, user_id=user.id, project_id=project_id, data=data)
         )
-        return _no_store({"project": project})
+        return no_store_json({"project": project})
 
     @favorites_blp.route("/favorite-projects/<string:project_id>", methods=["DELETE"])
     def delete_project(project_id: str):
@@ -130,7 +122,7 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
                 reassign_project_id=reassign_project_id,
             )
         )
-        return _no_store(result)
+        return no_store_json(result)
 
     # ── Favorites ─────────────────────────────────────────────────────────
     @favorites_blp.route("/favorites", methods=["GET"])
@@ -154,7 +146,7 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
                 tag_ids=tag_ids,
             )
         )
-        return _no_store({"favorites": svc.favorite_payloads(deps, favorites)})
+        return no_store_json({"favorites": svc.favorite_payloads(deps, favorites)})
 
     @favorites_blp.route("/favorites/exists", methods=["GET"])
     def exists_favorites():
@@ -164,7 +156,7 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
         item_type = request.args["item_type"]
         uuids = _csv_arg("item_uuids")
         if not uuids:
-            return _no_store({"favorites": {}})
+            return no_store_json({"favorites": {}})
         if len(uuids) > 200:
             abort(400, description="Too many item_uuids (max 200).")
         found = _run(
@@ -172,7 +164,7 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
                 deps, user_id=user.id, item_type=item_type, item_uuids=uuids
             )
         )
-        return _no_store({"favorites": found})
+        return no_store_json({"favorites": found})
 
     @favorites_blp.route("/favorites/agreement-metadata", methods=["POST"])
     def favorites_agreement_metadata():
@@ -192,7 +184,7 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
             lambda: svc.load_agreement_metadata(deps, agreement_uuids=agreement_uuids),
             unavailable="Agreement metadata is unavailable right now.",
         )
-        return _no_store({"agreements": metadata_map})
+        return no_store_json({"agreements": metadata_map})
 
     @favorites_blp.route("/favorites/section-details", methods=["POST"])
     def favorites_section_details():
@@ -211,7 +203,7 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
             lambda: svc.load_section_details(deps, section_uuids=section_uuids),
             unavailable="Section details are unavailable right now.",
         )
-        return _no_store({"sections": sections_map})
+        return no_store_json({"sections": sections_map})
 
     @favorites_blp.route("/favorites", methods=["POST"])
     def create_favorite():
@@ -241,11 +233,11 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
         )
         status = 201 if created else 200
         if minimal_response:
-            return _no_store(
+            return no_store_json(
                 {"favorite": svc.serialize_favorite_minimal(fav), "created": created},
                 status=status,
             )
-        return _no_store(
+        return no_store_json(
             {"favorite": svc.favorite_payloads(deps, [fav])[0], "created": created},
             status=status,
         )
@@ -259,7 +251,7 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
                 lambda: svc.update_favorite(deps, user_id=user.id, favorite_id=favorite_id, data=data)
             )
         except NoteConflictError as exc:
-            return _no_store(
+            return no_store_json(
                 {
                     "error": "note_conflict",
                     "message": str(exc),
@@ -267,7 +259,7 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
                 },
                 status=409,
             )
-        return _no_store({"favorite": svc.favorite_payloads(deps, [fav])[0]})
+        return no_store_json({"favorite": svc.favorite_payloads(deps, [fav])[0]})
 
     @favorites_blp.route("/favorites/bulk-move", methods=["POST"])
     def bulk_move_favorites():
@@ -284,7 +276,7 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
                 deps, user_id=user.id, favorite_ids=favorite_ids, project_id=project_id
             )
         )
-        return _no_store(result)
+        return no_store_json(result)
 
     @favorites_blp.route("/favorites/bulk-copy", methods=["POST"])
     def bulk_copy_favorites():
@@ -303,7 +295,7 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
                 deps, user_id=user.id, favorite_ids=favorite_ids, project_ids=project_ids
             )
         )
-        return _no_store(result)
+        return no_store_json(result)
 
     @favorites_blp.route("/favorites/bulk-tags", methods=["POST"])
     def bulk_update_favorite_tags():
@@ -325,19 +317,19 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
                 action=action,
             )
         )
-        return _no_store(result)
+        return no_store_json(result)
 
     @favorites_blp.route("/favorites/<string:favorite_id>", methods=["DELETE"])
     def delete_favorite(favorite_id: str):
         user = _favorites_user()
         _run(lambda: svc.delete_favorite(deps, user_id=user.id, favorite_id=favorite_id))
-        return _no_store({"deleted": True})
+        return no_store_json({"deleted": True})
 
     @favorites_blp.route("/favorites/<string:favorite_id>/tags", methods=["GET"])
     def get_favorite_tags(favorite_id: str):
         user = _favorites_user()
         fav = _run(lambda: svc.get_owned_favorite(deps, user_id=user.id, favorite_id=favorite_id))
-        return _no_store({"tags": svc.favorite_tags_best_effort(deps, fav.id)})
+        return no_store_json({"tags": svc.favorite_tags_best_effort(deps, fav.id)})
 
     @favorites_blp.route("/favorites/<string:favorite_id>/tags", methods=["PUT"])
     def set_favorite_tags(favorite_id: str):
@@ -352,7 +344,7 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
                 deps, user_id=user.id, favorite_id=favorite_id, tag_ids=tag_ids
             )
         )
-        return _no_store({"tags": svc.favorite_tags_best_effort(deps, fav.id)})
+        return no_store_json({"tags": svc.favorite_tags_best_effort(deps, fav.id)})
 
     @favorites_blp.route("/favorites/<string:favorite_id>/projects", methods=["PUT"])
     def set_favorite_projects(favorite_id: str):
@@ -366,14 +358,14 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
                 deps, user_id=user.id, favorite_id=favorite_id, project_ids=project_ids
             )
         )
-        return _no_store({"project_ids": valid_ids})
+        return no_store_json({"project_ids": valid_ids})
 
     # ── Tags ──────────────────────────────────────────────────────────────
     @favorites_blp.route("/tags", methods=["GET"])
     def list_tags():
         user = _favorites_user()
         tags = _run(lambda: svc.list_tags(deps, user_id=user.id))
-        return _no_store({"tags": tags, "available_colors": list(TAG_COLORS)})
+        return no_store_json({"tags": tags, "available_colors": list(TAG_COLORS)})
 
     @favorites_blp.route("/tags", methods=["POST"])
     def create_tag():
@@ -384,20 +376,20 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
             abort(400, description="Tag name is required.")
         color = cast(str, data.get("color") or "slate")
         tag, created = _run(lambda: svc.create_tag(deps, user_id=user.id, name=name, color=color))
-        return _no_store({"tag": tag, "created": created}, status=201 if created else 200)
+        return no_store_json({"tag": tag, "created": created}, status=201 if created else 200)
 
     @favorites_blp.route("/tags/<string:tag_id>", methods=["PATCH"])
     def update_tag(tag_id: str):
         user = _favorites_user()
         data = deps._load_json(TagUpdateSchema())
         tag = _run(lambda: svc.update_tag(deps, user_id=user.id, tag_id=tag_id, data=data))
-        return _no_store({"tag": tag})
+        return no_store_json({"tag": tag})
 
     @favorites_blp.route("/tags/<string:tag_id>", methods=["DELETE"])
     def delete_tag(tag_id: str):
         user = _favorites_user()
         _run(lambda: svc.delete_tag(deps, user_id=user.id, tag_id=tag_id))
-        return _no_store({"deleted": True})
+        return no_store_json({"deleted": True})
 
     target_app.register_blueprint(favorites_blp)
     return favorites_blp

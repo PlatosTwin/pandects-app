@@ -170,9 +170,7 @@ from backend.auth.session_runtime import (
     AccessContext,
     _CSRF_COOKIE_NAME,
     _SESSION_COOKIE_NAME,
-    _mock_auth,
     auth_db_is_configured as _auth_db_is_configured,
-    auth_is_mocked as _auth_is_mocked,
     auth_session_transport as _auth_session_transport,
     clear_auth_cookies as _clear_auth_cookies,
     csrf_cookie_value as _csrf_cookie_value,
@@ -420,7 +418,6 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         _account_code_attempt=_account_code_attempt,
         _count_verification_mail_request=_count_verification_mail_request,
         _count_password_reset_request=_count_password_reset_request,
-        _auth_is_mocked=_auth_is_mocked,
         _auth_session_transport=_auth_session_transport,
         _authenticate_external_identity=_authenticate_external_identity_for_routes,
         _clear_auth_cookies=_clear_auth_cookies,
@@ -434,7 +431,6 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         _is_email_like=_is_email_like,
         _issue_session_token=_issue_session_token,
         _load_json=_load_json,
-        _mock_auth=_mock_auth,
         _normalize_email=_normalize_email,
         _record_signon_event=_record_signon_event,
         _request_ip_address=_request_ip_address,
@@ -489,7 +485,6 @@ def _build_favorites_deps() -> FavoritesDeps:
         _parse_section_standard_ids=_parse_section_standard_ids,
         _require_auth_db=_require_auth_db,
         _require_verified_user=_require_verified_user,
-        _auth_is_mocked=_auth_is_mocked,
         _load_json=_load_json,
         _utc_now=_utc_now,
     )
@@ -508,7 +503,6 @@ def _auth_rate_limit_guard() -> None:
 
 
 def _record_api_key_usage(response: Response) -> Response:
-    _api_keys.touch_api_key_last_used_if_needed()
     return _record_request_usage(_current_access_context(), response)
 
 
@@ -642,8 +636,6 @@ app = create_app()
 @app.cli.command("init-auth-db")
 def init_auth_db():
     """Migrate the auth database to the current schema (Alembic upgrade head)."""
-    if _auth_is_mocked():
-        raise click.ClickException("Auth DB is not available in mock auth mode.")
     if not _auth_db_is_configured():
         raise click.ClickException(
             "Auth DB is not configured. Set AUTH_DATABASE_URI or DATABASE_URL."

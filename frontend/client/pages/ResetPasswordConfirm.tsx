@@ -16,7 +16,7 @@ const linkClassName = "text-primary underline underline-offset-4 hover:text-prim
 
 type ResetState =
   | { kind: "form" }
-  // The password changed, but the sign-out failed. `password` repeats the request.
+  // The password changed, but a later step failed. `password` repeats the request.
   | { kind: "sign-out-failed"; password: string }
   | { kind: "done" };
 
@@ -99,7 +99,7 @@ export default function ResetPasswordConfirm() {
             <Alert variant="destructive">
               <AlertTitle as="h2">
                 {state.kind === "sign-out-failed"
-                  ? "Could not finish signing out"
+                  ? "Could not finish the reset"
                   : "Could not reset password"}
               </AlertTitle>
               <AlertDescription>{error}</AlertDescription>
@@ -122,7 +122,7 @@ export default function ResetPasswordConfirm() {
                 inactive={submitting}
                 onClick={() => void submit(state.password, true)}
               >
-                {submitting ? "Signing out…" : "Try again"}
+                {submitting ? "Finishing…" : "Try again"}
               </FocusableButton>
             </div>
           ) : null}

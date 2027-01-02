@@ -21,7 +21,7 @@ from html import escape
 from typing import Callable
 from urllib.parse import urlencode, urlparse, urlunparse
 
-from flask import Blueprint, abort, current_app, jsonify, make_response, redirect, request
+from flask import Blueprint, abort, current_app, make_response, redirect, request
 from sqlalchemy import and_, or_, update
 from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.exceptions import Forbidden, Unauthorized
@@ -41,9 +41,10 @@ from backend.auth.mcp_runtime import mcp_resource_url
 from backend.auth.mcp_scopes import mcp_supported_scopes
 from backend.auth import identity_links
 from backend.core.errors import oauth_error
+from backend.core.responses import no_store, no_store_json
 from backend.core.runtime_utils import constant_time_equal, utc_now
 from backend.routes.auth.cookies import _clear_oauth_authorize_cookie
-from backend.routes.auth.website_auth import TERMS_PROVIDER_SESSION, no_store, set_terms_prompt_cookie
+from backend.routes.auth.website_auth import TERMS_PROVIDER_SESSION, set_terms_prompt_cookie
 from backend.routes.auth.zitadel_config import _build_pkce_challenge
 from backend.core.deps import AuthDeps
 
@@ -256,9 +257,7 @@ def register_mcp_oauth_routes(
         url = f"{frontend_base}/oauth/consent?{urlencode(params)}"
         if not url.startswith(f"{frontend_base}/oauth/consent?"):
             abort(500, description="Refusing to build malformed consent redirect.")
-        resp = redirect(url, code=302)
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
+        return no_store(make_response(redirect(url, code=302)))
 
     def _touch_oauth_client_last_used(client_id: str) -> None:
         """Best-effort: mark a DCR client as actively in use so the sweep keeps it.
@@ -334,12 +333,13 @@ def register_mcp_oauth_routes(
         return key
 
     def _oauth_error_response(message: str, *, code: int = 400):
-        resp = make_response(
-            f"<html><body><h1>OAuth request failed</h1><p>{escape(message)}</p></body></html>",
-            code,
+        resp = no_store(
+            make_response(
+                f"<html><body><h1>OAuth request failed</h1><p>{escape(message)}</p></body></html>",
+                code,
+            )
         )
         resp.headers["Content-Type"] = "text/html; charset=utf-8"
-        resp.headers["Cache-Control"] = "no-store"
         return resp
 
     def _oauth_redirect_error(
@@ -394,9 +394,8 @@ window.location.replace({json.dumps(login_url)});
 </script>
 <noscript><meta http-equiv="refresh" content="0; url={escape(login_url, quote=True)}"></noscript>
 </body></html>"""
-        resp = make_response(body, 200)
+        resp = no_store(make_response(body, 200))
         resp.headers["Content-Type"] = "text/html; charset=utf-8"
-        resp.headers["Cache-Control"] = "no-store"
         # Resume reads the `next=` query string and never this cookie. Nothing sets
         # it, so clear any copy a browser still holds.
         _clear_oauth_authorize_cookie(resp)
@@ -411,15 +410,11 @@ window.location.replace({json.dumps(login_url)});
 
     @auth_blp.get("/oauth/.well-known/openid-configuration")
     def oauth_openid_configuration():
-        resp = make_response(jsonify(mcp_oauth_metadata()), 200)
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
+        return no_store_json(mcp_oauth_metadata())
 
     @auth_blp.get("/oauth/.well-known/oauth-authorization-server")
     def oauth_authorization_server_metadata():
-        resp = make_response(jsonify(mcp_oauth_metadata()), 200)
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
+        return no_store_json(mcp_oauth_metadata())
 
     @auth_blp.get("/oauth/jwks.json")
     def oauth_jwks():
@@ -430,9 +425,7 @@ window.location.replace({json.dumps(login_url)});
                 for key in keys
             ]
         }
-        resp = make_response(jsonify(payload), 200)
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
+        return no_store_json(payload)
 
     @auth_blp.post("/oauth/register")
     def oauth_register():
@@ -443,14 +436,9 @@ window.location.replace({json.dumps(login_url)});
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
             return oauth_error(400, error="invalid_client_metadata", description="Invalid client registration payload.")
-        unsupported_keys = {
-            "jwks",
-            "jwks_uri",
-            "logo_uri",
-            "policy_uri",
-            "tos_uri",
-            "client_secret",
-        }.intersection(data.keys())
+        # Other fields that we do not use, such as logo_uri, are ignored (RFC 7591). The
+        # consent page must not show them: whoever registers the client picks them.
+        unsupported_keys = {"jwks", "jwks_uri", "client_secret"}.intersection(data.keys())
         if unsupported_keys:
             return oauth_error(400, error="invalid_client_metadata", description="Unsupported OAuth client metadata.")
         redirect_uris = data.get("redirect_uris")
@@ -553,9 +541,7 @@ window.location.replace({json.dumps(login_url)});
         }
         if isinstance(client.client_name, str) and client.client_name.strip():
             payload["client_name"] = client.client_name.strip()
-        resp = make_response(jsonify(payload), 201)
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
+        return no_store_json(payload, status=201)
 
     @auth_blp.get("/oauth/consent/client")
     def oauth_consent_client():
@@ -578,18 +564,13 @@ window.location.replace({json.dumps(login_url)});
             if isinstance(client.client_name, str) and client.client_name.strip()
             else None
         )
-        resp = make_response(
-            jsonify(
-                {
-                    "client_id": client.client_id,
-                    "client_name": client_name,
-                    "redirect_uris": [str(uri).strip() for uri in raw_uris if str(uri).strip()],
-                }
-            ),
-            200,
+        return no_store_json(
+            {
+                "client_id": client.client_id,
+                "client_name": client_name,
+                "redirect_uris": [str(uri).strip() for uri in raw_uris if str(uri).strip()],
+            }
         )
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
 
     @auth_blp.post("/oauth/consent")
     def oauth_consent():
@@ -660,18 +641,9 @@ window.location.replace({json.dumps(login_url)});
             deps.db.session.rollback()
             abort(503, description="Auth backend is unavailable right now.")
 
-        resp = make_response(
-            jsonify(
-                {
-                    "status": "granted",
-                    "client_id": client.client_id,
-                    "scope": stored_scope,
-                }
-            ),
-            200,
+        return no_store_json(
+            {"status": "granted", "client_id": client.client_id, "scope": stored_scope}
         )
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
 
     @auth_blp.get("/oauth/authorize")
     def oauth_authorize():
@@ -906,9 +878,7 @@ window.location.replace({json.dumps(login_url)});
             )
             _touch_oauth_client_last_used(client.client_id)
             deps.db.session.commit()
-            resp = make_response(jsonify(token_payload), 200)
-            resp.headers["Cache-Control"] = "no-store"
-            return resp
+            return no_store_json(token_payload)
 
         if grant_type == "refresh_token":
             raw_refresh = request.form.get("refresh_token", "").strip()
@@ -980,8 +950,6 @@ window.location.replace({json.dumps(login_url)});
             )
             _touch_oauth_client_last_used(client.client_id)
             deps.db.session.commit()
-            resp = make_response(jsonify(token_payload), 200)
-            resp.headers["Cache-Control"] = "no-store"
-            return resp
+            return no_store_json(token_payload)
 
         return oauth_error(400, error="unsupported_grant_type", description="Unsupported grant_type.")

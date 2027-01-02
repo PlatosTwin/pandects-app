@@ -10,32 +10,37 @@ short. Behavior is unchanged from when these were closures in
 from __future__ import annotations
 
 import secrets
+import time
 import uuid
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from hashlib import sha256
 from typing import Any, cast
 
-from flask import Response, abort, after_this_request, current_app, jsonify, make_response
+from flask import Response, abort, after_this_request, current_app
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash
 
-from backend.auth import identity_links
+from backend.auth import account, identity_links
 from backend.auth.email_runtime import is_deleted_account_email
+from backend.auth.legal_runtime import forget_legal_acceptances, record_signup_attribution
 from backend.auth.mcp_runtime import ExternalIdentity, mcp_oidc_issuer
-from backend.auth.provider_calls import ProviderBusy
+from backend.auth.provider_calls import ProviderBusy, hold_answer
 from backend.auth.sign_outs import (
     PASSWORD_RESET_ACTION,
     SIGN_OUT_EVERYWHERE_ACTION,
     last_sign_out,
 )
 from backend.routes.auth.cookies import (
+    _cookie_names_subject,
     _set_zitadel_pending_cookie,
+    _subject_digest,
     clear_code_accepted_cookie,
     clear_signup_cookie,
     clear_verification_return,
     code_accepted_cookie_matches,
+    code_accepted_cookie_owner_told,
     set_code_accepted_cookie,
     set_signup_cookie,
     set_verification_return,
@@ -47,6 +52,8 @@ from backend.routes.auth.zitadel_api import (
     AccountSetupError,
     ZitadelApiClient,
     ZitadelEmailVerificationRequiredError,
+    abort_service_account_refused,
+    service_account_is_refused,
     user_already_exists,
     user_is_missing,
 )
@@ -60,17 +67,13 @@ from backend.routes.auth.zitadel_config import (
 from backend.core.deps import AuthDeps
 from backend.core.errors import json_error
 from backend.core.rate_limit import CODE_FAILURE_STATUSES
+from backend.core.responses import no_store, no_store_json
 from backend.core.runtime_utils import utc_now
 from backend.models.auth import AuthSignonEvent
 
 
-def no_store(resp: Response) -> Response:
-    resp.headers["Cache-Control"] = "no-store"
-    return resp
-
-
 def website_auth_error_response(message: str, *, code: int = 400) -> Response:
-    return no_store(make_response(jsonify({"message": message, "error": "auth_failed"}), code))
+    return no_store_json({"message": message, "error": "auth_failed"}, status=code)
 
 
 def terms_prompt_expired_response() -> Response:
@@ -155,9 +158,7 @@ def _user_payload(user: Any) -> dict[str, object]:
 
 def _password_required_response(*, next_path: str) -> Response:
     """Ask for a new password before the emailed code is used up. Says nothing about the account."""
-    return no_store(
-        make_response(jsonify({"status": "password_required", "next_path": next_path}))
-    )
+    return no_store_json({"status": "password_required", "next_path": next_path})
 
 
 def _signup_user_payload(email: str) -> dict[str, object]:
@@ -170,23 +171,27 @@ def _signup_response(*, email: str, next_path: str, subject: str | None) -> Resp
     The form proves nothing, so the prompt that starts here can lead to an email
     and never to a session. The cookie names the email, which the caller typed,
     and not the account. ``subject`` is the provider user that this sign-up
-    created, if any.
+    created, if any. Both cookies name it.
     """
-    resp = no_store(
-        make_response(
-            jsonify(
-                {
-                    "status": "legal_required",
-                    "next_path": next_path,
-                    "user": _signup_user_payload(email),
-                }
-            )
-        )
+    subject = subject or str(uuid.uuid4())
+    resp = no_store_json(
+        {
+            "status": "legal_required",
+            "next_path": next_path,
+            "user": _signup_user_payload(email),
+        }
     )
     _set_zitadel_pending_cookie(
-        resp, {"email": email, "next": next_path, "action": "register", "provider": "zitadel"}
+        resp,
+        {
+            "email": email,
+            "next": next_path,
+            "action": "register",
+            "provider": "zitadel",
+            "subject": _subject_digest(subject),
+        },
     )
-    set_signup_cookie(resp, subject=subject or str(uuid.uuid4()))
+    set_signup_cookie(resp, subject=subject)
     return resp
 
 
@@ -213,6 +218,11 @@ class WebsiteAuthService:
             .order_by(self.deps.AuthExternalSubject.id.asc())
             .first()
         )
+
+    def is_latest_signup(self, pending: dict[str, str], *, user: Any) -> bool:
+        """Whether the terms prompt comes from the sign-up that made the account's provider user."""
+        link = self._zitadel_link_for_user(user=user)
+        return link is not None and _cookie_names_subject(pending, link.subject)
 
     def _set_zitadel_link_subject(self, *, user: Any, subject: str) -> None:
         """Make ``subject`` the only provider user of ``user``."""
@@ -282,9 +292,11 @@ class WebsiteAuthService:
             return self.zitadel_api.build_external_identity(
                 subject=existing_link.subject, email=user.email
             )
+        # The provider refuses an old password that is too long for it. The person
+        # then keeps signing in with the local one.
         return self.zitadel_api.create_human_user(
             email=user.email,
-            password=password,
+            password=password if account.fits_password_hash(password) else _unknown_password(),
             email_is_verified=True,
         )
 
@@ -423,7 +435,7 @@ class WebsiteAuthService:
         }
         if self.deps._auth_session_transport() == "bearer":
             payload["session_token"] = token
-        resp = no_store(make_response(jsonify(payload), resp_code))
+        resp = no_store_json(payload, status=resp_code)
         if self.deps._auth_session_transport() == "cookie":
             self.deps._set_auth_cookies(resp, session_token=token)
         return resp
@@ -449,7 +461,7 @@ class WebsiteAuthService:
             "legal_documents_changed": earlier_acceptance is not None,
             "legal_pending_documents": pending,
         }
-        resp = no_store(make_response(jsonify(payload)))
+        resp = no_store_json(payload)
         set_terms_prompt_cookie(
             resp,
             user_id=user.id,
@@ -462,16 +474,12 @@ class WebsiteAuthService:
 
     def verification_required_response(self, *, user: Any, next_path: str) -> Response:
         """Ask the caller to check their email. The same answer for a pending and a verified account."""
-        resp = no_store(
-            make_response(
-                jsonify(
-                    {
-                        "status": "verification_required",
-                        "next_path": next_path,
-                        "user": _signup_user_payload(user.email),
-                    }
-                )
-            )
+        resp = no_store_json(
+            {
+                "status": "verification_required",
+                "next_path": next_path,
+                "user": _signup_user_payload(user.email),
+            }
         )
         set_verification_return(resp, user.id, next_path)
         return resp
@@ -499,7 +507,7 @@ class WebsiteAuthService:
         scope = token_payload.get("scope")
         if isinstance(scope, str) and scope.strip():
             payload["scope"] = scope.strip()
-        return no_store(make_response(jsonify(payload), 200))
+        return no_store_json(payload)
 
     # -- shared completion ----------------------------------------------------
 
@@ -513,16 +521,24 @@ class WebsiteAuthService:
         notification_provider: str | None = None,
         email_verification: bool = False,
         email_proven: bool = False,
+        signed_up_here: bool = False,
     ) -> Response:
         """Sign the person in, or ask for the terms.
 
         ``proof_started_at`` is a time before the password, the code or the
         provider's answer was checked. A password reset after it wins.
+        ``signed_up_here`` says that this browser sent the sign-up that the proof
+        finishes, so its acceptance of the terms counts.
         """
         deps = self.deps
         action, user, opened, added_method = identity_links.resolve_user_from_external_identity(
-            deps, external_identity=external_identity, email_proven=email_proven
+            deps,
+            external_identity=external_identity,
+            email_proven=email_proven,
+            signed_up_here=signed_up_here,
         )
+        # A sign-up with a password makes the account before its email is proven.
+        event_action = "register" if opened else action
         self.refuse_sign_in_older_than_sign_out(user=user, proven_since=proof_started_at)
         if email_verification and next_path == "/account":
             next_path = verification_return(user.id) or next_path
@@ -548,12 +564,12 @@ class WebsiteAuthService:
             return self.pending_website_auth_response(
                 user=user,
                 next_path=next_path,
-                action=action,
+                action=event_action,
                 provider_name=provider_name,
                 proven_since=proof_started_at,
             )
 
-        deps._record_signon_event(user_id=user.id, provider=provider_name, action=action)
+        deps._record_signon_event(user_id=user.id, provider=provider_name, action=event_action)
         resp = self.auth_success_response(user=user, next_path=next_path)
         _send_emails()
         return resp
@@ -658,6 +674,7 @@ class WebsiteAuthService:
                 provider_name="zitadel",
                 email_verification=True,
                 email_proven=True,
+                signed_up_here=signup_cookie_matches(user_id),
             )
             clear_verification_return(resp)
             clear_signup_cookie(resp)
@@ -823,8 +840,9 @@ class WebsiteAuthService:
     def _take_the_time_of_provider_calls(self, *, email: str) -> None:
         """Do what comes closest to the provider work for a pending account.
 
-        That work creates a user or sends a code, which must not happen here. One
-        lookup and a delay take about as long. When the provider is down, the
+        That work sends a code, which must not happen here. One lookup and a delay
+        take about as long. A sign-up creates a user, which takes longer, so
+        ``password_signup`` also holds its answer. When the provider is down, the
         caller fails as it does for a pending account, and sends no email.
         """
         _ = self.zitadel_api.search_user_id_by_login_name(login_name=email)
@@ -834,6 +852,8 @@ class WebsiteAuthService:
 
     def _password_identity(self, *, email: str, password: str):
         deps = self.deps
+        started = time.monotonic()
+        self.zitadel_api.require_access_token()
         try:
             return self.zitadel_api.session_identity(email=email, password=password)
         except ZitadelEmailVerificationRequiredError:
@@ -842,17 +862,19 @@ class WebsiteAuthService:
             # count as a failure and does not clear the earlier ones.
             raise
         except HTTPException as exc:
-            if exc.code not in {400, 401, 403, 404, 409}:
+            if service_account_is_refused(exc):
+                abort_service_account_refused(exc)
+            if exc.code not in {400, 404, 409}:
                 raise
         migrated = self._maybe_migrate_local_password_user(email=email, password=password)
         if migrated is None:
-            # "No such user" (Zitadel 404, fast) and "wrong password" (Zitadel
-            # verification, slow) both reach this abort, also for an account
-            # whose email is not verified. Record the failure for the
-            # per-account throttle and add randomized jitter so the response
-            # times are indistinguishable.
+            # "No such user" (fast at Zitadel) and "wrong password" (slow) both
+            # reach this abort, also for an account whose email is not verified.
+            # They take the same time, so one try does not show whether the email
+            # has an account. Zitadel slows down an account after several failures,
+            # and that still shows.
             deps._record_account_login_failure(email)
-            deps._auth_enumeration_delay()
+            hold_answer(started=started)
             abort(401, description="Invalid email or password.")
         return migrated
 
@@ -918,6 +940,8 @@ class WebsiteAuthService:
             ).subject,
         )
         self._set_zitadel_link_subject(user=user, subject=subject)
+        # The earlier sign-up can have been someone else's.
+        forget_legal_acceptances(user_id=user.id)
         return subject if created else None
 
     def _signup_for_existing_user(
@@ -985,6 +1009,8 @@ class WebsiteAuthService:
         deps.db.session.add(user)
         deps.db.session.flush()
         self._set_zitadel_link_subject(user=user, subject=subject)
+        # The emailed link can be opened in a browser without this one's cookie.
+        record_signup_attribution(user_id=user.id)
         deps.db.session.commit()
         self._send_signup_notification(
             user=user,
@@ -1022,6 +1048,7 @@ class WebsiteAuthService:
     ) -> Response:
         """Start a sign-up. The answer is the same for a new, a pending and a verified account."""
         deps = self.deps
+        started = time.monotonic()
         try:
             subject = self._remote_user_from_signup(
                 email=email, password=password, first_name=first_name, last_name=last_name
@@ -1036,6 +1063,7 @@ class WebsiteAuthService:
             deps.db.session.rollback()
             current_app.logger.exception("Custom signup failed.")
             abort(503, description="Remote auth provider is unavailable right now.")
+        hold_answer(started=started)
         return _signup_response(email=email, next_path=next_path, subject=subject)
 
     # -- ZITADEL callbacks ------------------------------------------------------
@@ -1231,8 +1259,8 @@ class WebsiteAuthService:
         """Set a new password, then sign out every browser and disconnect every MCP app.
 
         API keys keep working. The provider changes the password first. When
-        the second half fails, the answer says so, and ``sign_out_only`` lets
-        the same browser repeat that half without a new code.
+        a later step fails, the answer says so, and ``sign_out_only`` lets
+        the same browser repeat those steps without a new code.
         """
         deps = self.deps
         try:
@@ -1258,13 +1286,17 @@ class WebsiteAuthService:
                         "This page can no longer finish the reset. Request a new password reset email."
                     ),
                 )
+            owner_told = code_accepted_cookie_owner_told()
         else:
             if user is None:
                 self._refuse_reset_of_unlinked_user(user_id=user_id)
             self._set_remote_password_with_code(user_id=user_id, code=code, password=password)
+            owner_told = False
 
+        # Before the sign-out, so that it also ends a session from a removed link.
+        finished = not owner_proven or self._remove_provider_links(subject=user_id)
+        notice_email = None
         try:
-            notice_email = None
             if user is not None:
                 # Read now: after the commit, a read would need the database again.
                 notice_email = user.email
@@ -1288,24 +1320,47 @@ class WebsiteAuthService:
         except SQLAlchemyError:
             deps.db.session.rollback()
             current_app.logger.exception("Password was reset, but the sign-out failed.")
+            finished = False
+        else:
+            # Also when the links stayed: that failure can last, and the owner must know.
+            if notice_email is not None and not owner_told:
+                deps._send_password_changed_email(to_email=notice_email)
+                owner_told = True
+        if not finished:
             resp = no_store(
                 json_error(
                     503,
                     error="sign_out_incomplete",
                     message=(
-                        "Your password was changed, but we could not sign out your other "
-                        "browsers and MCP apps. Try again."
+                        "Your password was changed, but we could not finish securing your "
+                        "account. Try again."
                     ),
                 )
             )
-            set_code_accepted_cookie(resp, subject=user_id)
+            set_code_accepted_cookie(resp, subject=user_id, owner_told=owner_told)
             return resp
 
-        if notice_email is not None:
-            deps._send_password_changed_email(to_email=notice_email)
         resp = no_store(deps._status_response("updated"))
         clear_code_accepted_cookie(resp)
         return resp
+
+    def _remove_provider_links(self, *, subject: str) -> bool:
+        """Remove the identities linked inside the provider. False when that failed.
+
+        Whoever had the old password can have linked one on the provider's own
+        page. The provider does not say which email a link has, so all of them
+        go. A Google account with the account's email still signs in: Pandects
+        finds the account by the email.
+        """
+        try:
+            self.zitadel_api.delete_identity_links(user_id=subject)
+        except Exception:
+            current_app.logger.exception(
+                "Password was reset, but the provider kept linked identities. zitadel_subject=%s",
+                subject,
+            )
+            return False
+        return True
 
     def _refuse_reset_of_unlinked_user(self, *, user_id: str) -> None:
         """Pandects sends reset links only for provider users that an account is linked to.
@@ -1436,6 +1491,10 @@ class WebsiteAuthService:
                 self.zitadel_api.delete_user(user_id=subject)
             except HTTPException:
                 continue
+            except Exception:
+                current_app.logger.exception(
+                    "zitadel_user_delete_failed zitadel_subject=%s", subject
+                )
 
     def delete_account(self, *, user: Any) -> None:
         deps = self.deps

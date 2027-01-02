@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-141 changes: 2 breaking, 62 notable, 77 minor.
+142 changes: 2 breaking, 62 notable, 78 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 2 | 2 |
 | Data | – | 3 | – | 3 |
 | API | 1 | 26 | 24 | 51 |
-| MCP | 1 | 25 | 37 | 63 |
+| MCP | 1 | 25 | 38 | 64 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -330,7 +330,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (77)
+### Minor (78)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -587,6 +587,10 @@ the MCP surface. Machine-readable version:
   list_agreement_sections, get_agreement_tax_clauses, get_section_tax_clauses, and get_section_snippet returned an ID as the caller typed it. They now return it in lowercase, as it is stored.
 
   "anti-assignment", "registration rights", "cap on indemnity", "rights agreement", and "cash on hand" now rank the right clause family first.
+
+- **MCP:** MCP clients can register with a logo, privacy policy, or terms link.
+
+  POST /v1/auth/oauth/register used to refuse a client that sent logo_uri, policy_uri, or tos_uri. It now ignores these fields, and the answer leaves them out. Clients that send jwks, jwks_uri, or client_secret are still refused.
 
 - **Docs:** Clarify when the API returns the release hash.
 

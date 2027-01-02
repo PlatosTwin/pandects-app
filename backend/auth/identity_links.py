@@ -11,6 +11,7 @@ from typing import Any, cast
 from flask import abort
 
 from backend.auth.email_runtime import is_deleted_account_email
+from backend.auth.legal_runtime import forget_legal_acceptances
 from backend.core.deps import AuthDeps
 from backend.core.runtime_utils import utc_isoformat
 
@@ -181,12 +182,13 @@ def lock_user(deps: AuthDeps, user: Any, *, exclusive: bool = False) -> Any:
 
 
 def _open_pending_account(
-    deps: AuthDeps, *, user: Any, external_identity: Any, email_proven: bool
+    deps: AuthDeps, *, user: Any, external_identity: Any, email_proven: bool, signed_up_here: bool
 ) -> None:
     """Mark a pending account verified, and end every earlier way into it.
 
     Anyone can start a sign-up with any email, so an earlier password or
-    provider user can belong to someone else.
+    provider user can belong to someone else. So can an acceptance of the terms,
+    unless ``signed_up_here`` says that this browser gave it.
     """
     if not email_proven:
         abort(400, description="Verify your email before signing in.")
@@ -194,6 +196,8 @@ def _open_pending_account(
         abort(400, description="The verified email does not match this account. Please sign up again.")
     user.email_verified_at = deps._utc_now()
     user.password_hash = None
+    if not signed_up_here:
+        forget_legal_acceptances(user_id=user.id)
     _ = deps.AuthExternalSubject.query.filter(
         deps.AuthExternalSubject.user_id == user.id,
         deps.AuthExternalSubject.issuer == external_identity.issuer,
@@ -202,7 +206,11 @@ def _open_pending_account(
 
 
 def resolve_user_from_external_identity(
-    deps: AuthDeps, *, external_identity: Any, email_proven: bool = False
+    deps: AuthDeps,
+    *,
+    external_identity: Any,
+    email_proven: bool = False,
+    signed_up_here: bool = False,
 ) -> tuple[str, Any, bool, bool]:
     """Find or create the local user for an external identity.
 
@@ -214,6 +222,7 @@ def resolve_user_from_external_identity(
     the account was open already and had another sign-in. ``email_proven`` says
     that this request proved who owns the email (an emailed code, or Google).
     Only then does a pending account open. A password check does not prove it.
+    ``signed_up_here`` says that this browser sent the sign-up that it opens.
     """
     existing_link = deps.AuthExternalSubject.query.filter_by(
         issuer=external_identity.issuer,
@@ -226,7 +235,11 @@ def resolve_user_from_external_identity(
         opened = user.email_verified_at is None
         if opened:
             _open_pending_account(
-                deps, user=user, external_identity=external_identity, email_proven=email_proven
+                deps,
+                user=user,
+                external_identity=external_identity,
+                email_proven=email_proven,
+                signed_up_here=signed_up_here,
             )
         return ("login", user, opened, False)
 
@@ -248,7 +261,11 @@ def resolve_user_from_external_identity(
         action = "register"
     elif user.email_verified_at is None:
         _open_pending_account(
-            deps, user=user, external_identity=external_identity, email_proven=email_proven
+            deps,
+            user=user,
+            external_identity=external_identity,
+            email_proven=email_proven,
+            signed_up_here=signed_up_here,
         )
 
     # No account has a link to this identity: the query at the top found none.

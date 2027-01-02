@@ -56,7 +56,7 @@ it("says what a reset ended and links to the API keys", async () => {
 });
 
 it("repeats only the sign-out when the password already changed", async () => {
-  const message = "Your password was changed, but we could not sign out your other browsers.";
+  const message = "Your password was changed, but we could not finish securing your account. Try again.";
   mocks.confirmPasswordReset
     .mockRejectedValueOnce(
       new ApiError({ message, status: 503, code: "sign_out_incomplete", serverMessage: message }),
@@ -64,7 +64,7 @@ it("repeats only the sign-out when the password already changed", async () => {
     .mockResolvedValueOnce({ status: "updated" });
   submitNewPassword();
   expect(await screen.findByText(message)).toBeTruthy();
-  expect(screen.queryByText("Could not reset password")).toBeNull();
+  expect(screen.getByText("Could not finish the reset")).toBeTruthy();
   expect(screen.queryByLabelText("New password")).toBeNull();
   const retry = screen.getByRole("button", { name: "Try again" });
   expect(document.activeElement).toBe(retry);
@@ -81,4 +81,13 @@ it("keeps the form when the reset itself fails", async () => {
   expect(screen.getByText("Code is invalid")).toBeTruthy();
   expect(screen.getByLabelText("New password")).toBeTruthy();
   expect(mocks.retrySession).not.toHaveBeenCalled();
+});
+
+it("names the length limit and never cuts a long password short", () => {
+  submitNewPassword();
+  const field = screen.getByLabelText<HTMLInputElement>("New password");
+  const help = document.getElementById(field.getAttribute("aria-describedby") ?? "");
+  expect(help?.textContent).toBe("Use 8 to 72 characters.");
+  // A field with a limit drops the end of a pasted password without a word.
+  expect(field.maxLength).toBe(-1);
 });

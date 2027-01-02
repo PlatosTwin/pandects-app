@@ -29,7 +29,8 @@ class Browser:
 
     def __init__(self, test: AuthFlowTestCase) -> None:
         Browser._addresses += 1
-        self._environ = {"REMOTE_ADDR": f"10.0.{Browser._addresses // 250}.{Browser._addresses % 250 + 1}"}
+        self.address = f"10.0.{Browser._addresses // 250}.{Browser._addresses % 250 + 1}"
+        self._environ = {"REMOTE_ADDR": self.address}
         self._zitadel = test.zitadel
         self.client = test.app.test_client()
 

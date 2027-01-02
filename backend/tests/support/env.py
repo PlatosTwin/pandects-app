@@ -16,6 +16,7 @@ production services:
 - The public bulk host is never fetched: its serving marker reads as ``null``,
   so the dump version is unknown unless a test supplies one. The real reader
   stays in ``real_read_serving_version`` for the tests of the fetch itself.
+- A failed sign-in and a sign-up answer at once. The tests of the wait set its length.
 """
 
 import os
@@ -118,6 +119,12 @@ def _stub_bulk_host() -> None:
     dumps._read_serving_version = _no_bulk_host_manifest
 
 
+def _do_not_hold_answers() -> None:
+    from backend.auth import provider_calls
+
+    provider_calls.HELD_ANSWER_SECONDS = (0.0, 0.0)
+
+
 def _install() -> None:
     loaded = [name for name in _DOTENV_LOADERS if name in sys.modules]
     if loaded:
@@ -132,6 +139,7 @@ def _install() -> None:
     _apply_test_env()
     event.listen(Engine, "do_connect", _refuse_non_sqlite)
     _stub_bulk_host()
+    _do_not_hold_answers()
 
 
 _install()

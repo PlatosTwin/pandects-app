@@ -14,8 +14,6 @@ from flask import Response, current_app
 
 from backend.auth.session_runtime import (
     AccessContext,
-    _mock_auth,
-    auth_is_mocked,
     request_ip_address,
     request_user_agent,
 )
@@ -91,7 +89,7 @@ def page_view_runner() -> AsyncTaskRunner | None:
 
 def record_request_usage(ctx: AccessContext, response: Response) -> Response:
     """Roll one finished request into the web-session and API-key usage tables."""
-    record_web_session_usage(ctx=ctx, response=response, auth_is_mocked=auth_is_mocked)
+    record_web_session_usage(ctx=ctx, response=response)
     return record_api_key_usage(
         ctx=ctx,
         response=response,
@@ -100,8 +98,6 @@ def record_request_usage(ctx: AccessContext, response: Response) -> Response:
         ApiUsageHourly=ApiUsageHourly,
         ApiUsageDailyIp=ApiUsageDailyIp,
         ApiRequestEvent=ApiRequestEvent,
-        auth_is_mocked=auth_is_mocked,
-        mock_auth=_mock_auth,
         request_ip_address=request_ip_address,
         request_user_agent=request_user_agent,
         sample_rate_2xx=USAGE_SAMPLE_RATE_2XX,

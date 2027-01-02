@@ -53,7 +53,6 @@ class FavoritesDeps:
     _parse_section_standard_ids: Callable[[object], list[str]]
     _require_auth_db: Callable[[], None]
     _require_verified_user: Callable[[], tuple[UserLikeProtocol, AccessContextProtocol]]
-    _auth_is_mocked: Callable[[], bool]
     _load_json: Callable[[Schema], dict[str, object]]
     _utc_now: Callable[[], datetime]
 

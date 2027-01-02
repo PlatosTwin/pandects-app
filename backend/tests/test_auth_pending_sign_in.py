@@ -11,6 +11,7 @@ import backend.app as backend_app
 from backend.core import rate_limit
 from backend.extensions import db
 from backend.models.auth import AuthExternalSubject, AuthSession, AuthUser, LegalAcceptance
+from backend.routes.auth import website_auth
 from backend.tests.support.auth_flow_case import EMAIL, AuthFlowTestCase, Browser
 
 _PASSWORD = "right-password-1"
@@ -53,12 +54,12 @@ class PendingSignInTests(AuthFlowTestCase):
                 self.assertEqual(browser.sign_up(_PASSWORD).status_code, 200)
                 if accepted_terms:
                     self.assertEqual(browser.accept_terms().status_code, 200)
-                with patch.object(backend_app.random, "uniform", return_value=0.0) as delay:
+                with patch.object(website_auth, "hold_answer") as hold:
                     pending = self._sign_in(_WRONG_PASSWORD)
                     unknown = self._sign_in(_WRONG_PASSWORD, "nobody@example.com")
                 self._assert_refused(pending)
                 self._assert_refused(unknown)
-                self.assertEqual(delay.call_count, 2)
+                self.assertEqual(hold.call_count, 2)
                 self.assertEqual((self._failures(), self._failures("nobody@example.com")), (1, 1))
 
     def test_the_right_password_asks_to_verify_the_email(self) -> None:
