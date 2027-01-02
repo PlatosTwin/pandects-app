@@ -1,8 +1,6 @@
-import { decodeXmlEntities } from "@/lib/text-utils";
+import { decodeXmlEntities, NON_BREAKING_CHARS_RE } from "@/lib/text-utils";
 import { parseXMLContent, type XMLNode } from "@/lib/xml-parser";
 export { sectionShortLabel } from "@/lib/section-heading";
-
-const NON_BREAKING_CHARS_RE = new RegExp("[\\u00a0\\u2007\\u202f\\u2060\\ufeff]", "g");
 
 function findSection(nodes: XMLNode[], uuid: string): XMLNode | null {
   for (const node of nodes) {

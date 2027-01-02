@@ -20,7 +20,7 @@ const STOPWORDS = new Set([
   "this", "to", "und", "was", "what", "when", "where", "who", "will", "with", "www",
 ]);
 
-const TERM_RE = /[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*\*?/gu;
+export const TERM_RE = /[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*\*?/gu;
 const ALNUM_RE = /[\p{L}\p{N}]/u;
 
 export const TEXT_MATCH_MODE_LABELS: Record<TextMatchMode, string> = {

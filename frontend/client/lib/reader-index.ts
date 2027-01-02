@@ -12,7 +12,7 @@
 
 import type { components } from "@shared/api.gen";
 import { endsSentence } from "@/lib/sentences";
-import { decodeXmlEntities } from "@/lib/text-utils";
+import { decodeXmlEntities, NON_BREAKING_CHARS_RE } from "@/lib/text-utils";
 import type { XMLNode } from "@/lib/xml-parser";
 
 type Schemas = components["schemas"];
@@ -23,7 +23,6 @@ export type ReaderTerm = Schemas["ReaderTerm"];
 export type ReaderTermDecl = Schemas["ReaderTermDecl"];
 export type ReaderXref = Schemas["ReaderXref"];
 
-const NON_BREAKING_CHARS_RE = new RegExp("[\\u00a0\\u2007\\u202f\\u2060\\ufeff]", "g");
 const CONTAINER_TAGS = new Set(["section", "article"]);
 
 /**

@@ -67,6 +67,12 @@ export const decodeXmlEntities = (value: string): string =>
   );
 
 /**
+ * The spaces and zero-width characters that reader text shows as a plain space.
+ * Must match the ETL reader_index enricher. Global: do not use `.test` or `.exec`.
+ */
+export const NON_BREAKING_CHARS_RE = /[\u00a0\u2007\u202f\u2060\ufeff]/g;
+
+/**
  * Pluralize a word with proper handling of common rules
  */
 export const pluralize = (word: string): string => {
@@ -84,16 +90,9 @@ export interface TextSegment {
 }
 
 /**
- * Splits `text` into alternating plain and matching segments for a global
- * `regex`. Zero-length matches are skipped. Always returns at least one
- * segment.
+ * Splits `text` into alternating plain and matching segments. Zero-length
+ * matches are skipped. Always returns at least one segment.
  */
-export function splitFindSegments(text: string, regex: RegExp | null): TextSegment[] {
-  if (!regex || !text) return [{ text, hit: false }];
-  regex.lastIndex = 0;
-  return splitTextMatches(text, text.matchAll(regex));
-}
-
 export function splitTextMatches(text: string, matches: Iterable<{ index: number; 0: string }>): TextSegment[] {
   const segments: TextSegment[] = [];
   let cursor = 0;

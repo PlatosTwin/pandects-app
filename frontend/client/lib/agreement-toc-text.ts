@@ -1,5 +1,5 @@
 import { createTocEntrySplitter } from "@/lib/agreement-toc-entries";
-import { decodeXmlEntities } from "@/lib/text-utils";
+import { decodeXmlEntities, NON_BREAKING_CHARS_RE } from "@/lib/text-utils";
 import type { XMLNode } from "@/lib/xml-parser";
 
 export interface NormalizedAgreementTocRow {
@@ -10,7 +10,6 @@ export interface NormalizedAgreementTocRow {
   source?: XMLNode;
 }
 
-const NON_BREAKING_CHARS_RE = /[\u00a0\u2007\u202f\u2060\ufeff]/g;
 const TOC_HEADER_LINE_RE = /^(?:TABLE OF CONTENTS|\(?\s?continued\s?\)?|Pages?(?: No(?:s|umbers?)?\b ?\.?)?)$/i;
 /** "- iii -" at the foot of a page of the contents, in front of the first entry of the next page. */
 const TOC_FOOTER_RE = /^[-\u2013\u2014]\s?[ivxl]+\s?[-\u2013\u2014]\s+(?=\S)/;
