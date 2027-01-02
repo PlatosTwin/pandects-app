@@ -1,0 +1,61 @@
+name: All Checks
+
+# One check that runs on every pull request, so that `main` can require it.
+# The other workflows run only for some paths, and a required check that never
+# runs blocks a merge forever. This one waits for the workflows that did start
+# and fails if any of them failed.
+# After a re-run of a failed workflow, re-run this one, too.
+
+concurrency:
+  group: all-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+
+permissions:
+  actions: read
+
+jobs:
+  all-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Wait for the other workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          # Prints "name<TAB>status<TAB>conclusion" for the newest run of each
+          # other pull request workflow and of CodeQL on this commit.
+          other_runs() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$HEAD_SHA&per_page=100" --jq '
+              [.workflow_runs[]
+                | select(.event == "pull_request" or .path == "dynamic/github-code-scanning/codeql")
+                | select(.path != ".github/workflows/all-checks.yml")]
+              | group_by(.workflow_id) | map(max_by(.run_number)) | .[]
+              | [.path, .status, (.conclusion // "none")] | @tsv'
+          }
+
+          # Wait first: the other runs start at about the same time as this one.
+          # Then two looks in a row must find nothing unfinished.
+          quiet=0
+          while [ "$quiet" -lt 2 ]; do
+            sleep 20
+            # A failed request is not an answer. Ask again until the job times out.
+            runs=$(other_runs) || { quiet=0; continue; }
+            if awk -F'\t' 'NF && $2 != "completed" { found = 1 } END { exit !found }' <<< "$runs"; then
+              quiet=0
+            else
+              quiet=$((quiet + 1))
+            fi
+          done
+
+          echo "$runs"
+          if awk -F'\t' 'NF && $3 !~ /^(success|skipped|neutral)$/ { found = 1 } END { exit !found }' <<< "$runs"; then
+            echo "::error::A check failed. See the list above."
+            exit 1
+          fi
