@@ -557,6 +557,12 @@ class _FakeCursor:
             "agreement_index_mismatch": 0,
         }
         self.settings_ok = settings_ok
+        self.company_counts = {
+            "links_without_company": 0,
+            "links_without_agreement": 0,
+            "links_with_an_old_name": 0,
+            "agreements_without_links": 0,
+        }
         self._row: dict[str, Any] | None = None
 
     def __enter__(self) -> _FakeCursor:
@@ -567,7 +573,9 @@ class _FakeCursor:
 
     def execute(self, sql: str) -> None:
         self.statements.append(" ".join(sql.split()))
-        if "AS row_count" in sql:
+        if "agreements_without_links" in sql:
+            self._row = dict(self.company_counts)
+        elif "AS row_count" in sql:
             self._row = {"row_count": 11}
         elif "min_token_size" in sql:
             self._row = {
@@ -680,6 +688,17 @@ class ValidatePrivateTests(unittest.TestCase):
     def test_fails_when_the_precheck_counts_miss_a_public_table(self) -> None:
         with self.assertRaisesRegex(RuntimeError, "no count for sections"):
             self._run(_FakeCursor(), restore_tables="pdx.agreements,pdx.sections")
+
+    def test_checks_that_the_company_tables_match_the_agreements(self) -> None:
+        (self.folder / "private.txt").write_text("agreement_company\n")
+        cursor = _FakeCursor()
+        _ = self._run(cursor, restore_tables="pdx.agreement_company")
+        self.assertIn("agreements_without_links", cursor.statements[-1])
+
+        stale = _FakeCursor()
+        stale.company_counts["agreements_without_links"] = 2
+        with self.assertRaisesRegex(RuntimeError, 'companies load --apply.*"agreements_without_links": 2'):
+            self._run(stale, restore_tables="pdx.agreement_company")
 
     def test_fails_on_wrong_fulltext_settings(self) -> None:
         with self.assertRaisesRegex(RuntimeError, "default InnoDB FULLTEXT"):

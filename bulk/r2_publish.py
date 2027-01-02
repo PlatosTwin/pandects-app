@@ -132,6 +132,42 @@ def check_section_text_search(cursor: Any) -> int:
     return int(coverage["target_count"])
 
 
+# Every count must be zero. The load writes the two tables from `agreements`, so a
+# count above zero means it has not run since the agreements last changed.
+COMPANY_INTEGRITY_SQL = """
+SELECT
+    (SELECT COUNT(*) FROM agreement_company l
+     LEFT JOIN company c ON c.company_id = l.company_id
+     WHERE c.company_id IS NULL) AS links_without_company,
+    (SELECT COUNT(*) FROM agreement_company l
+     LEFT JOIN agreements a ON a.agreement_uuid = l.agreement_uuid
+     WHERE a.agreement_uuid IS NULL) AS links_without_agreement,
+    (SELECT COUNT(*) FROM agreement_company l
+     JOIN agreements a ON a.agreement_uuid = l.agreement_uuid
+     WHERE LOCATE(l.raw_name, IF(l.side = 'target', a.target, a.acquirer)) = 0
+    ) AS links_with_an_old_name,
+    (SELECT COUNT(*) FROM agreements a
+     WHERE (a.status IS NULL OR a.status <> 'invalid')
+       AND CONCAT_WS(' ', a.target, a.acquirer) REGEXP '[[:alnum:]]'
+       AND NOT EXISTS (SELECT 1 FROM agreement_company l WHERE l.agreement_uuid = a.agreement_uuid)
+    ) AS agreements_without_links
+"""
+
+
+def check_company_tables(cursor: Any) -> None:
+    """Fail unless the company tables match the agreements being published."""
+    cursor.execute(COMPANY_INTEGRITY_SQL)
+    row = cursor.fetchone()
+    if row is None:
+        raise RuntimeError("Could not validate the company tables.")
+    failures = {name: int(count) for name, count in row.items() if int(count)}
+    if failures:
+        raise RuntimeError(
+            "Company tables are stale; run `python -m etl.agent companies load --apply`: "
+            + json.dumps(failures, sort_keys=True)
+        )
+
+
 def validate_private(args: argparse.Namespace) -> None:
     import pymysql
 
@@ -163,6 +199,8 @@ def validate_private(args: argparse.Namespace) -> None:
                 target_count = check_section_text_search(cursor)
                 row_counts["section_text_search"] = target_count
                 restore_row_counts["section_text_search"] = target_count
+            if "agreement_company" in private_tables:
+                check_company_tables(cursor)
 
         args.private_counts_out.write_text(
             json.dumps(row_counts, sort_keys=True) + "\n"
