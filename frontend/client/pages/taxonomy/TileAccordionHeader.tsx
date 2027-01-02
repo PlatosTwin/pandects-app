@@ -17,15 +17,18 @@ export function TileAccordionHeader({
   children,
   className,
   headingLevel: HeadingTag,
+  titleId,
 }: {
   ariaLabel: string;
   children: ReactNode;
   className?: string;
   headingLevel: "h3" | "h4";
+  /** The element in the row that names the heading, which would else read the whole row. */
+  titleId: string;
 }) {
   return (
     <AccordionPrimitive.Header asChild>
-      <HeadingTag className="relative flex">
+      <HeadingTag className="relative flex" aria-labelledby={titleId}>
         <AccordionPrimitive.Trigger
           aria-label={ariaLabel}
           className="absolute inset-0 hover:bg-muted/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring [&[data-state=open]+div_.taxonomy-accordion-chevron]:rotate-180"

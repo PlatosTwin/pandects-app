@@ -512,12 +512,13 @@ export default function Taxonomy() {
                     >
                       <TileAccordionHeader
                         headingLevel="h3"
+                        titleId={`taxonomy-l1-${entry.id}-title`}
                         ariaLabel={`Toggle ${entry.label}`}
                         className="px-2 py-4"
                       >
                         <div className="flex w-full flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                            <span className="wrap-anywhere text-lg font-semibold tracking-tight text-foreground">
+                            <span id={`taxonomy-l1-${entry.id}-title`} className="wrap-anywhere text-lg font-semibold tracking-tight text-foreground">
                               {renderHighlighted(entry.label)}
                             </span>
                             {!isMobile || idMatches(entry.id) ? (
@@ -566,12 +567,13 @@ export default function Taxonomy() {
                               >
                                 <TileAccordionHeader
                                   headingLevel="h4"
+                                  titleId={`taxonomy-l2-${child.id}-title`}
                                   ariaLabel={`Toggle ${child.label}`}
                                   className="px-4 py-3"
                                 >
                                   <div className="flex w-full flex-wrap items-center justify-between gap-2">
                                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                                      <span className="wrap-anywhere text-sm font-semibold text-foreground">
+                                      <span id={`taxonomy-l2-${child.id}-title`} className="wrap-anywhere text-sm font-semibold text-foreground">
                                         {renderHighlighted(child.label)}
                                       </span>
                                       {!isMobile || idMatches(child.id) ? (
