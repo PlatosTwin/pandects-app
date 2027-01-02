@@ -2,10 +2,11 @@
 
 Each process has 4 threads (backend/Dockerfile), and a thread that reads a
 request body or writes an answer waits for the client. Without a limit, a few
-clients that send one byte a second, or that never read a large answer, stop the
+clients that send one byte a second, or that never read their answers, stop the
 whole API, /healthz included. The rate limits do not help: they run after the
 read, and a few answers a minute are enough. So slow clients together get at most
-3 of the threads, and when a place is needed, the oldest slow one is ended.
+3 of the threads. When a place is needed, the oldest slow transfer of the caller
+with the most is ended.
 
 gunicorn sets no time limit for the headers of a request. Fly's proxy hands a
 request over when its headers are complete, so they need none here.
@@ -14,16 +15,16 @@ request over when its headers are complete, so they need none here.
 from __future__ import annotations
 
 import socket
+import struct
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from threading import Condition, Timer
 from typing import TYPE_CHECKING, cast
 
 from flask import Flask, request
 from werkzeug.exceptions import HTTPException, RequestTimeout, ServiceUnavailable
-from werkzeug.wsgi import ClosingIterator
 
 from backend.core.rate_limit import caller_address
 
@@ -42,9 +43,12 @@ PLACES_PER_PROCESS = 3
 # would hold a thread for each request of a slow client.
 QUICK_READ_SECONDS = 0.5
 # Most answers fit in the buffers of the connection, so writing them takes no time. Only a
-# slower one takes a place. Until then each client that does not read holds a thread, so
-# this must stay short.
+# slower one takes a place.
 QUICK_SEND_SECONDS = 0.25
+# A cut-off answer looks like a broken one, so clients that read steadily get this long even
+# when too many load a large answer at once. A longer time lets clients that do not read
+# hold all threads for longer.
+SAFE_SEND_SECONDS = 1.5
 
 _CALLER_KEY = "pandects.caller_address"
 
@@ -115,30 +119,34 @@ def _first_to_end(transfers: list[_Transfer]) -> _Transfer:
     return max(transfers, key=lambda transfer: (held[transfer.caller], -transfer.started))
 
 
+def _make_room(transfers: list[_Transfer]) -> None:
+    """End one of ``transfers``, or wait while it can still turn out to be quick."""
+    first = _first_to_end(transfers)
+    safe_seconds = QUICK_READ_SECONDS if first.how == socket.SHUT_RD else SAFE_SEND_SECONDS
+    seconds = first.started + safe_seconds - time.monotonic()
+    if seconds > 0:
+        _ = _changed.wait(seconds)
+    else:
+        _end(first, TooManySlowClients(retry_after=1))
+
+
 def _start_read(caller: str, sock: socket.socket | None) -> _Transfer | None:
     with _changed:
         while True:
-            reads = [transfer for transfer in _places if transfer.how == socket.SHUT_RD]
-            own = [read for read in reads if read.caller == caller]
-            at_own_limit = len(own) >= READS_PER_CALLER
-            if at_own_limit:
-                awaited = max(own, key=lambda read: read.started)
+            own = [place for place in _places if place.how == socket.SHUT_RD and place.caller == caller]
+            if len(own) >= READS_PER_CALLER:
+                seconds = max(read.started for read in own) + QUICK_READ_SECONDS - time.monotonic()
+                if seconds <= 0:
+                    return None
+                _ = _changed.wait(seconds)
             elif len(_places) >= PLACES_PER_PROCESS:
-                # Sends cannot fill all places, so there is a read.
-                awaited = _first_to_end(reads)
+                _make_room(_places)
             else:
                 read = _Transfer(caller, sock, socket.SHUT_RD)
                 _places.append(read)
                 late = RequestTimeout("The request body took too long to arrive.")
                 _start_timer(read, BODY_SECONDS, _end, late)
                 return read
-            seconds = awaited.started + QUICK_READ_SECONDS - time.monotonic()
-            if seconds > 0:
-                _ = _changed.wait(seconds)
-            elif at_own_limit:
-                return None
-            else:
-                _end(awaited, TooManySlowClients(retry_after=1))
 
 
 def read_request_body() -> None:
@@ -172,24 +180,50 @@ def _give_place_to_send(send: _Transfer, seconds_left: float) -> None:
             return
         _places.append(send)
         _start_timer(send, seconds_left, _end)
-        sends = [transfer for transfer in _places if transfer.how == socket.SHUT_RDWR]
-        if len(sends) > SLOW_SENDS_PER_PROCESS:
-            _end(_first_to_end(sends))
-        elif len(_places) > PLACES_PER_PROCESS:
-            _end(_first_to_end(_places), TooManySlowClients(retry_after=1))
+        while send in _places:
+            sends = [place for place in _places if place.how == socket.SHUT_RDWR]
+            if len(sends) > SLOW_SENDS_PER_PROCESS:
+                _make_room(sends)
+            elif len(_places) > PLACES_PER_PROCESS:
+                _make_room(_places)
+            else:
+                return
 
 
-def _send_within_limits(chunks: Iterable[bytes], caller: str, sock: socket.socket) -> Iterator[bytes]:
-    seconds_left = RESPONSE_SECONDS
-    for chunk in chunks:
-        send = _Transfer(caller, sock, socket.SHUT_RDWR)
-        _start_timer(send, QUICK_SEND_SECONDS, _give_place_to_send, seconds_left)
+class _LimitedAnswer:
+    """Gives the server the chunks of an answer, and limits the time of its writes."""
+
+    def __init__(self, chunks: Iterable[bytes], caller: str, sock: socket.socket) -> None:
+        self._chunks = iter(chunks)
+        self._close = cast("Callable[[], None] | None", getattr(chunks, "close", None))
+        self._caller = caller
+        self._sock = sock
+        self._seconds_left = RESPONSE_SECONDS
+        self._send: _Transfer | None = None
+
+    def __iter__(self) -> _LimitedAnswer:
+        return self
+
+    def __next__(self) -> bytes:
+        self._finish_send()
         try:
-            # The server writes the chunk before it asks for the next one.
-            yield chunk
+            return next(self._chunks)
         finally:
-            _finish(send)
-        seconds_left -= time.monotonic() - send.started
+            # The server writes this chunk before it asks for the next one. After the last
+            # chunk it still writes the end of the answer, or the headers of an empty one.
+            self._send = _Transfer(self._caller, self._sock, socket.SHUT_RDWR)
+            _start_timer(self._send, QUICK_SEND_SECONDS, _give_place_to_send, self._seconds_left)
+
+    def close(self) -> None:
+        self._finish_send()
+        if self._close is not None:
+            self._close()
+
+    def _finish_send(self) -> None:
+        if self._send is not None:
+            _finish(self._send)
+            self._seconds_left -= time.monotonic() - self._send.started
+            self._send = None
 
 
 def limit_slow_sends(target_app: Flask) -> None:
@@ -197,12 +231,13 @@ def limit_slow_sends(target_app: Flask) -> None:
     wsgi_app: WSGIApplication = target_app.wsgi_app
 
     def limited(environ: WSGIEnvironment, start_response: StartResponse) -> Iterable[bytes]:
-        chunks = wsgi_app(environ, start_response)
         sock = cast("socket.socket | None", environ.get("gunicorn.socket"))
         if sock is None:
-            return chunks
-        caller = cast(str, environ.get(_CALLER_KEY, "unknown"))
-        close = cast("Callable[[], None] | None", getattr(chunks, "close", None))
-        return ClosingIterator(_send_within_limits(chunks, caller, sock), close)
+            return wsgi_app(environ, start_response)
+        # A last limit for writes that no timer sees, such as gunicorn's "100 Continue".
+        # settimeout would not last: gunicorn resets it for each request on the connection.
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO, struct.pack("ll", int(RESPONSE_SECONDS), 0))
+        chunks = wsgi_app(environ, start_response)
+        return _LimitedAnswer(chunks, cast(str, environ.get(_CALLER_KEY, "unknown")), sock)
 
     target_app.wsgi_app = limited

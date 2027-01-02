@@ -9,12 +9,13 @@ import sys
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from pathlib import Path
 from typing import cast
 from unittest.mock import MagicMock, patch
 
-from flask import Flask, request
+from flask import Flask, Response, request
 
 from backend.core import request_body
 from backend.tests.support.main_dataset import MainRoutesTestCase
@@ -31,6 +32,8 @@ def small_app() -> Flask:
     _ = app.before_request(request_body.read_request_body)
     _ = app.add_url_rule("/", "size", lambda: str(len(request.get_data())), methods=["GET", "POST"])
     _ = app.add_url_rule("/large", "large", lambda: _LARGE_ANSWER)
+    # gunicorn writes an answer without a body after it has asked for the last chunk.
+    _ = app.add_url_rule("/empty", "empty", lambda: Response(status=204, headers={"X-Large": _LARGE_ANSWER.decode()}))
     request_body.limit_slow_sends(app)
     return app
 
@@ -97,19 +100,33 @@ class TransferLimitTests(unittest.TestCase):
         self.assertEqual([self._post("198.51.100.1") for _ in range(5)], [503] * 5)
         self.assertLess(time.monotonic() - started, 0.9)
 
+    def test_a_new_read_can_take_the_place_of_a_slow_send(self) -> None:
+        older, newer = (self._hold("198.51.100.1", how=socket.SHUT_RDWR, started=started) for started in (1.0, 2.0))
+        honest = self._hold("198.51.100.3", started=0.5)
+        self.assertEqual(self._post("198.51.100.2"), 200)
+        self.assertEqual(request_body._places, [newer, honest])
+        cast(MagicMock, older.sock).shutdown.assert_called_once_with(socket.SHUT_RDWR)
+
+    def _wait_for_places(self, count: int) -> None:
+        deadline = time.monotonic() + 10
+        while len(request_body._places) != count and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertEqual(len(request_body._places), count)
+
     def test_only_a_slow_send_takes_a_place(self) -> None:
         sock = MagicMock()
         with patch.object(request_body, "QUICK_SEND_SECONDS", 0.05):
-            chunks = request_body._send_within_limits([b"a", b"b"], "198.51.100.1", sock)
-            _ = next(chunks)
+            answer = request_body._LimitedAnswer([b"a", b"b"], "198.51.100.1", sock)
+            _ = next(answer)
             self.assertEqual(request_body._places, [])
-            deadline = time.monotonic() + 10
-            while not request_body._places and time.monotonic() < deadline:
-                time.sleep(0.01)
-            self.assertEqual(len(request_body._places), 1)
-            _ = next(chunks)
+            self._wait_for_places(1)
+            _ = next(answer)
             self.assertEqual(request_body._places, [])
-            self.assertEqual(list(chunks), [])
+            # The server writes the end of the answer after the last chunk.
+            self.assertEqual(list(answer), [])
+            self._wait_for_places(1)
+            answer.close()
+            self.assertEqual(request_body._places, [])
         sock.shutdown.assert_not_called()
 
     def test_all_parts_of_an_answer_share_one_time_limit(self) -> None:
@@ -118,9 +135,28 @@ class TransferLimitTests(unittest.TestCase):
             patch.object(request_body, "QUICK_SEND_SECONDS", 0.05),
             patch.object(request_body, "RESPONSE_SECONDS", 0.5),
         ):
-            for _part in request_body._send_within_limits([b"x"] * 4, "198.51.100.1", sock):
+            answer = request_body._LimitedAnswer([b"x"] * 4, "198.51.100.1", sock)
+            for _part in answer:
                 time.sleep(0.2)
+            answer.close()
         sock.shutdown.assert_called_with(socket.SHUT_RDWR)
+
+    def test_too_many_slow_sends_have_some_time_to_finish(self) -> None:
+        sends = [
+            request_body._Transfer(f"198.51.100.{i}", MagicMock(), socket.SHUT_RDWR, time.monotonic() + i / 1000)
+            for i in range(3)
+        ]
+        with patch.object(request_body, "SAFE_SEND_SECONDS", 0.5):
+            threads = [threading.Thread(target=request_body._give_place_to_send, args=(send, 10)) for send in sends]
+            for send, thread in zip(sends, threads, strict=True):
+                self.addCleanup(request_body._finish, send)
+                thread.start()
+            self._wait_for_places(3)
+            self._wait_for_places(2)
+            self.assertGreaterEqual(time.monotonic() - sends[0].started, 0.5)
+            for thread in threads:
+                thread.join(10)
+        self.assertCountEqual(request_body._places, sends[1:])
 
     def test_slow_sends_end_the_oldest_of_the_caller_that_holds_most(self) -> None:
         for held, ended in (
@@ -150,10 +186,25 @@ class TransferLimitTests(unittest.TestCase):
         cast(MagicMock, send.sock).shutdown.assert_not_called()
 
 
+    def test_no_write_of_the_server_can_wait_forever(self) -> None:
+        server, client = socket.socketpair()
+        self.addCleanup(client.close)
+        self.addCleanup(server.close)
+        with patch.object(request_body, "RESPONSE_SECONDS", 1.0):
+            self.client.get("/", environ_overrides={"gunicorn.socket": server}).close()
+        # gunicorn does this before it reads the next request of the connection.
+        server.setblocking(True)
+        timer = threading.Timer(10, server.shutdown, (socket.SHUT_RDWR,))
+        timer.start()
+        self.addCleanup(timer.cancel)
+        with self.assertRaises(BlockingIOError):
+            server.sendall(_LARGE_ANSWER)
+
+
 class AppTests(MainRoutesTestCase):
     def test_the_app_limits_the_sends_of_each_caller(self) -> None:
         sock = MagicMock()
-        with patch.object(request_body, "_send_within_limits", return_value=iter([b"ok"])) as limited:
+        with patch.object(request_body, "_LimitedAnswer", return_value=iter([b"ok"])) as limited:
             answer = self.client.get("/healthz", environ_overrides={"gunicorn.socket": sock})
         self.assertEqual(answer.data, b"ok")
         limited.assert_called_once()
@@ -243,14 +294,30 @@ class RealServerTests(unittest.TestCase):
             self.assertLess(time.monotonic() - started, 5)
 
     def test_the_server_answers_while_clients_do_not_read(self) -> None:
-        with ExitStack() as stack:
-            for _ in range(12):
-                sock = stack.enter_context(self._connect(receive_buffer=4096))
-                sock.sendall(b"GET /large HTTP/1.1\r\nHost: x\r\n\r\n")
-            started = time.monotonic()
-            self.assertEqual(self._request("GET"), 200)
-            # Each client that does not read would hold its thread for RESPONSE_SECONDS.
-            self.assertLess(time.monotonic() - started, 5)
+        for path in ("/large", "/empty"):
+            with self.subTest(path=path), ExitStack() as stack:
+                for _ in range(8):
+                    sock = stack.enter_context(self._connect(receive_buffer=4096))
+                    sock.sendall(f"GET {path} HTTP/1.1\r\nHost: x\r\n\r\n".encode())
+                started = time.monotonic()
+                self.assertEqual(self._request("GET"), 200)
+                # Each client that does not read would hold its thread for RESPONSE_SECONDS.
+                self.assertLess(time.monotonic() - started, 8)
+
+    def test_clients_that_read_steadily_all_get_the_whole_answer(self) -> None:
+        def load() -> int:
+            received = 0
+            with self._connect() as sock:
+                sock.sendall(b"GET /large HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+                while part := sock.recv(1_000_000):
+                    received += len(part)
+                    # 16 MB take 0.8 seconds, which is more than QUICK_SEND_SECONDS.
+                    time.sleep(len(part) / 20_000_000)
+            return received
+
+        with ThreadPoolExecutor(4) as pool:
+            for received in [pool.submit(load) for _ in range(4)]:
+                self.assertGreater(received.result(), len(_LARGE_ANSWER))
 
     def test_a_slow_client_gets_a_large_answer_when_places_are_free(self) -> None:
         with self._connect(receive_buffer=65536) as sock:

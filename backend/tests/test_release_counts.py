@@ -194,7 +194,9 @@ class ReleaseCountTests(MainRoutesTestCase):
         self.assertEqual(threads, [])
         worker = {"gunicorn.socket": MagicMock()}
         for _ in range(2):
-            self.assertEqual(self.client.get("/v1/taxonomy", environ_overrides=worker).status_code, 200)
+            # Like a server, a buffered request closes its answer, which ends the send.
+            answer = self.client.get("/v1/taxonomy", environ_overrides=worker, buffered=True)
+            self.assertEqual(answer.status_code, 200)
         thread, = threads
         thread.join(20)
         self.assertTrue(thread.daemon)
