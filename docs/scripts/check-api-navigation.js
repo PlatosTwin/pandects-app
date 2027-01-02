@@ -34,4 +34,8 @@ for (const page of tagPages) {
 }
 for (const page of endpointPages) {
   assert.ok(sitemap.includes(`${page}</loc>`), `${page} is missing from the sitemap`);
+  const built = fs.readFileSync(path.join(docsRoot, "build", `${page}.html`), "utf8");
+  const description = built.match(/<meta[^>]*name="description"[^>]*content="([^"]*)"/)?.[1];
+  assert.ok(description && description.length <= 200 && !description.includes("`"),
+    `${page} needs a short meta description without Markdown`);
 }

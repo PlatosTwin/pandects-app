@@ -49,7 +49,7 @@ yarn gen-api
 
 ## Publishing guides and machine-readable docs
 
-Edit guides in `docs/guides/`, MCP instructions and examples in `docs/mcp/`, and the database overview in `docs/intro.md`. Check navigation in `sidebars.ts`. API pages come from `../frontend/public/openapi.yaml`.
+Edit guides in `docs/guides/`, MCP instructions and examples in `docs/mcp/`, and the database overview in `docs/intro.md`. Check navigation in `sidebars.ts`. API pages come from `../frontend/public/openapi.yaml`. `scripts/postprocess-openapi.js` cuts each API page's meta description to its first sentences, as plain text.
 
 `yarn build` regenerates the API pages, runs `yarn gen-llms`, builds the site, checks links in the text reference, and verifies that API reference opens the first endpoint in the sidebar. The text generator copies the public OpenAPI spec and writes `llms.txt`, `llms-full.txt`, and individual Markdown files under `static/llms/`. Add a new guide to the `GUIDES` list in `scripts/generate-llms-docs.js` to include it. Check the rendered guide and its Markdown counterpart for working anchors. The backend test `backend/tests/test_mcp_docs.py` checks the MCP technical reference against the live tool definitions.
 
