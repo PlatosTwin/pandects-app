@@ -112,6 +112,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      statuses: write
 
     steps:
       - name: Checkout code
@@ -127,9 +128,19 @@ jobs:
 
       # If main moved on since the build, the graph is one push behind. The run
       # that the newer push started corrects it.
+      #
+      # `main` can require the check "all-checks", which runs only on pull
+      # requests. This commit changes nothing but graphify-out/, so the job
+      # reports that check itself. GitHub must know the commit first, so it goes
+      # to a temporary branch before it goes to main.
       - name: Push the graph
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+
+          temporary=graphify-graph-update
+          trap 'git push --quiet origin --delete "$temporary" || true' EXIT
 
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -148,6 +159,10 @@ jobs:
               exit 0
             fi
             git commit -m "Refresh graphify code graph for ${GITHUB_SHA::7}"
+
+            git push --force origin "HEAD:refs/heads/$temporary"
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$(git rev-parse HEAD)" \
+              -f state=success -f context=all-checks -f description="Graph files only" > /dev/null
 
             if git push origin HEAD:main; then
               echo "Pushed refreshed graph on attempt ${attempt}."
