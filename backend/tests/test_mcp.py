@@ -1600,7 +1600,8 @@ class McpTests(McpFixtureCase):
 
         with self.subTest(name="clause_family_survey"):
             survey = prompt("clause_family_survey", concept="disproportionate effects")
-            self.assertIn("every top-level", survey)
+            self.assertIn("`labeled_agreement_count` is the denominator", survey)
+            self.assertNotIn("get_clause_taxonomy", survey)
             self.assertIn("examples only", survey)
             self.assertIn("Exclude these hits from prevalence", survey)
             self.assertIn("`count_metadata.mode`", survey)
@@ -2934,6 +2935,34 @@ class McpTests(McpFixtureCase):
                 self.assertEqual((payload["total_count"], payload["labeled_agreement_count"]), (total, labeled))
         plain = self._call_tool("search_agreements", {}).get_json()["result"]["structuredContent"]
         self.assertNotIn("labeled_agreement_count", plain)
+        # The count is the total of a search for every top-level label, so one call gives both.
+        tree = self._call_tool("get_clause_taxonomy", {}).get_json()["result"]["structuredContent"]
+        top_level = [node["id"] for node in tree.values()]
+        for year in (2019, 2020, 2021):
+            with self.subTest(year=year):
+                one, every = (
+                    self._call_tool("search_agreements", {"standard_id": ids, "year": [year]})
+                    .get_json()["result"]["structuredContent"]
+                    for ids in (["2.1.1"], top_level)
+                )
+                self.assertEqual(one["labeled_agreement_count"], every["total_count"])
+
+    def test_a_price_or_counsel_filter_says_that_unrecorded_values_do_not_match(self):
+        def notes(tool: str, arguments: dict[str, object]) -> list[str]:
+            response = self._call_tool(tool, arguments).get_json()["result"]["structuredContent"]
+            return [
+                note
+                for note in response.get("interpretation", {}).get("notes", [])
+                if note.startswith("Agreements with no recorded value")
+            ]
+
+        price = {"transaction_price_total": ["20B+"], "transaction_price_stock": ["1B - 2B"]}
+        counsel = {"target_counsel": ["Wachtell, Lipton, Rosen & Katz"]}
+        for tool in ("search_agreements", "list_agreements", "search_sections", "search_tax_clauses"):
+            for arguments, count in ((price, 1), (counsel, 1), ({**price, **counsel}, 1), ({"year": [2020]}, 0)):
+                with self.subTest(tool=tool, arguments=arguments):
+                    self.assertEqual(len(notes(tool, arguments)), count)
+        self.assertEqual(len(notes("search_agreements", {"any_counsel": counsel["target_counsel"]})), 1)
 
     def test_an_id_of_the_replaced_taxonomy_is_explained(self):
         for tool, args in (

@@ -1256,6 +1256,14 @@ unreleased:
     For a batch, max_chars times the number of section_uuids is at most 60000. An excerpt starts at
     most 400 characters before the term. get_sections_batch cuts long XML as before, and its answer
     now says how many sections it cut.
+- type: mcp
+  severity: minor
+  summary: 'MCP searches say that price and counsel filters leave out agreements without a recorded value.'
+  details: >
+    list_agreements, search_agreements, search_sections, and search_tax_clauses add one note to
+    interpretation.notes when such a filter is set, so interpretation can now be present where it was
+    not. The results are unchanged. The clause_family_survey prompt now takes its denominator from
+    labeled_agreement_count, which needs one call fewer.
 
 releases:
 - version: '2026-12-26'

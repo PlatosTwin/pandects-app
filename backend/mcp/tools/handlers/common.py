@@ -16,6 +16,7 @@ from sqlalchemy import func
 from backend.auth.mcp_runtime import McpPrincipal
 from backend.services.filtering import (
     AGREEMENT_LIST_FILTER_FIELDS,
+    AGREEMENT_PRICE_FILTER_FIELDS,
     INDUSTRY_FILTER_FIELDS,
 )
 from backend.mcp.tools.constants import _FILTER_OPTION_PARAMETERS
@@ -141,11 +142,18 @@ def _unknown_id_notes(deps: AgreementsDeps, parsed_args: dict[str, object]) -> l
     return notes
 
 
+_NO_RECORDED_VALUE_NOTE = (
+    "Agreements with no recorded value for a price or counsel filter do not match it, "
+    "so do not divide a count with that filter by one without it."
+)
+
+
 def _filter_value_notes(deps: AgreementsDeps, parsed_args: dict[str, object]) -> list[str]:
     """Name each filter value that finds less than the caller may expect.
 
     That is a value or an ID that no record has, with the tool that lists valid ones,
-    or one code of an industry sector that has several.
+    one code of an industry sector that has several, or a price or counsel filter,
+    which cannot match an agreement without that value.
     """
     values_by_field = {
         field: list(dict.fromkeys(cast(list[str], parsed_args.get(field) or [])))
@@ -172,6 +180,8 @@ def _filter_value_notes(deps: AgreementsDeps, parsed_args: dict[str, object]) ->
     notes.extend(_unknown_id_notes(deps, parsed_args))
     for field in INDUSTRY_FILTER_FIELDS:
         notes.extend(_split_sector_notes(field, values_by_field[field]))
+    if any(parsed_args.get(field) for field in (*AGREEMENT_PRICE_FILTER_FIELDS, *COUNSEL_FILTER_FIELDS)):
+        notes.append(_NO_RECORDED_VALUE_NOTE)
     return notes
 
 

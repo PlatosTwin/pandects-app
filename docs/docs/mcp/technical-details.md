@@ -52,6 +52,8 @@ Private equity filters take strings. Use `"target_pe": ["true"]` for targets und
 
 Use `target_counsel` or `acquirer_counsel` for a particular side. In `search_agreements` and `list_agreements`, use `any_counsel` to find a firm on either side. Supply canonical names from `get_counsel_catalog`. Its `query` takes part of a name and ignores punctuation, accents, “and” or “&”, and an ending such as LLP. For example, `Paul Weiss` finds “Paul, Weiss, Rifkind, Wharton & Garrison.” Omit unused filters or pass `[]`. A blank firm name returns a validation error. In `search_agreements`, check `interpretation.applied_filters` to see which filters ran.
 
+Agreements with no recorded value for a price or counsel filter do not match it, so do not divide a count with that filter by one without it. `interpretation.notes` says this when a search uses such a filter.
+
 `target_industry` and `acquirer_industry` take NAICS codes. A two-digit sector code also matches its subsectors, so `["62"]` finds agreements coded 62, 621, 622, 623, or 624. NAICS splits three sectors over several codes. Pass `["31", "32", "33"]` for all of Manufacturing, `["44", "45"]` for Retail Trade, and `["48", "49"]` for Transportation and Warehousing. With only some of these codes, `interpretation.notes` names the missing ones.
 
 For the largest deals, set `sort_by` to `value` in `search_agreements`. It sorts by the total deal value, adds `transaction_price_total` and `deal_status` to each row, and puts agreements without a value last. Pending and cancelled deals are included unless you filter by `deal_status`.
@@ -148,7 +150,7 @@ For **distinct agreements**, request `count_mode: "exact"` and read `total_agree
 Use `prompts/list` to see the available arguments and `prompts/get` to load a research plan. A missing required argument returns error `-32602`. Your client runs the searches.
 
 - **Compare agreements** with `compare_agreements`. Supply two agreement UUIDs or party names. For a name, check the parties, filing date, and returned `url` before using the UUID. An SEC link can confirm a match. The tools have no URL filter.
-- **Survey clause wording** with `clause_family_survey`. To count agreements with any M&A label, pass every top-level `id` from `get_clause_taxonomy` in the `standard_id` array of `search_agreements`. Use its `total_count` as the denominator. Apply the same agreement filters to `search_sections` with the selected labels. Count each agreement once per variant across all pages. Skip percentages if the denominator is zero or the review is incomplete. A text search without labels can find unlabeled agreements, so use those hits only as examples.
+- **Survey clause wording** with `clause_family_survey`. Call `search_agreements` with the agreement filters and the selected `standard_id` values. Its `labeled_agreement_count` is the denominator, and its `total_count` counts the agreements with the clause. Apply the same agreement filters to `search_sections` with the selected labels. Count each agreement once per variant across all pages. Skip percentages if the denominator is zero or the review is incomplete. A text search without labels can find unlabeled agreements, so use those hits only as examples.
 - **Summarize filings** with `deal_trend_brief`. Use the filtered `search_agreements` count and page through `list_agreements` with the same filters for the consideration mix and counsel. If you review a sample, report its size and limit conclusions to that sample.
 
 ## Identify the release

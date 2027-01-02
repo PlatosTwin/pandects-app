@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-149 changes: 2 breaking, 64 notable, 83 minor.
+150 changes: 2 breaking, 64 notable, 84 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 2 | 2 |
 | Data | – | 3 | – | 3 |
 | API | 1 | 28 | 25 | 54 |
-| MCP | 1 | 25 | 41 | 67 |
+| MCP | 1 | 25 | 42 | 68 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 6 | 13 |
 
@@ -346,7 +346,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (83)
+### Minor (84)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -623,6 +623,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** MCP get_section_snippet can return a whole definition from a long section.
 
   get_section_snippet and get_section_snippets_batch now take max_chars up to 8000 (it was 1200). For a batch, max_chars times the number of section_uuids is at most 60000. An excerpt starts at most 400 characters before the term. get_sections_batch cuts long XML as before, and its answer now says how many sections it cut.
+
+- **MCP:** MCP searches say that price and counsel filters leave out agreements without a recorded value.
+
+  list_agreements, search_agreements, search_sections, and search_tax_clauses add one note to interpretation.notes when such a filter is set, so interpretation can now be present where it was not. The results are unchanged. The clause_family_survey prompt now takes its denominator from labeled_agreement_count, which needs one call fewer.
 
 - **Docs:** Clarify when the API returns the release hash.
 
