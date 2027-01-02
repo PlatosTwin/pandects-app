@@ -152,6 +152,15 @@ class OAuthFetchJsonTests(_NetworkCase):
         self.assertIsNone(req.data)
         self.assertEqual(req.get_header("Accept"), "application/json")
 
+    def test_a_status_that_werkzeug_does_not_know_becomes_a_502(self) -> None:
+        for status in (520, 499):
+            with self.subTest(status=status), self.assertLogs(self.app.logger, "WARNING") as logs:
+                with self.assertRaises(HTTPException) as caught:
+                    self._fetch(_Recorder(error=_http_error(status, b"<html>")))
+                self.assertEqual(caught.exception.code, 502)
+                self.assertEqual(caught.exception.description, f"Remote auth provider error ({status}).")
+                self.assertIn(f"status={status}", logs.output[0])
+
     def test_data_is_posted_form_encoded(self) -> None:
         recorder = _Recorder(body=b"{}")
         self._fetch(recorder, data={"grant_type": "authorization_code", "code": "c 1"})

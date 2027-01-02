@@ -87,6 +87,30 @@ class ProviderUserTests(AuthFlowTestCase):
                 self.assertEqual(res.status_code, 200)
                 self.assertIn("zitadel_user_delete_refused", "\n".join(logs.output))
 
+    def test_account_deletion_goes_on_after_an_error_of_any_kind(self) -> None:
+        for error in (LookupError("no exception for 520"), TimeoutError("timed out")):
+            with self.subTest(error=type(error).__name__):
+                self.start_over()
+                owner = Browser(self)
+                mail = owner.sign_up_and_get_email(_FIRST_PASSWORD)
+                token = owner.open_link(mail).get_json()["session_token"]
+                other = self.zitadel.add_user(email="other@example.com", password=None, verified=True)
+                with self.app.app_context():
+                    link = AuthExternalSubject()
+                    link.user_id, link.issuer, link.subject = AuthUser.query.one().id, ISSUER, other.id
+                    db.session.add(link)
+                    db.session.commit()
+                self.zitadel.fail_next("DELETE", _USER_PATH, error)
+                with self.assertLogs(self.app.logger, "ERROR") as logs:
+                    res = owner.client.post(
+                        "/v1/auth/account/delete",
+                        json={"confirm": "Delete"},
+                        headers={"Authorization": f"Bearer {token}"},
+                    )
+                self.assertEqual(res.status_code, 200)
+                self.assertEqual(list(self.zitadel.users), [mail.user_id])
+                self.assertIn(f"zitadel_user_delete_failed zitadel_subject={mail.user_id}", logs.output[0])
+
     # -- a provider user whose email is verified ------------------------------------------
 
     def _assert_kept_and_asks_for_a_password(self, kept_id: str) -> None:

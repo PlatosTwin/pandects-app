@@ -1436,6 +1436,10 @@ class WebsiteAuthService:
                 self.zitadel_api.delete_user(user_id=subject)
             except HTTPException:
                 continue
+            except Exception:
+                current_app.logger.exception(
+                    "zitadel_user_delete_failed zitadel_subject=%s", subject
+                )
 
     def delete_account(self, *, user: Any) -> None:
         deps = self.deps

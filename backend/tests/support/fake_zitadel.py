@@ -86,7 +86,7 @@ class FakeZitadel:
         self._hosted_sessions: dict[str, str] = {}
         self._oauth_codes: dict[str, str] = {}
         self._then: list[tuple[str, re.Pattern[str], Callable[[], None]]] = []
-        self._failures: list[tuple[str, re.Pattern[str], HTTPException, Callable[[], None] | None]] = []
+        self._failures: list[tuple[str, re.Pattern[str], Exception, Callable[[], None] | None]] = []
 
     # -- what a test arranges or reads --------------------------------------------
 
@@ -94,7 +94,7 @@ class FakeZitadel:
         self,
         method: str,
         path_pattern: str,
-        error: HTTPException,
+        error: Exception,
         *,
         before: Callable[[], None] | None = None,
     ) -> None:
