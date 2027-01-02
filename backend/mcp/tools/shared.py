@@ -34,7 +34,6 @@ from backend.services.company_names import name_words
 from backend.services.reference_data_service import naics_payload_cached, served_counsel_id_list
 from backend.services.reference_labels import naics_label_by_code, resolve_naics_label
 from backend.services.sections_service import apply_section_visibility
-from backend.services.snippets import extract_text_from_xml, focused_snippet
 from backend.services.taxonomy_service import (
     TAXONOMY_COVERAGE_NOTE,
     TAXONOMY_PROXY_NOTE,
@@ -418,7 +417,6 @@ class _TaxonomyEntry:
 
 
 _WHITESPACE_RE = re.compile(r"\s+")
-_TAG_RE = re.compile(r"<[^>]+>")
 
 
 def _normalized_text(value: object) -> str:
@@ -714,14 +712,6 @@ def _qualified_labels_by_standard_id(
                 value if counts[value] == 1 else f"{label} [{standard_id}]"
             )
     return qualified
-
-
-def _extract_text_from_xml(xml: object) -> str:
-    return extract_text_from_xml(xml)
-
-
-def _focused_snippet(text_content: str, *, focus_terms: list[str], max_chars: int) -> tuple[str, list[str]]:
-    return focused_snippet(text_content, focus_terms=focus_terms, max_chars=max_chars)
 
 
 _AMOUNT_SCALE = r"(?i:billion|million|trillion|thousand|bn|mn|tn|mm|bln|mln|trn|[bmtk])\b"

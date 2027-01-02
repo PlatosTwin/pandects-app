@@ -65,8 +65,6 @@ from backend.mcp.tools.shared import (
     _decorate_industry_labels,
     _encode_list_agreements_cursor,
     _extract_monetary_values_with_truncation,
-    _extract_text_from_xml,
-    _focused_snippet,
     _json_compatible_value,
     _keyset_order_by,
     _keyset_pagination_filter,
@@ -121,7 +119,13 @@ from backend.services.reference_labels import (
 )
 from backend.services.redaction import is_open_agreement, redact_agreement_xml
 from backend.services.sections_service import SectionIndexUnavailable, run_sections
-from backend.services.snippets import quoted_snippet, text_match_patterns, text_match_snippet
+from backend.services.snippets import (
+    extract_text_from_xml,
+    focused_snippet,
+    quoted_snippet,
+    text_match_patterns,
+    text_match_snippet,
+)
 from backend.services.taxonomy_service import (
     TAXONOMY_COVERAGE_NOTE,
     TaxonomyKind,
@@ -896,9 +900,9 @@ def _suggest_clause_families(
 def _snippet_result(
     row_map: dict[str, object], *, section_uuid: str, focus_terms: list[str], max_chars: int
 ) -> dict[str, object]:
-    xml_text = _extract_text_from_xml(row_map.get("xml_content"))
+    xml_text = extract_text_from_xml(row_map.get("xml_content"))
     monetary_values, monetary_values_truncated = _extract_monetary_values_with_truncation(xml_text)
-    snippet, matched_terms = _focused_snippet(xml_text, focus_terms=focus_terms, max_chars=max_chars)
+    snippet, matched_terms = focused_snippet(xml_text, focus_terms=focus_terms, max_chars=max_chars)
     return {
         "agreement_uuid": row_map.get("agreement_uuid"),
         "section_uuid": section_uuid,
@@ -1075,7 +1079,7 @@ def _get_sections_batch(
             unresolved_section_uuids.append(suuid)
             continue
         xml_content = row_map.get("xml_content")
-        xml_text = _extract_text_from_xml(xml_content)
+        xml_text = extract_text_from_xml(xml_content)
         monetary_values, monetary_values_truncated = _extract_monetary_values_with_truncation(xml_text)
         xml_truncated = False
         if max_xml_chars is not None and isinstance(xml_content, str) and len(xml_content) > max_xml_chars:
@@ -1355,7 +1359,7 @@ def _search_sections(
                 found.intersection(expand_taxonomy_standard_ids_cached(tuple(sorted(set(requested_standard_ids))))),
             )
         for item in results:
-            xml_text = _extract_text_from_xml(item.get("xml"))
+            xml_text = extract_text_from_xml(item.get("xml"))
             if patterns is not None:
                 snippet, matched_terms = text_match_snippet(
                     xml_text, patterns=patterns, max_chars=snippet_max_chars
@@ -1365,7 +1369,7 @@ def _search_sections(
                     xml_text, quotes=quotes.get(cast(str, item["section_uuid"]), []), max_chars=snippet_max_chars
                 )
             else:
-                snippet, matched_terms = _focused_snippet(
+                snippet, matched_terms = focused_snippet(
                     xml_text, focus_terms=snippet_focus_terms, max_chars=snippet_max_chars
                 )
             item["snippet"] = snippet
