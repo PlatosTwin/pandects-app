@@ -125,6 +125,9 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
             path = f"/v1/me/favorites/{res.get_json()['favorite']['id']}"
             self.assertEqual(client.patch(path, json={"note": "😀" * 30}).status_code, 409)
             self.assertEqual(save("😀" * 30).status_code, 409)
+            # The list sends a control character as six bytes.
+            self.assertEqual(save("a" + "\x01" * 29).status_code, 409)
+            self.assertEqual(client.patch(path, json={"note": "a" + "\x01" * 29}).status_code, 409)
         with patch.object(favorites_service, "MAX_SAVED_BYTES", 10):
             self.assertEqual(save("x" * 31).status_code, 409)
             self.assertEqual(save("x" * 29).status_code, 200)

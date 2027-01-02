@@ -82,6 +82,7 @@ class NoteConflictError(Exception):
 MAX_FAVORITES = 5_000
 MAX_PROJECTS = 200
 MAX_TAGS = 500
+# Of notes and excerpts as JSON, which is what the page loads: a control character takes six bytes.
 MAX_SAVED_BYTES = 10_000_000
 # Of all favorites together: tags on favorites, and places of favorites in projects.
 MAX_TAG_ASSIGNMENTS = 20_000
@@ -99,9 +100,11 @@ def _refuse_too_much_text(deps: FavoritesDeps, *, user_id: str) -> None:
     session = db_session(deps)
     session.flush()
     favorite = cast(Any, deps.Favorite)
+    sqlite = session.get_bind(mapper=favorite).dialect.name == "sqlite"
+    note_json = func.json_quote(favorite.note) if sqlite else sql_cast(func.to_json(favorite.note), Text)
     notes, contexts = (
         session.query(
-            func.coalesce(func.sum(func.octet_length(favorite.note)), 0),
+            func.coalesce(func.sum(func.octet_length(note_json)), 0),
             func.coalesce(func.sum(func.octet_length(sql_cast(favorite.context, Text))), 0),
         )
         .filter(favorite.user_id == user_id)
@@ -158,9 +161,13 @@ def _refuse_too_many_project_assignments(deps: FavoritesDeps, *, user_id: str) -
     )
 
 
+def _note_bytes(note: str | None) -> int:
+    return len(json.dumps(note or "", ensure_ascii=False).encode())
+
+
 def _saved_text_bytes(fav: Any) -> int:
     context = "" if fav.context is None else json.dumps(fav.context)
-    return len((fav.note or "").encode()) + len(context)
+    return _note_bytes(fav.note) + len(context)
 
 
 def db_session(deps: FavoritesDeps) -> Any:
@@ -909,7 +916,7 @@ def update_favorite(
     if "note" in data:
         note_val = data.get("note")
         note = note_val.strip() if isinstance(note_val, str) and note_val.strip() else None
-        grows = len((note or "").encode()) > len((fav.note or "").encode())
+        grows = _note_bytes(note) > _note_bytes(fav.note)
         if "base_note" not in data:
             fav.note = note
         elif not _save_note_if_unchanged(
