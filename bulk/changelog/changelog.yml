@@ -1214,6 +1214,15 @@ unreleased:
     The agreement shown on the home page is open to everyone in the API. get_agreement still
     redacted it for a token without agreements:read_fulltext. Every other agreement still needs
     that permission for its full XML.
+- type: mcp
+  severity: minor
+  summary: 'MCP OAuth /authorize asks before an error sends the browser to an app that the person does not know.'
+  details: >
+    Anyone can register an app, so a link to GET /v1/auth/oauth/authorize could send a visitor to
+    any site. For an error, the endpoint now answers 400 with a page that names the host and has
+    a link to continue with the same error and state. It still redirects at once to a loopback
+    address, to an app that the signed-in person has approved before, and after Deny on the
+    consent screen. Requests without an error work as before.
 - type: api
   severity: notable
   summary: 'Section and tax clause searches without a keyword are much faster, and more totals are exact.'

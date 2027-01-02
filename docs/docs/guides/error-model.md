@@ -43,7 +43,7 @@ The data endpoints do not reject a missing or invalid API key with `401`. They t
 Some endpoints return a more specific code for a condition the status alone does not describe:
 
 - Sign-in and account endpoints: `captcha_required`, `captcha_failed`, `legal_required`, `auth_failed`, `sign_out_incomplete`.
-- The OAuth authorization endpoint can redirect with an error such as `invalid_request`, `invalid_scope`, or `unsupported_response_type`.
+- The OAuth authorization endpoint can redirect with an error such as `invalid_request`, `invalid_scope`, or `unsupported_response_type`. If the app is not on a loopback address and the user has not approved it before, the browser first shows a page with a link to continue.
 - The OAuth token and client-registration endpoints use OAuth error codes such as `invalid_grant` and `invalid_client_metadata`. They include `error_description` alongside `error` and `message`.
 
 For JSON-RPC errors from `/mcp`, see [MCP tool error codes](../mcp/technical-details.md#tool-error-codes).

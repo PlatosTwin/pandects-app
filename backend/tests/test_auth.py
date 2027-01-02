@@ -3,6 +3,7 @@ import unittest
 import hashlib
 import hmac
 import json
+import re
 import threading
 import time
 import uuid
@@ -11,6 +12,7 @@ from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from email.message import Message
+from html import unescape
 from http.client import RemoteDisconnected
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
@@ -4112,6 +4114,17 @@ class AuthFlowTests(AuthDbTestCase):
         self.assertEqual(no_refresh.status_code, 400)
         self.assertEqual(no_refresh.get_json()["error"], "unauthorized_client")
 
+    def _oauth_leave_page_target(self, res):
+        """The link of the page that asks before the browser leaves for an unknown app."""
+        self.assertEqual(res.status_code, 400)
+        self.assertNotIn("Location", res.headers)
+        self.assertEqual(res.headers["Cache-Control"], "no-store")
+        link = re.search(r'<a href="([^"]+)">Continue to ([^<]+)</a>', res.get_data(as_text=True))
+        assert link is not None
+        target = urlparse(unescape(link[1]))
+        self.assertEqual(link[2], target.netloc)
+        return target
+
     def test_oauth_authorize_redirect_preserves_registered_query_string(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         client = self.app.test_client()
@@ -4139,8 +4152,7 @@ class AuthFlowTests(AuthDbTestCase):
             "&code_challenge=test-challenge"
             "&code_challenge_method=S256"
         )
-        self.assertEqual(authorize.status_code, 302)
-        parsed = urlparse(authorize.headers["Location"])
+        parsed = self._oauth_leave_page_target(authorize)
         self.assertEqual(parsed.scheme, "https")
         self.assertEqual(parsed.netloc, "codex.example.com")
         self.assertEqual(parsed.path, "/callback")
@@ -4187,7 +4199,7 @@ class AuthFlowTests(AuthDbTestCase):
         accented = client.post("/v1/auth/oauth/register", json={**base, "client_name": "Ca\u0300fe\u0301 Ti\u1ebfng Vi\u1ec7t"})
         self.assertEqual(accented.status_code, 201)
 
-    def test_oauth_authorize_deny_redirects_only_to_registered_uri(self):
+    def test_oauth_authorize_deny_leaves_only_for_a_registered_uri(self):
         client = self.app.test_client()
         register = client.post(
             "/v1/auth/oauth/register",
@@ -4207,8 +4219,8 @@ class AuthFlowTests(AuthDbTestCase):
             "&response_type=code&scope=agreements:read&state=st"
             "&code_challenge=x&code_challenge_method=S256&deny=1"
         )
-        self.assertEqual(denied.status_code, 302)
-        parsed = urlparse(denied.headers["Location"])
+        # This browser never saw the consent screen, and anyone can register an app.
+        parsed = self._oauth_leave_page_target(denied)
         self.assertEqual(f"{parsed.scheme}://{parsed.netloc}{parsed.path}", "https://codex.example.com/callback")
         self.assertEqual(parse_qs(parsed.query), {"error": ["access_denied"], "state": ["st"]})
 
@@ -4220,8 +4232,8 @@ class AuthFlowTests(AuthDbTestCase):
         self.assertEqual(hijacked.status_code, 400)
         self.assertNotIn("Location", hijacked.headers)
 
-    def test_oauth_authorize_redirects_unsupported_scope_as_invalid_scope(self):
-        """RFC 6749 §4.1.2.1: once the redirect URI is valid, scope errors go back by redirect."""
+    def test_oauth_authorize_reports_unsupported_scope_as_invalid_scope(self):
+        """RFC 6749 §4.1.2.1: once the redirect URI is valid, scope errors go back to the client."""
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         client = self.app.test_client()
         register = client.post(
@@ -4247,8 +4259,7 @@ class AuthFlowTests(AuthDbTestCase):
             "&code_challenge=test-challenge"
             "&code_challenge_method=S256"
         )
-        self.assertEqual(authorize.status_code, 302)
-        parsed = urlparse(authorize.headers["Location"])
+        parsed = self._oauth_leave_page_target(authorize)
         self.assertEqual(f"{parsed.scheme}://{parsed.netloc}{parsed.path}", "https://codex.example.com/callback")
         self.assertEqual(
             parse_qs(parsed.query),
@@ -4270,8 +4281,7 @@ class AuthFlowTests(AuthDbTestCase):
                 "&code_challenge=test-challenge"
                 "&code_challenge_method=S256"
             )
-            self.assertEqual(crafted_res.status_code, 302)
-            crafted_query = parse_qs(urlparse(crafted_res.headers["Location"]).query)
+            crafted_query = parse_qs(self._oauth_leave_page_target(crafted_res).query)
             self.assertEqual(crafted_query["error"], ["invalid_scope"])
             self.assertEqual(crafted_query["error_description"], ["Requested scope is not supported."])
 
@@ -4288,6 +4298,86 @@ class AuthFlowTests(AuthDbTestCase):
         self.assertEqual(bad_redirect.status_code, 400)
         self.assertNotIn("Location", bad_redirect.headers)
         self.assertIn("text/html", bad_redirect.headers["Content-Type"])
+
+    def test_oauth_errors_go_back_at_once_only_to_an_app_that_the_person_knows(self):
+        os.environ["PUBLIC_FRONTEND_BASE_URL"] = "https://pandects.example"
+        callback = "https://codex.example.com/callback"
+        for transport in ("cookie", "bearer"):
+            with self.subTest(transport=transport):
+                os.environ["AUTH_SESSION_TRANSPORT"] = transport
+                client = self.app.test_client()
+                email = f"known-app-{transport}@example.com"
+                user_id = self._create_local_user(email=email)
+                token = self._issue_bearer_session(email=email)
+                # A page cannot send the bearer token when the browser opens a link.
+                session_headers = {"Authorization": f"Bearer {token}"} if transport == "bearer" else {}
+                if transport == "cookie":
+                    client.set_cookie("pdcts_session", token)
+                client_ids = []
+                with self.app.app_context():
+                    db.session.add(
+                        self._auth_external_subject(
+                            user_id=user_id, issuer=os.environ["MCP_OIDC_ISSUER"], subject=f"zitadel|{email}"
+                        )
+                    )
+                    for name in ("one", "other"):
+                        client_ids.append(f"{name}-{transport}")
+                        db.session.add(
+                            AuthOAuthClient(
+                                client_id=client_ids[-1],
+                                redirect_uris=[callback, "http://127.0.0.1/callback"],
+                                grant_types=["authorization_code"],
+                                response_types=["code"],
+                                token_endpoint_auth_method="none",
+                            )
+                        )
+                    db.session.commit()
+
+                def authorize(client_id=client_ids[0], headers=None, **changes):
+                    query = {
+                        "client_id": client_id,
+                        "redirect_uri": callback,
+                        "response_type": "code",
+                        "scope": "agreements:read",
+                        "state": "st",
+                        "code_challenge": "x",
+                        "code_challenge_method": "S256",
+                        **changes,
+                    }
+                    return client.get("/v1/auth/oauth/authorize", query_string=query, headers=headers or {})
+
+                errors = {
+                    "access_denied": {"deny": "1"},
+                    "unsupported_response_type": {"response_type": "foo"},
+                    "invalid_scope": {"scope": "admin"},
+                    "invalid_request": {"code_challenge": ""},
+                }
+                for error, changes in errors.items():
+                    target = self._oauth_leave_page_target(authorize(**changes))
+                    self.assertEqual(target.netloc, "codex.example.com")
+                    query = parse_qs(target.query)
+                    self.assertEqual((query["error"], query["state"]), ([error], ["st"]))
+                    # A command-line app waits for the answer on the person's own computer.
+                    res = authorize(redirect_uri="http://127.0.0.1:5000/callback", **changes)
+                    self.assertEqual(res.status_code, 302)
+
+                # The Deny button of the consent screen needs no second click.
+                res = authorize(headers=session_headers)
+                self.assertTrue(res.headers["Location"].startswith("https://pandects.example/oauth/consent?"))
+                res = authorize(deny="1")
+                self.assertEqual(res.status_code, 302)
+                self.assertEqual(
+                    res.headers["Location"], f"{callback}?error=access_denied&state=st"
+                )
+                # That screen was about one app, and about nothing but a denial.
+                _ = self._oauth_leave_page_target(authorize(client_ids[1], deny="1"))
+                _ = self._oauth_leave_page_target(authorize(scope="admin"))
+
+                self._grant_oauth_consent(email=email, client_id=client_ids[0], scope="agreements:read")
+                self.assertEqual(authorize(scope="admin", headers=session_headers).status_code, 302)
+                _ = self._oauth_leave_page_target(
+                    authorize(client_ids[1], scope="admin", headers=session_headers)
+                )
 
     def test_oauth_authorize_defaults_scope_when_client_omits_it(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"

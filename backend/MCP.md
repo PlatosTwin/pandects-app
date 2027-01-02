@@ -35,6 +35,8 @@ The flow:
 4. A signed-in user who has not granted the client the requested scopes goes to `/oauth/consent`. The page records the grant and returns to `/authorize`. A password reset or an account deletion revokes the grant.
 5. `/authorize` redirects to the client with a code. The client trades the code at `/token` for an access token and a refresh token. A code exchange or a refresh fails with `invalid_grant` when the grant is revoked.
 
+An error on `/authorize`, or Deny on the consent page (`deny=1`), also goes back to the client. Anyone can register a client, so the browser leaves at once only for a loopback address, for a client that the signed-in user has granted before, or for a Deny in the browser that was just sent to the consent page for this client (the signed cookie `pdcts_oauth_consent`, for an hour). Otherwise a page names the host and asks for a click.
+
 Users sign in to the web app through Zitadel or with email and password (see "Auth" in `backend/ARCHITECTURE.md`). The OAuth server issues tokens for the local Pandects user.
 
 State lives in the auth database: tables `auth_oauth_clients`, `auth_oauth_user_grants`, `auth_oauth_authorization_codes`, `auth_oauth_refresh_tokens` and `auth_oauth_signing_keys`. The server creates an RSA signing key on first use when no active key exists.

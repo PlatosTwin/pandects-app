@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-146 changes: 2 breaking, 63 notable, 81 minor.
+147 changes: 2 breaking, 63 notable, 82 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 2 | 2 |
 | Data | – | 3 | – | 3 |
 | API | 1 | 27 | 24 | 52 |
-| MCP | 1 | 25 | 40 | 66 |
+| MCP | 1 | 25 | 41 | 67 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 6 | 13 |
 
@@ -340,7 +340,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (81)
+### Minor (82)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -609,6 +609,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** MCP get_agreement returns the example agreement in full to every signed-in caller.
 
   The agreement shown on the home page is open to everyone in the API. get_agreement still redacted it for a token without agreements:read_fulltext. Every other agreement still needs that permission for its full XML.
+
+- **MCP:** MCP OAuth /authorize asks before an error sends the browser to an app that the person does not know.
+
+  Anyone can register an app, so a link to GET /v1/auth/oauth/authorize could send a visitor to any site. For an error, the endpoint now answers 400 with a page that names the host and has a link to continue with the same error and state. It still redirects at once to a loopback address, to an app that the signed-in person has approved before, and after Deny on the consent screen. Requests without an error work as before.
 
 - **Docs:** Clarify when the API returns the release hash.
 

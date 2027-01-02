@@ -43,7 +43,11 @@ from backend.auth import identity_links
 from backend.core.errors import oauth_error
 from backend.core.responses import no_store, no_store_json
 from backend.core.runtime_utils import constant_time_equal, utc_now
-from backend.routes.auth.cookies import _clear_oauth_authorize_cookie
+from backend.routes.auth.cookies import (
+    _clear_oauth_authorize_cookie,
+    oauth_consent_cookie_matches,
+    set_oauth_consent_cookie,
+)
 from backend.routes.auth.website_auth import TERMS_PROVIDER_SESSION, set_terms_prompt_cookie
 from backend.routes.auth.zitadel_config import _build_pkce_challenge
 from backend.core.deps import AuthDeps
@@ -257,7 +261,9 @@ def register_mcp_oauth_routes(
         url = f"{frontend_base}/oauth/consent?{urlencode(params)}"
         if not url.startswith(f"{frontend_base}/oauth/consent?"):
             abort(500, description="Refusing to build malformed consent redirect.")
-        return no_store(make_response(redirect(url, code=302)))
+        resp = no_store(make_response(redirect(url, code=302)))
+        set_oauth_consent_cookie(resp, client_id=client.client_id, redirect_uri=redirect_uri)
+        return resp
 
     def _touch_oauth_client_last_used(client_id: str) -> None:
         """Best-effort: mark a DCR client as actively in use so the sweep keeps it.
@@ -342,7 +348,40 @@ def register_mcp_oauth_routes(
         resp.headers["Content-Type"] = "text/html; charset=utf-8"
         return resp
 
+    def _oauth_leave_page(location: str, *, error: str):
+        host = escape(urlparse(location).netloc)
+        resp = no_store(
+            make_response(
+                "<!doctype html><html lang=\"en\"><head><title>Leave Pandects?</title></head><body>"
+                "<h1>Leave Pandects?</h1>"
+                f"<p>An app at <strong>{host}</strong> asked for access to Pandects, and the request "
+                f"ended with the error <code>{escape(error)}</code>.</p>"
+                "<p>Pandects does not run this site. Continue only if you know it.</p>"
+                f"<p><a href=\"{escape(location)}\">Continue to {host}</a></p></body></html>",
+                400,
+            )
+        )
+        resp.headers["Content-Type"] = "text/html; charset=utf-8"
+        return resp
+
+    def _oauth_error_leaves_at_once(client, redirect_uri: str, *, error: str) -> bool:
+        """Anyone can register a client, so an error must not send a visitor to its site
+        without a click (RFC 9700 section 4.11.2), unless the visitor knows the client."""
+        # Command-line apps wait for the answer on this computer.
+        if urlparse(redirect_uri).hostname in _OAUTH_LOOPBACK_REDIRECT_HOSTS:
+            return True
+        if error == "access_denied" and oauth_consent_cookie_matches(
+            client_id=client.client_id, redirect_uri=redirect_uri
+        ):
+            return True
+        user = _oauth_authenticated_user()
+        return (
+            user is not None
+            and _user_grant_for_client(user_id=user.id, client_id=client.client_id) is not None
+        )
+
     def _oauth_redirect_error(
+        client,
         redirect_uri: str,
         *,
         error: str,
@@ -354,7 +393,10 @@ def register_mcp_oauth_routes(
             params["error_description"] = description
         if isinstance(state, str) and state.strip():
             params["state"] = state.strip()
-        return redirect(_oauth_redirect_location(redirect_uri, params), code=302)
+        location = _oauth_redirect_location(redirect_uri, params)
+        if _oauth_error_leaves_at_once(client, redirect_uri, error=error):
+            return no_store(make_response(redirect(location, code=302)))
+        return _oauth_leave_page(location, error=error)
 
     def _oauth_authorize_pending_payload(
         *,
@@ -663,13 +705,14 @@ window.location.replace({json.dumps(login_url)});
         if client is None or not _oauth_redirect_uri_allowed(client, redirect_uri):
             return _oauth_error_response("Invalid OAuth client or redirect URI.")
         # The consent screen's Deny button comes back through here, so denial is
-        # only ever redirected to a redirect URI registered for this client.
+        # only ever sent to a redirect URI registered for this client.
         if request.args.get("deny") == "1":
-            return _oauth_redirect_error(redirect_uri, error="access_denied", state=state)
+            return _oauth_redirect_error(client, redirect_uri, error="access_denied", state=state)
         if response_type != "code":
-            return _oauth_redirect_error(redirect_uri, error="unsupported_response_type", state=state)
+            return _oauth_redirect_error(client, redirect_uri, error="unsupported_response_type", state=state)
         if unsupported_scope is not None:
             return _oauth_redirect_error(
+                client,
                 redirect_uri,
                 error="invalid_scope",
                 state=state,
@@ -677,9 +720,9 @@ window.location.replace({json.dumps(login_url)});
             )
         # Guard: only reachable if the server advertises no scopes at all.
         if not scope:
-            return _oauth_redirect_error(redirect_uri, error="invalid_scope", state=state)
+            return _oauth_redirect_error(client, redirect_uri, error="invalid_scope", state=state)
         if not code_challenge or code_challenge_method != "S256":
-            return _oauth_redirect_error(redirect_uri, error="invalid_request", state=state)
+            return _oauth_redirect_error(client, redirect_uri, error="invalid_request", state=state)
         pending_payload = _oauth_authorize_pending_payload(
             client_id=client_id,
             redirect_uri=redirect_uri,
