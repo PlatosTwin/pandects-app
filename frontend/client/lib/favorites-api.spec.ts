@@ -284,4 +284,19 @@ describe("bulkUpdateFavoriteTags", () => {
     expect(parts.flat()).toEqual(tags);
     expect(answer).toEqual({ updated: 3 });
   });
+
+  it("hands over what was saved before a later part failed", async () => {
+    const { api } = await loadApi();
+    respond = () => {
+      if (sent.length === 2) throw new TypeError("Failed to fetch");
+      return { updated: sent.length };
+    };
+    const tags = Array.from({ length: 41 }, (_, i) => `t${i}`);
+    const saved = vi.fn();
+
+    await expect(api.bulkUpdateFavoriteTags(["f1"], tags, "add", saved)).rejects.toMatchObject({ code: "network" });
+
+    expect(sent).toHaveLength(2);
+    expect(saved.mock.calls).toEqual([[{ updated: 1 }]]);
+  });
 });

@@ -420,19 +420,20 @@ function AccountFavorites() {
     action: "add" | "remove",
   ) => {
     if (selectedIds.size === 0 || tagIds.length === 0) return;
+    const applyTags = ({ tags_by_favorite }: Awaited<ReturnType<typeof apiBulkUpdateFavoriteTags>>) => {
+      for (const [id, tags] of Object.entries(tags_by_favorite)) setFavoriteTagsCache(id, tags);
+      setFavorites((prev) =>
+        prev.map((fav) => {
+          const tags = tags_by_favorite[fav.id];
+          return tags ? { ...fav, tags } : fav;
+        }),
+      );
+    };
     const success = await runBulk(
       Array.from(selectedIds),
       "Couldn't update tags",
-      (batch) => apiBulkUpdateFavoriteTags(batch, tagIds, action),
-      ({ tags_by_favorite }) => {
-        for (const [id, tags] of Object.entries(tags_by_favorite)) setFavoriteTagsCache(id, tags);
-        setFavorites((prev) =>
-          prev.map((fav) => {
-            const tags = tags_by_favorite[fav.id];
-            return tags ? { ...fav, tags } : fav;
-          }),
-        );
-      },
+      (batch) => apiBulkUpdateFavoriteTags(batch, tagIds, action, applyTags),
+      applyTags,
       true,
     );
     if (!success) throw new Error("bulk tag update failed");

@@ -750,9 +750,30 @@ describe("Favorites page", () => {
     expect(tagCounts()).toEqual([1, 1, 0]);
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(tagCounts()).toEqual([1, 1, 1]));
-    expect(api.bulkUpdateFavoriteTags.mock.calls).toEqual([
-      [["a", "b"], ["t"], "add"], [["c"], ["t"], "add"], [["c"], ["t"], "add"],
-    ]);
+    expect(api.bulkUpdateFavoriteTags.mock.calls).toEqual(
+      [["a", "b"], ["c"], ["c"]].map(ids => [ids, ["t"], "add", expect.any(Function)]),
+    );
+  });
+
+  it("shows the tags that were saved before a long change failed", async () => {
+    const tag = { id: "t", name: "Review", color: "amber" } as const;
+    api.listTags.mockResolvedValueOnce([tag]);
+    api.listFavorites.mockResolvedValue([fav({})]);
+    api.bulkUpdateFavoriteTags.mockImplementationOnce(async (favorite_ids, tag_ids, action, onPartSaved) => {
+      onPartSaved?.({ action, favorite_ids, tag_ids, updated: 1, tags_by_favorite: { f: [tag] } });
+      throw new Error("The server is busy.");
+    });
+    const client = await renderPage();
+    fireEvent.click(screen.getByLabelText("Select all visible favorites"));
+    fireEvent.click(screen.getByText("Apply/remove tags"));
+    fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({
+      title: "Couldn't update tags",
+    })));
+    expect(client.getQueryData<Favorite[]>(["favorites", "list", "u1"])?.[0].tags).toEqual([tag]);
+    expect(screen.getByText("1 selected")).toBeTruthy();
   });
 
   const gone = (name: string) => new ApiError({ status: 404, code: "not_found", message: `One or more ${name} not found.` });
@@ -773,9 +794,9 @@ describe("Favorites page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     expect(await screen.findByText("1 selected")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-    await waitFor(() => expect(api.bulkUpdateFavoriteTags.mock.calls).toEqual([
-      [["a", "b"], ["t"], "add"], [["b"], ["t"], "add"],
-    ]));
+    await waitFor(() => expect(api.bulkUpdateFavoriteTags.mock.calls).toEqual(
+      [["a", "b"], ["b"]].map(ids => [ids, ["t"], "add", expect.any(Function)]),
+    ));
   });
 
   it("gives back only the unsaved note of an item that another device removed", async () => {

@@ -437,11 +437,13 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     async (favoriteId: string, tagIds: string[], action: "add" | "remove") => {
       // An empty list means the edit succeeded and no tags remain.
       if (requests.noteDrafts.paused) throw new Error("Session changed");
-      const { tags_by_favorite } = await bulkUpdateFavoriteTags([favoriteId], tagIds, action);
-      const fresh = tags_by_favorite[favoriteId];
-      setFavoriteTagsCache(favoriteId, fresh);
-      refreshList();
-      return fresh;
+      const apply = ({ tags_by_favorite }: Awaited<ReturnType<typeof bulkUpdateFavoriteTags>>) => {
+        const fresh = tags_by_favorite[favoriteId];
+        setFavoriteTagsCache(favoriteId, fresh);
+        refreshList();
+        return fresh;
+      };
+      return apply(await bulkUpdateFavoriteTags([favoriteId], tagIds, action, apply));
     },
     [setFavoriteTagsCache, refreshList, requests],
   );

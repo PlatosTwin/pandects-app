@@ -107,8 +107,23 @@ describe("FavoritesContext star flow", () => {
     finish();
     await adding;
     await expect(updateFavoriteTags("fav-1", ["old"], "remove")).rejects.toThrow("Session changed");
-    expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledExactlyOnceWith(["fav-1"], ["tag-1"], "add");
+    expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledExactlyOnceWith(["fav-1"], ["tag-1"], "add", expect.any(Function));
     expect(client.getQueryData(swatchKey)).toBeUndefined();
+  });
+
+  it("keeps the tags that were saved before a long change failed", async () => {
+    const client = new QueryClient();
+    const { result } = renderHook(() => useFavorites(), { wrapper: createWrapper(client) });
+    api.bulkUpdateFavoriteTags.mockImplementationOnce(async (favorite_ids, tag_ids, action, onPartSaved) => {
+      onPartSaved?.({ action, favorite_ids, tag_ids, updated: 1, tags_by_favorite: { "fav-1": [makeTag()] } });
+      throw new Error("offline");
+    });
+
+    await act(async () => {
+      await expect(result.current.updateFavoriteTags("fav-1", ["tag-1"], "add")).rejects.toThrow("offline");
+    });
+
+    expect(client.getQueryData(swatchKey)).toEqual([makeTag()]);
   });
 
   it.each(["list", "excerpts"] as const)("shows a new excerpt after navigation to %s during save", async (view) => {

@@ -114,6 +114,9 @@ export async function bulkUpdateFavoriteTags(
   favoriteIds: string[],
   tagIds: string[],
   action: Schemas["FavoritesBulkTags"]["action"],
+  // Gets the answer of each part that another follows. Those tags stay saved
+  // if a later part fails.
+  onPartSaved?: (saved: Schemas["FavoritesBulkTagsResponse"]) => void,
 ): Promise<Schemas["FavoritesBulkTagsResponse"]> {
   // Adding or removing a tag again does no harm, so a retry completes a partial change.
   for (let start = 0; ; start += TAGS_PER_REQUEST) {
@@ -124,6 +127,7 @@ export async function bulkUpdateFavoriteTags(
     });
     // Each answer lists all the tags of each favorite, so the last one is complete.
     if (start + TAGS_PER_REQUEST >= tagIds.length) return response;
+    onPartSaved?.(response);
   }
 }
 

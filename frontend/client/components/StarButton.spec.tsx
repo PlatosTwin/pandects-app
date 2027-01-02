@@ -134,7 +134,7 @@ it("retries only the unsent tag change if the session check interrupts a save", 
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(screen.queryByLabelText("Favorite note")).toBeNull());
   expect(api.patchFavorite).toHaveBeenCalledOnce();
-  expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledExactlyOnceWith(["f"], ["t"], "remove");
+  expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledExactlyOnceWith(["f"], ["t"], "remove", expect.any(Function));
 });
 
 // A browser drops focus from a natively disabled button. jsdom does not, so check the attribute.
@@ -302,7 +302,7 @@ it("keeps a saved tag removal when a swatch read finishes late", async () => {
   editStar();
   fireEvent.click(await screen.findByLabelText("Remove tag Compare"));
   fireEvent.click(screen.getByText("Save"));
-  await waitFor(() => expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledWith(["f"], ["t"], "remove"));
+  await waitFor(() => expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledWith(["f"], ["t"], "remove", expect.any(Function)));
   await act(async () => finish());
   expect(client.getQueryData([...keys.favorites.swatches("u1"), "f"])).toEqual([]);
   expect(screen.queryByLabelText("Tags: Compare")).toBeNull();
@@ -414,7 +414,7 @@ it("preserves a Favorites tag added while the reader opens an older copy", async
   expect(stored).toEqual([review]);
   expect(api.bulkUpdateFavoriteTags.mock.calls).toEqual([
     [["f"], ["r"], "add"],
-    [["f"], ["t"], "remove"],
+    [["f"], ["t"], "remove", expect.any(Function)],
   ]);
 });
 
@@ -440,9 +440,9 @@ it("retries just the removal after adding a tag and keeps other edits from the r
   fireEvent.click(screen.getByText("Save"));
   await screen.findByLabelText("Tags: Review, Other");
   expect(api.bulkUpdateFavoriteTags.mock.calls).toEqual([
-    [["f"], ["r"], "add"],
-    [["f"], ["t"], "remove"],
-    [["f"], ["t"], "remove"],
+    [["f"], ["r"], "add", expect.any(Function)],
+    [["f"], ["t"], "remove", expect.any(Function)],
+    [["f"], ["t"], "remove", expect.any(Function)],
   ]);
 });
 
@@ -501,7 +501,7 @@ it("saves the rest of the tag changes after another session removed a chosen tag
   await waitFor(() => expect(screen.queryByLabelText("Remove tag Review")).toBeNull());
   fireEvent.click(screen.getByText("Save"));
   await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Saved" })));
-  expect(api.bulkUpdateFavoriteTags.mock.calls).toEqual([[["f"], ["r", "o"], "add"], [["f"], ["o"], "add"]]);
+  expect(api.bulkUpdateFavoriteTags.mock.calls).toEqual([[["f"], ["r", "o"], "add", expect.any(Function)], [["f"], ["o"], "add", expect.any(Function)]]);
 });
 
 it("goes back to the saved project after another session removed the chosen one", async () => {
@@ -615,7 +615,7 @@ it("preserves a saved note when editing tags before the star lookup finishes", a
   expect(api.upsertFavorite).not.toHaveBeenCalled();
   fireEvent.click(await screen.findByRole("button", { name: "Remove tag Compare" }));
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledWith(["f"], ["t"], "remove"));
+  await waitFor(() => expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledWith(["f"], ["t"], "remove", expect.any(Function)));
   expect(api.patchFavorite).not.toHaveBeenCalled();
 });
 
@@ -666,8 +666,8 @@ it("waits for a new tag after Done before saving with the button or Enter", asyn
   expect(screen.queryByRole("button", { name: "Remove tag Compare" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(api.bulkUpdateFavoriteTags.mock.calls).toEqual([
-    [["f"], ["new"], "add"],
-    [["f"], ["t"], "remove"],
+    [["f"], ["new"], "add", expect.any(Function)],
+    [["f"], ["t"], "remove", expect.any(Function)],
   ]));
   expect(api.patchFavorite).toHaveBeenCalledExactlyOnceWith("f", { note: "Updated note", base_note: existing.note });
 });
@@ -685,7 +685,7 @@ it("ignores a canceled editor's late tag without unlocking a newer draft", async
   expect(screen.getByRole("button", { name: "Save" })).toHaveProperty("disabled", true);
   await act(async () => current.finish("new"));
   fireEvent.keyDown(screen.getByRole("textbox", { name: "Favorite note" }), { key: "Enter" });
-  await waitFor(() => expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledExactlyOnceWith(["f"], ["new"], "add"));
+  await waitFor(() => expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledExactlyOnceWith(["f"], ["new"], "add", expect.any(Function)));
 });
 
 it("can still save the note if tag creation fails", async () => {
