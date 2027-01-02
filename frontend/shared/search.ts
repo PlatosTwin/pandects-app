@@ -18,7 +18,8 @@ export function sortFieldsForMode(mode: SearchMode): readonly SortField[] {
 }
 
 export function parseSearchMode(value: string | null | undefined): SearchMode {
-  if (value === "transactions") return "transactions";
+  // The page calls this mode "Deals", so a person types that in an address.
+  if (value === "transactions" || value === "deals") return "transactions";
   if (value === "tax") return "tax";
   return "sections";
 }

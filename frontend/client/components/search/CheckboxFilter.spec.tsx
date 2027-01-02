@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CheckboxFilter } from "./CheckboxFilter";
+import { TextFilter } from "./TextFilter";
 
 const FIRMS = [
   "Cooley LLP", "Latham & Watkins LLP", "Wachtell, Lipton, Rosen & Katz", "White & Case LLP", "Wilson Sonsini Goodrich & Rosati",
@@ -42,6 +43,22 @@ it("announces the option that Enter selects, from the first letter on", async ()
   await waitFor(() => expect(announced()).toBeNull());
 });
 
+it("returns to the top of the list for each new text, and not for an arrow key", async () => {
+  const { input } = await openFilter();
+  const list = screen.getByRole("listbox");
+  const frames = () => act(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  for (const query of ["l", "la", "lat"]) {
+    list.scrollTop = 521;
+    fireEvent.change(input, { target: { value: query } });
+    await frames();
+    expect([query, list.scrollTop]).toEqual([query, 0]);
+  }
+  list.scrollTop = 521;
+  fireEvent.keyDown(input, { key: "ArrowDown" });
+  await frames();
+  expect(list.scrollTop).toBe(521);
+});
+
 it("finds a firm by the usual forms of its name", async () => {
   const firms = ["Latham & Watkins", "O’Melveny & Myers", "Paul, Weiss, Rifkind, Wharton & Garrison", "Gómez-Acebo & Pombo"];
   const { input } = await openFilter({ options: firms });
@@ -52,6 +69,21 @@ it("finds a firm by the usual forms of its name", async () => {
     fireEvent.change(input, { target: { value: query } });
     await waitFor(() => expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([firm]));
   }
+});
+
+it.each([
+  ["DLA Piper LLP (US)", "DLA Piper"],
+  ["Squire Patton Boggs (US) LLP", "Squire Patton Boggs"],
+  ["Wilson Sonsini Goodrich & Rosati, Professional Corporation", "Wilson Sonsini Goodrich & Rosati"],
+  ["Buchalter, A Professional Corporation", "Buchalter"],
+  ["Moore and Van Allen PLLC", "Moore & Van Allen"],
+  ["Carlton Fields, P.A.", "Carlton Fields, P.A."],
+])("finds %s", async (query, firm) => {
+  const { input } = await openFilter({
+    options: ["Buchalter", "Carlton Fields, P.A.", "DLA Piper", "Moore & Van Allen", "Squire Patton Boggs", "Wilson Sonsini Goodrich & Rosati"],
+  });
+  fireEvent.change(input, { target: { value: query } });
+  await waitFor(() => expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([firm]));
 });
 
 it("does not match the letters of an “and” that the list prints as “&”", async () => {
@@ -75,4 +107,10 @@ it("announces the first name that loads from the server", async () => {
   const { input } = await openFilter({ options: [], asyncSearch: { loadOptions: async (query) => [`${query} Corp`, "Other"] } });
   fireEvent.change(input, { target: { value: "Acme" } });
   await waitFor(() => expect(announced()).toBe("Acme Corp"));
+});
+
+it("uses the phone text size of the shared input in the ID filters, so iOS does not zoom in", () => {
+  render(<TextFilter label="Agreement ID" value="" onCommit={vi.fn()} />);
+  const { classList } = screen.getByRole("textbox", { name: "Agreement ID" });
+  expect([classList.contains("text-base"), classList.contains("text-sm")]).toEqual([true, false]);
 });

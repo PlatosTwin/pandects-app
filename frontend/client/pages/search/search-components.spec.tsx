@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link, MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("@/components/StarButton", () => ({ StarButton: () => <span data-testid="star" /> }));
 const submitFlag = vi.hoisted(() => vi.fn());
@@ -725,11 +725,15 @@ describe("TransactionResultsList (deals table)", () => {
 });
 
 describe("returning from an agreement", () => {
-  const search = "/search?mode=transactions";
+  // The page remembers the last trip between tests, so each test has its own search.
+  let search = "/search?mode=transactions&page=1";
+  beforeEach(() => { search = search.replace(/\d+$/, (page) => String(Number(page) + 1)); });
   function Results() {
     const point = useSearchReturn();
+    const navigate = useNavigate();
     return (
       <SearchReturn returnPoint={point}>
+        <button onClick={() => navigate(1)}>Browser forward</button>
         {createPortal(<Link to="/agreements/A">Saved passage</Link>, document.body)}
         <TransactionResultsList
           results={[deal({})]}
@@ -757,6 +761,28 @@ describe("returning from an agreement", () => {
       </>
     );
   }
+
+  it.each(["Browser back", "Back to Search"])("keeps the place after Back, Forward, and %s", async (action) => {
+    vi.stubGlobal("scrollTo", vi.fn());
+    vi.stubGlobal("scrollBy", vi.fn());
+    vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+    render(
+      <MemoryRouter initialEntries={[search]}>
+        <Routes>
+          <Route path="/search" element={<Results />} />
+          <Route path="/agreements/A" element={<Reader />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Show details for Target Co" }));
+    fireEvent.click(screen.getByRole("link", { name: "Open agreement" }));
+    fireEvent.click(screen.getByText("Browser back"));
+    await waitFor(() => expect(document.querySelector("[data-returned]")).toBeTruthy());
+    fireEvent.click(screen.getByText("Browser forward"));
+    fireEvent.click(screen.getByText(action));
+    await waitFor(() => expect(document.querySelector("[data-returned]")).toBeTruthy());
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Open agreement" }));
+  });
 
   it.each(["Browser back", "Back to Search", "New search", "Saved passage"])("handles %s", async (action) => {
     vi.stubGlobal("scrollTo", vi.fn());

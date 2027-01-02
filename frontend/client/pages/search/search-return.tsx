@@ -25,8 +25,10 @@ export function useSearchReturn() {
   });
 
   useEffect(() => {
+    // Keep a trip that brought the person back: Forward opens the agreement again.
+    if (point) return;
     lastVisit = null;
-    if (!point) window.scrollTo({ top: 0, left: 0 });
+    window.scrollTo({ top: 0, left: 0 });
   }, [point]);
 
   return entryKey === location.key ? point : null;

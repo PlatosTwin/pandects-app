@@ -34,7 +34,7 @@ export function besideSavedRow(favoriteId: string): HTMLElement | null {
   const at = rows.findIndex(isThis);
   if (at < 0) return null;
   const row = rows.slice(at).find((next) => !isThis(next)) ?? rows[at - 1];
-  return row?.querySelector<HTMLElement>('[aria-label="Remove favorite"], [aria-label="Remove"]')
+  return row?.querySelector<HTMLElement>("[data-remove-saved]")
     ?? document.querySelector("main");
 }
 

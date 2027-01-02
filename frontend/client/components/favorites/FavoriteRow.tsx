@@ -336,6 +336,7 @@ export function FavoriteRow({
               onTagDeleted={onTagDeleted}
               showSelectedTags={false}
               triggerLabel={visibleTags.size === 0 ? "Add tags" : "Edit tags"}
+              itemName={heading}
             />
             {[...visibleTags.values()].map((t) => (
               <TagPill
@@ -389,7 +390,7 @@ export function FavoriteRow({
                 type="button"
                 id={note.openerId}
                 onClick={() => note.edit(fav.note ?? "")}
-                aria-label="Edit note"
+                aria-label={`Edit note for ${heading}`}
                 className="absolute inset-0 w-full"
               />
             </div>
@@ -398,6 +399,7 @@ export function FavoriteRow({
               type="button"
               id={note.openerId}
               onClick={() => note.edit("")}
+              aria-label={`Add a note for ${heading}`}
               className="block min-h-11 text-left text-sm text-muted-foreground hover:text-foreground sm:min-h-0"
             >
               Add a note…
@@ -407,7 +409,7 @@ export function FavoriteRow({
         <div className="mt-3 flex shrink-0 gap-2 sm:absolute sm:right-4 sm:top-4 sm:mt-0">
           {href ? (
             <Button asChild variant="link" size="sm" className="gap-1.5 px-1">
-              <Link to={href} state={excerptState}>
+              <Link to={href} state={excerptState} aria-label={`Open ${heading}`}>
                 Open
                 <ArrowRight aria-hidden="true" />
               </Link>
@@ -416,7 +418,8 @@ export function FavoriteRow({
           <Button
             variant="ghost"
             size="icon"
-            aria-label="Remove favorite"
+            aria-label={`Remove favorite: ${heading}`}
+            data-remove-saved
             title="Remove favorite"
             onClick={() => setConfirming(true)}
             disabled={busy}
