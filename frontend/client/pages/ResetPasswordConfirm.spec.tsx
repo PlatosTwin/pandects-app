@@ -82,3 +82,12 @@ it("keeps the form when the reset itself fails", async () => {
   expect(screen.getByLabelText("New password")).toBeTruthy();
   expect(mocks.retrySession).not.toHaveBeenCalled();
 });
+
+it("names the length limit and never cuts a long password short", () => {
+  submitNewPassword();
+  const field = screen.getByLabelText<HTMLInputElement>("New password");
+  const help = document.getElementById(field.getAttribute("aria-describedby") ?? "");
+  expect(help?.textContent).toBe("Use 8 to 72 characters.");
+  // A field with a limit drops the end of a pasted password without a word.
+  expect(field.maxLength).toBe(-1);
+});

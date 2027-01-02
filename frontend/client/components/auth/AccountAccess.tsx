@@ -501,7 +501,7 @@ function AccessForm({ signup }: { signup: boolean }) {
                 </div>
                 {signup && (
                   <p id="signup-password-help" className="text-sm text-muted-foreground">
-                    Use 8 to 128 characters. Next, accept the terms and verify your email.
+                    Use 8 to 72 characters. Next, accept the terms and verify your email.
                   </p>
                 )}
                 {signup && <TurnstileWidget {...captcha.field} />}

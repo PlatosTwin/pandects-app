@@ -15,14 +15,16 @@ from typing import Any, cast
 from backend.core.deps import AuthDeps
 from backend.core.runtime_utils import STORABLE_TEXT_RE, utc_isoformat
 
-# Server-side password policy. Zitadel enforces its own complexity rules;
-# these bounds are defense-in-depth: a floor for new credentials and a cap
-# so arbitrarily long inputs can't inflate password-hashing cost.
+# Server-side password policy. Zitadel enforces its own complexity rules.
 PASSWORD_MIN_LENGTH = 8
-PASSWORD_MAX_LENGTH = 128
-PASSWORD_LENGTH_MESSAGE = (
-    f"Password must be between {PASSWORD_MIN_LENGTH} and {PASSWORD_MAX_LENGTH} characters."
+# The limit of bcrypt, which Zitadel hashes with, in bytes of UTF-8.
+NEW_PASSWORD_MAX_BYTES = 72
+NEW_PASSWORD_MESSAGE = (
+    f"Password must have {PASSWORD_MIN_LENGTH} to {NEW_PASSWORD_MAX_BYTES} characters. "
+    "Accented letters and emoji count as more than one."
 )
+# For sign-in only, so a long input cannot inflate the cost of a local hash check.
+PASSWORD_MAX_LENGTH = 128
 PASSWORD_MAX_LENGTH_MESSAGE = f"Password must be at most {PASSWORD_MAX_LENGTH} characters."
 
 _API_KEY_NAME_MAX_LENGTH = 120
@@ -45,6 +47,14 @@ FLAG_ISSUE_TYPES = frozenset(
     }
 )
 FLAG_SOURCES = ("search_result", "agreement_view")
+
+
+def fits_password_hash(password: str) -> bool:
+    return len(password.encode("utf-8", "surrogatepass")) <= NEW_PASSWORD_MAX_BYTES
+
+
+def is_new_password_length_ok(password: str) -> bool:
+    return len(password) >= PASSWORD_MIN_LENGTH and fits_password_hash(password)
 
 
 class AccountInputError(Exception):
@@ -231,13 +241,16 @@ __all__ = [
     "AccountInputError",
     "FLAG_ISSUE_TYPES",
     "FlagReport",
-    "PASSWORD_LENGTH_MESSAGE",
+    "NEW_PASSWORD_MAX_BYTES",
+    "NEW_PASSWORD_MESSAGE",
     "PASSWORD_MAX_LENGTH",
     "PASSWORD_MAX_LENGTH_MESSAGE",
     "PASSWORD_MIN_LENGTH",
     "USAGE_PERIOD_CUTOFF_DAYS",
     "api_key_summary",
     "created_api_key_payload",
+    "fits_password_hash",
+    "is_new_password_length_ok",
     "list_api_keys",
     "normalize_api_key_name",
     "parse_flag_report",

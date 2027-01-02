@@ -21,7 +21,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash
 
-from backend.auth import identity_links
+from backend.auth import account, identity_links
 from backend.auth.email_runtime import is_deleted_account_email
 from backend.auth.mcp_runtime import ExternalIdentity, mcp_oidc_issuer
 from backend.auth.provider_calls import ProviderBusy
@@ -282,9 +282,11 @@ class WebsiteAuthService:
             return self.zitadel_api.build_external_identity(
                 subject=existing_link.subject, email=user.email
             )
+        # The provider refuses an old password that is too long for it. The person
+        # then keeps signing in with the local one.
         return self.zitadel_api.create_human_user(
             email=user.email,
-            password=password,
+            password=password if account.fits_password_hash(password) else _unknown_password(),
             email_is_verified=True,
         )
 

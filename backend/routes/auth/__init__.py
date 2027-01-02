@@ -65,13 +65,8 @@ from backend.core.runtime_utils import constant_time_equal, utc_isoformat, utc_n
 # Re-export: tests clear the Zitadel API token cache through this module.
 _ZITADEL_API_TOKEN_CACHE = _TOKEN_CACHE
 
-# Password policy lives in backend.auth.account; local aliases keep call sites short.
 # Nobody needs an email for each of many keys, and an intruder's first one sends one.
 _API_KEY_NOTICES_PER_DAY = 5
-_PASSWORD_MIN_LENGTH = account.PASSWORD_MIN_LENGTH
-_PASSWORD_MAX_LENGTH = account.PASSWORD_MAX_LENGTH
-_PASSWORD_LENGTH_MESSAGE = account.PASSWORD_LENGTH_MESSAGE
-_PASSWORD_MAX_LENGTH_MESSAGE = account.PASSWORD_MAX_LENGTH_MESSAGE
 
 # Ids from anonymous request bodies go into Zitadel API paths that the server
 # calls with its own service token, so they must stay one plain path segment.
@@ -698,8 +693,8 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         # Cap only (no minimum): legacy accounts may have short passwords,
         # but unbounded input would still hit local hash verification in the
         # migration path.
-        if len(password) > _PASSWORD_MAX_LENGTH:
-            abort(400, description=_PASSWORD_MAX_LENGTH_MESSAGE)
+        if len(password) > account.PASSWORD_MAX_LENGTH:
+            abort(400, description=account.PASSWORD_MAX_LENGTH_MESSAGE)
         email = deps._normalize_email(email_raw)
         if not deps._is_email_like(email):
             abort(400, description="Enter a valid email address.")
@@ -730,8 +725,8 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             abort(400, description="Email is required.")
         if not isinstance(password, str) or not password:
             abort(400, description="Password is required.")
-        if not _PASSWORD_MIN_LENGTH <= len(password) <= _PASSWORD_MAX_LENGTH:
-            abort(400, description=_PASSWORD_LENGTH_MESSAGE)
+        if not account.is_new_password_length_ok(password):
+            abort(400, description=account.NEW_PASSWORD_MESSAGE)
         if first_name is not None and not isinstance(first_name, str):
             abort(400, description="First name must be a string.")
         if last_name is not None and not isinstance(last_name, str):
@@ -772,9 +767,9 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             abort(400, description="Verification code is required.")
         if password is not None and (
             not isinstance(password, str)
-            or not _PASSWORD_MIN_LENGTH <= len(password) <= _PASSWORD_MAX_LENGTH
+            or not account.is_new_password_length_ok(password)
         ):
-            abort(400, description=_PASSWORD_LENGTH_MESSAGE)
+            abort(400, description=account.NEW_PASSWORD_MESSAGE)
         if password is not None:
             refuse_leaked_password(password)
 
@@ -913,8 +908,8 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             abort(400, description="Reset code is required.")
         if not isinstance(password, str) or not password:
             abort(400, description="New password is required.")
-        if not _PASSWORD_MIN_LENGTH <= len(password) <= _PASSWORD_MAX_LENGTH:
-            abort(400, description=_PASSWORD_LENGTH_MESSAGE)
+        if not account.is_new_password_length_ok(password):
+            abort(400, description=account.NEW_PASSWORD_MESSAGE)
         sign_out_only = data.get("sign_out_only") is True
         if not sign_out_only:
             refuse_leaked_password(password)

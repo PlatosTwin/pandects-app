@@ -7,6 +7,7 @@ It answers the provider calls the website makes, with ZITADEL's rules:
 - an emailed code works once, and a new code replaces the one before it;
 - a password check fails for a wrong password, and passes whether or not the
   email is verified;
+- a password is hashed with bcrypt, which takes at most 72 bytes;
 - a hosted sign-in session lasts until the user is deleted. ZITADEL may end it
   sooner, for example on a password change. The tests do not rely on that.
 """
@@ -20,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import cast
 from urllib.parse import parse_qs, urlparse
 
-from werkzeug.exceptions import BadRequest, Conflict, HTTPException, NotFound
+from werkzeug.exceptions import BadRequest, Conflict, HTTPException, InternalServerError, NotFound
 
 from backend.auth.mcp_runtime import ExternalIdentity
 from backend.core.errors import REMOTE_ERROR_ID_ATTR
@@ -272,6 +273,8 @@ class FakeZitadel:
         self.outbox.append(SentEmail(kind=kind, to=user.email, user_id=user.id, code=code))
 
     def _check_policy(self, password: str) -> None:
+        if len(password.encode()) > 72:
+            raise InternalServerError(description="An internal error occurred")
         if not any(ch.isdigit() for ch in password):
             raise _provider_error(BadRequest(description="Password must contain a number"), "DOMAIN-ZBv4H")
 

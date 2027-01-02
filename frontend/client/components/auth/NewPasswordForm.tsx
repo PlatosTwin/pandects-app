@@ -40,7 +40,6 @@ export function NewPasswordForm({
           type="password"
           autoComplete="new-password"
           minLength={8}
-          maxLength={128}
           aria-describedby={`${id}-help`}
           value={password}
           onChange={(event) => setPassword(event.target.value)}
@@ -49,7 +48,7 @@ export function NewPasswordForm({
           className="h-11 bg-card"
         />
         <p id={`${id}-help`} className="text-sm text-muted-foreground">
-          Use 8 to 128 characters.
+          Use 8 to 72 characters.
         </p>
       </div>
       <div className="grid gap-2">
