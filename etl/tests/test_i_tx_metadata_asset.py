@@ -21,6 +21,7 @@ from etl.defs.i_tx_metadata_asset import (
     _build_offline_counsel_lines,
     _build_offline_metadata_lines,
     _create_offline_batch,
+    _resume_and_apply_offline_batch,
     _run_offline_mode,
     _run_web_search_mode,
     _select_recent_pending_agreement_uuids_for_web_search,
@@ -530,6 +531,58 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         self.assertEqual(refreshed_uuids, ["agreement-1"])
         self.assertEqual(processed_uuids, ["agreement-1"])
         refresh.assert_called_once_with(conn, "pdx", ["agreement-1"])
+
+    def test_an_ended_offline_batch_applies_its_finished_answers_and_is_closed(self) -> None:
+        answer = {
+            "custom_id": "agreement-1",
+            "response": {
+                "status_code": 200,
+                "body": {
+                    "output": [
+                        {
+                            "type": "message",
+                            "content": [{"text": '{"target":"Target A","acquirer":"Acquirer A","deal_type":"merger"}'}],
+                        }
+                    ]
+                },
+            },
+        }
+        for status, output_file_id, processed in (
+            ("expired", "file-1", ["agreement-1"]),
+            ("cancelled", "file-1", ["agreement-1"]),
+            ("failed", None, []),
+        ):
+            with self.subTest(status=status):
+                conn = _FakeOfflineConn(rowcount=1)
+                batch = SimpleNamespace(id="batch-1", status=status, output_file_id=output_file_id)
+                with (
+                    patch("etl.defs.i_tx_metadata_asset.poll_batch_until_terminal", return_value=batch),
+                    patch("etl.defs.i_tx_metadata_asset.refresh_latest_sections_search"),
+                ):
+                    result = _resume_and_apply_offline_batch(
+                        context=cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_fake_log()))),
+                        engine=FakeEngine(conn),
+                        client=cast(OpenAI, cast(object, _offline_client(json.dumps(answer)))),
+                        schema="pdx",
+                        agreements_table="pdx.agreements",
+                        batch_kind="metadata",
+                        batch_row={
+                            "batch_id": "batch-1",
+                            "completion_window": "24h",
+                            "request_total": 2,
+                            "batch_key": "key-1",
+                        },
+                        update_sql=None,
+                        parse_response_text=None,
+                        build_update_params=None,
+                        log_prefix="test",
+                    )
+
+                self.assertEqual(result["status"], status)
+                self.assertEqual(result["updated"], len(processed))
+                self.assertEqual(result["processed_uuids"], processed)
+                closes = [sql for sql in conn.executed_sql if "SET applied = 1" in sql]
+                self.assertEqual(len(closes), 1)
 
     def test_tx_metadata_asset_fails_fast_when_queue_run_mode_is_not_single_batch(self) -> None:
         context = SimpleNamespace(log=_fake_log())

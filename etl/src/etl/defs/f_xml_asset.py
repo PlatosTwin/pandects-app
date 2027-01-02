@@ -233,7 +233,6 @@ def _resume_xml_verify_batch(
     client: "OpenAI",
     *,
     schema: str,
-    xml_table: str,
     batch_scope: str,
     batch_row: dict[str, Any],
     agreement_uuids: list[str],
@@ -266,37 +265,15 @@ def _resume_xml_verify_batch(
             batch_key=str(batch_key) if batch_key is not None else None,
         )
 
-    if batch.status != "completed":
-        context.log.warning(
-            "%s: resumed batch %s ended with status=%s; no status updates applied.",
-            log_prefix,
-            batch.id,
-            batch.status,
-        )
-        with engine.begin() as conn:
-            _mark_xml_verify_batch_pulled(conn, schema, str(batch.id))
-        return agreement_uuids
-
-    updated, parse_errors = _apply_xml_verify_batch_output(
-        context=context,
-        engine=engine,
-        client=client,
-        xml_table=xml_table,
-        xml_status_reasons_table=f"{schema}.xml_status_reasons",
+    _apply_and_close_xml_verify_batch(
+        context,
+        engine,
+        client,
+        schema=schema,
         batch=batch,
         log_prefix=log_prefix,
+        hard_invalid_updated=hard_invalid_updated,
     )
-    with engine.begin() as conn:
-        _mark_xml_verify_batch_pulled(conn, schema, str(batch.id))
-    context.log.info(
-        "%s: resumed batch %s completed; updated=%s, parse_errors=%s, hard_invalid_updated=%s",
-        log_prefix,
-        batch.id,
-        updated,
-        parse_errors,
-        hard_invalid_updated,
-    )
-
     return agreement_uuids
 
 
@@ -640,6 +617,46 @@ def _apply_xml_verify_batch_output(
         parse_errors,
     )
     return updated, parse_errors
+
+
+def _apply_and_close_xml_verify_batch(
+    context: AssetExecutionContext,
+    engine: Any,
+    client: "OpenAI",
+    *,
+    schema: str,
+    batch: Any,
+    log_prefix: str,
+    hard_invalid_updated: int,
+) -> None:
+    """Apply the finished answers of an ended batch, then mark it pulled."""
+    if batch.status != "completed":
+        context.log.warning(
+            "%s: batch %s ended with status=%s; applying only its finished results.",
+            log_prefix,
+            batch.id,
+            batch.status,
+        )
+    updated, parse_errors = _apply_xml_verify_batch_output(
+        context=context,
+        engine=engine,
+        client=client,
+        xml_table=f"{schema}.xml",
+        xml_status_reasons_table=f"{schema}.xml_status_reasons",
+        batch=batch,
+        log_prefix=log_prefix,
+    )
+    with engine.begin() as conn:
+        _mark_xml_verify_batch_pulled(conn, schema, str(batch.id))
+    context.log.info(
+        "%s: applied batch %s with status=%s; updated=%s, parse_errors=%s, hard_invalid_updated=%s",
+        log_prefix,
+        batch.id,
+        batch.status,
+        updated,
+        parse_errors,
+        hard_invalid_updated,
+    )
 
 
 def _run_xml_build_for_agreements(
@@ -1185,7 +1202,6 @@ def _verify_xml_rows(
                 engine,
                 client,
                 schema=schema,
-                xml_table=xml_table,
                 batch_scope=batch_scope,
                 batch_row=existing_batch,
                 agreement_uuids=selected_for_verify,
@@ -1224,37 +1240,16 @@ def _verify_xml_rows(
             batch_key=verify_batch_key,
         )
 
-    if final_batch.status != "completed":
-        context.log.warning(
-            "%s: batch %s ended with status=%s; no status updates applied.",
-            log_prefix,
-            final_batch.id,
-            final_batch.status,
-        )
-        with engine.begin() as conn:
-            _mark_xml_verify_batch_pulled(conn, schema, final_batch.id)
-        return selected_for_verify, False
-
-    updated, parse_errors = _apply_xml_verify_batch_output(
-        context=context,
-        engine=engine,
-        client=client,
-        xml_table=xml_table,
-        xml_status_reasons_table=xml_status_reasons_table,
+    _apply_and_close_xml_verify_batch(
+        context,
+        engine,
+        client,
+        schema=schema,
         batch=final_batch,
         log_prefix=log_prefix,
+        hard_invalid_updated=hard_invalid_updated,
     )
-    with engine.begin() as conn:
-        _mark_xml_verify_batch_pulled(conn, schema, final_batch.id)
-    context.log.info(
-        "%s: batch %s completed; updated=%s, parse_errors=%s, hard_invalid_updated=%s",
-        log_prefix,
-        final_batch.id,
-        updated,
-        parse_errors,
-        hard_invalid_updated,
-    )
-    return selected_for_verify, True
+    return selected_for_verify, final_batch.status == "completed"
 
 
 def _run_xml_verify(
@@ -1315,7 +1310,6 @@ def _run_xml_verify(
                         engine,
                         stranded_client,
                         schema=schema,
-                        xml_table=xml_table,
                         batch_scope=batch_scope,
                         batch_row=stranded_batch,
                         agreement_uuids=stranded_agreement_uuids,
