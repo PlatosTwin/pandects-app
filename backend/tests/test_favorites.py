@@ -66,7 +66,6 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
                     user,
                     AccessContext(tier=tier, user_id=user.id),
                 ),
-                _auth_is_mocked=lambda: False,
             ),
         )
         return test_app.test_client()

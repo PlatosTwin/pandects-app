@@ -61,9 +61,7 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
     favorites_blp = Blueprint("favorites", __name__, url_prefix="/v1/me")
 
     def _favorites_user() -> UserLikeProtocol:
-        """Gate every favorites route: real auth DB, verified user, session (not API key)."""
-        if deps._auth_is_mocked():
-            abort(503, description="Favorites are unavailable in mock auth mode.")
+        """Gate every favorites route: auth DB, verified user, session (not API key)."""
         deps._require_auth_db()
         user, ctx = deps._require_verified_user()
         if ctx.tier != "user":

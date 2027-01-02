@@ -32,7 +32,6 @@ The backend loads `backend/.env` when it starts.
 | `CORS_ORIGINS` | Comma-separated extra CORS origins. `*` is rejected. The production origins stay allowed. Local origins are allowed by default, except on Fly. | built-in list | no | public |
 | `MAX_CONTENT_LENGTH_BYTES` | Largest request body. | `1048576` (1 MiB) | no | public |
 | `FLASK_DEBUG` | `1`, `true` or `yes` runs `python -m backend.app` in debug mode. | off | no | public |
-| `AUTH_MODE` | `mock` uses the mock auth store, only when the app runs in debug mode. | unset | no | public |
 | `AUTH_SESSION_TRANSPORT` | `cookie` or `bearer`. `bearer` is the simple choice for local work. | `cookie` | no | public |
 | `SESSION_COOKIE_SAMESITE` | `lax`, `strict` or `none`. `none` needs `SESSION_COOKIE_SECURE=1`. | `lax` | no | public |
 | `SESSION_COOKIE_SECURE` | `1` or `0` forces the `Secure` cookie flag. | on only on Fly | no | public |

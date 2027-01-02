@@ -251,7 +251,6 @@ class AuthDeps:
     _account_code_attempt: Callable[[str], AbstractContextManager[None]]
     _count_verification_mail_request: Callable[[str], None]
     _count_password_reset_request: Callable[[str], None]
-    _auth_is_mocked: Callable[[], bool]
     _auth_session_transport: Callable[[], str]
     _authenticate_external_identity: AuthenticateExternalIdentityProtocol
     _clear_auth_cookies: Callable[[WerkzeugResponse], None]
@@ -265,7 +264,6 @@ class AuthDeps:
     _is_email_like: Callable[[str], bool]
     _issue_session_token: Callable[[str], str]
     _load_json: Callable[[Schema], dict[str, object]]
-    _mock_auth: Any
     _normalize_email: Callable[[str], str]
     _record_signon_event: RecordSignonEventProtocol
     _request_ip_address: Callable[[], str | None]

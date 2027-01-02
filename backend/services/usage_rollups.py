@@ -7,7 +7,6 @@ import os
 import time
 from dataclasses import dataclass
 from threading import Event, Lock, Thread
-from collections.abc import Callable
 from typing import Any, cast
 
 from flask import Flask, Response, current_app, request, g
@@ -394,15 +393,12 @@ def record_web_session_usage(
     *,
     ctx: AccessContextLike,
     response: Response,
-    auth_is_mocked: Callable[[], bool],
 ) -> None:
     """Roll a session-authenticated (browser) API request into
     web_usage_hourly. Mirrors build_usage_event's route filters. Never
     raises."""
     user_id = getattr(ctx, "user_id", None)
     if ctx.tier != "user" or not isinstance(user_id, str) or not user_id:
-        return
-    if auth_is_mocked():
         return
     path = request.path
     if not path.startswith("/v1/"):

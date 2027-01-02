@@ -166,8 +166,6 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
     def auth_list_external_subjects():
         deps._require_auth_db()
         user, _ctx = deps._require_verified_user()
-        if deps._auth_is_mocked():
-            abort(501, description="External identity linking is unavailable in mocked auth mode.")
         try:
             links = (
                 deps.AuthExternalSubject.query.filter_by(user_id=user.id)
@@ -195,8 +193,6 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         request_started_at = utc_now()
         deps._require_auth_db()
         user, _ctx = deps._require_verified_user()
-        if deps._auth_is_mocked():
-            abort(501, description="External identity linking is unavailable in mocked auth mode.")
         data = deps._load_json(deps.AuthExternalSubjectLinkSchema())
         access_token = data.get("access_token")
         provider = data.get("provider")
@@ -243,8 +239,6 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
     def auth_unlink_external_subject(link_id: int):
         deps._require_auth_db()
         user, _ctx = deps._require_verified_user()
-        if deps._auth_is_mocked():
-            abort(501, description="External identity linking is unavailable in mocked auth mode.")
         try:
             link = deps.AuthExternalSubject.query.filter_by(id=link_id, user_id=user.id).first()
             if link is None:
@@ -264,8 +258,6 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
     def auth_zitadel_link_start():
         deps._require_auth_db()
         user, _ctx = deps._require_verified_user()
-        if deps._auth_is_mocked():
-            abort(501, description="External identity linking is unavailable in mocked auth mode.")
         _ = user
 
         next_path = deps._safe_next_path(request.args.get("next")) or "/account"
@@ -281,8 +273,6 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         request_started_at = utc_now()
         deps._require_auth_db()
         user, _ctx = deps._require_verified_user()
-        if deps._auth_is_mocked():
-            abort(501, description="External identity linking is unavailable in mocked auth mode.")
 
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
@@ -364,8 +354,6 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
     @auth_blp.route("/zitadel/start", methods=["GET"])
     def auth_zitadel_start():
         deps._require_auth_db()
-        if deps._auth_is_mocked():
-            abort(501, description="ZITADEL auth is unavailable in mocked auth mode.")
 
         next_path = deps._safe_next_path(request.args.get("next")) or "/account"
         provider = request.args.get("provider", "email")
@@ -397,8 +385,6 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
     def auth_mcp_token_start():
         deps._require_auth_db()
         user, _ctx = deps._require_verified_user()
-        if deps._auth_is_mocked():
-            abort(501, description="ZITADEL auth is unavailable in mocked auth mode.")
         _ = user
 
         next_path = deps._safe_next_path(request.args.get("next")) or "/account"
@@ -413,8 +399,6 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
     @auth_blp.route("/zitadel/google/start", methods=["GET"])
     def auth_zitadel_google_start():
         deps._require_auth_db()
-        if deps._auth_is_mocked():
-            abort(501, description="ZITADEL auth is unavailable in mocked auth mode.")
 
         next_path = deps._safe_next_path(request.args.get("next")) or "/account"
         # ZITADEL keeps the query of this URL and adds the intent to it. Without
@@ -457,8 +441,6 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
     def auth_zitadel_complete():
         request_started_at = utc_now()
         deps._require_auth_db()
-        if deps._auth_is_mocked():
-            abort(501, description="ZITADEL auth is unavailable in mocked auth mode.")
 
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
@@ -583,8 +565,6 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
     @auth_blp.route("/zitadel/finalize", methods=["POST"])
     def auth_zitadel_finalize():
         deps._require_auth_db()
-        if deps._auth_is_mocked():
-            abort(501, description="ZITADEL auth is unavailable in mocked auth mode.")
 
         pending = _load_zitadel_pending_cookie()
         if not pending:
@@ -660,8 +640,6 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
     @auth_blp.route("/login/password", methods=["POST"])
     def auth_password_login():
         deps._require_auth_db()
-        if deps._auth_is_mocked():
-            abort(501, description="Password auth is unavailable in mocked auth mode.")
 
         data = deps._load_json(deps.AuthPasswordLoginSchema())
         email_raw = data.get("email")
@@ -686,8 +664,6 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
     @auth_blp.route("/signup/password", methods=["POST"])
     def auth_password_signup():
         deps._require_auth_db()
-        if deps._auth_is_mocked():
-            abort(501, description="Signup is unavailable in mocked auth mode.")
 
         data = deps._load_json(deps.AuthPasswordSignupSchema())
         # Fail-closed on production deployments where Turnstile keys are
@@ -730,8 +706,6 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
     @auth_blp.route("/email/verify/confirm", methods=["POST"])
     def auth_email_verify_confirm():
         deps._require_auth_db()
-        if deps._auth_is_mocked():
-            abort(501, description="Email verification is unavailable in mocked auth mode.")
 
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
@@ -762,8 +736,6 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
     @auth_blp.route("/email/verify/resend", methods=["POST"])
     def auth_email_verify_resend():
         deps._require_auth_db()
-        if deps._auth_is_mocked():
-            abort(501, description="Email verification is unavailable in mocked auth mode.")
 
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
@@ -816,8 +788,6 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
     @auth_blp.route("/password-reset/request", methods=["POST"])
     def auth_password_reset_request():
         deps._require_auth_db()
-        if deps._auth_is_mocked():
-            abort(501, description="Password reset is unavailable in mocked auth mode.")
 
         data = deps._load_json(deps.AuthPasswordResetRequestSchema())
         deps._require_turnstile_configured()
@@ -871,8 +841,6 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
     @auth_blp.route("/password-reset/confirm", methods=["POST"])
     def auth_password_reset_confirm():
         deps._require_auth_db()
-        if deps._auth_is_mocked():
-            abort(501, description="Password reset is unavailable in mocked auth mode.")
 
         data = deps._load_json(deps.AuthPasswordResetConfirmSchema())
         user_id = data.get("user_id")
@@ -911,8 +879,6 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
 
     @auth_blp.route("/health", methods=["GET"])
     def auth_health():
-        if deps._auth_is_mocked():
-            return no_store(deps._status_response("ok"))
         if not deps._auth_db_is_configured():
             abort(
                 503,
@@ -950,9 +916,6 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             name = account.normalize_api_key_name(data.get("name"))
         except AccountInputError as exc:
             abort(400, description=exc.message)
-        if deps._auth_is_mocked():
-            key, plaintext = deps._mock_auth.create_api_key(user_id=user.id, name=name)
-            return no_store_json(account.created_api_key_payload(key, plaintext))
         try:
             made_today = check_api_key_limits(user.id)
             key, plaintext = deps._create_api_key(user_id=user.id, name=name)
@@ -1029,9 +992,6 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         if confirm != "Delete":
             abort(400, description='Type "Delete" to confirm.')
 
-        if deps._auth_is_mocked():
-            abort(501, description="Account deletion is unavailable in mock auth mode.")
-
         website_auth.delete_account(user=user)
 
         resp = no_store(deps._status_response("deleted"))
@@ -1066,8 +1026,6 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
     def auth_logout_everywhere():
         deps._require_auth_db()
         user, _ctx = deps._require_verified_user()
-        if deps._auth_is_mocked():
-            abort(501, description="Signing out everywhere is unavailable in mock auth mode.")
 
         website_auth.sign_out_everywhere(user=user)
 

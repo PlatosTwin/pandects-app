@@ -102,8 +102,6 @@ def normalize_api_key_name(name: object) -> str | None:
 
 def list_api_keys(deps: AuthDeps, *, user_id: str) -> list[dict[str, object]]:
     """The user's keys, newest first; tombstoned keys are hidden."""
-    if deps._auth_is_mocked():
-        return [api_key_summary(k) for k in deps._mock_auth.list_api_keys(user_id=user_id)]
     keys = cast(
         list[Any],
         deps.ApiKey.query.filter_by(user_id=user_id, deleted_at=None)
@@ -115,8 +113,6 @@ def list_api_keys(deps: AuthDeps, *, user_id: str) -> list[dict[str, object]]:
 
 def revoke_api_key(deps: AuthDeps, *, user_id: str, key_id: str) -> bool:
     """Revoke one of the user's keys; False when it does not exist."""
-    if deps._auth_is_mocked():
-        return bool(deps._mock_auth.revoke_api_key(user_id=user_id, key_id=key_id))
     key = deps.ApiKey.query.filter_by(id=key_id, user_id=user_id).first()
     if key is None:
         return False
@@ -127,8 +123,6 @@ def revoke_api_key(deps: AuthDeps, *, user_id: str, key_id: str) -> bool:
 
 
 def permanently_delete_api_key(deps: AuthDeps, *, user_id: str, key_id: str) -> bool:
-    if deps._auth_is_mocked():
-        return bool(deps._mock_auth.permanently_delete_api_key(user_id=user_id, key_id=key_id))
     return deps._permanently_delete_api_key(user_id=user_id, key_id=key_id)
 
 
@@ -142,18 +136,6 @@ def usage_by_day(
     api_key_id: str | None,
 ) -> dict[str, object] | None:
     """API request counts per day for the user's keys; None if ``api_key_id`` is not theirs."""
-    if deps._auth_is_mocked():
-        if api_key_id is not None:
-            key_ids = {k.id for k in deps._mock_auth.list_api_keys(user_id=user_id)}
-            if api_key_id not in key_ids:
-                return None
-        by_day_list, total_count = deps._mock_auth.usage_for_user(
-            user_id=user_id,
-            period=period,
-            api_key_id=api_key_id,
-        )
-        return {"by_day": by_day_list, "total": total_count}
-
     if api_key_id is not None:
         key = deps.ApiKey.query.filter_by(user_id=user_id, id=api_key_id, deleted_at=None).first()
         if key is None:

@@ -18,11 +18,9 @@ from datetime import timedelta
 from threading import Lock
 from typing import cast
 
-from flask import g
 from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from backend.auth.session_runtime import auth_is_mocked
 from backend.core.runtime_utils import utc_now
 from backend.extensions import db
 from backend.models import ApiKey
@@ -81,26 +79,7 @@ def should_touch_api_key_last_used(key_id: str) -> bool:
         return True
 
 
-def touch_api_key_last_used_if_needed() -> None:
-    """after_request: persist ``last_used_at`` for a mock-auth key seen on this request."""
-    candidate_id = cast(object, getattr(g, "api_key_last_used_candidate_id", None))
-    if not isinstance(candidate_id, str) or not candidate_id:
-        return
-    if not should_touch_api_key_last_used(candidate_id):
-        return
-    try:
-        _ = ApiKey.query.filter_by(id=candidate_id, revoked_at=None).update(
-            {"last_used_at": utc_now()},
-            synchronize_session=False,
-        )
-        db.session.commit()
-    except SQLAlchemyError:
-        db.session.rollback()
-
-
 def lookup_api_key(raw_key: str) -> ApiKey | None:
-    if auth_is_mocked():
-        return None
     raw_key = raw_key.strip()
     if not raw_key.startswith(API_KEY_PREFIX) or len(raw_key) > _KEY_MAX_LENGTH:
         return None
@@ -193,5 +172,4 @@ __all__ = [
     "lookup_api_key",
     "permanently_delete_api_key",
     "should_touch_api_key_last_used",
-    "touch_api_key_last_used_if_needed",
 ]

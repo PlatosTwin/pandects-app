@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.sql.elements import ColumnElement
 
-from backend.auth.session_runtime import auth_is_mocked, request_ip_address, request_user_agent
+from backend.auth.session_runtime import request_ip_address, request_user_agent
 from backend.core.errors import json_error as _json_error
 from backend.core.runtime_utils import utc_datetime_from_ms as _utc_datetime_from_ms
 from backend.core.runtime_utils import utc_now as _utc_now
@@ -174,8 +174,6 @@ def forget_legal_acceptances(*, user_id: str) -> None:
 
 
 def record_signon_event(*, user_id: str, provider: str, action: str) -> None:
-    if auth_is_mocked():
-        return
     ip_address = request_ip_address()
     user_agent = request_user_agent()
     event = AuthSignonEvent()

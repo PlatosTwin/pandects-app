@@ -12,7 +12,6 @@ from backend.services.usage_events import (
     _utc_now_naive,
     UsageEvent,
     AccessContextLike,
-    MockAuthUsageLike,
     build_usage_event,
     _persist_usage_event,
 )
@@ -46,7 +45,6 @@ __all__ = [
     "UsageEvent",
     "UsageHourlyAggregate",
     "AccessContextLike",
-    "MockAuthUsageLike",
     "FlushSnapshot",
     "UsageBuffer",
     "build_usage_event",

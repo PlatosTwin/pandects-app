@@ -22,7 +22,6 @@ from backend.services.usage_events import (
     _utc_now_naive,
     UsageEvent,
     AccessContextLike,
-    MockAuthUsageLike,
     build_usage_event,
     _persist_usage_event,
 )
@@ -357,8 +356,6 @@ def record_api_key_usage(
     ApiUsageHourly: Any,
     ApiUsageDailyIp: Any,
     ApiRequestEvent: Any,
-    auth_is_mocked: Callable[[], bool],
-    mock_auth: MockAuthUsageLike,
     request_ip_address: Callable[[], str | None],
     request_user_agent: Callable[[], str | None],
     sample_rate_2xx: float,
@@ -366,11 +363,6 @@ def record_api_key_usage(
     latency_bucket_bounds: tuple[int, ...],
     usage_buffer: UsageBuffer | None = None,
 ) -> Response:
-    if auth_is_mocked():
-        if ctx.api_key_id is not None:
-            mock_auth.record_usage(api_key_id=ctx.api_key_id)
-        return response
-
     event = build_usage_event(
         ctx=ctx,
         response=response,
