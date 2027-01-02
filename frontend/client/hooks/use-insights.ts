@@ -16,7 +16,7 @@ import { trackEvent } from "@/lib/analytics";
 import { apiGet, errorMessage, isApiError } from "@/lib/api/client";
 import { parseDumpTimestamp } from "@/lib/dump-timestamp";
 import { logger } from "@/lib/logger";
-import { publishedDumps } from "@/lib/published-release";
+import { published, publishedDumps } from "@/lib/published-release";
 import { IS_SERVER_RENDER } from "@/lib/query-client";
 import { keys } from "@/lib/query-keys";
 
@@ -128,8 +128,14 @@ export function useAgreementTrends() {
   };
 }
 
+/** With a built-in snapshot, the answer lists only the releases that are newer. */
 export function useChangelog() {
-  return useAggregateQuery<ChangelogResponse>(keys.changelog, "v1/changelog", ["releases"]);
+  const since = published?.releases[0].version;
+  return useAggregateQuery<ChangelogResponse>(
+    since ? [...keys.changelog, since] : keys.changelog,
+    since ? `v1/changelog?since=${since}` : "v1/changelog",
+    ["releases"],
+  );
 }
 
 export interface DumpsData {
