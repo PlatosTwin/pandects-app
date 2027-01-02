@@ -369,7 +369,7 @@ function showBothEditors(editNote = true) {
   );
   const view = render(tree());
   if (editNote) {
-    fireEvent.click(screen.getByLabelText("Edit note"));
+    fireEvent.click(screen.getByLabelText(/^Edit note/));
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Original draft" } });
   }
   return () => view.rerender(tree());
@@ -461,7 +461,7 @@ it("discards a Favorites draft that the star editor shows on Cancel, and retires
   fireEvent.click(screen.getByText("Favorites"));
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.getByText(existing.note!)).toBeTruthy();
-  fireEvent.click(screen.getByLabelText("Edit note"));
+  fireEvent.click(screen.getByLabelText(/^Edit note/));
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "Original draft" } });
   fireEvent.click(screen.getByText("Reader"));
   editStar();
