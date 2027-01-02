@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 from hashlib import sha256
 from typing import Any, cast
 
-from flask import Response, abort, after_this_request, current_app, jsonify, make_response
+from flask import Response, abort, after_this_request, current_app
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash
@@ -64,17 +64,13 @@ from backend.routes.auth.zitadel_config import (
 from backend.core.deps import AuthDeps
 from backend.core.errors import json_error
 from backend.core.rate_limit import CODE_FAILURE_STATUSES
+from backend.core.responses import no_store, no_store_json
 from backend.core.runtime_utils import utc_now
 from backend.models.auth import AuthSignonEvent
 
 
-def no_store(resp: Response) -> Response:
-    resp.headers["Cache-Control"] = "no-store"
-    return resp
-
-
 def website_auth_error_response(message: str, *, code: int = 400) -> Response:
-    return no_store(make_response(jsonify({"message": message, "error": "auth_failed"}), code))
+    return no_store_json({"message": message, "error": "auth_failed"}, status=code)
 
 
 def terms_prompt_expired_response() -> Response:
@@ -159,9 +155,7 @@ def _user_payload(user: Any) -> dict[str, object]:
 
 def _password_required_response(*, next_path: str) -> Response:
     """Ask for a new password before the emailed code is used up. Says nothing about the account."""
-    return no_store(
-        make_response(jsonify({"status": "password_required", "next_path": next_path}))
-    )
+    return no_store_json({"status": "password_required", "next_path": next_path})
 
 
 def _signup_user_payload(email: str) -> dict[str, object]:
@@ -176,16 +170,12 @@ def _signup_response(*, email: str, next_path: str, subject: str | None) -> Resp
     and not the account. ``subject`` is the provider user that this sign-up
     created, if any.
     """
-    resp = no_store(
-        make_response(
-            jsonify(
-                {
-                    "status": "legal_required",
-                    "next_path": next_path,
-                    "user": _signup_user_payload(email),
-                }
-            )
-        )
+    resp = no_store_json(
+        {
+            "status": "legal_required",
+            "next_path": next_path,
+            "user": _signup_user_payload(email),
+        }
     )
     _set_zitadel_pending_cookie(
         resp, {"email": email, "next": next_path, "action": "register", "provider": "zitadel"}
@@ -429,7 +419,7 @@ class WebsiteAuthService:
         }
         if self.deps._auth_session_transport() == "bearer":
             payload["session_token"] = token
-        resp = no_store(make_response(jsonify(payload), resp_code))
+        resp = no_store_json(payload, status=resp_code)
         if self.deps._auth_session_transport() == "cookie":
             self.deps._set_auth_cookies(resp, session_token=token)
         return resp
@@ -455,7 +445,7 @@ class WebsiteAuthService:
             "legal_documents_changed": earlier_acceptance is not None,
             "legal_pending_documents": pending,
         }
-        resp = no_store(make_response(jsonify(payload)))
+        resp = no_store_json(payload)
         set_terms_prompt_cookie(
             resp,
             user_id=user.id,
@@ -468,16 +458,12 @@ class WebsiteAuthService:
 
     def verification_required_response(self, *, user: Any, next_path: str) -> Response:
         """Ask the caller to check their email. The same answer for a pending and a verified account."""
-        resp = no_store(
-            make_response(
-                jsonify(
-                    {
-                        "status": "verification_required",
-                        "next_path": next_path,
-                        "user": _signup_user_payload(user.email),
-                    }
-                )
-            )
+        resp = no_store_json(
+            {
+                "status": "verification_required",
+                "next_path": next_path,
+                "user": _signup_user_payload(user.email),
+            }
         )
         set_verification_return(resp, user.id, next_path)
         return resp
@@ -505,7 +491,7 @@ class WebsiteAuthService:
         scope = token_payload.get("scope")
         if isinstance(scope, str) and scope.strip():
             payload["scope"] = scope.strip()
-        return no_store(make_response(jsonify(payload), 200))
+        return no_store_json(payload)
 
     # -- shared completion ----------------------------------------------------
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from flask import Response, jsonify
+from flask import Response, jsonify, make_response
 
 from backend.core.caching import unverified_dump_request
 
@@ -16,4 +16,13 @@ def public_cached_json(payload: Mapping[str, object], *, max_age: int) -> Respon
     return resp
 
 
-__all__ = ["public_cached_json"]
+def no_store(resp: Response) -> Response:
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+def no_store_json(payload: object, *, status: int = 200) -> Response:
+    return no_store(make_response(jsonify(payload), status))
+
+
+__all__ = ["no_store", "no_store_json", "public_cached_json"]

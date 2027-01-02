@@ -11,7 +11,7 @@ from collections.abc import Callable
 from typing import NoReturn, cast
 from urllib.parse import urlencode
 
-from flask import Blueprint, Flask, Response, abort, jsonify, make_response, request, current_app
+from flask import Blueprint, Flask, Response, abort, request, current_app
 from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.exceptions import HTTPException
 
@@ -64,6 +64,7 @@ from backend.routes.auth.zitadel_config import (
 )
 from backend.core.config import SUPPORT_CONTACT_EMAIL
 from backend.core.deps import AuthDeps
+from backend.core.responses import no_store, no_store_json
 from backend.core.runtime_utils import constant_time_equal, utc_isoformat, utc_now
 
 
@@ -126,10 +127,7 @@ def _zitadel_authorize_start(
     _add_zitadel_resource_audience(params)
     params.update(trailing_params or {})
 
-    resp = make_response(
-        jsonify({"authorize_url": f"{_zitadel_authorization_endpoint()}?{urlencode(params)}"})
-    )
-    resp.headers["Cache-Control"] = "no-store"
+    resp = no_store_json({"authorize_url": f"{_zitadel_authorization_endpoint()}?{urlencode(params)}"})
     set_cookie(resp, cookie_payload)
     return resp
 
@@ -156,19 +154,13 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
     def auth_me():
         deps._require_auth_db()
         user, _ctx = deps._require_verified_user()
-        resp = make_response(jsonify({"user": {"id": user.id, "email": user.email}}))
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
+        return no_store_json({"user": {"id": user.id, "email": user.email}})
 
     @auth_blp.route("/legal/pending", methods=["GET"])
     def auth_legal_pending():
         deps._require_auth_db()
         user, _ctx = deps._require_verified_user()
-        resp = make_response(
-            jsonify({"documents": deps._pending_legal_documents(user_id=user.id)})
-        )
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
+        return no_store_json({"documents": deps._pending_legal_documents(user_id=user.id)})
 
     @auth_blp.route("/external-subjects", methods=["GET"])
     def auth_list_external_subjects():
@@ -184,23 +176,19 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             )
         except SQLAlchemyError:
             abort(503, description="Auth backend is unavailable right now.")
-        resp = make_response(
-            jsonify(
-                {
-                    "links": [
-                        {
-                            "id": link.id,
-                            "issuer": link.issuer,
-                            "subject": link.subject,
-                            "created_at": utc_isoformat(link.created_at),
-                        }
-                        for link in links
-                    ]
-                }
-            )
+        return no_store_json(
+            {
+                "links": [
+                    {
+                        "id": link.id,
+                        "issuer": link.issuer,
+                        "subject": link.subject,
+                        "created_at": utc_isoformat(link.created_at),
+                    }
+                    for link in links
+                ]
+            }
         )
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
 
     @auth_blp.route("/external-subjects", methods=["POST"])
     def auth_link_external_subject():
@@ -243,17 +231,13 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             deps.db.session.rollback()
             abort(503, description="Auth backend is unavailable right now.")
 
-        resp = make_response(
-            jsonify(
-                {
-                    "status": status,
-                    "link": _external_link_payload(link=link, provider_name=provider_name),
-                }
-            ),
-            code,
+        return no_store_json(
+            {
+                "status": status,
+                "link": _external_link_payload(link=link, provider_name=provider_name),
+            },
+            status=code,
         )
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
 
     @auth_blp.route("/external-subjects/<int:link_id>", methods=["DELETE"])
     def auth_unlink_external_subject(link_id: int):
@@ -274,9 +258,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             deps.db.session.rollback()
             abort(503, description="Auth backend is unavailable right now.")
 
-        resp = deps._status_response("unlinked")
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
+        return no_store(deps._status_response("unlinked"))
 
     @auth_blp.route("/external-subjects/zitadel/start", methods=["GET"])
     def auth_zitadel_link_start():
@@ -326,11 +308,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             or not isinstance(code_verifier, str)
             or not code_verifier.strip()
         ):
-            resp = make_response(
-                jsonify({"message": "Invalid ZITADEL authorization state."}),
-                400,
-            )
-            resp.headers["Cache-Control"] = "no-store"
+            resp = no_store_json({"message": "Invalid ZITADEL authorization state."}, status=400)
             _clear_zitadel_link_cookie(resp)
             return resp
 
@@ -372,17 +350,14 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             current_app.logger.exception("ZITADEL link completion failed.")
             _abort_for_external_identity_error(exc)
 
-        resp = make_response(
-            jsonify(
-                {
-                    "status": status,
-                    "link": _external_link_payload(link=link, provider_name=provider_name),
-                    "return_to": next_path,
-                }
-            ),
-            code,
+        resp = no_store_json(
+            {
+                "status": status,
+                "link": _external_link_payload(link=link, provider_name=provider_name),
+                "return_to": next_path,
+            },
+            status=code,
         )
-        resp.headers["Cache-Control"] = "no-store"
         _clear_zitadel_link_cookie(resp)
         return resp
 
@@ -474,8 +449,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         if not isinstance(authorize_url, str) or not authorize_url.strip():
             abort(502, description="ZITADEL did not return a Google authorization URL.")
 
-        resp = make_response(jsonify({"authorize_url": authorize_url.strip()}))
-        resp.headers["Cache-Control"] = "no-store"
+        resp = no_store_json({"authorize_url": authorize_url.strip()})
         _set_zitadel_web_cookie(resp, cookie_payload)
         return resp
 
@@ -807,11 +781,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         deps._count_verification_mail_request(email)
         website_auth.resend_email_verification(email=email)
 
-        resp = make_response(
-            jsonify({"status": "verification_required", "user": {"email": email}})
-        )
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
+        return no_store_json({"status": "verification_required", "user": {"email": email}})
 
     @auth_blp.route("/zitadel/notifications/email", methods=["POST"])
     def auth_zitadel_email_notification():
@@ -826,9 +796,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
 
         parsed = _parse_auth_notification(payload, site_url=deps._frontend_base_url())
         if parsed is None:
-            resp = make_response(jsonify({"status": "ignored"}), 202)
-            resp.headers["Cache-Control"] = "no-store"
-            return resp
+            return no_store_json({"status": "ignored"}, status=202)
 
         notification_type, recipient, action_url = parsed
         try:
@@ -843,9 +811,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             current_app.logger.exception("ZITADEL email notification handling failed.")
             abort(503, description="Email delivery is unavailable right now.")
 
-        resp = make_response(jsonify({"status": "sent"}))
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
+        return no_store_json({"status": "sent"})
 
     @auth_blp.route("/password-reset/request", methods=["POST"])
     def auth_password_reset_request():
@@ -900,9 +866,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         # be distinguished by timing (the Zitadel call only fires for the
         # former).
         deps._auth_enumeration_delay()
-        resp = deps._status_response("requested")
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
+        return no_store(deps._status_response("requested"))
 
     @auth_blp.route("/password-reset/confirm", methods=["POST"])
     def auth_password_reset_confirm():
@@ -939,21 +903,16 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         if deps._auth_session_transport() == "cookie":
             existing = deps._csrf_cookie_value()
             token = existing or secrets.token_urlsafe(32)
-            resp = make_response(jsonify({"status": "ok", "csrf_token": token}))
-            resp.headers["Cache-Control"] = "no-store"
+            resp = no_store_json({"status": "ok", "csrf_token": token})
             if existing is None:
                 deps._set_csrf_cookie(resp, token, max_age=60 * 60 * 24 * 14)
             return resp
-        resp = deps._status_response("ok")
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
+        return no_store(deps._status_response("ok"))
 
     @auth_blp.route("/health", methods=["GET"])
     def auth_health():
         if deps._auth_is_mocked():
-            resp = deps._status_response("ok")
-            resp.headers["Cache-Control"] = "no-store"
-            return resp
+            return no_store(deps._status_response("ok"))
         if not deps._auth_db_is_configured():
             abort(
                 503,
@@ -970,19 +929,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                 conn.execute(deps.text("SELECT 1"))
         except SQLAlchemyError:
             abort(503, description="Auth backend is unavailable right now.")
-        resp = deps._status_response("ok")
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
-
-    def _no_store_json(payload: object, *, status: int = 200):
-        resp = make_response(jsonify(payload), status)
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
-
-    def _no_store_status(status: str):
-        resp = deps._status_response(status)
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
+        return no_store(deps._status_response("ok"))
 
     @auth_blp.route("/api-keys", methods=["GET"])
     def auth_list_api_keys():
@@ -992,7 +939,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             keys = account.list_api_keys(deps, user_id=user.id)
         except SQLAlchemyError:
             abort(503, description="Auth backend is unavailable right now.")
-        return _no_store_json({"keys": keys})
+        return no_store_json({"keys": keys})
 
     @auth_blp.route("/api-keys", methods=["POST"])
     def auth_create_api_key():
@@ -1005,7 +952,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             abort(400, description=exc.message)
         if deps._auth_is_mocked():
             key, plaintext = deps._mock_auth.create_api_key(user_id=user.id, name=name)
-            return _no_store_json(account.created_api_key_payload(key, plaintext))
+            return no_store_json(account.created_api_key_payload(key, plaintext))
         try:
             made_today = check_api_key_limits(user.id)
             key, plaintext = deps._create_api_key(user_id=user.id, name=name)
@@ -1016,7 +963,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             abort(503, description="Auth backend is unavailable right now.")
         if made_today < _API_KEY_NOTICES_PER_DAY:
             deps._send_api_key_created_email(to_email=owner_email)
-        return _no_store_json(account.created_api_key_payload(key, plaintext))
+        return no_store_json(account.created_api_key_payload(key, plaintext))
 
     @auth_blp.route("/api-keys/<string:key_id>", methods=["DELETE"])
     def auth_revoke_api_key(key_id: str):
@@ -1030,7 +977,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             abort(503, description="Auth backend is unavailable right now.")
         if not revoked:
             abort(404)
-        return _no_store_status("revoked")
+        return no_store(deps._status_response("revoked"))
 
     @auth_blp.route("/api-keys/<string:key_id>/permanent", methods=["DELETE"])
     def auth_permanently_delete_api_key(key_id: str):
@@ -1044,7 +991,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             abort(503, description="Auth backend is unavailable right now.")
         if not deleted:
             abort(404)
-        return _no_store_status("deleted")
+        return no_store(deps._status_response("deleted"))
 
     @auth_blp.route("/usage", methods=["GET"])
     def auth_usage():
@@ -1071,7 +1018,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             abort(503, description="Auth backend is unavailable right now.")
         if usage is None:
             abort(404)
-        return _no_store_json(usage)
+        return no_store_json(usage)
 
     @auth_blp.route("/account/delete", methods=["POST"])
     def auth_delete_account():
@@ -1087,8 +1034,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
 
         website_auth.delete_account(user=user)
 
-        resp = deps._status_response("deleted")
-        resp.headers["Cache-Control"] = "no-store"
+        resp = no_store(deps._status_response("deleted"))
         deps._clear_auth_cookies(resp)
         return resp
 
@@ -1103,9 +1049,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                     "has_site_key": bool(os.environ.get("TURNSTILE_SITE_KEY", "").strip()),
                     "has_secret_key": bool(os.environ.get("TURNSTILE_SECRET_KEY", "").strip()),
                 }
-            resp = make_response(jsonify(disabled_payload))
-            resp.headers["Cache-Control"] = "no-store"
-            return resp
+            return no_store_json(disabled_payload)
         enabled_payload: dict[str, object] = {
             "enabled": True,
             "site_key": deps._turnstile_site_key(),
@@ -1116,9 +1060,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                 "has_site_key": True,
                 "has_secret_key": bool(os.environ.get("TURNSTILE_SECRET_KEY", "").strip()),
             }
-        resp = make_response(jsonify(enabled_payload))
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
+        return no_store_json(enabled_payload)
 
     @auth_blp.route("/logout/everywhere", methods=["POST"])
     def auth_logout_everywhere():
@@ -1129,7 +1071,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
 
         website_auth.sign_out_everywhere(user=user)
 
-        resp = _no_store_status("ok")
+        resp = no_store(deps._status_response("ok"))
         deps._clear_auth_cookies(resp)
         _clear_zitadel_pending_cookie(resp)
         return resp
@@ -1137,8 +1079,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
     @auth_blp.route("/logout", methods=["POST"])
     def auth_logout():
         deps._require_auth_db()
-        resp = deps._status_response("ok")
-        resp.headers["Cache-Control"] = "no-store"
+        resp = no_store(deps._status_response("ok"))
         token = None
         if deps._auth_session_transport() == "cookie":
             cookie_token = request.cookies.get(deps._SESSION_COOKIE_NAME)
@@ -1190,7 +1131,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         )
         if not accepted:
             abort(503, description="We couldn’t confirm your report was sent. Please try again.")
-        return _no_store_json({"status": "ok"})
+        return no_store_json({"status": "ok"})
 
     app.register_blueprint(auth_blp)
     return auth_blp
