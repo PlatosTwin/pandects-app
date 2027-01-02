@@ -4033,6 +4033,22 @@ class AuthFlowTests(AuthDbTestCase):
         )
         self.assertEqual(res.headers.get("Cache-Control"), "no-store")
 
+    def test_oauth_register_ignores_display_links_and_refuses_secrets(self):
+        client = self.app.test_client()
+        links = {
+            "logo_uri": "https://app.example.com/logo.png",
+            "policy_uri": "https://app.example.com/privacy",
+            "tos_uri": "https://app.example.com/terms",
+        }
+        redirect = {"redirect_uris": ["https://app.example.com/callback"]}
+        res = client.post("/v1/auth/oauth/register", json={**redirect, **links})
+        self.assertEqual(res.status_code, 201, res.get_json())
+        self.assertFalse(links.keys() & res.get_json().keys())
+        for key in ("jwks", "jwks_uri", "client_secret"):
+            with self.subTest(key=key):
+                res = client.post("/v1/auth/oauth/register", json={**redirect, key: "x"})
+                assert_error(self, res, 400, "invalid_client_metadata")
+
     def test_oauth_token_errors_use_rfc6749_codes(self):
         client = self.app.test_client()
         cases = [

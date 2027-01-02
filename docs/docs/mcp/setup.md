@@ -59,6 +59,10 @@ If you still need to sign in, run the following command and complete the browser
 codex mcp login pandects
 ```
 
+## Other clients
+
+Other MCP clients can connect if their sign-in returns to an `https` address or to a loopback address such as `http://127.0.0.1`; an app address such as `myapp://` does not work.
+
 ## Test the connection
 
 Ask your client to make a live request.

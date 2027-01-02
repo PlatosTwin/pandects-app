@@ -443,14 +443,9 @@ window.location.replace({json.dumps(login_url)});
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
             return oauth_error(400, error="invalid_client_metadata", description="Invalid client registration payload.")
-        unsupported_keys = {
-            "jwks",
-            "jwks_uri",
-            "logo_uri",
-            "policy_uri",
-            "tos_uri",
-            "client_secret",
-        }.intersection(data.keys())
+        # Other fields that we do not use, such as logo_uri, are ignored (RFC 7591). The
+        # consent page must not show them: whoever registers the client picks them.
+        unsupported_keys = {"jwks", "jwks_uri", "client_secret"}.intersection(data.keys())
         if unsupported_keys:
             return oauth_error(400, error="invalid_client_metadata", description="Unsupported OAuth client metadata.")
         redirect_uris = data.get("redirect_uris")
