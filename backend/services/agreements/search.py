@@ -37,9 +37,8 @@ from backend.services.text_search_plans import (
     build_section_text_candidate_expression,
     build_section_text_phrase_expression,
     fetch_with_text_plan_race,
-    has_date_filter,
+    has_short_date_range,
     is_text_plan_exhausted_error,
-    remembered_text_failure,
     text_plan_cache_key,
     text_query_too_expensive_message,
     word_frequency,
@@ -621,25 +620,19 @@ def _search_agreements_by_text(
             sort_by=parsed_args["sort_by"],
             sort_direction=parsed_args["sort_direction"],
         ).execution_options(max_statement_time=TEXT_SEARCH_MAX_STATEMENT_SECONDS)
-        plan_cache_key = text_plan_cache_key(
-            search_key, sort_by=parsed_args["sort_by"], sort_direction=parsed_args["sort_direction"]
-        )
-        with remembered_text_failure(
-            plan_cache_key,
+        page_rows_raw, served_by = fetch_with_text_plan_race(
+            deps.db,
+            fulltext_query=fulltext_query,
+            date_scan_query=scan_query,
+            cache_key=text_plan_cache_key(
+                search_key, sort_by=parsed_args["sort_by"], sort_direction=parsed_args["sort_direction"]
+            ),
             offset=offset,
             limit=page_size + 1,
-            message=text_query_too_expensive_message(match_mode),
-        ):
-            page_rows_raw, served_by = fetch_with_text_plan_race(
-                deps.db,
-                fulltext_query=fulltext_query,
-                date_scan_query=scan_query,
-                cache_key=plan_cache_key,
-                offset=offset,
-                limit=page_size + 1,
-                frequency=frequency,
-                bounded_scan=parsed_args["sort_by"] == "year" and has_date_filter(parsed_args),
-            )
+            frequency=frequency,
+            bounded_scan=lambda: parsed_args["sort_by"] == "year"
+            and has_short_date_range(deps.db, latest=deps.LatestSectionsSearch, parsed_args=parsed_args),
+        )
         known_total_only = (
             served_by is scan_query and count_mode == "auto" and frequency() != FEW_CANDIDATES
         )

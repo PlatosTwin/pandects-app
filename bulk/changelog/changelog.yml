@@ -1258,16 +1258,16 @@ unreleased:
     second to say how often a tax clause appears. Before, a client had to read every page.
 - type: api
   severity: minor
-  summary: 'More phrase searches for common words with a year or filing date filter return results.'
+  summary: 'More phrase searches for common words within about a month of filings return results.'
   details: >
     This applies to GET /v1/sections, GET /v1/search/agreements and the MCP tool
     search_sections with text_match_mode=phrase, sorted by year. A phrase such as "fiduciary out",
-    whose words are common, failed with a 422 even for one filing month. With a year or
-    filing date filter, the search now reads the sections of those dates for longer. This is
-    enough for a month, and for sections often for a year. A search that still fails gives
-    advice that works: search one month at a time, or, for sections, find the words in any
-    order with text_match_mode=all_terms. The same failed
-    search gets the same 422 at once for a minute. The results and their order are unchanged.
+    whose words are common, failed with a 422 even for one filing month. If the year and filing
+    date filters leave at most about 10,000 sections, which is a month or more of filings, the
+    search now has the time to read them all. Searches over longer periods work as before. A
+    search that fails gives advice that works: search one month at a time, or, for sections,
+    find the words in any order with text_match_mode=all_terms. The results and their order are
+    unchanged.
 
 releases:
 - version: '2026-12-26'

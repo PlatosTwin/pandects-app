@@ -19,7 +19,7 @@ from sqlalchemy.dialects import mysql
 from sqlalchemy.exc import DatabaseError, InternalError, OperationalError
 from sqlalchemy.orm import Query, Session
 
-from backend.core.config import bounded_statement, configure_auth_bind, configure_main_db, statement_seconds_cap
+from backend.core.config import bounded_statement, configure_auth_bind, configure_main_db
 from backend.core.deps import SectionsServiceDeps
 from backend.models.main_db import Agreements, LatestSectionsSearch, SectionTextSearch
 from backend.services import text_search_plans
@@ -1219,10 +1219,12 @@ class PhrasePlanRaceTests(unittest.TestCase):
         self.assertEqual(query.all.call_count, 2)
         deps.db.session.rollback.assert_called_once()
 
-    def _race_budgets(self, query: MagicMock, **args: object) -> list[float]:
+    def _race_budgets(self, sections_in_range: object, **args: object) -> list[float]:
         """The time limits of a phrase search by common words that no plan answers."""
         reset_text_plan_cache()
+        query = _chained_query()
         query.all.side_effect = [_statement_timeout(), _statement_timeout()]
+        query.scalar.side_effect = [sections_in_range]
         with (
             patch("backend.services.sections_service.word_frequency", return_value=MANY_CANDIDATES),
             self.assertRaises(ValidationError),
@@ -1233,20 +1235,48 @@ class PhrasePlanRaceTests(unittest.TestCase):
                 parsed_args=_parsed_args(text_query="fiduciary out", text_match_mode="phrase", **args),
             )
         # The first calls build both plans. The race then sets the time of each try.
-        return [call.kwargs["max_statement_time"] for call in query.execution_options.call_args_list[-2:]]
+        return [round(call.kwargs["max_statement_time"]) for call in query.execution_options.call_args_list[-2:]]
 
-    def test_a_date_filter_gives_the_date_ordered_plan_the_larger_share(self) -> None:
-        for args in ({"year": [2024]}, {"year_min": 2020}, {"filed_after": "2024-01-01"}):
+    def test_only_a_short_date_range_gives_the_date_ordered_plan_the_larger_share(self) -> None:
+        limit = text_search_plans._BOUNDED_SCAN_SECTIONS
+        # The mock answers at once, so only the limit of one statement applies to the second try.
+        usual = [_TEXT_PLAN_SHORT_ATTEMPT_SECONDS, TEXT_SEARCH_MAX_STATEMENT_SECONDS]
+        for args in ({"year": [2000]}, {"filed_after": "2024-01-01", "filed_before": "2024-02-01"}):
             with self.subTest(args=args):
-                scan, fulltext = self._race_budgets(_chained_query(), **args)
-                self.assertEqual(scan, _TEXT_PLAN_BOUNDED_SCAN_SECONDS)
-                # The mock answers at once, so only the limit of one statement applies here.
-                self.assertLessEqual(fulltext, TEXT_SEARCH_MAX_STATEMENT_SECONDS)
-        for args in ({}, {"deal_type": ["merger"]}, {"year": [2024], "sort_by": "target"}):
+                self.assertEqual(self._race_budgets(limit, **args)[0], _TEXT_PLAN_BOUNDED_SCAN_SECONDS)
+        for args in ({"year_min": 2001}, {"year": [2024]}, {"filed_before": "2024-01-01"}):
             with self.subTest(args=args):
-                self.assertEqual(
-                    self._race_budgets(_chained_query(), **args)[0], _TEXT_PLAN_SHORT_ATTEMPT_SECONDS
-                )
+                self.assertEqual(self._race_budgets(limit + 1, **args), usual)
+                self.assertEqual(self._race_budgets(_statement_timeout(), **args), usual)
+        for args in ({}, {"deal_type": ["merger"]}, {"year": [2000], "sort_by": "target"}):
+            with self.subTest(args=args):
+                self.assertEqual(self._race_budgets(AssertionError("counted the range"), **args), usual)
+
+    def test_the_count_of_a_date_range_stops_at_the_limit_and_reads_only_the_date_index(self) -> None:
+        statements: list[Any] = []
+
+        def scalar(query: Any) -> int:
+            statements.append(query)
+            return 3
+
+        with patch.object(Query, "scalar", scalar):
+            short = text_search_plans.has_short_date_range(
+                SimpleNamespace(session=Session(create_engine("sqlite://"))),
+                latest=LatestSectionsSearch,
+                parsed_args=_parsed_args(year=[2020], filed_after="2020-02-01", deal_type=["merger"]),
+            )
+        self.assertTrue(short)
+        (query,) = statements
+        sql = " ".join(
+            str(query.statement.compile(dialect=mysql.dialect(), compile_kwargs={"literal_binds": True})).split()
+        )
+        self.assertRegex(
+            sql,
+            r"^SELECT count\(\*\) AS \w+ FROM \(SELECT 1 AS found FROM \S*latest_sections_search "
+            r"WHERE \S+filing_date >= '2020-01-01' AND \S+filing_date < '2021-01-01' AND \S+filing_date >= '2020-02-01' "
+            rf"LIMIT {text_search_plans._BOUNDED_SCAN_SECTIONS + 1}\) AS",
+        )
+        self.assertEqual(query.get_execution_options()["max_statement_time"], 2)
 
     def test_a_long_scan_leaves_the_full_text_plan_the_rest_of_the_race(self) -> None:
         clock = [1000.0]
@@ -1263,51 +1293,26 @@ class PhrasePlanRaceTests(unittest.TestCase):
         ):
             _ = fetch_with_text_plan_race(
                 MagicMock(), fulltext_query=query, date_scan_query=query, cache_key=None, offset=0, limit=11,
-                frequency=lambda: MANY_CANDIDATES, bounded_scan=True,
+                frequency=lambda: MANY_CANDIDATES, bounded_scan=lambda: True,
             )
         self.assertEqual(clock[0] - 1000, text_search_plans._TEXT_PLAN_RACE_SECONDS)
 
-    def test_a_page_that_just_ran_out_of_time_fails_at_once(self) -> None:
-        def search(answers: list[object], **args: object) -> MagicMock:
-            query = _chained_query()
-            query.all.side_effect = answers
-            parsed = _parsed_args(**{"text_query": "fiduciary out", "text_match_mode": "phrase", **args})
-            with patch("backend.services.sections_service.word_frequency", return_value=MANY_CANDIDATES):
-                _ = run_sections(_service_deps(query), ctx=cast(Any, _CTX), parsed_args=parsed)
-            return query
+    def test_a_page_that_ran_out_of_time_can_be_tried_again(self) -> None:
+        # The failed try left pages in memory, so the same search often works at once.
+        query = _chained_query()
+        query.all.side_effect = [_statement_timeout(), _statement_timeout(), _statement_timeout(), []]
 
-        def refused(**args: object) -> tuple[int, object]:
-            query = _chained_query()
-            query.all.side_effect = [_statement_timeout(), _statement_timeout()]
-            with (
-                patch("backend.services.sections_service.word_frequency", return_value=MANY_CANDIDATES),
-                self.assertRaises(ValidationError) as caught,
-            ):
+        def search() -> None:
+            with patch("backend.services.sections_service.word_frequency", return_value=MANY_CANDIDATES):
                 _ = run_sections(
                     _service_deps(query), ctx=cast(Any, _CTX),
-                    parsed_args=_parsed_args(text_query="fiduciary out", text_match_mode="phrase", **args),
+                    parsed_args=_parsed_args(text_query="fiduciary out", text_match_mode="phrase"),
                 )
-            return query.all.call_count, caught.exception.messages
 
-        expected = {"text_query": [text_query_too_expensive_message("phrase", for_sections=True)]}
-        self.assertEqual(refused(), (2, expected))
-        self.assertEqual(refused(), (0, expected))
-        # A different page, size or order is a different try.
-        for args in ({"page": 2}, {"page_size": 3}, {"sort_by": "target"}):
-            with self.subTest(args=args):
-                self.assertEqual(refused(**args)[0], 2)
-        # A page that works shows which plan does, so the first page gets its try.
-        _ = search([[]], page=3)
-        self.assertEqual(search([[]]).all.call_count, 1)
-
-        # A slow caller has less time, so its failure does not count for others.
-        reset_text_plan_cache()
-        token = statement_seconds_cap.set(5.0)
-        try:
-            self.assertEqual(refused()[0], 2)
-        finally:
-            statement_seconds_cap.reset(token)
-        self.assertEqual(refused()[0], 2)
+        with self.assertRaises(ValidationError):
+            search()
+        search()
+        self.assertEqual(query.all.call_count, 4)
 
     def test_cold_cache_retry_that_still_fails_is_a_client_error(self) -> None:
         query = _chained_query()

@@ -8,8 +8,7 @@ decide when a plan is exhausted.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from typing import Any, cast
 
 from marshmallow import ValidationError
@@ -19,7 +18,7 @@ from sqlalchemy.exc import DatabaseError, SQLAlchemyError
 from sqlalchemy.sql.elements import ColumnElement
 
 from backend.core.caching import TtlStore
-from backend.core.config import STATEMENT_TIMEOUT_OPTION, statement_seconds_cap
+from backend.core.config import STATEMENT_TIMEOUT_OPTION
 from backend.core.text_search import (
     TEXT_SEARCH_MAX_STATEMENT_SECONDS,
     compile_boolean_text_query,
@@ -27,7 +26,7 @@ from backend.core.text_search import (
     compile_term_text_patterns,
 )
 from backend.schemas.sections import SearchArgsPayload, SectionsArgsPayload
-from backend.services.filtering import AGREEMENT_RANGE_FILTER_FIELDS
+from backend.services.filtering import AGREEMENT_RANGE_FILTER_FIELDS, agreement_filter_predicates
 from backend.services.search_counts import known_exact_count
 
 
@@ -85,10 +84,12 @@ TEXT_PLAN_DATE_SCAN = "date_ordered_scan"
 # budget therefore cuts a wrong guess short, while the FULLTEXT fallback still
 # gets the room it needs for the rare phrases it is good at.
 _TEXT_PLAN_SHORT_ATTEMPT_SECONDS = 2
-# A date filter bounds the scan, and does nothing for the FULLTEXT plan, which reads each
-# candidate before any filter. At about 1,000 page reads a second, this share covers two
-# months of filings, or a page of a phrase that is in one of 1,000 sections.
+# A short date range bounds the scan, and does nothing for the FULLTEXT plan, which reads
+# each candidate before any filter. In this time the scan reads all the sections of a range
+# with up to _BOUNDED_SCAN_SECTIONS, at about 1,000 page reads a second. In a longer range it
+# would only take the time that the FULLTEXT plan needs.
 _TEXT_PLAN_BOUNDED_SCAN_SECONDS = 12
+_BOUNDED_SCAN_SECTIONS = 10_000
 # A cold buffer pool (just after a database restart) can make the date-ordered
 # page of a common phrase miss that first budget while still being cheap in page
 # reads. When the FULLTEXT plan then overflows its result cache -- the sign of a
@@ -123,8 +124,6 @@ _TEXT_PLAN_CACHE_MAX_KEYS = 512
 # Long enough to page through one search, short enough that one slow moment does
 # not hide a total that the server can count a little later.
 _COUNT_FAILURE_TTL_SECONDS = 120.0
-# The same search can work a little later, when more of its pages are in memory.
-_PAGE_FAILURE_TTL_SECONDS = 60.0
 _text_plan_cache: TtlStore[str, str] = TtlStore(
     ttl_seconds=_TEXT_PLAN_CACHE_TTL_SECONDS, max_keys=_TEXT_PLAN_CACHE_MAX_KEYS
 )
@@ -137,11 +136,6 @@ _word_frequencies: TtlStore[str, str] = TtlStore(
 _count_unaffordable: TtlStore[str, bool] = TtlStore(
     ttl_seconds=_COUNT_FAILURE_TTL_SECONDS, max_keys=_TEXT_PLAN_CACHE_MAX_KEYS
 )
-# First pages that no plan could answer. Each try holds the one FULLTEXT slot for about 20
-# seconds, so a retry fails at once for a while.
-_unanswered_pages: TtlStore[str, bool] = TtlStore(
-    ttl_seconds=_PAGE_FAILURE_TTL_SECONDS, max_keys=_TEXT_PLAN_CACHE_MAX_KEYS
-)
 
 
 def text_query_too_expensive_message(match_mode: str, *, for_sections: bool = False) -> str:
@@ -149,10 +143,6 @@ def text_query_too_expensive_message(match_mode: str, *, for_sections: bool = Fa
     if match_mode != "phrase":
         return _TERMS_TOO_EXPENSIVE_MESSAGE
     return _SECTION_PHRASE_TOO_EXPENSIVE_MESSAGE if for_sections else _PHRASE_TOO_EXPENSIVE_MESSAGE
-
-
-def has_date_filter(parsed_args: SectionsArgsPayload | SearchArgsPayload) -> bool:
-    return any(parsed_args.get(field) for field in ("year", *AGREEMENT_RANGE_FILTER_FIELDS))
 
 
 def page_too_slow_message(sort_by: str, page: int) -> str:
@@ -195,7 +185,6 @@ def reset_text_plan_cache() -> None:
     _text_plan_cache.clear()
     _word_frequencies.clear()
     _count_unaffordable.clear()
-    _unanswered_pages.clear()
 
 
 def _count_known_unaffordable(cache_key: str | None) -> bool:
@@ -384,6 +373,40 @@ def word_frequency(
     return frequency
 
 
+def has_short_date_range(
+    db: Any, *, latest: Any, parsed_args: SectionsArgsPayload | SearchArgsPayload
+) -> bool:
+    """True if the date filters leave so few sections that the date-ordered plan can read all.
+
+    Other filters do not count. Behind a selective filter the limit would not stop the reads.
+    """
+    dates = {field: parsed_args.get(field) for field in ("year", *AGREEMENT_RANGE_FILTER_FIELDS)}
+    predicates = agreement_filter_predicates(latest, dates, agreement_counsel=None, counsel=None)
+    if not predicates:
+        return False
+    sections = (
+        db.session.query(literal_column("1").label("found"))
+        .select_from(latest)
+        .filter(*predicates)
+        .limit(_BOUNDED_SCAN_SECTIONS + 1)
+        .subquery("date_range_sample")
+    )
+    try:
+        counted = cast(
+            int,
+            db.session.query(func.count())
+            .select_from(sections)
+            .execution_options(max_statement_time=_CANDIDATE_COUNT_SECONDS)
+            .scalar(),
+        )
+    except DatabaseError as exc:
+        if not is_text_plan_exhausted_error(exc):
+            raise
+        db.session.rollback()
+        return False
+    return counted <= _BOUNDED_SCAN_SECTIONS
+
+
 def budgeted_exact_count(
     db: Any,
     *,
@@ -453,29 +476,6 @@ def budgeted_page_total(
     return (page_end + 1 if has_next else 0), True, "filtered_lower_bound"
 
 
-@contextmanager
-def remembered_text_failure(
-    cache_key: str | None, *, offset: int, limit: int, message: str
-) -> Iterator[None]:
-    """Refuse a first page at once if no plan could answer it a moment ago.
-
-    A plan that another page has found since then gets its try.
-    """
-    if cache_key is None or offset:
-        yield
-        return
-    page_key = f"{cache_key}:{limit}"
-    if _remembered_text_plan(cache_key) is None and _unanswered_pages.get(page_key):
-        raise ValidationError({"text_query": [message]})
-    try:
-        yield
-    except DatabaseError as exc:
-        # A slow caller gets less time than others, so its failure says nothing about theirs.
-        if statement_seconds_cap.get() is None and is_text_plan_exhausted_error(exc):
-            _unanswered_pages.set(page_key, True)
-        raise
-
-
 def fetch_with_text_plan_race(
     db: Any,
     *,
@@ -487,7 +487,7 @@ def fetch_with_text_plan_race(
     filtered_terms: bool = False,
     frequency: Callable[[], str] | None = None,
     short_scan: bool = False,
-    bounded_scan: bool = False,
+    bounded_scan: Callable[[], bool] | None = None,
 ) -> tuple[list[object], Any]:
     """Serve a text page under whichever plan can actually run it.
 
@@ -498,8 +498,8 @@ def fetch_with_text_plan_race(
 
     ``short_scan`` keeps the first try of the date-ordered plan short even if it
     is the remembered winner. Each later page makes that plan read further, but
-    costs the FULLTEXT plan about the same. ``bounded_scan`` says that a date filter
-    limits the date-ordered plan, which then gets the larger share of the time.
+    costs the FULLTEXT plan about the same. ``bounded_scan`` (see ``has_short_date_range``)
+    says if the date-ordered plan gets the larger share of the time.
     """
     # Keep the window count under the count budget, even if it previously
     # won. The original page-only FULLTEXT query always gets its full budget.
@@ -508,6 +508,7 @@ def fetch_with_text_plan_race(
     started = time.monotonic()
     remembered = _remembered_text_plan(cache_key)
     known = None if remembered is not None or frequency is None else frequency()
+    bounded = known in (MANY_CANDIDATES, TOO_MANY_CANDIDATES) and bounded_scan is not None and bounded_scan()
     count_seconds = time.monotonic() - started
     first_choice = TEXT_PLAN_FULLTEXT if known == FEW_CANDIDATES else remembered
     ordered_plans: list[tuple[str, Any]] = [
@@ -527,7 +528,7 @@ def fetch_with_text_plan_race(
     if short_first:
         # Words that overflow the index leave only the date-ordered plan, so it gets
         # the time of its first try and its retry at once.
-        seconds = (_TEXT_PLAN_BOUNDED_SCAN_SECONDS if bounded_scan else _TEXT_PLAN_SHORT_ATTEMPT_SECONDS) + (
+        seconds = (_TEXT_PLAN_BOUNDED_SCAN_SECONDS if bounded else _TEXT_PLAN_SHORT_ATTEMPT_SECONDS) + (
             _TEXT_PLAN_COLD_RETRY_SECONDS if known == TOO_MANY_CANDIDATES else 0
         )
         first_attempt = first_query.execution_options(max_statement_time=seconds)
@@ -548,10 +549,9 @@ def fetch_with_text_plan_race(
     if not filtered_terms and first_choice is not None and not short_first:
         second_attempt = second_query.execution_options(max_statement_time=_TEXT_PLAN_SHORT_ATTEMPT_SECONDS)
     elif known is not None:
-        # The count of candidates and a long scan take their time from this try, not from
-        # the slot.
+        # The counts and a long scan take their time from this try, not from the slot.
         seconds = TEXT_SEARCH_MAX_STATEMENT_SECONDS - count_seconds
-        if bounded_scan:
+        if bounded:
             seconds = min(seconds, started + _TEXT_PLAN_RACE_SECONDS - time.monotonic())
         second_attempt = second_query.execution_options(max_statement_time=round(seconds, 1))
     try:
