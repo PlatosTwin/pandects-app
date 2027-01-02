@@ -7,7 +7,8 @@ built by ``build_taxonomy_tree``.
 
 The taxonomies and the NAICS catalog change only when a dump is restored, so the
 derived payloads are cached per process for ``TAXONOMY_TTL_SECONDS`` (the same
-setting the taxonomy routes use for ``Cache-Control``).
+setting the taxonomy routes use for ``Cache-Control``). The counts are slow to build,
+so ``release_counts`` keeps them for the life of the release.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ from backend.services.filtering import (
     ineligible_agreement_uuids_query,
     join_indexed_label_sections,
 )
+from backend.services.release_counts import clear_release_counts, known_release_counts, release_counts
 from backend.models.main_db import (
     MAIN_SCHEMA_TOKEN,
     TAXONOMY_TTL_SECONDS,
@@ -53,6 +55,9 @@ from backend.models.main_db import (
 logger = logging.getLogger(__name__)
 
 TaxonomyKind = Literal["clauses", "tax_clauses"]
+
+_SECTION_COUNTS = "taxonomy_section_counts"
+_TAX_CLAUSE_COUNTS = "tax_clause_taxonomy_clause_counts"
 
 # The branch of the tax taxonomy that holds the tax representations.
 _TAX_REPRESENTATIONS_ID = "tax.nav.reps"
@@ -281,6 +286,7 @@ def cached_reference_value(name: str, build: Callable[[], _T]) -> _T:
 
 def clear_reference_caches() -> None:
     _cache.clear()
+    clear_release_counts()
 
 
 # ---------------------------------------------------------------------------
@@ -337,8 +343,24 @@ def standard_id_labels(
 # ---------------------------------------------------------------------------
 
 
-def _section_counts_query(*, agreement_uuids: list[str] | None = None) -> Select[Any, int]:
-    """Distinct latest sections per node; L1/L2 nodes count their descendants too."""
+def _stale_labels_query() -> Select[Any, Any]:
+    """Label rows whose section the search index no longer has under the same agreement."""
+    assignments = LatestSectionsSearchStandardId
+    pairs = select(assignments.section_uuid, assignments.agreement_uuid).correlate(None)
+    if any(idx.name == "idx_lsssi_agreement_uuid" for idx in assignments.__table__.indexes):
+        pairs = pairs.with_hint(assignments, "FORCE INDEX (idx_lsssi_agreement_uuid)", dialect_name="mysql")
+    return join_indexed_label_sections(
+        pairs, assignments, LatestSectionsSearch, isouter=True
+    ).where(LatestSectionsSearch.section_uuid.is_(None))
+
+
+def _section_counts_query(
+    *, stale_labels: bool, agreement_uuids: list[str] | None = None
+) -> Select[Any, int]:
+    """Distinct latest sections per node; L1/L2 nodes count their descendants too.
+
+    Leaving out ``stale_labels`` costs more than the rest, so ask for it only if some exist.
+    """
     assignments = LatestSectionsSearchStandardId
     # (assigned standard_id, node it counts toward): itself plus every ancestor.
     node_map = union_all(
@@ -351,19 +373,14 @@ def _section_counts_query(*, agreement_uuids: list[str] | None = None) -> Select
         select(TaxonomyL2.standard_id, TaxonomyL2.parent_id),
         select(TaxonomyL1.standard_id, TaxonomyL1.standard_id),
     ).subquery("node_map")
-    # Materialize just the missing pairs. Joining the wide index after
-    # expanding each label into its ancestors repeats millions of lookups.
-    pairs = select(assignments.section_uuid, assignments.agreement_uuid).correlate(None)
-    if any(idx.name == "idx_lsssi_agreement_uuid" for idx in assignments.__table__.indexes):
-        pairs = pairs.with_hint(assignments, "FORCE INDEX (idx_lsssi_agreement_uuid)", dialect_name="mysql")
-    missing = join_indexed_label_sections(
-        pairs, assignments, LatestSectionsSearch, isouter=True
-    ).where(LatestSectionsSearch.section_uuid.is_(None))
     query = select(
         node_map.c.node_id,
         func.count(distinct(assignments.section_uuid)).label("section_count"),
     ).join(node_map, node_map.c.standard_id == assignments.standard_id)
-    query = query.where(tuple_(assignments.section_uuid, assignments.agreement_uuid).not_in(missing))
+    if stale_labels:
+        query = query.where(
+            tuple_(assignments.section_uuid, assignments.agreement_uuid).not_in(_stale_labels_query())
+        )
     if agreement_uuids is not None:
         query = query.where(assignments.agreement_uuid.in_(agreement_uuids))
     return query.group_by(node_map.c.node_id)
@@ -391,20 +408,26 @@ def taxonomy_section_counts() -> dict[str, int]:
     """
 
     def _build() -> dict[str, int]:
+        stale_labels = db.session.execute(_stale_labels_query().limit(1)).first() is not None
         counts: dict[str, int] = {}
-        for node_id, section_count in db.session.execute(_section_counts_query()).all():
+        for node_id, section_count in db.session.execute(_section_counts_query(stale_labels=stale_labels)).all():
             if isinstance(node_id, str):
                 counts[node_id] = int(section_count)
         ineligible_uuids = _ineligible_agreements_with_sections()
         if ineligible_uuids:
             for node_id, section_count in db.session.execute(
-                _section_counts_query(agreement_uuids=ineligible_uuids)
+                _section_counts_query(stale_labels=stale_labels, agreement_uuids=ineligible_uuids)
             ).all():
                 if isinstance(node_id, str) and node_id in counts:
                     counts[node_id] -= int(section_count)
         return {node_id: count for node_id, count in counts.items() if count > 0}
 
-    return cached_reference_value("taxonomy_section_counts", _build)
+    return release_counts(_SECTION_COUNTS, _build)
+
+
+def known_taxonomy_section_counts() -> dict[str, int] | None:
+    """The counts of ``taxonomy_section_counts`` if this worker has already built them."""
+    return cast("dict[str, int] | None", known_release_counts(_SECTION_COUNTS))
 
 
 def names_tax_representation(standard_ids: list[str]) -> bool:
@@ -458,7 +481,12 @@ def tax_clause_taxonomy_clause_counts() -> dict[str, int]:
                 clauses_by_node[node_id].add(clause_uuid)
         return {node_id: len(clause_uuids) for node_id, clause_uuids in clauses_by_node.items()}
 
-    return cached_reference_value("tax_clause_taxonomy_clause_counts", _build)
+    return release_counts(_TAX_CLAUSE_COUNTS, _build)
+
+
+def known_tax_clause_counts() -> dict[str, int] | None:
+    """The counts of ``tax_clause_taxonomy_clause_counts`` if this worker has already built them."""
+    return cast("dict[str, int] | None", known_release_counts(_TAX_CLAUSE_COUNTS))
 
 
 __all__ = [
@@ -466,6 +494,8 @@ __all__ = [
     "TaxonomyKind",
     "TAXONOMY_COVERAGE_NOTE",
     "TAXONOMY_PROXY_NOTE",
+    "known_tax_clause_counts",
+    "known_taxonomy_section_counts",
     "labeled_agreement_uuids",
     "taxonomy_total_note",
     "build_taxonomy_tree",

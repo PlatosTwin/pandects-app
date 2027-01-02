@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-141 changes: 2 breaking, 62 notable, 77 minor.
+142 changes: 2 breaking, 63 notable, 77 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 2 | 2 |
 | Data | – | 3 | – | 3 |
-| API | 1 | 26 | 24 | 51 |
+| API | 1 | 27 | 24 | 52 |
 | MCP | 1 | 25 | 37 | 63 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
@@ -36,7 +36,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (62)
+### Notable (63)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -183,6 +183,16 @@ the MCP surface. Machine-readable version:
   This applies to GET /v1/sections, GET /v1/search/agreements and the MCP tool search_sections with text_query and the default count_mode=auto. If more than about 1,000 sections contain the words, total_count can be a lower bound (filtered_lower_bound), where some of these searches used to wait for an exact total or for an upper bound (fulltext_candidate_count). Rarer words still get an exact total. Use count_mode=exact to request a count. The results and their order are unchanged.
 
   A search for common words with text_match_mode=all_terms or any_terms on /v1/sections, sorted by year, can now return results where it used to time out with a 422.
+
+- **API:** Section and tax clause searches without a keyword are much faster, and more totals are exact.
+
+  This applies to GET /v1/sections, GET /v1/tax-clauses and the MCP tools search_sections and search_tax_clauses. A search by a common clause type or by a busy law firm, and a section search sorted by target or acquirer, could take longer than 20 seconds and fail with a 422. These searches now return results. The results and their order are unchanged.
+
+  total_count is now usually exact (query_count) for a section search without filters, and for a search by common deal filters. These totals used to be a database estimate (table_estimate) or a minimum (filtered_lower_bound). For a few minutes after a new data release or a restart, they can still be one of those.
+
+  GET /v1/taxonomy/counts and GET /v1/taxonomy/tax-clauses/counts can answer 503 with Retry-After in those minutes, where they used to take up to a minute.
+
+  The message of the 422 for a slow search now gives only advice that applies to the request.
 
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 

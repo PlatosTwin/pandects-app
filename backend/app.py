@@ -16,6 +16,7 @@ tests and tooling that still reach into this module.
 import os
 import random
 import time
+from functools import partial
 from pathlib import Path
 from typing import Any, Protocol, cast
 from urllib.parse import urlencode
@@ -117,7 +118,10 @@ from backend.services.transaction_charts_service import (
 )
 from backend.routes.auth import register_auth_routes
 from backend.routes.favorites import FavoritesDeps, register_favorites_routes
-from backend.services.tax_clauses_service import TaxClausesServiceDeps
+from backend.services.release_counts import warm_release_counts
+from backend.services.sections_service import sections_per_agreement
+from backend.services.tax_clauses_service import TaxClausesServiceDeps, tax_clauses_per_agreement
+from backend.services.taxonomy_service import tax_clause_taxonomy_clause_counts, taxonomy_section_counts
 from backend.mcp.routes import McpDeps, register_mcp_routes
 from backend.routes.telemetry import register_telemetry_routes
 from backend.core import rate_limit as _rate_limit
@@ -517,13 +521,28 @@ def _set_security_headers(response: Response) -> Response:
 
 
 def _register_request_hooks(target_app: Flask) -> None:
+    tax_deps = _build_tax_clauses_service_deps()
+
+    def populate_dump_version() -> None:
+        _dumps.populate_dump_version()
+        # The cheap counts come first. Most searches use them for their totals.
+        warm_release_counts(
+            target_app,
+            (
+                sections_per_agreement,
+                taxonomy_section_counts,
+                partial(tax_clauses_per_agreement, tax_deps),
+                tax_clause_taxonomy_clause_counts,
+            ),
+        )
+
     _register_request_hooks_core(
         target_app,
         capture_request_start=_capture_request_start,
         auth_rate_limit_guard=_auth_rate_limit_guard,
         record_api_key_usage=_record_api_key_usage,
         set_security_headers=_set_security_headers,
-        populate_dump_version=_dumps.populate_dump_version,
+        populate_dump_version=populate_dump_version,
         attach_dump_version_header=_dumps.attach_dump_version_header,
     )
 

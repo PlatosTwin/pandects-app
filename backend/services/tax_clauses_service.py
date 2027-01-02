@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import time
 from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Any, Protocol, cast
 
 from marshmallow import ValidationError
-from sqlalchemy import and_, asc, desc, false
+from sqlalchemy import and_, asc, desc, false, func
 from sqlalchemy.exc import DatabaseError
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -30,16 +31,23 @@ from backend.core.deps import (
     CachedExactQueryCountProtocol,
 )
 from backend.services.search_counts import build_search_count_cache_key
-from backend.services.taxonomy_service import names_tax_representation
+from backend.services.release_counts import known_release_counts, release_counts
+from backend.services.taxonomy_service import known_tax_clause_counts, names_tax_representation
 from backend.services.text_search_plans import (
-    PAGE_TOO_SLOW_MESSAGE,
     budgeted_exact_count,
     budgeted_page_total,
     is_statement_timeout_error,
+    page_too_slow_message,
 )
 from backend.core.text_search import TEXT_SEARCH_MAX_STATEMENT_SECONDS
 from backend.schemas.tax_clauses import TaxClausesArgsPayload
 from backend.core.runtime_utils import pagination_metadata, row_mapping_as_dict
+
+
+_CLAUSES_PER_AGREEMENT = "tax_clauses_per_agreement"
+# For a page further back, the clauses of most agreements are needed in any case, and the
+# two steps took twice as long as one sort.
+_AGREEMENT_FIRST_MAX_ROWS = 1000
 
 
 @dataclass(frozen=True)
@@ -75,6 +83,79 @@ def _tax_id_filter(tax_standard_ids: list[str]) -> ColumnElement[bool]:
     return tax_clause_standard_id_filter_expr(expanded) if expanded else false()
 
 
+def _served_clauses_query(deps: TaxClausesServiceDeps, *columns: Any) -> Any:
+    """Tax clauses of sections in the latest verified XML of their agreement."""
+    clauses, xml = deps.Clauses, deps.XML
+    return (
+        deps.db.session.query(*columns)
+        .select_from(clauses)
+        .join(deps.Sections, clause_section_join_condition(clauses, deps.Sections))
+        .join(
+            xml,
+            and_(
+                clauses.agreement_uuid == xml.agreement_uuid,
+                clauses.xml_version == xml.version,
+                xml_latest_ok_filter(),
+            ),
+        )
+        .filter(clauses.module == "tax")
+    )
+
+
+def _filter_agreements(deps: TaxClausesServiceDeps, query: Any, parsed_args: TaxClausesArgsPayload) -> Any:
+    """Keep the public agreements that match the deal filters."""
+    return apply_agreement_filters(
+        query.filter(agreement_is_public_eligible_expr(deps.Agreements)),
+        deps.Agreements,
+        cast(dict[str, object], cast(object, parsed_args)),
+        agreement_counsel=deps.AgreementCounsel,
+        counsel=deps.Counsel,
+    )
+
+
+def tax_clauses_per_agreement(deps: TaxClausesServiceDeps) -> dict[str, tuple[int, int]]:
+    """Each agreement's number of tax clauses outside and inside representations."""
+
+    def _build() -> dict[str, tuple[int, int]]:
+        owner, context = deps.Clauses.agreement_uuid, deps.Clauses.context_type
+        rows = _served_clauses_query(deps, owner, context, func.count()).group_by(owner, context)
+        counts: dict[str, tuple[int, int]] = {}
+        for agreement_uuid, context_type, count in rows:
+            outside, inside = counts.get(agreement_uuid, (0, 0))
+            counts[agreement_uuid] = (
+                (outside, inside + count) if context_type == "rep_warranty" else (outside + count, inside)
+            )
+        return counts
+
+    return release_counts(_CLAUSES_PER_AGREEMENT, _build)
+
+
+def _total_from_release_counts(
+    deps: TaxClausesServiceDeps, parsed_args: TaxClausesArgsPayload, *, include_rep_warranty: bool
+) -> int | None:
+    """The exact total of a search that the counts of the release can answer, if they are ready."""
+    tax_standard_ids = parsed_args["tax_standard_id"]
+    if tax_standard_ids:
+        if (
+            len(tax_standard_ids) != 1
+            or not include_rep_warranty
+            or has_agreement_filters(cast(dict[str, object], cast(object, parsed_args)))
+        ):
+            return None
+        by_node = known_tax_clause_counts()
+        return None if by_node is None else by_node.get(tax_standard_ids[0])
+    per_agreement = cast("dict[str, tuple[int, int]] | None", known_release_counts(_CLAUSES_PER_AGREEMENT))
+    if per_agreement is None:
+        return None
+    total = 0
+    for (agreement_uuid,) in _filter_agreements(
+        deps, deps.db.session.query(deps.Agreements.agreement_uuid), parsed_args
+    ):
+        outside, inside = per_agreement.get(agreement_uuid, (0, 0))
+        total += outside + inside if include_rep_warranty else outside
+    return total
+
+
 def run_tax_clauses(
     deps: TaxClausesServiceDeps,
     *,
@@ -82,12 +163,9 @@ def run_tax_clauses(
     parsed_args: TaxClausesArgsPayload,
 ) -> dict[str, object]:
     db = deps.db
-    agreement_counsel = deps.AgreementCounsel
-    counsel = deps.Counsel
     agreements = deps.Agreements
     clauses = deps.Clauses
     tax_clause_assignment = deps.TaxClauseAssignment
-    xml = deps.XML
 
     tax_standard_ids = parsed_args["tax_standard_id"]
     section_uuid = parsed_args["section_uuid"]
@@ -106,84 +184,76 @@ def run_tax_clauses(
         max_page_size=search_max_page_size(is_authenticated=ctx.is_authenticated),
     )
 
-    q = cast(
-        _Query,
-        db.session.query(clauses.clause_uuid.label("clause_uuid"))
-        .join(deps.Sections, clause_section_join_condition(clauses, deps.Sections))
-        .join(agreements, clauses.agreement_uuid == agreements.agreement_uuid)
-        .join(
-            xml,
-            and_(
-                clauses.agreement_uuid == xml.agreement_uuid,
-                clauses.xml_version == xml.version,
-                xml_latest_ok_filter(),
-            ),
-        )
-        .filter(
-            clauses.module == "tax",
-            agreement_is_public_eligible_expr(agreements),
-        ),
-    )
-
     # Without the flag, a search leaves out clauses inside representations, unless
     # its taxonomy filter names a tax representation.
     if include_rep_warranty is None:
         include_rep_warranty = names_tax_representation(tax_standard_ids)
+    clause_filters: list[ColumnElement[bool]] = []
     if not include_rep_warranty:
-        q = q.filter(clauses.context_type != "rep_warranty")
+        clause_filters.append(clauses.context_type != "rep_warranty")
+    if tax_standard_ids:
+        clause_filters.append(_tax_id_filter(tax_standard_ids))
+    if section_uuid and section_uuid.strip():
+        clause_filters.append(clauses.section_uuid == section_uuid.strip())
+    if clause_uuid and clause_uuid.strip():
+        clause_filters.append(clauses.clause_uuid == clause_uuid.strip())
 
+    matching_clauses = _served_clauses_query(deps, clauses.clause_uuid.label("clause_uuid")).filter(*clause_filters)
     q = cast(
         _Query,
-        apply_agreement_filters(
-            q,
-            agreements,
-            cast(dict[str, object], cast(object, parsed_args)),
-            agreement_counsel=agreement_counsel,
-            counsel=counsel,
+        _filter_agreements(
+            deps,
+            matching_clauses.join(agreements, clauses.agreement_uuid == agreements.agreement_uuid),
+            parsed_args,
         ),
     )
 
-    if tax_standard_ids:
-        q = q.filter(_tax_id_filter(tax_standard_ids))
-
-    if section_uuid and section_uuid.strip():
-        q = q.filter(clauses.section_uuid == section_uuid.strip())
-    if clause_uuid and clause_uuid.strip():
-        q = q.filter(clauses.clause_uuid == clause_uuid.strip())
-
-    descending = sort_direction == "desc"
-    if sort_by == "year":
-        primary_sort = agreements.filing_date
-    elif sort_by == "target":
-        primary_sort = agreements.target
-    else:
-        primary_sort = agreements.acquirer
-    if descending:
-        q = q.order_by(
-            desc(primary_sort),
-            desc(clauses.agreement_uuid),
-            asc(clauses.section_uuid),
-            asc(clauses.clause_order),
-        )
-    else:
-        q = q.order_by(
-            asc(primary_sort),
-            asc(clauses.agreement_uuid),
-            asc(clauses.section_uuid),
-            asc(clauses.clause_order),
-        )
+    primary_sort = agreements.filing_date if sort_by == "year" else getattr(agreements, sort_by)
+    order = desc if sort_direction == "desc" else asc
+    q = q.order_by(
+        order(primary_sort),
+        order(clauses.agreement_uuid),
+        asc(clauses.section_uuid),
+        asc(clauses.clause_order),
+    )
 
     offset = (page - 1) * page_size
-    page_query = q.execution_options(max_statement_time=TEXT_SEARCH_MAX_STATEMENT_SECONDS)
+    one_record = any((value or "").strip() for value in (section_uuid, clause_uuid, parsed_args["agreement_uuid"]))
     try:
-        # No index can serve the other orders.
+        # MariaDB sorts the names of all matching agreements for the other orders.
         with nullcontext() if sort_by == "year" else sort_slot(db.engine):
-            page_rows = page_query.offset(offset).limit(page_size + 1).all()
+            deadline = time.monotonic() + TEXT_SEARCH_MAX_STATEMENT_SECONDS
+            page_query = q
+            if not one_record and offset + page_size < _AGREEMENT_FIRST_MAX_ROWS:
+                # Every clause sorts under its agreement. So the first agreements with a
+                # match hold every row up to the end of the page, and the query does not
+                # read and sort all the clauses. MariaDB turns an EXISTS into a join that
+                # starts from every clause. A single-row lookup stops at the first one.
+                first_match = (
+                    matching_clauses.filter(clauses.agreement_uuid == agreements.agreement_uuid)
+                    .correlate(agreements)
+                    .limit(1)
+                    .scalar_subquery()
+                )
+                leading = (
+                    _filter_agreements(deps, db.session.query(agreements.agreement_uuid), parsed_args)
+                    .filter(first_match.is_not(None))
+                    .order_by(order(primary_sort), order(agreements.agreement_uuid))
+                    .limit(offset + page_size + 1)
+                    .execution_options(max_statement_time=TEXT_SEARCH_MAX_STATEMENT_SECONDS)
+                    .all()
+                )
+                page_query = q.filter(clauses.agreement_uuid.in_([row[0] for row in leading]))
+            # The two statements share one time limit. MariaDB takes 0 as no limit.
+            seconds = max(0.1, round(deadline - time.monotonic(), 1))
+            page_rows = (
+                page_query.execution_options(max_statement_time=seconds).offset(offset).limit(page_size + 1).all()
+            )
     except DatabaseError as exc:
         if not is_statement_timeout_error(exc):
             raise
         db.session.rollback()
-        raise ValidationError({"page": [PAGE_TOO_SLOW_MESSAGE]}) from exc
+        raise ValidationError({"page": [page_too_slow_message(sort_by, page)]}) from exc
     has_next = len(page_rows) > page_size
     item_rows = page_rows[:page_size]
 
@@ -194,19 +264,26 @@ def run_tax_clauses(
             clause_uuids.append(value)
 
     count_cache_key = build_search_count_cache_key("tax_clauses", parsed_args)
-    total_count, total_count_is_approximate, count_method = budgeted_page_total(
-        db,
-        cached_exact_query_count=deps._cached_exact_query_count,
-        # DISTINCT changes no row here. It keeps MariaDB from merging the query into
-        # COUNT(*), where it would test the taxonomy EXISTS on every tax clause.
-        query=q.distinct() if tax_standard_ids else q,
-        cache_key=count_cache_key,
-        fresh=count_mode == "exact",
-        page=page,
-        page_size=page_size,
-        item_count=len(item_rows),
-        has_next=has_next,
-    )
+    release_total = None
+    if not one_record and (has_next or (page > 1 and not item_rows)):
+        release_total = _total_from_release_counts(deps, parsed_args, include_rep_warranty=include_rep_warranty)
+    # A true total cannot be smaller than the matches this page shows.
+    if release_total is not None and (not item_rows or release_total >= offset + len(item_rows)):
+        total_count, total_count_is_approximate, count_method = release_total, False, "query_count"
+    else:
+        total_count, total_count_is_approximate, count_method = budgeted_page_total(
+            db,
+            cached_exact_query_count=deps._cached_exact_query_count,
+            # DISTINCT changes no row here. It keeps MariaDB from merging the query into
+            # COUNT(*), where it would test the taxonomy EXISTS on every tax clause.
+            query=q.distinct() if tax_standard_ids else q,
+            cache_key=count_cache_key,
+            fresh=count_mode == "exact",
+            page=page,
+            page_size=page_size,
+            item_count=len(item_rows),
+            has_next=has_next,
+        )
     unfiltered = not (
         tax_standard_ids
         or (section_uuid and section_uuid.strip())
@@ -522,5 +599,6 @@ __all__ = [
     "run_tax_clauses",
     "tax_clause_count",
     "tax_clause_rows",
+    "tax_clauses_per_agreement",
     "tax_record_is_served",
 ]

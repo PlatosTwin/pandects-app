@@ -16,9 +16,13 @@ Apart from that, each process lets only ``FULLTEXT_SEARCHES_PER_PROCESS`` of its
 threads search or wait for a slot, and one more wait for their place. More searches
 answer busy at once, so that a burst of them leaves a thread for every other request.
 
-``sort_slot()`` does the same for the other slow search: no index can serve an order
-by target or acquirer over all sections, so MariaDB sorts every match on its one CPU.
-It takes its own named lock and shares every limit inside the process.
+``sort_slot()`` does the same for the other slow search. An order by target or acquirer
+has no index that serves it, so MariaDB sorts the names of all matching agreements on its
+one CPU, and a page far from the start also sorts the sections of many of them. It takes
+its own named lock and shares every limit inside the process.
+
+``count_slot()`` lets one worker at a time build the counts that every page shares
+(``services/release_counts.py``). It has its own named lock and no other limit.
 
 One caller must not keep the slot from everyone else. ``_SlowSearches`` adds up the
 slow searches of each caller (an account, or an address for signed-out people). After
@@ -82,6 +86,8 @@ SORT_BUSY_MESSAGE = (
     "Sorting by target or acquirer is busy right now. Please try again in a few "
     "seconds, or sort by year."
 )
+
+COUNTS_BUSY_MESSAGE = "These counts are not ready yet. Please try again in a few seconds."
 
 
 class FulltextSearchBusy(ServiceUnavailable):
@@ -188,8 +194,18 @@ def fulltext_slot(engine: Any) -> AbstractContextManager[None]:
 
 
 def sort_slot(engine: Any) -> AbstractContextManager[None]:
-    """Hold the one server-wide slot for an order that no index can serve."""
+    """Hold the one server-wide slot for an order by target or acquirer."""
     return _search_slot(engine, "sort", 1, SORT_BUSY_MESSAGE)
+
+
+@contextmanager
+def count_slot(engine: Any, wait_seconds: float) -> Iterator[None]:
+    """Hold the one server-wide slot for a count over the whole corpus."""
+    if engine.dialect.name not in {"mysql", "mariadb"}:
+        yield
+        return
+    with _server_slot(engine, "counts", 1, COUNTS_BUSY_MESSAGE, time.monotonic() + wait_seconds):
+        yield
 
 
 @contextmanager
@@ -272,10 +288,12 @@ def _server_slot(
 
 
 __all__ = [
+    "COUNTS_BUSY_MESSAGE",
     "DEFAULT_FULLTEXT_SEARCH_SLOTS",
     "FULLTEXT_BUSY_MESSAGE",
     "FULLTEXT_SEARCH_SLOTS",
     "FulltextSearchBusy",
+    "count_slot",
     "fulltext_slot",
     "sort_slot",
     "slow_searches",

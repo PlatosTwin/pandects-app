@@ -66,7 +66,7 @@ All values are seconds unless the name says otherwise.
 | `CHANGELOG_CACHE_TTL_SECONDS` | `/v1/changelog` cache. | `300` |
 | `CHANGELOG_JSON_URL` | Source of the changelog that the MCP capabilities tool reads. | the public `dumps/changelog.json` URL |
 | `MCP_CHANGELOG_FETCH` | `0` turns off that fetch. The tests set `0`. | `1` |
-| `SEARCH_COUNT_CACHE_TTL_SECONDS` | Exact search-count cache. | `120` |
+| `SEARCH_COUNT_CACHE_TTL_SECONDS` | Exact search-count cache. A new data release starts it again. | `86400` |
 | `SEARCH_COUNT_CACHE_MAX_KEYS` | Size limit of that cache. | `10000` |
 | `FULLTEXT_SEARCH_SLOTS` | Number of text searches that can run at the same time on the server. The production database's memory is sized for 1 (`db/fly.toml`). | `1` |
 | `FULLTEXT_SLOT_WAIT_SECONDS` | How long a text search waits for a free slot. | `8` |
