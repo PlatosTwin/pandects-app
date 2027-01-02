@@ -15,6 +15,7 @@ import { FocusableButton } from "@/components/ui/focusable-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { textLinkClass } from "@/components/ui/text-link";
 import { useAuth } from "@/hooks/use-auth";
 import {
   signupWithPassword,
@@ -40,8 +41,6 @@ type AuthState =
   | { kind: "form"; termsExpired?: boolean }
   | { kind: "legal"; email: string; documentsChanged?: boolean; pendingDocuments?: PendingLegalDocument[] }
   | { kind: "verify"; email: string };
-
-const linkClassName = "text-primary underline underline-offset-4 hover:text-primary/80";
 
 function GoogleMark() {
   return (
@@ -355,7 +354,7 @@ function AccessForm({ signup }: { signup: boolean }) {
             errorAction={
               signedInTerms ? (
                 // The address that asked for the terms gives this browser a new prompt.
-                <a href={nextPathHref(nextPath)} className="text-primary underline underline-offset-4">
+                <a href={nextPathHref(nextPath)} className={textLinkClass}>
                   Open the terms again
                 </a>
               ) : null
@@ -398,11 +397,11 @@ function AccessForm({ signup }: { signup: boolean }) {
               </div>
               <p className="text-sm text-muted-foreground">
                 Already have an account?{" "}
-                <Link replace to={`/login?${accountQuery}`} className={linkClassName}>
+                <Link replace to={`/login?${accountQuery}`} className={textLinkClass}>
                   Sign in
                 </Link>{" "}
                 or{" "}
-                <Link to={`/reset-password?${accountQuery}`} className={linkClassName}>
+                <Link to={`/reset-password?${accountQuery}`} className={textLinkClass}>
                   reset your password
                 </Link>
                 .
@@ -526,7 +525,7 @@ function AccessForm({ signup }: { signup: boolean }) {
                 {signup ? "Already have an account?" : "New to Pandects?"}{" "}
                 <Link
                   to={`/${signup ? "login" : "signup"}?next=${encodeURIComponent(nextPath)}`}
-                  className="font-medium text-primary underline underline-offset-4 hover:text-primary/80"
+                  className={cn("font-medium", textLinkClass)}
                 >
                   {signup ? "Sign in" : "Create account"}
                 </Link>
