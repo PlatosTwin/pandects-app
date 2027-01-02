@@ -137,15 +137,17 @@ export async function capture(request = fetch) {
     }
     return response.json();
   }
-  const [summary, status, dealTypes, trends, counsel] = await Promise.all([
+  const [summary, status, dealTypes, trends, counsel, taxonomy] = await Promise.all([
     read("agreements-summary"), read("agreements-status-summary"), read("agreements-deal-types-summary"),
-    read("agreement-trends"), read("counsel-leaderboards"),
+    read("agreement-trends"), read("counsel-leaderboards"), read("taxonomy"),
   ]);
   checkReports(release.stats.row_counts, summary, status, dealTypes, trends);
+  assert(Object.keys(taxonomy).length > 0, "Missing taxonomy");
   return {
     "agreement-index": { sha256, summary, status, dealTypes },
     ownership: { sha256, ownership: trends.ownership },
     leaderboards: { sha256, buy_side: rankings(counsel.buy_side), sell_side: rankings(counsel.sell_side) },
+    taxonomy: { sha256, taxonomy },
   };
 }
 

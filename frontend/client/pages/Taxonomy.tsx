@@ -67,7 +67,19 @@ function useDockedPanel(): boolean {
   return useMediaQuery(DOCKED_PANEL_QUERY, true);
 }
 
+/**
+ * The list of clause types that the build put in this page (prerender/components.tsx).
+ * It is read from the page so that the taxonomy is not part of any script.
+ */
+const servedOutline = typeof document === "undefined"
+  ? undefined
+  : document.getElementById("taxonomy-outline")?.innerHTML;
+
 export default function Taxonomy() {
+  return <TaxonomyPage outline={servedOutline} />;
+}
+
+export function TaxonomyPage({ outline }: { outline?: string }) {
   const docsUrl = getDocsUrl();
   const [searchParams, setSearchParams] = useSearchParams();
   // The prerendered HTML is the bare page's: hydrate without the URL's tab and
@@ -479,6 +491,15 @@ export default function Taxonomy() {
             <div className="mt-3" aria-busy={isLoading}>
               {error ? (
                 <ErrorState variant="card" error={rawError} onRetry={retry} />
+              ) : (isLoading || (taxonomyEntries.length > 0 && !shouldRenderTree)) && outline && currentTab === "main" ? (
+                <div className="min-h-112">
+                  <div
+                    id="taxonomy-outline"
+                    className="max-h-96 overflow-y-auto text-sm"
+                    suppressHydrationWarning
+                    dangerouslySetInnerHTML={{ __html: outline }}
+                  />
+                </div>
               ) : isLoading || (taxonomyEntries.length > 0 && !shouldRenderTree) ? (
                 <div className="min-h-112 space-y-4" role="status" aria-live="polite">
                   <Skeleton className="h-32 w-full" />

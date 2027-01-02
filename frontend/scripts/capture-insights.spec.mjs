@@ -4,6 +4,7 @@ import { parse } from "yaml";
 import index from "../client/data/agreement-index.json" with { type: "json" };
 import trends from "../client/data/ownership.json" with { type: "json" };
 import leaders from "../client/data/leaderboards.json" with { type: "json" };
+import taxonomy from "../client/data/taxonomy.json" with { type: "json" };
 import { capture } from "./capture-insights.mjs";
 import { releaseDefines } from "./published-release.ts";
 
@@ -32,6 +33,7 @@ function api({
     "agreements-deal-types-summary": dealTypes,
     "agreement-trends": { ownership, industries },
     "counsel-leaderboards": { buy_side: side(leaders.buy_side), sell_side: side(leaders.sell_side) },
+    taxonomy: taxonomy.taxonomy,
   };
   return async url => {
     const endpoint = url.split("/").at(-1);
@@ -53,8 +55,8 @@ describe("release figures", () => {
     expect(dated).toBeLessThanOrEqual(count);
   });
 
-  it("reconciles all three pages and excludes the other tabs and chart series", async () => {
-    expect(await capture(api())).toEqual({ "agreement-index": index, ownership: trends, leaderboards: leaders });
+  it("reconciles the three data pages, keeps the taxonomy, and excludes the other tabs and chart series", async () => {
+    expect(await capture(api())).toEqual({ "agreement-index": index, ownership: trends, leaderboards: leaders, taxonomy });
   });
 
   it("distinguishes eligible sections, the latest index, and raw rows", async () => {

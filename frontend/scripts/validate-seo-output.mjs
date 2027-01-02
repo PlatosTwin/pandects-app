@@ -5,6 +5,7 @@ import { parse } from "yaml";
 import index from "../client/data/agreement-index.json" with { type: "json" };
 import trends from "../client/data/ownership.json" with { type: "json" };
 import leaders from "../client/data/leaderboards.json" with { type: "json" };
+import taxonomy from "../client/data/taxonomy.json" with { type: "json" };
 import { PRERENDER_ROUTES, SITEMAP_ROUTES } from "../shared/route-manifest.mjs";
 import { OG_IMAGE_PATH } from "../shared/seo-helpers.mjs";
 import { PUBLIC_ORIGIN } from "./public-origin.mjs";
@@ -130,6 +131,12 @@ for (const route of PRERENDER_ROUTES) {
         const manifest = `https://bulk.pandects.org/${release.dump_key}.manifest.json`;
         assert(main.includes(`href="${manifest}"`), `Missing ${release.version} manifest on the homepage.`);
       }
+    }
+    if (route.pathname === "/taxonomy") {
+      assert(taxonomy.sha256 === dumps[0].sha256,
+        "Stale data for /taxonomy. Run npm run capture:insights against the new release.");
+      assert(["Conditions to Closing", "No Material Adverse Effect Condition"].every(label => main.includes(`>${label}<`)),
+        "Missing clause types on Taxonomy.");
     }
     if (route.pathname === "/about") {
       const { processed_agreements, sections, pages } = index.summary;
