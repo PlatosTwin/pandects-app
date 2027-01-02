@@ -376,7 +376,7 @@ class R2ConstantsTests(unittest.TestCase):
         self.assertEqual(bulk_common.R2_ENDPOINT, dumps.R2_ENDPOINT)
         self.assertEqual(bulk_common.PUBLIC_DEV_BASE, dumps.PUBLIC_BULK_BASE_URL)
         self.assertIs(_RESTORE_MODULE.R2_BUCKET_NAME, bulk_common.R2_BUCKET_NAME)
-        self.assertIs(_RESTORE_MODULE.R2_ENDPOINT, bulk_common.R2_ENDPOINT)
+        self.assertIs(_RESTORE_MODULE.make_r2_client, bulk_common.make_r2_client)
         script = _PUSH_TO_R2_PATH.read_text()
         push_values = {
             name: value
@@ -821,16 +821,12 @@ class BulkSyncMetadataTests(unittest.TestCase):
                     )
                 return _FakeCompletedProcess()
 
-            class _FakeSession:
-                def client(self, **kwargs):  # type: ignore[no-untyped-def]
-                    return fake_client
-
             with (
                 patch.object(_RESTORE_MODULE, "BACKUP_ARCHIVE", backup_archive),
                 patch.object(_RESTORE_MODULE, "BACKUP_DIR", extract_root),
                 patch.object(_RESTORE_MODULE, "R2_ACCESS_KEY_ID", "key"),
                 patch.object(_RESTORE_MODULE, "R2_SECRET_ACCESS_KEY", "secret"),
-                patch.object(_RESTORE_MODULE, "Boto3Session", return_value=_FakeSession()),
+                patch.object(_RESTORE_MODULE, "make_r2_client", return_value=fake_client),
                 patch.object(_RESTORE_MODULE.subprocess, "run", side_effect=_fake_subprocess_run),
                 patch.dict(
                     _RESTORE_MODULE.os.environ,

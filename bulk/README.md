@@ -27,7 +27,7 @@ The public download and private production restore use separate table sets:
 - `table_lists.py` — the one Python reader of the three files above. Everything after `#` on a line is a comment. `push_to_r2.sh` has bash readers with the same comment and blank-line rules, and a test checks that its bash table reader gives the same result. The bash row filter loop stops the push when a line names a table but no condition, while the Python reader skips that line. The bash table reader deletes all whitespace in a line (`foo bar` becomes `foobar`), while the Python reader keeps it.
 - `r2_publish.py` — the Python steps of `push_to_r2.sh`. It checks the private tables, uploads the files, promotes the public release and uploads its changelog. Run `bulk/.venv/bin/python3 bulk/r2_publish.py --help` for the arguments.
 - `verify_public_dumps.py` — read-only checks for dated downloads and the latest release.
-- `bulk_common.py` — code that the push and `restore_from_r2.py` share: the R2 constants, the FULLTEXT settings and integrity queries, the upload and download progress line, and the database option file writers. The bulk image copies it next to `restore_from_r2.py`.
+- `bulk_common.py` — code that the push and `restore_from_r2.py` share: the R2 constants and client, the FULLTEXT settings and integrity queries, the upload and download progress line, and the database option file writers. The bulk image copies it next to `restore_from_r2.py`.
 - `schema_docs/table_docs.yml` — hand-written table/column descriptions.
 - `schema_docs/generate_schema_docs.py` — introspects the live MariaDB schema, merges the descriptions, and regenerates two checked-in artifacts: `schema_docs/pandects.dbml` (published to [dbdocs.io](https://dbdocs.io/nmbogdan/Pandects) by `.github/workflows/publish-dbdocs.yml`) and `docs/docs/guides/bulk-data-schema.md` (deployed with the docs site).
 
@@ -83,13 +83,15 @@ data files into the main directory, and merges its table section into the main
 `metadata` file, so myloader restores one directory. The two passes are
 separate snapshots, which is one more reason to quiesce writes during the dump.
 
-A full push publishes to the public bucket, so it has two guards. First it
+A full push publishes to the public bucket, so it has three guards. First it
 fetches `origin/main` and stops unless `HEAD` is that commit and nothing under
 `bulk/`, `frontend/client/data/`, `frontend/scripts/published-dumps.json`, `docs/docs/guides/bulk-data-schema.md` or
 `docs/docs/guides/changelog.md` has local changes (untracked files count;
-ignored files such as `bulk/.env` and `bulk/.venv` do not). Then it prints the
-commit and asks you to type `publish`; any other answer stops the push before
-any dump or upload. `--dump-only` skips both guards.
+ignored files such as `bulk/.env` and `bulk/.venv` do not). Second, it stops if
+the live `dumps/changelog.json` lists a release that
+`bulk/changelog/changelog.yml` lacks: merge the release PR of that push first.
+Then it prints the commit and asks you to type `publish`; any other answer stops
+the push before any dump or upload. `--dump-only` skips all three guards.
 
 To try the dumps without uploading anything, run only the dump step into an
 empty scratch directory (optionally limited to a few tables):
@@ -190,6 +192,70 @@ with "Missing MARIADB_PASSWORD" before it touches the database.
 
 Before resetting production, `restore_from_r2.py` probes `myloader --help` and passes `--optimize-keys AFTER_IMPORT_PER_TABLE`, `--innodb-optimize-keys`, or no key-optimization flag depending on what the installed build advertises; it aborts before the drop if myloader cannot run.
 
+## Access to the logical backups
+
+The logical backups (`logical_backups/`) go into the same R2 bucket as the
+public dumps, and `bulk.pandects.org` serves that bucket. They hold more than
+the public download: `section_text_search`, triggers, routines, events and
+their `DEFINER` names. The push uploads them with the ACL `private`. Do not
+count on that ACL: R2 sets public access for a whole bucket, not for one object.
+Check from any machine:
+
+```bash
+curl -sI https://bulk.pandects.org/logical_backups/latest.json
+```
+
+A `200` means that anyone can download the backups. To block them, add a WAF
+custom rule with the action Block to the `pandects.org` zone in Cloudflare:
+
+```text
+(http.host eq "bulk.pandects.org" and http.request.uri.path contains "logical_backups")
+```
+
+The rule matches the name without a slash, because Cloudflare does not decode
+`%2F` in the path and R2 may. No public file has that name in its path. Then run
+the check again, and also with the slash encoded. Neither may answer `200`:
+
+```bash
+curl -sI https://bulk.pandects.org/logical_backups%2Flatest.json
+```
+
+Also keep the bucket's `r2.dev` URL disabled, because
+the rule does not cover it. The push and the restore are not affected: both use
+the S3 endpoint with the R2 keys.
+
+## Pointer copies from 4 GiB
+
+The push moves each `latest.*` pointer with a copy inside R2. From 4 GiB, boto3
+copies in parts and sends `x-amz-copy-source-if-match` with each part.
+Cloudflare's S3 compatibility page lists that header as unsupported there, and
+this copy has not been tried on R2. Before the public dump or the logical
+archive reaches 4 GiB, try it on a scratch key, with the R2 keys exported:
+
+```bash
+(cd bulk && .venv/bin/python3 <<'PY'
+from boto3.s3.transfer import TransferConfig
+from bulk_common import R2_BUCKET_NAME, make_r2_client
+
+client = make_r2_client()
+client.copy(
+    {"Bucket": R2_BUCKET_NAME, "Key": "dumps/latest.sql.gz"},
+    R2_BUCKET_NAME,
+    "scratch/copy-test",
+    Config=TransferConfig(multipart_threshold=1024**3, multipart_chunksize=1024**3),
+)
+client.delete_object(Bucket=R2_BUCKET_NAME, Key="scratch/copy-test")
+PY
+)
+```
+
+If it fails, a push stops at the first pointer of that size, after every dated
+file is uploaded, and a rerun stops there too. Set such a pointer without a
+copy: upload the local file from the session folder (`logical_backup_<ts>.tar.gz`
+or `public_<ts>.sql.gz`) under the `latest.*` key with boto3's `upload_file`
+and the pointer's ACL. The dated upload works the same way. Then finish by hand
+as in [Failure recovery](#failure-recovery).
+
 ## Changelog
 
 Dataset, schema, and API changes are documented per dump release (design:
@@ -275,6 +341,8 @@ bulk/.venv/bin/python3 bulk/r2_publish.py verify-public
   after a verified restore. Finish the remaining pointers by hand from
   the keys in the log
   (`logical_backups/` pointers private, `dumps/` pointers public-read).
+  For a file of 4 GiB or more, read
+  [Pointer copies from 4 GiB](#pointer-copies-from-4-gib) first.
   For `dumps/latest.sql.gz.sha256` write the same digest as the dated
   checksum, two spaces, `latest.sql.gz` and a newline. Then
   roll the changelog release (step 3b) by hand. The failed push keeps its

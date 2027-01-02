@@ -38,6 +38,9 @@ export const EmailLayout = ({
   </Html>
 );
 
+// Buttons and links.
+export const accent = '#2563eb';
+
 export const divider = {
   borderColor: '#e2e8f0',
   margin: '24px 0',

@@ -63,7 +63,7 @@
               "description": "Find tax clauses by tax concept",
               "prompt": "Find 2024 merger agreement clauses saying the merger is intended to qualify as a tax-free reorganization.",
               "tools_triggered": "suggest_clause_families, search_tax_clauses",
-              "expected_behavior": "Maps the concept to the tax node 'Intended Tax-Free Reorganization' (tax.treatment.reorganization), then returns 2024 tax clauses about the intended reorganization, for example one that cites Section 368(a) of the Code in the Bremer Financial Corp. / Old National Bancorp agreement. 156 clauses match on 2026-12-29, so the answer shows a selection. The number can grow as more agreements get labels."
+              "expected_behavior": "Maps the concept to the tax node 'Intended Tax-Free Reorganization' (tax.treatment.reorganization), then returns 2024 tax clauses about the intended reorganization, for example one that cites Section 368(a) of the Code in the Bremer Financial Corp. / Old National Bancorp agreement. Dozens of clauses match, so the answer shows a selection. The number can grow as more agreements get labels."
             },
             {
               "description": "Corpus trends",

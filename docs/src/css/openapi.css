@@ -179,8 +179,7 @@
   font-weight: 650;
 }
 
-.openapi-explorer__request-header-container,
-.openapi-explorer__response-title-container {
+.openapi-explorer__request-header-container {
   padding: 0.64rem 0.85rem;
 }
 
@@ -262,7 +261,6 @@ div.openapi-tabs__response-header-section > div.openapi-tabs__response-container
   align-items: center;
   justify-content: space-between;
   padding: 0.82rem 1rem;
-  border-bottom: 1px solid var(--brand-border);
   background: var(--ifm-background-surface-color);
 }
 
@@ -447,14 +445,6 @@ div.openapi-tabs__response-header-section > div.openapi-tabs__response-container
   content: none;
 }
 
-.theme-api-markdown .openapi-params__list-item .openapi-schema__container {
-  width: 100%;
-  min-width: 0;
-  align-items: baseline;
-  gap: 0.34rem;
-  padding-right: 0.35rem;
-}
-
 .theme-api-markdown .openapi-params__list-item .openapi-schema__property {
   color: var(--brand-ink);
   font-weight: 700;
@@ -464,11 +454,6 @@ div.openapi-tabs__response-header-section > div.openapi-tabs__response-container
   color: var(--brand-muted-text);
   opacity: 1;
   padding-left: 0;
-}
-
-.theme-api-markdown .openapi-params__list-item .openapi-schema__divider {
-  min-width: 0.85rem;
-  margin: 0 0.62rem;
 }
 
 .theme-api-markdown .openapi-params__list-item .openapi-schema__required {

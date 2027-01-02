@@ -105,7 +105,9 @@ Rules:
 
 New **step 0b**, right after `generate_schema_docs.py` (reusing its fresh `pandects.dbml`):
 
-1. Validate `changelog.yml`.
+1. Validate `changelog.yml`. Before this, a full push stops if the live
+   `dumps/changelog.json` has a release that `changelog.yml` lacks (a release PR that was
+   not merged), because the push would drop that release from the live file.
 2. Compute `schema_fingerprint = sha256(pandects.dbml)` and compare with the newest
    release's fingerprint.
 3. **Gate:** if the fingerprint changed and `unreleased` contains no `type: schema` entry →

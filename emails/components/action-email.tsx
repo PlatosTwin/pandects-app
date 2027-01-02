@@ -1,5 +1,5 @@
 import { Button, Heading, Hr, Link, Section, Text } from '@react-email/components';
-import { EmailLayout, divider } from './layout';
+import { EmailLayout, accent, divider } from './layout';
 
 // Same address as SUPPORT_CONTACT_EMAIL in backend/core/config.py.
 const CONTACT_EMAIL = 'nmbogdan@alumni.stanford.edu';
@@ -86,7 +86,7 @@ export const buttonSection = {
 };
 
 export const button = {
-  backgroundColor: '#2563eb',
+  backgroundColor: accent,
   color: '#ffffff',
   display: 'inline-block',
   fontSize: '14px',

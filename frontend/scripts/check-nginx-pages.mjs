@@ -107,6 +107,10 @@ try {
     return { status: response.status, robots: response.headers.get("x-robots-tag"), headers: response.headers, text: await response.text() };
   };
 
+  // Fly and Cloudflare add a Via header, and nginx must still compress.
+  const proxied = await fetch(`${origin}/openapi.yaml`, { headers: { Via: "1.1 fly.io" } });
+  assert.equal(proxied.headers.get("content-encoding"), "gzip");
+
   // A page from the image needs no API.
   const collected = await get(`/agreements/${COLLECTED}`);
   assert.equal(collected.status, 200);

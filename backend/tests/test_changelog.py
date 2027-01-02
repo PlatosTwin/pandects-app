@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 from datetime import date, timedelta
@@ -10,10 +11,13 @@ from pathlib import Path
 from typing import Any, cast
 from unittest.mock import patch
 
+import yaml
+
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _RENDERER_PATH = _REPO_ROOT / "bulk" / "changelog" / "render_changelog.py"
 _CHANGELOG_PATH = _REPO_ROOT / "bulk" / "changelog" / "changelog.yml"
 _CHANGELOG_INFO_PATH = _REPO_ROOT / "backend" / "mcp" / "tools" / "changelog_info.py"
+_GUARD_PATH = _REPO_ROOT / ".github" / "workflows" / "changelog-guard.yml"
 
 
 def _load_module(name: str, path: Path) -> Any:
@@ -514,6 +518,63 @@ class ChangelogTests(unittest.TestCase):
         guide_path = _REPO_ROOT / "docs" / "docs" / "guides" / "changelog.md"
         self.assertEqual(markdown_path.read_text(), self.renderer.render_markdown(data))
         self.assertEqual(guide_path.read_text(), self.renderer.render_docs_guide(data))
+
+
+class ChangelogGuardTests(unittest.TestCase):
+    """The script of .github/workflows/changelog-guard.yml, run in a scratch repo."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name)
+        self.env = {
+            "PATH": os.environ["PATH"],
+            "HOME": tmp.name,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_AUTHOR_NAME": "Test",
+            "GIT_AUTHOR_EMAIL": "test@example.com",
+            "GIT_COMMITTER_NAME": "Test",
+            "GIT_COMMITTER_EMAIL": "test@example.com",
+        }
+        workflow = yaml.safe_load(_GUARD_PATH.read_text())
+        steps = workflow["jobs"]["changelog-entry-present"]["steps"]
+        self.script = next(s["run"] for s in steps if s.get("name") == "Check for changelog entry")
+        self._git("init", "-q")
+        self.fork = self._commit("README.md")
+
+    def _git(self, *args: str) -> str:
+        return subprocess.run(
+            ["git", *args], cwd=self.repo, env=self.env, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    def _commit(self, *names: str) -> str:
+        for name in names:
+            path = self.repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"{name}\n")
+        self._git("add", "-A")
+        self._git("commit", "-q", "-m", "change")
+        return self._git("rev-parse", "HEAD")
+
+    def _guard(self, event: str, base: str, head: str) -> int:
+        env = {**self.env, "GITHUB_EVENT_NAME": event, "BASE_SHA": base, "HEAD_SHA": head}
+        return subprocess.run(
+            ["bash", "-c", self.script], cwd=self.repo, env=env, capture_output=True
+        ).returncode
+
+    def test_pull_request_does_not_count_an_entry_that_main_gained(self) -> None:
+        main = self._commit("bulk/changelog/changelog.yml")
+        self._git("checkout", "-q", "-b", "pr", self.fork)
+        without_entry = self._commit("backend/mcp/server.py")
+        self.assertEqual(self._guard("pull_request", main, without_entry), 1)
+        with_entry = self._commit("bulk/changelog/changelog.yml")
+        self.assertEqual(self._guard("pull_request", main, with_entry), 0)
+
+    def test_push_checks_everything_between_before_and_after(self) -> None:
+        after = self._commit("backend/mcp/server.py")
+        self.assertEqual(self._guard("push", self.fork, after), 1)
+        after = self._commit("bulk/changelog/changelog.yml")
+        self.assertEqual(self._guard("push", self.fork, after), 0)
 
 
 class ChangelogInfoFetchTests(unittest.TestCase):

@@ -2,6 +2,8 @@
 
 Subcommands, in the order the push runs them:
 
+- check-changelog: stop if the live changelog has a release that
+  bulk/changelog/changelog.yml lacks.
 - validate-private: check the private restore tables before the dumps and
   write the row count files that go into the restore manifest.
 - upload: check for incomplete prior uploads, upload the dumps, their
@@ -31,15 +33,20 @@ from bulk_common import (
     FULLTEXT_SETTINGS_SQL,
     PUBLIC_DEV_BASE,
     R2_BUCKET_NAME,
-    R2_ENDPOINT,
     SECTION_TEXT_SEARCH_INTEGRITY_SQL,
     ProgressPrinter,
     fulltext_settings_ok,
+    make_r2_client,
     section_search_integrity_failures,
     sha256_file,
 )
 from table_lists import read_row_filters, read_table_list
 from verify_public_dumps import checksum_line, preflight_public_dumps, verify_dated_dump, verify_public_dumps
+
+# One CopyObject request takes a source of up to about 5 GiB. A larger file
+# is copied in parts.
+MULTIPART_COPY_THRESHOLD = 4 * 1024**3
+MULTIPART_COPY_PART_SIZE = 1024**3
 
 
 def table_names(qualified_csv: str) -> list[str]:
@@ -51,6 +58,35 @@ def quote_identifier(identifier: str) -> str:
     if not identifier.replace("_", "").isalnum():
         raise RuntimeError(f"Unsafe table identifier: {identifier!r}")
     return f"`{identifier}`"
+
+
+# ── check-changelog ─────────────────────────────────────────────
+
+
+def check_changelog(args: argparse.Namespace, client: Any = None) -> None:
+    """Stop if dumps/changelog.json has a release that changelog.yml lacks.
+
+    The push rebuilds the live file from changelog.yml, so a checkout without
+    the last release PR would drop that release from it.
+    """
+    import yaml
+
+    if client is None:
+        client = make_r2_client()
+    try:
+        response = client.get_object(Bucket=R2_BUCKET_NAME, Key="dumps/changelog.json")
+    except client.exceptions.NoSuchKey:
+        return
+    live = json.loads(response["Body"].read())["releases"]
+    local = yaml.safe_load(args.changelog_yml.read_text())["releases"] or []
+    known = {release["dump_sha256"] for release in local}
+    missing = [r["version"] for r in live if r["dump_sha256"] not in known]
+    if missing:
+        raise RuntimeError(
+            "Nothing was published. The live changelog has releases that "
+            f"{args.changelog_yml} lacks: {', '.join(missing)}. Merge the release "
+            "PR of that push, update this checkout, and rerun."
+        )
 
 
 # ── validate-private ────────────────────────────────────────────
@@ -177,24 +213,6 @@ def validate_private(args: argparse.Namespace) -> None:
 # ── upload ──────────────────────────────────────────────────────
 
 
-def make_r2_client() -> Any:
-    import boto3
-    from botocore.config import Config
-
-    session = boto3.session.Session()
-    return session.client(
-        service_name="s3",
-        aws_access_key_id=os.environ["R2_ACCESS_KEY_ID"],
-        aws_secret_access_key=os.environ["R2_SECRET_ACCESS_KEY"],
-        endpoint_url=R2_ENDPOINT,
-        config=Config(
-            connect_timeout=30,
-            read_timeout=300,
-            retries={"max_attempts": 10, "mode": "standard"},
-        ),
-    )
-
-
 def utc_now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
@@ -276,12 +294,18 @@ def upload_with_progress(
 
 
 def update_latest_pointer(client: Any, src_key: str, dst_key: str, acl: str) -> None:
+    from boto3.s3.transfer import TransferConfig
+
     print(f"   ↪ {dst_key} <= {src_key}")
-    client.copy_object(
-        Bucket=R2_BUCKET_NAME,
-        CopySource={"Bucket": R2_BUCKET_NAME, "Key": src_key},
-        Key=dst_key,
-        ACL=acl,
+    client.copy(
+        {"Bucket": R2_BUCKET_NAME, "Key": src_key},
+        R2_BUCKET_NAME,
+        dst_key,
+        ExtraArgs={"ACL": acl},
+        Config=TransferConfig(
+            multipart_threshold=MULTIPART_COPY_THRESHOLD,
+            multipart_chunksize=MULTIPART_COPY_PART_SIZE,
+        ),
     )
 
 
@@ -298,6 +322,8 @@ def upload(args: argparse.Namespace, client: Any = None) -> None:
     logical_key = f"logical_backups/backup_{args.timestamp}.tar.gz"
     logical_checksum_key = f"{logical_key}.sha256"
 
+    # Do not count on the "private" ACL to keep logical_backups/ off the public
+    # host. See "Access to the logical backups" in bulk/README.md.
     upload_with_progress(client, logical_path, logical_key, "private", "logical backup")
     upload_with_progress(
         client,
@@ -416,6 +442,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
 
+    check = sub.add_parser("check-changelog")
+    check.add_argument("--changelog-yml", type=Path, required=True)
+
     validate = sub.add_parser("validate-private")
     validate.add_argument("--private-tables-file", type=Path, required=True)
     validate.add_argument("--row-filters-file", type=Path, required=True)
@@ -462,7 +491,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
-    if args.command == "validate-private":
+    if args.command == "check-changelog":
+        check_changelog(args)
+    elif args.command == "validate-private":
         validate_private(args)
     elif args.command == "upload":
         upload(args)

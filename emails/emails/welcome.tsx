@@ -1,6 +1,6 @@
 import { Hr, Img, Link, Section, Text } from '@react-email/components';
 import { copy, footer } from '../components/action-email';
-import { EmailLayout, divider } from '../components/layout';
+import { EmailLayout, accent, divider } from '../components/layout';
 
 export interface WelcomeProps {
   NAME: string;
@@ -97,7 +97,7 @@ const underlineLink = {
 };
 
 const inlineLink = {
-  color: '#2563eb',
+  color: accent,
   textDecoration: 'none',
 };
 
