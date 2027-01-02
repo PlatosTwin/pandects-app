@@ -12,10 +12,10 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { ColorPicker } from "@/components/favorites/ColorPicker";
-import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog";
 import { TagPill } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { CatalogStatus } from "./CatalogStatus";
+import { DeleteTagDialog } from "./DeleteTagDialog";
 import { refreshSavedIfGone } from "./refresh-saved";
 import { restoreFocus } from "@/lib/restore-focus";
 import { changedLabel, isNameSubmitKey, MAX_TAG_NAME_LENGTH } from "./helpers";
@@ -32,7 +32,7 @@ export function TagsManager({
 }) {
   const { toast } = useToast();
   const client = useQueryClient();
-  const { tags, tagCatalog, ensureTagsLoaded, updateTag, removeTag } = useFavorites();
+  const { tags, tagCatalog, ensureTagsLoaded, updateTag } = useFavorites();
   const [open, setOpen] = useState(false);
   const [editingTag, setEditingTag] = useState<FavoriteTag | null>(null);
   const [draftName, setDraftName] = useState("");
@@ -74,23 +74,6 @@ export function TagsManager({
     } catch (error) {
       refreshSavedIfGone(client, error);
       toast({ title: "Couldn't update tag", description: errorMessage(error, "Please try again."), variant: "destructive" });
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleConfirmDelete = async () => {
-    const tag = tagPendingDelete;
-    if (!tag) return;
-    setBusyId(tag.id);
-    try {
-      await removeTag(tag.id);
-      onTagDeleted(tag.id);
-      if (editingTag?.id === tag.id) cancelEdit();
-      setTagPendingDelete(null);
-    } catch (error) {
-      refreshSavedIfGone(client, error);
-      toast({ title: "Couldn't delete tag", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setBusyId(null);
     }
@@ -223,20 +206,13 @@ export function TagsManager({
           )}
         </div>
       </PopoverContent>
-      <ConfirmDeleteDialog
-        open={tagPendingDelete !== null}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen && busyId === null) setTagPendingDelete(null);
+      <DeleteTagDialog
+        tag={tagPendingDelete}
+        onClose={() => setTagPendingDelete(null)}
+        onDeleted={(tagId) => {
+          onTagDeleted(tagId);
+          if (editingTag?.id === tagId) cancelEdit();
         }}
-        title="Delete tag?"
-        description={
-          tagPendingDelete
-            ? `This permanently deletes "${tagPendingDelete.name}" and removes it from every favorite.`
-            : ""
-        }
-        confirmLabel="Delete tag"
-        pending={busyId !== null}
-        onConfirm={() => void handleConfirmDelete()}
         returnFocus={() => trigger.current}
       />
     </Popover>

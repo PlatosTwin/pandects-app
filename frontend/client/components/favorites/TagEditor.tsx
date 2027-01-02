@@ -1,24 +1,17 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Tag as TagIcon, Trash2 } from "lucide-react";
+import { Tag as TagIcon, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { FocusableButton } from "@/components/ui/focusable-button";
-import { Input } from "@/components/ui/input";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { useToast } from "@/hooks/use-toast";
-import { errorMessage } from "@/lib/api/client";
 import { useFavorites } from "@/contexts/FavoritesContext";
-import { type FavoriteTag, type TagColor } from "@/lib/favorites-api";
+import { type FavoriteTag } from "@/lib/favorites-api";
 import { CatalogStatus } from "./CatalogStatus";
-import { refreshSavedIfGone } from "./refresh-saved";
-import { isNameSubmitKey, MAX_TAG_NAME_LENGTH } from "./helpers";
-import { ColorPicker } from "./ColorPicker";
-import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
+import { DeleteTagDialog } from "./DeleteTagDialog";
+import { useNewTagForm } from "./NewTagForm";
 import { TagPill } from "./TagPill";
 
 interface TagEditorProps {
@@ -43,17 +36,16 @@ export function TagEditor({
   itemName,
   helperText = "Select a tag to attach it now.",
 }: TagEditorProps) {
-  const { toast } = useToast();
-  const client = useQueryClient();
-  const { tags, ensureTagsLoaded, createTag, removeTag } = useFavorites();
+  const { tags, ensureTagsLoaded } = useFavorites();
   const [open, setOpen] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [newColor, setNewColor] = useState<TagColor>("blue");
-  const [creating, setCreating] = useState(false);
+  const newTagForm = useNewTagForm({
+    inputLabel: "New tag name",
+    onCreated: (tag) => onTagChange(tag, true),
+    onCreatingChange,
+  });
   const [tagPendingDelete, setTagPendingDelete] = useState<FavoriteTag | null>(
     null,
   );
-  const [deleting, setDeleting] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -66,48 +58,6 @@ export function TagEditor({
   );
 
   const label = triggerLabel ?? (selectedTags.length === 0 ? "Add tag" : "Edit tags");
-
-  const handleCreate = async () => {
-    const name = newName.trim();
-    if (!name) return;
-    setCreating(true);
-    onCreatingChange?.(true);
-    try {
-      const tag = await createTag(name, newColor);
-      onTagChange(tag, true);
-      setNewName("");
-    } catch (error) {
-      toast({
-        title: "Couldn't create tag",
-        description: errorMessage(error, "Please try again."),
-        variant: "destructive",
-      });
-    } finally {
-      setCreating(false);
-      onCreatingChange?.(false);
-    }
-  };
-
-  const handleConfirmDeleteTag = async () => {
-    const tag = tagPendingDelete;
-    if (!tag) return;
-    setDeleting(true);
-    try {
-      await removeTag(tag.id);
-      // Deleting a tag already detaches it from every saved favorite.
-      onTagDeleted(tag.id);
-      setTagPendingDelete(null);
-    } catch (error) {
-      refreshSavedIfGone(client, error);
-      toast({
-        title: "Couldn't delete tag",
-        description: errorMessage(error, "Please try again."),
-        variant: "destructive",
-      });
-    } finally {
-      setDeleting(false);
-    }
-  };
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -185,56 +135,14 @@ export function TagEditor({
               </div>
             </div>
           )}
-          <div className="space-y-2 border-t pt-2">
-            <div className="text-xs font-medium">New tag</div>
-            <Input
-              aria-label="New tag name"
-              placeholder="Tag name"
-              value={newName}
-              maxLength={MAX_TAG_NAME_LENGTH}
-              onChange={(e) => setNewName(e.target.value)}
-              onKeyDown={(e) => {
-                if (isNameSubmitKey(e)) {
-                  e.preventDefault();
-                  if (!creating) void handleCreate();
-                }
-              }}
-              className="h-11 sm:h-8"
-            />
-            <div className="flex flex-wrap items-center gap-1.5">
-              <ColorPicker
-                value={newColor}
-                onChange={setNewColor}
-                buttonClassName="sm:h-5 sm:w-5"
-              />
-              <FocusableButton
-                type="button"
-                size="sm"
-                className="ml-auto h-11 gap-1 px-3 text-xs sm:h-7 sm:px-2"
-                onClick={() => void handleCreate()}
-                inactive={creating || !newName.trim()}
-              >
-                <Plus className="h-3 w-3" />
-                Create
-              </FocusableButton>
-            </div>
-          </div>
+          {newTagForm}
         </PopoverContent>
       </Popover>
-      <ConfirmDeleteDialog
-        open={tagPendingDelete !== null}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen && !deleting) setTagPendingDelete(null);
-        }}
-        title="Delete tag?"
-        description={
-          tagPendingDelete
-            ? `This permanently deletes "${tagPendingDelete.name}" and removes it from every favorite.`
-            : ""
-        }
-        confirmLabel="Delete tag"
-        pending={deleting}
-        onConfirm={() => void handleConfirmDeleteTag()}
+      <DeleteTagDialog
+        tag={tagPendingDelete}
+        onClose={() => setTagPendingDelete(null)}
+        // Deleting a tag already detaches it from every saved favorite.
+        onDeleted={onTagDeleted}
         returnFocus={() => trigger.current}
       />
     </div>

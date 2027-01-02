@@ -1,22 +1,17 @@
 import { useEffect, useState } from "react";
-import { Plus, Tag as TagIcon } from "lucide-react";
+import { Tag as TagIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { FocusableButton } from "@/components/ui/focusable-button";
-import { Input } from "@/components/ui/input";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { ColorPicker } from "@/components/favorites/ColorPicker";
 import { TagPill } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { CatalogStatus } from "./CatalogStatus";
-import { isNameSubmitKey, MAX_TAG_NAME_LENGTH } from "./helpers";
-import { useToast } from "@/hooks/use-toast";
-import { errorMessage } from "@/lib/api/client";
-import { type TagColor } from "@/lib/favorites-api";
+import { useNewTagForm } from "./NewTagForm";
 
 export function BulkTagActions({
   disabled,
@@ -25,16 +20,16 @@ export function BulkTagActions({
   disabled: boolean;
   onSubmit: (tagIds: string[], action: "add" | "remove") => Promise<void>;
 }) {
-  const { toast } = useToast();
-  const { tags, ensureTagsLoaded, createTag } = useFavorites();
+  const { tags, ensureTagsLoaded } = useFavorites();
   const [open, setOpen] = useState(false);
   const [chosenTagIds, setSelectedTagIds] = useState<string[]>([]);
   // Another device can remove a chosen tag.
   const selectedTagIds = chosenTagIds.filter((id) => tags.some((tag) => tag.id === id));
-  const [newName, setNewName] = useState("");
-  const [newColor, setNewColor] = useState<TagColor>("blue");
   const [busy, setBusy] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const newTagForm = useNewTagForm({
+    inputLabel: "New bulk tag name",
+    onCreated: (tag) => setSelectedTagIds((prev) => prev.includes(tag.id) ? prev : [...prev, tag.id]),
+  });
 
   useEffect(() => {
     ensureTagsLoaded();
@@ -46,27 +41,6 @@ export function BulkTagActions({
         ? prev.filter((id) => id !== tagId)
         : [...prev, tagId],
     );
-  };
-
-  const handleCreate = async () => {
-    const name = newName.trim();
-    if (!name) return;
-    setCreating(true);
-    try {
-      const tag = await createTag(name, newColor);
-      setSelectedTagIds((prev) =>
-        prev.includes(tag.id) ? prev : [...prev, tag.id],
-      );
-      setNewName("");
-    } catch (error) {
-      toast({
-        title: "Couldn't create tag",
-        description: errorMessage(error, "Please try again."),
-        variant: "destructive",
-      });
-    } finally {
-      setCreating(false);
-    }
   };
 
   const handleSubmit = async (action: "add" | "remove") => {
@@ -125,40 +99,7 @@ export function BulkTagActions({
           )}
         </div>
 
-        <div className="space-y-2 border-t pt-2">
-          <div className="text-xs font-medium">New tag</div>
-          <Input
-            aria-label="New bulk tag name"
-            placeholder="Tag name"
-            value={newName}
-            maxLength={MAX_TAG_NAME_LENGTH}
-            onChange={(e) => setNewName(e.target.value)}
-            onKeyDown={(e) => {
-              if (isNameSubmitKey(e)) {
-                e.preventDefault();
-                if (!creating) void handleCreate();
-              }
-            }}
-            className="h-11 sm:h-8"
-          />
-          <div className="flex flex-wrap items-center gap-1.5">
-            <ColorPicker
-              value={newColor}
-              onChange={setNewColor}
-              buttonClassName="sm:h-5 sm:w-5"
-            />
-            <FocusableButton
-              type="button"
-              size="sm"
-              className="ml-auto h-11 gap-1 px-3 text-xs sm:h-7 sm:px-2"
-              onClick={() => void handleCreate()}
-              inactive={creating || !newName.trim()}
-            >
-              <Plus className="h-3 w-3" />
-              Create
-            </FocusableButton>
-          </div>
-        </div>
+        {newTagForm}
 
         <div className="flex justify-end gap-2 border-t pt-2">
           <FocusableButton
