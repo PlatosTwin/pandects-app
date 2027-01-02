@@ -62,7 +62,7 @@ All values are seconds unless the name says otherwise.
 | `DUMPS_MANIFEST_CACHE_TTL_SECONDS` | Bulk dump manifest cache. | `1800` |
 | `DUMP_VERSION_CACHE_TTL_SECONDS` | Verified API version cache, capped at 30 seconds before restores. | `30` |
 | `DUMP_VERSION_FAILURE_TTL_SECONDS` | Back-off limit for the version cache, including failed reads. | `30` |
-| `CHANGELOG_CACHE_TTL_SECONDS` | `/v1/changelog` cache. | `300` |
+| `CHANGELOG_CACHE_TTL_SECONDS` | `/v1/changelog` cache and `Cache-Control` age. | `300` |
 | `CHANGELOG_JSON_URL` | Source of the changelog that the MCP capabilities tool reads. | the public `dumps/changelog.json` URL |
 | `MCP_CHANGELOG_FETCH` | `0` turns off that fetch. The tests set `0`. | `1` |
 | `SEARCH_COUNT_CACHE_TTL_SECONDS` | Exact search-count cache. A new data release starts it again. | `86400` |

@@ -12,7 +12,7 @@ from flask.views import MethodView
 from flask_smorest import Blueprint
 
 from backend.core.deps import ReferenceDataDeps
-from backend.core.responses import public_cached_json
+from backend.core.responses import public_cache_control, public_cached_json
 from backend.services import dumps, reference_data_service, taxonomy_service
 from backend.schemas.public_api import (
     ChangelogArgsSchema,
@@ -236,12 +236,14 @@ def register_reference_data_routes(
         )
         @changelog_blp.arguments(ChangelogArgsSchema, location="query")
         @changelog_blp.response(200, ChangelogResponseSchema)
-        def get(self, args: dict[str, object]) -> dict[str, object]:
+        def get(self, args: dict[str, object]) -> tuple[dict[str, object], int, dict[str, str]]:
             payload = reference_data_service.changelog_response(
                 deps, dump_sha256=args.get("dump_sha256"), since=args.get("since")
             )
             if payload is None:
                 abort(503, description=_STORAGE_UNAVAILABLE)
-            return payload
+            # A Response would skip the schema, which drops undeclared keys of the file.
+            max_age = reference_data_service.CHANGELOG_CACHE_TTL_SECONDS
+            return payload, 200, {"Cache-Control": public_cache_control(max_age)}
 
     return taxonomy_blp, naics_blp, counsel_blp, dumps_blp, tax_clause_taxonomy_blp, changelog_blp
