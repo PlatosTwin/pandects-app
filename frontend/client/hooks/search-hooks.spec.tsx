@@ -308,6 +308,8 @@ describe("useSearch (sections)", () => {
       "deal_status",
       "deal_type",
       "purpose",
+      "filing_date",
+      "url",
     ]);
     expect(url.searchParams.get("sort_by")).toBe("year");
     expect(url.searchParams.get("sort_direction")).toBe("desc");
