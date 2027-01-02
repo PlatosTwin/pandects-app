@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { lazy, Suspense, useEffect, type ComponentType, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { BrowserRouter, Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
 import { buildAgreementHref, parseAgreementOrigin } from "@/lib/agreement-links";
@@ -21,6 +21,7 @@ import { ApiError } from "@/lib/api/client";
 import { patchFavorite } from "@/lib/favorites-api";
 import { clearSessionToken, setSessionToken } from "@/lib/auth-session";
 import { keys } from "@/lib/query-keys";
+import { watchUnsavedText } from "@/lib/unsaved-text";
 import { useSearchState } from "@/pages/search/use-search-state";
 import { loadRecentSearches } from "@/pages/search/search-ui";
 import Search from "@/pages/Search";
@@ -707,6 +708,37 @@ it("keeps the page when a private read fails after the session message", async (
   }
   expect(screen.getByLabelText("Note")).toBe(note);
   expect(screen.getByText("Your session ended")).toBeTruthy();
+});
+
+const refusedRead = (client: QueryClient) => act(async () => {
+  await expect(client.fetchQuery({
+    queryKey: keys.favorites.list(user.id), retry: false,
+    queryFn: () => Promise.reject(new ApiError({ status: 401, message: "Expired" })),
+  })).rejects.toThrow();
+});
+
+it.each(["cookie", "bearer"])("keeps a page with unsaved text when a read finds the session ended, with %s sign-in", async (transport) => {
+  mode.transport = transport;
+  if (transport === "bearer") setSessionToken("token");
+  const stop = watchUnsavedText(() => true);
+  onTestFinished(stop);
+  const { client, write } = await pageWithRefusedWrite();
+  api.fetchMe.mockRejectedValue(new ApiError({ status: 401, message: "Expired" }));
+  await refusedRead(client);
+  // A new tab cannot sign in a tab that holds its token in memory.
+  if (transport === "bearer") {
+    expect(screen.getByText("Login page")).toBeTruthy();
+    return;
+  }
+  expect(screen.getByLabelText("Note")).toHaveProperty("value", "unsaved");
+  expect(screen.getByText(/Your note is not saved yet/)).toBeTruthy();
+  await refusedRead(client);
+  expect(screen.getAllByText("Your session ended")).toHaveLength(1);
+  await write();
+  expect(screen.getByText(/Your last change was not saved/)).toBeTruthy();
+  await act(async () => changeTab("logout"));
+  expect(screen.getByText("Login page")).toBeTruthy();
+  expect(screen.queryByText("Your session ended")).toBeNull();
 });
 
 it.each(["/", "/favorites"])("opens the sign-in form from a page kept after its session ended (%s)", async (start) => {

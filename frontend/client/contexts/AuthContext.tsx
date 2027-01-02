@@ -19,6 +19,7 @@ import type { AuthUser } from "@/lib/auth-types";
 import { clearSessionToken, getSessionToken } from "@/lib/auth-session";
 import { fetchMe, logoutSession } from "@/lib/session-api";
 import { authSessionTransport } from "@/lib/auth-transport";
+import { hasUnsavedText } from "@/lib/unsaved-text";
 import { isAuthWakeupError, withAuthWakeRetry } from "@/lib/auth-wake";
 
 type AuthStatus = "loading" | "unavailable" | "anonymous" | "authenticated";
@@ -44,11 +45,11 @@ export const AuthContext = createContext<AuthContextValue | null>(null);
 // Sign-in opens a new tab, so this page keeps everything typed into it. The new
 // tab's sign-in then wakes this one, which stays as it is for the same account.
 // The login page checks `next`. Importing lib/auth-next would put it in the entry bundle.
-const showSessionEnded = () => toast({
+const showSessionEnded = (refusedChange: boolean) => toast({
   title: "Your session ended",
   description: (
     <>
-      Your last change was not saved. This page keeps what you typed.{" "}
+      {refusedChange ? "Your last change was not saved." : "Your note is not saved yet."} This page keeps what you typed.{" "}
       <a
         className="underline"
         href={`/login?next=${encodeURIComponent(location.href.slice(location.origin.length))}`}
@@ -57,7 +58,7 @@ const showSessionEnded = () => toast({
       >
         Sign in again (opens in a new tab)
       </a>
-      , then try again.
+      , then {refusedChange ? "try again" : "save it"}.
     </>
   ),
   variant: "destructive",
@@ -117,11 +118,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Another origin cannot read Retry-After. The server never asks for more than a minute.
     setTimer({ delay: isApiError(error) && error.status === 429 ? 60_000 : 5_000 });
   }, [markTab]);
-  // The page of a refused change, until its session check ends. A confirmed 401
-  // then keeps that page and its unsaved text. AppLayout ends this on another page.
-  const refusedOn = useRef<string | null>(null);
-  const [ended, setEnded] = useState<{ path: string } | null>(null);
-  useEffect(() => ended ? showSessionEnded() : undefined, [ended]);
+  // The page of a refused change, or of a refused read while some text was unsaved,
+  // until its session check ends. A confirmed 401 then keeps that page and its
+  // text. AppLayout ends this on another page.
+  const refusedOn = useRef<{ path: string; change: boolean } | null>(null);
+  const [ended, setEnded] = useState<{ path: string; change: boolean } | null>(null);
+  useEffect(() => ended ? showSessionEnded(ended.change) : undefined, [ended]);
   const releasePage = useCallback(() => {
     refusedOn.current = null;
     setEnded(null);
@@ -250,7 +252,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (changedTab) apply(() => checkFailed(error));
         return;
       }
-      if (refusedOn.current && user && !changedTab) return setEnded({ path: refusedOn.current });
+      if (refusedOn.current && user && !changedTab) return setEnded({ ...refusedOn.current });
       apply(clearSession);
       // A guest keeps the place in the preview while it loads again.
       if (own) void queryClient.invalidateQueries({ predicate: (query) => dependsOnAccess(query) && !isGuestPage(query) });
@@ -333,15 +335,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { error } = event.action;
       if ((scope !== "account" && scope !== "favorites") || !isApiError(error) || error.status !== 401) return;
       checking = true;
+      // As for a refused change below: a new tab can sign in only a cookie session.
+      if (transport === "cookie" && hasUnsavedText()) {
+        refusedOn.current ??= { path: window.location.pathname, change: false };
+      }
       void recheck().finally(() => { checking = false; });
     });
-  }, [queryClient, recheck, user]);
+  }, [queryClient, recheck, transport, user]);
 
   useEffect(() => {
     // A bearer token lives in one tab's memory, so a new tab cannot sign this one in.
     if (!user || transport !== "cookie") return;
     return onRefusedChange(() => {
-      refusedOn.current = window.location.pathname;
+      refusedOn.current = { path: window.location.pathname, change: true };
       void recheck();
     });
   }, [recheck, transport, user]);
