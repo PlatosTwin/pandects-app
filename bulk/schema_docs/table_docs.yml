@@ -676,7 +676,7 @@ tables:
       processing stage.
     columns:
       year: Filing year.
-      color: Display bucket for the stage (gray, green, or red).
+      color: "Display bucket for the stage: gray (not paginated, so not processed), yellow (waiting for an automatic processing step), red (waiting for review or verification, or failed validation), or green (fully processed)."
       current_stage: 'Pipeline stage (e.g. 1_pre_processing, 3_xml, processed).'
       count: Number of agreements at this stage for this year.
 

@@ -1051,6 +1051,13 @@ unreleased:
     acquirer_type now list their values. The industry and law firm filters name the endpoint
     that lists theirs. The text also says that an unknown value matches nothing and gives no
     error. The endpoints did not change.
+- type: docs
+  severity: minor
+  summary: 'The bulk schema names all four values of agreement_status_summary.color.'
+  details: >
+    The description left out yellow, the color of agreements that wait for an automatic
+    processing step. It now says what gray, yellow, red, and green mean. The data is unchanged.
+  tables: [agreement_status_summary]
 - type: api
   severity: minor
   summary: 'The OpenAPI file names the optional X-API-Key header.'
