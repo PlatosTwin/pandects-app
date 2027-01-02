@@ -106,6 +106,10 @@ Registration functions (called in `backend.app._register_blueprints`):
 - `services/release_counts.py` holds the counts that read a large part of an index: sections and tax clauses per agreement, and both taxonomy counts. A value lasts as long as the release. The first `/v1` or `/mcp` request of a gunicorn worker starts a thread that builds them, one worker at a time. Until then a search counts for itself, and the taxonomy count routes wait two seconds and answer 503 with `Retry-After`. They must not wait longer: each waiting request holds one of the four threads of the worker, and `/healthz` needs one. If someone hides an agreement by hand during a release, search and its totals follow after 10 minutes (`excluded_agreement_uuids` in `sections_service.py`): the counts of a taxonomy node are then not used for totals, and the stored search counts have that list in their key. The taxonomy count routes keep the old numbers until the next release or restart.
 - Use `ttl_cached` for a new cache, or `TtlStore` when the caller computes the value.
 
+## Favorites
+
+The favorites page loads everything that an account saved in one `GET /v1/me/favorites`, and the machine has 512 MB. So `services/favorites_service.py` limits an account to 5,000 favorites, 10 MB of notes and excerpts (bytes, not characters), 20,000 tags on favorites and 20,000 places in projects. A new way to save something must call the matching `_refuse_…` function when it adds rows or text. An account over a limit can still remove and shorten. A worker makes one list at a time, in batches, and others wait three seconds and then get 503 with `Retry-After`. The section details of the page hold only the first words of each section.
+
 ## Auth
 
 `backend/auth/`:

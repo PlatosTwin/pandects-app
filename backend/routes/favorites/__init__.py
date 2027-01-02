@@ -11,14 +11,19 @@ queries and mutations live in ``backend/services/favorites_service.py``.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import json
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
+from io import BytesIO
+from threading import BoundedSemaphore
 from typing import TypeVar, cast
 
-from flask import Blueprint, Flask, abort, request
+from flask import Blueprint, Flask, Response, abort, request
 from sqlalchemy.exc import SQLAlchemyError
+from werkzeug.exceptions import ServiceUnavailable
 
 from backend.core.deps import UserLikeProtocol
-from backend.core.responses import no_store_json
+from backend.core.responses import no_store, no_store_json
 from backend.schemas.favorites import (
     ITEM_TYPES,
     TAG_COLORS,
@@ -46,6 +51,41 @@ __all__ = ["FavoritesDeps", "register_favorites_routes"]
 T = TypeVar("T")
 
 _UNAVAILABLE_MESSAGE = "Favorites backend is unavailable right now."
+
+
+# The machine does not have the memory to make the lists of several full accounts at once.
+_list_turn = BoundedSemaphore(1)
+_LIST_TURN_WAIT_SECONDS = 3
+
+
+@contextmanager
+def _one_list_at_a_time() -> Iterator[None]:
+    if not _list_turn.acquire(timeout=_LIST_TURN_WAIT_SECONDS):
+        raise ServiceUnavailable(
+            "Your favorites are busy right now. Please try again in a few seconds.", retry_after=5
+        )
+    try:
+        yield
+    finally:
+        _list_turn.release()
+
+
+def _favorites_json(batches: Iterable[list[dict[str, object]]]) -> Response:
+    """Encode each favorite on its own, into one buffer. ``jsonify`` would hold the whole list
+    several times, and would write an emoji as 12 characters.
+
+    Half of a surrogate pair, which UTF-8 does not have, comes out as its JSON escape.
+    """
+    body = BytesIO()
+    _ = body.write(b'{"favorites":[')
+    separator = b""
+    for batch in batches:
+        for favorite in batch:
+            text = json.dumps(favorite, ensure_ascii=False, separators=(",", ":"))
+            _ = body.write(separator + text.encode("utf-8", "backslashreplace"))
+            separator = b","
+    _ = body.write(b"]}")
+    return no_store(Response(body.getvalue(), mimetype="application/json"))
 
 
 def _clean_ids(raw: list[object], *, dedupe: bool = False) -> list[str]:
@@ -138,17 +178,19 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
         tag_ids = list(dict.fromkeys(_csv_arg("tag_ids")))
         if len(tag_ids) > 20:
             abort(400, description="Too many tag_ids (max 20).")
-        favorites = _run(
-            lambda: svc.list_favorites(
-                deps,
-                user_id=user.id,
-                item_type=item_type,
-                excerpt_agreement_uuid=excerpt_agreement_uuid,
-                project_id=project_id,
-                tag_ids=tag_ids,
+        with _one_list_at_a_time():
+            return _run(
+                lambda: _favorites_json(
+                    svc.list_favorites(
+                        deps,
+                        user_id=user.id,
+                        item_type=item_type,
+                        excerpt_agreement_uuid=excerpt_agreement_uuid,
+                        project_id=project_id,
+                        tag_ids=tag_ids,
+                    )
+                )
             )
-        )
-        return no_store_json({"favorites": svc.favorite_payloads(deps, favorites)})
 
     @favorites_blp.route("/favorites/exists", methods=["GET"])
     def exists_favorites():

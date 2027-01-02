@@ -17,6 +17,7 @@ from backend.tests.support.assertions import assert_error
 from backend.auth.session_runtime import AccessContext
 from backend.extensions import db
 from backend.models.auth import AuthUser, FavoriteProject, FavoriteProjectAssignment
+from backend.routes import favorites as favorites_routes
 from backend.routes.favorites import register_favorites_routes
 from backend.services import favorites_service
 import backend.app as backend_app
@@ -100,7 +101,7 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
         res = client.post("/v1/me/favorites", json={**body, "context": {"a": "x" * 50_001}})
         self.assertEqual(res.status_code, 400)
 
-        with patch.object(favorites_service, "MAX_SAVED_CHARACTERS", 100):
+        with patch.object(favorites_service, "MAX_SAVED_BYTES", 100):
             res = client.post("/v1/me/favorites", json={**body, "note": "x" * 90})
             self.assertEqual(res.status_code, 201)
             path = f"/v1/me/favorites/{res.get_json()['favorite']['id']}"
@@ -110,6 +111,126 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
             saved = client.get("/v1/me/favorites").get_json()["favorites"]
             self.assertEqual([fav["note"] for fav in saved], ["x" * 90])
             self.assertEqual(client.patch(path, json={"note": "short"}).status_code, 200)
+
+    def test_the_size_limit_counts_bytes_and_lets_a_full_account_shrink(self):
+        client = self._client_with_bearer()
+
+        def save(note: str, item: str = "s-1"):
+            return client.post("/v1/me/favorites", json={"item_type": "section", "item_uuid": item, "note": note})
+
+        with patch.object(favorites_service, "MAX_SAVED_BYTES", 100):
+            self.assertEqual(save("😀" * 30).status_code, 409)
+            res = save("x" * 30)
+            self.assertEqual(res.status_code, 201)
+            path = f"/v1/me/favorites/{res.get_json()['favorite']['id']}"
+            self.assertEqual(client.patch(path, json={"note": "😀" * 30}).status_code, 409)
+            self.assertEqual(save("😀" * 30).status_code, 409)
+        with patch.object(favorites_service, "MAX_SAVED_BYTES", 10):
+            self.assertEqual(save("x" * 31).status_code, 409)
+            self.assertEqual(save("x" * 29).status_code, 200)
+            self.assertEqual(client.patch(path, json={"note": "x" * 28}).status_code, 200)
+
+    def test_an_account_has_a_limit_of_tags_on_favorites(self):
+        client = self._client_with_bearer()
+        tags = [client.post("/v1/me/tags", json={"name": name}).get_json()["tag"]["id"] for name in "abc"]
+        ids = [
+            client.post("/v1/me/favorites", json={"item_type": "section", "item_uuid": item}).get_json()["favorite"]["id"]
+            for item in ("s-1", "s-2")
+        ]
+
+        def put(favorite_id: str, *tag_ids: str) -> int:
+            return client.put(f"/v1/me/favorites/{favorite_id}/tags", json={"tag_ids": tag_ids}).status_code
+
+        def bulk(action: str, *tag_ids: str) -> int:
+            body = {"favorite_ids": ids, "tag_ids": tag_ids, "action": action}
+            return client.post("/v1/me/favorites/bulk-tags", json=body).status_code
+
+        def count() -> int:
+            return sum(len(fav["tags"]) for fav in client.get("/v1/me/favorites").get_json()["favorites"])
+
+        self.assertEqual(put(ids[0], tags[0], tags[1]), 200)
+        with patch.object(favorites_service, "MAX_TAG_ASSIGNMENTS", 2):
+            self.assertEqual([put(ids[1], tags[0]), put(ids[0], *tags), bulk("add", tags[2])], [409, 409, 409])
+            self.assertEqual(count(), 2)
+            # A swap and a tag that is already there add nothing.
+            self.assertEqual(put(ids[0], tags[1], tags[2]), 200)
+        with patch.object(favorites_service, "MAX_TAG_ASSIGNMENTS", 1):
+            self.assertEqual(put(ids[0], tags[0], tags[1]), 200)
+            self.assertEqual(bulk("remove", tags[0]), 200)
+            self.assertEqual(count(), 1)
+            self.assertEqual(put(ids[0]), 200)
+            self.assertEqual(put(ids[1], tags[0]), 200)
+
+    def test_an_account_has_a_limit_of_favorites_in_projects(self):
+        client = self._client_with_bearer()
+        projects = [
+            client.post("/v1/me/favorite-projects", json={"name": name}).get_json()["project"]["id"] for name in "abc"
+        ]
+
+        def save(item: str, project_id: str):
+            return client.post(
+                "/v1/me/favorites", json={"item_type": "section", "item_uuid": item, "project_id": project_id}
+            )
+
+        favorite_id = save("s-1", projects[0]).get_json()["favorite"]["id"]
+        path = f"/v1/me/favorites/{favorite_id}"
+
+        def put(*project_ids: str) -> int:
+            return client.put(f"{path}/projects", json={"project_ids": project_ids}).status_code
+
+        def copy(*project_ids: str) -> int:
+            body = {"favorite_ids": [favorite_id], "project_ids": project_ids}
+            return client.post("/v1/me/favorites/bulk-copy", json=body).status_code
+
+        def saved() -> list[set[str]]:
+            return [set(fav["project_ids"]) for fav in client.get("/v1/me/favorites").get_json()["favorites"]]
+
+        self.assertEqual(put(*projects[:2]), 200)
+        with patch.object(favorites_service, "MAX_PROJECT_ASSIGNMENTS", 2):
+            self.assertEqual([put(*projects), copy(projects[2])], [409, 409])
+            self.assertEqual(client.patch(path, json={"project_id": projects[2]}).status_code, 409)
+            self.assertEqual(save("s-1", projects[2]).status_code, 409)
+            self.assertEqual(save("s-2", projects[0]).status_code, 409)
+            self.assertEqual(saved(), [set(projects[:2])])
+            self.assertEqual([put(*projects[1:]), copy(projects[1])], [200, 200])
+            self.assertEqual(save("s-1", projects[1]).status_code, 200)
+        with patch.object(favorites_service, "MAX_PROJECT_ASSIGNMENTS", 0):
+            self.assertEqual(client.delete(f"/v1/me/favorite-projects/{projects[2]}").status_code, 200)
+            self.assertEqual(put(projects[1]), 200)
+            self.assertEqual(client.delete(path).status_code, 200)
+
+    def test_the_list_keeps_order_and_characters_across_batches(self):
+        client = self._client_with_bearer()
+        for index in range(5):
+            res = client.post(
+                "/v1/me/favorites",
+                json={"item_type": "section", "item_uuid": f"s-{index}", "note": f"😀 {index}"},
+            )
+            self.assertEqual(res.status_code, 201)
+        # Saved before the API refused half of a surrogate pair.
+        with self.app.app_context(), db.engines["auth"].begin() as conn:
+            conn.execute(text("""UPDATE favorites SET context = '{"target": "\\ud800"}' WHERE item_uuid = 's-0'"""))
+        with patch.object(favorites_service, "_LIST_BATCH", 2):
+            res = client.get("/v1/me/favorites")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.content_type, "application/json")
+        self.assertEqual(res.headers["Cache-Control"], "no-store")
+        self.assertIn("😀 4".encode(), res.data)
+        favorites = res.get_json()["favorites"]
+        self.assertEqual([fav["note"] for fav in favorites], [f"😀 {index}" for index in (4, 3, 2, 1, 0)])
+        self.assertEqual(favorites[-1]["context"], {"target": "\ud800"})
+
+    def test_a_worker_makes_one_list_at_a_time(self):
+        client = self._client_with_bearer()
+        with patch.object(favorites_routes, "_LIST_TURN_WAIT_SECONDS", 0), favorites_routes._list_turn:
+            res = client.get("/v1/me/favorites")
+            self.assertEqual(res.status_code, 503)
+            self.assertEqual(res.headers["Retry-After"], "5")
+            self.assertEqual(client.get("/v1/me/tags").status_code, 200)
+        # A request that fails gives its turn back.
+        with patch.object(favorites_service, "list_favorites", side_effect=favorites_service.SQLAlchemyError):
+            self.assertEqual(client.get("/v1/me/favorites").status_code, 503)
+        self.assertEqual(client.get("/v1/me/favorites").status_code, 200)
 
     def test_a_long_section_is_starred_without_its_text(self):
         client = self._client_with_bearer()
@@ -900,7 +1021,7 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
             finally:
                 event.remove(engine, "before_cursor_execute", record)
             self.assertEqual(response.status_code, 200)
-            self.assertLessEqual(len(statements), 6, statements)
+            self.assertLessEqual(len(statements), 7, statements)
             body = response.get_json()
             self.assertCountEqual(body["favorite_ids"], ids)
             return body
