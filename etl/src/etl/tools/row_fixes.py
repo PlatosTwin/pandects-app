@@ -246,10 +246,13 @@ def check_fix(table: Table, fix: Fix) -> None:
             raise RowFixError(f"{where}: this update also changes rows of other tables, which would not be logged")
         if table.name == "agreements":
             for column in sorted(logged & {"target_industry", "acquirer_industry"}):
+                value = fix.values[column]
                 try:
-                    _ = validate_naics(fix.values[column], field_name=column)
+                    code = validate_naics(value, field_name=column)
                 except TypeError as exc:
                     raise RowFixError(f"{where}: {exc}") from exc
+                if code != value:  # validate_naics strips spaces, and the fix writes the value as it is
+                    raise RowFixError(f"{where}: {column} must be the NAICS code without spaces: {code!r}")
     unsupported = sorted(c for c in logged if table.types[c] in UNSUPPORTED_TYPES)
     if unsupported:
         raise RowFixError(f"{where}: cannot log these columns: {unsupported}")

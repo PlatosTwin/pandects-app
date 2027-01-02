@@ -184,7 +184,12 @@ class ApplyTests(unittest.TestCase):
             return {"table": "agreements", "key": {"agreement_uuid": _UUID}, "set": values}
 
         db = _Db()
-        for values in ({"target_industry": "737"}, {"acquirer_industry": "283"}, {"target_industry": "3254"}):
+        for values in (
+            {"target_industry": "737"},
+            {"acquirer_industry": "283"},
+            {"target_industry": "3254"},
+            {"target_industry": " 325 "},
+        ):
             with self.subTest(values=values), self.assertRaisesRegex(RowFixError, "NAICS"):
                 _ = db.apply(fix(**values))
         self.assertEqual(db.log, [])
