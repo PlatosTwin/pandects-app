@@ -74,6 +74,8 @@ FULLTEXT_SEARCH_SLOTS = max(
 # out of time), so this bounds the queue, not the search.
 FULLTEXT_SLOT_WAIT_SECONDS = max(0, int(os.environ.get("FULLTEXT_SLOT_WAIT_SECONDS", "8")))
 _SLOT_POLL_SECONDS = 0.25
+# Longer than any build of the counts. No statement runs on the connection that holds the slot.
+_COUNT_LOCK_IDLE_SECONDS = 180
 # backend/Dockerfile starts 4 threads in each process.
 FULLTEXT_SEARCHES_PER_PROCESS = 2
 _process_searches = BoundedSemaphore(FULLTEXT_SEARCHES_PER_PROCESS)
@@ -200,11 +202,17 @@ def sort_slot(engine: Any) -> AbstractContextManager[None]:
 
 @contextmanager
 def count_slot(engine: Any, wait_seconds: float) -> Iterator[None]:
-    """Hold the one server-wide slot for a count over the whole corpus."""
+    """Hold the one server-wide slot for a count over the whole corpus.
+
+    The thread that builds runs without an open request, so Fly can suspend the machine
+    in the middle of it. MariaDB then sees no end of the connection and would keep the
+    lock for hours. The idle limit frees it, and the other machines can build.
+    """
     if engine.dialect.name not in {"mysql", "mariadb"}:
         yield
         return
-    with _server_slot(engine, "counts", 1, COUNTS_BUSY_MESSAGE, time.monotonic() + wait_seconds):
+    deadline = time.monotonic() + wait_seconds
+    with _server_slot(engine, "counts", 1, COUNTS_BUSY_MESSAGE, deadline, _COUNT_LOCK_IDLE_SECONDS):
         yield
 
 
@@ -262,7 +270,7 @@ def _counted_search(caller: str) -> Iterator[None]:
 
 @contextmanager
 def _server_slot(
-    engine: Any, kind: str, slots: int, busy_message: str, deadline: float
+    engine: Any, kind: str, slots: int, busy_message: str, deadline: float, idle_seconds: int | None = None
 ) -> Iterator[None]:
     schema = current_app.config.get("MAIN_DB_SCHEMA") if has_app_context() else None
     schema = schema.strip() if isinstance(schema, str) and schema.strip() else "default"
@@ -277,10 +285,14 @@ def _server_slot(
         if acquired is None:
             raise FulltextSearchBusy(busy_message)
         try:
+            if idle_seconds is not None:
+                _ = conn.execute(text(f"SET SESSION wait_timeout = {idle_seconds}"))
             yield
         finally:
             try:
                 _ = conn.execute(text("SELECT RELEASE_LOCK(:n)"), {"n": acquired})
+                if idle_seconds is not None:
+                    _ = conn.execute(text("SET SESSION wait_timeout = @@GLOBAL.wait_timeout"))
             except SQLAlchemyError:
                 # The lock may still be held on this connection; never hand it back
                 # to the pool, or the slot stays taken until the connection recycles.
